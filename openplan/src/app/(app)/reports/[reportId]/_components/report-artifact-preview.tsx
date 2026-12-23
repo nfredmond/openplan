@@ -58,7 +58,7 @@ export function ReportArtifactPreview({ html }: { html: string }) {
   return (
     <iframe
       ref={frame}
-      title="Latest report artifact preview"
+      title="Latest report preview"
       className="h-[900px] w-full"
       // Same-origin permits authenticated frozen images and parent-owned link
       // handling. Scripts, forms, popups and frame-driven top navigation stay off.

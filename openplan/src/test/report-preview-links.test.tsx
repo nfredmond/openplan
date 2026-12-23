@@ -14,7 +14,7 @@ function preview(
   const html = `<p>Frozen report content</p>`;
   render(<ReportArtifactPreview html={html} />);
   const frame = screen.getByTitle(
-    "Latest report artifact preview",
+    "Latest report preview",
   ) as HTMLIFrameElement;
   expect(frame).toHaveAttribute("sandbox", "allow-same-origin");
   expect(frame).toHaveAttribute("srcdoc", html);

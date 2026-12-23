@@ -28,7 +28,7 @@ import { ReceivablesLane } from "./_components/receivables-lane";
 import { ReimbursementLane } from "./_components/reimbursement-lane";
 import { moduleMetadata } from "@/lib/ui/page-title";
 
-export const metadata = moduleMetadata("Invoices & Reimbursements");
+export const metadata = moduleMetadata("Invoices & reimbursements");
 
 const DIRECTION_TABS: Array<{ value: InvoicingDirection; label: string }> = [
   { value: "reimbursement", label: "Funder reimbursements" },
@@ -80,12 +80,12 @@ export default async function InvoicingPage({
     return (
       <section className="space-y-6">
         <header className="space-y-2">
-          <p className="text-xs font-semibold text-muted-foreground">Invoices &amp; Reimbursements</p>
-          <h1 className="text-3xl font-semibold tracking-tight">Invoices &amp; Reimbursements could not be opened</h1>
+          <p className="text-xs font-semibold text-muted-foreground">Invoices &amp; reimbursements</p>
+          <h1 className="text-3xl font-semibold tracking-tight">Invoice register unavailable</h1>
         </header>
         <StateBlock
           tone="danger"
-          title="Your workspace memberships could not be read"
+          title="Workspace membership unavailable"
           description={`The invoice register is workspace-scoped, so nothing below it could be loaded. This is a failed read, not a finding that you have no workspace and not a finding that this workspace has no invoices. Reload, and if it persists give an operator this message: ${
             membershipsResult.error.message ?? "no message reported"
           }`}
@@ -112,8 +112,8 @@ export default async function InvoicingPage({
   if (!selection.memberships.length) {
     return (
       <WorkspaceMembershipRequired
-        moduleLabel="Invoices & Reimbursements"
-        title="Invoices & Reimbursements needs a workspace"
+        moduleLabel="Invoices & reimbursements"
+        title="Invoice workspace required"
         description="Reimbursement invoices are workspace records. You are signed in, but no workspace membership was found for this account, so there is no invoice register to show yet."
         primaryHref="/projects"
         primaryLabel="Create or open project workspace"
@@ -126,8 +126,8 @@ export default async function InvoicingPage({
       <section className="space-y-6">
         <header className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_300px] xl:items-end">
           <div className="space-y-2">
-            <p className="text-xs font-semibold text-muted-foreground">Invoices &amp; Reimbursements</p>
-            <h1 className="text-3xl font-semibold tracking-tight">Choose a workspace</h1>
+            <p className="text-xs font-semibold text-muted-foreground">Invoices &amp; reimbursements</p>
+            <h1 className="text-3xl font-semibold tracking-tight">Invoice workspace</h1>
             <p className="text-sm text-muted-foreground sm:text-base">
               Invoice registers are workspace-specific. This account has access to multiple workspaces, so pick the one whose reimbursement invoices you want to review.
             </p>
@@ -158,7 +158,7 @@ export default async function InvoicingPage({
                 <li key={membershipOption.workspace_id} className="grid gap-3 border border-border/60 bg-background/70 px-4 py-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
                   <div className="space-y-1.5">
                     <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="text-base font-semibold tracking-tight text-foreground">{workspaceOption?.name ?? "Workspace"}</h3>
+                      <h3 className="text-base font-semibold tracking-tight text-foreground [overflow-wrap:anywhere]">{workspaceOption?.name ?? "Workspace"}</h3>
                     </div>
                     <p className="text-xs text-muted-foreground">
                       Workspace ID {formatWorkspaceIdSnippet(membershipOption.workspace_id)} · Role {membershipOption.role}

@@ -163,7 +163,7 @@ function ArtifactList({
         <StateBlock
           compact
           tone="warning"
-          title="The recorded outputs could not be read"
+          title="Recorded outputs unavailable"
           description="This job's artifacts column holds something that is not a list of artifacts. The worker reported outputs, but OpenPlan cannot describe them. Treat this as unknown, not as none."
         />
         {hasCustodyFacts ? custodySection : null}
@@ -368,8 +368,9 @@ function BenchmarkSummary({ value }: { value: unknown }) {
   return (
     <details className="mt-3 text-xs">
       <summary className="cursor-pointer text-muted-foreground">
-        Worker benchmark summary: vendor JSON, schema owned by the processing platform
+        Worker benchmark results
       </summary>
+      <p className="mt-1.5 text-muted-foreground">The processing platform defines the format of this JSON file.</p>
       <pre className="mt-1.5 max-h-64 overflow-auto rounded-[0.4rem] border border-[color:var(--line)] bg-background/60 p-2 text-label leading-relaxed">
         {serialized}
       </pre>
@@ -468,7 +469,7 @@ export function AerialProcessingJobsPanel({
     return (
       <StateBlock
         tone="danger"
-        title="Processing jobs could not be read"
+        title="Processing jobs unavailable"
         description={`${unreadableReason} This is not the same as this mission having no processing jobs. OpenPlan cannot tell you either way right now, so do not read the absence of a job below as evidence that nothing was dispatched.`}
       />
     );
@@ -477,7 +478,7 @@ export function AerialProcessingJobsPanel({
   if (jobs.length === 0) {
     return (
       <EmptyState
-        title="No imagery processing has been requested for this mission"
+        title="No imagery processing requests"
         description="Requesting processing records a job here immediately, then advances it as the worker calls back."
       />
     );

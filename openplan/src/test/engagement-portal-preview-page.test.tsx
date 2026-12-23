@@ -221,7 +221,7 @@ describe("the operator portal preview — who may see it", () => {
     await renderPreview();
 
     expect(notFoundMock).not.toHaveBeenCalled();
-    expect(screen.getByText("This preview could not be loaded")).toBeInTheDocument();
+    expect(screen.getByText("Campaign preview unavailable")).toBeInTheDocument();
     expect(screen.getByText(/not the same as the campaign not existing/)).toBeInTheDocument();
   });
 });

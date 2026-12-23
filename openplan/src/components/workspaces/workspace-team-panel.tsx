@@ -221,14 +221,16 @@ export function WorkspaceTeamPanel({ workspaceId, canManage }: WorkspaceTeamPane
     const confirmed = await confirm(
       isSelf
         ? {
-            headline: "Leave this workspace?",
+            headline: "Workspace departure",
+            prompt: "Leave this workspace?",
             consequence:
               "You will immediately lose access to all of its projects and data.",
             confirmLabel: "Leave this workspace",
             cancelLabel: "Stay",
           }
         : {
-            headline: `Remove ${who} from the workspace?`,
+            headline: "Team member removal",
+            prompt: `Remove ${who} from the workspace?`,
             consequence:
               "They will immediately lose access to all of its projects and data.",
             confirmLabel: "Remove this member",

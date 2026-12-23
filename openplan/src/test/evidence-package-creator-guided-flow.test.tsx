@@ -80,11 +80,11 @@ describe("logging an evidence package", () => {
     open();
     fireEvent.change(screen.getByLabelText("Mission"), { target: { value: "m-2" } });
     fireEvent.change(screen.getByLabelText("Package name"), { target: { value: "QA bundle" } });
-    fireEvent.change(screen.getByLabelText("What kind of package?"), {
+    fireEvent.change(screen.getByLabelText("Package type"), {
       target: { value: "qa_bundle" },
     });
     next();
-    fireEvent.change(screen.getByLabelText("How ready is it to be verified?"), {
+    fireEvent.change(screen.getByLabelText("Verification readiness"), {
       target: { value: "partial" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Log the package" }));

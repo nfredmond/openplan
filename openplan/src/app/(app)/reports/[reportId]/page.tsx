@@ -67,9 +67,11 @@ import {
   buildCurrentProjectRecordEntry,
   formatCompactDateTime,
   loadAiNarrativeDraftPanelInputs,
+  loadReportAnalysisRuns,
+  retainedRunCount,
   loadProjectFundingSourceRows,
-  maxTimestamp,
   summarizeProjectRecordDrift,
+  summarizeScenarioSources,
 } from "./_components/_helpers";
 import { loadReportDetailRowForRequest } from "./_components/report-row-for-request";
 import type {
@@ -78,7 +80,6 @@ import type {
   EngagementCampaignLinkRow,
   EngagementCategoryRow,
   EngagementItemRow,
-  LinkedRunRow,
   ProjectRecordSnapshotEntry,
   ProjectRecordSnapshotKey,
   ReportArtifact,
@@ -99,11 +100,15 @@ import {
   buildReportUnreadableByTab,
 } from "./_components/_read-failures";
 import { ReportStandardDetail } from "./_components/report-standard-detail";
+import { loadReportPermissions } from "@/lib/reports/report-permissions";
 import { loadSpecializedReportPage } from "@/components/reports/specialized-report-page";
 import { PlanningContextStripForProject } from "@/components/projects/planning-context-strip";
 import { CAMPAIGN_ITEM_SUMMARY_COLUMNS, readEveryCampaignItem } from "@/lib/engagement/campaign-item-reads";
 export default async function ReportDetailPage({ params, searchParams }: ReportDetailRouteParams) {
-  const { reportId } = await params; if (!isUuid(reportId)) notFound(); const query = searchParams ? await searchParams : {}; const supabase = await createClient();
+  const { reportId } = await params;
+  if (!isUuid(reportId)) notFound();
+  const query = searchParams ? await searchParams : {};
+  const supabase = await createClient();
 
   const { data: { user } } = await supabase.auth.getUser();
 
@@ -113,13 +118,9 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
 
   const reportResult = await loadReportDetailRowForRequest(reportId); // one read, shared with layout.tsx
 
-  // A 404 on a FAILED read is the same defect wearing a different face: it tells
-  // a planner "this report does not exist" when the truth is "this report could
-  // not be read". A genuine absence still 404s below; a failed read renders the
-  // page shell and says which one happened. This is an internal page, so the
-  // database's own message is shown to the person who can act on it.
+  // A failed read cannot establish whether the record exists or who may see it.
   if (reportResult.error) {
-    return <ReportUnreadableShell message={reportResult.error.message} />;
+    return <ReportUnreadableShell />;
   }
 
   const report = reportResult.data;
@@ -130,6 +131,8 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
 
   const specializedReport = await loadSpecializedReportPage(supabase, report, user.id, query);
   if (specializedReport) return specializedReport;
+
+  const reportPermissions = await loadReportPermissions(supabase, report.workspace_id, user.id);
 
   /**
    * What this render could not read. Everything below is a side panel or a
@@ -209,6 +212,12 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
       : Promise.resolve({ data: [], error: null }),
   ]);
 
+  // A missing or misrouted workspace cannot establish this report's binding.
+  const workspaceRow = workspaceResult.data as { id: string; name: string | null; slug: string | null } | null;
+  const workspaceReadError = workspaceResult.error ?? (
+    !workspaceRow || workspaceRow.id !== report.workspace_id
+      ? { message: "The workspace review template could not be read." } : null);
+  const workspace = workspaceReadError ? null : workspaceRow;
   const {
     artifactsUnreadable,
     sectionsUnreadable,
@@ -218,7 +227,8 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
   } = registerReportDetailReads(reads, {
     project: projectResult,
     rtpCycle: rtpCycleResult,
-    workspace: workspaceResult,
+    workspace: { error: workspaceReadError
+      ? { message: "The workspace review template could not be read." } : null },
     sections: sectionsResult,
     artifacts: artifactsResult,
     rtpChapters: rtpChaptersResult,
@@ -228,31 +238,16 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
 
   const project = projectResult.data;
   const rtpCycle = rtpCycleResult.data;
-  // Cast because the projection is now a template literal (the binding columns
-  // are interpolated from STAGE_GATE_BINDING_WORKSPACE_COLUMNS), which the
-  // client's string-parser cannot type — the repo convention is to cast query
-  // results deliberately (see CLAUDE.md on untyped Supabase clients).
-  const workspace = workspaceResult.data as { id: string; name: string | null; slug: string | null } | null;
   const sections = sectionsResult.data;
   const artifacts = artifactsResult.data;
   const rtpChapters = rtpChaptersResult.data;
   const rtpProjectLinks = rtpProjectLinksResult.data;
   const rtpCampaigns = rtpCampaignsResult.data;
 
-  // Which template the LIVE gate board renders under is a fact about the
-  // workspace row — the binding of record reconciled against the workspace's
-  // own geography — resolved here once from the widened read above. Threading
-  // it into the board loader is what keeps the drift comparison honest when
-  // more than one template is registered: built on the registry default
-  // instead, a differently-bound workspace's recorded decisions would match no
-  // gate and the drift row would report gates lost since generation.
-  //
-  // When the workspace read failed (already registered in `reads` above), or
-  // the stored template is not registered in this deployment, there is no
-  // honest template to render — the stage-gate check below reports itself
-  // uncovered rather than rendering default gates.
+  // Resolve only this workspace's binding. Failed or missing reads cannot use
+  // another template, and planner messages do not expose database diagnostics.
   const { templateId: boundStageGateTemplateId, unavailableReason: stageGateBindingUnavailableReason } =
-    resolveBoundStageGateTemplate(workspace, workspaceResult.error);
+    resolveBoundStageGateTemplate(workspace, workspaceReadError);
 
   const projectFundingRows = await loadProjectFundingSourceRows(supabase, report.project_id);
   // The live funding board behind this project's posture. The loader keeps its
@@ -340,18 +335,28 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
     invoices: rtpBillingInvoicesResult,
   });
 
+  const citationLinksUnreadable = reads.check("this report's saved run citations", {
+    error: reportRunCitationLinks.error ? { message: "Saved run citations could not be read." } : null,
+  });
   const reportRunLinks = reportRunCitationLinks.links;
+  // Saved links outlive the records a reader can still open. Count every kind
+  // once, even if a run's details are unavailable.
+  const savedRunCount = reportRunLinks.length;
   const runIds = reportRunLinks.map((item) => item.run_id).filter((value): value is string => Boolean(value));
-  const runsResult = runIds.length
-    ? await supabase
-        .from("runs")
-        .select("id, title, summary_text, metrics, created_at")
-        .in("id", runIds)
-    : { data: [], error: null };
-  const { citedModelRuns, citedCountyRuns } = await resolveCitedRuns(supabase, reportRunLinks);
+  const runs = await loadReportAnalysisRuns(supabase, report.workspace_id, runIds);
+  const resolution = await resolveCitedRuns(supabase, reportRunLinks);
   // Typed evidence must belong to the report's project as well as its workspace.
   const citeableModelRuns = !report.rtp_cycle_id && report.project_id
     ? await loadCiteableModelRuns(supabase, { projectId: report.project_id }) : [];
+
+  // Display labels may include older cited runs without adding them to the
+  // writer's 50-item picker. Require both scopes before using loaded details.
+  const citedModelRuns = resolution.citedModelRuns.filter(
+    (run) => Boolean(report.project_id) && run.workspace_id === report.workspace_id && run.project_id === report.project_id
+  );
+  const citedCountyRuns = resolution.citedCountyRuns.filter((run) => run.workspace_id === report.workspace_id);
+  const citedModelRunDetails = citedModelRuns
+    .map((run) => ({ id: run.id, title: run.run_title, engineKey: run.engine_key, status: run.status }));
 
   const sectionList = sections ?? [];
   // A campaign-targeted report names its campaign directly; handoff packets
@@ -370,14 +375,10 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
         .maybeSingle()
     : { data: null, error: null };
 
-  const runMap = new Map((runsResult.data ?? []).map((run) => [run.id, run]));
-  const runs = reportRunLinks
-    .map((link): LinkedRunRow | null => (link.run_id ? runMap.get(link.run_id) ?? null : null))
-    .filter((item): item is LinkedRunRow => Boolean(item));
   // Typed citations resolved for display: kind label + honest title/status.
-  const typedRunCitations = buildTypedRunCitations(reportRunLinks, citedModelRuns, citedCountyRuns);
+  const typedRunCitations = buildTypedRunCitations(reportRunLinks, citedModelRuns, citedCountyRuns, resolution);
   const citedModelRunIdsInOrder = typedRunCitations.filter((citation) => citation.kind === "model").map((citation) => citation.runId);
-  const agreementPanel = project ? await loadReportDualDemandAgreementPanel({ supabase, modelRunIds: citedModelRunIdsInOrder, workspaceId: report.workspace_id, projectId: project.id, reportMetadata: report.metadata_json }) : { evidence: [], selections: [] };
+  const agreementPanel = await loadReportDualDemandAgreementPanel({ supabase, modelRunIds: citedModelRunIdsInOrder, workspaceId: report.workspace_id, projectId: project?.id ?? null, reportMetadata: report.metadata_json });
   let guidedSelection: GuidedComparisonSelectionV1 | null = null;
   let guidedProblem: string | null = null;
   try {
@@ -611,8 +612,9 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
       : null;
     return (
       <>
-      <ReportReadFailureDisclosure reads={reads} />
+      <ReportReadFailureDisclosure reads={reads} workspaceUnavailable={Boolean(workspaceReadError)} />
       <RtpReportDetail
+        {...reportPermissions}
         report={report}
         workspace={workspace}
         cycle={rtpCycle}
@@ -624,6 +626,7 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
           sort_order: section.sort_order,
           config_json: (section.config_json as Record<string, unknown> | null) ?? {},
         }))}
+        artifactsUnreadable={artifactsUnreadable}
         artifacts={artifactList.map((artifact) => ({
           id: artifact.id,
           artifact_kind: artifact.artifact_kind,
@@ -712,7 +715,7 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
   const runTitleById = new Map(runs.map((run) => [run.id, run.title]));
   const liveScenarioSetIds = scenarioSetLinks.map((item) => item.scenarioSetId);
   const liveEvidenceChainSummary = buildEvidenceChainSummary({
-    linkedRunCount: runs.length,
+    linkedRunCount: savedRunCount,
     scenarioSetLinks,
     projectRecordsSnapshot: {
       deliverables:
@@ -959,34 +962,15 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
   const liveScenarioComparisonRows = liveScenarioSpinePending
     ? []
     : ((scenarioComparisonSnapshotsResult.data ?? []) as ScenarioSpineRow[]);
-  const liveScenarioSpineSummaryById = new Map<string, {
-    assumptionSetCount: number;
-    dataPackageCount: number;
-    indicatorSnapshotCount: number;
-    comparisonSnapshotCount: number;
-    latestAssumptionSetUpdatedAt: string | null;
-    latestDataPackageUpdatedAt: string | null;
-    latestIndicatorSnapshotAt: string | null;
-    latestComparisonSnapshotUpdatedAt: string | null;
-  }>();
-
-  for (const scenarioSetId of liveScenarioSetIds) {
-    const assumptionRows = liveScenarioAssumptionRows.filter((row) => row.scenario_set_id === scenarioSetId);
-    const dataPackageRows = liveScenarioDataPackageRows.filter((row) => row.scenario_set_id === scenarioSetId);
-    const indicatorRows = liveScenarioIndicatorRows.filter((row) => row.scenario_set_id === scenarioSetId);
-    const comparisonRows = liveScenarioComparisonRows.filter((row) => row.scenario_set_id === scenarioSetId);
-
-    liveScenarioSpineSummaryById.set(scenarioSetId, {
-      assumptionSetCount: assumptionRows.length,
-      dataPackageCount: dataPackageRows.length,
-      indicatorSnapshotCount: indicatorRows.length,
-      comparisonSnapshotCount: comparisonRows.length,
-      latestAssumptionSetUpdatedAt: maxTimestamp(...assumptionRows.map((row) => row.updated_at ?? null)),
-      latestDataPackageUpdatedAt: maxTimestamp(...dataPackageRows.map((row) => row.updated_at ?? null)),
-      latestIndicatorSnapshotAt: maxTimestamp(...indicatorRows.map((row) => row.snapshot_at ?? null)),
-      latestComparisonSnapshotUpdatedAt: maxTimestamp(...comparisonRows.map((row) => row.updated_at ?? null)),
-    });
-  }
+  const liveScenarioSpineSummaryById = new Map(liveScenarioSetIds.map((scenarioSetId) => [
+    scenarioSetId,
+    summarizeScenarioSources(scenarioSetId, {
+      assumptions: liveScenarioAssumptionRows,
+      packages: liveScenarioDataPackageRows,
+      indicators: liveScenarioIndicatorRows,
+      comparisons: liveScenarioComparisonRows,
+    }),
+  ]));
   const currentStageGateSummary: ProjectStageGateSummary | null = stageGateBoard?.summary ?? null;
   // An unreadable live board is not the same as no gate board (`null` above). The workspace binding may be unresolved, or
   // the decision log may fail. The drift check below withholds its verdict, so
@@ -1049,9 +1033,12 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
     ],
   ]);
 
+  const storedCount = retainedRunCount(sourceContext);
   const evidenceChainSummary = storedEvidenceChainSummary ?? liveEvidenceChainSummary;
+  const summaryWithCount = { ...evidenceChainSummary, linkedRunCount: storedCount ?? liveEvidenceChainSummary.linkedRunCount };
   const evidenceSummaryDigest = describeEvidenceChainSummary(
-    sourceContext ? evidenceChainSummary : null
+    sourceContext && (!citationLinksUnreadable || (storedEvidenceChainSummary && storedCount !== null))
+      ? summaryWithCount : null
   );
   const driftItems: DriftItem[] = [];
   const frozenGuided = objectRecord(latestArtifact?.metadata_json?.guidedComparisonSelectionV1);
@@ -1208,6 +1195,7 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
   }, { jurisdictionState, generationWritebackCurrent, unassessedLabels: [
     ...(stageGateLiveReadFailure ? ["Live stage gates unavailable"] : []), ...(safetyEvidenceLiveReadFailure ? ["Live crash evidence unavailable"] : []),
     ...(artifactsUnreadable ? ["Retained artifacts unavailable"] : []), ...(projectFundingRows.unreadable ? ["Live funding evidence unavailable"] : []),
+    ...(citationLinksUnreadable ? ["Saved run citations unavailable"] : []),
     ...(projectRecordReadFailures.size ? ["Live project records unavailable"] : []), ...(liveEngagementReadFailure ? ["Live engagement evidence unavailable"] : []), ...(liveScenarioReadFailure ? ["Live scenario evidence unavailable"] : []),
   ] });
   const sourceUnassessedLabels = sourceReviewSummary.unassessedLabels ?? [];
@@ -1268,15 +1256,16 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
   const narrativeDraftPanelProps = await loadAiNarrativeDraftPanelInputs(supabase, report, sectionList);
   return (
     <>
-    <PlanningContextStripForProject requestedProjectId={query.projectId} project={project} error={projectResult.error} className="mb-4" /><ReportReadFailureDisclosure reads={reads} />
+    <PlanningContextStripForProject requestedProjectId={query.projectId} project={project} error={projectResult.error} className="mb-4" /><ReportReadFailureDisclosure reads={reads} workspaceUnavailable={Boolean(workspaceReadError)} />
     <ReportStandardDetail
+      {...reportPermissions}
       guidedComparison={guidedPanel}
       searchParams={query}
       unreadableByTab={buildReportUnreadableByTab({ artifactsUnreadable, sectionsUnreadable, projectRecordsUnreadable: projectRecordReadFailures.size > 0, stageGatesUnreadable: Boolean(stageGateLiveReadFailure), crashEvidenceUnreadable: Boolean(safetyEvidenceLiveReadFailure) })}
       report={report}
       project={project}
       workspace={workspace}
-      runs={runs}
+      savedRunCount={savedRunCount}
       latestArtifact={latestArtifact}
       fundingSnapshot={fundingSnapshot}
       sourceReviewSummary={sourceReviewSummary}
@@ -1290,6 +1279,8 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
       currentReportComparisonDigest={currentReportComparisonDigest}
       citeableModelRuns={citeableModelRuns}
       citedModelRunIds={citedModelRunIdsInOrder}
+      citedModelRunDetails={citedModelRunDetails}
+      citationLinksUnreadable={citationLinksUnreadable}
       agreementEvidence={agreementPanel.evidence} agreementCorridorSelections={agreementPanel.selections}
       aerialOrthoCatalog={aerialOrthoCatalog} aerialOrthoSelections={readReportAerialOrthoSelections(report.metadata_json)}
       safetyIngestOptions={safetyIngestOptions}
@@ -1302,7 +1293,7 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
         enabledSectionsCount: enabledSections,
         runs,
         typedCitations: typedRunCitations,
-        artifactList,
+        artifactList, artifactsUnreadable, sectionsUnreadable,
       }}
       provenanceAuditProps={{
         runAudit,

@@ -208,7 +208,7 @@ import RtpRegistryPage from "@/app/(app)/rtp/page";
  * The cycle page is a record hub with URL tabs, and a closed tab is not
  * rendered at all. So every assertion about a panel names the tab that holds
  * it: "overview" (the default), "projects", "financial", "document" or
- * "comments". The header and the "Part of this cycle could not be read" notice
+ * "comments". The header and the "Partial cycle data unavailable" notice
  * sit above the tab strip and render on every tab.
  */
 type RtpCycleTabKey = "overview" | "projects" | "financial" | "document" | "comments";
@@ -296,7 +296,7 @@ describe("the publish control is reachable for every state of the project list",
     cleanup();
     await renderDetail("projects");
 
-    expect(screen.getByText("Linked projects could not be read")).toBeInTheDocument();
+    expect(screen.getByText("Linked projects unavailable")).toBeInTheDocument();
   });
 
   it("still renders it when there ARE linked projects", async () => {
@@ -493,7 +493,7 @@ describe("the fiscal-constraint finding is rendered where a planner will see it"
 
     await renderDetail("projects");
 
-    expect(screen.getByText("What this plan commits to, and when")).toBeInTheDocument();
+    expect(screen.getByText("Projects by planning period")).toBeInTheDocument();
     expect(screen.getAllByText(/Whole plan/).length).toBeGreaterThan(0);
     // The partial subtotal reaches the page, not just the component's own test.
     expect(screen.getByText(/1 of 2 projects has no cost recorded/)).toBeInTheDocument();
@@ -527,7 +527,7 @@ describe("the fiscal-constraint finding is rendered where a planner will see it"
 
     await renderDetail("financial");
 
-    expect(screen.getByText("The financial element could not be fully read")).toBeInTheDocument();
+    expect(screen.getByText("Financial element unavailable")).toBeInTheDocument();
     expect(screen.queryByText("Fiscally constrained")).not.toBeInTheDocument();
     expect(screen.queryByText("Not determined")).not.toBeInTheDocument();
   });
@@ -548,7 +548,7 @@ describe("the map and the comment-response record are reachable on the cycle pag
 
   it("renders the comment-response record", async () => {
     await renderDetail("comments");
-    expect(screen.getByText("What the public said, and what we said back")).toBeInTheDocument();
+    expect(screen.getByText("Public comments and responses")).toBeInTheDocument();
   });
 
   it("does NOT report an empty comment record when the consultations could not be read", async () => {
@@ -557,7 +557,7 @@ describe("the map and the comment-response record are reachable on the cycle pag
     await renderDetail("comments");
 
     expect(
-      screen.getByText("The public engagement on this plan could not be read")
+      screen.getByText("Public engagement unavailable")
     ).toBeInTheDocument();
     expect(screen.queryByText("No approved public comments yet")).toBeNull();
   });
@@ -570,7 +570,7 @@ describe("the RTP cycle detail page separates a failed read from an absence", ()
     await renderDetail();
 
     expect(notFoundMock).not.toHaveBeenCalled();
-    expect(screen.getByText("This RTP cycle could not be read")).toBeInTheDocument();
+    expect(screen.getByText("RTP cycle unavailable")).toBeInTheDocument();
     expect(screen.getByText(/not the same as the cycle not existing/i)).toBeInTheDocument();
     // Internal page: the operator gets the database's own reason.
     expect(screen.getByText(/permission denied for table rtp_cycles/)).toBeInTheDocument();
@@ -595,8 +595,8 @@ describe("the RTP cycle detail page separates a failed read from an absence", ()
     // (a) the false absence is gone
     expect(screen.queryByText("No linked projects yet")).not.toBeInTheDocument();
     // (b) the disclosure is present, and names what failed
-    expect(screen.getByText("Linked projects could not be read")).toBeInTheDocument();
-    expect(screen.getByText("Part of this cycle could not be read")).toBeInTheDocument();
+    expect(screen.getByText("Linked projects unavailable")).toBeInTheDocument();
+    expect(screen.getByText("Partial cycle data unavailable")).toBeInTheDocument();
     expect(
       screen.getByText(/could not read the projects linked to this cycle/i)
     ).toBeInTheDocument();
@@ -605,7 +605,7 @@ describe("the RTP cycle detail page separates a failed read from an absence", ()
     cleanup();
     await renderDetail("overview");
 
-    expect(screen.getByText("Part of this cycle could not be read")).toBeInTheDocument();
+    expect(screen.getByText("Partial cycle data unavailable")).toBeInTheDocument();
     // and the count is withheld rather than shown as zero
     expect(screen.getByText(/this is not a count of zero/i)).toBeInTheDocument();
   });
@@ -620,7 +620,7 @@ describe("the RTP cycle detail page separates a failed read from an absence", ()
     await renderDetail("document");
 
     expect(screen.queryByText("No chapters yet")).not.toBeInTheDocument();
-    expect(screen.getByText("Chapter sections could not be read")).toBeInTheDocument();
+    expect(screen.getByText("Chapters unavailable")).toBeInTheDocument();
 
     // The adoption-record proof block is on the Comments tab.
     cleanup();
@@ -714,7 +714,7 @@ describe("the RTP cycle detail page separates a failed read from an absence", ()
     for (const tab of RTP_CYCLE_TABS) {
       await renderDetail(tab);
 
-      expect(screen.queryByText("Part of this cycle could not be read")).not.toBeInTheDocument();
+      expect(screen.queryByText("Partial cycle data unavailable")).not.toBeInTheDocument();
       expect(screen.queryByText(/this is not a count of zero/i)).not.toBeInTheDocument();
 
       if (tab === "projects") {
@@ -746,7 +746,7 @@ describe("the compiled RTP document page separates a failed read from an absence
     await renderDocument();
 
     expect(notFoundMock).not.toHaveBeenCalled();
-    expect(screen.getByText("This RTP cycle could not be read")).toBeInTheDocument();
+    expect(screen.getByText("RTP cycle unavailable")).toBeInTheDocument();
   });
 
   it("still 404s when the cycle genuinely is not there", async () => {
@@ -764,8 +764,8 @@ describe("the compiled RTP document page separates a failed read from an absence
 
     await renderDocument();
 
-    expect(screen.getByText("The chapters of this plan could not be read")).toBeInTheDocument();
-    expect(screen.getByText("Part of this document could not be assembled")).toBeInTheDocument();
+    expect(screen.getByText("Chapter text unavailable")).toBeInTheDocument();
+    expect(screen.getByText("Partial document data unavailable")).toBeInTheDocument();
     // "0 chapters" is an assertion about the plan; it must not be made here.
     expect(screen.queryByText("0 chapters")).not.toBeInTheDocument();
     expect(screen.getByText("Chapters unavailable")).toBeInTheDocument();
@@ -777,21 +777,21 @@ describe("the compiled RTP document page separates a failed read from an absence
 
     await renderDocument();
 
-    expect(screen.queryByText("No projects on this plan yet")).not.toBeInTheDocument();
-    expect(screen.queryByText("Nobody has been asked yet")).not.toBeInTheDocument();
-    expect(screen.getByText("The list of projects could not be read")).toBeInTheDocument();
+    expect(screen.queryByText("No projects linked")).not.toBeInTheDocument();
+    expect(screen.queryByText("No engagement campaigns linked")).not.toBeInTheDocument();
+    expect(screen.getByText("Plan projects unavailable")).toBeInTheDocument();
     expect(
-      screen.getByText("The public engagement on this plan could not be read")
+      screen.getByText("Public engagement unavailable")
     ).toBeInTheDocument();
   });
 
   it("(c) still shows the ordinary empty states when every read SUCCEEDS and there is nothing", async () => {
     await renderDocument();
 
-    expect(screen.getByText("No projects on this plan yet")).toBeInTheDocument();
-    expect(screen.getByText("Nobody has been asked yet")).toBeInTheDocument();
+    expect(screen.getByText("No projects linked")).toBeInTheDocument();
+    expect(screen.getByText("No engagement campaigns linked")).toBeInTheDocument();
     expect(screen.getByText("0 chapters")).toBeInTheDocument();
-    expect(screen.queryByText("Part of this document could not be assembled")).not.toBeInTheDocument();
+    expect(screen.queryByText("Partial document data unavailable")).not.toBeInTheDocument();
   });
 });
 
@@ -801,7 +801,7 @@ describe("the RTP registry discloses a failed cycle read", () => {
 
     await renderRegistry();
 
-    expect(screen.getByText("The RTP cycle list could not be read")).toBeInTheDocument();
+    expect(screen.getByText("RTP cycle list unavailable")).toBeInTheDocument();
     expect(
       screen.getByText(/No cycle is listed below because the query failed, not because this workspace has none/i)
     ).toBeInTheDocument();
@@ -831,8 +831,8 @@ describe("the RTP registry discloses a failed cycle read", () => {
 
     await renderRegistry();
 
-    expect(screen.queryByText("The RTP cycle list could not be read")).not.toBeInTheDocument();
-    expect(screen.queryByText("Part of this registry could not be read")).not.toBeInTheDocument();
+    expect(screen.queryByText("RTP cycle list unavailable")).not.toBeInTheDocument();
+    expect(screen.queryByText("Partial registry data unavailable")).not.toBeInTheDocument();
     expect(screen.getByText("No plan cycles yet")).toBeInTheDocument();
   });
 });
@@ -850,8 +850,8 @@ const DISCLOSED_FUNDING_READS = [
   { table: "project_funding_profiles", label: "funding records for the linked projects" },
 ] as const;
 const FUNDING_READERS = [
-  { name: "registry", renderPage: renderRegistry, failureTitle: "Part of this registry could not be read" },
-  { name: "cycle detail", renderPage: renderDetail, failureTitle: "Part of this cycle could not be read" },
+  { name: "registry", renderPage: renderRegistry, failureTitle: "Partial registry data unavailable" },
+  { name: "cycle detail", renderPage: renderDetail, failureTitle: "Partial cycle data unavailable" },
 ] as const;
 
 function seedLinkedFunding(reader: typeof FUNDING_READERS[number]["name"], populated = true) {
@@ -912,7 +912,7 @@ describe.each(FUNDING_READERS)("$name funding read disclosure and completeness",
     expect(screen.getByText(failureTitle)).toBeInTheDocument();
     expect(screen.getAllByText(new RegExp(label)).length).toBeGreaterThan(0);
     expect(screen.getAllByText(new RegExp(`permission denied for table ${table}`)).length).toBeGreaterThan(0);
-    expect(screen.queryByText("Funding records are not available yet")).not.toBeInTheDocument();
+    expect(screen.queryByText("Funding records unavailable")).not.toBeInTheDocument();
     if (name === "registry") {
       expect(screen.getByText(/summary counts and dollar totals below are computed only from what did load/)).toBeInTheDocument();
     } else {
@@ -927,7 +927,7 @@ describe.each(FUNDING_READERS)("$name funding read disclosure and completeness",
     await renderPage();
 
     expect(screen.getAllByText(CYCLE_ROW.title).length).toBeGreaterThan(0);
-    expect(screen.getByText("Funding records are not available yet")).toBeInTheDocument();
+    expect(screen.getByText("Funding records unavailable")).toBeInTheDocument();
     expect(screen.getByText(/pending a database update/)).toBeInTheDocument();
     expect(screen.queryByText(failureTitle)).not.toBeInTheDocument();
     if (name === "cycle detail") {
@@ -942,7 +942,7 @@ describe.each(FUNDING_READERS)("$name funding read disclosure and completeness",
 
     expectFundingCount(name, true);
     expect(screen.queryByText(failureTitle)).not.toBeInTheDocument();
-    expect(screen.queryByText("Funding records are not available yet")).not.toBeInTheDocument();
+    expect(screen.queryByText("Funding records unavailable")).not.toBeInTheDocument();
     const projections = {
       funding_awards: "project_id, awarded_amount, match_amount, risk_flag, obligation_due_at, id, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at",
       funding_opportunities: "project_id, decision_state, opportunity_status, expected_award_amount, has_source_backed_issuance",
@@ -962,7 +962,7 @@ describe.each(FUNDING_READERS)("$name funding read disclosure and completeness",
 
     expectFundingCount(name, false);
     expect(screen.queryByText(failureTitle)).not.toBeInTheDocument();
-    expect(screen.queryByText("Funding records are not available yet")).not.toBeInTheDocument();
+    expect(screen.queryByText("Funding records unavailable")).not.toBeInTheDocument();
   });
 
   describe.each(FUNDING_READS)("$table successful-read refusal", ({ table }) => {
@@ -1013,7 +1013,7 @@ function seedProjectsFunding(populated = true) {
 }
 
 function projectsFundingSurfaces() {
-  const programme = screen.getByRole("heading", { name: "What this plan commits to, and when" }).closest("article");
+  const programme = screen.getByRole("heading", { name: "Projects by planning period" }).closest("article");
   const summary = screen.getByRole("heading", { name: "Cycle-linked projects" }).closest("article");
   if (!programme || !summary) throw new Error("Both Projects funding surfaces must render");
   const project = within(programme).getByRole("link", { name: "Corridor upgrade" });
@@ -1021,8 +1021,9 @@ function projectsFundingSurfaces() {
   if (!row) throw new Error("The real programme project row must render");
   expect(project).toHaveAttribute("href", "/projects/project-1");
   expect(row).toHaveTextContent(/\$10\s*\(2026 dollars\)/);
-  expect(within(row).getByText(/Priority \d+\/100/)).toBeInTheDocument();
-  expect(within(row).getByText(/improves safety \(high\)/)).toBeInTheDocument();
+  expect(within(row).getByText("Partial score 17/100 · 1 of 8 criteria rated")).toBeInTheDocument();
+  expect(within(row).getByText(/"Improves safety" \(high\)/)).toBeInTheDocument();
+  expect(row).not.toHaveTextContent(/(?:high|moderate|lower)[ -]priority/i);
   return { row, summary };
 }
 
@@ -1042,7 +1043,7 @@ function expectProjectsFundingUnavailable() {
   }
   expect(within(row).queryByText(/Project funding:/)).not.toBeInTheDocument();
   expect(within(row).queryByText(/Recorded award ceilings/)).not.toBeInTheDocument();
-  expect(within(summary).getByText("Project funding summary is unavailable")).toBeInTheDocument();
+  expect(within(summary).getByText("Project funding summary unavailable")).toBeInTheDocument();
   for (const label of PROJECTS_FUNDING_METRICS) {
     expect(within(summary).queryByText(label)).not.toBeInTheDocument();
   }
@@ -1060,9 +1061,9 @@ describe("cycle detail Projects withholds unavailable funding without hiding the
     await renderDetail("projects");
 
     expect(screen.getAllByText(CYCLE_ROW.title).length).toBeGreaterThan(0);
-    expect(screen.getByText("Part of this cycle could not be read")).toBeInTheDocument();
+    expect(screen.getByText("Partial cycle data unavailable")).toBeInTheDocument();
     expect(screen.getAllByText(new RegExp(label)).length).toBeGreaterThan(0);
-    expect(screen.queryByText("Funding records are not available yet")).not.toBeInTheDocument();
+    expect(screen.queryByText("Funding records unavailable")).not.toBeInTheDocument();
     expectProjectsFundingUnavailable();
   });
 
@@ -1073,9 +1074,9 @@ describe("cycle detail Projects withholds unavailable funding without hiding the
     await renderDetail("projects");
 
     expect(screen.getAllByText(CYCLE_ROW.title).length).toBeGreaterThan(0);
-    expect(screen.getByText("Funding records are not available yet")).toBeInTheDocument();
+    expect(screen.getByText("Funding records unavailable")).toBeInTheDocument();
     expect(screen.getByText(/pending a database update/)).toBeInTheDocument();
-    expect(screen.queryByText("Part of this cycle could not be read")).not.toBeInTheDocument();
+    expect(screen.queryByText("Partial cycle data unavailable")).not.toBeInTheDocument();
     expectProjectsFundingUnavailable();
   });
 
@@ -1097,8 +1098,8 @@ describe("cycle detail Projects withholds unavailable funding without hiding the
     }
     expect(within(summary).getByText(/The invoicing register shows the same invoice records to the cent/)).toBeInTheDocument();
     expect(screen.queryByText("Project funding unavailable")).not.toBeInTheDocument();
-    expect(screen.queryByText("Project funding summary is unavailable")).not.toBeInTheDocument();
-    expect(screen.queryByText("Part of this cycle could not be read")).not.toBeInTheDocument();
-    expect(screen.queryByText("Funding records are not available yet")).not.toBeInTheDocument();
+    expect(screen.queryByText("Project funding summary unavailable")).not.toBeInTheDocument();
+    expect(screen.queryByText("Partial cycle data unavailable")).not.toBeInTheDocument();
+    expect(screen.queryByText("Funding records unavailable")).not.toBeInTheDocument();
   });
 });

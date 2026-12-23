@@ -129,8 +129,8 @@ describe("InvoiceRecordComposer", () => {
 
   it("explains read-only access without offering invoice entry", () => {
     render(<InvoiceRecordComposer workspaceCalendar={{ timeZone: "UTC", source: "utc_fallback" }} workspaceId="w1" canWrite={false} projects={[]} />);
-    expect(screen.getByText("Read-only for member role")).toBeInTheDocument();
-    expect(screen.getByText("You can review the invoice register. Only workspace owners and administrators can add or change invoices.")).toBeInTheDocument();
+    expect(screen.getByText("Read-only invoice access")).toBeInTheDocument();
+    expect(screen.getByText("You can review the invoice register. Only owners and administrators can add or change invoices.")).toBeInTheDocument();
     expect(screen.queryByTestId("invoice-record-composer-open")).toBeNull();
     expect(screen.queryByRole("dialog")).toBeNull();
   });

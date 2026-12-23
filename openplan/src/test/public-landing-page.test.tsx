@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { ComponentPropsWithoutRef } from "react";
 import { describe, expect, it, vi } from "vitest";
 
@@ -50,7 +50,8 @@ describe("PublicLandingPage", () => {
 
     expect(
       screen.getByRole("heading", {
-        name: /Your maps, your public comments, and your report/i,
+        level: 1,
+        name: "Your maps, public comments and reports in one place",
       }),
     ).toBeInTheDocument();
 
@@ -60,10 +61,14 @@ describe("PublicLandingPage", () => {
     expect(primary).toHaveAttribute("href", "/sign-up?source=landing");
     expect(primary).toHaveClass("public-primary-link");
     expect(screen.queryByRole("link", { name: /^Request access$/i })).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Sign in to existing workspace/i })).toHaveClass("public-secondary-link");
+    const signIn = screen.getByRole("link", { name: "Sign in" });
+    expect(signIn).toHaveClass("public-secondary-link");
+    expect(signIn).toHaveAttribute("href", "/sign-in");
+    expect(screen.getByText("Free, open-source planning software")).toBeInTheDocument();
+    expect(screen.getByText(/There is no paid tier, per-seat charge or payment step/)).toBeInTheDocument();
 
     const proofPath = screen.getByRole("navigation", { name: "Source code and license" });
-    expect(within(proofPath).getByText(/read the code/i)).toBeInTheDocument();
+    expect(proofPath.closest("section")).toHaveTextContent("Access and licensing");
     expect(within(proofPath).getByRole("link", { name: /Source repository/i })).toHaveAttribute(
       "href",
       "https://github.com/nfredmond/openplan",
@@ -75,6 +80,29 @@ describe("PublicLandingPage", () => {
     expect(screen.getByText(/Getting started/i)).toBeInTheDocument();
     expect(screen.queryByText(/Current motion/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/dashboard theater/i)).not.toBeInTheDocument();
+  });
+
+  it("distinguishes four observed counts from the five-site study and links to the complete comparison", () => {
+    render(<PublicLandingPage />);
+    const figure = screen.getByRole("figure", { name: "Grass Valley traffic counts" });
+    const map = within(figure).getByRole("group", { name: "Caltrans count locations" });
+    expect(map).toHaveAccessibleDescription(/2023 average daily traffic from Caltrans. Four of five sites are shown/);
+    expect(within(map).getAllByRole("button")).toHaveLength(4);
+    const live = map.querySelector('[aria-live="polite"]');
+    expect(live).toHaveTextContent("35,500 vehicles per day");
+    for (const [station, count] of [
+      ["SR 20 at Jct Rte 49", "45,500"],
+      ["SR 49 at South Grass Valley", "26,000"],
+      ["SR 174 at Brunswick Rd", "10,300"],
+      ["SR 20 at Brunswick Rd", "35,500"],
+    ]) {
+      const button = within(map).getByRole("button", { name: station });
+      fireEvent.click(button);
+      expect(within(map).getByRole("button", { pressed: true })).toBe(button);
+      expect(live).toHaveTextContent(station);
+      expect(live).toHaveTextContent(count + " vehicles per day");
+    }
+    expect(within(figure).getByRole("link", { name: "View the study" })).toHaveAttribute("href", "/examples");
   });
 
   it("does not expose gated app routes as public previews", () => {
@@ -98,7 +126,7 @@ describe("PublicLandingPage", () => {
   it("explains the coverage limit at the point where a planner starts a corridor study", () => {
     render(<PublicLandingPage />);
     const study = screen.getByRole("link", { name: /Run your first corridor study/i });
-    expect(study).toHaveTextContent(/check which data cover it/i);
+    expect(study).toHaveTextContent(/Check census, transit and safety data for a corridor/i);
     expect(study).toHaveTextContent(/gaps in coverage may rule out a screening score/i);
     expect(document.body).not.toHaveTextContent(/get a scored corridor|score (?:it|any corridor)|anywhere in the United States/i);
   });

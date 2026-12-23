@@ -56,11 +56,11 @@ describe("the aerial mission creator", () => {
     fireEvent.change(screen.getByLabelText("Mission name"), {
       target: { value: "SR 49 lidar capture" },
     });
-    fireEvent.change(screen.getByLabelText("What kind of flight?"), {
+    fireEvent.change(screen.getByLabelText("Flight type"), {
       target: { value: "site_inspection" },
     });
     next();
-    fireEvent.change(screen.getByLabelText("When was it collected?"), {
+    fireEvent.change(screen.getByLabelText("Collection date"), {
       target: { value: "2026-08-20T09:30" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Log the mission" }));
@@ -98,7 +98,7 @@ describe("the aerial mission creator", () => {
     openFlow();
     fireEvent.change(screen.getByLabelText("Mission name"), { target: { value: "First flight" } });
     next();
-    fireEvent.change(screen.getByLabelText("Which area was flown?"), {
+    fireEvent.change(screen.getByLabelText("Flight area"), {
       target: { value: "Segment A only" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Log the mission" }));
@@ -112,7 +112,7 @@ describe("the aerial mission creator", () => {
     // it is also why the two assertions below need it.
     fireEvent.change(screen.getByLabelText("Mission name"), { target: { value: "Second flight" } });
     next();
-    expect(screen.getByLabelText("Which area was flown?")).toHaveValue("Ridge Road corridor");
+    expect(screen.getByLabelText("Flight area")).toHaveValue("Ridge Road corridor");
   });
 
   it("clears the confirmation when the next mission is started", async () => {
@@ -136,7 +136,7 @@ describe("the aerial mission creator", () => {
     fireEvent.change(screen.getByLabelText("Mission name"), { target: { value: "A flight" } });
     next();
 
-    expect(screen.getByLabelText("Which area was flown?")).toHaveValue("Ridge Road corridor");
+    expect(screen.getByLabelText("Flight area")).toHaveValue("Ridge Road corridor");
     expect(screen.getByText(/Narrow it to what was actually flown/i)).toBeInTheDocument();
   });
 

@@ -138,7 +138,7 @@ export function MeasureFundPanel({
     <section className="rounded-[0.75rem] border border-border/70 bg-background/80 p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 id="measure-receipts" className="text-base font-semibold">What the fund has received</h2>
+          <h2 id="measure-receipts" className="text-base font-semibold">Fund receipts</h2>
           {/* THE TOTAL AND ITS COVERAGE, in one block on purpose. */}
           <p className="mt-1 text-2xl font-semibold tabular-nums">
             {formatLedgerMoney(ledger.receivedTotal, currencyCode)}

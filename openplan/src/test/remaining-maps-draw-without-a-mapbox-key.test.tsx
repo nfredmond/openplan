@@ -368,7 +368,7 @@ describe("traffic volume map", () => {
   it("with neither, shows the shared notice instead of an error line", async () => {
     useNeitherEngine();
     await renderMap();
-    expect(screen.getByText("The traffic volume map can't be drawn here")).toBeInTheDocument();
+    expect(screen.getByText("Traffic volume map unavailable")).toBeInTheDocument();
     expect(screen.queryByText(/Mapbox token not configured/)).toBeNull();
     expect(fakeMaps()).toHaveLength(0);
   });

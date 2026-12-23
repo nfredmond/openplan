@@ -74,7 +74,7 @@ function ApprovedActionRecovery({ workspaceId, kind }: { workspaceId: string; ki
     <article id={`approved-${path}`} className="module-section-surface min-w-0">
       <div className="module-section-header">
         <div className="module-section-heading">
-          <h2 className="module-section-title">Your approved {kind} requests</h2>
+          <h2 className="module-section-title">Approved {kind} requests</h2>
           <p className="module-section-description">Check the saved result after an interrupted request. Checking does not run the action or renew its approval.</p>
         </div>
         <Button type="button" variant="outline" onClick={() => void refresh()} disabled={busy}>Check saved results</Button>

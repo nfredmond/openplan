@@ -205,7 +205,7 @@ describe("the reimbursement lane does not render a failed read as an answer", ()
     // Nothing failed, so nothing is disclosed. Without this assertion the two
     // tests below could not tell disclosure from a lane that always warns.
     expect(
-      screen.queryAllByText(/Part of this reimbursement view could not be read/i)
+      screen.queryAllByText(/Reimbursement records partly unavailable/i)
     ).toHaveLength(0);
     expect(
       screen.queryAllByText(/The invoice register could not be read/i)
@@ -233,7 +233,7 @@ describe("the reimbursement lane does not render a failed read as an answer", ()
     // read rather than a finding about what this workspace is owed. Internal
     // page, so the database's own message is shown to the person who can act.
     expect(
-      screen.getAllByText(/Part of this reimbursement view could not be read/i).length
+      screen.getAllByText(/Reimbursement records partly unavailable/i).length
     ).toBeGreaterThan(0);
     expect(
       screen.getAllByText(/this workspace's reimbursement invoice register/i).length
@@ -320,7 +320,7 @@ describe("the invoicing page does not render a failed membership read as an answ
       screen.getAllByText(/no workspace membership was found for this account/i).length
     ).toBeGreaterThan(0);
     expect(
-      screen.queryAllByText(/Your workspace memberships could not be read/i)
+      screen.queryAllByText(/Workspace membership unavailable/i)
     ).toHaveLength(0);
   });
 
@@ -336,7 +336,7 @@ describe("the invoicing page does not render a failed membership read as an answ
       screen.queryAllByText(/no workspace membership was found for this account/i)
     ).toHaveLength(0);
     expect(
-      screen.getAllByText(/Your workspace memberships could not be read/i).length
+      screen.getAllByText(/Workspace membership unavailable/i).length
     ).toBeGreaterThan(0);
     expect(
       screen.getAllByText(/permission denied for table "workspace_members"/i).length

@@ -99,7 +99,7 @@ export function MeasurePublicShareControl({
         <div className="flex items-start gap-2">
           <Globe className="mt-0.5 h-4 w-4 text-muted-foreground" />
           <div>
-            <h2 className="text-base font-semibold text-foreground">The oversight record</h2>
+            <h2 className="text-base font-semibold text-foreground">Public oversight record</h2>
             <p className="mt-1 text-xs text-muted-foreground">
               A read-only page for residents and the oversight committee: what the fund has received, what the
               ordinance says it must pay for, and who has claimed against it. Off until you turn it on.

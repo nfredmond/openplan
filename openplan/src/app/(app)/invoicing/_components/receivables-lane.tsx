@@ -305,7 +305,7 @@ export async function ReceivablesLane({
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 pb-4">
           <div className="space-y-1">
             <p className="text-xs font-semibold text-muted-foreground">Clients &amp; engagements</p>
-            <h3 className="text-lg font-semibold tracking-tight text-foreground">Who this workspace bills</h3>
+            <h3 className="text-lg font-semibold tracking-tight text-foreground">Clients and engagements</h3>
           </div>
           <div className="flex flex-wrap items-center gap-3">
             <ClientComposer workspaceId={workspaceId} canWrite={canWriteInvoices} />
@@ -346,7 +346,7 @@ export async function ReceivablesLane({
               return (
                 <li key={client.id} className="border border-border/60 bg-background/70 px-4 py-4">
                   <div className="flex flex-wrap items-center gap-2">
-                    <h4 className="text-base font-semibold tracking-tight text-foreground">{client.name}</h4>
+                    <h4 className="text-base font-semibold tracking-tight text-foreground [overflow-wrap:anywhere]">{client.name}</h4>
                     <StatusBadge tone="neutral">{titleCase(client.client_kind)}</StatusBadge>
                     {client.contact_email ? (
                       <span className="text-xs text-muted-foreground">
@@ -481,7 +481,7 @@ export async function ReceivablesLane({
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 pb-4">
           <div className="space-y-1">
             <p className="text-xs font-semibold text-muted-foreground">Time &amp; rates</p>
-            <h3 className="text-lg font-semibold tracking-tight text-foreground">The ledger behind the lines</h3>
+            <h3 className="text-lg font-semibold tracking-tight text-foreground">Time entries and rates</h3>
           </div>
           {!timeAndRatesUnavailable && unbilledSummary.entryCount > 0 ? (
             <div className={`${insetClass()} px-3 py-2 text-xs text-muted-foreground`}>

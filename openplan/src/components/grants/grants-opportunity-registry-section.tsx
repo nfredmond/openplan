@@ -72,9 +72,9 @@ export function GrantsOpportunityRegistrySection({
             <CalendarClock className="h-5 w-5" />
           </span>
           <div className="module-section-heading">
-            <h2 className="module-section-title">Funding opportunities across the workspace</h2>
+            <h2 className="module-section-title">Workspace funding opportunities</h2>
             <p className="module-section-description">
-              Review deadlines, decision status, linked project/program context, and editable decision notes without hopping record-by-record first.
+              Review deadlines, decisions, linked projects and programs, and decision notes.
             </p>
           </div>
         </div>
@@ -167,7 +167,7 @@ export function GrantsOpportunityRegistrySection({
       ) : filteredOpportunities.length === 0 ? (
         <div className="mt-5">
           <EmptyState
-            title="No opportunities match these filters"
+            title="No matching opportunities"
             description="Try a broader status or decision filter to bring the workspace grants registry back into view."
           />
         </div>

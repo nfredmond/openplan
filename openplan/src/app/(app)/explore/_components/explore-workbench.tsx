@@ -787,11 +787,11 @@ export function ExploreWorkbench({
         {!analysisResult && !mapUnavailableReason ? (
           <div className="analysis-explore-map-intro absolute left-4 top-4 z-10 max-w-[min(84%,360px)] text-foreground sm:left-5 sm:top-5">
             <p className="text-label font-bold text-[color:var(--accent-2)]">
-              Corridor Analysis
+              Corridor analysis
             </p>
-            <h2 className="mt-2 text-xl font-semibold tracking-tight text-foreground">
-              Start with your study area.
-            </h2>
+            <p className="mt-2 text-xl font-semibold tracking-tight text-foreground">
+              Study area setup
+            </p>
             <p className="mt-1.5 text-compact leading-relaxed text-muted-foreground">
               Search for your county, city, or metro area, or draw it, or upload a boundary file. Then
               frame the planning question and run the analysis.
@@ -800,13 +800,13 @@ export function ExploreWorkbench({
         ) : null}
       </div>
 
-      <aside className="analysis-explore-rail flex min-h-0 flex-col overflow-y-auto">
+      <div className="analysis-explore-rail flex min-h-0 flex-col overflow-y-auto">
         <div className="analysis-explore-rail-header">
           {/* One heading, not two. The eyebrow said "Corridor Analysis" and the
-              heading under it said "Corridor Analysis" again, and this page had
+              heading under it said "Corridor analysis" again, and this page had
               no h1 at all — so the first heading a screen reader met was a
               duplicate of the label above it. */}
-          <h1 className="text-lg font-semibold tracking-tight text-foreground">Corridor Analysis</h1>
+          <h1 className="text-lg font-semibold tracking-tight text-foreground">Corridor analysis</h1>
           {/* Nathaniel, 2026-08-13: the analysis pages were confusing because
               nothing said this one is not a step of the modeling job. One line
               says it now; the October 10 overhaul cut the two paragraphs that
@@ -831,7 +831,7 @@ export function ExploreWorkbench({
               <div className="analysis-studio-header">
                 <div className="analysis-studio-heading">
                   <p className="analysis-studio-label">Study setup</p>
-                  <h3 className="analysis-studio-title">Workspace and intake</h3>
+                  <h2 className="analysis-studio-title">Workspace access</h2>
                   <p className="analysis-studio-description">Connect the workspace and confirm membership. The study area is set below: pick a place, draw one, or upload a boundary file.</p>
                 </div>
                 <StatusBadge tone={resolveStatusTone(workspaceLoadState)}>{workspaceStatusLabel}</StatusBadge>
@@ -871,7 +871,7 @@ export function ExploreWorkbench({
                   <div className="analysis-sidepanel-row is-warning">
                     <div className="analysis-sidepanel-main">
                       <p className="analysis-sidepanel-title">Create the first workspace</p>
-                      <p className="analysis-sidepanel-body">No workspace membership detected. Create a workspace to start using Corridor Analysis.</p>
+                      <p className="analysis-sidepanel-body">No workspace membership detected. Create a workspace to start using Corridor analysis.</p>
                     </div>
                     <div className="analysis-studio-input-stack">
                       <Input
@@ -895,7 +895,7 @@ export function ExploreWorkbench({
 
                 {bootstrapChecklist.length > 0 ? (
                   <div className="analysis-studio-inline-meta">
-                    <p className="analysis-studio-inline-meta-label">Getting started in this workspace</p>
+                    <p className="analysis-studio-inline-meta-label">Workspace setup requirements</p>
                     <ul className="analysis-studio-checklist">
                       {bootstrapChecklist.map((item) => (
                         <li key={item}>{item}</li>
@@ -910,7 +910,7 @@ export function ExploreWorkbench({
             <div className="module-section-surface analysis-explore-context-surface">
               <div className="module-section-header">
                 <div className="module-section-heading">
-                  <p className="module-section-label">Project context</p>
+                  <h2 className="module-section-label">Project context</h2>
                   <p className="module-section-description">
                     {analysisContextLoadState === "loading"
                       ? "Loading project and dataset context…"
@@ -945,7 +945,7 @@ export function ExploreWorkbench({
                     </Button>
                   ) : null}
                   <Button asChild size="sm" variant="ghost">
-                    <Link href="/data-hub">Open Data Hub</Link>
+                    <Link href="/data-hub">Open Data hub</Link>
                   </Button>
                 </div>
               </div>
@@ -953,7 +953,7 @@ export function ExploreWorkbench({
               {analysisContext?.project ? (
                 <div className="mt-5 space-y-4">
                   {analysisContext.migrationPending ? (
-                    <SetupPendingNotice className="text-xs" consequence="Linked Data Hub datasets may not all appear here.">
+                    <SetupPendingNotice className="text-xs" consequence="Linked Data hub datasets may not all appear here.">
                       The database still needs the latest migration before linked datasets can fully appear here.
                     </SetupPendingNotice>
                   ) : linkedDatasetQueueState.items.length > 0 ? (
@@ -1020,7 +1020,7 @@ export function ExploreWorkbench({
                     </details>
                   ) : (
                     <div className="module-empty-state text-xs">
-                      No datasets are linked to this project yet. Add them in Data Hub.
+                      No datasets are linked to this project yet. Add them in Data hub.
                     </div>
                   )}
                 </div>
@@ -1113,7 +1113,7 @@ export function ExploreWorkbench({
           onCompareRun={compareRun}
           onClearComparison={clearComparison}
         />
-      </aside>
+      </div>
     </section>
   );
 }

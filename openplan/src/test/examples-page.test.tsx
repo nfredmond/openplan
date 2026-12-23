@@ -18,17 +18,23 @@ describe("ExamplesEvidenceCatalogPage", () => {
 
     expect(
       screen.getByRole("heading", {
-        name: /Open-source proof you can verify yourself/i,
+        level: 1, name: "Nevada County traffic screening",
       }),
     ).toBeInTheDocument();
-    expect(screen.getByText(/Inspect the proof trail/i)).toBeInTheDocument();
-    expect(screen.getByText(/Run it yourself/i)).toBeInTheDocument();
-    expect(screen.getByText(/One example is not a guarantee/i)).toBeInTheDocument();
-    expect(screen.getByText(/One completed run, verbatim/i)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Run details and sources" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "source counts" })).toHaveAttribute(
+      "href", "https://github.com/nfredmond/openplan/blob/main/workers/aequilibrae_worker/data/validation/nevada_county_priority_counts.csv",
+    );
+    expect(screen.getByRole("link", { name: "published run record" })).toHaveAttribute(
+      "href", "https://github.com/nfredmond/openplan/blob/main/openplan/src/lib/examples/nevada-county-2026-03-24.ts",
+    );
+    expect(screen.getByText(/do not establish accuracy elsewhere/i)).toBeInTheDocument();
+    expect(screen.getByText(/The record describes that run only/i)).toBeInTheDocument();
+    expect(screen.getByText(/caveats are quoted directly from the validation record/i)).toBeInTheDocument();
     expect(screen.getAllByText(/internal prototype only/i).length).toBeGreaterThan(0);
     // The prototype-only label is scoped to THE RUN it describes, not stated
     // as a verdict on the product.
-    expect(screen.getByText(/This run's screening gate/)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Screening status for this run" })).toBeInTheDocument();
     expect(screen.queryByText("Current status")).not.toBeInTheDocument();
     expect(screen.getAllByText(/237\.62%/i).length).toBeGreaterThan(0);
 

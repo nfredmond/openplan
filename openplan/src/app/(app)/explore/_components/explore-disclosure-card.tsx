@@ -18,7 +18,7 @@ export function ExploreDisclosureCard({ disclosureItems }: ExploreDisclosureCard
           <StatusBadge tone="info">Human approval required</StatusBadge>
         </div>
         <div className="space-y-2">
-          <CardTitle className="text-[1.02rem] font-semibold text-foreground">Methods, Assumptions &amp; AI Disclosure</CardTitle>
+          <CardTitle className="text-[1.02rem] font-semibold text-foreground"><h2 className="min-w-0 [overflow-wrap:anywhere]">Methods, assumptions, and AI disclosure</h2></CardTitle>
           <CardDescription className="max-w-xl text-sm leading-6 text-muted-foreground">
             Audit notes that should travel with this result before it becomes a client memo, grant attachment, or public-facing narrative.
           </CardDescription>

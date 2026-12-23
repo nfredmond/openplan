@@ -403,8 +403,8 @@ describe("RtpCycleProjectMap", () => {
     // and a test that only looked for the error message would report a missing
     // string rather than the defect that matters.
     await waitFor(() => expect(screen.queryByText(/Loading the projects/i)).toBeNull());
-    expect(screen.queryByText(/No projects are in this plan yet/i)).toBeNull();
-    expect(screen.queryByText(/No project in this plan has a location recorded yet/i)).toBeNull();
+    expect(screen.queryByText(/No projects linked/i)).toBeNull();
+    expect(screen.queryByText(/No project locations recorded/i)).toBeNull();
 
     expect(screen.getByText(/RTP financial schema is not available yet/i)).toBeTruthy();
     expect(screen.getByText(/20260805000003_rtp_financial_element\.sql/)).toBeTruthy();
@@ -418,7 +418,7 @@ describe("RtpCycleProjectMap", () => {
 
     render(<RtpCycleProjectMap rtpCycleId={CYCLE_ID} />);
 
-    expect(await screen.findByText(/No projects are in this plan yet/i)).toBeTruthy();
+    expect(await screen.findByText(/No projects linked/i)).toBeTruthy();
     expect(screen.getByText(/Attach projects to this cycle from a project's own page/i)).toBeTruthy();
   });
 
@@ -436,7 +436,7 @@ describe("RtpCycleProjectMap", () => {
     render(<RtpCycleProjectMap rtpCycleId={CYCLE_ID} />);
 
     expect(await screen.findByText(/has no map key set up/i)).toBeTruthy();
-    expect(screen.getByText(/No project in this plan has a location recorded yet/i)).toBeTruthy();
+    expect(screen.getByText(/No project locations recorded/i)).toBeTruthy();
     // The "N would be drawn" line is suppressed when N is zero rather than
     // claiming "0 of 3 projects have a location recorded and would be drawn".
     expect(screen.queryByText(/would be drawn/i)).toBeNull();
@@ -449,9 +449,9 @@ describe("RtpCycleProjectMap", () => {
     render(<RtpCycleProjectMap rtpCycleId={CYCLE_ID} />);
 
     expect(
-      await screen.findByText(/No project in this plan has a location recorded yet/i)
+      await screen.findByText(/No project locations recorded/i)
     ).toBeTruthy();
-    expect(screen.queryByText(/No projects are in this plan yet/i)).toBeNull();
+    expect(screen.queryByText(/No projects linked/i)).toBeNull();
   });
 
   it("renders a legend swatch for every portfolio role the catalog defines", async () => {
@@ -663,10 +663,10 @@ describe("RtpCycleProjectMap", () => {
     expect(mapboxMocks.Map.mock.results[0].type).toBe("throw");
     expect(mapboxMocks.Map.mock.results[0].value).toBe(startupError);
     expect(console.error).toHaveBeenCalledWith("[map] the map could not start", startupError);
-    expect(await screen.findByText(/The map could not start in this browser/i)).toBeTruthy();
+    expect(await screen.findByText(/Map unavailable/i)).toBeTruthy();
     // The plan's own facts survive a browser that cannot draw.
     expect(screen.getByText(/2 located projects in this plan are still listed above/i)).toBeTruthy();
-    expect(screen.queryByText(/No projects are in this plan yet/i)).toBeNull();
+    expect(screen.queryByText(/No projects linked/i)).toBeNull();
     expect(screen.getByTestId("rtp-cycle-project-map-canvas").id).toBe("rtp-cycle-project-map-canvas");
   });
 
@@ -682,7 +682,7 @@ describe("RtpCycleProjectMap", () => {
     render(<RtpCycleProjectMap rtpCycleId={CYCLE_ID} />);
 
     await waitFor(() => expect(screen.queryByText(/Loading the projects/i)).toBeNull());
-    expect(screen.queryByText(/No projects are in this plan yet/i)).toBeNull();
+    expect(screen.queryByText(/No projects linked/i)).toBeNull();
     expect(screen.getByText(/shape this panel does not recognise/i)).toBeTruthy();
     expect(screen.getByText(/not a finding that the plan has no projects/i)).toBeTruthy();
   });
@@ -702,7 +702,7 @@ describe("RtpCycleProjectMap", () => {
       expect(screen.getByText(/The project map could not be loaded/i)).toBeTruthy()
     );
     expect(screen.queryByText(/Loading the projects/i)).toBeNull();
-    expect(screen.queryByText(/No projects are in this plan yet/i)).toBeNull();
+    expect(screen.queryByText(/No projects linked/i)).toBeNull();
     expect(screen.getByText(/not a finding that the plan has no projects/i)).toBeTruthy();
   });
 
@@ -749,7 +749,7 @@ describe("RTP fetch identity and audience transitions", () => {
     expect(screen.queryByText(/Loading the projects programmed in this plan/i)).not.toBeNull();
     expect(screen.queryByText(/3 of 4 projects have no location recorded/i)).toBeNull();
     expect(screen.queryByTestId("rtp-cycle-project-map-canvas")).toBeNull();
-    expect(screen.queryByText(/No projects are in this plan yet/i)).toBeNull();
+    expect(screen.queryByText(/No projects linked/i)).toBeNull();
     expect(mapA.remove).toHaveBeenCalledTimes(1);
     expect(fetchLayer).toHaveBeenCalledTimes(2);
     expect(fetchLayer.mock.calls[1][0]).toBe(`/api/map-features/rtp-cycle-projects?rtpCycleId=${OTHER_CYCLE}`);
@@ -1046,8 +1046,8 @@ describe("RTP engine choice and asynchronous lifecycle", () => {
       expect(maplibreMocks.Map.mock.results[0].value).toBe(startupError);
       expect(console.error).toHaveBeenCalledWith("[map] the map could not start", startupError);
     }
-    expect(await screen.findByText(/The map could not start in this browser/i)).toBeTruthy();
-    expect(screen.queryByText(/No projects are in this plan yet/i)).toBeNull();
+    expect(await screen.findByText(/Map unavailable/i)).toBeTruthy();
+    expect(screen.queryByText(/No projects linked/i)).toBeNull();
     expect(mapboxMocks.Map).not.toHaveBeenCalled();
   });
 
@@ -1059,15 +1059,15 @@ describe("RTP engine choice and asynchronous lifecycle", () => {
     const map = maplibreMocks.instances[0];
     const canvas = screen.getByTestId("rtp-cycle-project-map-canvas");
     act(() => map.fire("error", { error: new Error("style unavailable") }));
-    expect(screen.getByText(/The map background could not be loaded/i).closest('[role="status"]')).not.toBeNull();
+    expect(screen.getByText(/Map background unavailable/i).closest('[role="status"]')).not.toBeNull();
     expect(screen.getByTestId("rtp-cycle-project-map-canvas")).toBe(canvas);
     expect(screen.getByText(/1 of 2 projects has no location recorded/i)).toBeTruthy();
-    expect(screen.queryByText(/No projects are in this plan yet/i)).toBeNull();
+    expect(screen.queryByText(/No projects linked/i)).toBeNull();
     act(() => map.fire("load"));
-    expect(screen.queryByText(/The map background could not be loaded/i)).toBeNull();
+    expect(screen.queryByText(/Map background unavailable/i)).toBeNull();
     expect(map.sources["rtp-cycle-projects"]).toBeDefined();
     act(() => map.fire("error", { error: new Error("a later tile failed") }));
-    expect(screen.queryByText(/The map background could not be loaded/i)).toBeNull();
+    expect(screen.queryByText(/Map background unavailable/i)).toBeNull();
     expect(mapboxMocks.Map).not.toHaveBeenCalled();
     view.unmount();
   });
@@ -1080,14 +1080,14 @@ describe("RTP engine choice and asynchronous lifecycle", () => {
     const map = mapboxMocks.instances[0];
     const canvas = screen.getByTestId("rtp-cycle-project-map-canvas");
     act(() => vi.advanceTimersByTime(14_999));
-    expect(screen.queryByText(/The map background could not be loaded/i)).toBeNull();
+    expect(screen.queryByText(/Map background unavailable/i)).toBeNull();
     act(() => vi.advanceTimersByTime(1));
-    expect(screen.getByText(/The map background could not be loaded/i)).toBeTruthy();
+    expect(screen.getByText(/Map background unavailable/i)).toBeTruthy();
     expect(screen.getByTestId("rtp-cycle-project-map-canvas")).toBe(canvas);
     expect(libraryLoad.requested).not.toHaveBeenCalled();
     expect(maplibreMocks.Map).not.toHaveBeenCalled();
     act(() => map.fire("load"));
-    expect(screen.queryByText(/The map background could not be loaded/i)).toBeNull();
+    expect(screen.queryByText(/Map background unavailable/i)).toBeNull();
     expect(vi.getTimerCount()).toBe(0);
     view.unmount();
   });
@@ -1098,7 +1098,7 @@ describe("RTP engine choice and asynchronous lifecycle", () => {
     render(<RtpCycleProjectMap collection={collection({ features: [feature()] })} audience="public" />);
     const map = mapboxMocks.instances[0];
     act(() => map.fire("error", { error: new Error("401 invalid or expired public token") }));
-    expect(screen.getByText(/The map background could not be loaded/i)).toBeTruthy();
+    expect(screen.getByText(/Map background unavailable/i)).toBeTruthy();
     expect(libraryLoad.requested).not.toHaveBeenCalled();
     expect(maplibreMocks.Map).not.toHaveBeenCalled();
     expect(mapboxMocks.Map).toHaveBeenCalledTimes(1);

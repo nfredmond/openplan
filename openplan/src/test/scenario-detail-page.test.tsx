@@ -357,7 +357,7 @@ describe("ScenarioSetDetailPage", () => {
     await renderPage("comparisons");
 
     expect(screen.getByText(/Scenario-linked report records/i)).toBeInTheDocument();
-    expect(screen.getByText(/Protected Bike Packet needs packet attention/i)).toBeInTheDocument();
+    expect(screen.getByText(/Protected Bike Packet: packet review/i)).toBeInTheDocument();
     expect(
       screen.getAllByText(/Next action: open this report and regenerate the packet\./i)
     ).toHaveLength(2);
@@ -520,7 +520,7 @@ describe("ScenarioSetDetailPage", () => {
     expect(screen.getByText(/0 export-ready/i)).toBeInTheDocument();
     expect(screen.getByText(/1 needs source review/i)).toBeInTheDocument();
     expect(screen.getByText(/Source context review/i)).toBeInTheDocument();
-    expect(screen.getByText(/Structured source context was not captured/i)).toBeInTheDocument();
+    expect(screen.getByText(/Source context not recorded/i)).toBeInTheDocument();
     expect(screen.getByText(/may predate structured source-context metadata/i)).toBeInTheDocument();
     expect(screen.getByText(/operator verifies the run links, assumptions, caveats, and report packet linkage/i)).toBeInTheDocument();
     expect(screen.getByText(/No raw behavioral-onramp KPI rows are read or inferred here/i)).toBeInTheDocument();
@@ -597,7 +597,7 @@ describe("ScenarioSetDetailPage", () => {
     expect(screen.getByText(/Export-ready protected bike comparison/i)).toBeInTheDocument();
     expect(screen.getByText(/Old protected bike comparison/i)).toBeInTheDocument();
     expect(screen.getByText(/Saved source context/i)).toBeInTheDocument();
-    expect(screen.getByText(/Structured source context was not captured/i)).toBeInTheDocument();
+    expect(screen.getByText(/Source context not recorded/i)).toBeInTheDocument();
     expect(screen.getByText(/ready for a draft comparison packet/i)).toBeInTheDocument();
     expect(screen.getByText(/No raw behavioral-onramp KPI rows are read or inferred here/i)).toBeInTheDocument();
     expect(screen.queryByText(/rawBehavioralOnrampKpiReader/i)).not.toBeInTheDocument();
@@ -826,7 +826,7 @@ describe("ScenarioSetDetailPage", () => {
       for (const tab of ["overview", "comparisons"] as const) {
         await renderPage(tab);
 
-        expect(screen.getByText(/Part of this scenario set could not be read/i)).toBeInTheDocument();
+        expect(screen.getByText(/Some scenario records unavailable/i)).toBeInTheDocument();
         expect(screen.getByText(/could not read this scenario set's entries/i)).toBeInTheDocument();
         // Internal page — the operator detail is shown, because whoever reads it
         // can act on it.
@@ -835,7 +835,7 @@ describe("ScenarioSetDetailPage", () => {
         expect(screen.queryByText(/^Missing$/)).not.toBeInTheDocument();
 
         if (tab === "overview") {
-          // The Analysis Studio handoff lists alternatives on the overview.
+          // The Corridor comparisons lists alternatives on the overview.
           expect(screen.queryByText(/No alternatives registered yet\./i)).not.toBeInTheDocument();
           expect(
             screen.getByText(/entries could not be read, so its alternatives cannot be listed/i)
@@ -860,7 +860,7 @@ describe("ScenarioSetDetailPage", () => {
 
       await renderPage("comparisons");
 
-      expect(screen.getByText(/Part of this scenario set could not be read/i)).toBeInTheDocument();
+      expect(screen.getByText(/Some scenario records unavailable/i)).toBeInTheDocument();
       expect(screen.getByText(/could not read this project's reports/i)).toBeInTheDocument();
       expect(screen.queryByText(/No linked reports yet\./i)).not.toBeInTheDocument();
       expect(
@@ -898,13 +898,13 @@ describe("ScenarioSetDetailPage", () => {
 
       await renderPage("overview");
 
-      expect(screen.queryByText(/Part of this scenario set could not be read/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/Some scenario records unavailable/i)).not.toBeInTheDocument();
       expect(screen.getByText(/No alternatives registered yet\./i)).toBeInTheDocument();
 
       cleanup();
       await renderPage("comparisons");
 
-      expect(screen.queryByText(/Part of this scenario set could not be read/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/Some scenario records unavailable/i)).not.toBeInTheDocument();
       expect(screen.getByText(/No comparison cards yet\./i)).toBeInTheDocument();
       expect(screen.getByText(/No linked reports yet\./i)).toBeInTheDocument();
       expect(screen.getByText(/No saved comparison snapshots yet\./i)).toBeInTheDocument();

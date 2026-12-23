@@ -90,7 +90,7 @@ function Progress({ userId, workspaceId, campaignId, requestId, actorId, sourceI
           </div>)}</dl>
         </>}
         {summary.resourceAssessment ? <section aria-label="Continuation task limit" className="space-y-2 text-sm">
-          <h5 className="font-semibold">Next continuation exceeds its saved task limit</h5>
+          <h5 className="font-semibold">Continuation task limit exceeded</h5>
           <p>Task {summary.resourceAssessment.taskIndex + 1} requires {summary.resourceAssessment.requiredTaskBytes.toLocaleString("en-US")} bytes. Its saved limit is {summary.resourceAssessment.taskByteLimit.toLocaleString("en-US")} bytes.</p>
           <p className="max-w-prose">This assessment uses saved source material and verified earlier results. It does not establish whether a provider call occurred. Preserve the original request and inspect saved results before preparing a separate request with a larger task limit and separate execution permission. Do not shorten source material to fit.</p>
         </section> : null}

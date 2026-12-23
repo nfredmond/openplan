@@ -46,10 +46,12 @@ function buildFundingSnapshot(overrides: Partial<NonNullable<Parameters<typeof R
 }
 
 describe("RtpReportDetail", () => {
-  it("isolates packet HTML and prefers the latest artifact timestamp for freshness", () => {
+  it.each([{}, { canWrite: false }, { canWrite: true }, { canWrite: false, permissionsUnavailable: true }])(
+    "isolates packet HTML and prefers the latest artifact timestamp for freshness with permissions %j", (permissions) => {
     const html = "<style>.grid { grid-template-columns: repeat(2, 1fr); }</style><p>Synthetic packet preview</p><script>window.packetScriptRan = true</script>";
     render(
       <RtpReportDetail
+        {...permissions}
         report={{
           id: "report-1",
           title: "Nevada County RTP Packet",
@@ -84,6 +86,7 @@ describe("RtpReportDetail", () => {
             sort_order: 0,
             config_json: {},
           },
+          { id: "section-excluded", section_key: "appendix_references", title: "Saved appendix", enabled: false, sort_order: 2, config_json: {} },
         ]}
         artifacts={[
           {
@@ -149,7 +152,19 @@ describe("RtpReportDetail", () => {
         }}
       />
     );
-    const frame = screen.getByTitle("Latest report artifact preview");
+    if ("canWrite" in permissions && permissions.canWrite) {
+      expect(screen.getByTestId("report-detail-controls")).toBeInTheDocument();
+      expect(screen.getByTestId("rtp-report-section-controls")).toBeInTheDocument();
+      expect(screen.queryByLabelText("Read-only report details")).not.toBeInTheDocument();
+    } else {
+      expect(screen.queryByTestId("report-detail-controls")).not.toBeInTheDocument();
+      expect(screen.queryByTestId("rtp-report-section-controls")).not.toBeInTheDocument();
+      expect(screen.getByLabelText("Read-only report details")).toBeInTheDocument();
+      expect(document.getElementById("detail-title")).toHaveTextContent("Nevada County RTP Packet");
+      expect(screen.getByText("Project pipeline", { selector: "span" }).parentElement).toHaveTextContent("Included | Order 1");
+      expect(screen.getByText("Saved appendix", { selector: "span" }).parentElement).toHaveTextContent("Excluded | Order 3");
+    }
+    const frame = screen.getByTitle("Latest report preview");
     expect(frame).toHaveAttribute("srcdoc", html);
     expect(frame).toHaveAttribute("sandbox", "allow-same-origin");
     expect(document.querySelector("style")).toBeNull();
@@ -165,7 +180,7 @@ describe("RtpReportDetail", () => {
     expect(screen.getByText("Artifact artifact-1")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Download HTML" })).toHaveAttribute("href", "/api/reports/report-1/artifacts/artifact-1/download");
     expect(screen.getByRole("link", { name: "Download PDF" })).toHaveAttribute("href", "/api/reports/report-1/artifacts/artifact-old/download");
-    expect(screen.getByText("Live comment-response posture")).toBeInTheDocument();
+    expect(screen.getByText("Public comments and responses")).toBeInTheDocument();
     expect(screen.getAllByText("Comment-response foundation ready").length).toBeGreaterThan(0);
     expect(screen.getByText("Approved categorized items ready for packet handoff.")).toBeInTheDocument();
   });
@@ -272,7 +287,7 @@ describe("RtpReportDetail", () => {
       />
     );
 
-    expect(screen.getByText("Grants follow-through")).toBeInTheDocument();
+    expect(screen.getByText("Grant actions")).toBeInTheDocument();
     expect(screen.getAllByText("Public review active").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Review loop still open").length).toBeGreaterThan(0);
     expect(screen.getByText(/Next operator move: Close pending comment review\./i)).toBeInTheDocument();

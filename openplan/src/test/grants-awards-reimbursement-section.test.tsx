@@ -345,7 +345,7 @@ describe("Grants award project counts", () => {
     expect(card("Award records").querySelector(".module-summary-value")).toHaveTextContent("1");
     expect(screen.getByText("Projects unavailable")).toBeInTheDocument();
     expect(screen.getByText("Project award summaries unavailable", { selector: "p" })).toBeInTheDocument();
-    expect(screen.getByText("Award records exist in this workspace, but their project summaries are unavailable in this view.")).toBeInTheDocument();
+    expect(screen.getByText("Award records exist, but their project summaries are unavailable in this view.")).toBeInTheDocument();
     expect(screen.queryByText("No recorded awards yet")).toBeNull();
     expect(screen.queryByText("0 projects")).toBeNull();
   });

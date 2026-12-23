@@ -23,7 +23,7 @@ export function ProjectActivityTimeline({ timelineItems, deliverableReadState = 
             <FileClock className="h-5 w-5" />
           </span>
           <div className="module-section-heading">
-            <h2 className="module-section-title">Everything happening in one feed</h2>
+            <h2 className="module-section-title">Project activity</h2>
           </div>
         </div>
       </div>

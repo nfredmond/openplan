@@ -143,7 +143,7 @@ export function ExploreStudyAreaPanel({
         <div className="analysis-studio-header">
           <div className="analysis-studio-heading">
             <p className="analysis-studio-label">Study area</p>
-            <h3 className="analysis-studio-title">Pick the area to analyze</h3>
+            <h2 className="analysis-studio-title">Study area</h2>
             <p className="analysis-studio-description">
               Search for any US county, city, town, CDP, or metro area, or draw the area on the map. No
               file needed. This sets the boundary for the run; it does not analyze anything on its own.

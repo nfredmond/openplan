@@ -66,7 +66,7 @@ export function RtpPublicShareControls({
         <div className="flex items-start gap-2">
           <Globe className="mt-0.5 h-4 w-4 text-muted-foreground" />
           <div>
-            <p className="text-sm font-semibold text-foreground">Public &ldquo;why we fund this&rdquo; view</p>
+            <h2 className="min-w-0 break-words [overflow-wrap:anywhere] text-sm font-semibold text-foreground">Public project priorities</h2>
             <p className="text-xs text-muted-foreground">
               Publish a read-only page showing the prioritized portfolio and the reasons behind it, to share with the community.
             </p>

@@ -101,7 +101,7 @@ export function ExploreStudyBriefControls({
     () => [
       {
         id: "question",
-        title: "What do you want to know about this corridor?",
+        title: "Planning question",
         hint: "Write it as a question a colleague would understand. The analysis answers this, and the report repeats it back.",
         fields: [
           {
@@ -136,7 +136,7 @@ export function ExploreStudyBriefControls({
       },
       {
         id: "project",
-        title: "Which project is this for?",
+        title: "Project association",
         hint: "Optional. Attaching it means the run shows up on that project's page instead of only here.",
         fields: [{ name: "projectId", label: "a project" }],
         render: (flow) => (
@@ -164,7 +164,7 @@ export function ExploreStudyBriefControls({
         // sentence are the funders' own names — "Active Transportation Program",
         // "Safe Streets and Roads for All" — and two spellings of the same word
         // on one screen reads as a mistake to the planner who has to trust it.
-        title: "Which program should the report be written for?",
+        title: "Report program",
         hint: "This only changes how the written report is framed. The analysis itself is the same either way.",
         fields: [{ name: "reportTemplate", label: "a report template" }],
         render: (flow) => (
@@ -198,7 +198,7 @@ export function ExploreStudyBriefControls({
 
   const flow = useGuidedFlow<BriefValues>({
     id: "corridor-analysis-brief",
-    title: "Set up the analysis",
+    title: "Analysis setup",
     submitLabel: "Run the analysis",
     initialValues: { queryText: "", projectId: "", reportTemplate: "atp" },
     steps,
@@ -250,7 +250,7 @@ export function ExploreStudyBriefControls({
       <div className="analysis-studio-header">
         <div className="analysis-studio-heading">
           <p className="analysis-studio-label">Study brief</p>
-          <h3 className="analysis-studio-title">What are you asking about this corridor?</h3>
+          <h2 className="analysis-studio-title">Planning question</h2>
           <p className="analysis-studio-description">
             Draw the corridor on the map, then set up the question you want answered. The report is
             written from that question.
@@ -327,7 +327,7 @@ export function ExploreStudyBriefControls({
           ) : null}
         </div>
 
-        {error ? <ErrorState compact title="Please review" description={error} /> : null}
+        {error ? <ErrorState compact title="Input review required" description={error} /> : null}
       </div>
 
       <GuidedFlow flow={flow} />

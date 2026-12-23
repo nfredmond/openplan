@@ -50,7 +50,7 @@ import { moduleMetadata } from "@/lib/ui/page-title";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import { todayInWorkspace } from "@/lib/time/workspace-calendar";
 
-export const metadata = moduleMetadata("Data Hub");
+export const metadata = moduleMetadata("Data hub");
 
 type ConnectorRow = {
   id: string;
@@ -190,10 +190,10 @@ export default async function DataHubPage() {
         <article className="module-intro-card">
           <div className="module-intro-kicker">
             <ShieldAlert className="h-3.5 w-3.5" />
-            Workspace access required
+            Data hub
           </div>
           <div className="module-intro-body">
-            <h1 className="module-intro-title">Data Hub needs an authenticated workspace membership</h1>
+            <h1 className="module-intro-title">Workspace access required</h1>
             <p className="module-intro-description">
               Sign in, or create a workspace first. Datasets belong to a workspace, so there is nothing to show until
               you are in one.
@@ -445,7 +445,7 @@ export default async function DataHubPage() {
   }> = [
     {
       label: "Census / ACS",
-      detail: "Corridor Analysis already captures corridor demographic retrieval metadata.",
+      detail: "Corridor analysis already captures corridor demographic retrieval metadata.",
       tone: "success",
       kicker: null,
     },
@@ -466,7 +466,7 @@ export default async function DataHubPage() {
     },
     {
       label: "Crash / safety inputs",
-      detail: "Data Hub now gives these sources a home instead of leaving them implicit in analysis flows.",
+      detail: "Data hub now gives these sources a home instead of leaving them implicit in analysis flows.",
       tone: "neutral",
       kicker: null,
     },
@@ -498,7 +498,7 @@ export default async function DataHubPage() {
           <div className="flex items-start gap-3 text-sm">
             <ShieldAlert className="mt-0.5 h-4.5 w-4.5 shrink-0" />
             <div>
-              <p className="font-semibold">The latest Data Hub database update has not been applied yet.</p>
+              <p className="font-semibold">The latest Data hub database update has not been applied yet.</p>
               <p className="mt-1 opacity-90">
                 Live records will stay empty until the latest database update is applied. This prevents the page from failing before the schema is ready.
               </p>
@@ -544,16 +544,11 @@ export default async function DataHubPage() {
       />
 
       {/*
-        THE AGENCY'S OWN GIS FILES — the Data Hub's job in one section.
+        The Data hub makes agency GIS layers available in Safety, Aerial
+        and Corridor analysis. A planner can upload a layer once and
+        compare it with other evidence throughout the product.
 
-        This is where a planning department brings the layers it already has:
-        the bike network, city limits, zoning, parcels. They are uploaded once
-        here and become toggles on the maps a planner READS: Safety, Aerial, and
-        — since 2026-08-12 — Corridor Analysis. That is the whole point: the
-        alternative is a planner who has their own parcel fabric and no way to
-        see it beside the work they are doing in this product.
-
-        The Corridor Analysis sentence used to say the opposite, and this file
+        The Corridor analysis sentence used to say the opposite, and this file
         is where the correction had to land. Explore builds its own Mapbox
         instance and the shell backdrop suppresses itself there, so the one page
         a planner opens IN ORDER TO READ A MAP was the one page their own layers
@@ -575,7 +570,7 @@ export default async function DataHubPage() {
               <Layers className="h-5 w-5" />
             </span>
             <div className="module-section-heading">
-              <h2 className="module-section-title">The GIS files your agency already has</h2>
+              <h2 className="module-section-title">Agency GIS files</h2>
             </div>
           </div>
         </div>
@@ -601,14 +596,14 @@ export default async function DataHubPage() {
                 <Link2 className="h-5 w-5" />
               </span>
               <div className="module-section-heading">
-                <h2 className="module-section-title">Governed source endpoints</h2>
+                <h2 className="module-section-title">Source connections</h2>
               </div>
             </div>
           </div>
 
           {connectors.length === 0 ? (
             <div className="module-empty-state mt-5 text-sm">
-              Data Hub records where your data comes from. Each connector documents one live source, so
+              Data hub records where your data comes from. Each connector documents one live source, so
               everything built on it can say where its numbers originated. Register your first source to
               get started.
               <div className="mt-3">
@@ -661,9 +656,9 @@ export default async function DataHubPage() {
         <article className="module-section-surface xl:col-span-2">
           <div className="module-section-header">
             <div className="module-section-heading">
-              <h2 className="module-section-title">Datasets, with where they came from</h2>
+              <h2 className="module-section-title">Datasets and sources</h2>
               <p className="module-section-description">
-                The full list. Denser than the cards above because this is where the detail lives.
+                Registered datasets, their sources, coverage, refresh status, and linked outputs.
               </p>
             </div>
             <Link href="/projects" className="inline-flex items-center gap-1.5 text-sm font-semibold text-muted-foreground transition hover:text-primary">
@@ -813,7 +808,7 @@ export default async function DataHubPage() {
                       <summary>Source, outputs and refresh details</summary>
                     <div className="module-record-detail-grid cols-3 mt-3">
                       <div className="module-note text-sm">
-                        <p className="font-medium text-foreground">Dependent output context</p>
+                        <p className="font-medium text-foreground">Linked output requirements</p>
                         <p className="mt-2">
                           {dependentOutputContext.detail}
                         </p>
@@ -822,15 +817,15 @@ export default async function DataHubPage() {
                           {dependentOutputContext.needs.length > 0 ? ` Needs ${dependentOutputContext.needs.slice(0, 2).join(" and ")}.` : " Ready for supervised handoff."}
                         </p>
                         <p className="mt-2 text-xs text-muted-foreground">
-                          Map posture: {thematicReady
+                          Map availability: {thematicReady
                             ? dataset.geometry_attachment === "analysis_corridor"
                               ? `Thematic-ready via ${dataset.thematic_metric_label || titleize(dataset.thematic_metric_key)} on analysis corridor geometry.`
                               : dataset.geometry_attachment === "analysis_crash_points"
                                 ? `Thematic-ready via ${dataset.thematic_metric_label || titleize(dataset.thematic_metric_key)} on analysis crash-point geometry.`
                                 : `Thematic-ready via ${dataset.thematic_metric_label || titleize(dataset.thematic_metric_key)} on analysis tracts.`
                             : overlayReady
-                              ? "Drawable in Corridor Analysis as a coverage footprint."
-                              : "Registry only for now; not drawable in Corridor Analysis yet."}
+                              ? "Drawable in Corridor analysis as a coverage footprint."
+                              : "Registry only for now; not drawable in Corridor analysis yet."}
                         </p>
                       </div>
                       <div className="module-note text-sm">
@@ -843,7 +838,7 @@ export default async function DataHubPage() {
                         </p>
                       </div>
                       <div className="module-note text-sm">
-                        <p className="font-medium text-foreground">Refresh posture</p>
+                        <p className="font-medium text-foreground">Refresh status</p>
                         <p className="mt-2">Last refreshed: {fmtDateTime(dataset.last_refreshed_at)}</p>
                         <p className="mt-1 break-all">
                           Schema: {dataset.schema_version || "Unknown"}
@@ -868,7 +863,7 @@ export default async function DataHubPage() {
                 <RefreshCw className="h-5 w-5" />
               </span>
               <div className="module-section-heading">
-                <h2 className="module-section-title">Refreshes you recorded</h2>
+                <h2 className="module-section-title">Recorded refresh runs</h2>
                 <p className="module-section-description">
                   These are refreshes someone on your team did, or plans to do. OpenPlan does not run them for you:
                   nothing here is scheduled or automatic.
@@ -942,7 +937,7 @@ export default async function DataHubPage() {
           the #register-data-source anchor. */}
       <section aria-labelledby="data-hub-register" className="grid gap-4">
         <h2 id="data-hub-register" className="module-section-title">
-          Register a source
+          Source registration
         </h2>
       <div className="grid gap-6 xl:grid-cols-[0.98fr_1.02fr]">
         <div id="register-data-source" className="space-y-6">
@@ -961,7 +956,7 @@ export default async function DataHubPage() {
         <article className="module-section-surface">
           <div className="module-section-header">
             <div className="module-section-heading">
-              <h2 className="module-section-title">The sources everything else is built on</h2>
+              <h3 className="module-section-title">Source reference</h3>
               <p className="module-section-description">
                 What counts as a source you can cite, as opposed to something OpenPlan worked out from it.
               </p>

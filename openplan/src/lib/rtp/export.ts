@@ -33,8 +33,7 @@ import {
 import {
   buildPortfolioPriorityNarrative,
   buildRtpPriorityRationale,
-  computeRtpPriorityScore,
-  priorityTierLabel,
+  priorityAssessmentLabel,
 } from "@/lib/rtp/priority-scoring";
 import type { PortfolioFundingSnapshot, ProjectFundingProfileScan } from "@/lib/projects/funding";
 import { formatMoney } from "@/lib/money/format";
@@ -838,27 +837,22 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput): string {
   }
 
   if (enabledSectionKeys.includes("portfolio_posture")) {
-    const priorityTierCounts = { high: 0, medium: 0, low: 0, unscored: 0 };
-    for (const link of linkedProjects) {
-      priorityTierCounts[computeRtpPriorityScore(link.priority_scores ?? {}).tier] += 1;
-    }
-    const priorityRollup = `${priorityTierCounts.high} high · ${priorityTierCounts.medium} moderate · ${priorityTierCounts.low} lower · ${priorityTierCounts.unscored} unscored`;
     const portfolioPriority = buildPortfolioPriorityNarrative(linkedProjects.map((link) => link.priority_scores ?? {}), priorityCriteria);
+    const { tierCounts } = portfolioPriority;
+    const priorityRollup = `${tierCounts.high} high · ${tierCounts.medium} moderate · ${tierCounts.low} lower · ${tierCounts.partial} partial · ${tierCounts.unscored} unscored`;
 
     sections.push(`
   <section class="section">
     <h2>Portfolio posture</h2>
     <p class="muted">${esc(`${stats.constrainedProjectCount} constrained · ${stats.illustrativeProjectCount} illustrative · ${stats.candidateProjectCount} candidate`)}</p>
-    <p class="muted">Priority mix (VMT/GHG/safety/equity + local–federal alignment): ${esc(priorityRollup)}</p>
-    ${portfolioPriority.scoredCount > 0 ? `<p><strong>Why this portfolio:</strong> ${esc(portfolioPriority.narrative)}</p>` : ""}
+    <p class="muted">Priority mix (tiers for complete assessments only): ${esc(priorityRollup)}</p>
+    <p><strong>Portfolio assessment coverage:</strong> ${esc(portfolioPriority.narrative)}</p>
     ${linkedProjects.length === 0 ? '<p class="muted">No linked projects yet.</p>' : ""}
     ${linkedProjects
       .map((link) => {
         const priority = buildRtpPriorityRationale(link.priority_scores ?? {}, priorityCriteria);
         const scored = priority.summary.scoredCriteria > 0;
-        const priorityMeta = scored
-          ? ` · Priority ${priority.summary.composite}/100 (${esc(priorityTierLabel(priority.summary.tier))})`
-          : "";
+        const priorityMeta = ` · ${esc(priorityAssessmentLabel(priority.summary))}`;
         const rationaleText = scored
           ? priority.narrative
           : link.priority_rationale?.trim() || link.project?.summary?.trim() || "No prioritization rationale recorded yet.";

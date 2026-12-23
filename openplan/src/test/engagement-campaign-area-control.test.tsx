@@ -101,7 +101,7 @@ describe("the operator can see and set what frames the public map", () => {
 
     render(<EngagementCampaignControls campaign={campaign} projects={[]} />);
 
-    expect(await screen.findByText(/Could not read where the public map opens/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Public map starting view unavailable/i)).toBeInTheDocument();
     // The honest failure must not be dressed up as the ordinary empty state.
     expect(screen.queryByText(/no area has been set for this page/i)).toBeNull();
   });

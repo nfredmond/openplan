@@ -43,7 +43,7 @@ export function CountyRunBehavioralKpisSection({
             <Gauge className="h-5 w-5" />
           </span>
           <div className="module-section-heading">
-            <h2 className="module-section-title">Travel measures for this county</h2>
+            <h2 className="module-section-title">County travel measures</h2>
             <p className="module-section-description">
               Trips, vehicle-miles, and mode shares for this county run. Results from a run that is
               still <ScreeningGradeLink /> are hidden until you ask for them, because the same rule

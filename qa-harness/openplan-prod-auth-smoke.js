@@ -224,9 +224,9 @@ async function main() {
 
     await page.goto(`${productionBaseUrl}/plans/${ids.planId}`, { waitUntil: 'networkidle' });
     await page.getByText(planTitle, { exact: false }).first().waitFor({ timeout: 20000 });
-    await page.getByText('Supporting model basis', { exact: false }).first().waitFor({ timeout: 20000 });
+    await page.getByText('Supporting models', { exact: false }).first().waitFor({ timeout: 20000 });
     await page.getByText(modelTitle, { exact: false }).first().waitFor({ timeout: 20000 });
-    notes.push('Plan detail loaded and surfaced Supporting model basis with the linked model.');
+    notes.push('Plan detail loaded and surfaced Supporting models with the linked model.');
     await screenshot('prod-auth-smoke-06-plan-detail');
 
     await page.goto(`${productionBaseUrl}/programs/${ids.programId}`, { waitUntil: 'networkidle' });

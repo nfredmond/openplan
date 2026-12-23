@@ -13,9 +13,9 @@ export default function ProgramsError({
     <ModuleError
       error={error}
       reset={reset}
-      moduleName="Programming Cycles"
+      moduleName="Programming cycles"
       backHref="/programs"
-      backLabel="Back to Programming Cycles"
+      backLabel="Back to Programming cycles"
       logTag="programs-error"
     />
   );

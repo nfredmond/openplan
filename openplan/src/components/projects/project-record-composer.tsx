@@ -200,7 +200,7 @@ export function ProjectRecordComposer({
   const milestoneSteps: GuidedFlowStep<MilestoneValues>[] = [
     {
       id: "what",
-      title: "What has to happen?",
+      title: "Milestone details",
       hint: "A milestone is a date the project has to hit: an approval, a hearing, a hand-off.",
       fields: [
         {
@@ -218,7 +218,7 @@ export function ProjectRecordComposer({
           <GuidedFlowRow flow={flow} name="milestoneTitle" label="Name">
             <Input {...flow.text("milestoneTitle")} placeholder="LAPM authorization checklist packet ready" />
           </GuidedFlowRow>
-          <GuidedFlowRow flow={flow} name="milestoneSummary" label="What is it, in a sentence?">
+          <GuidedFlowRow flow={flow} name="milestoneSummary" label="Milestone description">
             <Textarea
               {...flow.text("milestoneSummary")}
               rows={3}
@@ -226,7 +226,7 @@ export function ProjectRecordComposer({
             />
           </GuidedFlowRow>
           <div className="grid gap-4 sm:grid-cols-2">
-            <GuidedFlowRow flow={flow} name="milestoneType" label="Kind of milestone">
+            <GuidedFlowRow flow={flow} name="milestoneType" label="Milestone type">
               <select className={selectClassName} {...flow.text("milestoneType")}>
                 <option value="authorization">Authorization</option>
                 <option value="agreement">Agreement</option>
@@ -240,7 +240,7 @@ export function ProjectRecordComposer({
                 <option value="other">Other</option>
               </select>
             </GuidedFlowRow>
-            <GuidedFlowRow flow={flow} name="milestonePhaseCode" label="Which phase of the project?">
+            <GuidedFlowRow flow={flow} name="milestonePhaseCode" label="Project phase">
               <select className={selectClassName} {...flow.text("milestonePhaseCode")}>
                 <option value="initiation">Initiation</option>
                 <option value="procurement">Procurement</option>
@@ -261,7 +261,7 @@ export function ProjectRecordComposer({
     },
     {
       id: "who-and-when",
-      title: "Who owns it, and when is it due?",
+      title: "Milestone owner and dates",
       hint: "All optional. You can fill these in later.",
       fields: [
         { name: "milestoneStatus", label: "a status" },
@@ -274,7 +274,7 @@ export function ProjectRecordComposer({
       render: (flow) => (
         <>
           <div className="grid gap-4 sm:grid-cols-2">
-            <GuidedFlowRow flow={flow} name="milestoneStatus" label="Where does it stand?">
+            <GuidedFlowRow flow={flow} name="milestoneStatus" label="Milestone status">
               <select className={selectClassName} {...flow.text("milestoneStatus")}>
                 <option value="not_started">Not started</option>
                 <option value="scheduled">Scheduled</option>
@@ -297,7 +297,7 @@ export function ProjectRecordComposer({
             <GuidedFlowRow flow={flow} name="milestoneTargetDate" label="Target date">
               <Input type="date" {...flow.text("milestoneTargetDate")} />
             </GuidedFlowRow>
-            <GuidedFlowRow flow={flow} name="milestoneActualDate" label="Date it actually happened">
+            <GuidedFlowRow flow={flow} name="milestoneActualDate" label="Actual date">
               <Input type="date" {...flow.text("milestoneActualDate")} />
             </GuidedFlowRow>
           </div>
@@ -361,7 +361,7 @@ export function ProjectRecordComposer({
   const submittalSteps: GuidedFlowStep<SubmittalValues>[] = [
     {
       id: "what",
-      title: "What are you sending, and to whom?",
+      title: "Submittal and reviewing agency",
       hint: "A submittal is a package that goes out for someone else to review.",
       fields: [
         {
@@ -379,7 +379,7 @@ export function ProjectRecordComposer({
           <GuidedFlowRow flow={flow} name="submittalTitle" label="Name">
             <Input {...flow.text("submittalTitle")} placeholder="Invoice backup packet" />
           </GuidedFlowRow>
-          <GuidedFlowRow flow={flow} name="submittalType" label="Kind of package">
+          <GuidedFlowRow flow={flow} name="submittalType" label="Package type">
             <select className={selectClassName} {...flow.text("submittalType")}>
               <option value="authorization_packet">Authorization packet</option>
               <option value="invoice_backup">Invoice backup</option>
@@ -392,10 +392,10 @@ export function ProjectRecordComposer({
             </select>
           </GuidedFlowRow>
           <div className="grid gap-4 sm:grid-cols-2">
-            <GuidedFlowRow flow={flow} name="submittalAgency" label="Who reviews it?">
+            <GuidedFlowRow flow={flow} name="submittalAgency" label="Reviewing agency">
               <Input {...flow.text("submittalAgency")} placeholder="Agency or office" />
             </GuidedFlowRow>
-            <GuidedFlowRow flow={flow} name="submittalReferenceNumber" label="Their reference number">
+            <GuidedFlowRow flow={flow} name="submittalReferenceNumber" label="Agency reference number">
               <Input {...flow.text("submittalReferenceNumber")} placeholder="INV-7 / EX-10-A" />
             </GuidedFlowRow>
           </div>
@@ -404,7 +404,7 @@ export function ProjectRecordComposer({
     },
     {
       id: "where",
-      title: "Where is it up to?",
+      title: "Review status and dates",
       hint: "All optional. Review cycle 1 means this is the first time it has gone out.",
       fields: [
         { name: "submittalStatus", label: "a status" },
@@ -417,7 +417,7 @@ export function ProjectRecordComposer({
       render: (flow) => (
         <>
           <div className="grid gap-4 sm:grid-cols-2">
-            <GuidedFlowRow flow={flow} name="submittalStatus" label="Where does it stand?">
+            <GuidedFlowRow flow={flow} name="submittalStatus" label="Review status">
               <select className={selectClassName} {...flow.text("submittalStatus")}>
                 <option value="draft">Draft</option>
                 <option value="internal_review">Internal review</option>
@@ -429,7 +429,7 @@ export function ProjectRecordComposer({
             <GuidedFlowRow
               flow={flow}
               name="submittalReviewCycle"
-              label="Which round of review?"
+              label="Review round"
               hint="1 the first time it goes out, 2 after the first round of comments, and so on."
             >
               <Input type="number" min="1" max="10" {...flow.text("submittalReviewCycle")} />
@@ -445,7 +445,7 @@ export function ProjectRecordComposer({
             <GuidedFlowRow flow={flow} name="submittalDueDate" label="Due date">
               <Input type="date" {...flow.text("submittalDueDate")} />
             </GuidedFlowRow>
-            <GuidedFlowRow flow={flow} name="submittalSubmittedAt" label="When it was sent">
+            <GuidedFlowRow flow={flow} name="submittalSubmittedAt" label="Submission date">
               <Input type="datetime-local" {...flow.text("submittalSubmittedAt")} />
             </GuidedFlowRow>
           </div>
@@ -509,7 +509,7 @@ export function ProjectRecordComposer({
   const deliverableSteps: GuidedFlowStep<DeliverableValues>[] = [
     {
       id: "what",
-      title: "What are you producing?",
+      title: "Deliverable details",
       hint: "A deliverable is something the project owes somebody: a memo, a drawing set, a dataset.",
       fields: [
         {
@@ -525,7 +525,7 @@ export function ProjectRecordComposer({
           <GuidedFlowRow flow={flow} name="deliverableTitle" label="Name">
             <Input {...flow.text("deliverableTitle")} placeholder="Draft board-ready safety memo" />
           </GuidedFlowRow>
-          <GuidedFlowRow flow={flow} name="deliverableSummary" label="What is it, in a sentence?">
+          <GuidedFlowRow flow={flow} name="deliverableSummary" label="Deliverable description">
             <Textarea
               {...flow.text("deliverableSummary")}
               rows={3}
@@ -537,7 +537,7 @@ export function ProjectRecordComposer({
     },
     {
       id: "who-and-when",
-      title: "Who is doing it, and by when?",
+      title: "Assignment, budget and schedule",
       hint: "All optional. Leave the money and percentage blank if you are not tracking them.",
       fields: [
         { name: "deliverableOwner", label: "an owner" },
@@ -562,7 +562,7 @@ export function ProjectRecordComposer({
             <GuidedFlowRow flow={flow} name="deliverableDueDate" label="Due date">
               <Input type="date" {...flow.text("deliverableDueDate")} />
             </GuidedFlowRow>
-            <GuidedFlowRow flow={flow} name="deliverableStatus" label="Where does it stand?">
+            <GuidedFlowRow flow={flow} name="deliverableStatus" label="Deliverable status">
               <select className={selectClassName} {...flow.text("deliverableStatus")}>
                 <option value="not_started">Not started</option>
                 <option value="in_progress">In progress</option>
@@ -586,7 +586,7 @@ export function ProjectRecordComposer({
                 placeholder="Optional, leave blank if not budgeted"
               />
             </GuidedFlowRow>
-            <GuidedFlowRow flow={flow} name="deliverablePercentComplete" label="How far along is it?">
+            <GuidedFlowRow flow={flow} name="deliverablePercentComplete" label="Percent complete">
               <Input
                 type="number"
                 min="0"
@@ -645,7 +645,7 @@ export function ProjectRecordComposer({
   const riskSteps: GuidedFlowStep<RiskValues>[] = [
     {
       id: "what",
-      title: "What could go wrong?",
+      title: "Risk description",
       hint: "A risk has not happened yet. If it already has, log it as an issue instead.",
       fields: [
         {
@@ -658,13 +658,13 @@ export function ProjectRecordComposer({
       ],
       render: (flow) => (
         <>
-          <GuidedFlowRow flow={flow} name="riskTitle" label="The risk, in a line">
+          <GuidedFlowRow flow={flow} name="riskTitle" label="Risk title">
             <Input
               {...flow.text("riskTitle")}
               placeholder="Schedule compression may weaken review quality"
             />
           </GuidedFlowRow>
-          <GuidedFlowRow flow={flow} name="riskDescription" label="What would happen?">
+          <GuidedFlowRow flow={flow} name="riskDescription" label="Potential consequences">
             <Textarea
               {...flow.text("riskDescription")}
               rows={4}
@@ -676,7 +676,7 @@ export function ProjectRecordComposer({
     },
     {
       id: "how-bad",
-      title: "How bad would it be, and what is the plan?",
+      title: "Risk severity and mitigation",
       fields: [
         { name: "riskSeverity", label: "a severity" },
         { name: "riskStatus", label: "a status" },
@@ -685,7 +685,7 @@ export function ProjectRecordComposer({
       render: (flow) => (
         <>
           <div className="grid gap-4 sm:grid-cols-2">
-            <GuidedFlowRow flow={flow} name="riskSeverity" label="How serious?">
+            <GuidedFlowRow flow={flow} name="riskSeverity" label="Risk severity">
               <select className={selectClassName} {...flow.text("riskSeverity")}>
                 <option value="low">Low</option>
                 <option value="medium">Medium</option>
@@ -693,7 +693,7 @@ export function ProjectRecordComposer({
                 <option value="critical">Critical</option>
               </select>
             </GuidedFlowRow>
-            <GuidedFlowRow flow={flow} name="riskStatus" label="Where does it stand?">
+            <GuidedFlowRow flow={flow} name="riskStatus" label="Risk status">
               <select className={selectClassName} {...flow.text("riskStatus")}>
                 <option value="open">Open</option>
                 <option value="watch">Watch</option>
@@ -702,7 +702,7 @@ export function ProjectRecordComposer({
               </select>
             </GuidedFlowRow>
           </div>
-          <GuidedFlowRow flow={flow} name="riskMitigation" label="What would you do about it?">
+          <GuidedFlowRow flow={flow} name="riskMitigation" label="Mitigation measures">
             <Textarea
               {...flow.text("riskMitigation")}
               rows={4}
@@ -748,7 +748,7 @@ export function ProjectRecordComposer({
   const issueSteps: GuidedFlowStep<IssueValues>[] = [
     {
       id: "what",
-      title: "What is blocking the work?",
+      title: "Issue description",
       hint: "An issue is happening now. Something that might happen later is a risk.",
       fields: [
         {
@@ -761,10 +761,10 @@ export function ProjectRecordComposer({
       ],
       render: (flow) => (
         <>
-          <GuidedFlowRow flow={flow} name="issueTitle" label="The problem, in a line">
+          <GuidedFlowRow flow={flow} name="issueTitle" label="Issue title">
             <Input {...flow.text("issueTitle")} placeholder="Traffic count package still missing" />
           </GuidedFlowRow>
-          <GuidedFlowRow flow={flow} name="issueDescription" label="What is going on?">
+          <GuidedFlowRow flow={flow} name="issueDescription" label="Issue details">
             <Textarea
               {...flow.text("issueDescription")}
               rows={4}
@@ -776,7 +776,7 @@ export function ProjectRecordComposer({
     },
     {
       id: "who",
-      title: "How urgent is it, and who is on it?",
+      title: "Issue severity and assignment",
       fields: [
         { name: "issueSeverity", label: "a severity" },
         { name: "issueStatus", label: "a status" },
@@ -786,7 +786,7 @@ export function ProjectRecordComposer({
       render: (flow) => (
         <>
           <div className="grid gap-4 sm:grid-cols-2">
-            <GuidedFlowRow flow={flow} name="issueSeverity" label="How serious?">
+            <GuidedFlowRow flow={flow} name="issueSeverity" label="Issue severity">
               <select className={selectClassName} {...flow.text("issueSeverity")}>
                 <option value="low">Low</option>
                 <option value="medium">Medium</option>
@@ -794,7 +794,7 @@ export function ProjectRecordComposer({
                 <option value="critical">Critical</option>
               </select>
             </GuidedFlowRow>
-            <GuidedFlowRow flow={flow} name="issueStatus" label="Where does it stand?">
+            <GuidedFlowRow flow={flow} name="issueStatus" label="Issue status">
               <select className={selectClassName} {...flow.text("issueStatus")}>
                 <option value="open">Open</option>
                 <option value="in_progress">In progress</option>
@@ -852,7 +852,7 @@ export function ProjectRecordComposer({
   const decisionSteps: GuidedFlowStep<DecisionValues>[] = [
     {
       id: "what",
-      title: "What was decided?",
+      title: "Decision and rationale",
       hint: "Write it so somebody reading in two years knows what was chosen and why.",
       fields: [
         {
@@ -870,13 +870,13 @@ export function ProjectRecordComposer({
       ],
       render: (flow) => (
         <>
-          <GuidedFlowRow flow={flow} name="decisionTitle" label="The decision, in a line">
+          <GuidedFlowRow flow={flow} name="decisionTitle" label="Decision title">
             <Input
               {...flow.text("decisionTitle")}
               placeholder="Use VMT-first narrative for public packet"
             />
           </GuidedFlowRow>
-          <GuidedFlowRow flow={flow} name="decisionRationale" label="Why?">
+          <GuidedFlowRow flow={flow} name="decisionRationale" label="Rationale">
             <Textarea
               {...flow.text("decisionRationale")}
               rows={4}
@@ -888,7 +888,7 @@ export function ProjectRecordComposer({
     },
     {
       id: "standing",
-      title: "Where does it stand, and what does it change?",
+      title: "Decision status and effects",
       fields: [
         { name: "decisionStatus", label: "a status" },
         { name: "decisionAt", label: "a date" },
@@ -897,18 +897,18 @@ export function ProjectRecordComposer({
       render: (flow) => (
         <>
           <div className="grid gap-4 sm:grid-cols-2">
-            <GuidedFlowRow flow={flow} name="decisionStatus" label="Is it settled?">
+            <GuidedFlowRow flow={flow} name="decisionStatus" label="Decision status">
               <select className={selectClassName} {...flow.text("decisionStatus")}>
                 <option value="proposed">Proposed</option>
                 <option value="approved">Approved</option>
                 <option value="rejected">Rejected</option>
               </select>
             </GuidedFlowRow>
-            <GuidedFlowRow flow={flow} name="decisionAt" label="When was it decided?">
+            <GuidedFlowRow flow={flow} name="decisionAt" label="Decision date">
               <Input type="datetime-local" {...flow.text("decisionAt")} />
             </GuidedFlowRow>
           </div>
-          <GuidedFlowRow flow={flow} name="decisionImpact" label="What does it change?">
+          <GuidedFlowRow flow={flow} name="decisionImpact" label="Expected effects">
             <Textarea
               {...flow.text("decisionImpact")}
               rows={4}
@@ -952,7 +952,7 @@ export function ProjectRecordComposer({
   const meetingSteps: GuidedFlowStep<MeetingValues>[] = [
     {
       id: "what",
-      title: "Which meeting?",
+      title: "Meeting details",
       fields: [
         {
           name: "meetingTitle",
@@ -969,10 +969,10 @@ export function ProjectRecordComposer({
             <Input {...flow.text("meetingTitle")} placeholder="Weekly project sync" />
           </GuidedFlowRow>
           <div className="grid gap-4 sm:grid-cols-2">
-            <GuidedFlowRow flow={flow} name="meetingAt" label="When was it?">
+            <GuidedFlowRow flow={flow} name="meetingAt" label="Meeting date and time">
               <Input type="datetime-local" {...flow.text("meetingAt")} />
             </GuidedFlowRow>
-            <GuidedFlowRow flow={flow} name="meetingAttendees" label="Who was there?">
+            <GuidedFlowRow flow={flow} name="meetingAttendees" label="Attendees">
               <Input {...flow.text("meetingAttendees")} placeholder="Nathaniel, Elena, Owen" />
             </GuidedFlowRow>
           </div>
@@ -981,7 +981,7 @@ export function ProjectRecordComposer({
     },
     {
       id: "notes",
-      title: "What came out of it?",
+      title: "Meeting notes",
       hint: "Key points, action items, and anything still open.",
       fields: [{ name: "meetingNotes", label: "notes" }],
       render: (flow) => (
@@ -1031,10 +1031,9 @@ export function ProjectRecordComposer({
   return (
     <article className="module-section-surface">
       <div className="module-section-heading">
-        <h2 className="module-section-title">Add {listRecordTypes(offered)}</h2>
+        <h2 className="module-section-title">New {listRecordTypes(offered)}</h2>
         <p className="module-section-description">
-          Keeping these up to date is what turns the project page from a filing cabinet into
-          something you can actually run the work from. Each button asks a few short questions.
+          Choose a record type to add it to this project.
         </p>
       </div>
 

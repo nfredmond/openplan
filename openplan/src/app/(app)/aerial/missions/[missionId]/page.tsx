@@ -116,7 +116,7 @@ export default async function AerialMissionDetailPage({ params, searchParams }: 
     return (
       <WorkspaceMembershipRequired
         moduleLabel="Aerial operations"
-        title="Aerial mission detail needs a workspace"
+        title="Workspace access required"
         description="A mission record belongs to the workspace that planned it. You are signed in, but this account is not in a workspace yet, so there is no mission here to open."
       />
     );
@@ -144,7 +144,8 @@ export default async function AerialMissionDetailPage({ params, searchParams }: 
       <div className="mx-auto w-full max-w-2xl px-6 py-12">
         <StateBlock
           tone="danger"
-          title="This mission could not be read"
+          titleAs="h1"
+          title="Mission record unavailable"
           description={`The database refused the query for this mission: ${
             missionErr.message ?? "no reason was returned"
           }. This is not the same as the mission not existing. OpenPlan cannot tell you either way right now, so do not treat this page as evidence the record is gone.`}
@@ -153,7 +154,7 @@ export default async function AerialMissionDetailPage({ params, searchParams }: 
           <Button asChild variant="outline">
             <Link href="/aerial">
               <ArrowLeft className="h-4 w-4" />
-              Back to Aerial Imagery
+              Back to Aerial imagery
             </Link>
           </Button>
         </div>
@@ -348,7 +349,7 @@ export default async function AerialMissionDetailPage({ params, searchParams }: 
       {packagesUnreadable ? (
         <InspectorGroup label="This mission only">
           <InspectorEmpty
-            title="Evidence packages could not be read"
+            title="Evidence packages unavailable"
             description="Package counts, verification state, and attachment readiness are all derived from that read, so none of them are shown. They are unavailable, not zero."
           />
         </InspectorGroup>
@@ -410,12 +411,12 @@ export default async function AerialMissionDetailPage({ params, searchParams }: 
       <InspectorGroup label="Processing jobs">
         {processingJobsUnreadable ? (
           <InspectorEmpty
-            title="Processing jobs could not be read"
+            title="Processing jobs unavailable"
             description="OpenPlan cannot say whether this mission has jobs running. Do not read the absence of a job as evidence that nothing was dispatched."
           />
         ) : processingPosture.jobCount === 0 ? (
           <InspectorEmpty
-            title="Nothing dispatched yet"
+            title="No processing requests"
             description="No imagery has been sent to a processing worker for this mission."
           />
         ) : (
@@ -466,7 +467,7 @@ export default async function AerialMissionDetailPage({ params, searchParams }: 
           />
         ) : (
           <InspectorEmpty
-            title="Not linked to a project"
+            title="No project link"
             description="A mission with no project attached cannot feed anything back to the RTP or a grant."
           />
         )}
@@ -505,7 +506,7 @@ export default async function AerialMissionDetailPage({ params, searchParams }: 
             </>
           ) : (
             <InspectorEmpty
-              title="Posture not yet cached"
+              title="Project evidence status pending"
               description="Will populate the next time a mission is logged for this project, a mission's status changes, or an evidence package changes. This mission predates that writeback."
             />
           )}
@@ -544,7 +545,7 @@ export default async function AerialMissionDetailPage({ params, searchParams }: 
       <PlanningContextStrip context={planningContext} />
       <RecordHubHeader
         parentHref="/aerial"
-        parentLabel="Aerial Imagery"
+        parentLabel="Aerial imagery"
         title={mission.title}
         status={
           <>
@@ -602,7 +603,7 @@ export default async function AerialMissionDetailPage({ params, searchParams }: 
       <PageTabPanel tabKey="plan" active={activeTab === "plan"} className="space-y-8">
         <MissionSection
           id="aerial-mission-authoring"
-          title="Area to fly"
+          title="Mission area"
           // The old "Export DJI JSON" perimeter export that lived here is
           // superseded by the flight plan below, which exports the survey grid.
           description="Draw the area the flight plan below will cover."
@@ -699,7 +700,7 @@ export default async function AerialMissionDetailPage({ params, searchParams }: 
             // for one list, so it says what an empty list would not mean.
             <ReadFailureNotice
               reads={reads}
-              title="Evidence packages could not be read"
+              title="Evidence packages unavailable"
               description="An empty list here would not mean this mission has no packages. The query failed, so OpenPlan cannot say either way."
             />
           ) : (
@@ -710,7 +711,7 @@ export default async function AerialMissionDetailPage({ params, searchParams }: 
               density="compact"
               emptyState={
                 <EmptyState
-                  title="No evidence packages yet"
+                  title="No evidence packages"
                   description="Once packages are recorded for this mission, they will appear here with status and verification state."
                 />
               }

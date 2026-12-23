@@ -19,17 +19,23 @@ import type { ReadFailureLog } from "@/lib/ui/read-failures";
  * paths (RTP and standard) plus an early failure return, and a disclosure that
  * exists on only some of them is the seam defect this repo keeps shipping.
  *
- * INTERNAL PAGE, so the database's own message stays on it — inside the shared
- * notice's operator disclosure, not in the sentence a planner reads. On a PUBLIC
- * surface the same disclosure must state THAT a read failed and never the
- * database's message.
+ * A loaded report can name partial reads in the shared disclosure. A failed
+ * report lookup cannot establish membership, so its shell omits diagnostics.
  */
-export function ReportReadFailureDisclosure({ reads }: { reads: ReadFailureLog }) {
+export function ReportReadFailureDisclosure({
+  reads,
+  workspaceUnavailable = false,
+}: {
+  reads: ReadFailureLog;
+  workspaceUnavailable?: boolean;
+}) {
   return (
     <ReadFailureNotice
       className="mb-4"
       reads={reads}
-      title="Part of this report could not be read"
+      showTechnicalDetails={false}
+      description={workspaceUnavailable ? `${reads.describe()} The workspace review template could not be read.` : undefined}
+      title="Partial report data unavailable"
     />
   );
 }
@@ -41,19 +47,17 @@ export function ReportReadFailureDisclosure({ reads }: { reads: ReadFailureLog }
  * a planner the report does not exist when the truth is that it could not be
  * read. A genuine absence still 404s; this is for the other case.
  */
-export function ReportUnreadableShell({ message }: { message?: string | null }) {
+export function ReportUnreadableShell() {
   return (
     <section className="space-y-6">
       <header className="space-y-2">
         <p className="text-xs font-semibold text-muted-foreground">Report</p>
-        <h1 className="text-3xl font-semibold tracking-tight">This report could not be opened</h1>
+        <h1 className="text-3xl font-semibold tracking-tight">Report unavailable</h1>
       </header>
       <StateBlock
         tone="danger"
-        title="The report record could not be read"
-        description={`Nothing on this page could be loaded, because everything below is scoped to this report. This is a failed read, not a finding that the report was deleted or that it never existed. Reload, and if it persists give an operator this message: ${
-          message ?? "no message reported"
-        }`}
+        title="Report loading error"
+        description="We could not confirm whether the report is still available. Reload the page to try again. If the problem continues, contact your workspace administrator."
       />
     </section>
   );

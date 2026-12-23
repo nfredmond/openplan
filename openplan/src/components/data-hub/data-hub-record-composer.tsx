@@ -250,7 +250,7 @@ export function DataHubRecordComposer({
     steps: [
       {
         id: "identity",
-        title: "What is this source called?",
+        title: "Source identity",
         hint: "A connector is one place data comes from: an agency API, a file drop, a vendor feed.",
         fields: [
           {
@@ -292,8 +292,8 @@ export function DataHubRecordComposer({
       },
       {
         id: "kind",
-        title: "What kind of source is it?",
-        hint: "This is how the Data Hub groups and reports on it later.",
+        title: "Source type",
+        hint: "This is how the Data hub groups and reports on it later.",
         fields: [
           { name: "connectorType", label: "Source type", required: true },
           { name: "connectorCategory", label: "Category", required: true },
@@ -318,7 +318,7 @@ export function DataHubRecordComposer({
                 />
               </select>
             </GuidedFlowRow>
-            <GuidedFlowRow flow={flow} name="connectorCategory" label="Who publishes it">
+            <GuidedFlowRow flow={flow} name="connectorCategory" label="Publisher type">
               <select {...flow.text("connectorCategory")} className={selectClassName}>
                 <Options
                   options={[
@@ -335,7 +335,7 @@ export function DataHubRecordComposer({
             <GuidedFlowRow
               flow={flow}
               name="connectorStatus"
-              label="Is it working right now?"
+              label="Connection status"
               hint="Degraded means it answers but not reliably. Offline means it does not answer."
             >
               <select {...flow.text("connectorStatus")} className={selectClassName}>
@@ -352,7 +352,7 @@ export function DataHubRecordComposer({
             <GuidedFlowRow
               flow={flow}
               name="connectorCadence"
-              label="How often does it update?"
+              label="Update frequency"
               hint="How often the publisher releases new data, not how often you fetch it."
             >
               <select {...flow.text("connectorCadence")} className={selectClassName}>
@@ -364,7 +364,7 @@ export function DataHubRecordComposer({
       },
       {
         id: "access",
-        title: "How do you reach it, and who looks after it?",
+        title: "Source access and stewardship",
         hint: "All optional. Fill in what you know now; the record can be edited later.",
         fields: [
           { name: "connectorEndpointUrl", label: "Endpoint or source URL" },
@@ -383,7 +383,7 @@ export function DataHubRecordComposer({
             <GuidedFlowRow
               flow={flow}
               name="connectorAuthMode"
-              label="How you sign in to it"
+              label="Sign-in method"
               hint="Recorded so somebody else can pick this up. No key or password is stored here."
             >
               <select {...flow.text("connectorAuthMode")} className={selectClassName}>
@@ -401,7 +401,7 @@ export function DataHubRecordComposer({
             <GuidedFlowRow
               flow={flow}
               name="connectorOwner"
-              label="Who looks after it (optional)"
+              label="Source manager (optional)"
               hint="A person or a team, so the next person knows who to ask."
             >
               <Input {...flow.text("connectorOwner")} placeholder="Priya / Data Ops" />
@@ -451,7 +451,7 @@ export function DataHubRecordComposer({
     steps: [
       {
         id: "identity",
-        title: "What is this dataset, and what does it belong to?",
+        title: "Dataset identity and links",
         hint: "A dataset is one body of data you actually use, not the place it came from.",
         fields: [
           {
@@ -475,7 +475,7 @@ export function DataHubRecordComposer({
             <GuidedFlowRow
               flow={flow}
               name="datasetConnectorId"
-              label="Where it came from (optional)"
+              label="Source connection (optional)"
               hint="Pick the connector it arrives through, or leave it as a manual import."
             >
               <select {...flow.text("datasetConnectorId")} className={selectClassName}>
@@ -511,7 +511,7 @@ export function DataHubRecordComposer({
             <GuidedFlowRow
               flow={flow}
               name="datasetRelationshipType"
-              label="How the project uses it"
+              label="Project use"
               hint="Only recorded when a project is linked."
             >
               <select
@@ -534,7 +534,7 @@ export function DataHubRecordComposer({
       },
       {
         id: "coverage",
-        title: "What does it cover, and how fresh is it?",
+        title: "Coverage and data currency",
         fields: [
           { name: "datasetStatus", label: "Status", required: true },
           { name: "datasetGeographyScope", label: "Geography", required: true },
@@ -561,7 +561,7 @@ export function DataHubRecordComposer({
             <GuidedFlowRow
               flow={flow}
               name="datasetGeographyScope"
-              label="What area it describes"
+              label="Geographic level"
               hint="Pick the smallest unit the data is reported at."
             >
               <select {...flow.text("datasetGeographyScope")} className={selectClassName}>
@@ -594,7 +594,7 @@ export function DataHubRecordComposer({
             >
               <Input {...flow.text("datasetVintageLabel")} placeholder="ACS 2023 / Fall 2025" />
             </GuidedFlowRow>
-            <GuidedFlowRow flow={flow} name="datasetRefreshCadence" label="How often you refresh it">
+            <GuidedFlowRow flow={flow} name="datasetRefreshCadence" label="Refresh frequency">
               <select {...flow.text("datasetRefreshCadence")} className={selectClassName}>
                 <Options options={CADENCE_OPTIONS} />
               </select>
@@ -604,7 +604,7 @@ export function DataHubRecordComposer({
       },
       {
         id: "map",
-        title: "Should this draw on a map?",
+        title: "Map display",
         hint: "Optional. Binding it to geometry is what lets a map colour something by one of its numbers.",
         fields: [
           { name: "datasetGeometryAttachment", label: "Geometry attachment", required: true },
@@ -617,7 +617,7 @@ export function DataHubRecordComposer({
           const metrics = THEMATIC_METRICS[attachment] ?? THEMATIC_METRICS.analysis_tracts;
           return (
             <>
-              <GuidedFlowRow flow={flow} name="datasetGeometryAttachment" label="What it draws on">
+              <GuidedFlowRow flow={flow} name="datasetGeometryAttachment" label="Map layer">
                 <select
                   {...flow.fieldProps("datasetGeometryAttachment")}
                   className={selectClassName}
@@ -645,7 +645,7 @@ export function DataHubRecordComposer({
               <GuidedFlowRow
                 flow={flow}
                 name="datasetThematicMetricKey"
-                label="Which number colours the map"
+                label="Map color variable"
                 hint={bound ? undefined : "Pick something for it to draw on first."}
               >
                 <select
@@ -660,7 +660,7 @@ export function DataHubRecordComposer({
               <GuidedFlowRow
                 flow={flow}
                 name="datasetThematicMetricLabel"
-                label="What to call it on the legend (optional)"
+                label="Legend label (optional)"
               >
                 <Input
                   {...flow.text("datasetThematicMetricLabel")}
@@ -680,7 +680,7 @@ export function DataHubRecordComposer({
       },
       {
         id: "provenance",
-        title: "Where did it come from, and how should it be cited?",
+        title: "Source and citation",
         hint: "All optional, and all of it is what lets somebody else defend this number in a hearing.",
         fields: [
           { name: "datasetSourceUrl", label: "Source URL" },
@@ -699,7 +699,7 @@ export function DataHubRecordComposer({
             <GuidedFlowRow
               flow={flow}
               name="datasetLicenseLabel"
-              label="What you are allowed to do with it"
+              label="License and permitted uses"
             >
               <Input
                 {...flow.text("datasetLicenseLabel")}
@@ -717,13 +717,13 @@ export function DataHubRecordComposer({
             >
               <Input {...flow.text("datasetChecksum")} placeholder="sha256:..." />
             </GuidedFlowRow>
-            <GuidedFlowRow flow={flow} name="datasetRowCount" label="How many rows">
+            <GuidedFlowRow flow={flow} name="datasetRowCount" label="Row count">
               <Input {...flow.text("datasetRowCount")} type="number" min="0" placeholder="1842" />
             </GuidedFlowRow>
             <GuidedFlowRow
               flow={flow}
               name="datasetCitationText"
-              label="How to cite it"
+              label="Source citation"
               hint="The exact wording for reports, hearings and exported evidence packs."
             >
               <Textarea
@@ -778,13 +778,13 @@ export function DataHubRecordComposer({
 
   const jobFlow = useGuidedFlow<JobValues>({
     id: "data-hub-refresh-job",
-    title: "Log a refresh run",
+    title: "Refresh run record",
     submitLabel: "Add refresh job",
     initialValues: JOB_INITIAL,
     steps: [
       {
         id: "what",
-        title: "What ran, and against what?",
+        title: "Refresh target",
         hint: "A refresh job is the record of one attempt to bring data up to date.",
         fields: [
           {
@@ -830,7 +830,7 @@ export function DataHubRecordComposer({
       },
       {
         id: "outcome",
-        title: "What kind of run was it, and how did it go?",
+        title: "Run type and outcome",
         fields: [
           { name: "jobType", label: "Job type", required: true },
           { name: "jobStatus", label: "Status", required: true },
@@ -839,7 +839,7 @@ export function DataHubRecordComposer({
         ],
         render: (flow) => (
           <>
-            <GuidedFlowRow flow={flow} name="jobType" label="What it was doing">
+            <GuidedFlowRow flow={flow} name="jobType" label="Job type">
               <select {...flow.text("jobType")} className={selectClassName}>
                 <Options
                   options={[
@@ -851,7 +851,7 @@ export function DataHubRecordComposer({
                 />
               </select>
             </GuidedFlowRow>
-            <GuidedFlowRow flow={flow} name="jobStatus" label="How it ended">
+            <GuidedFlowRow flow={flow} name="jobStatus" label="Job status">
               <select {...flow.text("jobStatus")} className={selectClassName}>
                 <Options
                   options={[
@@ -864,7 +864,7 @@ export function DataHubRecordComposer({
                 />
               </select>
             </GuidedFlowRow>
-            <GuidedFlowRow flow={flow} name="jobRefreshMode" label="What started it">
+            <GuidedFlowRow flow={flow} name="jobRefreshMode" label="Run method">
               <select {...flow.text("jobRefreshMode")} className={selectClassName}>
                 <Options
                   options={[
@@ -884,7 +884,7 @@ export function DataHubRecordComposer({
       },
       {
         id: "when",
-        title: "When did it run, and is there anything to note?",
+        title: "Run timing and notes",
         hint: "All optional. Leave the times blank if you are recording this after the fact.",
         fields: [
           { name: "jobStartedAt", label: "Started at" },
@@ -900,13 +900,13 @@ export function DataHubRecordComposer({
             <GuidedFlowRow flow={flow} name="jobCompletedAt" label="Finished at">
               <Input {...flow.text("jobCompletedAt")} type="datetime-local" />
             </GuidedFlowRow>
-            <GuidedFlowRow flow={flow} name="jobTriggeredBy" label="Who or what started it">
+            <GuidedFlowRow flow={flow} name="jobTriggeredBy" label="Initiating user or process">
               <Input {...flow.text("jobTriggeredBy")} placeholder="Manual QA sweep / nightly cron" />
             </GuidedFlowRow>
             <GuidedFlowRow
               flow={flow}
               name="jobErrorSummary"
-              label="What happened (optional)"
+              label="Failure details (optional)"
               hint="What failed, what was refreshed, or what still needs somebody's attention."
             >
               <Textarea
@@ -943,7 +943,7 @@ export function DataHubRecordComposer({
   return (
     <article className="module-section-surface">
       <div className="module-section-heading">
-        <h2 className="module-section-title">Register a source, a dataset, or a refresh run</h2>
+        <h3 className="module-section-title">Source, dataset, and refresh records</h3>
         <p className="module-section-description">
           These three records are how OpenPlan knows where your numbers came from. A connector is a
           place data comes from; a dataset is a body of data you use; a refresh run is one attempt to

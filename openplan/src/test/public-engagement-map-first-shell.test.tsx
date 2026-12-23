@@ -190,6 +190,7 @@ describe("the map-first participant surface, with a map key", () => {
     const stepList = screen.getByTestId("portal-step-list");
     expect(stepList.querySelectorAll("li")).toHaveLength(5);
     expect(screen.getByText("Step 1 of 5")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Location" })).toHaveAccessibleDescription("Step 1 of 5");
     expect(screen.getByTestId("portal-step-where")).toBeInTheDocument();
     // The one required field is NOT on screen yet. Queried by id rather than by
     // label: the sheet's own toggle is called "Tell us what you think", and a label
@@ -288,7 +289,7 @@ describe("the map-first participant surface, with NO map key", () => {
     expect(screen.queryByTestId("portal-map-stage")).not.toBeInTheDocument();
     expect(screen.getByTestId("portal-shell-no-map")).toBeInTheDocument();
     expect(screen.getByTestId("engagement-map-unavailable")).toBeInTheDocument();
-    expect(screen.getByText("The map cannot be shown here")).toBeInTheDocument();
+    expect(screen.getByText("Map unavailable")).toBeInTheDocument();
   });
 
   /**
@@ -318,6 +319,8 @@ describe("the map-first participant surface, with NO map key", () => {
     while (!screen.queryByTestId("portal-step-send")) {
       fireEvent.click(screen.getByRole("button", { name: "Next" }));
     }
+    expect(screen.getByTestId("portal-review-location")).toHaveTextContent("Where: Corner of Main and 4th");
+    expect(screen.getByTestId("portal-review-location")).not.toHaveTextContent("Place marked");
     fireEvent.click(screen.getByRole("button", { name: /Send what I wrote/i }));
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
@@ -351,7 +354,7 @@ describe("the map-first participant surface, with NO map key", () => {
     const send = screen.getByRole("button", { name: /Send what I wrote/i });
     send.focus();
     fireEvent.click(send);
-    const heading = await screen.findByRole("heading", { name: "Thank you. We have your comment." });
+    const heading = await screen.findByRole("heading", { name: "Receipt" });
     await waitFor(() => expect(document.activeElement).toBe(heading));
   });
 

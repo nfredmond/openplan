@@ -23,7 +23,7 @@ describe("saved analysis progress view", () => {
       counts: [{ disposition: "unselected", count: 3 }],
       resourceAssessment: { taskIndex: 0, requiredTaskBytes: 68699, taskByteLimit: 65536 } }));
     mount({ ...scope, stage }); open();
-    await screen.findByText("Next continuation exceeds its saved task limit");
+    await screen.findByText("Continuation task limit exceeded");
     expect(screen.getByText("Task 1 requires 68,699 bytes. Its saved limit is 65,536 bytes.")).toBeTruthy();
     expect(screen.getByText("No selected attempt")).toBeTruthy();
     expect(screen.getByText(/does not establish whether a provider call occurred/)).toBeTruthy();

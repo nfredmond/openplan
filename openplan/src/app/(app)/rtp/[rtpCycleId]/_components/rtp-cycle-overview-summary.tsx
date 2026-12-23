@@ -124,8 +124,8 @@ export function RtpCycleOverviewSummary({
             <ShieldCheck className="h-5 w-5 text-emerald-200" />
           </span>
           <div>
-            <p className="module-operator-eyebrow">Digital RTP shell</p>
-            <h2 className="module-operator-title">Chapter structure is now a first-class operating surface</h2>
+            <p className="module-operator-eyebrow">Digital RTP document</p>
+            <h2 className="min-w-0 break-words [overflow-wrap:anywhere] module-operator-title">Plan chapters and schedule</h2>
           </div>
         </div>
         <p className="module-operator-copy">{workflow.detail}</p>

@@ -97,25 +97,12 @@ describe("the catalog guard", () => {
 });
 
 describe("what a resident sees", () => {
-  it("shows English for a Spanish entry translated from English that has since changed", () => {
-    // "Comentarios abiertos" was written on 2026-07-30 for "Submissions open".
-    // The English became "Open for comments" on 2026-10-10. Whether the Spanish
-    // still fits is a fluent reader's call, so until one makes it the page shows
-    // English and counts the key as untranslated.
+  it("uses the current Spanish comment status on both open and closed campaigns", () => {
     const bundle = buildPortalMessageBundle(resolvePortalLocale({ requested: "es" }));
-
-    for (const key of PORTAL_CATALOG_KNOWN_STALE.es ?? []) {
-      expect(PORTAL_MESSAGE_CATALOGS.es?.[key]).toBeTruthy();
-      expect(bundle.messages[key], key).toBe(EN_PORTAL_MESSAGES[key]);
-      expect(bundle.fallbackKeys, key).toContain(key);
-    }
-    expect(PORTAL_CATALOG_KNOWN_STALE.es).toEqual(["page.submissionsOpen", "page.submissionsClosed"]);
-    expect(portalMessageCoverage("es").missing).toEqual(PORTAL_CATALOG_KNOWN_STALE.es);
-
-    // A current Spanish entry is still shown.
-    expect(bundle.messages["page.submissionStatusDetail"]).toBe(
-      PORTAL_MESSAGE_CATALOGS.es?.["page.submissionStatusDetail"]
-    );
+    expect(bundle.messages["page.submissionsOpen"]).toBe("Período de comentarios abierto");
+    expect(bundle.messages["page.submissionsClosed"]).toBe("Período de comentarios cerrado");
+    expect(bundle.fallbackKeys).toEqual([]);
+    expect(portalMessageCoverage("es").missing).toEqual([]);
   });
 });
 
@@ -123,6 +110,31 @@ describe("when the record and the English disagree at runtime", () => {
   afterEach(() => {
     vi.doUnmock("@/lib/engagement/portal-i18n/catalogs/translated-from");
     vi.resetModules();
+  });
+
+  it("uses English when Spanish status labels still have their old source fingerprints", async () => {
+    vi.resetModules();
+    vi.doMock("@/lib/engagement/portal-i18n/catalogs/translated-from", async (importOriginal) => {
+      const actual = await importOriginal<typeof import("@/lib/engagement/portal-i18n/catalogs/translated-from")>();
+      return {
+        ...actual,
+        PORTAL_CATALOG_TRANSLATED_FROM: {
+          ...actual.PORTAL_CATALOG_TRANSLATED_FROM,
+          es: {
+            ...actual.PORTAL_CATALOG_TRANSLATED_FROM.es,
+            "page.submissionsOpen": portalSourceFingerprint("Submissions open"),
+            "page.submissionsClosed": portalSourceFingerprint("Submissions closed"),
+          },
+        },
+      };
+    });
+    const messages = await import("@/lib/engagement/portal-i18n/messages");
+    const bundle = messages.buildPortalMessageBundle(resolvePortalLocale({ requested: "es" }));
+    const expected = ["page.submissionsOpen", "page.submissionsClosed"] as const;
+    expect(bundle.fallbackKeys).toEqual(expected);
+    expect(messages.portalMessageCoverage("es").missing).toEqual(expected);
+    for (const key of expected) expect(bundle.messages[key]).toBe(EN_PORTAL_MESSAGES[key]);
+    expect(bundle.messages["page.submissionStatusDetail"]).toBe(PORTAL_MESSAGE_CATALOGS.es?.["page.submissionStatusDetail"]);
   });
 
   it("shows English for that key, even in a catalog the guard has not been run on", async () => {

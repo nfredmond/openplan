@@ -166,7 +166,7 @@ export function GrantsAwardsReimbursementSection({
       {comparable ? <AwardFundingFacts snapshot={comparable} /> : null}
       <div className="module-section-header">
         <div className="module-section-heading">
-          <h2 className="module-section-title">Workspace awards and reimbursement status</h2>
+          <h2 className="module-section-title">Awards and reimbursement status</h2>
           <p className="module-section-description">
             The same funding records shown on each project, brought together in one workspace view so you can see where award dollars are still uninvoiced, in flight, or fully reimbursed.
           </p>
@@ -247,7 +247,7 @@ export function GrantsAwardsReimbursementSection({
           <EmptyState
             title={awardProjectsUnavailable ? "Project award summaries unavailable" : "No recorded awards yet"}
             description={awardProjectsUnavailable
-              ? "Award records exist in this workspace, but their project summaries are unavailable in this view."
+              ? "Award records exist, but their project summaries are unavailable in this view."
               : "Record an award to track its project's reimbursement requests, invoices and obligation dates here."}
           />
         </div>
@@ -264,7 +264,7 @@ export function GrantsAwardsReimbursementSection({
             >
               {activeFocusedProjectId === composerStack.project.id ? (
                 <div className="mb-3 rounded-2xl border border-sky-300/70 bg-sky-50/80 px-4 py-3 text-sm text-sky-950 dark:border-sky-700/60 dark:bg-sky-950/25 dark:text-sky-100">
-                  <p className="font-semibold tracking-tight">Focused from workspace queue</p>
+                  <p className="font-semibold tracking-tight">Selected workspace priority</p>
                   <p className="mt-1">This reimbursement composer is pre-targeted to {composerStack.project.name} so the grants command board can start the exact packet it flagged next.</p>
                 </div>
               ) : null}
@@ -284,7 +284,7 @@ export function GrantsAwardsReimbursementSection({
                 defaultFundingAwardId={composerStack.nextObligationAward?.id ?? composerStack.awards[0]?.id ?? null}
                 defaultInvoiceNumber={`${composerStack.project.name.replace(/\s+/g, " ").trim().slice(0, 32)} reimbursement`}
 
-                titleLabel="Start the lead reimbursement record now"
+                titleLabel="New award reimbursement record"
                 description="Record the first invoice against this award right here in Grants, so reimbursement tracking starts immediately. Deeper invoice work can continue from the project's own page."
                 reimbursementProfile={reimbursementProfile}
               />
@@ -325,7 +325,7 @@ export function GrantsAwardsReimbursementSection({
                       <StatusBadge tone={presentation.financiallyClosed ? "success" : presentation.closureUnassessed ? "warning" : projectFundingReimbursementTone(presentation.reimbursementStatus)}>
                         {presentation.reimbursementLabel}
                       </StatusBadge>
-                      {activeFocusedProjectId === item.project.id ? <StatusBadge tone="info">Focused from workspace queue</StatusBadge> : null}
+                      {activeFocusedProjectId === item.project.id ? <StatusBadge tone="info">Selected workspace priority</StatusBadge> : null}
                       <StatusBadge tone="info">{item.awards.length} award{item.awards.length === 1 ? "" : "s"}</StatusBadge>
                       {item.summary.awardRiskCount > 0 ? (
                         <StatusBadge tone="warning">{item.summary.awardRiskCount} at risk</StatusBadge>

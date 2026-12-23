@@ -170,14 +170,14 @@ export function BcaWorkbench({
   }
   async function openLatest() {
     if (latest.status !== "found" || pending) return;
-    if (!await confirm({headline:"Open the latest saved version?",consequence:"It replaces the analysis open in this tab. Download analysis JSON first to keep unsaved edits.",confirmLabel:"Open saved version"})) return;
+    if (!await confirm({headline: "Latest saved analysis", prompt: "Open the latest saved version?",consequence:"It replaces the analysis open in this tab. Download analysis JSON first to keep unsaved edits.",confirmLabel:"Open saved version"})) return;
     open(latest.document, { kind: "saved", id: latest.id, savedAt: latest.createdAt });
     setTab(tabs[0]);
     setNotice(`Opened the version saved ${formatBcaSavedAt(latest.createdAt)}.`);
   }
   async function startBlank() {
     if (pending) return;
-    if (!await confirm({headline:"Start a blank analysis?",consequence:latest.status === "none"
+    if (!await confirm({headline: "New analysis", prompt: "Start a blank analysis?",consequence:latest.status === "none"
       ? "It replaces the analysis open in this tab."
       : "If you save it, reports print it instead of the saved analysis. Saved versions stay in history.",
     confirmLabel:"Start blank"})) return;
@@ -375,7 +375,7 @@ export function BcaWorkbench({
           disabled={!!pending || busy}
           onClick={async () => {
             if (
-              await confirm({headline:"Replace this draft with a synthetic example?",consequence:"Download your current analysis first if needed. Saved project versions remain available.",confirmLabel:"Load the example"})
+              await confirm({headline: "Example analysis", prompt: "Replace this draft with a synthetic example?",consequence:"Download your current analysis first if needed. Saved project versions remain available.",confirmLabel:"Load the example"})
             ) {
               open(exampleBcaDocument(projectId), { kind: "other" });
               setNotice(
@@ -447,7 +447,7 @@ export function BcaWorkbench({
           Draft storage is paused to protect the unreadable original. If storage could not be accessed, reload after restoring browser access.
           <button className={buttonClass} disabled={storageProblem.raw === null} onClick={async () => {
             download(storageProblem.raw ?? "", "application/json", "bca-browser-recovery.json");
-            if (await confirm({headline:"Resume draft storage after downloading the original?",consequence:"The browser will retain the currently displayed analysis and any recovered pending save. Keep the downloaded original for repair.",confirmLabel:"Resume draft storage"})) setStorageProblem(null);
+            if (await confirm({headline: "Local draft storage", prompt: "Resume draft storage after downloading the original?",consequence:"The browser will retain the currently displayed analysis and any recovered pending save. Keep the downloaded original for repair.",confirmLabel:"Resume draft storage"})) setStorageProblem(null);
           }}>Download original and resume draft storage</button>
         </div>
       )}
@@ -465,7 +465,7 @@ export function BcaWorkbench({
                 "bca-retained-save.json",
               );
               if (
-                await confirm({headline:"Release the retained request and resume editing?",consequence:"This does not cancel a server save that may already have completed. Inspect saved versions before creating another version.",confirmLabel:"Resume editing"})
+                await confirm({headline: "Pending save request", prompt: "Release the retained request and resume editing?",consequence:"This does not cancel a server save that may already have completed. Inspect saved versions before creating another version.",confirmLabel:"Resume editing"})
               ) {
                 setPending(null);
                 setNotice(
@@ -496,7 +496,7 @@ export function BcaWorkbench({
           </button>
         ))}
       </nav>
-      <aside aria-label="Project place and retained analysis place" className="space-y-3 rounded border p-4 text-sm">
+      <section aria-label="Project place and retained analysis place" className="space-y-3 rounded border p-4 text-sm">
         <h2 className="text-lg font-semibold">Project place</h2>
         <p>Analysis place status: {bcaPlaceReviewLabel(placeReview.status)}.</p>
         {/* Unbound with the project place readable: an analysis saved before
@@ -504,11 +504,11 @@ export function BcaWorkbench({
             not record the place, such as a new one on a tribal area, whose
             kind the saved-analysis rule does not admit yet. The alert below
             says why. */}
-        {placeReview.retained ? <PlaceLines heading="In this analysis" snapshot={placeReview.retained} />
+        {placeReview.retained ? <PlaceLines heading="Retained analysis place" snapshot={placeReview.retained} />
           : currentPlace.status === "available"
             ? <p>Unbound legacy analysis. The affected-area text stays as written. Review the project place to make a new version.</p>
             : <p>This analysis has no place.</p>}
-        {currentPlace.status === "available" ? <PlaceLines heading="On the project now" snapshot={currentPlace.snapshot} />
+        {currentPlace.status === "available" ? <PlaceLines heading="Current project place" snapshot={currentPlace.snapshot} />
           : <p role="alert">Current project place {currentPlace.status}: {currentPlace.message}</p>}
         <p>{BCA_PLACE_PLAIN_LIMIT}</p>
         <p>Describe the affected area and users separately below. Set or correct the place through <Link className="underline" href={`/projects/${projectId}`}>the project page</Link>.</p>
@@ -519,7 +519,7 @@ export function BcaWorkbench({
             setDoc(reviewBcaProjectPlace(doc, currentPlace.snapshot));
             setNotice("Reviewed the project place for a new version. The affected-area narrative and prior saved versions remain unchanged. Review source assumptions before saving.");
           }}>Review this place for a new version</button>
-      </aside>
+      </section>
       {!parsed.success && (
         <div
           role="alert"
@@ -541,7 +541,7 @@ export function BcaWorkbench({
       >
         {tab === "Scope and method" && (
           <>
-            <h2 className="text-xl font-semibold">Define the comparison</h2>
+            <h2 className="text-xl font-semibold">Comparison scope and method</h2>
             <div className="grid gap-4 sm:grid-cols-2">
               <Field
                 label="Analysis title"
@@ -597,8 +597,8 @@ export function BcaWorkbench({
               />
             </div>
             {profile && (
-              <aside className="space-y-2 rounded-lg bg-card p-4">
-                <h3 className="font-semibold">{profile.version}</h3>
+              <div className="space-y-2 rounded-lg bg-card p-4">
+                <h3 className="font-semibold [overflow-wrap:anywhere]">{profile.version}</h3>
                 <ul className="list-disc space-y-1 pl-5 text-sm">
                   {profile.requirements.map((r) => (
                     <li key={r}>{r}</li>
@@ -625,7 +625,7 @@ export function BcaWorkbench({
                     Read the method source
                   </a>
                 )}
-              </aside>
+              </div>
             )}
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {(
@@ -691,11 +691,11 @@ export function BcaWorkbench({
         {tab === "Evidence" && (
           <>
             <h2 className="text-xl font-semibold">
-              Track sources and missing values
+              Sources and missing values
             </h2>
             <BcaSafetyEvidencePanel safety={safety} projectId={projectId} doc={doc} onChange={setDoc} onNotice={setNotice} />
             <section className="space-y-3 rounded border p-4">
-              <h3 className="font-semibold">Reuse project model comparisons</h3>
+              <h3 className="font-semibold">Project model comparisons</h3>
               <p className="text-sm">
                 The newest 100 ready comparisons are considered. Each demand
                 method remains separate. Importing adds its daily VMT pair and
@@ -763,7 +763,7 @@ export function BcaWorkbench({
               return (
                 <section key={s.id} className="space-y-4 rounded-lg border p-4">
                   <div className="flex flex-wrap justify-between gap-2">
-                    <h3 className="font-semibold">{s.title || "New source"}</h3>
+                    <h3 className="font-semibold [overflow-wrap:anywhere]">{s.title || "New source"}</h3>
                     <button
                       className={buttonClass}
                       onClick={() =>
@@ -873,7 +873,7 @@ export function BcaWorkbench({
         {tab === "Benefits and costs" && (
           <>
             <h2 className="text-xl font-semibold">
-              Enter incremental quantities and costs
+              Incremental quantities and costs
             </h2>
             <p className="text-sm">
               Use full project costs, not just the grant request. Annual

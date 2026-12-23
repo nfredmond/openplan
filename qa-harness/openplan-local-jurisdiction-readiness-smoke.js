@@ -49,7 +49,7 @@ async function openProjectFromVisibleEntry(page) {
   await page.waitForURL(/\/projects(?:\?|$)/, { timeout: 30_000 });
   await page.getByRole('link', { name: projectName, exact: true }).first().click();
   await page.waitForURL(new RegExp(`/projects/${projectId}`), { timeout: 30_000 });
-  await page.getByRole('heading', { name: 'Can OpenPlan do this here?' }).waitFor({ timeout: 120_000 });
+  await page.getByRole('heading', { name: 'Jurisdiction support' }).waitFor({ timeout: 120_000 });
 }
 
 async function setProjectPlace(page, jurisdictionId) {
@@ -65,7 +65,7 @@ async function setProjectPlace(page, jurisdictionId) {
   await page.getByRole('button', { name: 'Save study area', exact: true }).click();
   await page.getByRole('button', { name: 'Change area', exact: true }).waitFor({ timeout: 60_000 });
   await page.getByText(exemplar.label).first().waitFor({ timeout: 60_000 });
-  await page.getByRole('heading', { name: 'Can OpenPlan do this here?' }).waitFor({ timeout: 60_000 });
+  await page.getByRole('heading', { name: 'Jurisdiction support' }).waitFor({ timeout: 60_000 });
   await page.waitForLoadState('networkidle', { timeout: 60_000 });
 }
 
@@ -75,7 +75,7 @@ async function clearProjectPlace(page) {
   await page.getByRole('button', { name: 'Change area', exact: true }).click();
   await page.getByRole('button', { name: 'Clear area', exact: true }).click();
   await setArea.waitFor({ timeout: 60_000 });
-  await page.getByRole('heading', { name: 'Can OpenPlan do this here?' }).waitFor({ timeout: 60_000 });
+  await page.getByRole('heading', { name: 'Jurisdiction support' }).waitFor({ timeout: 60_000 });
   await page.waitForLoadState('networkidle', { timeout: 60_000 });
 }
 
@@ -165,11 +165,11 @@ async function generateCurrentReport(page) {
 async function freezeAndDownloadBundle(page) {
   await page.getByRole('link', { name: 'Review project records', exact: true }).click();
   await page.waitForURL(new RegExp(`/projects/${projectId}`), { timeout: 30_000 });
-  await page.getByRole('heading', { name: 'Can OpenPlan do this here?' }).waitFor({ timeout: 120_000 });
+  await page.getByRole('heading', { name: 'Jurisdiction support' }).waitFor({ timeout: 120_000 });
   await page.locator('[data-page-tab="evidence"]:visible').last().click();
-  await page.getByText('Frozen project handoff', { exact: true }).waitFor({ timeout: 120_000 });
+  await page.getByText('Project evidence bundles', { exact: true }).waitFor({ timeout: 120_000 });
   await page.getByRole('button', { name: 'Prepare evidence bundle', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: 'Review project evidence bundle' });
+  const dialog = page.getByRole('dialog', { name: 'Project evidence review' });
   await dialog.waitFor({ timeout: 60_000 });
 
   const planSelect = dialog.getByLabel('Linked plan');
@@ -247,7 +247,7 @@ async function main() {
     const oregon = await downloadReadiness(page, 'US-OR', 'oregon');
     artifacts.push(oregon.filePath, await capture(page, 'oregon-1440'));
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.getByRole('heading', { name: 'Can OpenPlan do this here?' }).waitFor({ timeout: 120_000 });
+    await page.getByRole('heading', { name: 'Jurisdiction support' }).waitFor({ timeout: 120_000 });
     artifacts.push(await capture(page, 'oregon-390'));
     artifacts.push(await captureMobileDownload(page, 'oregon-390-download'));
 
@@ -275,7 +275,7 @@ async function main() {
 
     proofStage = 'return to project';
     await page.goto(`${baseUrl}/projects/${projectId}`, { waitUntil: 'networkidle' });
-    await page.getByRole('heading', { name: 'Can OpenPlan do this here?' }).waitFor({ timeout: 120_000 });
+    await page.getByRole('heading', { name: 'Jurisdiction support' }).waitFor({ timeout: 120_000 });
     proofStage = 'select Puerto Rico study area';
     await setProjectPlace(page, 'US-PR');
     proofStage = 'inspect Puerto Rico evidence';
@@ -284,7 +284,7 @@ async function main() {
     const puertoRico = await downloadReadiness(page, 'US-PR', 'puerto-rico');
     artifacts.push(puertoRico.filePath, await capture(page, 'puerto-rico-1440'));
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.getByRole('heading', { name: 'Can OpenPlan do this here?' }).waitFor({ timeout: 120_000 });
+    await page.getByRole('heading', { name: 'Jurisdiction support' }).waitFor({ timeout: 120_000 });
     artifacts.push(await capture(page, 'puerto-rico-390'));
     artifacts.push(await captureMobileDownload(page, 'puerto-rico-390-download'));
 
@@ -317,7 +317,7 @@ async function main() {
       try {
         await page.setViewportSize({ width: 1440, height: 1000 });
         await page.goto(`${baseUrl}/projects/${projectId}`, { waitUntil: 'networkidle' });
-        await page.getByRole('heading', { name: 'Can OpenPlan do this here?' }).waitFor({ timeout: 120_000 });
+        await page.getByRole('heading', { name: 'Jurisdiction support' }).waitFor({ timeout: 120_000 });
         await clearProjectPlace(page);
         console.error('Restored the project to its original unidentified place after an interrupted proof.');
       } catch (restoreError) {

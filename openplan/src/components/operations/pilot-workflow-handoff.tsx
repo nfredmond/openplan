@@ -32,6 +32,7 @@ type PilotWorkflowStep = {
 
 type PilotWorkflowHandoffProps = {
   currentStep?: PilotWorkflowStepKey;
+  canGenerateReport?: boolean;
   projectId?: string | null;
   reportId?: string | null;
   engagementCampaignId?: string | null;
@@ -41,6 +42,7 @@ type PilotWorkflowHandoffProps = {
 };
 
 function buildPilotWorkflowSteps(input: {
+  canGenerateReport: boolean;
   projectId?: string | null;
   reportId?: string | null;
   engagementCampaignId?: string | null;
@@ -63,8 +65,8 @@ function buildPilotWorkflowSteps(input: {
     {
       key: "context",
       label: "1",
-      title: "Project or county context",
-      detail: "Anchor the planning story in a project, county run, or program before evidence starts moving.",
+      title: "Project or county",
+      detail: "Check the project, county run or program that defines the study.",
       href: projectHref,
       cta: input.projectId ? "Review project context" : "Open projects",
       icon: FolderKanban,
@@ -72,8 +74,8 @@ function buildPilotWorkflowSteps(input: {
     {
       key: "analysis",
       label: "2",
-      title: "Analysis evidence",
-      detail: "Run or review corridor evidence with source transparency, geometry, and comparison context intact.",
+      title: "Corridor analysis",
+      detail: "Review the study area, data sources and comparisons for the corridor.",
       href: analysisHref,
       cta: "Open analysis",
       icon: Map,
@@ -81,7 +83,7 @@ function buildPilotWorkflowSteps(input: {
     {
       key: "engagement",
       label: "3",
-      title: "Engagement signal",
+      title: "Public comments",
       detail: "Review campaign input and the public comments that are ready to carry forward, before you build the report.",
       href: engagementHref,
       cta: input.engagementCampaignId ? "Review campaign" : "Open engagement",
@@ -90,12 +92,14 @@ function buildPilotWorkflowSteps(input: {
     {
       key: "packet",
       label: "4",
-      title: "Build the report packet",
-      detail: "Generate or refresh the report packet a board or funder receives, so its sources and readiness checks are current.",
+      title: input.canGenerateReport ? "Report packet" : "Report review",
+      detail: input.canGenerateReport
+        ? "Check the sources before generating a report for a board or funder."
+        : "Check which sources the report uses and when it was last generated.",
       href: packetHref,
       cta: input.reportId ? "Review this report packet" : "Open reports",
       icon: FileText,
-      action: input.reportId
+      action: input.canGenerateReport && input.reportId
         ? {
             action: {
               kind: "generate_report_artifact",
@@ -112,14 +116,16 @@ function buildPilotWorkflowSteps(input: {
 
 export function PilotWorkflowHandoff({
   currentStep,
+  canGenerateReport = false,
   projectId,
   reportId,
   engagementCampaignId,
   publicEngagementHref,
-  title = "Pilot story handoff",
-  description = "Use this path to keep one piece of work moving from local context through evidence and engagement to the report packet at the end.",
+  title = "Planning workflow",
+  description = "Review the study area, analysis and public comments before preparing the report packet.",
 }: PilotWorkflowHandoffProps) {
   const steps = buildPilotWorkflowSteps({
+    canGenerateReport,
     projectId,
     reportId,
     engagementCampaignId,

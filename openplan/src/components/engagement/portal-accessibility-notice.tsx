@@ -52,7 +52,7 @@ export function PortalAccessibilityNotice({
   // the other.
   if (!contactLabel && !alternateFormats && !email && !phone) return null;
 
-  const heading = portalMessageView(translator, "accessibility.heading");
+  const heading = portalMessageView(translator, "accessibility.otherWays");
   const intro = portalMessageView(translator, "accessibility.intro");
 
   return (
@@ -96,15 +96,12 @@ export function PortalAccessibilityNotice({
             </dd>
           </div>
         ) : null}
-        {alternateFormats ? (
-          <div>
-            <Term translator={translator} messageKey="accessibility.otherWays" />
-            <dd>
-              <PortalOperatorText as="span" value={alternateFormats} translator={translator} />
-            </dd>
-          </div>
-        ) : null}
       </dl>
+      {alternateFormats ? (
+        <p className="mt-3 text-sm">
+          <PortalOperatorText as="span" value={alternateFormats} translator={translator} />
+        </p>
+      ) : null}
     </section>
   );
 }
@@ -121,11 +118,11 @@ function Term({
   messageKey,
 }: {
   translator: PortalTranslator;
-  messageKey: "accessibility.contactLabel" | "accessibility.email" | "accessibility.phone" | "accessibility.otherWays";
+  messageKey: "accessibility.contactLabel" | "accessibility.email" | "accessibility.phone";
 }) {
   const view = portalMessageView(translator, messageKey);
   return (
-    <dt lang={view.lang} dir={view.dir} className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+    <dt lang={view.lang} dir={view.dir} className="text-xs font-semibold text-muted-foreground">
       {view.sentence}
     </dt>
   );

@@ -268,7 +268,7 @@ describe("the reimbursement lane's 'Net requested' tile", () => {
     vi.setSystemTime(new Date("2026-12-15T12:00:00.000Z"));
     try {
       await renderLane();
-      const queue = screen.getByText("Invoices to review").closest<HTMLElement>("div.mt-4");
+      const queue = screen.getByText("Reimbursement follow-up").closest<HTMLElement>("div.mt-4");
       if (!queue) throw new Error("Missing follow-up queue");
       expect(within(queue).getByText("Top 2")).toBeInTheDocument();
       expect(within(queue).getByText("Up to three follow-ups are shown. Paid and rejected invoices stay in the register.")).toBeInTheDocument();
@@ -315,7 +315,7 @@ describe("the reimbursement lane's 'Net requested' tile", () => {
     invoicesLimitMock.mockResolvedValue({ data: [], error: null });
     await renderLane();
     expect(screen.getByText("Funder reimbursement")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Reimbursement requests to your funders" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Funder reimbursement requests" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Reimbursement invoice records" })).toBeInTheDocument();
     expect(screen.getByText(/This register holds reimbursement requests your agency sends to its funders/)).toBeInTheDocument();
     expect(screen.queryByText(/Consulting invoices|Consulting invoice records|bills to your own clients/)).toBeNull();

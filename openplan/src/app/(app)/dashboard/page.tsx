@@ -129,7 +129,7 @@ export default async function DashboardPage({
     return (
       <WorkspaceMembershipRequired
         moduleLabel="Dashboard"
-        title="The dashboard needs a workspace"
+        title="Workspace access required"
         description="Create a project workspace, or ask an owner or admin to add you to one."
         primaryHref="/projects"
         primaryLabel="Create or open project workspace"
@@ -369,10 +369,12 @@ export default async function DashboardPage({
         <GettingStartedCard userId={user.id} workspaceId={workspaceId} dismissible inline>
           <details className="dashboard-setup" open={setupDone < setupSteps.length}>
             <summary>
-              <strong>Setup checklist</strong>
-              <span>
-                {setupDone} of {setupSteps.length} done
-              </span>
+              <h2 className="flex flex-wrap items-baseline gap-x-4 gap-y-2">
+                Setup checklist
+                <span className="font-normal text-muted-foreground">
+                  {setupDone} of {setupSteps.length} done
+                </span>
+              </h2>
             </summary>
             {checklist}
           </details>
@@ -381,7 +383,7 @@ export default async function DashboardPage({
         <section aria-labelledby="dashboard-setup-title" className="dashboard-panel">
           <header className="dashboard-panel-header">
             <h2 id="dashboard-setup-title" className="dashboard-panel-title">
-              Set up this workspace
+              Workspace setup
             </h2>
             <Link href="/help" className="dashboard-panel-aside dashboard-link">
               Help

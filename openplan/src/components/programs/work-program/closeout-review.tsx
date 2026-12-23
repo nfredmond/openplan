@@ -14,7 +14,7 @@ export function CloseoutReview({ reports, history }: { reports: PeriodReport[]; 
   try { if (report && history) review = reviewWorkProgramCloseout(report, history); }
   catch (cause) { error = cause instanceof Error ? cause.message : "Closeout records could not reconcile"; }
   return <section id="closeout-review" className="min-w-0 space-y-4 rounded-xl border p-4">
-    <h2 className="text-xl font-semibold">Closeout review</h2>
+    <h3 className="text-xl font-semibold">Closeout review</h3>
     <p className="text-sm">Review a retained reporting baseline, unresolved claims and unfinished work before preparing the next cycle. This review creates no closure or carryover approval.</p>
     <SelectField label="Closeout source report" value={reportId} onChange={setReportId}>
       <option value="">Select an issued management report</option>
@@ -32,18 +32,18 @@ export function CloseoutReview({ reports, history }: { reports: PeriodReport[]; 
         <p>Outstanding commitments: Unknown</p><p>Refunds due: Unassessed</p>
         <p>Approved carryover: Unassessed</p><p>Excluded or unresolved source entries: {review.unresolvedEntries}</p>
       </div>
-      <h3 className="font-semibold">Claims requiring reconciliation</h3>
+      <h4 className="font-semibold">Claims requiring reconciliation</h4>
       {!review.claims.length && <p>No claims appear in the loaded history. Completeness of the agency claim register remains unassessed.</p>}
       {review.claims.map(claim => <article key={claim.claimId} className="space-y-2 rounded-lg border p-3 text-sm">
-        <h4 className="font-semibold break-words">{claim.title} · {claim.state}</h4>
+        <h5 className="font-semibold break-words">{claim.title} · {claim.state}</h5>
         <p>Retained request: {claim.retainedRequest ?? "Unresolved for this baseline"} {claim.baselineMatches ? review.currency : ""}. Outstanding balance: Unknown.</p>
         <p>{claim.reconciliation} Earlier versions are retained history and are not added to the current request.</p>
         <p className="break-all text-xs">Reviewed request {claim.packetId ?? "Not reviewed"} · SHA256 {claim.packetHash ?? "Unavailable"}</p>
         <details><summary>Review retained claim evidence</summary>{claim.evidence.map(event => <p key={event.id} className="mt-2 break-words">{event.sequence}. {event.kind} · {event.created_at} · {event.note}</p>)}</details>
       </article>)}
-      <h3 className="font-semibold">Work to map into the next cycle</h3>
+      <h4 className="font-semibold">Next-cycle work mapping</h4>
       {review.unfinishedWork.map(element => <article key={element.elementId} className="space-y-2 rounded-lg border p-3 text-sm">
-        <h4 className="font-semibold">{element.label}</h4>
+        <h5 className="font-semibold [overflow-wrap:anywhere]">{element.label}</h5>
         <p>Remaining cost estimate: {element.remainingEstimate ?? "Incomplete"} {element.remainingEstimate === null ? "" : review.currency}. Successor mapping and carryover approval: Unassessed.</p>
         {element.progress.length ? element.progress.map((row, index) => <p key={index} className="break-words">As of {row.asOf}: {row.outstanding || "Outstanding work not described"}. Basis: {row.estimateBasis || "Unassessed"}</p>) : <p>No retained progress assessment.</p>}
       </article>)}

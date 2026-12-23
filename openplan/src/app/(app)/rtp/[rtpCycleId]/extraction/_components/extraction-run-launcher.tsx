@@ -186,8 +186,8 @@ export function ExtractionRunLauncher({
         <details className="text-xs text-muted-foreground">
           <summary className="cursor-pointer">
             {unreadable.length === 1
-              ? "1 document in this library cannot be transcribed from"
-              : `${unreadable.length} documents in this library cannot be transcribed from`}
+              ? "1 document unavailable for transcription"
+              : `${unreadable.length} documents unavailable for transcription`}
           </summary>
           <ul className="mt-2 space-y-1">
             {unreadable.map((document) => (

@@ -111,7 +111,7 @@ describe("Grants reimbursement triage counts and linkage copy", () => {
 
   it("shows one unlinked draft as a displayed follow-up without claiming award money", () => {
     render(<GrantsReimbursementTriageSection {...props()} />);
-    expect(screen.getByRole("heading", { name: "Reimbursements to review" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Reimbursement follow-up" })).toBeInTheDocument();
     expect(screen.getByText("1 follow-up shown")).toBeInTheDocument();
     expect(screen.getByText(/including unlinked drafts and possible award matches/)).toBeInTheDocument();
     expect(screen.getByText(/Suggested matches still need a link\. Drafts do not count as claims/)).toBeInTheDocument();
@@ -174,7 +174,7 @@ describe("Grants reimbursement triage counts and linkage copy", () => {
     render(<GrantsReimbursementTriageSection {...props(records, [award()])} />);
     expect(screen.getByText("1 follow-up shown")).toBeInTheDocument();
     expect(row().getByText("SYNTHETIC-DRAFT-1")).toBeInTheDocument();
-    expect(screen.queryByText("No reimbursement triage items shown")).toBeNull();
+    expect(screen.queryByText("No reimbursement follow-up items")).toBeNull();
     expect(card("Award-linked invoices").querySelector(".module-summary-value")).toHaveTextContent(/^6$/);
     expect(card("Drafting").querySelector(".module-summary-value")).toHaveTextContent(/^1$/);
   });
@@ -183,7 +183,7 @@ describe("Grants reimbursement triage counts and linkage copy", () => {
     render(<GrantsReimbursementTriageSection {...props([])} />);
     expect(screen.getByText("0 follow-ups shown")).toBeInTheDocument();
     expect(document.querySelectorAll(".module-record-row")).toHaveLength(0);
-    expect(screen.getByText("No reimbursement triage items shown")).toBeInTheDocument();
+    expect(screen.getByText("No reimbursement follow-up items")).toBeInTheDocument();
     expect(screen.getByText("Paid and rejected invoices stay in the register. No active invoices appear in this queue.")).toBeInTheDocument();
   });
 
@@ -218,7 +218,7 @@ describe("Grants reimbursement triage counts and linkage copy", () => {
     expect(row().getByText("Award Not linked")).toBeInTheDocument();
     expect(row().getByText("Possible award match Synthetic planning award (not linked)")).toBeInTheDocument();
     expect(row().queryByText("Relink just saved")).toBeNull();
-    expect(row().queryByText("Relink saved in this grants queue")).toBeNull();
+    expect(row().queryByText("Award link saved")).toBeNull();
   });
 
   it("keeps unavailable linked names distinct from missing project and award links", () => {
@@ -241,7 +241,7 @@ describe("Grants reimbursement triage counts and linkage copy", () => {
   it.each(["draft", "submitted"])("reports a saved %s award link without automatically claiming money", (status) => {
     const record = invoice({ funding_award_id: "award-1", status });
     render(<GrantsReimbursementTriageSection {...props([record], [award()], { activeRelinkedInvoiceId: record.id })} />);
-    expect(row().getByText("Relink saved in this grants queue")).toBeInTheDocument();
+    expect(row().getByText("Award link saved")).toBeInTheDocument();
     expect(row().getByText("This record is linked to Synthetic planning award. Linking an award does not change the invoice status or amount. Draft amounts remain outside claimed totals.")).toBeInTheDocument();
     expect(row().queryByText(/now counts toward workspace award totals/)).toBeNull();
     expect(row().getByText("Award Synthetic planning award")).toBeInTheDocument();

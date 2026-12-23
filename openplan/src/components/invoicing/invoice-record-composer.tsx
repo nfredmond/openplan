@@ -148,7 +148,7 @@ function InvoiceRecordComposerSession({
   defaultInvoiceNumber,
   defaultAmount,
   resubmits = null,
-  titleLabel = "Log a consulting invoice record",
+  titleLabel = "New consulting invoice record",
   description = "Record an invoice amount, retention, supporting document status and its project or funding award.",
   reimbursementProfile = null,
 }: InvoiceRecordComposerProps) {
@@ -226,7 +226,7 @@ function InvoiceRecordComposerSession({
     () => [
       {
         id: "invoice",
-        title: "Which invoice is this?",
+        title: "Invoice details",
         hint: "The number on the invoice itself, and who issued it.",
         fields: [
           {
@@ -244,11 +244,11 @@ function InvoiceRecordComposerSession({
               <Input {...flow.text("invoiceNumber")} placeholder="OP-2026-001" />
             </GuidedFlowRow>
 
-            <GuidedFlowRow flow={flow} name="consultantName" label="Who issued it?">
+            <GuidedFlowRow flow={flow} name="consultantName" label="Consultant name">
               <Input {...flow.text("consultantName")} placeholder="Consulting firm" />
             </GuidedFlowRow>
 
-            <GuidedFlowRow flow={flow} name="billingBasis" label="How is it billed?">
+            <GuidedFlowRow flow={flow} name="billingBasis" label="Billing basis">
               <select className={selectClassName} {...flow.text("billingBasis")}>
                 {BILLING_BASIS_OPTIONS.map((option) => (
                   <option key={option.value} value={option.value}>
@@ -269,7 +269,7 @@ function InvoiceRecordComposerSession({
       },
       {
         id: "links",
-        title: "What is it against?",
+        title: "Project and funding award",
         hint: "All optional. An invoice can sit at workspace level with no project at all.",
         fields: [
           { name: "projectId", label: "a project" },
@@ -333,7 +333,7 @@ function InvoiceRecordComposerSession({
       },
       {
         id: "money",
-        title: "How much is being claimed?",
+        title: "Claim amount and retention",
         hint: "The net request is worked out from these two as you type.",
         fields: [
           {
@@ -501,7 +501,7 @@ function InvoiceRecordComposerSession({
       },
       {
         id: "dates",
-        title: "What period does it cover?",
+        title: "Invoice period and dates",
         hint: "All optional.",
         fields: [
           { name: "periodStart", label: "a period start" },
@@ -539,7 +539,7 @@ function InvoiceRecordComposerSession({
               <Input {...flow.text("dueDate")} type="date" />
             </GuidedFlowRow>
 
-            <GuidedFlowRow flow={flow} name="notes" label="Anything to note?">
+            <GuidedFlowRow flow={flow} name="notes" label="Invoice notes">
               <Textarea
                 {...flow.text("notes")}
                 placeholder="Scope covered, retention terms, or what the agency still needs."
@@ -698,11 +698,11 @@ function InvoiceRecordComposerSession({
           </span>
           <div>
             <p className="text-label font-semibold text-muted-foreground">Invoice entry</p>
-            <h2 className="text-lg font-semibold tracking-tight text-foreground">Read-only for member role</h2>
+            <h2 className="text-lg font-semibold tracking-tight text-foreground">Read-only invoice access</h2>
           </div>
         </div>
         <p className="mt-4 text-sm text-muted-foreground">
-          You can review the invoice register. Only workspace owners and administrators can add or change invoices.
+          You can review the invoice register. Only owners and administrators can add or change invoices.
         </p>
       </article>
     );
@@ -716,7 +716,7 @@ function InvoiceRecordComposerSession({
         </span>
         <div>
           <p className="text-label font-semibold text-muted-foreground">Invoice entry</p>
-          <h2 className="text-lg font-semibold tracking-tight text-foreground">{titleLabel}</h2>
+          <h2 className="text-lg font-semibold tracking-tight text-foreground [overflow-wrap:anywhere]">{titleLabel}</h2>
           <p className="mt-1 text-sm text-muted-foreground">{description}</p>
         </div>
       </div>

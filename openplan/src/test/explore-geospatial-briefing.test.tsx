@@ -45,11 +45,11 @@ describe("ExploreGeospatialBriefing", () => {
       />
     );
 
-    expect(screen.getByText("Geospatial Intelligence Briefing")).toBeInTheDocument();
+    expect(screen.getByText("Geospatial data summary")).toBeInTheDocument();
     expect(screen.getByText("Transit access")).toBeInTheDocument();
     expect(screen.getByText("18 stops")).toBeInTheDocument();
     expect(screen.getByText("Stops within the selected corridor buffer.")).toBeInTheDocument();
-    expect(screen.getByText("Data fabric status")).toBeInTheDocument();
+    expect(screen.getByText("Data source status")).toBeInTheDocument();
     expect(screen.getByText("Crash observations")).toBeInTheDocument();
     expect(screen.getByText("Observed crash records for the safety lane.")).toBeInTheDocument();
     expect(screen.getByText("https://api.census.gov/example")).toBeInTheDocument();

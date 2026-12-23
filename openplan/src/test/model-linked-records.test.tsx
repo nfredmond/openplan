@@ -161,7 +161,7 @@ describe("ModelLinkedRecordsBoard when a read failed", () => {
 
     expect(screen.queryByText("0 explicit links")).toBeNull();
     expect(screen.getByText("links unreadable")).toBeTruthy();
-    expect(screen.getByText("This model's links could not be read")).toBeTruthy();
+    expect(screen.getByText("Model links unavailable")).toBeTruthy();
     expect(screen.queryByText("No explicit links yet")).toBeNull();
   });
 });

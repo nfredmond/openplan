@@ -50,8 +50,8 @@ export type DashboardChartDescriptor = {
   id: DashboardChartId;
   /** The figure's own heading. */
   title: string;
-  /** The question it answers, in the picker. Short, plain, no jargon. */
-  question: string;
+  /** The period or measure shown in the chart picker. */
+  summary: string;
   /** The caveat-carrying sentence under the heading. */
   caption: string;
   form: DashboardChartForm;
@@ -67,8 +67,8 @@ export type DashboardChartDescriptor = {
 export const DASHBOARD_CHARTS: readonly DashboardChartDescriptor[] = [
   {
     id: "award-drawdown",
-    title: "Money drawn against each award",
-    question: "How much of each award have we claimed?",
+    title: "Invoiced amounts by award",
+    summary: "Invoices compared with the award total",
     caption: "Invoiced to the funder (submitted, approved or paid) against the amount awarded. Drafts are not counted.",
     form: "meter",
     valueLabel: "Drawn",
@@ -76,8 +76,8 @@ export const DASHBOARD_CHARTS: readonly DashboardChartDescriptor[] = [
   },
   {
     id: "comments-received",
-    title: "Comments coming in",
-    question: "Is the public responding?",
+    title: "Cumulative public comments",
+    summary: "Weekly totals across all campaigns",
     caption: "Running total across this workspace's campaigns, by week.",
     form: "area",
     valueLabel: "Comments so far",
@@ -86,7 +86,7 @@ export const DASHBOARD_CHARTS: readonly DashboardChartDescriptor[] = [
   {
     id: "deadlines-by-month",
     title: "Deadlines by month",
-    question: "When is the work due?",
+    summary: "This month and the next two months",
     caption: "Due from today through the next two calendar months.",
     form: "rows",
     valueLabel: "Due",
@@ -94,9 +94,9 @@ export const DASHBOARD_CHARTS: readonly DashboardChartDescriptor[] = [
   },
   {
     id: "runs-per-month",
-    title: "Corridor runs per month",
-    question: "How much analysis are we doing?",
-    caption: "Corridor Analysis runs, by the month they started.",
+    title: "Corridor runs by month",
+    summary: "Runs grouped by start date",
+    caption: "Corridor analysis runs, by the month they started.",
     form: "area",
     valueLabel: "Runs",
     fullWidth: false,
@@ -104,7 +104,7 @@ export const DASHBOARD_CHARTS: readonly DashboardChartDescriptor[] = [
   {
     id: "composite-scores",
     title: "Composite score by run",
-    question: "How are our corridors scoring?",
+    summary: "Screening scores in date order",
     caption:
       "Screening-grade composite for each scored run, oldest first. Not a forecast, and not comparable across different study areas.",
     form: "bars",

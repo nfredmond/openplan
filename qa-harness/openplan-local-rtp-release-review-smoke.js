@@ -169,7 +169,7 @@ async function main() {
       openLinkedPacketLink.click(),
     ]);
     await page.waitForLoadState('networkidle');
-    await page.getByRole('heading', { name: /Freshness against RTP source/i }).waitFor({ timeout: 20000 });
+    await page.getByRole('heading', { name: /RTP packet status/i }).waitFor({ timeout: 20000 });
     // The "Packet posture" label above this heading went in #188. The badge
     // carries a date only when the section read the packet generated above;
     // the bare "Packet generated" metric label further down does not match.

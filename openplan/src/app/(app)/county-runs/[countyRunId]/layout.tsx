@@ -20,7 +20,7 @@ export async function generateMetadata({
     table: "county_runs",
     nameColumn: "run_name",
     id: countyRunId,
-    moduleName: "County Validation",
+    moduleName: "County validation",
   });
 }
 

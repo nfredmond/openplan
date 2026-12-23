@@ -23,21 +23,21 @@ export async function LandUsePlanReportPage({ report }: { report: Report }) {
     supabase.from("report_artifacts").select("id, generated_at, metadata_json").eq("report_id", report.id).order("generated_at", { ascending: false }).limit(1).maybeSingle(),
   ]);
   if (planResult.error || artifactsResult.error || !planResult.data || !artifactsResult.data) {
-    return <div className="mx-auto max-w-3xl p-8"><h1 className="text-3xl font-semibold">This plan report could not be loaded</h1><p className="mt-4">The linked plan or frozen report file is missing or unreadable. OpenPlan did not substitute an empty report.</p></div>;
+    return <div className="mx-auto max-w-3xl p-8"><h1 className="text-3xl font-semibold">Plan report unavailable</h1><p className="mt-4">The linked plan or frozen report file is missing or unreadable. OpenPlan did not substitute an empty report.</p></div>;
   }
   const artifact = artifactsResult.data;
   const metadata = artifact.metadata_json && typeof artifact.metadata_json === "object" && !Array.isArray(artifact.metadata_json)
     ? artifact.metadata_json as Record<string, unknown> : {};
   if (report.report_type === "land_use_plan_implementation_report") {
     const retained = await loadImplementationReportSnapshot(supabase, report, metadata);
-    if (!retained) return <div className="mx-auto max-w-3xl p-8"><h1 className="text-3xl font-semibold">This implementation report could not be verified</h1><p role="alert" className="mt-4">The saved report does not match its implementation history and adopted plan version. OpenPlan withheld the report content. This does not establish whether the agency completed any action.</p></div>;
+    if (!retained) return <div className="mx-auto max-w-3xl p-8"><h1 className="text-3xl font-semibold">Implementation report unverified</h1><p role="alert" className="mt-4">The saved report does not match its implementation history and adopted plan version. OpenPlan withheld the report content. This does not establish whether the agency completed any action.</p></div>;
     return <LandUsePlanReportDetail report={{ ...report, summary: retained.summary }}
       plan={{ id: retained.identity.id, title: retained.identity.title, authority_label: retained.identity.authorityLabel, geography_label: retained.identity.geographyLabel }}
       artifact={artifact} retainedContext={<LandUsePlanPublicContext snapshot={retained.frozen} />} />;
   }
   const snapshot = await loadAdoptedReportSnapshot(supabase, report, metadata);
   if (!snapshot) {
-    return <div className="mx-auto max-w-3xl p-8"><h1 className="text-3xl font-semibold">This plan report could not be verified</h1><p role="alert" className="mt-4">The saved report does not match its frozen plan version. OpenPlan withheld the report content. This does not mean the agency withdrew the plan.</p></div>;
+    return <div className="mx-auto max-w-3xl p-8"><h1 className="text-3xl font-semibold">Plan report unverified</h1><p role="alert" className="mt-4">The saved report does not match its frozen plan version. OpenPlan withheld the report content. This does not mean the agency withdrew the plan.</p></div>;
   }
   const { identity, frozen } = snapshot;
   return <LandUsePlanReportDetail report={report}

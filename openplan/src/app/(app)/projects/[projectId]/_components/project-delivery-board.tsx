@@ -134,9 +134,9 @@ export function ProjectDeliveryBoard({
               <Target className="h-5 w-5" />
             </span>
             <div className="module-section-heading">
-              <h2 className="module-section-title">Milestone, submittal, and invoice readiness</h2>
+              <h2 className="module-section-title">Delivery status</h2>
               <p className="module-section-description">
-                Milestones, submittals, and invoices, tracked the way a local-assistance project needs them. The workflow works today; OpenPlan does not yet fill in a funder&apos;s exact exhibit and form numbers for you.
+                Track due dates for milestones, submittals and invoices. Staff must confirm the exhibit and form numbers each funder requires.
               </p>
             </div>
           </div>
@@ -200,8 +200,8 @@ export function ProjectDeliveryBoard({
             </div>
           </div>
           <div className="rounded-[0.75rem] border border-border/70 bg-background/80 p-5">
-            <p className="text-xs font-semibold text-muted-foreground">Next milestone</p>
-            <h3 className="mt-2 text-sm font-semibold text-foreground">{projectControlsSummary.nextMilestone?.title ?? "No upcoming milestone recorded"}</h3>
+            <h3 className="text-sm font-semibold text-foreground">Next milestone</h3>
+            <p className="mt-2 text-sm text-muted-foreground">{projectControlsSummary.nextMilestone?.title ?? "No upcoming milestone recorded"}</p>
             <p className="mt-2 text-sm text-muted-foreground">
               {projectControlsSummary.nextMilestone
                 ? `${titleize(projectControlsSummary.nextMilestone.phase_code)} · target ${fmtDateTime(projectControlsSummary.nextMilestone.target_date)}`
@@ -218,12 +218,12 @@ export function ProjectDeliveryBoard({
             </div>
           </div>
           <div className="rounded-[0.75rem] border border-border/70 bg-background/80 p-5">
-            <p className="text-xs font-semibold text-muted-foreground">Next submittal</p>
-            <h3 className="mt-2 text-sm font-semibold text-foreground">{projectControlsSummary.nextSubmittal?.title ?? "No upcoming submittal recorded"}</h3>
+            <h3 className="text-sm font-semibold text-foreground">Next submittal</h3>
+            <p className="mt-2 text-sm text-muted-foreground">{projectControlsSummary.nextSubmittal?.title ?? "No upcoming submittal recorded"}</p>
             <p className="mt-2 text-sm text-muted-foreground">
               {projectControlsSummary.nextSubmittal
                 ? `${titleize(projectControlsSummary.nextSubmittal.submittal_type)} · due ${fmtDateTime(projectControlsSummary.nextSubmittal.due_date)}`
-                : "Add the next packet, reimbursement claim, or agency handoff to expose review cadence."}
+                : "Add a packet, reimbursement claim or agency submittal to track its review dates."}
             </p>
             <div className="mt-3">
               <Link
@@ -236,8 +236,8 @@ export function ProjectDeliveryBoard({
             </div>
           </div>
           <div className="rounded-[0.75rem] border border-border/70 bg-background/80 p-5">
-            <p className="text-xs font-semibold text-muted-foreground">Invoices</p>
-            <h3 className="mt-2 text-sm font-semibold text-foreground">{invoiceTotalsWithheldReason ? "Invoice totals withheld" : invoiceSummary.totalCount ? `${invoiceSummary.totalCount} invoice record(s)` : invoicesReadFailed ? "Invoice records unavailable" : "No invoice records yet"}</h3>
+            <h3 className="text-sm font-semibold text-foreground">Invoices</h3>
+            <p className="mt-2 text-sm text-muted-foreground">{invoiceTotalsWithheldReason ? "Invoice totals withheld" : invoiceSummary.totalCount ? `${invoiceSummary.totalCount} invoice record(s)` : invoicesReadFailed ? "Invoice records unavailable" : "No invoice records yet"}</p>
             <p className="mt-2 text-sm text-muted-foreground">
               {invoiceTotalsWithheldReason
                 ? invoiceTotalsWithheldReason
@@ -253,14 +253,14 @@ export function ProjectDeliveryBoard({
             </div>
           </div>
           <div className="rounded-[0.75rem] border border-border/70 bg-background/80 p-5">
-            <p className="text-xs font-semibold text-muted-foreground">Deadline queue</p>
-            <h3 className="mt-2 text-sm font-semibold text-foreground">
+            <h3 className="text-sm font-semibold text-foreground">Next deadline</h3>
+            <p className="mt-2 text-sm text-muted-foreground">
               {projectControlsSummary.deadlineSummary.nextDeadline?.title ?? "No control deadlines recorded"}
-            </h3>
+            </p>
             <p className="mt-2 text-sm text-muted-foreground">
               {projectControlsSummary.deadlineSummary.nextDeadline
                 ? `${projectControlsSummary.deadlineSummary.nextDeadline.label} · ${fmtDateTime(projectControlsSummary.deadlineSummary.nextDeadline.deadlineAt)}`
-                : "Add milestone, submittal, or invoice due dates so real deadline pressure shows up here."}
+                : "Add a due date to a milestone, submittal or invoice to track it here."}
             </p>
             <div className="mt-3 flex flex-wrap gap-2">
               {projectControlsSummary.deadlineSummary.nextDeadline ? (
@@ -297,9 +297,9 @@ export function ProjectDeliveryBoard({
           <div className="mt-5 rounded-[0.75rem] border border-border/70 bg-background/80 p-5">
             <div className="flex items-center justify-between gap-3">
               <div>
-                <p className="text-xs font-semibold text-muted-foreground">Control deadline queue</p>
+                <h3 className="text-sm font-semibold text-foreground">Upcoming deadlines</h3>
                 <p className="mt-2 text-sm text-muted-foreground">
-                  The first few dated control items across milestones, submittals, and invoices, ordered by urgency.
+                  These milestones, submittals and invoices appear in order of urgency.
                 </p>
               </div>
               <StatusBadge tone={projectControlsSummary.deadlineSummary.overdueCount > 0 ? "danger" : "info"}>
@@ -340,7 +340,7 @@ export function ProjectDeliveryBoard({
           projectControlsSummary.attentionSummary.overdueInvoices.count > 0) ? (
           <div className="mt-5 rounded-[0.75rem] border border-border/70 bg-background/80 p-5">
             <div className="flex items-center justify-between gap-3">
-              <p className="text-xs font-semibold text-muted-foreground">Needs attention</p>
+              <h3 className="text-sm font-semibold text-foreground">Overdue and blocked work</h3>
             </div>
             <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-5">
               {projectControlsSummary.attentionSummary.reportPackets.count > 0 ? (
@@ -442,7 +442,7 @@ export function ProjectDeliveryBoard({
                 <Target className="h-5 w-5" />
               </span>
               <div className="module-section-heading">
-                <h2 className="module-section-title">Phase checkpoints</h2>
+                <h2 className="module-section-title">Project milestones</h2>
               </div>
             </div>
           </div>
@@ -519,7 +519,7 @@ export function ProjectDeliveryBoard({
                 <FileClock className="h-5 w-5" />
               </span>
               <div className="module-section-heading">
-                <h2 className="module-section-title">Packets in review flow</h2>
+                <h2 className="module-section-title">Submittals</h2>
               </div>
             </div>
           </div>
@@ -595,7 +595,7 @@ export function ProjectDeliveryBoard({
               <ClipboardCheck className="h-5 w-5" />
             </span>
             <div className="module-section-heading">
-              <h2 className="module-section-title">Outputs to ship</h2>
+              <h2 className="module-section-title">Deliverables</h2>
             </div>
           </div>
         </div>

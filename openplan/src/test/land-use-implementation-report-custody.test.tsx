@@ -79,7 +79,7 @@ describe("implementation report retains verified history", () => {
   });
   it("discloses absent legacy context without using current context", async () => {
     delete frozen.planContext; version().content_hash = hashFrozenRecord(frozen); snapshot.adoptedVersionContentHash = version().content_hash; anchor();
-    await show(); expect(screen.getByRole("region", { name: "Context not retained with this version" })).toBeVisible();
+    await show(); expect(screen.getByRole("region", { name: "Version context not retained" })).toBeVisible();
     expect(screen.queryByText(syntheticPlanContext().place.label)).toBeNull();
   });
   it("uses saved reporting dates for an absent summary and distinguishes no actions", async () => {

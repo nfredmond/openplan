@@ -353,7 +353,8 @@ export function useGuidedFlow<V extends GuidedFlowValues>(
       return;
     }
     void confirm({
-      headline: "Close without saving?",
+      headline: "Unsaved changes",
+      prompt: "Close without saving?",
       consequence:
         "What you have typed here is not saved anywhere yet. Closing throws it away.",
       confirmLabel: "Throw it away",
@@ -606,7 +607,7 @@ export function GuidedFlow<V extends GuidedFlowValues>({
           "fixed inset-0 m-0 h-[100dvh] max-h-none w-screen max-w-none",
           // Desktop: the same markup, centred, sized to the reading width.
           "sm:m-auto sm:h-auto sm:max-h-[min(44rem,calc(100dvh-4rem))] sm:w-[min(40rem,calc(100vw-2rem))] sm:rounded-[0.6rem]",
-          "flex-col overflow-hidden border-0 bg-background p-0 text-foreground shadow-2xl sm:border sm:border-border",
+          "flex-col overflow-hidden border-0 bg-background p-0 text-start text-foreground shadow-2xl sm:border sm:border-border",
           "backdrop:bg-black/50",
           // A closed dialog must not lay out. `open:flex` is the only reason
           // the flex column below works at all.
@@ -639,7 +640,7 @@ export function GuidedFlow<V extends GuidedFlowValues>({
                 id={titleId}
                 ref={headingRef}
                 tabIndex={-1}
-                className="mt-2 text-base font-semibold tracking-tight outline-none"
+                className="mt-2 text-lg leading-tight font-semibold tracking-tight outline-none [overflow-wrap:anywhere]"
               >
                 {step?.title ?? flow.title}
               </h2>

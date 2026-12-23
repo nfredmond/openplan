@@ -14,7 +14,7 @@ describe("shared structural diagnosis explanation", () => {
   it("shows separate recorded categories, zero counts, nested unknown facts and exact custody from a frozen file", () => {
     const before = JSON.stringify(frozen);
     render(<StructuralDiagnosisExplanation diagnosis={frozen} sha256={selected.diagnosis_sha256} downloadHref="/exact-frozen-diagnosis.json" />);
-    const explanation = screen.getByRole("region", { name: "Why this model validation is inconclusive" });
+    const explanation = screen.getByRole("region", { name: "Inconclusive model validation" });
     for (const name of ["Observation coverage", "Observation matching", "Network loading", "Comparison basis", "Method disagreement"]) {
       expect(within(explanation).getByRole("heading", { name })).toBeVisible();
     }

@@ -86,7 +86,7 @@ export function FundingOpportunityCreator({
   defaultProgramId,
   defaultProjectId,
   title = "New funding opportunity",
-  description = "Capture active and upcoming grant or formula opportunities without waiting for a full grant OS rewrite.",
+  description = "Record active and upcoming grant or formula opportunities and their linked projects and programs.",
 }: {
   programs: ProgramOption[];
   projects: ProjectOption[];
@@ -102,7 +102,7 @@ export function FundingOpportunityCreator({
     () => [
       {
         id: "what",
-        title: "What is the opportunity?",
+        title: "Opportunity details",
         hint: "What it is called, whether you are chasing a grant or answering a solicitation.",
         fields: [
           {
@@ -123,14 +123,14 @@ export function FundingOpportunityCreator({
               />
             </GuidedFlowRow>
 
-            <GuidedFlowRow flow={flow} name="pursuitKind" label="What kind of pursuit?">
+            <GuidedFlowRow flow={flow} name="pursuitKind" label="Opportunity type">
               <select className={selectClassName} {...flow.text("pursuitKind")}>
                 <option value="grant">A grant we are going for</option>
                 <option value="proposal">A proposal answering a solicitation</option>
               </select>
             </GuidedFlowRow>
 
-            <GuidedFlowRow flow={flow} name="status" label="Where is it up to?">
+            <GuidedFlowRow flow={flow} name="status" label="Opportunity status">
               <select className={selectClassName} {...flow.text("status")}>
                 {FUNDING_OPPORTUNITY_STATUS_OPTIONS.map((option) => (
                   <option key={option.value} value={option.value}>
@@ -149,7 +149,7 @@ export function FundingOpportunityCreator({
         // that caught this exact mistake when the row was hidden inside the
         // first step while still being declared by it.
         id: "solicitation",
-        title: "Which solicitation is it answering?",
+        title: "Solicitation reference",
         hint: "Optional, from the solicitation document itself.",
         when: (values) => values.pursuitKind === "proposal",
         fields: [{ name: "solicitationNumber", label: "a solicitation number" }],
@@ -161,7 +161,7 @@ export function FundingOpportunityCreator({
       },
       {
         id: "whose",
-        title: "Who is it for, and who runs it?",
+        title: "Program, project and responsibility",
         hint: "All optional. Linking it now means the program and project pages can find it later.",
         fields: [
           { name: "programId", label: "a program" },
@@ -193,11 +193,11 @@ export function FundingOpportunityCreator({
               </select>
             </GuidedFlowRow>
 
-            <GuidedFlowRow flow={flow} name="agencyName" label="Which agency is offering it?">
+            <GuidedFlowRow flow={flow} name="agencyName" label="Issuing agency">
               <Input {...flow.text("agencyName")} placeholder="US Department of Transportation" />
             </GuidedFlowRow>
 
-            <GuidedFlowRow flow={flow} name="ownerLabel" label="Who owns it here?">
+            <GuidedFlowRow flow={flow} name="ownerLabel" label="Lead contact">
               <Input {...flow.text("ownerLabel")} placeholder="Grants lead" />
             </GuidedFlowRow>
           </>
@@ -205,7 +205,7 @@ export function FundingOpportunityCreator({
       },
       {
         id: "money",
-        title: "Money and dates",
+        title: "Expected award and dates",
         hint: "All optional, and easy to fill in from the opportunity's own page later.",
         fields: [
           { name: "expectedAwardAmount", label: "an expected award" },
@@ -241,7 +241,7 @@ export function FundingOpportunityCreator({
               <Input {...flow.text("expectedAwardAmount")} placeholder="250000" />
             </GuidedFlowRow>
 
-            <GuidedFlowRow flow={flow} name="cadenceLabel" label="How often does it come round?">
+            <GuidedFlowRow flow={flow} name="cadenceLabel" label="Application frequency">
               <Input {...flow.text("cadenceLabel")} placeholder="Annual notice of funding" />
             </GuidedFlowRow>
 
@@ -257,7 +257,7 @@ export function FundingOpportunityCreator({
               <Input {...flow.text("decisionDueAt")} type="datetime-local" />
             </GuidedFlowRow>
 
-            <GuidedFlowRow flow={flow} name="summary" label="Anything to note?">
+            <GuidedFlowRow flow={flow} name="summary" label="Opportunity summary">
               <Textarea
                 {...flow.text("summary")}
                 placeholder="What this opportunity would fund, and what makes it a fit."

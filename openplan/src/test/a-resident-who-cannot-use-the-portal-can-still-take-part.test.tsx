@@ -74,7 +74,7 @@ describe("a resident who cannot use the portal can still take part", () => {
       />
     );
 
-    expect(screen.getByText(/If you cannot use this page/i)).toBeInTheDocument();
+    expect(screen.getByText(/Other ways to take part/i)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "access@city.example" })).toHaveAttribute(
       "href",
       "mailto:access@city.example"
@@ -95,7 +95,7 @@ describe("a resident who cannot use the portal can still take part", () => {
 
     // The resident least able to read the rest of the page is exactly the one
     // who most needs this block.
-    expect(screen.getByText(/Si no puede usar esta página/i)).toBeInTheDocument();
+    expect(screen.getByText(/Otras maneras de participar/i)).toBeInTheDocument();
     expect(screen.getByText(/No tiene que explicar por qué/i)).toBeInTheDocument();
   });
 

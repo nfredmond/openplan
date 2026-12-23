@@ -294,7 +294,8 @@ export function ProjectIdentityEditor({
     }
 
     const confirmed = await confirm({
-      headline: `Delete “${project.name}”?`,
+      headline: "Project deletion",
+      prompt: `Delete “${project.name}”?`,
       consequence: `${preflight.headline} This cannot be undone.`,
       confirmLabel: "Delete this project",
       alternative: {
@@ -334,7 +335,7 @@ export function ProjectIdentityEditor({
   }
 
   return (
-    <article id="project-identity" className="module-section-surface scroll-mt-24">
+    <article id="project-identity" tabIndex={-1} className="module-section-surface scroll-mt-24">
       {project.jurisdiction && <ProjectJurisdictionEditor projectId={project.id} context={project.jurisdiction.context} revision={project.jurisdiction.revision} userId={project.jurisdiction.userId} workspaceId={project.jurisdiction.workspaceId} canWrite={canWrite} />}
       <div className="module-section-header">
         <div className="flex items-center gap-3">
@@ -342,9 +343,9 @@ export function ProjectIdentityEditor({
             <Pencil className="h-5 w-5" />
           </span>
           <div className="module-section-heading">
-            <h2 className="module-section-title">Name, status, and phase</h2>
+            <h2 className="module-section-title">Project name, status and phase</h2>
             <p className="module-section-description">
-              The project&apos;s own details. Everything else on this page hangs off this record.
+              These details identify the project throughout the workspace.
             </p>
           </div>
         </div>
@@ -484,7 +485,7 @@ export function ProjectIdentityEditor({
       )}
 
       {error ? (
-        <StateBlock className="mt-4" title="That did not save" description={error} tone="danger" compact />
+        <StateBlock className="mt-4" title="Project changes not saved" description={error} tone="danger" compact />
       ) : null}
 
       <div className="mt-6 border-t border-border pt-4">

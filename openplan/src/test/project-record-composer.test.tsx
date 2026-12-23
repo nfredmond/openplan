@@ -63,7 +63,7 @@ describe("ProjectRecordComposer — deliverable budget fields", () => {
     openDeliverableFlow();
 
     fireEvent.change(screen.getByLabelText("Budget"), { target: { value: "25000" } });
-    fireEvent.change(screen.getByLabelText("How far along is it?"), { target: { value: "40" } });
+    fireEvent.change(screen.getByLabelText("Percent complete"), { target: { value: "40" } });
     fireEvent.click(screen.getByRole("button", { name: "Add the deliverable" }));
 
     await waitFor(() => expect(recordCalls(fetchMock)).toHaveLength(1));

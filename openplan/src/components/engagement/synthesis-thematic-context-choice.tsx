@@ -138,7 +138,7 @@ function Choice({ userId, workspaceId, campaignId, sourceId, sourceSha256, reque
     </div> : null}
     {pending ? <div className="space-y-2">
       <p className="text-sm">An unconfirmed context choice remains in this browser. Retry its original command; selecting a newer result does not replace it.</p>
-      <details><summary className="cursor-pointer">Inspect the retained choice before retrying</summary><pre className="whitespace-pre-wrap break-all text-xs">{pending.commandText}</pre></details>
+      <details><summary className="cursor-pointer">Retained context choice</summary><pre className="whitespace-pre-wrap break-all text-xs">{pending.commandText}</pre></details>
       <Button type="button" disabled={busy || storageBlocked} onClick={() => void save(true)}>Retry saved context choice</Button>
     </div> : null}
     {pending || storageBlocked ? <Button type="button" variant="outline" disabled={busy} onClick={preserve}>Preserve context choice copy</Button> : null}

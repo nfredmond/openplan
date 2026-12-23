@@ -31,8 +31,6 @@ import { PACKET_FRESHNESS_LABELS } from "@/lib/reports/packet-labels";
 import { loadReportRunCitationLinksForReports, resolveCitedRuns } from "@/lib/reports/run-citations";
 import { RTP_EVIDENCE_KPI_NAMES, loadRtpEvidenceRunDisclosures, summarizeRtpModelingEvidence, type RtpEvidenceSupabaseLike, type RtpModelingEvidenceKpiRow } from "@/lib/rtp/modeling-evidence";
 import { COVERAGE_STATE_COPY } from "@/lib/safety/client-types";
-import { SAFETY_CRASH_EVIDENCE_INGEST_PROJECTION, type SafetyCrashEvidenceSupabaseLike } from "@/lib/safety/crash-evidence";
-import { loadProjectRtpSafetyEvidence } from "@/lib/rtp/safety-evidence";
 import { POSTGREST_NO_ROWS_MATCHED } from "@/lib/http/write-outcome";
 import { StateBlock } from "@/components/ui/state-block";
 import { PageTabNav } from "@/components/ui/page-tab-nav";
@@ -49,14 +47,12 @@ import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
 import { loadProjectAssigneeRoster } from "@/lib/projects/assignee-roster";
 import { resolveRtpPriorityFrameworkForWorkspace } from "@/lib/rtp/priority-framework-binding";
 import { loadRtpHorizonBandsByCycle } from "@/lib/rtp/financial-element-queries";
-import {
-  loadProjectStageGateBoard,
-  type StageGateDecisionQuerySupabaseLike,
-} from "@/lib/stage-gates/decision-queries";
-import { resolveWorkspaceStageGateBinding } from "@/lib/stage-gates/template-loader";
+import { loadProjectStageGateBoard, type StageGateDecisionQuerySupabaseLike } from "@/lib/stage-gates/decision-queries";
+import { resolveBoundStageGateTemplate } from "@/lib/stage-gates/bound-template";
 import { buildProjectTimelineItems } from "./_components/_timeline";
 import { loadProjectDocumentsLane } from "./_components/_documents-lane";
 import { ProjectDocumentsPanel } from "./_components/project-documents-panel";
+import { readProjectRtpCycles, readProjectSafety, recentProjectReports } from "./_components/_overview-reads";
 import { buildProjectReportQueueItems } from "./_components/_report-queue";
 import {
   loadProjectRecordLanes,
@@ -92,9 +88,7 @@ import type {
   ProjectReportRow,
   ProjectRow,
   ProjectRtpLinkRow,
-  ProjectSafetyIngestRow,
   RecentRun,
-  RtpCycleRow,
   TimelineItem,
   WorkspaceRow,
 } from "./_components/_types";
@@ -143,8 +137,8 @@ export default async function ProjectDetailPage({
     return (
       <WorkspaceMembershipRequired
         moduleLabel="Project workbench"
-        title="Project access needs a workspace"
-        description="Projects belong to a workspace. You are signed in, but your account is not in one yet. Reload, or ask an owner or admin to add you to the workspace that owns this project."
+        title="Workspace access required"
+        description="You’re signed in. Ask an owner or admin to add you to this project’s workspace. If you just joined, reload this page."
         primaryHref="/projects"
         primaryLabel="Back to projects"
       />
@@ -191,40 +185,22 @@ export default async function ProjectDetailPage({
   const reads = new ReadFailureLog();
   reads.check("your role in this project's workspace", projectMembershipResult);
 
-  // The home-geography columns come along because the stage-gate binding is only
-  // honest next to them: the stored template id has a database default, so
-  // whether it was matched to this agency or merely assumed for it can be told
-  // apart only by asking where the workspace works. A deployment that predates
-  // those columns rejects the extended select, so the read falls back to the
-  // original list — the binding then resolves as "jurisdiction unknown", a
-  // disclosed fallback rather than a guess. Label and bbox come too, or an unset
-  // study area claims the workspace has no home geography (and no map view).
+  // Older installations can still identify their template without the home
+  // geography columns. Never infer one from an unreadable or unrelated row.
   const workspaceCoreColumns = "id, name, slug, stage_gate_template_id, stage_gate_template_version, created_at";
-  const workspaceRead = await supabase
-    .from("workspaces")
-    .select(
-      `${workspaceCoreColumns}, stage_gate_template_selection, ${HOME_GEOGRAPHY_VIEW_COLUMNS}`
-    )
-    .eq("id", project.workspace_id)
-    .single();
-  const workspaceFallbackRead = workspaceRead.error
-    ? await supabase.from("workspaces").select(workspaceCoreColumns).eq("id", project.workspace_id).single()
-    : null;
-  const workspaceData = (workspaceRead.error ? workspaceFallbackRead?.data : workspaceRead.data) as
-    | WorkspaceRow
-    | null;
-
-  // Which stage-gate template this workspace is actually on, and whether anyone
-  // chose it. Everything gate-shaped below renders from this one answer so the
-  // board and the disclosure above it can never describe different templates.
-  const stageGateResolution = resolveWorkspaceStageGateBinding(workspaceData);
-  const stageGateBinding = stageGateResolution.kind === "resolved" ? stageGateResolution.binding : null;
-
-  // The same jurisdiction answers a second question: which policy bases this
-  // workspace's RTP priority criteria may cite. Resolved from the row already
-  // read above rather than a second query — and note it selects
-  // `home_subdivision_code`, without which every workspace resolves as
-  // subdivision-unknown and no state framework can ever match.
+  const readWorkspace = async (columns: string) => {
+    try {
+      return await supabase.from("workspaces").select(columns).eq("id", project.workspace_id).single();
+    } catch {
+      return { data: null, error: { message: "Workspace details unavailable" } };
+    }
+  };
+  const extended = await readWorkspace(`${workspaceCoreColumns}, stage_gate_template_selection, ${HOME_GEOGRAPHY_VIEW_COLUMNS}`);
+  const workspaceRead = extended.error ? await readWorkspace(workspaceCoreColumns) : extended;
+  const row = workspaceRead.data as WorkspaceRow | null;
+  const workspaceData = !workspaceRead.error && row?.id === project.workspace_id ? row : null;
+  const { binding: stageGateBinding, unavailableReason: reviewUnavailableReason } =
+    resolveBoundStageGateTemplate(workspaceData, workspaceRead.error);
 
   // The project's own corridors, for the backdrop-presence panel. Read through
   // the pending-schema fallback like every other optional table on this page, so
@@ -248,35 +224,11 @@ export default async function ProjectDetailPage({
   // Named so an unset project can state the REAL fallback instead of inventing one.
   const workspaceHomeGeographyLabel = homeGeographyLabel(workspaceHomeGeography);
 
-  const projectRtpLinkResult = await supabase
-    .from("project_rtp_cycle_links")
-    .select("id, rtp_cycle_id, portfolio_role, priority_rationale, priority_scores, evidence_model_run_id, horizon_band_id, estimated_cost, cost_basis_year, created_at")
-    .eq("project_id", project.id)
-    .order("created_at", { ascending: false });
-
-  const rtpLinkLane = laneOutcome(reads, "RTP cycles this project is linked to", projectRtpLinkResult);
+  const projectRtpLinkResult = await readProjectRtpCycles(supabase, project);
+  const rtpLinkLane = laneOutcome(reads, "regional plan cycles and this project’s links", projectRtpLinkResult);
   const projectRtpLinkRows = rtpLinkLane.rows as ProjectRtpLinkRow[];
-  const projectRtpLinksPending = rtpLinkLane.pending;
-
   const linkedRtpCycleIds = projectRtpLinkRows.map((item) => item.rtp_cycle_id);
-  const linkedRtpCyclesResult = linkedRtpCycleIds.length
-    ? await supabase
-        .from("rtp_cycles")
-        .select("id, title, status, geography_label, horizon_start_year, horizon_end_year")
-        .in("id", linkedRtpCycleIds)
-    : { data: [], error: null };
-  const linkedRtpCycleLane = laneOutcome(reads, "the linked RTP cycles themselves", linkedRtpCyclesResult);
-  const linkedRtpCyclesPending = linkedRtpCycleLane.pending;
-  const linkedRtpCycles = linkedRtpCycleLane.rows as RtpCycleRow[];
-
-  const workspaceRtpCyclesResult = await supabase
-    .from("rtp_cycles")
-    .select("id, title, status, geography_label, horizon_start_year, horizon_end_year")
-    .eq("workspace_id", project.workspace_id)
-    .order("updated_at", { ascending: false });
-  const workspaceRtpCycleLane = laneOutcome(reads, "this workspace's RTP cycles", workspaceRtpCyclesResult);
-  const workspaceRtpCyclesPending = workspaceRtpCycleLane.pending;
-  const workspaceRtpCycles = workspaceRtpCycleLane.rows as RtpCycleRow[];
+  const workspaceRtpCycles = projectRtpLinkResult.cycles;
 
   // RTP "why" engine: attributed modeling evidence. Load the workspace's succeeded
   // runs for the evidence-run picker, plus the VMT/GHG KPIs of any run already
@@ -322,7 +274,7 @@ export default async function ProjectDetailPage({
   );
   laneOutcome(reads, "the horizon periods of the linked plans", rtpHorizonBands.result);
 
-  const rtpCycleById = new Map(linkedRtpCycles.map((cycle) => [cycle.id, cycle]));
+  const rtpCycleById = new Map(workspaceRtpCycles.map((cycle) => [cycle.id, cycle]));
   const existingRtpLinks = projectRtpLinkRows
     .map((link) => {
       const cycle = rtpCycleById.get(link.rtp_cycle_id);
@@ -405,15 +357,7 @@ export default async function ProjectDetailPage({
     ? 0
     : (projectModelRunsResult.data ?? []).length;
 
-  const projectReportResult = await supabase
-    .from("reports")
-    .select(
-      "id, title, summary, report_type, status, updated_at, generated_at, latest_artifact_kind",
-      { count: "exact" }
-    )
-    .eq("project_id", project.id)
-    .order("updated_at", { ascending: false })
-    .limit(4);
+  const projectReportResult = await recentProjectReports(supabase, project);
   const projectReportLane = laneOutcome(reads, "report packets linked to this project", projectReportResult);
   const projectReportsPending = projectReportLane.pending;
   const projectReportData = projectReportsPending || projectReportLane.failed ? [] : projectReportLane.rows;
@@ -451,15 +395,15 @@ export default async function ProjectDetailPage({
       }>;
   const scenarioEntriesPending = scenarioEntryLane.pending;
 
-  // The gate cockpit: this project's decisions and the board built from them.
-  // Both the project scoping and the read-failure disclosure live in the loader —
-  // see src/lib/stage-gates/decision-queries.ts for why each one is load-bearing.
-  const stageGateBoard = await loadProjectStageGateBoard(supabase as unknown as StageGateDecisionQuerySupabaseLike, {
-    workspaceId: project.workspace_id,
-    projectId: project.id,
-    templateId: stageGateBinding?.templateId ?? null,
-  });
-  const { decisions: recentGateDecisions, summary: stageGateSummary } = stageGateBoard;
+  const stageGateBoard = stageGateBinding
+    ? await loadProjectStageGateBoard(supabase as unknown as StageGateDecisionQuerySupabaseLike, {
+        workspaceId: project.workspace_id,
+        projectId: project.id,
+        templateId: stageGateBinding.templateId,
+      })
+    : null;
+  const recentGateDecisions = stageGateBoard?.decisions ?? [];
+  const stageGateSummary = stageGateBoard?.summary ?? null;
 
   // The two dated control lanes. Projections, caps and the pending-vs-failed
   // distinction all live in the loader — see _record-lanes.ts.
@@ -990,36 +934,11 @@ export default async function ProjectDetailPage({
     now
   );
 
-  // Safety evidence lane: crash acquisitions linked to this project, newest
-  // first. The ingest row already carries the honest reported-vs-geocoded
-  // counts, so no crash-point rows are read here.
-  const safetyIngestResult = await supabase
-    .from("safety_crash_ingests")
-    // The shared evidence projection plus `coverage_state`, which only the
-    // crosslink board below reads. Generated rather than hand-written: a
-    // `.select()` string is not type-checked in this codebase, and a consumer
-    // that silently omitted `party_completeness` would print "person records
-    // were not retrieved" onto an acquisition that has them.
-    .select(`${SAFETY_CRASH_EVIDENCE_INGEST_PROJECTION}, coverage_state`)
-    .eq("project_id", project.id)
-    .order("created_at", { ascending: false })
-    .limit(8);
-  const safetyLane = laneOutcome(reads, "crash acquisitions linked to this project", safetyIngestResult);
-  const safetyIngestsPending = safetyLane.pending;
-  const projectSafetyIngests = safetyLane.rows as ProjectSafetyIngestRow[];
-  const latestProjectSafetyIngest = projectSafetyIngests[0] ?? null;
-
-  // The observed collisions the RTP safety criterion shows beside its rating.
-  // Counted in ONE grouped round-trip through `safety_crash_evidence_counts`,
-  // whose SECURITY INVOKER definition means this reader's own RLS scopes every
-  // counted row. A failed count yields null counts — never zeros, which on a
-  // safety screen read as good news. Null overall means nothing has been
-  // retrieved for this project, which renders as a gap, not as an absence of
-  // collisions.
-  const rtpSafetyEvidence = await loadProjectRtpSafetyEvidence(
-    supabase as unknown as SafetyCrashEvidenceSupabaseLike,
-    { workspaceId: project.workspace_id, projectId: project.id, ingestRows: safetyLane.rows }
-  );
+  const crashRead = await readProjectSafety(supabase, project);
+  if (crashRead.state === "unavailable") {
+    reads.check("crash records linked to this project", { error: { message: crashRead.notice } });
+  }
+  const latestProjectSafetyIngest = crashRead.latest;
 
   const {
     missions: aerialMissions,
@@ -1044,7 +963,7 @@ export default async function ProjectDetailPage({
   // keys are `ProjectSpineReadinessLaneKey`, which the rollup takes verbatim;
   // the crosslink board maps them onto its own eight lanes below.
   const lanePendingSchema = {
-    rtp: projectRtpLinksPending || linkedRtpCyclesPending || workspaceRtpCyclesPending,
+    rtp: rtpLinkLane.pending,
     reports: projectReportsPending || reportArtifactsPending,
     grants: projectFundingProfilePending || fundingAwardsPending || fundingOpportunitiesPending || projectInvoicesPending,
     engagement: engagementCampaignLane.pending,
@@ -1052,7 +971,7 @@ export default async function ProjectDetailPage({
     aerial: aerialEvidencePending,
   };
   const laneUnreadable = {
-    rtp: rtpLinkLane.failed || linkedRtpCycleLane.failed || workspaceRtpCycleLane.failed,
+    rtp: rtpLinkLane.failed,
     reports: projectReportLane.failed || reportPacketsReadFailed,
     grants:
       projectFundingProfileReadFailed || fundingAwardsReadFailed || fundingOpportunitiesReadFailed || projectInvoicesReadFailed,
@@ -1109,7 +1028,8 @@ export default async function ProjectDetailPage({
       comparisonBackedReportCount,
     },
     safety: {
-      ingestCount: projectSafetyIngests.length,
+      ingestCount: crashRead.count ?? 0,
+      latestIssue: crashRead.latestIssue,
       crashCount: Number(latestProjectSafetyIngest?.crash_count ?? 0),
       geocodedCount: Number(latestProjectSafetyIngest?.geocoded_count ?? 0),
       coverageLabel: latestProjectSafetyIngest
@@ -1125,7 +1045,7 @@ export default async function ProjectDetailPage({
       funding_profile: lanePendingSchema.grants,
       engagement_evidence: lanePendingSchema.reports || engagementCampaignLane.pending,
       analysis_modeling: lanePendingSchema.analysis || lanePendingSchema.reports,
-      safety_evidence: safetyIngestsPending,
+      safety_evidence: crashRead.state === "pending",
       aerial_evidence: lanePendingSchema.aerial,
     },
     // The other half of the same question. Every flag here is a read this page
@@ -1138,7 +1058,7 @@ export default async function ProjectDetailPage({
       funding_profile: laneUnreadable.grants,
       engagement_evidence: laneUnreadable.reports || engagementCampaignLane.failed || engagementCoverageReadFailed,
       analysis_modeling: laneUnreadable.analysis,
-      safety_evidence: safetyLane.failed,
+      safety_evidence: crashRead.state === "unavailable",
       aerial_evidence: laneUnreadable.aerial,
     },
   });
@@ -1241,7 +1161,7 @@ export default async function ProjectDetailPage({
     : issues.filter((issue) => issue.status !== "resolved").length;
 
   const projectTabs = buildProjectTabs({
-    overview: { reports: projectReportLane.failed, stageGates: stageGateSummary.decisionsRead.readable === false },
+    overview: { reports: projectReportLane.failed, stageGates: !stageGateSummary?.decisionsRead.readable },
     delivery: { milestones: projectMilestonesReadFailed, submittals: projectSubmittalsReadFailed },
     funding: { profile: projectFundingProfileReadFailed, awards: fundingAwardsReadFailed, opportunities: fundingOpportunitiesReadFailed, invoices: projectInvoicesReadFailed },
     evidence: { datasets: datasetLinkLane.failed, runs: recentRunLane.failed, aerial: Boolean(aerialUnreadableReason) },
@@ -1268,20 +1188,20 @@ export default async function ProjectDetailPage({
   return (
     <section className="module-page min-w-0 grid-cols-[minmax(0,1fr)]">
       <CartographicSurfaceWide />
-      <div className="module-breadcrumb">
+      <nav aria-label="Breadcrumb" className="module-breadcrumb">
         <Link href="/projects" className="transition hover:text-foreground">
           Projects
         </Link>
-        <ArrowRight className="h-4 w-4" />
-        <span className="text-foreground">{project.name}</span>
-      </div>
+        <ArrowRight className="hidden h-4 w-4 shrink-0 sm:block" aria-hidden="true" />
+        <span aria-current="page" className="hidden min-w-0 truncate text-foreground sm:block">{project.name}</span>
+      </nav>
 
       <h1 className="module-intro-title">{project.name}</h1>
 
       {reads.any ? (
         <StateBlock
           tone="danger"
-          title="Part of this page could not be read"
+          title="Partial project data unavailable"
           description={`${reads.describe()} ${reads.messages().join(" · ")}`}
         />
       ) : null}
@@ -1294,19 +1214,20 @@ export default async function ProjectDetailPage({
         <ProjectOverviewTab contractSection={await ProjectContracts({projectId:project.id,workspaceId:project.workspace_id})}
           postureHeader={{
             project,
-            workspaceData,
+            workspaceName: workspaceData?.name ?? null,
             stageGateBinding,
             projectControlsSummary,
             linkedRtpCycleCount,
             constrainedRtpLinkCount,
             illustrativeRtpLinkCount,
             candidateRtpLinkCount,
-            projectRtpLinksPending,
+            rtpReadState: rtpLinkLane.pending ? "pending" : rtpLinkLane.failed ? "unreadable" : "readable",
             workspaceRtpCycles,
             existingRtpLinks,
             availableModelRuns,
-            rtpSafetyEvidence,
-            rtpPriorityCriteria: resolveRtpPriorityFrameworkForWorkspace(parseWorkspaceHomeGeography(workspaceData)).criteria,
+            rtpSafetyEvidence: crashRead.evidence,
+            rtpSafetyNotice: crashRead.notice,
+            rtpPriorityCriteria: resolveRtpPriorityFrameworkForWorkspace(workspaceHomeGeography).criteria,
             canWriteProjects: canAccessWorkspaceAction("plans.write", projectRole),
             deliverableCount: deliverableReadState === "readable" ? budgetInputs.deliverables.length : null,
             deliverableReadState,
@@ -1333,8 +1254,9 @@ export default async function ProjectDetailPage({
           spineSummary={projectSpineCrosslinkSummary}
           spineRollup={projectSpineReadiness}
           stageGateSummary={stageGateSummary}
+          reviewUnavailableReason={reviewUnavailableReason}
           stageGateRunOptions={buildStageGateRunOptions(availableRunRows, recentRuns)}
-          canRecordDecision={canAccessWorkspaceAction("stage_gates.decisions.write", projectRole)}
+          canRecordDecision={Boolean(stageGateBinding) && canAccessWorkspaceAction("stage_gates.decisions.write", projectRole)}
           identity={{
             id: project.id,
             name: project.name,

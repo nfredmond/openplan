@@ -390,14 +390,14 @@ export async function ReimbursementLane({
     <section className="space-y-4">
       <ReadFailureNotice
         reads={reads}
-        title="Part of this reimbursement view could not be read"
+        title="Reimbursement records partly unavailable"
         description={`${reads.describe()} Treat no figure here as a statement of what this workspace is owed or has claimed until the read succeeds.`}
       />
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px] xl:items-end">
         <div className="space-y-2">
           <p className="text-xs font-semibold text-muted-foreground">Funder reimbursement</p>
-          <h2 className="text-2xl font-semibold tracking-tight text-foreground">Reimbursement requests to your funders</h2>
+          <h2 className="text-2xl font-semibold tracking-tight text-foreground">Funder reimbursement requests</h2>
           <p className="text-sm text-muted-foreground">
             Review invoice amounts, retention, supporting document status and the award linked to each request.
           </p>
@@ -446,7 +446,7 @@ export async function ReimbursementLane({
                   resubmits: { invoiceId: resubmitSource.id, invoiceNumber: resubmitSource.invoice_number },
                 }
               : {})}
-            titleLabel="Log a reimbursement request"
+            titleLabel="New reimbursement request"
             workspaceId={workspaceId}
             workspaceCalendar={workspaceCalendar}
             projects={workspaceProjects.map((project) => ({ id: project.id, name: project.name }))}
@@ -537,7 +537,7 @@ export async function ReimbursementLane({
             <div className="mt-4 border border-border/60 bg-background/70 px-4 py-4">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/50 pb-3">
                 <div>
-                  <p className="text-xs font-semibold text-muted-foreground">Invoices to review</p>
+                  <p className="text-xs font-semibold text-muted-foreground">Reimbursement follow-up</p>
                   <p className="mt-1 text-sm text-muted-foreground">
                     Up to three follow-ups are shown. Paid and rejected invoices stay in the register.
                   </p>
@@ -864,7 +864,7 @@ export async function ReimbursementLane({
 
                   {isJustRelinkedRow && invoice.fundingAward ? (
                     <div className="mt-3 border-l-2 border-emerald-300/80 bg-emerald-50/80 px-4 py-3 text-sm text-emerald-950 dark:border-emerald-700/60 dark:bg-emerald-950/25 dark:text-emerald-100">
-                      <p className="font-semibold tracking-tight">Relink saved in this register view</p>
+                      <p className="font-semibold tracking-tight">Award link saved</p>
                       <p className="mt-1">This invoice is now linked to {invoice.fundingAward.title}.</p>
                     </div>
                   ) : null}

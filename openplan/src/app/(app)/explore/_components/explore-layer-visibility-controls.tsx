@@ -33,7 +33,7 @@ export function ExploreLayerVisibilityControls({
       <div className="analysis-studio-header">
         <div className="analysis-studio-heading">
           <p className="analysis-studio-label">Map layers</p>
-          <h3 className="analysis-studio-title">Layer visibility</h3>
+          <h2 className="analysis-studio-title">Layer visibility</h2>
         </div>
         <StatusBadge tone={mapReady ? "success" : "neutral"}>{mapReady ? "Ready" : "Init"}</StatusBadge>
       </div>

@@ -67,7 +67,8 @@ export default async function EngagementPortalPreviewAboutPage({
         <div className="mx-auto w-full max-w-2xl">
           <StateBlock
             tone="danger"
-            title="This preview could not be loaded"
+            titleAs="h1"
+            title="Campaign preview unavailable"
             description={`The database refused a read this preview needs: ${result.error.message}. That is not the same as the campaign not existing. OpenPlan cannot tell you either way right now.`}
           />
           <p className="mt-4 text-sm">

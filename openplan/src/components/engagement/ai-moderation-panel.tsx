@@ -71,7 +71,7 @@ export function AiModerationPanel({
     <div className="space-y-4">
       <div className="flex items-start justify-between gap-3">
         <div className="space-y-1">
-          <p className="text-sm font-semibold text-foreground">AI moderation assist</p>
+          <p className="text-sm font-semibold text-foreground">AI moderation assistance</p>
           <p className="text-xs text-muted-foreground">
             Flags possible toxicity, personal info, off-topic, spam, or instructions to the screen across the {queueCount} comment
             {queueCount === 1 ? "" : "s"} still awaiting review, with a rationale. Never auto-rejects.

@@ -162,7 +162,8 @@ export function WorkspaceIntegrationKeysPanel({
       ? `OpenPlan will fall back to this deployment's ${provider.envVar}.`
       : `This deployment has no ${provider.envVar} either, so these features become unavailable or degraded.`;
     const confirmed = await confirm({
-      headline: `Remove the workspace ${provider.label} key?`,
+      headline: "Integration key removal",
+      prompt: `Remove the workspace ${provider.label} key?`,
       consequence: fallback,
       confirmLabel: "Remove this key",
     });

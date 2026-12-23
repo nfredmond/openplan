@@ -186,7 +186,8 @@ export default async function EngagementCampaignDetailPage({
         <div className="mx-auto w-full max-w-2xl">
           <StateBlock
             tone="danger"
-            title="This campaign could not be read"
+            titleAs="h1"
+            title="Campaign unavailable"
             description={`The database refused the query for this campaign: ${
               campaignError.message ?? "no reason was returned"
             }. That is not the same as the campaign not existing. OpenPlan cannot tell you either way right now, so do not treat this page as evidence the record is gone.`}
@@ -207,14 +208,8 @@ export default async function EngagementCampaignDetailPage({
 
   const campaign = campaignData as CampaignRow;
 
-  // Every read below is collected rather than swallowed: a read that failed may
-  // not be rendered as an answer. This console's empty states are unusually
-  // consequential — "No intake items yet" on a live campaign reads as nobody
-  // having commented, and "No categories yet" as an unclassified backlog —
-  // so each of them names the failure instead. See src/lib/ui/read-failures.ts.
-  // The comparison radius rides in the URL so a planner can hand someone the
-  // exact reading they are citing — a grant reviewer following the link sees
-  // the same distance, not today's default.
+  // Report missing reads separately so a failed query never suggests that
+  // nobody commented. The URL preserves the comparison radius for reviewers.
   const crashRadiusMeters = clampCrashProximityMeters(query.crashRadius);
 
   const reads = new ReadFailureLog();
@@ -650,17 +645,17 @@ export default async function EngagementCampaignDetailPage({
 
       <ReadFailureNotice
         reads={reads}
-        title="Part of this campaign could not be read"
+        title="Partial campaign data unavailable"
       />
 
       {showModerationHonestyBanner ? (
         <div data-testid="moderation-honesty-banner">
           <StateBlock
             tone="warning"
-            title={`${awaitingReviewCount} ${
+            title="Submissions awaiting review"
+            description={`${awaitingReviewCount} ${
               awaitingReviewCount === 1 ? "submission is" : "submissions are"
-            } waiting for review. Residents currently see none of them`}
-            description="The public page shows approved comments only. Until something is approved, this live portal reads to residents as if nobody has responded."
+            } waiting for review. Residents currently see none of them. The public page shows approved comments only.`}
             action={
               activeTab === "responses" ? null : (
                 <Link href={`/engagement/${campaign.id}?tab=responses`} className="module-inline-action w-fit">
@@ -699,8 +694,8 @@ export default async function EngagementCampaignDetailPage({
           Reporting back moved to Responses, where the comments it answers are.
         */}
         <section aria-labelledby="setup-before-publishing" className="min-w-0 space-y-6">
-          <h2 id="setup-before-publishing" className="text-base font-semibold text-foreground">
-            {portalStateNow.isPubliclyReachable ? "Public page" : "Before publishing"}
+          <h2 id="setup-before-publishing" className="text-xl font-semibold tracking-tight text-foreground">
+            {portalStateNow.isPubliclyReachable ? "Public page setup" : "Publication setup"}
           </h2>
           <CampaignPublishFlow
             campaign={campaign}
@@ -712,7 +707,7 @@ export default async function EngagementCampaignDetailPage({
           <article className="module-section-surface">
             <div className="module-section-header">
               <div className="module-section-heading">
-                <h2 className="module-section-title">Comment categories</h2>
+                <h3 className="module-section-title">Comment categories</h3>
               </div>
             </div>
 
@@ -724,7 +719,7 @@ export default async function EngagementCampaignDetailPage({
               <div className="mt-5">
                 <StateBlock
                   tone="danger"
-                  title="This campaign's categories could not be read"
+                  title="Comment categories unavailable"
                   description="OpenPlan cannot say whether this campaign has categories. Do not add duplicates on the strength of this screen. The list is missing, not empty."
                   compact
                 />
@@ -796,7 +791,7 @@ export default async function EngagementCampaignDetailPage({
           />
         </section>
 
-        <SetupAdvancedGroup summary="Map layers, translations, offline comments, other ways to take part, RTP, settings and public access.">
+        <SetupAdvancedGroup summary="Map layers, translations, offline comments, alternative participation methods, RTP, settings and public access.">
           <EngagementContextLayersPanel
             campaignId={campaign.id}
             layers={contextLayers.layers}
@@ -829,7 +824,7 @@ export default async function EngagementCampaignDetailPage({
             <div className="module-section-header">
               <div className="module-section-heading">
                 <p className="module-section-label">Offline comments</p>
-                <h2 className="module-section-title">Comments that did not come through the portal</h2>
+                <h2 className="module-section-title">Comments from other channels</h2>
                 <p className="module-section-description">
                   Open house notes, comment cards, the project inbox. Comments not entered here are missing
                   from every summary on this page, and portal comments lean toward people with a device
@@ -846,7 +841,7 @@ export default async function EngagementCampaignDetailPage({
             <div className="module-section-header">
               <div className="module-section-heading">
                 <p className="module-section-label">Taking part another way</p>
-                <h2 className="module-section-title">If a resident cannot use the portal</h2>
+                <h2 className="module-section-title">Alternative participation methods</h2>
                 <p className="module-section-description">
                   The contact a resident reaches when the page does not work for them, in your
                   agency&apos;s words, shown on the public portal in the resident&apos;s language.
@@ -897,14 +892,14 @@ export default async function EngagementCampaignDetailPage({
               ) : rtpCycleUnreadable ? (
                 <StateBlock
                   tone="danger"
-                  title="The attached RTP cycle could not be read"
+                  title="Linked RTP cycle unavailable"
                   description="This campaign is attached to an RTP cycle, but that record could not be loaded. The attachment is still in place. This is a failed read, not a missing attachment."
                   compact
                 />
               ) : !rtpCycle ? (
                 <StateBlock
                   tone="warning"
-                  title="The attached RTP cycle could not be found"
+                  title="Linked RTP cycle not found"
                   description="This campaign records an attachment to an RTP cycle, but no such cycle came back. It may have been deleted; the attachment can be cleared or repointed under Campaign metadata below."
                   compact
                 />
@@ -974,8 +969,8 @@ export default async function EngagementCampaignDetailPage({
           <article className="module-section-surface">
             <div className="module-section-header">
               <div className="module-section-heading">
-                <p className="module-section-label">Geometry Review</p>
-                <h2 className="module-section-title">Located comments on the map</h2>
+                <p className="module-section-label">Geometry review</p>
+                <h2 className="module-section-title">Mapped comments</h2>
                 <p className="module-section-description">
                   Every item with a point, line, or area renders here, including pending and flagged items, so moderators can review geometry before approval.
                 </p>
@@ -1023,7 +1018,7 @@ export default async function EngagementCampaignDetailPage({
             <div className="module-section-header">
               <div className="module-section-heading">
                 <p className="module-section-label">Moderation</p>
-                <h2 className="module-section-title">AI moderation assist</h2>
+                <h2 className="module-section-title">AI moderation assistance</h2>
                 <p className="module-section-description">
                   A Claude pass over the review queue that flags possible toxicity, personal info, off-topic, or
                   spam with a rationale, a triage aid. It never changes a comment&rsquo;s status; a moderator
@@ -1066,7 +1061,7 @@ export default async function EngagementCampaignDetailPage({
             <div className="module-section-header">
               <div className="module-section-heading">
                 <p className="module-section-label">Moderation</p>
-                <h2 className="module-section-title">Recent intake registry</h2>
+                <h2 className="module-section-title">Recent comments</h2>
                 <p className="module-section-description">
                   {itemsUnreadable
                     ? "The comments on this campaign could not be read, so none can be listed here."
@@ -1076,18 +1071,18 @@ export default async function EngagementCampaignDetailPage({
             </div>
             <div className="mt-5">
               {itemsUnreadable ? (
-                // NOT "No intake items yet". On a live campaign that sentence
+                // NOT "No comments yet". On a live campaign that sentence
                 // says nobody in the community responded — the loudest false
                 // claim this console can make, and a broken query cannot make
                 // it.
                 <StateBlock
                   tone="danger"
-                  title="This campaign's comments could not be read"
+                  title="Campaign comments unavailable"
                   description="OpenPlan cannot say how much input this campaign has received. Nothing here means the campaign is empty. Reload, and if it keeps failing the error is reported at the top of this page."
                 />
               ) : (
                 <EmptyState
-                  title="No intake items yet"
+                  title="No comments yet"
                   description="Add internal notes, meeting observations, or moderated public input to start the campaign record."
                 />
               )}
@@ -1132,7 +1127,7 @@ export default async function EngagementCampaignDetailPage({
               <p className="module-section-label">Analytics</p>
               <h2 className="module-section-title">Source and geography breakdown</h2>
               <p className="module-section-description">
-                Keep the summary lightweight but decision-useful: where intake came from, how much has map signal, and what still needs triage.
+                Review comment sources, location coverage and outstanding moderation needs.
               </p>
             </div>
           </div>
@@ -1141,14 +1136,14 @@ export default async function EngagementCampaignDetailPage({
             <div className="mt-5">
               <StateBlock
                 tone="danger"
-                title="The source and geography breakdown could not be computed"
+                title="Source and geography breakdown unavailable"
                 description="Every number in this panel comes from the campaign's comments, and that read failed. No mix is shown rather than a mix of zero."
                 compact
               />
             </div>
           ) : sourceSummaries.every((source) => source.count === 0) ? (
             <div className="mt-5">
-              <EmptyState title="No source mix yet" description="Add comments to see where input comes from and how coverage looks on the map." compact />
+              <EmptyState title="No comment sources yet" description="Add comments to see where input comes from and how coverage looks on the map." compact />
             </div>
           ) : (
             <div className="mt-5 space-y-3">
@@ -1203,7 +1198,7 @@ export default async function EngagementCampaignDetailPage({
           <article className="module-section-surface">
             <div className="module-section-header">
               <div className="module-section-heading">
-                <p className="module-section-label">Participation Insights</p>
+                <p className="module-section-label">Participation insights</p>
                 <h2 className="module-section-title">Heatmap and spatial hotspots</h2>
                 <p className="module-section-description">
                   Where residents engaged, the mix of what they said, and a screening-grade test for
@@ -1239,7 +1234,7 @@ export default async function EngagementCampaignDetailPage({
             <div className="module-section-header">
               <div className="module-section-heading">
                 <p className="module-section-label">Representativeness</p>
-                <h2 className="module-section-title">Both screenings read together (screening)</h2>
+                <h2 className="module-section-title">Participation screening comparison</h2>
                 <p className="module-section-description">
                   The area-based screening infers who was reached from the tracts comments came from; the
                   self-reported screening asks respondents directly. They can disagree, and when they do the
@@ -1281,7 +1276,7 @@ export default async function EngagementCampaignDetailPage({
             <div className="module-section-header">
               <div className="module-section-heading">
                 <p className="module-section-label">Representativeness</p>
-                <h2 className="module-section-title">Where engagement came from (screening)</h2>
+                <h2 className="module-section-title">Participation by area (screening)</h2>
                 <p className="module-section-description">
                   An ecological, area-based check: did comments come disproportionately from higher- or lower-need
                   tracts than the study area as a whole? Inferred from geography over a self-selected sample. A cue

@@ -27,9 +27,9 @@
  *
  * "switches the rail body off while collapsed" ends by asserting that the
  * sheet's `className` CONTAINS the string
- * `has-[#portal-sheet-toggle:checked]:max-h-[75dvh]`. Read honestly, that is a
+ * `max-lg:has-[#portal-sheet-toggle:checked]:max-h-[65dvh]`. Read honestly, that is a
  * check that somebody typed a particular utility class — nothing more. It does
- * NOT prove the sheet grows to 75dvh, that `has-` is supported, that the class
+ * NOT prove the sheet grows to 65dvh, that `has-` is supported, that the class
  * survived Tailwind's build, or that any rule with that name exists in any
  * stylesheet. jsdom loads no CSS, so no assertion in this file could prove any
  * of that.
@@ -218,7 +218,7 @@ describe("the collapsed bottom sheet", () => {
     expect(body.className).toContain("lg:block");
     // And the SECTION's own height keys off the checkbox through `has-`, because
     // a parent cannot be its own child's peer.
-    expect(sheet.className).toContain("has-[#portal-sheet-toggle:checked]:max-h-[75dvh]");
+    expect(sheet.className).toContain("max-lg:has-[#portal-sheet-toggle:checked]:max-h-[65dvh]");
   });
 
   it("leaves the one way onward visible while the sheet is shut", async () => {

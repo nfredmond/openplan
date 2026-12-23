@@ -13,9 +13,9 @@ export default function AerialError({
     <ModuleError
       error={error}
       reset={reset}
-      moduleName="Aerial Imagery"
+      moduleName="Aerial imagery"
       backHref="/aerial"
-      backLabel="Back to Aerial Imagery"
+      backLabel="Back to Aerial imagery"
       logTag="aerial-error"
     />
   );

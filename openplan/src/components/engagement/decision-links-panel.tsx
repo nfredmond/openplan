@@ -31,7 +31,7 @@ function ContextSummary({ context }: { context: DecisionLinkContext }) {
     <p className="whitespace-pre-wrap">You said: {context.response.you_said}</p>
     <p className="whitespace-pre-wrap">We did: {context.response.we_did || "No response explanation saved."}</p>
     <p>{context.sourceCount} direct contribution references. Source words are observed at this review, not necessarily when the response was first written.</p>
-    <details><summary className="cursor-pointer">Review referenced contributions and original configurations</summary>
+    <details><summary className="cursor-pointer">Referenced contributions and original configurations</summary>
       <ol className="mt-2 space-y-3">
         {context.sources.map(source => <li key={`${source.position}:${source.itemId}`}>
           <p>{source.position}. {source.record?.title || source.itemId} · {source.availability}</p>
@@ -162,6 +162,7 @@ function DecisionEditor(props: Props) {
   }
 
   return <section aria-label="Decision link editor" className="mt-3 min-w-0 space-y-4 rounded-lg border border-border p-3">
+    <h3 className="font-medium">Response and decision links</h3>
     <p className="text-sm text-muted-foreground">Connect a staff response to a decision already saved in Projects. Links and source evidence stay private. Linking does not approve a decision or publish an explanation.</p>
     <Button type="button" variant="outline" disabled={busy || loading} onClick={() => setAttempt(value => value + 1)}>Reload decision links</Button>
     {loading && <p role="status">Loading decision links…</p>}
@@ -183,7 +184,7 @@ function DecisionEditor(props: Props) {
       <Button type="button" variant="outline" className="h-auto min-h-10 max-w-full whitespace-normal" disabled={busy} onClick={() => resolution.begin(pendingDecisionKey(request), JSON.stringify(request))}>Review request recovery</Button>
     </div>)}
     <fieldset disabled={blocked} className="min-w-0 space-y-3">
-      <legend className="font-medium">Review a response and decision</legend>
+      <legend className="font-medium">Response and decision selection</legend>
       <label className="block text-sm" htmlFor={`${id}-response`}>Staff response</label>
       <select id={`${id}-response`} className={field} value={responseId} onChange={event => { setResponseId(event.target.value); setPreview(null); }}>
         <option value="">Select a response</option>

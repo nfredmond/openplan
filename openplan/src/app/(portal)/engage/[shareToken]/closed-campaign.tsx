@@ -7,7 +7,14 @@ import { portalMessageView } from "@/lib/engagement/portal-i18n/provenance";
 import {
   createPortalTranslator,
   type PortalMessageBundle,
+  type PortalTranslator,
 } from "@/lib/engagement/portal-i18n/translator";
+
+/** Keep the translated closure notice when the shorter status has fallen back to English. */
+export function closedCampaignTitle(translator: PortalTranslator) {
+  const key = translator.isFallback("page.submissionsClosed") ? "closed.title" : "page.submissionsClosed";
+  return portalMessageView(translator, key);
+}
 
 /**
  * What a resident reads after the comment period has ended: a notice, and
@@ -34,7 +41,7 @@ export function ClosedCampaignPage({
   languagePickerSearch: string;
 }) {
   const translator = createPortalTranslator(messages);
-  const title = portalMessageView(translator, "closed.title");
+  const title = closedCampaignTitle(translator);
   const body = portalMessageView(translator, "closed.body");
 
   return (

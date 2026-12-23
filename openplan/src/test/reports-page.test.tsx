@@ -230,6 +230,7 @@ describe("ReportsPage", () => {
     loadCurrentWorkspaceMembershipMock.mockResolvedValue({
       membership: {
         workspace_id: "workspace-1",
+        role: "member",
       },
       workspace: {
         id: "workspace-1",
@@ -419,6 +420,17 @@ describe("ReportsPage", () => {
       await renderPage();
       expect(projectsSelectMock).toHaveBeenCalledWith(expect.stringContaining(PROJECT_JURISDICTION_COLUMNS));
       expect(packetProjectionMock).toHaveBeenCalledWith(expect.stringContaining("report_artifacts!report_id(id, generated_at, metadata_json)"));
+      expect(reportCreatorMock).toHaveBeenCalledWith(expect.objectContaining({
+        reportGuidanceByProject: expect.objectContaining({
+          "project-1": expect.objectContaining({
+            currentPacketCount: state === "current" ? 1 : 0,
+            unassessedPacketCount: ["unavailable", "untracked", "legacy"].includes(state) ? 1 : 0,
+            refreshRecommendedCount: ["changed", "writeback"].includes(state) ? 1 : 0,
+            unavailablePacketCount: 0,
+            noPacketCount: 0,
+          }),
+        }),
+      }));
       if (state === "current") expect(screen.getByText("Current / ready")).toBeInTheDocument();
       else {
         expect(screen.queryByText("Current / ready")).not.toBeInTheDocument();
@@ -495,6 +507,17 @@ describe("ReportsPage", () => {
     expect(screen.getAllByText(/Project jurisdiction context or registry inputs changed/).length).toBeGreaterThan(0);
   });
 
+  it("keeps the workspace report registry readable without offering viewer writes", async () => {
+    loadCurrentWorkspaceMembershipMock.mockResolvedValueOnce({
+      membership: { workspace_id: "workspace-1", role: "viewer" },
+      workspace: { name: "OpenPlan QA" },
+    });
+    await renderPage();
+    expect(screen.getAllByText("Artifact-backed report").length).toBeGreaterThan(0);
+    expect(reportCreatorMock).not.toHaveBeenCalled();
+    expect(screen.queryByRole("link", { name: "Create a report" })).toBeNull();
+  });
+
   it("keeps a failed artifact comparison unavailable instead of current", async () => {
     const generatedAt = "2026-10-18T00:00:00Z";
     reportsOrderMock.mockResolvedValueOnce({ data: [{
@@ -506,6 +529,13 @@ describe("ReportsPage", () => {
     }], error: null });
     reportArtifactsOrderMock.mockResolvedValueOnce({ data: null, error: { message: "Artifact read failed" } });
     await renderPage();
+    expect(reportCreatorMock).toHaveBeenCalledWith(expect.objectContaining({
+      reportGuidanceByProject: expect.objectContaining({
+        "project-1": expect.objectContaining({
+          currentPacketCount: 0, unavailablePacketCount: 1, unassessedPacketCount: 0, noPacketCount: 0,
+        }),
+      }),
+    }));
     expect(screen.getAllByText(/retained packet.*could not be (read|checked)/i).length).toBeGreaterThan(0);
     expect(screen.queryByText("Current / ready")).not.toBeInTheDocument();
     expect(screen.getByText("Retained packet evidence is unavailable")).toBeInTheDocument();
@@ -888,6 +918,14 @@ describe("ReportsPage", () => {
 
     await renderPage();
 
+    expect(reportCreatorMock).toHaveBeenCalledWith(expect.objectContaining({
+      reportGuidanceByProject: expect.objectContaining({
+        "project-1": expect.objectContaining({
+          reportCount: 2, currentPacketCount: 1, noPacketCount: 1, unassessedPacketCount: 0, unavailablePacketCount: 0,
+          recommendedReportId: "report-missing", recommendedReportTitle: "Draft packet without artifact",
+        }),
+      }),
+    }));
     expect(screen.getAllByText(/Draft packet without artifact/i).length).toBeGreaterThan(0);
     expect(screen.getByText(/No generated packet yet/i)).toBeInTheDocument();
     expect(screen.getByText(/Generate the first packet before treating this report as release-review evidence/i)).toBeInTheDocument();
@@ -974,7 +1012,7 @@ describe("ReportsPage", () => {
     await renderPage();
 
     expect(screen.queryByText("No reports yet")).toBeNull();
-    expect(screen.getByText("Reports could not be loaded")).toBeInTheDocument();
+    expect(screen.getByText("Report list unavailable")).toBeInTheDocument();
     expect(screen.queryByText("No queued report packet work right now.")).toBeNull();
     expect(screen.queryByText(/Showing 0 of 0/)).toBeNull();
     expect(document.querySelectorAll('[aria-label="Report figures"] .figure-row-note')).toHaveLength(4);

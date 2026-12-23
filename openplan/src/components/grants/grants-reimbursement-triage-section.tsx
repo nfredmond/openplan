@@ -84,7 +84,7 @@ export function GrantsReimbursementTriageSection({
     <article id="grants-reimbursement-triage" className="module-section-surface">
       <div className="module-section-header">
         <div className="module-section-heading">
-          <h2 className="module-section-title">Reimbursements to review</h2>
+          <h2 className="module-section-title">Reimbursement follow-up</h2>
           <p className="module-section-description">
             This list shows up to five invoice follow-ups, including unlinked drafts and possible award matches. Counts cover all invoices loaded for this page. Suggested matches still need a link. Drafts do not count as claims.
           </p>
@@ -127,7 +127,7 @@ export function GrantsReimbursementTriageSection({
       {reimbursementPriorityQueue.length === 0 ? (
         <div className="mt-5">
           <EmptyState
-            title="No reimbursement triage items shown"
+            title="No reimbursement follow-up items"
             description="Paid and rejected invoices stay in the register. No active invoices appear in this queue."
           />
         </div>
@@ -180,7 +180,7 @@ export function GrantsReimbursementTriageSection({
 
                   {isJustRelinkedRow && award ? (
                     <div className="mt-3 border-l-2 border-emerald-300/80 bg-emerald-50/80 px-4 py-3 text-sm text-emerald-950 dark:border-emerald-700/60 dark:bg-emerald-950/25 dark:text-emerald-100">
-                      <p className="font-semibold tracking-tight">Relink saved in this grants queue</p>
+                      <p className="font-semibold tracking-tight">Award link saved</p>
                       <p className="mt-1">This record is linked to {award.title}. Linking an award does not change the invoice status or amount. Draft amounts remain outside claimed totals.</p>
                     </div>
                   ) : null}

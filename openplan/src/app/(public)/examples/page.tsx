@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { AlertTriangle, FileSearch, MapPin, ShieldCheck } from "lucide-react";
 import { buildOpenPlanPublicMetadata } from "@/lib/public-page-metadata";
 import {
   NEVADA_COUNTY_CAVEATS_VERBATIM as caveatsVerbatim,
@@ -9,361 +8,146 @@ import {
   NEVADA_COUNTY_SCREENING_GATE as screeningGate,
   NEVADA_COUNTY_VALIDATION_METRICS as validationMetrics,
 } from "@/lib/examples/nevada-county-2026-03-24";
+import { PolicyList, ReadingPage } from "../reading-page";
 
 export const metadata = buildOpenPlanPublicMetadata({
-  title: "Evidence catalog: screening proof with caveats intact",
+  title: "Nevada County traffic screening | Evidence catalog",
   description:
-    "Inspect a real Nevada County screening run with validation metrics, caveats, and prototype-only limits preserved exactly as the platform recorded them.",
+    "Compare a Nevada County traffic screening run with five 2023 Caltrans counts. Review the validation metrics, caveats and prototype-only limits.",
   path: "/examples",
 });
 
+function TrafficComparison() {
+  return (
+    <>
+      <p>
+        Caltrans reports annual average daily traffic in vehicles. The model reports daily
+        passenger car equivalents (PCE). The ranks show each station’s position from highest to
+        lowest volume in each series.
+      </p>
+      <table className="public-comparison">
+        <caption>2023 Caltrans counts and AequilibraE results</caption>
+        <thead>
+          <tr>
+            <th scope="col">Station</th>
+            <th scope="col">Observed <span>vehicles/day</span></th>
+            <th scope="col">Modeled <span>PCE/day</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {facilityRanking.map((row) => (
+            <tr key={row.station}>
+              <th scope="row">{row.station}</th>
+              <td>{row.observed} <span>Rank {row.obsRank}</span></td>
+              <td>{row.modeled} <span>Rank {row.modRank}</span></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </>
+  );
+}
+
+function ValidationMetrics() {
+  return (
+    <>
+      <p>
+        Absolute percent error (APE) measures the size of the difference relative to the
+        observed count. Spearman’s rank correlation measures how closely the two rankings agree.
+      </p>
+      <table className="public-metrics">
+        <caption>Validation metrics for the five stations</caption>
+        <tbody>
+          {validationMetrics.map((row) => (
+            <tr key={row.label}>
+              <th scope="row">{row.label}</th>
+              <td>{row.value}{row.note && <span>{row.note}</span>}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </>
+  );
+}
+
 export default function ExamplesEvidenceCatalogPage() {
   return (
-    <div className="public-page">
-      <div className="public-page-backdrop" />
-
-      <section className="public-hero-grid">
-        <article className="public-hero">
-          <p className="public-kicker">OpenPlan evidence catalog</p>
-          <div className="public-headline-block">
-            <h1 className="public-title">
-              A transparent record of what OpenPlan has actually run, caveats intact.
-            </h1>
-            <p className="public-lead max-w-4xl">
-              This is not a product tour and not a forecasting claim. It is a transparency-first look
-              at one real screening run (Nevada County, 2026-03-24), with the same validation
-              metrics, caveats, and prototype-only gate the platform enforces internally.
-            </p>
-          </div>
-
-          <div className="public-fact-grid public-fact-grid--three">
-            {/* Scoped to THIS RUN on purpose. This block used to read like a
-                verdict on the product ("Current status: Internal prototype
-                only — Not production-ready forecasting"); what the label
-                actually describes is the screening gate recorded on the one
-                run this page documents. */}
-            <div className="public-fact">
-              <p className="public-fact-label">This run&apos;s screening gate</p>
-              <p className="public-fact-value">Internal prototype only</p>
-              <p className="public-fact-detail">
-                The gate recorded on this run. It is not production-ready forecasting, and no
-                outward modeling claims are made from it.
-              </p>
-            </div>
-            <div className="public-fact">
-              <p className="public-fact-label">What is shown</p>
-              <p className="public-fact-value">One completed run, verbatim</p>
-              <p className="public-fact-detail">
-                Five-station Caltrans validation, facility ranking, APE distribution, and screening
-                gate pulled from the artifact.
-              </p>
-            </div>
-            <div className="public-fact">
-              <p className="public-fact-label">AI disclosure</p>
-              <p className="public-fact-value">Drafting + QA only</p>
-              <p className="public-fact-detail">
-                AI accelerates drafting, data cleaning, and QA. Client-critical conclusions require
-                qualified human review.
-              </p>
-            </div>
-          </div>
-        </article>
-
-        <aside className="public-rail">
-          <div className="flex items-center gap-3">
-            <span className="public-rail-icon">
-              <ShieldCheck className="h-5 w-5 text-emerald-200" />
-            </span>
-            <div>
-              <p className="public-rail-kicker">Why this page exists</p>
-              <h2 className="public-rail-title">Honest proof beats glossy previews</h2>
-            </div>
-          </div>
-          <p className="public-rail-copy">
-            A marketing page that softened the max APE ({maxApePercent}%) or hid the caveats
-            would be a lie. This page is the opposite: it puts the hardest numbers on top
-            and preserves the screening gate as written.
+    <ReadingPage
+      title="Nevada County traffic screening"
+      intro={
+        <>
+          <p>
+            On March 24, 2026, OpenPlan compared one AequilibraE run with five Caltrans
+            count stations near Grass Valley, California. The largest absolute percent error was {maxApePercent}%.
+            This run cannot support a traffic forecast or a planning decision.
           </p>
-          <div className="public-rail-list">
-            <div className="public-rail-item">
-              Caveats are quoted verbatim from the validation artifact, not paraphrased.
-            </div>
-            <div className="public-rail-item">
-              The screening gate is displayed as the run recorded it: internal prototype only.
-              See the{" "}
-              <Link href="/legal" className="underline underline-offset-4 hover:text-foreground">
-                legal notice
-              </Link>{" "}
-              for what that label authorizes and forbids.
-            </div>
-            <div className="public-rail-item">
-              Coverage here is narrow by design. More runs enter the catalog only when their gate
-              status supports it.
-            </div>
+          <div className="public-study-limit">
+            <h2>Screening status for this run</h2>
+            <p><strong>{screeningGate.statusLabel}</strong></p>
+            <p>{screeningGate.reason}</p>
           </div>
-        </aside>
-      </section>
-
-      <section className="public-content-grid public-content-grid--balanced">
-        <article className="public-surface">
-          <div className="public-section-header">
-            <div>
-              <p className="public-section-label">Example · Nevada County</p>
-              <h2 className="public-section-title">Screening runtime vs. Caltrans 2023 counts</h2>
-            </div>
-            <p className="public-section-description max-w-2xl">
-              One AequilibraE screening run against a five-station Caltrans priority-count subset
-              on the Grass Valley corridor. What we ran, what it matched, and where it diverged.
+        </>
+      }
+      sections={[
+        { id: "stations", title: "Observed and modeled traffic", content: <TrafficComparison /> },
+        { id: "metrics", title: "Model error and station rankings", content: <ValidationMetrics /> },
+        {
+          id: "limitations",
+          title: "Study limitations",
+          content: (
+            <>
+              <p>
+                The following caveats are quoted directly from the validation record. Results for
+                these five stations do not establish accuracy elsewhere.
+              </p>
+              <PolicyList items={caveatsVerbatim} />
+              <p>
+                The <Link href="/legal">legal notice</Link> explains the limits on using model
+                results. Qualified staff must review any AI-assisted drafts or data checks before use.
+              </p>
+            </>
+          ),
+        },
+        {
+          id: "sources",
+          title: "Run details and sources",
+          content: (
+            <>
+              <dl className="public-run-details">
+                <div><dt>Run ID</dt><dd><code>{runContext.runId}</code></dd></div>
+                <div><dt>Engine</dt><dd>{runContext.engine}</dd></div>
+                <div><dt>Observed traffic</dt><dd>{runContext.countsSource}</dd></div>
+                <div><dt>Record date</dt><dd><time dateTime={runContext.createdAt}>{runContext.createdAt}</time></dd></div>
+              </dl>
+              <p>
+                The homepage map shows four of these five locations. Penn Valley Drive is west
+                of the map. Roads come from 2023 Census TIGER/Line data and relief from the USGS
+                3D Elevation Program. The points mark Caltrans count locations.
+              </p>
+              <p>
+                Review the <a href="https://github.com/nfredmond/openplan/blob/main/workers/aequilibrae_worker/data/validation/nevada_county_priority_counts.csv">source counts</a> and the{" "}
+                <a href="https://github.com/nfredmond/openplan/blob/main/openplan/src/lib/examples/nevada-county-2026-03-24.ts">published run record</a>.
+              </p>
+            </>
+          ),
+        },
+        {
+          id: "catalog",
+          title: "Evidence catalog criteria",
+          content: (
+            <p>
+              Each example documents a completed run and preserves its validation record, screening
+              status and original caveats. The record describes that run only. It does not show
+              how the software performs today. A change in status requires new calibration evidence.
             </p>
-          </div>
-
-          <div className="public-ledger">
-            <div className="public-ledger-row">
-              <div className="public-ledger-icon">
-                <MapPin className="h-4 w-4 text-[color:var(--pine)]" />
-              </div>
-              <div className="public-ledger-body">
-                <p className="public-ledger-label">Run context</p>
-                <h3 className="public-ledger-title">{runContext.runId}</h3>
-                <p className="public-ledger-copy">
-                  Engine: {runContext.engine}. Counts source: {runContext.countsSource}. Artifact
-                  generated {runContext.createdAt}.
-                </p>
-              </div>
-            </div>
-
-            <div className="public-ledger-row">
-              <div className="public-ledger-icon">
-                <FileSearch className="h-4 w-4 text-[color:var(--accent)]" />
-              </div>
-              <div className="public-ledger-body">
-                <p className="public-ledger-label">Validation metrics</p>
-                <h3 className="public-ledger-title">Absolute percent error + facility ranking</h3>
-                <div className="mt-3 overflow-hidden rounded-lg border border-border/60">
-                  <table className="w-full border-collapse text-sm">
-                    <tbody>
-                      {validationMetrics.map((row) => (
-                        <tr key={row.label} className="border-b border-border/50 last:border-b-0">
-                          <th className="w-1/2 bg-muted/30 px-3 py-2 text-left text-xs font-semibold text-muted-foreground">
-                            {row.label}
-                          </th>
-                          <td className="px-3 py-2 text-foreground">
-                            <span className="font-semibold">{row.value}</span>
-                            {row.note ? (
-                              <span className="mt-1 block text-xs text-muted-foreground">{row.note}</span>
-                            ) : null}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            </div>
-
-            <div className="public-ledger-row">
-              <div className="public-ledger-icon">
-                <FileSearch className="h-4 w-4 text-[color:var(--accent)]" />
-              </div>
-              <div className="public-ledger-body">
-                <p className="public-ledger-label">Facility ranking (observed vs. modeled)</p>
-                <h3 className="public-ledger-title">Five Caltrans 2023 priority stations</h3>
-                <div className="mt-3 overflow-hidden rounded-lg border border-border/60">
-                  <table className="w-full border-collapse text-sm">
-                    <thead>
-                      <tr className="border-b border-border/60 bg-muted/30 text-xs text-muted-foreground">
-                        <th className="px-3 py-2 text-left">Station</th>
-                        <th className="px-3 py-2 text-right">Observed</th>
-                        <th className="px-3 py-2 text-right">Modeled daily PCE</th>
-                        <th className="px-3 py-2 text-right">Obs rank</th>
-                        <th className="px-3 py-2 text-right">Mod rank</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {facilityRanking.map((row) => (
-                        <tr key={row.station} className="border-b border-border/50 last:border-b-0">
-                          <td className="px-3 py-2 text-foreground">{row.station}</td>
-                          <td className="px-3 py-2 text-right text-foreground">{row.observed}</td>
-                          <td className="px-3 py-2 text-right text-foreground">{row.modeled}</td>
-                          <td className="px-3 py-2 text-right text-muted-foreground">{row.obsRank}</td>
-                          <td className="px-3 py-2 text-right text-muted-foreground">{row.modRank}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            </div>
-          </div>
-        </article>
-
-        <article className="public-surface">
-          <div className="public-section-header">
-            <div>
-              <p className="public-section-label">Gate + caveats</p>
-              <h2 className="public-section-title">What the run itself says about itself</h2>
-            </div>
-            <p className="public-section-description max-w-xl">
-              Lifted verbatim from the validation artifact so the language cannot drift between the
-              internal record and this public page.
-            </p>
-          </div>
-
-          <div className="public-ledger">
-            <div className="public-ledger-row">
-              <div className="public-ledger-icon">
-                <AlertTriangle className="h-4 w-4 text-amber-300" />
-              </div>
-              <div className="public-ledger-body">
-                <p className="public-ledger-label">Screening gate</p>
-                <h3 className="public-ledger-title">{screeningGate.statusLabel}</h3>
-                <p className="public-ledger-copy">{screeningGate.reason}</p>
-              </div>
-            </div>
-
-            <div className="public-ledger-row">
-              <div className="public-ledger-icon">
-                <AlertTriangle className="h-4 w-4 text-amber-300" />
-              </div>
-              <div className="public-ledger-body">
-                <p className="public-ledger-label">Model caveats (verbatim)</p>
-                <h3 className="public-ledger-title">What the screening run explicitly is not</h3>
-                <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-muted-foreground">
-                  {caveatsVerbatim.map((caveat) => (
-                    <li key={caveat}>{caveat}</li>
-                  ))}
-                </ul>
-              </div>
-            </div>
-
-            <div className="public-ledger-row">
-              <div className="public-ledger-icon">
-                <ShieldCheck className="h-4 w-4 text-emerald-200" />
-              </div>
-              <div className="public-ledger-body">
-                <p className="public-ledger-label">Reference</p>
-                <h3 className="public-ledger-title">Full internal proof record</h3>
-                <p className="public-ledger-copy">
-                  The repository proof doc (with workflow, runtime commands, artifact paths,
-                  and the same numbers) lives at{" "}
-                  <code className="rounded bg-muted/40 px-1.5 py-0.5 text-xs">
-                    docs/ops/2026-04-18-modeling-nevada-county-live-proof.md
-                  </code>{" "}
-                  inside the repository.
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <p className="mt-4 border-t border-border/60 pt-4 text-xs text-muted-foreground">
-            This page is generated from a single validation artifact snapshot. If the underlying
-            run is re-validated or superseded, this page should be updated or removed. It is not
-            a guarantee of current runtime state.
-          </p>
-        </article>
-      </section>
-
-      <section className="public-content-grid public-content-grid--balanced">
-        <article className="public-surface">
-          <div className="public-section-header">
-            <div>
-              <p className="public-section-label">Open source, self-serve</p>
-              <h2 className="public-section-title">Open-source proof you can verify yourself</h2>
-            </div>
-            <p className="public-section-description max-w-2xl">
-              The examples catalog exists so careful agencies can check the work, not take a tour.
-              OpenPlan is free and open source: the artifacts point back to the repository, and
-              anyone can reproduce the same screening in their own workspace without asking
-              permission.
-            </p>
-          </div>
-          <div className="public-ledger">
-            <div className="public-ledger-row">
-              <div className="public-ledger-index">01</div>
-              <div className="public-ledger-body">
-                <p className="public-ledger-label">Inspect the proof trail</p>
-                <p className="public-ledger-copy text-foreground">
-                  Evidence pages point back to repository records, validation artifacts, and caveats
-                  so technical reviewers can inspect how a claim was produced before asking for help.
-                </p>
-              </div>
-            </div>
-            <div className="public-ledger-row">
-              <div className="public-ledger-index">02</div>
-              <div className="public-ledger-body">
-                <p className="public-ledger-label">Run it yourself</p>
-                <p className="public-ledger-copy text-foreground">
-                  Nothing here is a demo you have to be shown. Create a free workspace and run the
-                  same screening against your own geography. The caveats travel with the output.
-                </p>
-              </div>
-            </div>
-            <div className="public-ledger-row">
-              <div className="public-ledger-index">03</div>
-              <div className="public-ledger-body">
-                <p className="public-ledger-label">One example is not a guarantee</p>
-                <p className="public-ledger-copy text-foreground">
-                  A public example is not a promise that every study area reproduces these results.
-                  Data coverage varies by place, and the page says so where it does.
-                </p>
-              </div>
-            </div>
-          </div>
-          <div className="mt-5 flex flex-wrap gap-3">
-            <Link href="/sign-up" className="public-primary-link">
-              Create your free workspace
-            </Link>
-            <Link href="/contact" className="public-secondary-link">
-              Ask a question
-            </Link>
-          </div>
-        </article>
-
-        <article className="public-surface">
-          <div className="public-section-header">
-            <div>
-              <p className="public-section-label">What comes next</p>
-              <h2 className="public-section-title">How additional examples enter the catalog</h2>
-            </div>
-          </div>
-          <div className="public-ledger">
-            <div className="public-ledger-row">
-              <div className="public-ledger-index">01</div>
-              <div className="public-ledger-body">
-                <p className="public-ledger-copy text-foreground">
-                  A run is added only when its validation artifact exists, its screening gate is
-                  captured, and its caveats are preserved verbatim.
-                </p>
-              </div>
-            </div>
-            <div className="public-ledger-row">
-              <div className="public-ledger-index">02</div>
-              <div className="public-ledger-body">
-                <p className="public-ledger-copy text-foreground">
-                  Gate upgrades (e.g., beyond `internal prototype only`) require recalibration
-                  evidence, not just prettier framing. The catalog shows status truthfully.
-                </p>
-              </div>
-            </div>
-            <div className="public-ledger-row">
-              <div className="public-ledger-index">03</div>
-              <div className="public-ledger-body">
-                <p className="public-ledger-copy text-foreground">
-                  Agencies and consultants can{" "}
-                  <Link href="/sign-up" className="underline underline-offset-4 hover:text-foreground">
-                    create a free workspace
-                  </Link>{" "}
-                  and run this for their own geography, or{" "}
-                  <Link href="/contact" className="underline underline-offset-4 hover:text-foreground">
-                    ask a question
-                  </Link>{" "}
-                  if something does not behave the way this page describes.
-                </p>
-              </div>
-            </div>
-          </div>
-        </article>
-      </section>
-    </div>
+          ),
+        },
+      ]}
+    >
+      <div className="public-actions">
+        <Link href="/sign-up" className="public-primary-link">Create your free workspace</Link>
+        <Link href="/contact" className="public-secondary-link">Ask a question</Link>
+      </div>
+    </ReadingPage>
   );
 }

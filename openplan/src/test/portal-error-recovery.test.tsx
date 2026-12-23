@@ -24,7 +24,7 @@ describe("public portal error recovery", () => {
     render(<PortalError error={new Error("Synthetic unknown outcome")} reset={reset} />);
 
     const alert = screen.getByRole("alert");
-    expect(alert).toHaveTextContent("This page did not load.");
+    expect(alert).toHaveTextContent("Page unavailable");
     expect(alert).toHaveTextContent("Please try loading this page again in a moment.");
     expect(alert).not.toHaveTextContent(/was received|on our side|not with your phone/i);
     expect(reset).not.toHaveBeenCalled();

@@ -58,7 +58,7 @@ describe("the email updates form", () => {
 
     // None of the English this form used to render for every reader.
     const body = document.body.textContent ?? "";
-    expect(body).not.toContain("Get email updates");
+    expect(body).not.toContain(EN_PORTAL_MESSAGES["portal.subscribeHeading"]);
     expect(body).not.toContain("Notify me");
     expect(body).not.toContain("unsubscribe anytime");
   });

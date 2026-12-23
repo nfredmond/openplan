@@ -184,7 +184,7 @@ describe("the engagement catalog discloses a failed read", () => {
     const message = screen.getByText(/permission denied for table engagement_campaigns/);
     expect(message).toBeInTheDocument();
     expect(message.closest("details")).not.toBeNull();
-    expect(screen.getByText(/Your campaigns could not be listed/i)).toBeInTheDocument();
+    expect(screen.getByText(/Campaign list unavailable/i)).toBeInTheDocument();
     // …and no count is offered in place of one that was never established.
     expect(screen.getAllByText("Unavailable").length).toBeGreaterThan(0);
     expect(screen.queryByText("All (0)")).toBeNull();

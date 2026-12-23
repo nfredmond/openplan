@@ -341,23 +341,26 @@ function describePublicReviewWindow({
  */
 const PAGE_COLUMN = "mx-auto w-full max-w-[36rem] px-5 py-10 sm:py-14";
 const PROSE = "text-reading leading-[1.65]";
-const SECTION_HEADING = "text-[1.5rem] font-semibold leading-snug tracking-tight text-foreground";
-const ITEM_HEADING = "text-[1.25rem] font-semibold leading-snug tracking-tight text-foreground";
-const NOTICE_HEADING = "text-reading font-semibold leading-snug";
+const SECTION_HEADING = "min-w-0 break-words [overflow-wrap:anywhere] text-[1.5rem] font-semibold leading-snug tracking-tight text-foreground";
+const ITEM_HEADING = "min-w-0 break-words [overflow-wrap:anywhere] text-[1.25rem] font-semibold leading-snug tracking-tight text-foreground";
+const NOTICE_HEADING = "min-w-0 break-words [overflow-wrap:anywhere] text-reading font-semibold leading-snug";
 
 function Notice({
   tone,
   title,
+  headingLevel = 2,
   children,
 }: {
   tone: "warning" | "neutral";
   title?: string;
+  headingLevel?: 2 | 3;
   children: React.ReactNode;
 }) {
   const className =
     tone === "warning"
       ? "rounded-lg border border-amber-300/60 bg-amber-50/60 p-4 dark:border-amber-900/50 dark:bg-amber-950/30"
       : "rounded-lg border border-border bg-muted/30 p-4";
+  const Heading = headingLevel === 3 ? "h3" : "h2";
   const textClassName =
     tone === "warning"
       ? `${PROSE} text-amber-900/90 dark:text-amber-200/90`
@@ -366,7 +369,7 @@ function Notice({
   return (
     <section role="status" className={className}>
       {title ? (
-        <h2
+        <Heading
           className={
             tone === "warning"
               ? `${NOTICE_HEADING} text-amber-900 dark:text-amber-200`
@@ -374,7 +377,7 @@ function Notice({
           }
         >
           {title}
-        </h2>
+        </Heading>
       ) : null}
       <div className={`${title ? "mt-2 " : ""}${textClassName} space-y-2`}>{children}</div>
     </section>
@@ -496,8 +499,8 @@ export default async function PublicRtpDocumentPage({
           <p className="text-xs font-semibold text-muted-foreground">
             Regional Transportation Plan · Draft for public review
           </p>
-          <h1 className="mt-2 text-[2rem] font-semibold leading-tight tracking-tight text-foreground sm:text-[2.35rem]">
-            This plan could not be loaded
+          <h1 className="min-w-0 break-words [overflow-wrap:anywhere] mt-2 text-[2rem] font-semibold leading-tight tracking-tight text-foreground sm:text-[2.35rem]">
+            Plan unavailable
           </h1>
         </header>
         {/*
@@ -702,7 +705,7 @@ export default async function PublicRtpDocumentPage({
         <p className="text-xs font-semibold text-muted-foreground">
           Regional Transportation Plan · Draft for public review
         </p>
-        <h1 className="mt-2 text-[2rem] font-semibold leading-tight tracking-tight text-foreground sm:text-[2.35rem]">{cycle.title}</h1>
+        <h1 className="min-w-0 break-words [overflow-wrap:anywhere] mt-2 text-[2rem] font-semibold leading-tight tracking-tight text-foreground sm:text-[2.35rem]">{cycle.title}</h1>
         <p className="mt-2 text-[0.95rem] text-muted-foreground">
           {formatRtpCycleStatusLabel(cycle.status)}
           {cycle.geography_label ? ` · ${cycle.geography_label}` : ""}
@@ -713,7 +716,7 @@ export default async function PublicRtpDocumentPage({
         ) : null}
         <p className={`mt-4 ${PROSE}`}>
           <Link href={`/plan/${shareToken}`} className="underline underline-offset-4">
-            What this plan funds, and why
+            Project funding priorities
           </Link>
         </p>
       </header>
@@ -724,7 +727,7 @@ export default async function PublicRtpDocumentPage({
       */}
       {reads.any ? (
         <div className="mt-6">
-          <Notice tone="warning" title="Part of this plan could not be loaded">
+          <Notice tone="warning" title="Partial plan data unavailable">
             <p>{reads.describe()}</p>
             <p>Please check back, or contact the agency that published this plan.</p>
           </Notice>
@@ -740,7 +743,8 @@ export default async function PublicRtpDocumentPage({
               : "rounded-lg border border-border bg-muted/30 p-4"
           }
         >
-          <h2 className={`${NOTICE_HEADING} text-foreground`}>{reviewWindow.headline}</h2>
+          <h2 className={`${NOTICE_HEADING} text-foreground`}>Public review period</h2>
+          <p className={`mt-2 ${PROSE} text-foreground`}>{reviewWindow.headline}</p>
           <p className={`mt-2 ${PROSE} text-muted-foreground`}>{reviewWindow.detail}</p>
           <p className="mt-3 text-[0.95rem] text-muted-foreground">
             The whole draft is readable below whether or not the comment period is open.
@@ -748,7 +752,7 @@ export default async function PublicRtpDocumentPage({
         </div>
         {reviewWindow.conflict ? (
           <div className="mt-2">
-            <Notice tone="warning" title="The recorded status and the recorded dates disagree">
+            <Notice tone="warning" headingLevel={3} title="Public review record conflict">
               <p>{reviewWindow.conflict}</p>
             </Notice>
           </div>
@@ -764,7 +768,7 @@ export default async function PublicRtpDocumentPage({
 
         {fiscal === null ? (
           <div className="mt-3">
-            <Notice tone="warning" title="The financial summary could not be assembled">
+            <Notice tone="warning" headingLevel={3} title="Financial summary unavailable">
               <p>
                 Part of the financial record could not be read, so no funding total and no fiscal
                 verdict is shown. A total calculated from a partial read could report this plan as
@@ -997,7 +1001,7 @@ export default async function PublicRtpDocumentPage({
 
       {/* --- The document itself ------------------------------------------ */}
       <section id="chapters" className="mt-14">
-        <h2 className={SECTION_HEADING}>The plan</h2>
+        <h2 className={SECTION_HEADING}>Plan chapters</h2>
 
         {/*
           Chapters have no empty state of their own — they simply stop
@@ -1007,7 +1011,7 @@ export default async function PublicRtpDocumentPage({
         */}
         {chaptersFailed ? (
           <div className="mt-3">
-            <Notice tone="warning" title="The chapters of this plan could not be read">
+            <Notice tone="warning" headingLevel={3} title="Chapters unavailable">
               <p>
                 No chapter text is shown below because the chapters could not be loaded, not
                 because the plan has none. What you can see on this page is incomplete in a way
@@ -1064,7 +1068,7 @@ export default async function PublicRtpDocumentPage({
                     <div
                       className={`chapter-markdown mt-6 ${PROSE} text-foreground/90`}
                       dangerouslySetInnerHTML={{
-                        __html: renderChapterMarkdownToHtml(chapter.content_markdown),
+                        __html: renderChapterMarkdownToHtml(chapter.content_markdown, 3),
                       }}
                     />
                   ) : (

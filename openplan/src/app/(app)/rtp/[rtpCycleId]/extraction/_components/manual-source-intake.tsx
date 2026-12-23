@@ -109,7 +109,7 @@ export function ManualSourceIntake({ rtpCycleId, actorId, documents, canWrite }:
   }
   const spec = RTP_EXTRACTION_TARGETS[draft.targetKind];
   return <details className="mt-4 rounded border p-4">
-    <summary className="cursor-pointer font-semibold">Enter from source page</summary>
+    <summary className="cursor-pointer font-semibold">Manual source entry</summary>
     <p className="my-3 text-sm">Stage one quoted source item without an AI account. This reads one retained page at a time, up to 200,000 characters. It does not establish complete predecessor coverage, source authority or adoption.</p>
     <p className="text-sm">Blank values stay unknown. Enter exact whole dollars without rounding. Classifications need your review. The verifier checks presence, not column attribution, units or OCR accuracy. Tables across pages, maps and unextractable material remain unresolved.</p>
     <p className="my-2 text-sm"><Link className="underline" href="/knowledge-base">Open Documents for the retained original and local text/OCR reading</Link>. Retained text is required for verified proposals.</p>

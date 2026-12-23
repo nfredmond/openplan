@@ -43,7 +43,7 @@ export function GrantsPageIntroHeader({
           Prepare a benefit-cost analysis
         </a>
       }
-      description="Grants you are watching, chasing or have won, and the money still owed."
+      description="Funding opportunities, awards and outstanding reimbursements."
     >
       <FigureRow
         label="Grant figures"
