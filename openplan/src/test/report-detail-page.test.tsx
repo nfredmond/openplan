@@ -335,6 +335,13 @@ const fromMock = vi.fn((table: string) => {
     };
     return { select: () => chain };
   }
+  if (table === "engagement_report_jobs") {
+    // A campaign report with no saved review files.
+    const result = Promise.resolve({ data: [], count: 0, error: null });
+    const chain: Record<string, unknown> = { then: result.then.bind(result), maybeSingle: () => Promise.resolve({ data: null, error: null }) };
+    for (const step of ["eq", "in", "order", "limit"]) chain[step] = () => chain;
+    return { select: () => chain };
+  }
   throw new Error(`Unexpected table: ${table}`);
 });
 
@@ -1347,17 +1354,18 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     expect(guidedPageMocks.controls).not.toHaveBeenCalled();
   });
 
-  it.each(["same scope", "wrong workspace", "wrong project", "missing scope", "uncited detail", "no project", "writer"] as const)(
+  it.each(["same scope", "wrong workspace", "wrong project", "missing scope", "uncited detail", "no project", "campaign", "campaign, wrong workspace", "writer"] as const)(
     "labels older saved citations without widening picker choices: %s", async (scope) => {
       selectNarrativeAccessFixture();
-      if (scope === "no project") {
+      const campaign = scope.startsWith("campaign");
+      if (scope === "no project" || campaign) {
         const report = (await reportMaybeSingleMock()).data;
-        reportMaybeSingleMock.mockResolvedValue({ data: { ...report, project_id: null }, error: null });
+        reportMaybeSingleMock.mockResolvedValue({ data: { ...report, project_id: null, engagement_campaign_id: campaign ? "campaign-1" : null }, error: null });
       }
       membershipMaybeSingleMock.mockResolvedValue({ data: { workspace_id: "workspace-1", user_id: "user-1", role: scope === "writer" ? "member" : "viewer" }, error: null });
       reportRunsOrderMock.mockResolvedValueOnce({ count: 1, data: [{ id: "older-link", report_id: "72000000-0000-4000-8000-000000000001", run_id: null, model_run_id: "older-model", county_run_id: null, sort_order: 0 }], error: null });
       modelRunsInMock.mockResolvedValueOnce({ data: [{ id: scope === "uncited detail" ? "uncited-model" : "older-model", run_title: "Older saved route demand", engine_key: "aequilibrae", status: "succeeded",
-        workspace_id: scope === "wrong workspace" ? "other-workspace" : scope === "missing scope" ? undefined : "workspace-1",
+        workspace_id: scope.endsWith("wrong workspace") ? "other-workspace" : scope === "missing scope" ? undefined : "workspace-1",
         project_id: scope === "wrong project" ? "other-project" : scope === "missing scope" ? undefined : scope === "no project" ? null : "project-1" }], error: null });
       const pickerOption = { id: "newer-model", run_title: "Newer picker choice", engine_key: "aequilibrae", status: "succeeded" };
       claimStatusInMock.mockResolvedValue({ data: [], error: null });
@@ -1375,7 +1383,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
         const citations = screen.getByRole("region", { name: "Saved model citations" });
         expect(citations).toHaveTextContent("older-model");
         expect(citations).not.toHaveTextContent("Newer picker choice");
-        if (scope === "same scope") expect(citations).toHaveTextContent("Older saved route demand · Fast Screening · Succeeded · older-model");
+        if (scope === "same scope" || scope === "campaign") expect(citations).toHaveTextContent("Older saved route demand · Fast Screening · Succeeded · older-model");
         else {
           expect(citations).toHaveTextContent("Cited model run details unavailable · older-model");
           expect(citations).not.toHaveTextContent("Older saved route demand");

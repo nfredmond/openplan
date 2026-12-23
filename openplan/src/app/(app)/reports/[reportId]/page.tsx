@@ -351,8 +351,11 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
 
   // Display labels may include older cited runs without adding them to the
   // writer's 50-item picker. Require both scopes before using loaded details.
+  // A campaign report has no project and may cite any run in its workspace.
   const citedModelRuns = resolution.citedModelRuns.filter(
-    (run) => Boolean(report.project_id) && run.workspace_id === report.workspace_id && run.project_id === report.project_id
+    (run) =>
+      run.workspace_id === report.workspace_id &&
+      (report.project_id ? run.project_id === report.project_id : Boolean(report.engagement_campaign_id))
   );
   const citedCountyRuns = resolution.citedCountyRuns.filter((run) => run.workspace_id === report.workspace_id);
   const citedModelRunDetails = citedModelRuns
