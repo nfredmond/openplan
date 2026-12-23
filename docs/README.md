@@ -23,7 +23,7 @@ evidence. The application is in `openplan/` beneath the repository root.
 
 | Question | Read |
 |---|---|
-| How should contributors and agents work? | [Repository AGENTS.md](../AGENTS.md), then [Contributing](../CONTRIBUTING.md). CLAUDE.md is a pointer to the same entry point |
+| How should contributors and agents work? | [Repository AGENTS.md](../AGENTS.md), the [operating procedures](../OPERATING_PROCEDURES.md) for the task at hand, then [Contributing](../CONTRIBUTING.md). CLAUDE.md and GEMINI.md point to the same entry point |
 | What must v1 deliver? | [V1 product contract](product/V1_PRODUCT_CONTRACT.md) |
 | What is next, and what establishes completion? | [Roadmap](ROADMAP.md), the sole active queue, and [milestone definitions](product/MILESTONES.md) |
 | What works, and what remains unproved? | [Capability matrix](product/US_PLANNING_CAPABILITY_MATRIX.md) and [known limitations](ops/KNOWN_ISSUES.md) |
@@ -40,7 +40,7 @@ pointer to AGENTS.md, not a second rulebook.
 ## Hosted installation
 
 [Development release policy](product/DEVELOPMENT_RELEASE_POLICY.md) governs interim releases and authorized hosted operation.
-For the hosted installation, start with the "Live hosted installation" section of [AGENTS.md](../AGENTS.md), then read the dated records newest first: the [October 12 review follow-up](reviews/2026-10-12-hosted-review-followup/STATUS.md), the [October 12 review fixes](reviews/2026-10-12-hosted-review-fixes/STATUS.md), the [October 11 demo AI and schema catch-up](ops/HOSTED_DEMO_AI_AND_GTFS_SCHEMA_2026-10-11.md) (405-migration hosted state, disabled GTFS commissioning), the [October 11 public cutover record](ops/HOSTED_LIVE_2026-10-11.md) (deployment identities; its migration, archive and rollback figures are superseded) and the [October 10 checkpoint](ops/HOSTED_RELAUNCH_2026-10-10.md) (implementation history). [Hosted recovery](../openplan/docs/ops/HOSTED_RECOVERY.md) names the current rollback procedure.
+For the hosted installation, start with "Hosted operations and release safeguards" in the [operating procedures](../OPERATING_PROCEDURES.md), then read the dated records newest first: the [October 12 review follow-up](reviews/2026-10-12-hosted-review-followup/STATUS.md), the [October 12 review fixes](reviews/2026-10-12-hosted-review-fixes/STATUS.md), the [October 11 demo AI and schema catch-up](ops/HOSTED_DEMO_AI_AND_GTFS_SCHEMA_2026-10-11.md) (405-migration hosted state, disabled GTFS commissioning), the [October 11 public cutover record](ops/HOSTED_LIVE_2026-10-11.md) (deployment identities; its migration, archive and rollback figures are superseded) and the [October 10 checkpoint](ops/HOSTED_RELAUNCH_2026-10-10.md) (implementation history). [Hosted recovery](../openplan/docs/ops/HOSTED_RECOVERY.md) names the current rollback procedure.
 
 ## Evaluate and operate
 
