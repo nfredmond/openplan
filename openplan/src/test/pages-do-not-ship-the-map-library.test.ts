@@ -7,9 +7,10 @@
  * public form, uses `startMap(MAP_ENGINE, build, onCannotStart)`, which fetches
  * the library when that map starts.
  *
- * This walks static imports from every `page.tsx` and `layout.tsx`. It reads
- * source, so it does not measure a download; a `dynamic(() => import(…))` edge
- * is not followed because it is a separate chunk.
+ * This walks static imports from every route file: page, layout, loading,
+ * template, error, not-found and default. It reads source, so it does not
+ * measure a download; a `dynamic(() => import(…))` edge is not followed because
+ * it is a separate chunk.
  */
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
@@ -51,6 +52,8 @@ function staticImports(file: string): string[] {
     if (names.length > 0 && names.every((name) => name.startsWith("type "))) continue;
     found.push(specifier);
   }
+  // `import "module";` runs the module without naming anything from it.
+  for (const [, specifier] of source.matchAll(/^\s*import\s*["']([^"']+)["']/gm)) found.push(specifier);
   return found;
 }
 
@@ -74,11 +77,13 @@ function reachesMapbox(entry: string): boolean {
   return false;
 }
 
+const ROUTE_FILE = /^(page|layout|loading|template|error|global-error|not-found|default)\.tsx$/;
+
 function routeFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) return routeFiles(full);
-    return entry.name === "page.tsx" || entry.name === "layout.tsx" ? [full] : [];
+    return ROUTE_FILE.test(entry.name) ? [full] : [];
   });
 }
 

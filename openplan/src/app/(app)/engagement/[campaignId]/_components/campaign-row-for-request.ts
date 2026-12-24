@@ -7,7 +7,8 @@ import { createClient } from "@/lib/supabase/server";
  * per-request cache. Row security decides what comes back: a campaign in another
  * workspace reads exactly like one that does not exist. The layout needs the
  * answer before `loading.tsx` starts the stream, so a missing campaign can
- * answer 404; sharing the read means that check adds no query to the page.
+ * answer 404; sharing the read means that check adds no query to the page. A link
+ * prefetch runs it too; see `requireRecordRow` for that cost.
  */
 export const loadCampaignRowForRequest = cache(async (campaignId: string) => {
   const supabase = await createClient();
