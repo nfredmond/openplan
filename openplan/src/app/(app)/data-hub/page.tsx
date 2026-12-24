@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { CartographicSurfaceWide } from "@/components/cartographic/cartographic-surface-wide";
 import {
   ArrowRight,
-  Database,
   FolderKanban,
   Layers,
   Link2,
@@ -24,6 +24,7 @@ import {
 import { navLabel } from "@/components/nav/nav-registry";
 import { FigureRow } from "@/components/ui/figure-row";
 import { PageHeader } from "@/components/ui/page-header";
+import { ReadFailureNotice } from "@/components/ui/read-failure-notice";
 import { StatusBadge } from "@/components/ui/status-badge";
 import {
   resolveDatasetDependentOutputContext,
@@ -36,6 +37,7 @@ import {
 import { resolveDatasetTrustLabel, toneForDatasetTrustLevel } from "@/lib/data-sources/dataset-provenance";
 import { describeRefreshJobStatus } from "@/lib/data-sources/refresh-log";
 import { createClient } from "@/lib/supabase/server";
+import { readEveryPageAsResult } from "@/lib/supabase/paged-read";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
 import { isReadOnlyWorkspaceRole } from "@/lib/auth/role-matrix";
 import { BODY_LIMITS } from "@/lib/http/body-limit";
@@ -47,7 +49,7 @@ import {
 } from "@/lib/transit/feed-registry-card";
 import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
 import { moduleMetadata } from "@/lib/ui/page-title";
-import { ReadFailureLog } from "@/lib/ui/read-failures";
+import { ReadFailureLog, type ReadResultLike } from "@/lib/ui/read-failures";
 import { todayInWorkspace } from "@/lib/time/workspace-calendar";
 
 export const metadata = moduleMetadata("Data hub");
@@ -172,6 +174,24 @@ function toneForDatasetStatus(status: string): "info" | "success" | "warning" | 
   return "neutral";
 }
 
+/** The newest rows, with the rest one click away. */
+function FoldedRecordList({ rows, limit, noun }: { rows: ReactNode[]; limit: number; noun: string }) {
+  const folded = rows.length - limit;
+  return (
+    <>
+      <div className="mt-5 module-record-list">{rows.slice(0, limit)}</div>
+      {folded > 0 ? (
+        <details className="rtp-cycle-more mt-3">
+          <summary>
+            {folded.toLocaleString("en-US")} more {folded === 1 ? noun : `${noun}s`}
+          </summary>
+          <div className="mt-3 module-record-list">{rows.slice(limit)}</div>
+        </details>
+      ) : null}
+    </>
+  );
+}
+
 export default async function DataHubPage() {
   const supabase = await createClient();
   const {
@@ -213,6 +233,7 @@ export default async function DataHubPage() {
   }
 
   const workspaceId = membership.workspace_id;
+  const readOnly = isReadOnlyWorkspaceRole(membership.role);
 
   /*
     The workspace's own geography, read for ONE thing: narrowing the
@@ -242,8 +263,8 @@ export default async function DataHubPage() {
     is looking at. This is the shape `a-page-may-not-discard-a-read-error`
     exists to enforce, and it caught this exact ternary.
   */
-  const workspaceGeographyReads = new ReadFailureLog();
-  const workspaceGeographyUnreadable = workspaceGeographyReads.check(
+  const reads = new ReadFailureLog();
+  const workspaceGeographyUnreadable = reads.check(
     "this workspace's own geography",
     workspaceGeographyRead
   );
@@ -285,36 +306,74 @@ export default async function DataHubPage() {
     datasetsResult,
     refreshJobsResult,
     projectsResult,
+    datasetLinksResult,
     transitFeedsResult,
     transitFeedVersionsResult,
   ] = await Promise.all([
-    supabase
-      .from("data_connectors")
-      .select(
-        "id, key, display_name, source_type, category, status, cadence, auth_mode, endpoint_url, owner_label, description, policy_monitor_enabled, last_sync_at, last_success_at, last_error_at, last_error_message, updated_at"
-      )
-      .eq("workspace_id", workspaceId)
-      .order("updated_at", { ascending: false }),
-    supabase
-      .from("data_datasets")
-      .select(
-        "id, connector_id, name, status, geography_scope, geometry_attachment, thematic_metric_key, thematic_metric_label, coverage_summary, vintage_label, source_url, license_label, citation_text, schema_version, checksum, row_count, refresh_cadence, last_refreshed_at, notes, updated_at"
-      )
-      .eq("workspace_id", workspaceId)
-      .order("updated_at", { ascending: false }),
-    supabase
-      .from("data_refresh_jobs")
-      .select(
-        "id, connector_id, dataset_id, job_name, job_type, status, refresh_mode, started_at, completed_at, records_written, triggered_by_label, error_summary, created_at"
-      )
-      .eq("workspace_id", workspaceId)
-      .order("created_at", { ascending: false })
-      .limit(8),
-    supabase
-      .from("projects")
-      .select("id, name, status, delivery_phase, updated_at")
-      .eq("workspace_id", workspaceId)
-      .order("updated_at", { ascending: false }),
+    // Read to the end, because one request stops at 1,000 rows and the figures,
+    // lookups and dropdowns below are only right over the whole list.
+    readEveryPageAsResult<ConnectorRow>(
+      (from, to) =>
+        supabase
+          .from("data_connectors")
+          .select(
+            "id, key, display_name, source_type, category, status, cadence, auth_mode, endpoint_url, owner_label, description, policy_monitor_enabled, last_sync_at, last_success_at, last_error_at, last_error_message, updated_at"
+          )
+          .eq("workspace_id", workspaceId)
+          .order("updated_at", { ascending: false })
+          .order("id")
+          .range(from, to),
+      "The connector list could not be read to the end."
+    ),
+    readEveryPageAsResult<DatasetRow>(
+      (from, to) =>
+        supabase
+          .from("data_datasets")
+          .select(
+            "id, connector_id, name, status, geography_scope, geometry_attachment, thematic_metric_key, thematic_metric_label, coverage_summary, vintage_label, source_url, license_label, citation_text, schema_version, checksum, row_count, refresh_cadence, last_refreshed_at, notes, updated_at"
+          )
+          .eq("workspace_id", workspaceId)
+          .order("updated_at", { ascending: false })
+          .order("id")
+          .range(from, to),
+      "The dataset list could not be read to the end."
+    ),
+    readEveryPageAsResult<RefreshJobRow>(
+      (from, to) =>
+        supabase
+          .from("data_refresh_jobs")
+          .select(
+            "id, connector_id, dataset_id, job_name, job_type, status, refresh_mode, started_at, completed_at, records_written, triggered_by_label, error_summary, created_at"
+          )
+          .eq("workspace_id", workspaceId)
+          .order("created_at", { ascending: false })
+          .order("id")
+          .range(from, to),
+      "The refresh list could not be read to the end."
+    ),
+    readEveryPageAsResult<ProjectRow>(
+      (from, to) =>
+        supabase
+          .from("projects")
+          .select("id, name, status, delivery_phase, updated_at")
+          .eq("workspace_id", workspaceId)
+          .order("updated_at", { ascending: false })
+          .order("id")
+          .range(from, to),
+      "The project list could not be read to the end."
+    ),
+    readEveryPageAsResult<DatasetProjectLinkRow>(
+      (from, to) =>
+        supabase
+          .from("data_dataset_project_links")
+          .select("dataset_id, project_id, relationship_type, linked_at, data_datasets!inner(workspace_id)")
+          .eq("data_datasets.workspace_id", workspaceId)
+          .order("linked_at", { ascending: false })
+          .order("dataset_id")
+          .order("project_id")
+          .range(from, to),
+      "The dataset links could not be read to the end."
+    ),
     // `.eq("workspace_id", workspaceId)` is not optional here, and it is the
     // one filter on this page whose absence would not look like a bug.
     // `gtfs_feeds.workspace_id` is NULLABLE and a null means a PUBLIC preloaded
@@ -350,32 +409,32 @@ export default async function DataHubPage() {
       ((transitFeedVersionsResult.data ?? []) as Array<{ id: string }>).map(version => version.id).sort(),
   });
 
-  const connectors = ((connectorsResult.data ?? []) as ConnectorRow[]).slice(0, 8);
-  const datasets = ((datasetsResult.data ?? []) as DatasetRow[]).slice(0, 10);
-  const refreshJobs = (refreshJobsResult.data ?? []) as RefreshJobRow[];
-  const projects = (projectsResult.data ?? []) as ProjectRow[];
+  // An update that is not installed yet has its own notice; anything else that
+  // failed is named in the read-failure notice. Neither may render as zero.
+  const migrationPending = [
+    connectorsResult,
+    datasetsResult,
+    refreshJobsResult,
+    projectsResult,
+    datasetLinksResult,
+    transitFeedsResult,
+    transitFeedVersionsResult,
+  ].some((result) => looksLikePendingSchema(result.error?.message));
+  const unread = (label: string, result: ReadResultLike): boolean =>
+    looksLikePendingSchema(result?.error?.message) || reads.check(label, result);
+  const connectorsUnread = unread("source connections", connectorsResult);
+  const datasetsUnread = unread("datasets", datasetsResult);
+  const refreshJobsUnread = unread("recorded refreshes", refreshJobsResult);
+  const projectsUnread = unread("projects", projectsResult);
+  const linksUnread = unread("project links", datasetLinksResult) || projectsUnread;
 
-  const datasetIds = datasets.map((dataset) => dataset.id);
-  const datasetLinksResult = datasetIds.length
-    ? await supabase
-        .from("data_dataset_project_links")
-        .select("dataset_id, project_id, relationship_type, linked_at")
-        .in("dataset_id", datasetIds)
-        .order("linked_at", { ascending: false })
-    : { data: [], error: null };
-
-  const pendingSchemaMessages = [
-    connectorsResult.error?.message,
-    datasetsResult.error?.message,
-    refreshJobsResult.error?.message,
-    datasetLinksResult.error?.message,
-    transitFeedsResult.error?.message,
-    transitFeedVersionsResult.error?.message,
-  ].filter((message): message is string => Boolean(message) && looksLikePendingSchema(message));
-
-  const migrationPending = pendingSchemaMessages.length > 0;
+  const connectors = connectorsResult.data ?? [];
+  const datasets = datasetsResult.data ?? [];
+  const refreshJobs = refreshJobsResult.data ?? [];
+  const projects = projectsResult.data ?? [];
 
   const connectorMap = new Map(connectors.map((connector) => [connector.id, connector]));
+  const datasetMap = new Map(datasets.map((dataset) => [dataset.id, dataset]));
   const projectMap = new Map(projects.map((project) => [project.id, project]));
   const datasetLinksByDataset = new Map<string, Array<{ project: ProjectRow; relationshipType: string }>>();
   const latestRefreshJobByDataset = new Map<string, RefreshJobRow>();
@@ -385,7 +444,7 @@ export default async function DataHubPage() {
     latestRefreshJobByDataset.set(job.dataset_id, job);
   });
 
-  ((datasetLinksResult.data ?? []) as DatasetProjectLinkRow[]).forEach((link) => {
+  (datasetLinksResult.data ?? []).forEach((link) => {
     const project = projectMap.get(link.project_id);
     if (!project) return;
     const current = datasetLinksByDataset.get(link.dataset_id) ?? [];
@@ -431,21 +490,19 @@ export default async function DataHubPage() {
   });
 
   /**
-   * `kicker` is explicit per card because the panel used to print "Visible
-   * system component" over every one of them unconditionally, which is the
-   * same overclaim as the transit copy itself, one layer up. Only the transit
-   * card carries one now, because it is the only card backed by a read: a
-   * workspace with no feed, or one whose registry read failed, is told so.
+   * Only the transit card carries a kicker, because it is the only card backed
+   * by a read: a workspace with no feed, or one whose registry read failed, is
+   * told so.
    */
   const liveFoundations: Array<{
     label: string;
-    detail: string | null;
+    detail: string;
     tone: "info" | "success" | "warning" | "neutral";
     kicker: string | null;
   }> = [
     {
       label: "Census / ACS",
-      detail: "Corridor analysis already captures corridor demographic retrieval metadata.",
+      detail: "Used in Corridor analysis.",
       tone: "success",
       kicker: null,
     },
@@ -459,14 +516,14 @@ export default async function DataHubPage() {
       // at absent software.
       kicker:
         transitFeedCard.state === "feed-present"
-          ? "Visible system component"
+          ? null
           : transitFeedCard.state === "read-failed"
             ? "Registry could not be read"
             : "No feed ingested yet. Add one below",
     },
     {
       label: "Crash / safety inputs",
-      detail: "Data hub now gives these sources a home instead of leaving them implicit in analysis flows.",
+      detail: "Used in Safety and Corridor analysis.",
       tone: "neutral",
       kicker: null,
     },
@@ -482,12 +539,20 @@ export default async function DataHubPage() {
       <FigureRow
         label="Data figures"
         figures={[
-          { label: "Datasets", value: datasets.length, note: `${staleDatasets} need attention` },
-          { label: "Connectors", value: connectors.length, note: `${activeConnectors} active, ${monitoredConnectors} to check` },
+          {
+            label: "Datasets",
+            value: datasetsUnread ? null : datasets.length,
+            note: `${staleDatasets} need attention`,
+          },
+          {
+            label: "Connectors",
+            value: connectorsUnread ? null : connectors.length,
+            note: `${activeConnectors} active, ${monitoredConnectors} to check`,
+          },
           {
             label: "Refreshes recorded",
-            value: refreshJobs.length,
-            note: `${runningJobs} queued or running; no runner executes these`,
+            value: refreshJobsUnread ? null : refreshJobs.length,
+            note: `${runningJobs} queued or running`,
           },
         ]}
       />
@@ -500,13 +565,14 @@ export default async function DataHubPage() {
             <div>
               <p className="font-semibold">The latest Data hub database update has not been applied yet.</p>
               <p className="mt-1 opacity-90">
-                Live records will stay empty until the latest database update is applied. This prevents the page from failing before the schema is ready.
+                Records stay unavailable until it is.
               </p>
             </div>
           </div>
         </article>
       ) : null}
 
+      <ReadFailureNotice reads={reads} />
 
       {/*
         THE FEED CARD ABOVE NOW POINTS SOMEWHERE. It says a feed can be added
@@ -601,20 +667,24 @@ export default async function DataHubPage() {
             </div>
           </div>
 
-          {connectors.length === 0 ? (
+          {connectorsUnread ? (
+            <div className="module-empty-state mt-5 text-sm">Source connections are unavailable.</div>
+          ) : connectors.length === 0 ? (
             <div className="module-empty-state mt-5 text-sm">
-              Data hub records where your data comes from. Each connector documents one live source, so
-              everything built on it can say where its numbers originated. Register your first source to
-              get started.
-              <div className="mt-3">
-                <a href="#register-data-source" className="inline-flex items-center rounded border border-border px-3 py-1.5 text-sm font-medium text-foreground hover:bg-muted/40">
-                  Register a data source
-                </a>
-              </div>
+              No sources registered yet.
+              {readOnly ? null : (
+                <div className="mt-3">
+                  <a href="#register-data-source" className="inline-flex items-center rounded border border-border px-3 py-1.5 text-sm font-medium text-foreground hover:bg-muted/40">
+                    Register a data source
+                  </a>
+                </div>
+              )}
             </div>
           ) : (
-            <div className="mt-5 module-record-list">
-              {connectors.map((connector) => (
+            <FoldedRecordList
+              limit={8}
+              noun="connector"
+              rows={connectors.map((connector) => (
                 <div key={connector.id} className="module-record-row">
                   <div className="module-record-head">
                     <div className="module-record-main">
@@ -649,7 +719,7 @@ export default async function DataHubPage() {
                   ) : null}
                 </div>
               ))}
-            </div>
+            />
           )}
         </article>
 
@@ -667,19 +737,24 @@ export default async function DataHubPage() {
             </Link>
           </div>
 
-          {datasets.length === 0 ? (
+          {datasetsUnread ? (
+            <div className="module-empty-state mt-5 text-sm">Datasets are unavailable.</div>
+          ) : datasets.length === 0 ? (
             <div className="module-empty-state mt-5 text-sm">
-              Datasets registered here carry their vintage, license, and provenance, so every map and model
-              that uses one can cite it. Register your first dataset, or ingest one from a source above.
-              <div className="mt-3">
-                <a href="#register-data-source" className="inline-flex items-center rounded border border-border px-3 py-1.5 text-sm font-medium text-foreground hover:bg-muted/40">
-                  Register a dataset
-                </a>
-              </div>
+              No datasets registered yet.
+              {readOnly ? null : (
+                <div className="mt-3">
+                  <a href="#register-data-source" className="inline-flex items-center rounded border border-border px-3 py-1.5 text-sm font-medium text-foreground hover:bg-muted/40">
+                    Register a dataset
+                  </a>
+                </div>
+              )}
             </div>
           ) : (
-            <div className="mt-5 module-record-list">
-              {datasets.map((dataset) => {
+            <FoldedRecordList
+              limit={10}
+              noun="dataset"
+              rows={datasets.map((dataset) => {
                 const connector = dataset.connector_id ? connectorMap.get(dataset.connector_id) : null;
                 const links = datasetLinksByDataset.get(dataset.id) ?? [];
                 const latestRefreshJob = latestRefreshJobByDataset.get(dataset.id);
@@ -717,7 +792,8 @@ export default async function DataHubPage() {
                   geographyScope: dataset.geography_scope,
                   geometryAttachment: dataset.geometry_attachment,
                 });
-                const dependentOutputContext = resolveDatasetDependentOutputContext({
+                // Without its links and refreshes, what a dataset is ready for is unknown.
+                const dependentOutputContext = linksUnread || refreshJobsUnread ? null : resolveDatasetDependentOutputContext({
                   status: dataset.status,
                   linkedProjectCount: links.length,
                   lineageLevel: lineageReadiness.level,
@@ -742,9 +818,11 @@ export default async function DataHubPage() {
                           <StatusBadge tone={toneForDatasetLineageReadiness(lineageReadiness.level)}>
                             {lineageReadiness.label}
                           </StatusBadge>
-                          <StatusBadge tone={toneForDatasetDependentOutputLevel(dependentOutputContext.level)}>
-                            {dependentOutputContext.label}
-                          </StatusBadge>
+                          {dependentOutputContext ? (
+                            <StatusBadge tone={toneForDatasetDependentOutputLevel(dependentOutputContext.level)}>
+                              {dependentOutputContext.label}
+                            </StatusBadge>
+                          ) : null}
                         </div>
 
                         <div className="space-y-1.5">
@@ -753,7 +831,7 @@ export default async function DataHubPage() {
                             <p className="module-record-stamp">Updated {fmtDateTime(dataset.updated_at)}</p>
                           </div>
                           <p className="module-record-summary line-clamp-2">
-                            {dataset.coverage_summary || dataset.notes || "Dataset registered without an operator note yet."}
+                            {dataset.coverage_summary || dataset.notes || "No description yet."}
                           </p>
                         </div>
                       </div>
@@ -762,6 +840,8 @@ export default async function DataHubPage() {
                     <div className="module-record-meta">
                       {connector ? (
                         <span className="module-record-chip">Connector {connector.display_name}</span>
+                      ) : dataset.connector_id ? (
+                        <span className="module-record-chip">Connector unavailable</span>
                       ) : (
                         <span className="module-record-chip">Manual dataset</span>
                       )}
@@ -810,12 +890,13 @@ export default async function DataHubPage() {
                       <div className="module-note text-sm">
                         <p className="font-medium text-foreground">Linked output requirements</p>
                         <p className="mt-2">
-                          {dependentOutputContext.detail}
+                          {dependentOutputContext?.detail ?? "Project links or refreshes could not be read."}
                         </p>
-                        <p className="mt-2 text-xs text-muted-foreground">
-                          {dependentOutputContext.dependentOutputCount}/4 output cues ready.
-                          {dependentOutputContext.needs.length > 0 ? ` Needs ${dependentOutputContext.needs.slice(0, 2).join(" and ")}.` : " Ready for supervised handoff."}
-                        </p>
+                        {dependentOutputContext && dependentOutputContext.needs.length > 0 ? (
+                          <p className="mt-2 text-xs text-muted-foreground">
+                            Needs: {dependentOutputContext.needs.join(", ")}
+                          </p>
+                        ) : null}
                         <p className="mt-2 text-xs text-muted-foreground">
                           Map availability: {thematicReady
                             ? dataset.geometry_attachment === "analysis_corridor"
@@ -850,7 +931,7 @@ export default async function DataHubPage() {
                   </div>
                 );
               })}
-            </div>
+            />
           )}
         </article>
       </div>
@@ -872,15 +953,19 @@ export default async function DataHubPage() {
             </div>
           </div>
 
-          {refreshJobs.length === 0 ? (
+          {refreshJobsUnread ? (
+            <div className="module-empty-state mt-5 text-sm">Recorded refreshes are unavailable.</div>
+          ) : refreshJobs.length === 0 ? (
             <div className="module-empty-state mt-5 text-sm">
               No refreshes logged yet.
             </div>
           ) : (
-            <div className="mt-5 module-record-list">
-              {refreshJobs.map((job) => {
+            <FoldedRecordList
+              limit={8}
+              noun="refresh run"
+              rows={refreshJobs.map((job) => {
                 const connector = job.connector_id ? connectorMap.get(job.connector_id) : null;
-                const dataset = job.dataset_id ? datasets.find((item) => item.id === job.dataset_id) : null;
+                const dataset = job.dataset_id ? datasetMap.get(job.dataset_id) : null;
                 const statusDescriptor = describeRefreshJobStatus(job.status, job.refresh_mode);
 
                 return (
@@ -903,7 +988,9 @@ export default async function DataHubPage() {
                               ? `Dataset: ${dataset.name}`
                               : connector
                                 ? `Connector: ${connector.display_name}`
-                                : "Connector or dataset not attached."}
+                                : job.dataset_id || job.connector_id
+                                  ? "Dataset or connector unavailable."
+                                  : "Connector or dataset not attached."}
                           </p>
                         </div>
                       </div>
@@ -927,7 +1014,7 @@ export default async function DataHubPage() {
                   </div>
                 );
               })}
-            </div>
+            />
           )}
         </article>
       </div>
@@ -937,21 +1024,31 @@ export default async function DataHubPage() {
           the #register-data-source anchor. */}
       <section aria-labelledby="data-hub-register" className="grid gap-4">
         <h2 id="data-hub-register" className="module-section-title">
-          Source registration
+          {readOnly ? "Sources" : "Source registration"}
         </h2>
-      <div className="grid gap-6 xl:grid-cols-[0.98fr_1.02fr]">
-        <div id="register-data-source" className="space-y-6">
-          <DataHubRecordComposer
-            workspaceId={workspaceId}
-            connectors={connectors.map((connector) => ({ id: connector.id, label: connector.display_name }))}
-            projects={projects.map((project) => ({ id: project.id, label: project.name }))}
-            datasets={datasets.map((dataset) => ({
-              id: dataset.id,
-              label: dataset.name,
-              connectorId: dataset.connector_id,
-            }))}
-          />
-        </div>
+      <div className={readOnly ? "grid gap-6" : "grid gap-6 xl:grid-cols-[0.98fr_1.02fr]"}>
+        {readOnly ? null : (
+          <div id="register-data-source" className="space-y-6">
+            <DataHubRecordComposer
+              workspaceId={workspaceId}
+              connectors={
+                connectorsUnread
+                  ? null
+                  : connectors.map((connector) => ({ id: connector.id, label: connector.display_name }))
+              }
+              projects={projectsUnread ? null : projects.map((project) => ({ id: project.id, label: project.name }))}
+              datasets={
+                datasetsUnread
+                  ? null
+                  : datasets.map((dataset) => ({
+                      id: dataset.id,
+                      label: dataset.name,
+                      connectorId: dataset.connector_id,
+                    }))
+              }
+            />
+          </div>
+        )}
 
         <article className="module-section-surface">
           <div className="module-section-header">
@@ -961,10 +1058,6 @@ export default async function DataHubPage() {
                 What counts as a source you can cite, as opposed to something OpenPlan worked out from it.
               </p>
             </div>
-            <span className="module-inline-item">
-              <Database className="h-3.5 w-3.5" />
-              Connected data workspace
-            </span>
           </div>
 
           <div className="mt-5 space-y-3">
@@ -976,7 +1069,7 @@ export default async function DataHubPage() {
                     <p className="text-xs text-muted-foreground">{item.kicker}</p>
                   ) : null}
                 </div>
-                {item.detail ? <p className="mt-2 text-sm text-muted-foreground">{item.detail}</p> : null}
+                <p className="mt-2 text-sm text-muted-foreground">{item.detail}</p>
               </div>
             ))}
           </div>

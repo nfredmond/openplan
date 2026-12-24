@@ -256,7 +256,6 @@ describe("a page may not discard a read error", () => {
  * The named results are recorded beside each count so the fix is findable
  * without re-running a detector:
  *
- *   data-hub               projectsResult
  *   reports/[reportId]     projectDatasetLinksResult, projectDatasetsResult,
  *                          projectDatasetRefreshJobsResult,
  *                          engagementCampaignResult
@@ -280,7 +279,6 @@ const KNOWN_UNCHECKED_RESULT: ReadonlyArray<readonly [string, number]> = [
   // figures and the tiles refuse to state a number from a read that failed.
   // Recorded and then BUILT UPON is the pattern to watch for: two of those
   // charts were added long after this line was written.
-  ["src/app/(app)/data-hub/page.tsx", 1],
   ["src/app/(app)/reports/[reportId]/page.tsx", 4],
   ["src/app/(auth)/invitations/[token]/page.tsx", 1],
 ];
