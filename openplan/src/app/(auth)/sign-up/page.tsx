@@ -4,6 +4,7 @@ import { Suspense, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import { signUpFailureMessage } from "@/lib/auth/auth-form-errors";
 import { safeNextPath } from "@/lib/auth/callback-destination";
 import { invitationPath } from "@/lib/workspaces/invitation-path";
 import { Button } from "@/components/ui/button";
@@ -84,7 +85,7 @@ function SignUpForm() {
     });
 
     if (signUpError) {
-      setError(signUpError.message);
+      setError(signUpFailureMessage(signUpError));
       setLoading(false);
       return;
     }
@@ -132,7 +133,11 @@ function SignUpForm() {
               <Link href={signInHref} className="font-semibold underline underline-offset-4">
                 sign in
               </Link>
-              . Not in your inbox after a few minutes? Check your spam folder.
+              . Not in your inbox after a few minutes? Check your spam folder, or{" "}
+              <Link href="/forgot-password" className="font-semibold underline underline-offset-4">
+                reset your password
+              </Link>{" "}
+              if you already have an account.
             </p>
             <p className="mt-1.5">
               <button
@@ -151,7 +156,7 @@ function SignUpForm() {
 
         {inviteToken && !awaitingConfirmation ? (
           <article className={noticeClass("info")}>
-            <p className="font-semibold">Workspace invitation link detected.</p>
+            <p className="font-semibold">You were invited to a workspace.</p>
             <p className="mt-1.5">
               Create the account with the invited work email. OpenPlan then shows you the invitation to accept or decline.
             </p>

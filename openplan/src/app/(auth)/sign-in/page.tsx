@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { safeNextPath } from "@/lib/auth/callback-destination";
+import { classifySignInError, SIGN_IN_FAILURE_COPY, type SignInFailure } from "@/lib/auth/auth-form-errors";
 import { authLinkErrorMessage } from "@/lib/auth/link-errors";
 import { invitationPath } from "@/lib/workspaces/invitation-path";
 import { Button } from "@/components/ui/button";
@@ -39,12 +40,13 @@ function SignInForm() {
   }, [inviteToken, redirectTarget]);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<SignInFailure | null>(null);
   const [loading, setLoading] = useState(false);
   const [resendState, setResendState] = useState<"idle" | "sending" | "sent" | "needs-email" | "failed">("idle");
 
-  // The right next step after a failed CONFIRMATION link is a new confirmation
-  // email, not a password reset. The reply is the same whether or not the
+  // The right next step after a failed CONFIRMATION link, or a sign-in refused
+  // because the address is not confirmed yet, is a new confirmation email, not
+  // a password reset. The reply is the same whether or not the
   // address has an account, so this does not reveal who has signed up.
   async function resendConfirmation() {
     if (!email.trim()) {
@@ -65,7 +67,8 @@ function SignInForm() {
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    setError(null);
+    setFailure(null);
+    setResendState("idle");
     setLoading(true);
 
     const supabase = createClient();
@@ -75,7 +78,9 @@ function SignInForm() {
     });
 
     if (signInError) {
-      setError(signInError.message);
+      // A fixed kind, never the provider text: the notice below offers the
+      // next step for each.
+      setFailure(classifySignInError(signInError));
       setLoading(false);
       return;
     }
@@ -104,6 +109,24 @@ function SignInForm() {
     router.push(nextPath);
     router.refresh();
   }
+
+  const resendStatus = (
+    <>
+      {resendState === "needs-email" ? (
+        <p className="mt-2 font-semibold">Type your email in the form below first.</p>
+      ) : null}
+      {resendState === "sent" ? (
+        <p className="mt-2 font-semibold" role="status">
+          If that address has an account waiting for confirmation, a new link is on its way.
+        </p>
+      ) : null}
+      {resendState === "failed" ? (
+        <p className="mt-2 font-semibold">
+          The confirmation email could not be sent. Try again in a few minutes.
+        </p>
+      ) : null}
+    </>
+  );
 
   return (
     <section className="rounded-xl border border-border bg-card shadow-sm">
@@ -146,25 +169,13 @@ function SignInForm() {
                 .
               </li>
             </ul>
-            {resendState === "needs-email" ? (
-              <p className="mt-2 font-semibold">Type your email in the form below first.</p>
-            ) : null}
-            {resendState === "sent" ? (
-              <p className="mt-2 font-semibold" role="status">
-                If that address has an account waiting for confirmation, a new link is on its way.
-              </p>
-            ) : null}
-            {resendState === "failed" ? (
-              <p className="mt-2 font-semibold">
-                The confirmation email could not be sent. Try again in a few minutes.
-              </p>
-            ) : null}
+            {failure === "unconfirmed" ? null : resendStatus}
           </article>
         ) : null}
 
         {inviteToken ? (
           <article className={noticeClass("info")}>
-            <p className="font-semibold">Workspace invitation link detected.</p>
+            <p className="font-semibold">You were invited to a workspace.</p>
             <p className="mt-1.5">Sign in with the invited work email and OpenPlan will show you the invitation to accept or decline.</p>
           </article>
         ) : null}
@@ -209,10 +220,36 @@ function SignInForm() {
             </div>
           </div>
 
-          {error ? (
-            <p className={noticeClass("danger")} role="alert">
-              {error}
-            </p>
+          {failure ? (
+            <div className={noticeClass("danger")} role="alert">
+              <p>
+                {SIGN_IN_FAILURE_COPY[failure]}
+                {failure === "wrong-credentials" ? (
+                  <>
+                    {" "}
+                    Try again, or{" "}
+                    <Link href="/forgot-password" className="font-semibold underline underline-offset-4">
+                      reset your password
+                    </Link>
+                    .
+                  </>
+                ) : null}
+                {failure === "unconfirmed" ? (
+                  <>
+                    {" "}
+                    <button
+                      type="button"
+                      onClick={resendConfirmation}
+                      disabled={resendState === "sending"}
+                      className="font-semibold underline underline-offset-4"
+                    >
+                      {resendState === "sending" ? "Sending…" : "Send a new confirmation email"}
+                    </button>
+                  </>
+                ) : null}
+              </p>
+              {failure === "unconfirmed" ? resendStatus : null}
+            </div>
           ) : null}
 
           <div className="flex flex-col gap-3 border-t border-border/60 pt-4 sm:flex-row sm:items-center sm:justify-between">

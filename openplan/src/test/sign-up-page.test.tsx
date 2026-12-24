@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ComponentPropsWithoutRef } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -67,7 +67,8 @@ describe("SignUpPage", () => {
 
     render(<SignUpPage />);
 
-    expect(await screen.findByText(/Workspace invitation link detected/i)).toBeInTheDocument();
+    expect(await screen.findByText("You were invited to a workspace.")).toBeInTheDocument();
+    expect(screen.queryByText(/link detected/i)).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText(/Work email/i), { target: { value: "planner@example.com" } });
     fireEvent.change(screen.getByLabelText(/^Password$/i), { target: { value: "OpenPlan!2026" } });
     fireEvent.change(screen.getByLabelText(/^Organization$/i), { target: { value: "Nevada County TC" } });
@@ -218,5 +219,80 @@ describe("SignUpPage", () => {
       // An explicit redirect wins; the intent is not bolted onto /reports.
       expect(pushMock).toHaveBeenCalledWith("/reports");
     });
+  });
+});
+
+/**
+ * SIGN-UP DOES NOT SAY WHO HAS AN ACCOUNT, AND DOES NOT STRAND WHOEVER HAS ONE.
+ *
+ * With confirmations on, the provider answers a registered address with a user
+ * and no session, and sends no mail. Branching on that would tell any visitor
+ * the address is registered, so the notice stays identical for both replies and
+ * carries the way forward for a person who already has an account.
+ */
+describe("SignUpPage replies", () => {
+  beforeEach(() => {
+    pushMock.mockReset();
+    signUpMock.mockReset();
+    for (const key of [...searchParamsValue.keys()]) searchParamsValue.delete(key);
+  });
+
+  async function submit() {
+    const view = render(<SignUpPage />);
+    fireEvent.change(screen.getByLabelText(/Work email/i), { target: { value: "planner@example.com" } });
+    fireEvent.change(screen.getByLabelText(/^Password$/i), { target: { value: "OpenPlan!2026" } });
+    fireEvent.change(screen.getByLabelText(/^Organization$/i), { target: { value: "Regional Planning Commission" } });
+    fireEvent.click(screen.getByRole("button", { name: /Create account/i }));
+    return view;
+  }
+
+  it("shows the same notice whether or not the address already has an account", async () => {
+    signUpMock.mockResolvedValue({ data: { user: { id: "u1", identities: [{ id: "i1" }] }, session: null }, error: null });
+    const fresh = await submit();
+    const freshNotice = (await screen.findByRole("status")).textContent;
+    fresh.unmount();
+
+    signUpMock.mockResolvedValue({ data: { user: { id: "u2", identities: [] }, session: null }, error: null });
+    await submit();
+    const registeredNotice = (await screen.findByRole("status")).textContent;
+
+    expect(registeredNotice).toBe(freshNotice);
+    expect(registeredNotice).toMatch(/Confirm your email to finish/);
+    // The person who does have an account is told where to go.
+    expect(screen.getByRole("link", { name: "reset your password" })).toHaveAttribute("href", "/forgot-password");
+    expect(within(screen.getByRole("status")).getByRole("link", { name: "sign in" })).toHaveAttribute(
+      "href",
+      "/sign-in?redirect=%2Fdashboard",
+    );
+  });
+
+  it("explains a refusal in its own words and keeps what was typed", async () => {
+    signUpMock.mockResolvedValue({
+      data: { user: null, session: null },
+      error: { message: "Password should contain at least one character of each: abc, ABC, 012", code: "weak_password", status: 422 },
+    });
+    await submit();
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("That password is not strong enough. Use a longer or less common one.");
+    expect(alert).not.toHaveTextContent(/abc, ABC/);
+    expect(screen.getByLabelText(/Work email/i)).toHaveValue("planner@example.com");
+    expect(screen.getByLabelText(/^Organization$/i)).toHaveValue("Regional Planning Commission");
+    expect(screen.getByRole("button", { name: /Create account/i })).toBeEnabled();
+  });
+
+  it("does not repeat the provider when it says the address is registered", async () => {
+    // Only a project with confirmations off answers this way.
+    signUpMock.mockResolvedValue({
+      data: { user: null, session: null },
+      error: { message: "User already registered", code: "user_already_exists", status: 422 },
+    });
+    await submit();
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(
+      "Could not create the account. If you already have one, sign in or reset your password.",
+    );
+    expect(alert).not.toHaveTextContent(/already registered/i);
   });
 });
