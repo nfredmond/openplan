@@ -108,10 +108,14 @@ export function measurePeriodEdit(
 ): { changes: Record<string, string | null> | null; problem: string | null } {
   const amount = draft.amount.trim();
   const forecast = draft.forecast.trim();
+  const note = draft.note.trim();
+  const noteChanged = note !== (period.receiptSourceNote ?? "").trim();
   if (amount === "" && period.receivedAmount !== null) {
     return { changes: null, problem: "Enter the amount received. To remove the receipt, mark it as not reported." };
   }
-  if (amount === "" && (draft.on || draft.note.trim())) {
+  // A source saved earlier with no amount may stay as it is or be removed.
+  // Only a new date or new source wording needs the amount it describes.
+  if (amount === "" && (draft.on || (note !== "" && noteChanged))) {
     return { changes: null, problem: "Enter the amount received." };
   }
   if ((amount !== "" && !isAmount(amount)) || (forecast !== "" && !isAmount(forecast))) {
@@ -121,9 +125,7 @@ export function measurePeriodEdit(
   const changes: Record<string, string | null> = {};
   if (!sameAmount(amount, period.receivedAmount)) changes.receivedAmount = amount;
   if (draft.on !== (period.receivedOn ?? "")) changes.receivedOn = draft.on || null;
-  if (draft.note.trim() !== (period.receiptSourceNote ?? "").trim()) {
-    changes.receiptSourceNote = draft.note.trim() || null;
-  }
+  if (noteChanged) changes.receiptSourceNote = note || null;
   if (!sameAmount(forecast, period.forecastAmount)) changes.forecastAmount = forecast || null;
   if (draft.forecastNote.trim() !== (period.forecastBasisNote ?? "").trim()) {
     changes.forecastBasisNote = draft.forecastNote.trim() || null;
@@ -157,15 +159,22 @@ export function MeasureFundPanel({
   const [periodEnd, setPeriodEnd] = useState("");
   const [periodForecast, setPeriodForecast] = useState("");
   const [periodForecastNote, setPeriodForecastNote] = useState("");
-  const [editing, setEditing] = useState<{ periodId: string; draft: PeriodDraft } | null>(null);
+  // `period` is the period as it stood when Edit was pressed. The draft is
+  // compared with that copy, never the live rows, so a refresh that lands
+  // while the form is open cannot turn an untouched box into a change.
+  // `acted` says the latest action came from this form, so the form shows
+  // only its own outcome.
+  const [editing, setEditing] = useState<{ period: MeasurePanelPeriod; draft: PeriodDraft; acted: boolean } | null>(null);
   const [vintages, setVintages] = useState<Record<string, string>>({});
   const { confirm, confirmDialog } = useConfirmDialog();
   const editAmountInput = useRef<HTMLInputElement | null>(null);
   // Which button is working, so only that one says so.
   const [working, setWorking] = useState<"open" | "save" | null>(null);
 
-  const editingPeriod = editing ? periods.find((period) => period.id === editing.periodId) ?? null : null;
+  const editingPeriod =
+    editing && periods.some((period) => period.id === editing.period.id) ? editing.period : null;
   const edit = editing && editingPeriod ? measurePeriodEdit(editingPeriod, editing.draft) : null;
+  const outcomeInForm = Boolean(editing?.acted && editingPeriod && canWrite);
   const editingPeriodId = editingPeriod?.id ?? null;
 
   // The form opens above the table, so the keyboard goes to it.
@@ -175,6 +184,7 @@ export function MeasureFundPanel({
 
   const setDraft = (patch: Partial<PeriodDraft>) =>
     setEditing((current) => (current ? { ...current, draft: { ...current.draft, ...patch } } : current));
+  const setEditActed = (acted: boolean) => setEditing((current) => (current ? { ...current, acted } : current));
 
   const periodForecastInvalid = periodForecast.trim() !== "" && !isAmount(periodForecast);
 
@@ -207,6 +217,7 @@ export function MeasureFundPanel({
   async function savePeriodEdit() {
     if (!editingPeriod || !edit?.changes) return;
     setWorking("save");
+    setEditActed(true);
     const saved = await submit({
       url: `/api/measures/${measureId}/periods`,
       method: "PATCH",
@@ -226,6 +237,7 @@ export function MeasureFundPanel({
     });
     if (!confirmed) return;
     setWorking(null);
+    setEditActed(true);
     const cleared = await submit({
       url: `/api/measures/${measureId}/periods`,
       method: "PATCH",
@@ -242,6 +254,7 @@ export function MeasureFundPanel({
     const vintage = needsFigures ? vintages[period.id]?.trim() : undefined;
     if (needsFigures && !vintage) return;
     setWorking(null);
+    setEditActed(false);
     await submit({
       url: `/api/measures/${measureId}/periods/${period.id}/allocate`,
       method: "POST",
@@ -431,9 +444,11 @@ export function MeasureFundPanel({
               </Button>
             ) : null}
           </div>
-          <div className="md:col-span-3">
-            <MeasureSubmitFeedback state={state} />
-          </div>
+          {outcomeInForm ? (
+            <div className="md:col-span-3">
+              <MeasureSubmitFeedback state={state} />
+            </div>
+          ) : null}
         </form>
       ) : null}
 
@@ -545,9 +560,10 @@ export function MeasureFundPanel({
                         size="sm"
                         variant="outline"
                         aria-label={`Edit ${period.periodLabel}`}
+                        disabled={state.busy}
                         onClick={() => {
                           setOpeningPeriod(false);
-                          setEditing({ periodId: period.id, draft: draftFromPeriod(period) });
+                          setEditing({ period, draft: draftFromPeriod(period), acted: false });
                         }}
                       >
                         Edit
@@ -569,8 +585,8 @@ export function MeasureFundPanel({
         </table>
       </div>
 
-      {/* While a period is being edited the outcome is shown in that form. */}
-      {editing ? null : (
+      {/* An outcome is shown in the edit form only when that form sent it. */}
+      {outcomeInForm ? null : (
         <div className="mt-3">
           <MeasureSubmitFeedback state={state} />
         </div>

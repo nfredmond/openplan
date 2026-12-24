@@ -77,8 +77,13 @@ function renderPanel(rows: Row[] = ROWS, canWrite = true) {
   const send = vi.fn(async () => new Response(JSON.stringify({ period: {} }), { status: 200 }));
   vi.stubGlobal("fetch", send);
   const view = render(<MeasureFundPanel measureId="m" currencyCode="USD" canWrite={canWrite} {...panelProps(rows)} />);
-  return { send, view };
+  /** What a server refresh does: the same panel, drawn again from newly read rows. */
+  const refreshWith = (next: Row[]) =>
+    view.rerender(<MeasureFundPanel measureId="m" currencyCode="USD" canWrite={canWrite} {...panelProps(next)} />);
+  return { send, view, refreshWith };
 }
+
+const REFUSAL = "Recorded deductions fix the start date and fiscal year. Review the allocation before changing either.";
 
 function sentBody(send: ReturnType<typeof vi.fn>) {
   expect(send).toHaveBeenCalledTimes(1);
@@ -188,10 +193,7 @@ describe("a recorded receipt cannot be erased by an empty Save", () => {
   it("keeps the typed values and shows the refusal when the save is refused", async () => {
     const send = vi.fn(
       async () =>
-        new Response(
-          JSON.stringify({ error: "Recorded deductions fix the start date and fiscal year. Review the allocation before changing either." }),
-          { status: 409 }
-        )
+        new Response(JSON.stringify({ error: REFUSAL }), { status: 409 })
     );
     renderPanel();
     vi.stubGlobal("fetch", send);
@@ -202,6 +204,123 @@ describe("a recorded receipt cannot be erased by an empty Save", () => {
 
     expect(await form.findByRole("alert")).toHaveTextContent("Recorded deductions fix the start date");
     expect(form.getByLabelText("Amount received")).toHaveValue(51000);
+  });
+});
+
+/**
+ * A save answers before the page has read the rows again, and another
+ * administrator's edit can arrive the same way while the form is open. The
+ * form compares what was typed with the period as it opened, so a newly read
+ * figure cannot make an untouched box count as a change.
+ */
+describe("a refresh that lands while the form is open", () => {
+  const Q1_RESAVED: Row[] = [{ ...ROWS[0], received_amount: "60000.00" }, ROWS[1]];
+
+  it("does not send the amount the form opened on back over a newer saved amount", async () => {
+    const { send, refreshWith } = renderPanel();
+    const form = openEdit("FY26 Q1");
+    expect(form.getByLabelText("Amount received")).toHaveValue(50000);
+
+    refreshWith(Q1_RESAVED);
+    const row = screen.getByRole("button", { name: "Edit FY26 Q1" }).closest("tr") as HTMLElement;
+    expect(within(row).getByText("$60,000.00")).toBeInTheDocument();
+
+    fireEvent.change(form.getByLabelText("Receipt source"), { target: { value: "State remittance advice" } });
+    fireEvent.click(form.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(send).toHaveBeenCalled());
+    expect(sentBody(send).body).toEqual({ periodId: REPORTED, receiptSourceNote: "State remittance advice" });
+  });
+
+  it("still has nothing to save when the planner typed nothing", () => {
+    const { send, refreshWith } = renderPanel();
+    const form = openEdit("FY26 Q1");
+
+    refreshWith(Q1_RESAVED);
+
+    expect(form.getByRole("button", { name: "Save" })).toBeDisabled();
+    fireEvent.submit(screen.getByRole("form", { name: "Edit FY26 Q1" }));
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("still sends an amount the planner changed", async () => {
+    const { send, refreshWith } = renderPanel();
+    const form = openEdit("FY26 Q1");
+
+    refreshWith(Q1_RESAVED);
+    fireEvent.change(form.getByLabelText("Amount received"), { target: { value: "61000" } });
+    fireEvent.click(form.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(send).toHaveBeenCalled());
+    expect(sentBody(send).body).toEqual({ periodId: REPORTED, receivedAmount: "61000" });
+  });
+});
+
+describe("the edit form shows only its own outcome", () => {
+  it("does not show one period's refusal in another period's form", async () => {
+    const send = vi.fn(async () => new Response(JSON.stringify({ error: REFUSAL }), { status: 409 }));
+    renderPanel();
+    vi.stubGlobal("fetch", send);
+    const first = openEdit("FY26 Q1");
+    fireEvent.change(first.getByLabelText("Amount received"), { target: { value: "51000" } });
+    fireEvent.click(first.getByRole("button", { name: "Save" }));
+    expect(await first.findByRole("alert")).toHaveTextContent("Recorded deductions");
+
+    fireEvent.click(first.getByRole("button", { name: "Cancel" }));
+    const second = openEdit("FY26 Q2");
+
+    expect(second.queryByRole("alert")).toBeNull();
+    // The last outcome is still on the page, once, outside the form.
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+  });
+
+  it("does not show one period's saved message in another period's form", async () => {
+    renderPanel();
+    const first = openEdit("FY26 Q1");
+    fireEvent.change(first.getByLabelText("Amount received"), { target: { value: "51000" } });
+    fireEvent.click(first.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("FY26 Q1 saved.")).toBeInTheDocument();
+
+    const second = openEdit("FY26 Q2");
+
+    expect(second.queryByText("FY26 Q1 saved.")).toBeNull();
+    expect(screen.getAllByText("FY26 Q1 saved.")).toHaveLength(1);
+  });
+
+  it("shows an allocation's outcome outside the form, though the form had its own refusal", async () => {
+    const send = vi.fn(async (url: string) =>
+      url.endsWith("/allocate")
+        ? new Response(JSON.stringify({}), { status: 200 })
+        : new Response(JSON.stringify({ error: REFUSAL }), { status: 409 })
+    );
+    renderPanel();
+    vi.stubGlobal("fetch", send);
+    const form = openEdit("FY26 Q1");
+    fireEvent.change(form.getByLabelText("Amount received"), { target: { value: "51000" } });
+    fireEvent.click(form.getByRole("button", { name: "Save" }));
+    expect(await form.findByRole("alert")).toHaveTextContent("Recorded deductions");
+
+    fireEvent.click(screen.getByRole("button", { name: "Apply the ordinance" }));
+
+    expect(await screen.findByText("Period allocated from the ordinance rule in force.")).toBeInTheDocument();
+    expect(form.queryByText("Period allocated from the ordinance rule in force.")).toBeNull();
+    expect(form.queryByRole("alert")).toBeNull();
+    // What was typed in the form is kept.
+    expect(form.getByLabelText("Amount received")).toHaveValue(51000);
+  });
+
+  it("holds Edit while a save is in flight, so its answer cannot close another form", async () => {
+    let answer: (response: Response) => void = () => {};
+    const send = vi.fn(() => new Promise<Response>((resolve) => { answer = resolve; }));
+    renderPanel();
+    vi.stubGlobal("fetch", send);
+    const form = openEdit("FY26 Q1");
+    fireEvent.change(form.getByLabelText("Amount received"), { target: { value: "51000" } });
+    fireEvent.click(form.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(screen.getByRole("button", { name: "Edit FY26 Q2" })).toBeDisabled());
+    answer(new Response(JSON.stringify({ period: {} }), { status: 200 }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Edit FY26 Q2" })).toBeEnabled());
   });
 });
 
@@ -317,6 +436,34 @@ describe("what an edit sends", () => {
 
   it("refuses an amount below zero", () => {
     expect(measurePeriodEdit(period, { ...saved, amount: "-1" }).problem).toBe("Enter amounts of zero or more.");
+  });
+
+  it("saves a forecast on a period that has a saved source and no amount yet", async () => {
+    const awaiting: Row[] = [ROWS[0], { ...ROWS[1], receipt_source_note: "Awaiting the state remittance" }];
+    const noAmount = panelProps(awaiting).periods[1];
+    const opened = { amount: "", on: "", note: "Awaiting the state remittance", forecast: "", forecastNote: "" };
+
+    expect(measurePeriodEdit(noAmount, { ...opened, forecast: "60000" })).toEqual({
+      changes: { forecastAmount: "60000" },
+      problem: null,
+    });
+    // Removing the stray source needs no amount either.
+    expect(measurePeriodEdit(noAmount, { ...opened, note: "" })).toEqual({
+      changes: { receiptSourceNote: null },
+      problem: null,
+    });
+    // New source wording, or a date, still needs the amount it describes.
+    expect(measurePeriodEdit(noAmount, { ...opened, note: "State remittance advice" }).problem).toBe("Enter the amount received.");
+    expect(measurePeriodEdit(noAmount, { ...opened, on: "2026-01-20" }).problem).toBe("Enter the amount received.");
+
+    const { send } = renderPanel(awaiting);
+    const form = openEdit("FY26 Q2");
+    fireEvent.change(form.getByLabelText("Adopted forecast"), { target: { value: "60000" } });
+    expect(form.queryByRole("status")).toBeNull();
+    fireEvent.click(form.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(send).toHaveBeenCalled());
+    expect(sentBody(send).body).toEqual({ periodId: UNREPORTED, forecastAmount: "60000" });
   });
 
   it("clears the forecast when its box is emptied, since no forecast is a real state", () => {
