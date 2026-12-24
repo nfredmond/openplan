@@ -43,8 +43,56 @@ type Invitation = {
   expires_at: string | null;
   created_at: string;
   accepted_at: string | null;
+  declined_at: string | null;
   revoked_at: string | null;
 };
+
+type InvitationOutcome = { word: "Joined" | "Declined" | "Expired" | "Withdrawn"; at: string | null };
+
+/**
+ * What became of an invitation, or null while it can still be answered.
+ *
+ * A lapsed invitation usually keeps the status "pending": only an attempt to
+ * answer it writes "expired". Its date decides, so it stops counting as
+ * pending the moment it can no longer be accepted.
+ */
+function invitationOutcome(invitation: Invitation, now: number): InvitationOutcome | null {
+  switch (invitation.status) {
+    case "accepted":
+      return { word: "Joined", at: invitation.accepted_at };
+    case "declined":
+      return { word: "Declined", at: invitation.declined_at };
+    case "revoked":
+      return { word: "Withdrawn", at: invitation.revoked_at };
+    case "expired":
+      return { word: "Expired", at: invitation.expires_at };
+    case "pending":
+      return invitation.expires_at && Date.parse(invitation.expires_at) <= now
+        ? { word: "Expired", at: invitation.expires_at }
+        : null;
+    default:
+      return null;
+  }
+}
+
+function shortDate(value: string | null): string | null {
+  const date = value ? new Date(value) : null;
+  return date && !Number.isNaN(date.getTime())
+    ? date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
+    : null;
+}
+
+const RECENT_INVITATION_LIMIT = 5;
+
+/**
+ * Opens the planner's own mail program with the link already written out.
+ * OpenPlan still sends nothing.
+ */
+function invitationMailto(address: string, url: string): string {
+  const subject = "Invitation to our OpenPlan workspace";
+  const body = `I invited you to our OpenPlan workspace. Open this link, sign in with this email address, then choose Accept and join.\n\n${url}`;
+  return `mailto:${encodeURIComponent(address).replace(/%40/g, "@")}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+}
 
 type Member = {
   userId: string;
@@ -73,11 +121,14 @@ export function WorkspaceTeamPanel({ workspaceId, canManage }: WorkspaceTeamPane
   const router = useRouter();
   const { confirm, confirmDialog } = useConfirmDialog();
   const [invitations, setInvitations] = useState<Invitation[]>([]);
+  // When the list was last read, so a lapsed invitation is judged against the
+  // same moment on every render.
+  const [loadedAt, setLoadedAt] = useState(0);
   const [members, setMembers] = useState<Member[]>([]);
   const [callerUserId, setCallerUserId] = useState<string | null>(null);
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<InviteRole>("member");
-  const [inviteUrl, setInviteUrl] = useState<string | null>(null);
+  const [readyInvite, setReadyInvite] = useState<{ url: string; email: string } | null>(null);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selfChangeNotice, setSelfChangeNotice] = useState<string | null>(null);
@@ -106,6 +157,7 @@ export function WorkspaceTeamPanel({ workspaceId, canManage }: WorkspaceTeamPane
       const invitationsBody = await invitationsRes.json();
       const membersBody = await membersRes.json();
       setInvitations(Array.isArray(invitationsBody.invitations) ? invitationsBody.invitations : []);
+      setLoadedAt(Date.now());
       setMembers(Array.isArray(membersBody.members) ? membersBody.members : []);
       setCallerUserId(typeof membersBody.callerUserId === "string" ? membersBody.callerUserId : null);
       setError(null);
@@ -144,7 +196,7 @@ export function WorkspaceTeamPanel({ workspaceId, canManage }: WorkspaceTeamPane
     e.preventDefault();
     setWorking(true);
     setError(null);
-    setInviteUrl(null);
+    setReadyInvite(null);
     setCopied(false);
     try {
       const res = await fetch("/api/workspaces/invitations", {
@@ -154,7 +206,11 @@ export function WorkspaceTeamPanel({ workspaceId, canManage }: WorkspaceTeamPane
       });
       const body = await res.json();
       if (!res.ok) throw new Error(body.error ?? "Could not create the invitation");
-      setInviteUrl(body.invitationUrl ?? null);
+      setReadyInvite(
+        typeof body.invitationUrl === "string"
+          ? { url: body.invitationUrl, email: typeof body.email === "string" ? body.email : email.trim() }
+          : null
+      );
       setEmail("");
       await load();
     } catch (inviteError) {
@@ -264,7 +320,32 @@ export function WorkspaceTeamPanel({ workspaceId, canManage }: WorkspaceTeamPane
 
   if (!canManage) return null;
 
-  const pending = invitations.filter((invitation) => invitation.status === "pending");
+  const pending = invitations.filter(
+    (invitation) => invitation.status === "pending" && !invitationOutcome(invitation, loadedAt)
+  );
+  // Newest first from the API. Only an address's latest invitation is shown, so
+  // an old "Declined" does not sit beside the new invitation that replaced it.
+  const seenAddresses = new Set<string>();
+  const recent = invitations
+    .filter((invitation) => {
+      const address = invitation.email.trim().toLowerCase();
+      if (seenAddresses.has(address)) return false;
+      seenAddresses.add(address);
+      return true;
+    })
+    .flatMap((invitation) => {
+      const outcome = invitationOutcome(invitation, loadedAt);
+      return outcome ? [{ invitation, outcome }] : [];
+    })
+    .slice(0, RECENT_INVITATION_LIMIT);
+
+  function inviteAgain(invitation: Invitation) {
+    setEmail(invitation.email);
+    if (invitation.role === "member" || invitation.role === "admin" || invitation.role === "viewer") {
+      setRole(invitation.role);
+    }
+    document.getElementById("invite-email")?.focus();
+  }
   const selfRole = callerUserId
     ? (members.find((member) => member.userId === callerUserId)?.role ?? null)
     : null;
@@ -318,25 +399,28 @@ export function WorkspaceTeamPanel({ workspaceId, canManage }: WorkspaceTeamPane
       </form>
       <p className="mt-1 text-xs text-muted-foreground">{WORKSPACE_ROLE_DESCRIPTIONS[role]}</p>
 
-      {inviteUrl ? (
+      {readyInvite ? (
         <div className="mt-4 rounded-md border border-emerald-300/70 bg-emerald-50/60 p-3 text-sm dark:border-emerald-900 dark:bg-emerald-950/20">
           <p className="font-medium">Invitation link ready. Send it yourself.</p>
           <p className="mt-1 text-muted-foreground">
-            OpenPlan does not email invitations. Copy this link and send it to your colleague. It is
-            shown once and cannot be retrieved again; if you lose it, create a new invitation.
+            OpenPlan does not email invitations. This link is shown once. If you lose it, create a
+            new invitation.
           </p>
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <code className="min-w-0 flex-1 overflow-x-auto rounded bg-background/70 px-2 py-1 text-xs">
-              {inviteUrl}
+              {readyInvite.url}
             </code>
             <Button
               type="button"
               variant="outline"
               onClick={() => {
-                void navigator.clipboard?.writeText(inviteUrl).then(() => setCopied(true));
+                void navigator.clipboard?.writeText(readyInvite.url).then(() => setCopied(true));
               }}
             >
               {copied ? "Copied" : "Copy"}
+            </Button>
+            <Button asChild variant="outline">
+              <a href={invitationMailto(readyInvite.email, readyInvite.url)}>Email the link</a>
             </Button>
           </div>
         </div>
@@ -417,14 +501,13 @@ export function WorkspaceTeamPanel({ workspaceId, canManage }: WorkspaceTeamPane
 
             {pending.length === 0 ? (
               <p className="mt-3 text-sm text-muted-foreground">
-                No pending invitations. Anyone you invite joins this workspace once they sign in with
-                the invited address.
+                No pending invitations. People join after they open your link and accept.
               </p>
             ) : (
               <ul className="mt-3 divide-y divide-border/60 text-sm" aria-label="Pending invitations">
                 {pending.map((invitation) => (
                   <li key={invitation.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                    <span>
+                    <span className="min-w-0 [overflow-wrap:anywhere]">
                       <span className="font-medium">{invitation.email}</span>{" "}
                       <span className="text-muted-foreground">· {invitation.role}</span>
                       {invitation.expires_at ? (
@@ -441,6 +524,38 @@ export function WorkspaceTeamPanel({ workspaceId, canManage }: WorkspaceTeamPane
                 ))}
               </ul>
             )}
+
+            {recent.length > 0 ? (
+              <>
+                <h3 className="mt-4 text-xs font-medium text-muted-foreground">Recent invitations</h3>
+                <ul className="divide-y divide-border/60 text-sm" aria-label="Recent invitations">
+                  {recent.map(({ invitation, outcome }) => {
+                    const when = shortDate(outcome.at);
+                    return (
+                      <li key={invitation.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                        <span className="min-w-0 [overflow-wrap:anywhere]">
+                          <span className="font-medium">{invitation.email}</span>{" "}
+                          <span className="text-muted-foreground">
+                            · {invitation.role} · {outcome.word}
+                            {when ? ` ${when}` : ""}
+                          </span>
+                        </span>
+                        {outcome.word === "Declined" || outcome.word === "Expired" ? (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            disabled={busy}
+                            onClick={() => inviteAgain(invitation)}
+                          >
+                            Invite again
+                          </Button>
+                        ) : null}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </>
+            ) : null}
           </>
         )}
       </div>
