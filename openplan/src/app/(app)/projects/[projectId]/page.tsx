@@ -1261,7 +1261,7 @@ export default async function ProjectDetailPage({
           spineRollup={projectSpineReadiness}
           stageGateSummary={stageGateSummary}
           reviewUnavailableReason={reviewUnavailableReason}
-          stageGateRunOptions={buildStageGateRunOptions(availableRunRows, recentRuns)}
+          stageGateRunOptions={buildStageGateRunOptions(availableRunRows, recentRuns, calendar.timeZone)}
           canRecordDecision={Boolean(stageGateBinding) && canAccessWorkspaceAction("stage_gates.decisions.write", projectRole)}
           identity={{
             id: project.id,
@@ -1275,6 +1275,7 @@ export default async function ProjectDetailPage({
           }}
           canWriteIdentity={canAccessWorkspaceAction("plans.write", projectRole)}
           workspaceHomeGeographyLabel={workspaceHomeGeographyLabel ?? ""}
+          timeZone={calendar.timeZone}
         />
       </PageTabPanel>
 
@@ -1313,7 +1314,7 @@ export default async function ProjectDetailPage({
 
       <PageTabPanel tabKey="funding" active={activeTab === "funding"}>
           <ProjectEstimatedCostEditor project={project} canWrite={canAccessWorkspaceAction("plans.write", projectRole)} documents={documentsLane.library.entries} estimateSource={documentsLane.estimateSource} />
-          <ProjectFundingPanel
+          <ProjectFundingPanel timeZone={calendar.timeZone}
             projectId={project.id}
             workspaceId={project.workspace_id}
             canWriteAwards={canAccessWorkspaceAction("programs.write", projectRole)}
@@ -1381,7 +1382,7 @@ export default async function ProjectDetailPage({
             canWrite={canAccessWorkspaceAction("plans.write", projectRole)}
           />
 
-          <ProjectEvidenceAndActivity
+          <ProjectEvidenceAndActivity timeZone={calendar.timeZone}
             dataHubMigrationPending={dataHubMigrationPending}
             linkedDatasets={linkedDatasets}
             linkedDatasetsReadFailed={datasetLinkLane.failed}
@@ -1397,7 +1398,7 @@ export default async function ProjectDetailPage({
             projectPlaceLabel={project.place_label ?? null}
           />
 
-          <ProjectDocumentsPanel library={documentsLane.library} projectId={project.id} canGenerateEvidenceBundle={canAccessWorkspaceAction("programs.write", projectRole)} />
+          <ProjectDocumentsPanel timeZone={calendar.timeZone} library={documentsLane.library} projectId={project.id} canGenerateEvidenceBundle={canAccessWorkspaceAction("programs.write", projectRole)} />
       </PageTabPanel>
 
       <PageTabPanel tabKey="record" active={activeTab === "record"}>
@@ -1420,7 +1421,7 @@ export default async function ProjectDetailPage({
             assigneeRoster={assigneeRoster}
           />
 
-          <ProjectActivityTimeline timelineItems={timelineItems} deliverableReadState={deliverableReadState} />
+          <ProjectActivityTimeline timeZone={calendar.timeZone} timelineItems={timelineItems} deliverableReadState={deliverableReadState} />
       </PageTabPanel>
     </section>
   );

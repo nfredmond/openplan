@@ -4038,6 +4038,30 @@ describe("ProjectDetailPage", () => {
     expect(document.getElementById("project-submittal-submittal-sent")).toHaveTextContent(label);
   });
 
+  // Every tab prints its recorded times on the clock the page was handed. A
+  // meeting at 22:00 UTC is 2 p.m. in Los Angeles and 7 a.m. the next day in
+  // Tokyo, and a server running in either place must not change the answer.
+  it.each([
+    ["America/Los_Angeles", "Dec 10, 2026, 2:00 PM PST", "Dec 10, 2026"],
+    ["Asia/Tokyo", "Dec 11, 2026, 7:00 AM GMT+9", "Dec 11, 2026"],
+  ])("prints meetings, decisions and activity on the workspace's %s clock", async (zone, meetingTime, decisionDay) => {
+    workspaceCalendarMock.mockResolvedValueOnce({ data: { time_zone: zone, home_country_code: null }, error: null });
+    meetingsLimitMock.mockResolvedValue({
+      data: [{ id: "meeting-1", title: "Design sync", notes: null, meeting_at: "2026-12-10T22:00:00+00:00", attendees_summary: null, created_at: "2026-12-01T00:00:00+00:00" }],
+      error: null,
+    });
+    decisionsLimitMock.mockResolvedValue({
+      data: [{ id: "decision-1", title: "Preferred alternative", rationale: "Lowest cost", status: "approved", impact_summary: null, decided_at: "2026-12-10T20:00:00+00:00", created_at: "2026-12-01T00:00:00+00:00" }],
+      error: null,
+    });
+
+    await renderPage("record");
+
+    // Once in its own list and once in the activity feed. A decision is a day in both.
+    expect(screen.getAllByText(meetingTime)).toHaveLength(2);
+    expect(screen.getAllByText(decisionDay)).toHaveLength(2);
+  });
+
   // A US workspace has several zones, so until someone saves one its calendar
   // is UTC, marked as a fallback. At 6 p.m. Pacific on December 24 that is
   // already December 25. The page has to say the zone is a fallback, or the

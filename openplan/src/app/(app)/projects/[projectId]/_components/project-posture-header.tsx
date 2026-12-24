@@ -115,6 +115,8 @@ type ProjectPostureHeaderProps = {
   projectGrantModelingEvidence: ProjectGrantModelingEvidence | null;
   projectGrantModelingReadiness: ReturnType<typeof describeProjectGrantModelingReadiness>;
   projectGrantModelingSupport: ReturnType<typeof buildGrantDecisionModelingSupport>;
+  /** The workspace's time zone. Every time here is printed on its clock. */
+  timeZone: string;
 };
 
 export function ProjectPostureHeader({
@@ -154,6 +156,7 @@ export function ProjectPostureHeader({
   projectGrantModelingEvidence,
   projectGrantModelingReadiness,
   projectGrantModelingSupport,
+  timeZone,
 }: ProjectPostureHeaderProps) {
   // Rendered unconditionally when a binding exists, so the disclosure cannot be
   // lost by forgetting a branch; `isJurisdictionAssumed` decides how loudly.
@@ -191,7 +194,7 @@ export function ProjectPostureHeader({
             <span className="module-record-chip"><span>Type</span><strong>{titleize(project.plan_type)}</strong></span>
           </div>
           <p className="text-label text-muted-foreground">
-            {titleize(project.delivery_phase)} · Delivery {titleize(projectControlsSummary.controlHealth)}{rtpReadable && linkedRtpCycleCount > 0 ? ` · RTP ${linkedRtpCycleCount} linked` : ""} · {workspaceName ?? "Unknown workspace"} · Updated {fmtDateTime(project.updated_at)}
+            {titleize(project.delivery_phase)} · Delivery {titleize(projectControlsSummary.controlHealth)}{rtpReadable && linkedRtpCycleCount > 0 ? ` · RTP ${linkedRtpCycleCount} linked` : ""} · {workspaceName ?? "Unknown workspace"} · Updated {fmtDateTime(project.updated_at, timeZone)}
           </p>
           {/*
             No heading here. The project's name is the PAGE's `h1`, rendered

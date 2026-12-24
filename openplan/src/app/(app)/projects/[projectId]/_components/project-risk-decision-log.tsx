@@ -311,7 +311,7 @@ export function ProjectRiskAndDecisionLog({
                     <div className="space-y-1.5">
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <h3 className="module-record-title">{meeting.title}</h3>
-                        {meeting.meeting_at ? <p className="module-record-stamp">{fmtDateTime(meeting.meeting_at)}</p> : null}
+                        {meeting.meeting_at ? <p className="module-record-stamp">{fmtDateTime(meeting.meeting_at, calendar.timeZone)}</p> : null}
                       </div>
                       {meeting.attendees_summary ? (
                         <p className="text-xs text-muted-foreground">Attendees: {meeting.attendees_summary}</p>
