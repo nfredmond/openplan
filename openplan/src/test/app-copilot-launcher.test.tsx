@@ -49,8 +49,8 @@ it("fetches the drawer on the first press, says so while waiting, and recovers f
 
   await act(async () => { fireEvent.click(launcher); });
   expect(await screen.findByRole("alert")).toHaveTextContent("Planner Agent did not load. Try again.");
-  expect(launcher).toHaveAccessibleName("Planner Agent did not load. Try again");
-  expect(launcher).toHaveTextContent("Try again");
+  expect(launcher, "what a sighted planner reads still names the button").toHaveTextContent(/^Planner Agent: try again$/);
+  expect(launcher).toHaveAccessibleName("Planner Agent: try again");
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 
   panelCode.fail = false;

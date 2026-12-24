@@ -66,6 +66,8 @@ export function AppCopilot({ workspaceId, workspaceName }: AppCopilotProps) {
   }
 
   const failed = loadState === "failed";
+  // The button keeps its name when the drawer's code did not arrive, so it still says what it opens.
+  const label = failed ? "Planner Agent: try again" : "Planner Agent";
 
   return (
     <>
@@ -84,7 +86,7 @@ export function AppCopilot({ workspaceId, workspaceName }: AppCopilotProps) {
         type="button"
         variant="outline"
         size="sm"
-        aria-label={failed ? "Planner Agent did not load. Try again" : "Planner Agent"}
+        aria-label={label}
         aria-busy={loadState === "loading" || undefined}
         className="op-cart-copilot-launch rounded-full border-[color:color-mix(in_srgb,var(--accent-2)_35%,transparent)] bg-background px-4 text-foreground backdrop-blur-xl hover:border-[color:color-mix(in_srgb,var(--accent-2)_35%,transparent)] hover:bg-background hover:text-foreground"
         onClick={openPanel}
@@ -98,7 +100,7 @@ export function AppCopilot({ workspaceId, workspaceName }: AppCopilotProps) {
         ) : (
           <Sparkles className="h-4 w-4" />
         )}
-        <span>{failed ? "Try again" : "Planner Agent"}</span>
+        <span>{label}</span>
       </Button>
       {failed ? (
         <p role="alert" className="sr-only">
