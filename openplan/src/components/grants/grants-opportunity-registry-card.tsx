@@ -2,6 +2,7 @@ import Link from "next/link";
 import { formatMoney } from "@/lib/money/format";
 import { ArrowRight } from "lucide-react";
 import { FundingOpportunityDecisionControls } from "@/components/programs/funding-opportunity-decision-controls";
+import { FundingOpportunityDetailsEditor } from "@/components/grants/funding-opportunity-details-editor";
 import { FundingOpportunityDeadlineEditor } from "@/components/grants/funding-opportunity-deadline-editor";
 import {
   FundingOpportunityNarrativeDraftPanel,
@@ -33,6 +34,7 @@ import {
 import {
   type FundingOpportunityRow,
   PURSUIT_KIND_LABELS,
+  buildRecordAwardHref,
   formatDateTime,
   formatDeadline,
   isClosingSoon,
@@ -70,6 +72,7 @@ export function GrantsOpportunityRegistryCard({
   latestNarrativeDraft = null,
   draftUnavailable = false,
   projectLinkOptions = null,
+  awardRecorded = false,
 }: {
   opportunity: NormalizedOpportunity;
   activeFocusedOpportunityId: string | null;
@@ -80,8 +83,10 @@ export function GrantsOpportunityRegistryCard({
   engagementEvidence?: ProjectEngagementEvidence | null;
   latestNarrativeDraft?: FundingOpportunityNarrativeDraftRow | null;
   draftUnavailable?: boolean;
-  /** Workspace projects for the link control; null hides it (read-only callers). */
+  /** Workspace projects for the link control; null hides it, the details form and the award link (read-only callers). */
   projectLinkOptions?: Array<{ id: string; name: string }> | null;
+  /** An award record already names this opportunity. */
+  awardRecorded?: boolean;
 }) {
   const projectHref = opportunity.project
     ? `/projects/${opportunity.project.id}#project-funding-opportunities`
@@ -106,6 +111,10 @@ export function GrantsOpportunityRegistryCard({
     modelingReadUnavailable
   );
   const evidenceReadinessSummary = summarizeGrantEvidenceReadiness(evidenceReadinessCues);
+  const trackedCatalogKey =
+    pursuitKind === "grant"
+      ? catalogKeyTrackedAs({ title: opportunity.title, agencyName: opportunity.agency_name })
+      : null;
   const isFocused =
     activeFocusedOpportunityId === opportunity.id && opportunity.opportunity_status !== "awarded";
 
@@ -141,6 +150,8 @@ export function GrantsOpportunityRegistryCard({
             <h3 className="module-record-title">{opportunity.title}</h3>
             <p className="module-record-stamp">Updated {formatDateTime(opportunity.updated_at)}</p>
           </div>
+          {/* Beside the title: one program can be tracked for several projects. */}
+          <p className="text-sm font-semibold text-foreground">Project {opportunity.project?.name ?? "Not linked"}</p>
           <p className="module-record-summary">
             {opportunity.summary || "No summary recorded yet for this funding opportunity."}
           </p>
@@ -157,7 +168,6 @@ export function GrantsOpportunityRegistryCard({
           <span className="module-record-chip">Opens {formatDeadline(opportunity.opens_at, "opens")}</span>
           <span className="module-record-chip">Closes {formatDeadline(opportunity.closes_at, "closes")}</span>
           <span className="module-record-chip">Decision due {formatDateTime(opportunity.decision_due_at)}</span>
-          <span className="module-record-chip">Project {opportunity.project?.name ?? "Not linked"}</span>
           {projectGrantModelingEvidence ? (
             <>
               <span className="module-record-chip">
@@ -313,11 +323,7 @@ export function GrantsOpportunityRegistryCard({
           pursuitKind={pursuitKind}
           linkedProjectId={opportunity.project?.id ?? null}
           // A proposal has no template picker and its set-up refuses a catalog key (review 76).
-          trackedCatalogKey={
-            pursuitKind === "grant"
-              ? catalogKeyTrackedAs({ title: opportunity.title, agencyName: opportunity.agency_name })
-              : null
-          }
+          trackedCatalogKey={trackedCatalogKey}
         />
 
         {projectHref || programHref || projectGrantModelingEvidence || projectGrantDualDemandAgreementEvidence ? (
@@ -379,6 +385,22 @@ export function GrantsOpportunityRegistryCard({
           </div>
         ) : null}
 
+        {projectLinkOptions ? (
+          <FundingOpportunityDetailsEditor
+            opportunityId={opportunity.id}
+            workspaceId={opportunity.workspace_id}
+            details={{
+              status: opportunity.opportunity_status,
+              title: opportunity.title,
+              agencyName: opportunity.agency_name,
+              ownerLabel: opportunity.owner_label,
+              cadenceLabel: opportunity.cadence_label,
+              summary: opportunity.summary,
+            }}
+            fromCatalog={trackedCatalogKey !== null}
+          />
+        ) : null}
+
         <FundingOpportunityDeadlineEditor
           opportunityId={opportunity.id}
           workspaceId={opportunity.workspace_id}
@@ -397,6 +419,11 @@ export function GrantsOpportunityRegistryCard({
             initialReadinessNotes={opportunity.readiness_notes}
             initialDecisionRationale={opportunity.decision_rationale}
             modelingSupport={decisionModelingSupport}
+            awardHref={
+              awardRecorded || !projectLinkOptions
+                ? null
+                : buildRecordAwardHref(opportunity.id, opportunity.project?.id ?? null)
+            }
           />
           </div>
         </details>

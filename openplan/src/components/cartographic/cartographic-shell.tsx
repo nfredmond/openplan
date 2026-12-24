@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 
 import { AppCopilot } from "@/components/assistant/app-copilot";
 import { buildRailGroups } from "@/components/nav/nav-registry";
+import { NavigationProgress } from "@/components/nav/navigation-progress";
 import { OnboardingWizard } from "@/components/onboarding/onboarding-wizard";
 import { createClient } from "@/lib/supabase/server";
 import {
@@ -108,6 +109,7 @@ export async function CartographicShell({ children }: { children: React.ReactNod
         workspaceId={membership?.workspace_id ?? null}
       >
       <div className="op-cart-shell">
+        <NavigationProgress />
         <CartographicMapBackdropLoader
           homeMapView={homeMapView}
           workspaceId={membership?.workspace_id ?? null}

@@ -52,9 +52,10 @@ type DatasetOption = {
 
 type DataHubRecordComposerProps = {
   workspaceId: string;
-  connectors: SelectOption[];
-  projects: SelectOption[];
-  datasets: DatasetOption[];
+  /** Null when the list could not be read, which is not an empty list. */
+  connectors: SelectOption[] | null;
+  projects: SelectOption[] | null;
+  datasets: DatasetOption[] | null;
 };
 
 /** The metric lists depend on what the dataset is bound to. */
@@ -482,11 +483,13 @@ export function DataHubRecordComposer({
                 {/* An empty list says so in the placeholder rather than adding a
                     second option with the same empty value. */}
                 <option value="">
-                  {connectors.length === 0
-                    ? "No connectors registered yet: manual import"
-                    : "No connector / manual import"}
+                  {connectors === null
+                    ? "Connectors unavailable"
+                    : connectors.length === 0
+                      ? "No connectors registered yet: manual import"
+                      : "No connector / manual import"}
                 </option>
-                {connectors.map((connector) => (
+                {connectors?.map((connector) => (
                   <option key={connector.id} value={connector.id}>
                     {connector.label}
                   </option>
@@ -500,8 +503,8 @@ export function DataHubRecordComposer({
               hint="Linking it shows it on that project's page."
             >
               <select {...flow.text("datasetProjectId")} className={selectClassName}>
-                <option value="">Not linked yet</option>
-                {projects.map((project) => (
+                <option value="">{projects === null ? "Projects unavailable" : "Not linked yet"}</option>
+                {projects?.map((project) => (
                   <option key={project.id} value={project.id}>
                     {project.label}
                   </option>
@@ -804,9 +807,13 @@ export function DataHubRecordComposer({
             <GuidedFlowRow flow={flow} name="jobConnectorId" label="Connector (optional)">
               <select {...flow.text("jobConnectorId")} className={selectClassName}>
                 <option value="">
-                  {connectors.length === 0 ? "No connectors registered yet" : "No connector selected"}
+                  {connectors === null
+                    ? "Connectors unavailable"
+                    : connectors.length === 0
+                      ? "No connectors registered yet"
+                      : "No connector selected"}
                 </option>
-                {connectors.map((connector) => (
+                {connectors?.map((connector) => (
                   <option key={connector.id} value={connector.id}>
                     {connector.label}
                   </option>
@@ -816,9 +823,13 @@ export function DataHubRecordComposer({
             <GuidedFlowRow flow={flow} name="jobDatasetId" label="Dataset (optional)">
               <select {...flow.text("jobDatasetId")} className={selectClassName}>
                 <option value="">
-                  {datasets.length === 0 ? "No datasets registered yet" : "No dataset selected"}
+                  {datasets === null
+                    ? "Datasets unavailable"
+                    : datasets.length === 0
+                      ? "No datasets registered yet"
+                      : "No dataset selected"}
                 </option>
-                {datasets.map((dataset) => (
+                {datasets?.map((dataset) => (
                   <option key={dataset.id} value={dataset.id}>
                     {dataset.label}
                   </option>
@@ -968,7 +979,7 @@ export function DataHubRecordComposer({
 
       {savedNotice ? (
         <p role="status" className="mt-4 text-sm text-muted-foreground">
-          {savedNotice} It is in the catalogue below.
+          {savedNotice}
         </p>
       ) : null}
 

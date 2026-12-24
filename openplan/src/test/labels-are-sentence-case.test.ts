@@ -114,7 +114,6 @@ const SENTENCE_CASE_FILES = [
   "src/components/invoicing/client-invoice-composer.tsx",
   "src/components/invoicing/invoice-funding-award-linker.tsx",
   "src/components/invoicing/invoice-record-composer.tsx",
-  "src/components/invoicing/receivable-aging-strip.tsx",
   "src/components/invoicing/reimbursement-worksheet-download.tsx",
   "src/components/invoicing/staff-and-rates-panel.tsx",
   "src/components/invoicing/time-entry-composer.tsx",
