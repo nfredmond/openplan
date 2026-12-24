@@ -582,6 +582,32 @@ describe("InvoiceFundingAwardLinker", () => {
     expect(refreshMock).not.toHaveBeenCalled();
   });
 
+  it("lets staff choose another award when the invoice number is already used", async () => {
+    let saves = 0;
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url.endsWith("/handoff")) return { ok: true, json: async () => handoff(null, "USD", url.split("/")[3]) };
+      saves += 1;
+      return saves === 1
+        ? { ok: false, status: 409, json: async () => ({ error: "Another request on that award already uses this number.", code: "duplicate_invoice_number" }) }
+        : { ok: true, status: 200, json: async () => ({ invoice: {} }) };
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    render(<InvoiceFundingAwardLinker {...baseProps} fundingAwards={[openAward, otherAward]} />);
+    const select = screen.getByLabelText("Funding award link");
+    const save = screen.getByRole("button", { name: "Save funding link" });
+    fireEvent.change(select, { target: { value: openAward.id } });
+    await waitFor(() => expect(save).toBeEnabled());
+    fireEvent.click(save);
+    expect(await screen.findByText("Another request on that award already uses this number.")).toBeInTheDocument();
+    expect(screen.queryByText("Reload the invoice and review the saved link before trying again.")).toBeNull();
+    expect(select).toBeEnabled();
+    fireEvent.change(select, { target: { value: otherAward.id } });
+    await waitFor(() => expect(save).toBeEnabled());
+    fireEvent.click(save);
+    await waitFor(() => expect(refreshMock).toHaveBeenCalledTimes(1));
+    expect(saves).toBe(2);
+  });
+
   it("reports handoff and save failures without successful link reporting", async () => {
     let loadFails = true;
     const fetchMock = vi.fn(async (url: string) => {

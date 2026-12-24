@@ -234,7 +234,8 @@ function InvoiceFundingAwardLinkerSession({
       }
       setCeilingWhy(null);
       if (!response.ok) {
-        if (response.status === 409) {
+        // Reloading cannot fix a number already in use, so the form stays open.
+        if (response.status === 409 && payload.code !== "duplicate_invoice_number") {
           setLinkConflict(true);
           setReviewedTermsKey(null);
         }

@@ -654,6 +654,18 @@ describe("current recorded worksheet terms", () => {
     expect(renderedHtml()).not.toContain("PRIVATE-");
   });
 
+  it("prints a rescinded award's worksheet and says the award was rescinded", async () => {
+    const terms = setManagedTerms();
+    expect((await GET(request(), context())).status).toBe(200);
+    expect(renderedHtml()).not.toContain("rescinded");
+    terms.issuanceDisposition = { state: "rescinded", evidence: "PRIVATE-RESCISSION", priorRevisionId: NEWER_REVISION_ID };
+    renderReportPdfMock.mockClear();
+    expect((await GET(request(), context())).status).toBe(200);
+    expect(renderedHtml()).toContain("The funder rescinded this award, according to its current recorded terms.");
+    expect(renderedHtml()).toContain("does not establish that any cost can still be reimbursed");
+    expect(renderedHtml()).not.toContain("PRIVATE-");
+  });
+
   it("keeps newer retained terms distinct from the current authority and acceptance", async () => {
     setManagedTerms();
     (tableResults.funding_awards.data as Record<string, unknown>).latest_handoff_revision_id = NEWER_REVISION_ID;
@@ -695,13 +707,12 @@ describe("current recorded worksheet terms", () => {
     expect(renderReportPdfMock).not.toHaveBeenCalled();
   });
 
-  it.each(["currency", "ceiling", "match", "effective", "rescinded", "malformed", "unsupported precision", "acceptance source", "authorization source", "authorization currency", "authorization provision"])("refuses current terms with %s gaps or contradictions", async (kind) => {
+  it.each(["currency", "ceiling", "match", "effective", "malformed", "unsupported precision", "acceptance source", "authorization source", "authorization currency", "authorization provision"])("refuses current terms with %s gaps or contradictions", async (kind) => {
     const terms = setManagedTerms();
     if (kind === "currency") terms.currency.code = "CAD";
     if (kind === "ceiling") terms.ceiling = "250000.01";
     if (kind === "match") terms.match = "32362.51";
     if (kind === "effective") terms.effective = false;
-    if (kind === "rescinded") terms.issuanceDisposition.state = "rescinded";
     if (kind === "malformed") delete (terms as Partial<AwardTerms>).authorization;
     if (kind === "unsupported precision") { terms.currency.code = "JPY"; (tableResults.funding_awards.data as Record<string, unknown>).currency_code = "JPY"; }
     if (kind === "acceptance source") { terms.acceptance = "accepted"; terms.acceptanceEvidence = "PRIVATE-ACCEPTANCE"; }

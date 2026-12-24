@@ -254,6 +254,19 @@ another lane used it.
 |---|---|---|---|---|
 | KI-2026-11-02-053 | High, public records and cross-workspace integrity | The public plan document page read `project_rtp_cycle_links` through the service-role client filtered by cycle id only, so a link row naming another workspace and this cycle would publish that workspace's project names, summaries and costs and count the costs in the fiscal verdict. Both public plan pages also embedded the linked project without checking its workspace. Nothing in the database makes a link's workspace match its project's and its cycle's: the policies check only that the caller belongs to the workspace the row names, so a member can store such a row through the Data API. The app route already refuses it: it reads the project and cycle through RLS and requires the cycle, band and evidence run to share the project's workspace. | The public-page reads are fixed in code (PR 441): the document page scopes the link read to the cycle's workspace, and both public pages drop a link whose embedded project is in another workspace from the project lists, the money and the map. Migration 20261102140000 (PR 440) refuses a link whose project, cycle, horizon band or evidence run is in another workspace, on insert and on update of those columns, and refuses moving a linked project or cycle to another workspace. Installed on hosted on November 14, 2026 (KI-2026-11-14-300). The hosted probe showed four cross-workspace writes refused and a same-workspace link accepted. Open: the migration does not check rows already stored (the install pre-check counts them); the summary page reads a cited evidence run's title, engine and status by id with no workspace filter, so a link pointing at another workspace's run shows that run's title until the migration is installed. Live RLS was not run for this change. | `src/app/(published)/plan/[shareToken]/document/page.tsx`; `src/app/(published)/plan/[shareToken]/page.tsx`; `src/lib/rtp/link-workspace-scope.ts`; `src/app/api/projects/[projectId]/rtp-links/route.ts:228,284,310,319,348,518`; `supabase/migrations/20260409000036_project_rtp_cycle_links.sql:50-55`; `supabase/migrations/20261102140000_project_rtp_cycle_link_workspace_scope.sql` |
 
+## Grant payment code review, December 24, 2026
+
+An independent review of PR 537 found these by reading the code. Neither
+blocked the merge. Neither has been reproduced in a running app. The review's
+two other findings are fixed with this entry: a rescinded award can print its
+worksheet again, with a notice, and a used invoice number no longer locks the
+award link form. Paths are under `openplan/`.
+
+| ID | Severity | Boundary | Current disposition | Evidence |
+|---|---|---|---|---|
+| KI-2026-12-24-001 | Low, unclear message | When two people change the same invoice at once and the second change is an ordinary status move, the second person sees "The invoice was not saved" as a server error, with no advice to reload. The log points to a permission policy. No data is lost. Payments, award explanations and reviewed links already get a clear conflict message. | Open. | `src/app/api/invoicing/invoices/[invoiceId]/route.ts` (`guardedUpdate`) |
+| KI-2026-12-24-002 | Low, missing summary | The assistant's Grants summary reports opportunity totals and deadlines as unknown when a workspace has more than 200 funding opportunities. The Grants page uses its own queries. | Open. Earlier versions reported the first 200 as the total. | `src/lib/assistant/context.ts` (funding opportunity read) |
+
 ## Stale Save handler in guided flows, November 2, 2026
 
 Found while tracing the `invoice-record-composer-award-terms` CI failures
