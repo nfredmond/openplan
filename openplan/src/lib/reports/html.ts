@@ -2240,6 +2240,9 @@ function engagementSummaryMarkup(data: EngagementMarkupContext): string {
  * a cell prints, and copies, whole on one page. Cells are top-aligned and
  * padded: a one-line cell centered beside a two-line cell was read between
  * that cell's lines, and unpadded cells ran into each other.
+ *
+ * On paper a card, a list entry or a drawing stays on one page, and a heading
+ * stays with what follows it.
  */
 const REPORT_DOCUMENT_STYLES = `
       :root { color-scheme: light; }
@@ -2287,7 +2290,9 @@ const REPORT_DOCUMENT_STYLES = `
       .geo-figure figcaption p { margin: 6px 0 0; }
       .safety-network-map { margin: 14px 0; break-inside: avoid; }
       .safety-network-map figcaption { margin-top: 8px; font-size: 13px; line-height: 1.5; color: #3b4952; }
-      tr, .countermeasure-note { break-inside: avoid; }
+      h1, h2, h3, h4, .eyebrow { break-after: avoid; }
+      tr, .countermeasure-note, figure, .facts div, .metrics-grid div, .transparency-item, .metric-card, .run-card, .warning-box, .record-list li, .timeline li { break-inside: avoid; }
+      p, li { orphans: 3; widows: 3; }
       th, td { text-align: left; vertical-align: top; padding: 6px 8px; }
       table.wrap-cells { width: 100%; table-layout: fixed; }
       table.wrap-cells th, table.wrap-cells td { overflow-wrap: anywhere; }
