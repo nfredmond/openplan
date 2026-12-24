@@ -429,6 +429,9 @@ describe("ProjectsPage", () => {
       "/api/projects/export/workbook"
     );
     expect(screen.getByRole("link", { name: "Download project workbook" })).toHaveAttribute("download");
+    const mapLayer = screen.getByRole("link", { name: "Download map layer" });
+    expect(mapLayer).toHaveAttribute("href", "/api/projects/export/geojson");
+    expect(mapLayer).toHaveAttribute("download");
     expect(screen.getByRole("heading", { name: "Project list import" })).toBeInTheDocument();
     expect(screen.getByText(/up to 2,000 rows and 10 MiB/i)).toBeInTheDocument();
     expect(screen.getByText(/Every row starts as skip/i)).toBeInTheDocument();

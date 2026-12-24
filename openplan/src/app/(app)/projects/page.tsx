@@ -631,6 +631,14 @@ export default async function ProjectsPage({
               <Download className="h-4 w-4" />
               Download project workbook
             </a>
+            <a
+              className="inline-flex min-h-11 items-center gap-2 rounded-md border border-border bg-background/70 px-4 py-2 text-sm font-semibold text-foreground no-underline transition-colors hover:bg-muted"
+              href="/api/projects/export/geojson"
+              download
+            >
+              <Download className="h-4 w-4" />
+              Download map layer
+            </a>
             {/* The id stays on this wrapper, which the page owns, so the empty
                 state's link to #create-project still lands on the button. */}
             <div id="create-project" className="scroll-mt-24">
