@@ -439,6 +439,38 @@ describe("ProjectsPage", () => {
     expect(screen.getByText(/Created 2; skipped 1; conflicted 1; invalid 0/i)).toBeInTheDocument();
   });
 
+  it("leaves the create, import and template controls out for a read-only member", async () => {
+    loadCurrentWorkspaceMembershipMock.mockResolvedValueOnce({
+      membership: { workspace_id: "workspace-1", role: "viewer" },
+      workspace: { id: "workspace-1", name: "OpenPlan QA", plan: "pilot" },
+    });
+
+    await renderPage();
+
+    expect(screen.getByText("Your role has read-only access.")).toBeInTheDocument();
+    expect(screen.queryByTestId("project-workspace-creator")).toBeNull();
+    expect(screen.queryByRole("link", { name: "Import project list" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Project list import" })).toBeNull();
+    expect(screen.queryByText("Work plan templates")).toBeNull();
+    // Reading stays: the list and both downloads.
+    expect(screen.getByRole("link", { name: "Download project workbook" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Download map layer" })).toBeInTheDocument();
+  });
+
+  it("keeps every write control for a member", async () => {
+    loadCurrentWorkspaceMembershipMock.mockResolvedValueOnce({
+      membership: { workspace_id: "workspace-1", role: "member" },
+      workspace: { id: "workspace-1", name: "OpenPlan QA", plan: "pilot" },
+    });
+
+    await renderPage();
+
+    expect(screen.queryByText("Your role has read-only access.")).toBeNull();
+    expect(screen.getByTestId("project-workspace-creator")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Import project list" })).toBeInTheDocument();
+    expect(screen.getByText("Work plan templates")).toBeInTheDocument();
+  });
+
   it("discloses an import-history read failure instead of saying there were no imports", async () => {
     portfolioImportsLimitMock.mockResolvedValueOnce({
       data: null,
