@@ -10,6 +10,8 @@
  */
 
 const FALLBACK_PATH = "/dashboard";
+/** Where a password reset link ends, whatever the provider did with `next`. */
+export const RESET_PASSWORD_PATH = "/reset-password";
 const PROBE_ORIGIN = "https://openplan.invalid";
 
 /**
@@ -64,5 +66,29 @@ export function confirmDestination(rawNext: string | null, origin: string): URL 
   if (parsed.pathname === "/auth/callback" || parsed.pathname === "/auth/confirm") {
     return resolveCallbackDestination(parsed.searchParams.get("next"), origin);
   }
+  // The bare site address is what the provider substitutes when it refuses the
+  // address the page asked for. It names no page, so it counts as no `next`.
+  if (parsed.pathname === "/" && !parsed.search) return resolveCallbackDestination(null, origin);
   return resolveCallbackDestination(`${parsed.pathname}${parsed.search}${parsed.hash}`, origin);
+}
+
+const STRAY_LINK_PARAMS = ["code", "error", "error_code", "error_description"] as const;
+
+/**
+ * The callback query for an emailed link that landed on the home page.
+ *
+ * A provider that refuses the requested return address sends the person to the
+ * site root with the single-use code, or its error, still attached. The home
+ * page redeems nothing, so the link was spent and the person saw no reason.
+ * Returns the query to hand to /auth/callback, or null for any other request.
+ */
+export function strayAuthLinkQuery(pathname: string, params: URLSearchParams): string | null {
+  if (pathname !== "/") return null;
+  if (!params.get("code") && !params.get("error_code") && !params.get("error_description")) return null;
+  const forwarded = new URLSearchParams();
+  for (const name of STRAY_LINK_PARAMS) {
+    const value = params.get(name);
+    if (value) forwarded.set(name, value);
+  }
+  return forwarded.toString();
 }

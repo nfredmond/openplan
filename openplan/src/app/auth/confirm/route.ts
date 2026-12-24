@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import type { EmailOtpType } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { createApiAuditLogger } from "@/lib/observability/audit";
-import { confirmDestination } from "@/lib/auth/callback-destination";
+import { confirmDestination, RESET_PASSWORD_PATH } from "@/lib/auth/callback-destination";
 import { classifyAuthLinkError, type AuthLinkError } from "@/lib/auth/link-errors";
 
 /**
@@ -49,7 +49,12 @@ export async function GET(request: NextRequest) {
     return signInWithError(url, classifyAuthLinkError({ code: error.code, message: error.message }));
   }
 
-  const destination = confirmDestination(url.searchParams.get("next"), url.origin);
+  // A reset link exists to set a new password. Its `next` is lost whenever the
+  // provider refuses the address the page asked for, so the type decides.
+  const destination =
+    type === "recovery"
+      ? new URL(RESET_PASSWORD_PATH, url.origin)
+      : confirmDestination(url.searchParams.get("next"), url.origin);
   audit.info("auth_confirm_verified", { type, next: destination.pathname });
   return NextResponse.redirect(destination);
 }

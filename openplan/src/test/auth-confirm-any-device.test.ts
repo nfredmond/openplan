@@ -84,6 +84,20 @@ describe("/auth/confirm", () => {
     }
   });
 
+  it("opens the new password page for a reset link whose next is the bare site address", async () => {
+    // The provider puts the site address in the email when it refuses the one the page asked for.
+    for (const next of [ORIGIN, `${ORIGIN}/`, ""]) {
+      const query: Record<string, string> = { token_hash: "h", type: "recovery" };
+      if (next) query.next = next;
+      expect(landing(await confirm(get("/auth/confirm", query))).href).toBe(`${ORIGIN}/reset-password`);
+    }
+  });
+
+  it("opens the dashboard for a confirmation link whose next is the bare site address", async () => {
+    const response = await confirm(get("/auth/confirm", { token_hash: "h", type: "signup", next: `${ORIGIN}/` }));
+    expect(landing(response).href).toBe(`${ORIGIN}/dashboard`);
+  });
+
   it("does not call the provider for a missing token or an unknown type", async () => {
     const queries: Record<string, string>[] = [{ type: "signup" }, { token_hash: "h" }, { token_hash: "h", type: "phone_change" }];
     for (const query of queries) {
