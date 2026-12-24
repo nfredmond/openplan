@@ -153,6 +153,9 @@ vi.mock("@/components/runs/RunHistory", () => ({ RunHistory: () => <div /> }));
 vi.mock("@/components/workspaces/workspace-geography-panel", () => ({
   WorkspaceGeographyPanel: () => <div data-testid="workspace-geography-panel" />,
 }));
+vi.mock("@/components/workspaces/workspace-name-field", () => ({
+  WorkspaceNameField: () => <div />,
+}));
 vi.mock("@/components/workspaces/workspace-team-panel", () => ({
   WorkspaceTeamPanel: () => <div />,
 }));

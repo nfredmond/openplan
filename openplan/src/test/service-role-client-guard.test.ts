@@ -114,7 +114,7 @@ type Category = keyof typeof CATEGORIES;
  * to use the session client instead, not a reason to be here.
  */
 const SERVICE_ROLE_USERS: Record<string, Category> = {
-  // AFTER_MEMBERSHIP_CHECK (115)
+  // AFTER_MEMBERSHIP_CHECK (116)
   "src/app/(app)/aerial/missions/[missionId]/page.tsx": "AFTER_MEMBERSHIP_CHECK",
   "src/app/(app)/engagement/[campaignId]/page.tsx": "AFTER_MEMBERSHIP_CHECK",
   "src/app/(app)/my-work/page.tsx": "AFTER_MEMBERSHIP_CHECK",
@@ -218,6 +218,7 @@ const SERVICE_ROLE_USERS: Record<string, Category> = {
   "src/app/api/workspaces/integration-keys/validate/route.ts": "AFTER_MEMBERSHIP_CHECK",
   "src/app/api/workspaces/invitations/route.ts": "AFTER_MEMBERSHIP_CHECK",
   "src/app/api/workspaces/members/route.ts": "AFTER_MEMBERSHIP_CHECK",
+  "src/app/api/workspaces/name/route.ts": "AFTER_MEMBERSHIP_CHECK",
   "src/app/api/workspaces/provider-api-connections/route.ts": "AFTER_MEMBERSHIP_CHECK",
   "src/app/api/workspaces/roster/route.ts": "AFTER_MEMBERSHIP_CHECK",
   "src/app/api/workspaces/stage-gate-template/route.ts": "AFTER_MEMBERSHIP_CHECK",
