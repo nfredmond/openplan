@@ -63,6 +63,7 @@ const KIND_BY_SOURCE: Partial<Record<MyWorkSourceId, ComingUpKind>> = {
   grant_decisions: "grant",
   grant_application_due: "application-due",
   award_obligations: "award",
+  award_expenditures: "award",
   invoice_windows: "invoice",
   contract_tasks: "contract-task",
   work_program_reviews: "work-program-review",

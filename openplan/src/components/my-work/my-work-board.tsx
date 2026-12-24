@@ -86,7 +86,7 @@ const BLOCK_NOTES: Record<MyWorkBlockId, string> = {
   needs_review:
     "Work awaiting a review or decision. Contract items appear only when your designated role can take that next step.",
   workspace_deadlines:
-    "Plan reviews and process steps, grant applications and decisions, award obligations and invoice deadlines.",
+    "Plan reviews and process steps, grant applications and decisions, award and invoice deadlines.",
 };
 
 // Use the same sources as the loader, including reports that require several reads.

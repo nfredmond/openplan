@@ -46,6 +46,7 @@ import {
   isPendingFundingDecision,
 } from "@/lib/operations/funding-decision-status";
 import {
+  calendarDateInTimeZone,
   CLOSED_DELIVERABLE_STATUS,
   CLOSED_MILESTONE_STATUS,
   CLOSED_SUBMITTAL_STATUS,
@@ -1283,6 +1284,76 @@ const awardObligationsSource: MyWorkSource = {
     }),
 };
 
+// ── 10b. Award spend-by dates: the reminder sweep's rule, shown to everyone ──
+
+/** The one spending status with nothing left to lapse (the sweep's own filter). */
+const AWARD_FULLY_SPENT_STATUS = "fully_spent";
+
+/**
+ * The spend-by date as the queue should date it.
+ *
+ * The column holds two kinds of value. The award form stores the typed local
+ * time as an instant, which belongs on the workspace's calendar. The lapse
+ * date field on the project stores a calendar date as midnight UTC, which read
+ * as an instant is the evening before anywhere west of Greenwich. A value at
+ * exactly midnight UTC is therefore kept as that calendar date, the day the
+ * project page and the reminder already show for it.
+ */
+function awardSpendByDue(value: string | null): string | null {
+  if (!value) return null;
+  const instant = new Date(value).getTime();
+  if (Number.isNaN(instant)) return value;
+  return instant % 86_400_000 === 0 ? calendarDateInTimeZone(new Date(instant), "UTC") : value;
+}
+
+const awardExpendituresSource: MyWorkSource = {
+  id: "award_expenditures",
+  label: "Award spend-by dates",
+  readLabel: "award spend-by dates",
+  block: "workspace_deadlines",
+  // The view leaves out an award whose dates now come from a reviewed award
+  // notice; those are project milestones and submittals, listed once above.
+  table: "legacy_calendar_funding_awards",
+  select: "id, project_id, title, expenditure_deadline_at, spending_status, risk_flag, projects!inner(id, name)",
+  workspaceFilterColumn: "workspace_id",
+  assigneeColumn: null,
+  orderColumn: "expenditure_deadline_at",
+  orderAscending: true,
+  dueIsInstant: true,
+  staticFilters: [
+    { kind: "notNull", column: "expenditure_deadline_at" },
+    { kind: "neq", column: "spending_status", value: AWARD_FULLY_SPENT_STATUS },
+  ],
+  toItems: (rows, { now, timeZone }) =>
+    rows.map((row) => {
+      const project = embedded(row.projects);
+      const dueOn = awardSpendByDue(asString(row.expenditure_deadline_at));
+      const overdue = isDeadlinePast(dueOn, now);
+      const risk = asString(row.risk_flag);
+      return {
+        sourceId: "award_expenditures",
+        block: "workspace_deadlines",
+        id: String(row.id),
+        title: asString(row.title) ?? "(untitled award)",
+        projectId: asString(row.project_id),
+        projectName: asString(project?.name) ?? PROJECT_UNAVAILABLE,
+        dueOn,
+        isOverdue: overdue,
+        // No assigneeUserId key: funding_awards has no assignee column.
+        ownerLabel: null,
+        badge: deadlineBadge("Spending", overdue),
+        detail: [
+          `Funds must be spent by ${formatWorkDeadlineDate(dueOn, timeZone)}`,
+          risk && risk !== "none" ? `risk flag: ${risk}` : null,
+        ]
+          .filter(Boolean)
+          .join(" · "),
+        href: projectHref(asString(row.project_id), "project-funding-opportunities"),
+        dedupKey: null,
+      } satisfies MyWorkItem;
+    }),
+};
+
 // ── 11. Invoice windows — invoicePriority's own vocabulary ───────────────────
 
 const invoiceWindowsSource: MyWorkSource = {
@@ -1374,5 +1445,6 @@ export const MY_WORK_SOURCES: readonly MyWorkSource[] = [
   grantDecisionsSource,
   grantApplicationDueSource,
   awardObligationsSource,
+  awardExpendituresSource,
   invoiceWindowsSource,
 ];

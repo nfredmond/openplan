@@ -2,7 +2,7 @@
 vi.mock("server-only", () => ({}));
 import { describe, expect, it, vi } from "vitest";
 import { exactCountResult } from "./helpers/exact-count-result";
-import { AWARD_MIRRORED, buildDb, createFakeSupabase, loadSeededMyWork } from "./helpers/fake-my-work-tables";
+import { AWARD_MIRRORED, buildDb, columnsRead, createFakeSupabase, loadSeededMyWork } from "./helpers/fake-my-work-tables";
 
 describe("award reader fixture contracts", () => {
   it("counts a complete fixture without repairing explicit truncation or failed reads", () => {
@@ -27,7 +27,7 @@ describe("award reader fixture contracts", () => {
     expect(legacy.data).not.toContainEqual({ id: AWARD_MIRRORED });
     const legacyAward = db.funding_awards.find((row) => row.current_handoff_revision_id == null)!;
     expect(legacy.data).toContainEqual({ id: legacyAward.id });
-    const { result, selects } = await loadSeededMyWork({ db });
+    const { result, selects, queries } = await loadSeededMyWork({ db });
     expect(result.items.some((row) => row.id === current.id)).toBe(true);
     expect(result.items.some((row) => row.id === historical.id)).toBe(false);
     expect(result.items.some((row) => row.id === AWARD_MIRRORED)).toBe(false);
@@ -35,7 +35,7 @@ describe("award reader fixture contracts", () => {
     expect(db.funding_awards.some((row) => row.id === AWARD_MIRRORED)).toBe(true);
     expect(selects.active_project_milestones).toContain("projects!inner");
     expect(selects.active_project_submittals).toContain("projects!inner");
-    expect(selects.legacy_calendar_funding_awards).toContain("closure_basis");
+    expect(columnsRead(queries, "legacy_calendar_funding_awards", "obligation_due_at")).toContain("closure_basis");
   });
 
   it("can fail the active milestone view independently of its retained base table", async () => {

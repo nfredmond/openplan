@@ -396,7 +396,7 @@ export function createFakeSupabase(
   const limits: Record<string, number> = {};
   const countSelects: Record<string, string> = {};
   /** Every read, with each chained call in order, so a test can assert the filter it relies on. */
-  const queries: Array<{ table: string; ops: Array<{ verb: string; args: unknown[] }> }> = [];
+  const queries: Array<{ table: string; select: string; ops: Array<{ verb: string; args: unknown[] }> }> = [];
   const client = {
     from(table: string) {
       return {
@@ -404,7 +404,7 @@ export function createFakeSupabase(
           selects[table] = select;
           if (options?.count) countSelects[table] = options.count;
           const ops: Array<{ verb: string; args: unknown[] }> = [];
-          queries.push({ table, ops });
+          queries.push({ table, select, ops });
           const filters: Filter[] = [];
           const orders: OrderKey[] = [];
           let limitCount: number | null = null;
@@ -1098,8 +1098,9 @@ export async function loadSeededMyWork(
   result: MyWorkResult;
   selects: Record<string, string>;
   limits: Record<string, number>;
+  queries: ReturnType<typeof createFakeSupabase>["queries"];
 }> {
-  const { client, selects, limits } = createFakeSupabase(options.db ?? buildDb(), options.failures);
+  const { client, selects, limits, queries } = createFakeSupabase(options.db ?? buildDb(), options.failures);
   const result = await loadMyWork(client, {
     workspaceId: WS_A,
     userId: ME,
@@ -1109,7 +1110,21 @@ export async function loadSeededMyWork(
     now: NOW,
     timeZone: options.timeZone ?? "UTC",
   });
-  return { result, selects, limits };
+  return { result, selects, limits, queries };
 }
 
 export const idsOf = (items: MyWorkItem[]) => items.map((item) => item.id);
+
+/**
+ * The columns one read asked for. Two My Work sources read the awards view,
+ * so the read is named by the column it orders on, not by its table alone.
+ */
+export function columnsRead(
+  queries: ReturnType<typeof createFakeSupabase>["queries"],
+  table: string,
+  orderColumn: string
+): string[] {
+  const read = queries.find((query) =>
+    query.table === table && query.ops.some((op) => op.verb === "order" && op.args[0] === orderColumn));
+  return (read?.select ?? "").split(",").map((column) => column.trim());
+}
