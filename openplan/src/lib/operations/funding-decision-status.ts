@@ -114,3 +114,25 @@ export function isClosingSoonFundingOpportunity(
   const days = fundingDaysUntil(deadline, now);
   return days !== null && days <= FUNDING_CLOSING_SOON_WINDOW_DAYS;
 }
+
+/**
+ * A call whose application window closes within the shared window, for a
+ * planner who could still apply: one being watched or pursued. Once a call is
+ * awarded, denied, submitted for review, skipped, closed or archived there is
+ * nothing left to send in, however near its closing date is. A grant already
+ * awarded was badged "Closing soon", listed first and was the only call in
+ * the "Closing in 14 days" figure, because only the date was read.
+ */
+export function isFundingWindowClosingSoon(
+  facts: Pick<FundingOpportunityDeadlineFacts, "opportunityStatus" | "decisionState" | "closesAt"> & {
+    has_source_backed_issuance?: boolean;
+  },
+  now: Date
+): boolean {
+  // A missing notice flag reads as no notice, as on a database that predates it.
+  if (!isCurrentFundingCall({ ...facts, has_source_backed_issuance: facts.has_source_backed_issuance === true }, now)) {
+    return false;
+  }
+  const ahead = facts.closesAt ? new Date(facts.closesAt).getTime() - now.getTime() : Number.NaN;
+  return ahead >= 0 && ahead <= FUNDING_CLOSING_SOON_WINDOW_DAYS * 86400000;
+}

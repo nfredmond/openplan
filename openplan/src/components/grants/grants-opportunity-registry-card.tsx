@@ -36,7 +36,7 @@ import {
   PURSUIT_KIND_LABELS,
   buildRecordAwardHref,
   formatDeadline,
-  isClosingSoon,
+  isOpportunityClosingSoon,
   isDecisionSoon,
   resolveOpportunityPursuitKind,
 } from "@/lib/grants/page-helpers";
@@ -97,7 +97,7 @@ export function GrantsOpportunityRegistryCard({
   const programHref = opportunity.program
     ? `/programs/${opportunity.program.id}#program-funding-opportunities`
     : null;
-  const closesSoon = isClosingSoon(opportunity.closes_at);
+  const closesSoon = isOpportunityClosingSoon(opportunity);
   const decisionSoon = isDecisionSoon(opportunity.decision_due_at);
   const pursuitKind = resolveOpportunityPursuitKind(opportunity);
   const modelingReadiness = describeProjectGrantModelingReadiness(projectGrantModelingEvidence, modelingReadUnavailable);

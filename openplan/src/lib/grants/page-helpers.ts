@@ -10,7 +10,7 @@ import {
 import type { buildProjectFundingStackSummary } from "@/lib/projects/funding";
 import { buildInvoiceTriageHref } from "@/lib/invoicing/triage-links";
 import { formatMoney } from "@/lib/money/format";
-import { isAwardedFundingOpportunity } from "@/lib/operations/funding-decision-status";
+import { isAwardedFundingOpportunity, isFundingWindowClosingSoon } from "@/lib/operations/funding-decision-status";
 import { UTC_TIME_ZONE, formatRecordedMoment } from "@/lib/time/workspace-calendar";
 import { isDeadlinePast, validTimeZone } from "@/lib/work/deadlines";
 
@@ -418,13 +418,20 @@ export function formatDeadline(
   return kind === "closes" ? `${dateOnly} (deadline time per NOFO)` : dateOnly;
 }
 
-export function isClosingSoon(value: string | null | undefined) {
-  if (!value) return false;
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return false;
-  const now = Date.now();
-  const diffMs = parsed.getTime() - now;
-  return diffMs >= 0 && diffMs <= 14 * 24 * 60 * 60 * 1000;
+/** The badge, the count and the list order all ask this one question. */
+export function isOpportunityClosingSoon(
+  opportunity: Pick<FundingOpportunityRow, "opportunity_status" | "decision_state" | "closes_at" | "has_source_backed_issuance">,
+  now: Date = new Date()
+) {
+  return isFundingWindowClosingSoon(
+    {
+      opportunityStatus: opportunity.opportunity_status,
+      decisionState: opportunity.decision_state,
+      closesAt: opportunity.closes_at,
+      has_source_backed_issuance: opportunity.has_source_backed_issuance,
+    },
+    now
+  );
 }
 
 export function isDecisionSoon(value: string | null | undefined) {
@@ -443,7 +450,7 @@ export function getOpportunityPriority(opportunity: {
   closes_at: string | null;
   decision_due_at: string | null;
 }) {
-  if (isClosingSoon(opportunity.closes_at)) return 0;
+  if (isOpportunityClosingSoon(opportunity)) return 0;
   if (opportunity.opportunity_status === "open" && opportunity.decision_state === "pursue") return 1;
   if (isDecisionSoon(opportunity.decision_due_at) && opportunity.decision_state !== "skip") return 2;
   // Before the status: an awarded call's status may still say open or upcoming.
