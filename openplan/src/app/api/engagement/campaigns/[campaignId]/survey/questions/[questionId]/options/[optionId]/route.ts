@@ -3,7 +3,10 @@ import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { loadCampaignAccess } from "@/lib/engagement/api";
+import { validateSurveyConditionGraph } from "@/lib/engagement/survey";
+import { readSurveyConditionRefs } from "@/lib/engagement/survey-responses";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
+import { classifyRouteReadFailure } from "@/lib/http/read-outcome";
 import { isWriteFailure, noRowsMatchedResponse, writeMatchedNoRows } from "@/lib/http/write-outcome";
 
 const paramsSchema = z.object({
@@ -36,6 +39,59 @@ async function authorize(request: NextRequest, campaignId: string) {
   return { supabase, campaign: access.campaign };
 }
 
+/**
+ * TAKING AN OPTION OFF THE SURVEY CAN SILENCE ANOTHER QUESTION.
+ *
+ * A question shown only when an earlier answer "is" or "includes" one option
+ * names that option by id. Once the option is archived or deleted the public
+ * form no longer offers it, the rule can never match, and residents stop being
+ * asked the later question with nothing on screen to say why. So both writes
+ * are refused while a live question's rule names the option, and the refusal
+ * names that question.
+ *
+ * Decided by the same check the question routes use, on the survey as it would
+ * be without this option, so "names an option" has one definition. Problems
+ * the survey already had are left out: they are not this edit's doing.
+ *
+ * The read must have ANSWERED. An unreadable survey has no rules in it, which
+ * would read as permission, so a failed read refuses the write.
+ */
+async function refuseWhileARuleNamesOption(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  ids: { campaignId: string; questionId: string; optionId: string },
+  action: "archive" | "delete",
+  audit: ReturnType<typeof createApiAuditLogger>
+): Promise<NextResponse | null> {
+  const conditionGraph = await readSurveyConditionRefs(supabase, ids.campaignId);
+  const failure = classifyRouteReadFailure("this campaign's survey", conditionGraph);
+  if (failure) {
+    audit.error("option_condition_graph_read_failed", { ...ids, message: failure.message });
+    return NextResponse.json(failure.body, { status: failure.status });
+  }
+  const refs = conditionGraph.refs;
+  const key = (problem: { code: string; questionId: string }) => `${problem.code}:${problem.questionId}`;
+  const already = new Set(validateSurveyConditionGraph(refs).map(key));
+  const without = refs.map((ref) =>
+    ref.id === ids.questionId ? { ...ref, optionIds: (ref.optionIds ?? []).filter((id) => id !== ids.optionId) } : ref
+  );
+  const broken = validateSurveyConditionGraph(without).filter((problem) => !already.has(key(problem)));
+  if (broken.length === 0) return null;
+  const dependents = broken.map((problem) => ({
+    id: problem.questionId,
+    prompt: refs.find((ref) => ref.id === problem.questionId)?.prompt ?? "",
+  }));
+  return NextResponse.json(
+    {
+      error: `Another question is shown based on this option, so residents would stop being asked it. Change when ${dependents
+        .map((dependent) => `“${dependent.prompt}”`)
+        .join(", ")} applies first, then ${action} the option.`,
+      code: "CONDITION_DEPENDENTS",
+      dependents,
+    },
+    { status: 409 }
+  );
+}
+
 export async function PATCH(request: NextRequest, context: RouteContext) {
   const audit = createApiAuditLogger("engagement.survey.options.update", request);
   try {
@@ -57,6 +113,11 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     if (parsed.data.sortOrder !== undefined) updates.sort_order = parsed.data.sortOrder;
     if (parsed.data.isActive !== undefined) updates.is_active = parsed.data.isActive;
     if (parsed.data.metadata !== undefined) updates.metadata_json = parsed.data.metadata;
+
+    if (parsed.data.isActive === false) {
+      const refusal = await refuseWhileARuleNamesOption(supabase, { ...routeParams.data, campaignId: campaign.id }, "archive", audit);
+      if (refusal) return refusal;
+    }
 
     const { data: option, error: updateError } = await supabase
       .from("engagement_survey_question_options")
@@ -94,6 +155,9 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
     const auth = await authorize(request, routeParams.data.campaignId);
     if ("response" in auth) return auth.response;
     const { supabase, campaign } = auth;
+
+    const refusal = await refuseWhileARuleNamesOption(supabase, { ...routeParams.data, campaignId: campaign.id }, "delete", audit);
+    if (refusal) return refusal;
 
     // Safe hard delete: answers reference option_id inside answer_json (no FK) and
     // snapshot answer_text, so review files and exports render "(removed option)"

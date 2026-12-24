@@ -43,6 +43,13 @@ const optionsListChain: { order: typeof optionsListOrderMock; then: PromiseLike<
 };
 const optionInsertSingle = vi.fn();
 const optionInsertMock = vi.fn(() => ({ select: () => ({ single: optionInsertSingle }) }));
+const optionUpdateSingle = vi.fn();
+const optionUpdateMock = vi.fn((updates: Record<string, unknown>) => {
+  void updates;
+  return { eq: () => ({ eq: () => ({ eq: () => ({ select: () => ({ single: optionUpdateSingle }) }) }) }) };
+});
+const optionDeleteResolve = vi.fn();
+const optionDeleteMock = vi.fn(() => ({ eq: () => ({ eq: () => ({ eq: optionDeleteResolve }) }) }));
 
 /**
  * The condition-graph read, which is a DIFFERENT chain on the same table.
@@ -89,6 +96,8 @@ const fromMock = vi.fn((table: string) => {
     return {
       select: () => ({ eq: () => ({ eq: () => optionsListChain }) }),
       insert: optionInsertMock,
+      update: optionUpdateMock,
+      delete: optionDeleteMock,
     };
   }
   throw new Error(`Unexpected table: ${table}`);
@@ -113,6 +122,10 @@ import {
   GET as listOptions,
   POST as createOption,
 } from "@/app/api/engagement/campaigns/[campaignId]/survey/questions/[questionId]/options/route";
+import {
+  DELETE as deleteOption,
+  PATCH as updateOption,
+} from "@/app/api/engagement/campaigns/[campaignId]/survey/questions/[questionId]/options/[optionId]/route";
 
 const CAMPAIGN_ID = "11111111-1111-4111-8111-111111111111";
 const QUESTION_ID = "22222222-2222-4222-8222-222222222222";
@@ -197,6 +210,8 @@ beforeEach(() => {
     error: null,
   });
   optionInsertSingle.mockResolvedValue({ data: { id: OPTION_ID, label: "Bus" }, error: null });
+  optionUpdateSingle.mockResolvedValue({ data: { id: OPTION_ID, label: "Bus", is_active: false }, error: null });
+  optionDeleteResolve.mockResolvedValue({ error: null });
   // The survey the condition graph is decided from: this question, and nothing
   // gated on it, so the default is an archive/delete that is genuinely safe.
   conditionQuestionsResolve.mockResolvedValue({ data: [SUBJECT_QUESTION], error: null });
@@ -503,5 +518,136 @@ describe("POST .../survey/questions/[questionId]/options", () => {
       "option_question_read_failed",
       expect.objectContaining({ questionId: QUESTION_ID })
     );
+  });
+});
+
+/**
+ * AN OPTION ANOTHER QUESTION'S RULE NAMES MAY NOT LEAVE THE SURVEY UNANNOUNCED.
+ *
+ * "Show this question only when the answer is Bus" stores the Bus option's id.
+ * Archive or delete Bus and the public form stops offering it, the rule can
+ * never match, and residents are never asked the follow-up. Neither option
+ * write looked, so both went through with no word to the planner.
+ */
+describe("options/[optionId]: an option a show-when rule names", () => {
+  const optionCtx = { params: Promise.resolve({ campaignId: CAMPAIGN_ID, questionId: QUESTION_ID, optionId: OPTION_ID }) };
+  const optionRequest = (method: string, body?: unknown) =>
+    new NextRequest(
+      `http://localhost/api/engagement/campaigns/${CAMPAIGN_ID}/survey/questions/${QUESTION_ID}/options/${OPTION_ID}`,
+      body === undefined
+        ? { method }
+        : { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) }
+    );
+  /** Asked only of residents who picked the Bus option. */
+  const GATED_ON_OPTION = {
+    ...DEPENDENT_QUESTION,
+    config_json: { visible_when: { question_id: QUESTION_ID, operator: "equals", value: OPTION_ID } },
+  };
+  const surveyWithRule = () =>
+    conditionQuestionsResolve.mockResolvedValue({ data: [SUBJECT_QUESTION, GATED_ON_OPTION], error: null });
+
+  it("refuses to archive it, names the question that waits on it, and writes nothing", async () => {
+    surveyWithRule();
+
+    const response = responseOf(await updateOption(optionRequest("PATCH", { isActive: false }), optionCtx));
+    const body = await response.json();
+
+    expect(optionUpdateMock).not.toHaveBeenCalled();
+    expect(response.status).toBe(409);
+    expect(body.code).toBe("CONDITION_DEPENDENTS");
+    expect(body.dependents).toEqual([{ id: DEPENDENT_ID, prompt: "Tell us more about the bus" }]);
+    expect(body.error).toContain("“Tell us more about the bus”");
+    expect(body.error).toContain("then archive the option");
+  });
+
+  it("refuses to delete it the same way", async () => {
+    surveyWithRule();
+
+    const response = responseOf(await deleteOption(optionRequest("DELETE"), optionCtx));
+    const body = await response.json();
+
+    expect(optionDeleteMock).not.toHaveBeenCalled();
+    expect(response.status).toBe(409);
+    expect(body.code).toBe("CONDITION_DEPENDENTS");
+    expect(body.error).toContain("then delete the option");
+    expect(body.ok).toBeUndefined();
+  });
+
+  it("archives and deletes an option no rule names", async () => {
+    // The default survey holds the question alone. A rule that only asks
+    // whether the question was answered names no option either.
+    conditionQuestionsResolve.mockResolvedValue({ data: [SUBJECT_QUESTION, DEPENDENT_QUESTION], error: null });
+
+    const archived = responseOf(await updateOption(optionRequest("PATCH", { isActive: false }), optionCtx));
+    const deleted = responseOf(await deleteOption(optionRequest("DELETE"), optionCtx));
+
+    expect(archived.status).toBe(200);
+    expect(optionUpdateMock).toHaveBeenCalledWith({ is_active: false });
+    expect(deleted.status).toBe(200);
+    expect(optionDeleteMock).toHaveBeenCalled();
+  });
+
+  it("archives an option when the rule names a different one", async () => {
+    conditionQuestionsResolve.mockResolvedValue({ data: [SUBJECT_QUESTION, GATED_ON_OPTION], error: null });
+    optionsListResolve.mockResolvedValue({
+      data: [
+        { id: OPTION_ID, question_id: QUESTION_ID, label: "Bus" },
+        { id: CATEGORY_ID, question_id: QUESTION_ID, label: "Bike" },
+      ],
+      error: null,
+    });
+    const otherCtx = { params: Promise.resolve({ campaignId: CAMPAIGN_ID, questionId: QUESTION_ID, optionId: CATEGORY_ID }) };
+
+    const response = responseOf(await updateOption(optionRequest("PATCH", { isActive: false }), otherCtx));
+
+    expect(response.status).toBe(200);
+    expect(optionUpdateMock).toHaveBeenCalled();
+  });
+
+  it("does not hold a rename, a move or a restore to the rule", async () => {
+    surveyWithRule();
+
+    for (const body of [{ label: "Bus or coach" }, { sortOrder: 3 }, { isActive: true }]) {
+      const response = responseOf(await updateOption(optionRequest("PATCH", body), optionCtx));
+      expect(response.status).toBe(200);
+    }
+    // None of the three reads the survey: they cannot break a rule.
+    expect(conditionQuestionsResolve).not.toHaveBeenCalled();
+    expect(optionUpdateMock).toHaveBeenCalledTimes(3);
+  });
+
+  it("refuses both writes when the survey could not be read, instead of finding no rule", async () => {
+    conditionQuestionsResolve.mockResolvedValue({
+      data: null,
+      error: { message: "permission denied for table engagement_survey_questions", code: "42501" },
+    });
+
+    const archived = responseOf(await updateOption(optionRequest("PATCH", { isActive: false }), optionCtx));
+    const deleted = responseOf(await deleteOption(optionRequest("DELETE"), optionCtx));
+
+    expect(optionUpdateMock).not.toHaveBeenCalled();
+    expect(optionDeleteMock).not.toHaveBeenCalled();
+    expect(archived.status).toBe(500);
+    expect(deleted.status).toBe(500);
+    expect((await archived.json()).error).toBe("Failed to load this campaign's survey");
+    expect(mockAudit.error).toHaveBeenCalledWith(
+      "option_condition_graph_read_failed",
+      expect.objectContaining({ optionId: OPTION_ID })
+    );
+  });
+
+  it("refuses both writes when only the option list could not be read", async () => {
+    // With no option ids every rule on this question would look broken already,
+    // and a problem the survey already had is not held against the edit.
+    surveyWithRule();
+    optionsListResolve.mockResolvedValue({
+      data: null,
+      error: { message: "permission denied for table engagement_survey_question_options", code: "42501" },
+    });
+
+    const archived = responseOf(await updateOption(optionRequest("PATCH", { isActive: false }), optionCtx));
+
+    expect(optionUpdateMock).not.toHaveBeenCalled();
+    expect(archived.status).toBe(500);
   });
 });
