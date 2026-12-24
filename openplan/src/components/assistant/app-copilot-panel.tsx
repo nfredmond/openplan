@@ -19,6 +19,7 @@ import {
   type AssistantQuickLink,
   type AssistantResponse,
   type AssistantAction,
+  type AssistantTarget,
   type AssistantOperationGroupKey,
 } from "@/lib/assistant/catalog";
 import {
@@ -99,6 +100,16 @@ type ConversationEntry =
 
 /** What the context route sends. `chatAvailable` is false when no AI key can answer a typed question. */
 type AssistantContextPayload = { preview: AssistantPreview; chatAvailable?: boolean };
+
+function assistantContextUrl(target: AssistantTarget, workspaceId: string | null) {
+  const params = new URLSearchParams();
+  params.set("kind", target.kind);
+  if (target.id) params.set("id", target.id);
+  if (target.runId) params.set("runId", target.runId);
+  if (target.baselineRunId) params.set("baselineRunId", target.baselineRunId);
+  if (target.workspaceId ?? workspaceId) params.set("workspaceId", target.workspaceId ?? workspaceId ?? "");
+  return `/api/assistant/context?${params.toString()}`;
+}
 
 type ChatHistoryEntry = { role: "user" | "assistant"; content: string };
 
@@ -1479,6 +1490,7 @@ export function AppCopilotPanel({ workspaceId, workspaceName, open, onClose }: A
 
   const target = useMemo(() => resolveAssistantTarget(pathname, searchParams), [pathname, searchParams]);
   const targetKey = JSON.stringify({ ...target, workspaceId: target.workspaceId ?? workspaceId ?? null });
+  const contextUrl = assistantContextUrl(target, workspaceId);
   const preview = useMemo(
     () => (basePreview ? applyLocalConsoleStateToPreview(basePreview, liveConsoleState) : null),
     [basePreview, liveConsoleState]
@@ -1489,27 +1501,56 @@ export function AppCopilotPanel({ workspaceId, workspaceName, open, onClose }: A
   const loadedTargetKeyRef = useRef<string | null>(null);
   const contextLoadRef = useRef(0);
   const contextLoadFailedRef = useRef(false);
+  // Raised when the page changes. A reply to a question asked on the old page is dropped.
+  const conversationRef = useRef(0);
+  // What the effect below reads, so it can ask again without running on every answer.
+  const aiOfflineRef = useRef(false);
+  useEffect(() => {
+    aiOfflineRef.current = aiOffline;
+  }, [aiOffline]);
 
   /*
     THE CONTEXT LOADS WHEN THE DRAWER IS OPEN, NOT ON EVERY PAGE.
 
     This used to run on every page change whether or not anyone had opened the
-    drawer. Three things it must keep doing:
+    drawer. Four things it must keep doing:
     - closing the drawer during a load does not cancel that load;
     - reopening on the same page keeps the conversation and asks for nothing,
       unless the last load failed, and then reopening tries again;
+    - reopening after "no AI key" asks whether that is still so. Many pages
+      share one target (dashboard, workspace, my work, help), so an owner can
+      follow the link, save a key and come back without the target changing.
+      The conversation stays;
     - moving to another page drops the old page's summary and messages at once,
-      open or closed, so they can never show under the new page.
+      open or closed. A summary or a reply to a question that arrives late for
+      the old page is dropped too. An action already running is not covered.
   */
   useEffect(() => {
+    async function recheckChatAvailable() {
+      const load = contextLoadRef.current;
+      try {
+        const response = await fetch(contextUrl);
+        if (!response.ok) return;
+        const payload = (await response.json()) as AssistantContextPayload;
+        if (contextLoadRef.current === load) setAiOffline(payload.chatAvailable === false);
+      } catch {
+        // No answer. The line under the question box stays as it was.
+      }
+    }
+
     const samePage = loadedTargetKeyRef.current === targetKey;
-    if (samePage && !(open && contextLoadFailedRef.current)) return;
+    if (samePage && !(open && contextLoadFailedRef.current)) {
+      if (open && aiOfflineRef.current) void recheckChatAvailable();
+      return;
+    }
 
     if (!samePage && loadedTargetKeyRef.current !== null) {
       // A different page. Retire any load still in flight for the old one.
       contextLoadRef.current += 1;
+      conversationRef.current += 1;
       loadedTargetKeyRef.current = null;
       setLoadingContext(true);
+      setAiOffline(false);
       setDraft("");
       setError(null);
       setContextRecovery(null);
@@ -1532,15 +1573,8 @@ export function AppCopilotPanel({ workspaceId, workspaceName, open, onClose }: A
       setError(null);
       setContextRecovery(null);
 
-      const params = new URLSearchParams();
-      params.set("kind", target.kind);
-      if (target.id) params.set("id", target.id);
-      if (target.runId) params.set("runId", target.runId);
-      if (target.baselineRunId) params.set("baselineRunId", target.baselineRunId);
-      if (target.workspaceId ?? workspaceId) params.set("workspaceId", target.workspaceId ?? workspaceId ?? "");
-
       try {
-        const response = await fetch(`/api/assistant/context?${params.toString()}`);
+        const response = await fetch(contextUrl);
         if (!response.ok) {
           const payload = (await response.json().catch(() => null)) as { error?: string } | null;
           throw new Error(payload?.error ?? "Failed to load Planner Agent context");
@@ -1577,19 +1611,12 @@ export function AppCopilotPanel({ workspaceId, workspaceName, open, onClose }: A
     }
 
     void loadContext();
-  }, [open, targetKey, target.kind, target.id, target.runId, target.baselineRunId, target.workspaceId, workspaceId]);
+  }, [open, targetKey, contextUrl]);
 
   async function refreshAssistantPreview() {
     router.refresh();
 
-    const params = new URLSearchParams();
-    params.set("kind", target.kind);
-    if (target.id) params.set("id", target.id);
-    if (target.runId) params.set("runId", target.runId);
-    if (target.baselineRunId) params.set("baselineRunId", target.baselineRunId);
-    if (target.workspaceId ?? workspaceId) params.set("workspaceId", target.workspaceId ?? workspaceId ?? "");
-
-    const response = await fetch(`/api/assistant/context?${params.toString()}`);
+    const response = await fetch(contextUrl);
     if (!response.ok) {
       const payload = (await response.json().catch(() => null)) as { error?: string } | null;
       throw new Error(payload?.error ?? "Failed to refresh Planner Agent context");
@@ -1724,9 +1751,12 @@ export function AppCopilotPanel({ workspaceId, workspaceName, open, onClose }: A
     }
 
     const chatEntryId = `chat-${Date.now()}`;
+    const conversation = conversationRef.current;
+    const pageLeft = () => conversationRef.current !== conversation;
 
     async function answerWithStandardSummary() {
       const deterministic = await requestDeterministicResponse({ question, workflowId: null, localConsoleState });
+      if (pageLeft()) return;
       setMessages((current) => [
         ...current,
         {
@@ -1770,8 +1800,11 @@ export function AppCopilotPanel({ workspaceId, workspaceName, open, onClose }: A
         }),
       });
 
+      if (pageLeft()) return;
+
       if (response.status === 503) {
         const payload = (await response.json().catch(() => null)) as { error?: string } | null;
+        if (pageLeft()) return;
         if (payload?.error === "ai_offline") {
           // The key went away after this page loaded. Answer this one and skip the chat route from here on.
           setAiOffline(true);
@@ -1896,6 +1929,7 @@ export function AppCopilotPanel({ workspaceId, workspaceName, open, onClose }: A
         patchChatEntry((entry) => ({ ...entry, status: "error" as const, error: streamMessage }));
       }
     } catch (chatError) {
+      if (pageLeft()) return;
       setError(chatError instanceof Error ? chatError.message : "Failed to stream the Planner Agent chat reply");
     } finally {
       setResponding(false);
@@ -1930,6 +1964,8 @@ export function AppCopilotPanel({ workspaceId, workspaceName, open, onClose }: A
         : liveConsoleState ?? buildLocalConsoleStateSnapshot(preview?.quickLinks ?? latestAssistantQuickLinks);
 
     const promptLabel = options?.promptLabel ?? question;
+    const conversation = conversationRef.current;
+    const pageLeft = () => conversationRef.current !== conversation;
     const operationLink = options?.operationLink;
     const operationStartedAt = operationLink && !options?.suppressOperationTracking ? Date.now() : null;
     setResponding(true);
@@ -1969,6 +2005,7 @@ export function AppCopilotPanel({ workspaceId, workspaceName, open, onClose }: A
         workflowId: options?.workflowId ?? null,
         localConsoleState: localConsoleState ?? null,
       });
+      if (pageLeft()) return;
 
       setMessages((current) => [
         ...current,
@@ -1994,6 +2031,10 @@ export function AppCopilotPanel({ workspaceId, workspaceName, open, onClose }: A
       }
       setDraft("");
     } catch (submitError) {
+      if (pageLeft()) {
+        if (options?.suppressOperationTracking) throw submitError;
+        return;
+      }
       if (operationLink && operationStartedAt) {
         const nextOperationStatus: OperationInvocationState = {
           linkId: operationLink.id,
@@ -2704,12 +2745,13 @@ export function AppCopilotPanel({ workspaceId, workspaceName, open, onClose }: A
                   <div className="min-w-0">
                     {loadingContext ? null : aiOffline ? (
                       <p className="text-xs text-muted-foreground">
-                        This workspace has no AI key, so typed questions get a standard summary. An owner or admin can{" "}
+                        Typed questions here get a standard summary until an owner or admin{" "}
                         <Link
                           href="/workspace#workspace-integrations"
+                          onClick={onClose}
                           className="font-semibold underline underline-offset-2 hover:text-foreground"
                         >
-                          add a key
+                          adds an Anthropic key
                         </Link>
                         .
                       </p>
@@ -2720,6 +2762,7 @@ export function AppCopilotPanel({ workspaceId, workspaceName, open, onClose }: A
                     )}
                     <Link
                       href="/assistant-activity"
+                      onClick={onClose}
                       className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-[color:var(--accent-2)] underline-offset-2 transition hover:text-[color:var(--accent-2)] hover:underline"
                     >
                       <ArrowUpRight className="h-3 w-3" />
