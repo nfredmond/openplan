@@ -5,6 +5,7 @@ import {
   declineConfirmation,
 } from "./helpers/confirm-dialog";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 const refreshMock = vi.fn();
 
@@ -17,8 +18,13 @@ vi.mock("next/navigation", () => ({
 import { ClientInvoiceStatusControl } from "@/components/invoicing/client-invoice-status-control";
 
 const WORKSPACE_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const LOS_ANGELES: WorkspaceCalendar = { timeZone: "America/Los_Angeles", source: "workspace_setting" };
 
-function renderControl(status: string, canWrite = true) {
+function renderControl(
+  status: string,
+  canWrite = true,
+  overrides: Partial<Parameters<typeof ClientInvoiceStatusControl>[0]> = {}
+) {
   return render(
     <ClientInvoiceStatusControl
       workspaceId={WORKSPACE_ID}
@@ -26,16 +32,31 @@ function renderControl(status: string, canWrite = true) {
       invoiceNumber="INV-2026-001"
       status={status}
       canWrite={canWrite}
+      workspaceCalendar={LOS_ANGELES}
+      invoiceDate="2026-11-28"
+      sentDate={status === "draft" ? null : "2026-12-01"}
+      {...overrides}
     />
   );
+}
+
+function sentBody(fetchMock: ReturnType<typeof vi.fn>) {
+  const [url, init] = fetchMock.mock.calls[0] as unknown as [string, { method: string; body: string }];
+  expect(url).toBe("/api/invoicing/client-invoices/inv-1");
+  expect(init.method).toBe("PATCH");
+  return JSON.parse(init.body) as Record<string, unknown>;
 }
 
 describe("ClientInvoiceStatusControl", () => {
   beforeEach(() => {
     refreshMock.mockReset();
+    // 02:00 UTC on December 25 is still 6 p.m. on December 24 in Los Angeles.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-25T02:00:00Z"));
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllGlobals();
   });
 
@@ -65,19 +86,82 @@ describe("ClientInvoiceStatusControl", () => {
     expect(link).toHaveAttribute("href", "/api/invoicing/client-invoices/inv-1/pdf");
   });
 
-  it("PATCHes the sent transition and refreshes the register", async () => {
+  it("asks for the sent date before sending anything, starting on the workspace's day", async () => {
     const fetchMock = vi.fn(async () => ({ ok: true, json: async () => ({}) }));
     vi.stubGlobal("fetch", fetchMock);
 
     renderControl("draft");
     fireEvent.click(screen.getByRole("button", { name: "Mark sent" }));
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    // The workspace's December 24, not the December 25 the UTC clock reads.
+    const date = screen.getByLabelText("Sent date");
+    expect(date).toHaveValue("2026-12-24");
+    expect(date).toHaveAttribute("max", "2026-12-24");
+    expect(date).toHaveAttribute("min", "2026-11-28");
+    expect(screen.getByText("Dates use America/Los_Angeles.")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Mark sent" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(sentBody(fetchMock)).toEqual({ workspaceId: WORKSPACE_ID, status: "sent", sentDate: "2026-12-24" });
+    await waitFor(() => expect(refreshMock).toHaveBeenCalled());
+  });
+
+  it("sends the sent date the planner entered", async () => {
+    const fetchMock = vi.fn(async () => ({ ok: true, json: async () => ({}) }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderControl("draft");
+    fireEvent.click(screen.getByRole("button", { name: "Mark sent" }));
+    fireEvent.change(screen.getByLabelText("Sent date"), { target: { value: "2026-12-01" } });
+    fireEvent.click(screen.getByRole("button", { name: "Mark sent" }));
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
-    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, { method: string; body: string }];
-    expect(url).toBe("/api/invoicing/client-invoices/inv-1");
-    expect(init.method).toBe("PATCH");
-    expect(JSON.parse(init.body)).toMatchObject({ status: "sent" });
-    await waitFor(() => expect(refreshMock).toHaveBeenCalled());
+    expect(sentBody(fetchMock)).toEqual({ workspaceId: WORKSPACE_ID, status: "sent", sentDate: "2026-12-01" });
+  });
+
+  it("sends the paid date the planner entered, no earlier than the sent date", async () => {
+    const fetchMock = vi.fn(async () => ({ ok: true, json: async () => ({}) }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderControl("sent");
+    fireEvent.click(screen.getByRole("button", { name: "Mark paid" }));
+    const date = screen.getByLabelText("Paid date");
+    expect(date).toHaveAttribute("min", "2026-12-01");
+    expect(date).toHaveAttribute("max", "2026-12-24");
+    fireEvent.change(date, { target: { value: "2026-12-15" } });
+    fireEvent.click(screen.getByRole("button", { name: "Mark paid" }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(sentBody(fetchMock)).toEqual({ workspaceId: WORKSPACE_ID, status: "paid", paidDate: "2026-12-15" });
+  });
+
+  it("sends nothing when the planner cancels the date step", () => {
+    const fetchMock = vi.fn(async () => ({ ok: true, json: async () => ({}) }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderControl("sent");
+    fireEvent.click(screen.getByRole("button", { name: "Mark paid" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(screen.queryByLabelText("Paid date")).toBeNull();
+    expect(screen.getByRole("button", { name: "Mark paid" })).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("waits for a reload when the workspace calendar could not be verified", () => {
+    const fetchMock = vi.fn(async () => ({ ok: true, json: async () => ({}) }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderControl("sent", true, { workspaceCalendar: null });
+    const markPaid = screen.getByRole("button", { name: "Mark paid" });
+    expect(markPaid).toBeDisabled();
+    fireEvent.click(markPaid);
+    expect(screen.queryByLabelText("Paid date")).toBeNull();
+    expect(screen.getByText("The workspace calendar is unavailable. Reload before marking this invoice.")).toBeInTheDocument();
+    // Voiding records no date, so it stays available.
+    expect(screen.getByRole("button", { name: "Void…" })).toBeEnabled();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("confirms void in the app's own dialog, naming the un-stamping consequence, and respects a decline", async () => {
@@ -100,21 +184,25 @@ describe("ClientInvoiceStatusControl", () => {
     fireEvent.click(screen.getByRole("button", { name: "Void…" }));
     await confirmDestructiveAction("Void this invoice");
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
-    const [, init] = fetchMock.mock.calls[0] as unknown as [string, { body: string }];
-    expect(JSON.parse(init.body)).toMatchObject({ status: "void" });
+    expect(sentBody(fetchMock)).toEqual({ workspaceId: WORKSPACE_ID, status: "void" });
   });
 
-  it("surfaces a failed transition instead of refreshing", async () => {
+  it("surfaces a refusal, keeps what was typed and does not refresh", async () => {
     const fetchMock = vi.fn(async () => ({
       ok: false,
-      json: async () => ({ error: "Lines are immutable once sent" }),
+      json: async () => ({ error: "Could not verify the workspace calendar. Check the time zone and try again." }),
     }));
     vi.stubGlobal("fetch", fetchMock);
 
     renderControl("draft");
     fireEvent.click(screen.getByRole("button", { name: "Mark sent" }));
+    fireEvent.change(screen.getByLabelText("Sent date"), { target: { value: "2026-12-10" } });
+    fireEvent.click(screen.getByRole("button", { name: "Mark sent" }));
 
-    await waitFor(() => expect(screen.getByText("Lines are immutable once sent")).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent("Could not verify the workspace calendar.")
+    );
+    expect(screen.getByLabelText("Sent date")).toHaveValue("2026-12-10");
     expect(refreshMock).not.toHaveBeenCalled();
   });
 });
