@@ -83,7 +83,7 @@ export function GrantsOpportunityRegistryCard({
   engagementEvidence?: ProjectEngagementEvidence | null;
   latestNarrativeDraft?: FundingOpportunityNarrativeDraftRow | null;
   draftUnavailable?: boolean;
-  /** Workspace projects for the link control; null hides it and the details form (read-only callers). */
+  /** Workspace projects for the link control; null hides it, the details form and the award link (read-only callers). */
   projectLinkOptions?: Array<{ id: string; name: string }> | null;
   /** An award record already names this opportunity. */
   awardRecorded?: boolean;
@@ -419,7 +419,11 @@ export function GrantsOpportunityRegistryCard({
             initialReadinessNotes={opportunity.readiness_notes}
             initialDecisionRationale={opportunity.decision_rationale}
             modelingSupport={decisionModelingSupport}
-            awardHref={awardRecorded ? null : buildRecordAwardHref(opportunity.id, opportunity.project?.id ?? null)}
+            awardHref={
+              awardRecorded || !projectLinkOptions
+                ? null
+                : buildRecordAwardHref(opportunity.id, opportunity.project?.id ?? null)
+            }
           />
           </div>
         </details>

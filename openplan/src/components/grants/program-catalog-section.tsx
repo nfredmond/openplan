@@ -22,13 +22,16 @@ export type TrackedCatalogOpportunity = { id: string; title: string; project: Pr
 
 export function GrantsProgramCatalogSection({
   trackedOpportunities,
+  canTrack,
   projectOptions = [],
   workspaceJurisdiction,
   focusedProjectId = null,
 }: {
   /** Every opportunity in the workspace, to show which projects already track a program. */
   trackedOpportunities: TrackedCatalogOpportunity[];
-  /** Projects a program can be tracked for; empty when the caller may not write grants. */
+  /** May write grants (programs.write). A read-only member sees what is tracked and nothing to change it with. */
+  canTrack: boolean;
+  /** Projects a program can be tracked for. */
   projectOptions?: ProjectChoice[];
   /**
    * The project Grants was opened for, if any. A program tracked from here is
@@ -250,6 +253,7 @@ export function GrantsProgramCatalogSection({
                 programName={program.name}
                 tracked={tracked}
                 justTracked={justTracked}
+                canTrack={canTrack}
                 projectOptions={projectOptions}
                 focusedProjectId={focusedProjectId}
                 isPending={pendingKey === program.key}
@@ -272,6 +276,7 @@ function ProgramTrackControl({
   programName,
   tracked,
   justTracked,
+  canTrack,
   projectOptions,
   focusedProjectId,
   isPending,
@@ -280,6 +285,7 @@ function ProgramTrackControl({
   programName: string;
   tracked: TrackedCatalogOpportunity[];
   justTracked: ReadonlyArray<{ projectId: string | null }>;
+  canTrack: boolean;
   projectOptions: ProjectChoice[];
   focusedProjectId: string | null;
   isPending: boolean;
@@ -303,7 +309,9 @@ function ProgramTrackControl({
 
   // A first track with a project already in focus, or no project to choose, is one click.
   const oneClick = !isTracked && (Boolean(focusedProjectId) || projectOptions.length === 0);
-  const canTrackAgain = isTracked && trackedProjects.size > 0 && available.length > 0;
+  const offersTrack = canTrack && (!isTracked || (trackedProjects.size > 0 && available.length > 0));
+
+  if (!canTrack && !isTracked) return null;
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -330,7 +338,7 @@ function ProgramTrackControl({
       {trackedProjects.size > 0 ? (
         <p className="break-words text-muted-foreground">For {[...trackedProjects.values()].join(", ")}</p>
       ) : null}
-      {unlinked && projectOptions.length > 0 ? (
+      {canTrack && unlinked && projectOptions.length > 0 ? (
         <Link
           href={`/grants?tab=opportunities&focusOpportunityId=${unlinked.id}#${projectLinkAnchorId(unlinked.id)}`}
           className="inline-block font-semibold underline"
@@ -338,7 +346,7 @@ function ProgramTrackControl({
           Link a project
         </Link>
       ) : null}
-      {!isTracked || canTrackAgain ? (
+      {offersTrack ? (
         <Button
           type="button"
           variant="outline"
@@ -355,7 +363,7 @@ function ProgramTrackControl({
           {isTracked ? "Track for another project" : "Track as opportunity"}
         </Button>
       ) : null}
-      {open && !oneClick && (!isTracked || canTrackAgain) ? (
+      {open && !oneClick && offersTrack ? (
         <form id={formId} className="space-y-2" onSubmit={(event) => void submit(event)}>
           <label htmlFor={`${formId}-project`} className="font-semibold text-foreground">
             Project

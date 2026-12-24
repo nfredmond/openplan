@@ -741,7 +741,7 @@ export function ProjectFundingPanel({
                         initialReadinessNotes={opportunity.readiness_notes}
                         initialDecisionRationale={opportunity.decision_rationale}
                         awardHref={
-                          fundingAwards.some((award) => award.funding_opportunity_id === opportunity.id)
+                          !canWriteAwards || fundingAwards.some((award) => award.funding_opportunity_id === opportunity.id)
                             ? null
                             : buildFocusedGrantsAwardConversionHref(opportunity.id)
                         }

@@ -852,7 +852,8 @@ export default async function GrantsPage({
           />
           <GrantsProgramCatalogSection
             trackedOpportunities={opportunities.map(({ id, title, project }) => ({ id, title, project }))}
-            projectOptions={canWritePrograms ? projectOptions.map(({ id, name }) => ({ id, name })) : []}
+            canTrack={canWritePrograms}
+            projectOptions={projectOptions.map(({ id, name }) => ({ id, name }))}
             workspaceJurisdiction={workspaceJurisdiction}
             focusedProjectId={activeFocusedProjectId}
           />
@@ -904,6 +905,7 @@ export default async function GrantsPage({
       <PageTabPanel tabKey="awards" active={activeTab === "awards"} className="grid gap-6">
           <GrantsAwardConversionSection
             canRecordClosure={canAccessWorkspaceAction("awards.close", membership.role)}
+            canLinkProject={canWritePrograms}
             awardedOpportunitiesMissingRecords={awardedOpportunitiesMissingRecords}
             awardConversionOpportunity={awardConversionOpportunity}
             activeFocusedOpportunityId={activeFocusedOpportunityId}

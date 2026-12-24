@@ -203,12 +203,13 @@ vi.mock("@/components/programs/funding-opportunity-creator", () => ({
 }));
 
 vi.mock("@/components/grants/program-catalog-section", () => ({
-  GrantsProgramCatalogSection: (props: { trackedOpportunities: unknown[]; projectOptions?: unknown[] }) => (
+  GrantsProgramCatalogSection: (props: { trackedOpportunities: unknown[]; projectOptions?: unknown[]; canTrack: boolean }) => (
     <div
       data-testid="grants-program-catalog-section"
       data-tracked-count={props.trackedOpportunities.length}
       data-tracked={JSON.stringify(props.trackedOpportunities)}
       data-projects={JSON.stringify(props.projectOptions)}
+      data-can-track={String(props.canTrack)}
     />
   ),
 }));
@@ -945,13 +946,24 @@ describe("GrantsPage", () => {
     expect(JSON.parse(catalogSection.getAttribute("data-projects")!).length).toBeGreaterThan(0);
   });
 
-  it("gives a read-only member no project to track a program for", async () => {
+  it.each([["member", true], ["viewer", false]] as const)("offers a %s tracking and award links: %s", async (role, offered) => {
     loadCurrentWorkspaceMembershipMock.mockResolvedValue({
-      membership: { workspace_id: "workspace-1", role: "viewer" },
+      membership: { workspace_id: "workspace-1", role },
       workspace: { id: "workspace-1", name: "OpenPlan QA" },
     });
-    await renderPage();
-    expect(screen.getByTestId("grants-program-catalog-section")).toHaveAttribute("data-projects", "[]");
+    const opportunities = await fundingOpportunitiesOrderMock();
+    const row = { ...opportunities.data[0], decision_state: "awarded", project_id: null, projects: null };
+    fundingOpportunitiesOrderMock.mockResolvedValue({ data: [row], error: null });
+    await renderPage({ tab: "awards", focusOpportunityId: row.id });
+
+    expect(screen.getByTestId("grants-program-catalog-section")).toHaveAttribute("data-can-track", String(offered));
+    const awardRow = document.getElementById(`award-opportunity-${row.id}`)!;
+    expect(within(awardRow).queryAllByRole("link", { name: "Link a project to record this award", hidden: true })).toHaveLength(offered ? 1 : 0);
+    // The focus ring marks the row; no badge repeats it.
+    expect(awardRow).toHaveClass("ring-2");
+    expect(within(awardRow).queryByText("Selected workspace priority")).toBeNull();
+    const decision = fundingOpportunityDecisionControlsMock.mock.calls.at(-1)![0] as { awardHref: string | null };
+    expect(Boolean(decision.awardHref)).toBe(offered);
   });
 
   it("ranks unreadable evidence between changed sources and thin comparisons in the rendered queue", async () => {

@@ -152,13 +152,14 @@ describe("GrantsOpportunityRegistryCard", () => {
   });
 
   it("points the decision at the award form, the project link step, or nowhere", () => {
-    const awardHref = (overrides: Partial<Opportunity>, awardRecorded = false) => {
+    const awardHref = (overrides: Partial<Opportunity>, awardRecorded = false, projectLinkOptions: [] | null = []) => {
       const { unmount } = render(
         <GrantsOpportunityRegistryCard
           opportunity={{ ...baseOpportunity, ...overrides } as Opportunity}
           activeFocusedOpportunityId={null}
           projectGrantModelingEvidence={null}
           awardRecorded={awardRecorded}
+          projectLinkOptions={projectLinkOptions}
         />
       );
       const href = screen.getByTestId("decision-controls").getAttribute("data-award-href");
@@ -168,6 +169,9 @@ describe("GrantsOpportunityRegistryCard", () => {
     expect(awardHref({})).toBe("/grants?focusOpportunityId=op-1#grants-award-conversion-composer");
     expect(awardHref({ project: null })).toBe("/grants?tab=awards&focusOpportunityId=op-1#award-opportunity-op-1");
     expect(awardHref({}, true)).toBe("");
+    // A read-only member cannot record an award, so gets no link to do it.
+    expect(awardHref({}, false, null)).toBe("");
+    expect(awardHref({ project: null }, false, null)).toBe("");
   });
 
   it("shows focus ring + badge when the opportunity is the focused one and not awarded", () => {

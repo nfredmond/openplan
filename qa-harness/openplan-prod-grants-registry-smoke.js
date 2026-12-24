@@ -418,8 +418,7 @@ async function main() {
       page.waitForURL(new RegExp(`/grants\?.*focusOpportunityId=${ids.opportunityId}`, 'i'), { timeout: 30000 }),
       recordAwardLink.click(),
     ]);
-    const focusedAwardNotice = page.getByText(/Selected workspace priority/i).first();
-    await focusedAwardNotice.waitFor({ timeout: 30000 });
+    await page.locator(`#award-opportunity-${ids.opportunityId}.ring-2`).waitFor({ timeout: 30000 });
     notes.push('The grants workspace command queue now retargets the inline award conversion creator to the exact opportunity it flagged for committed-award recording.');
 
     const leadAwardCard = page.locator('#grants-award-conversion-composer').first();

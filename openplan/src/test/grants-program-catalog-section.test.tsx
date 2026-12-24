@@ -16,6 +16,7 @@ describe("GrantsProgramCatalogSection coverage labeling", () => {
     render(
       <GrantsProgramCatalogSection
         trackedOpportunities={[]}
+        canTrack
         workspaceJurisdiction={{ country: "US", subdivision: "VT" }}
       />
     );
@@ -36,6 +37,7 @@ describe("GrantsProgramCatalogSection coverage labeling", () => {
     render(
       <GrantsProgramCatalogSection
         trackedOpportunities={[]}
+        canTrack
         workspaceJurisdiction={{ country: "US", subdivision: "CA" }}
       />
     );
@@ -47,7 +49,7 @@ describe("GrantsProgramCatalogSection coverage labeling", () => {
   });
 
   it("discloses an unset home geography rather than implying the catalog is this workspace's", () => {
-    render(<GrantsProgramCatalogSection trackedOpportunities={[]} workspaceJurisdiction={null} />);
+    render(<GrantsProgramCatalogSection trackedOpportunities={[]} workspaceJurisdiction={null} canTrack />);
 
     const disclosure = screen.getByTestId("grants-program-coverage-disclosure");
     expect(disclosure.textContent).toContain("has not said where it works");
@@ -69,6 +71,7 @@ describe("tracking a catalog program", () => {
     render(
       <GrantsProgramCatalogSection
         trackedOpportunities={[]}
+        canTrack
         workspaceJurisdiction={{ country: "US", subdivision: "CA" }}
         focusedProjectId={focusedProjectId}
       />
@@ -111,6 +114,7 @@ describe("tracking a catalog program", () => {
       // Outside California: the choice does not depend on one state's catalog.
       <GrantsProgramCatalogSection
         trackedOpportunities={[]}
+        canTrack
         projectOptions={[MAIN, SCHOOL]}
         workspaceJurisdiction={{ country: "US", subdivision: "VT" }}
         {...next}
@@ -173,10 +177,19 @@ describe("tracking a catalog program", () => {
       "/grants?tab=opportunities&focusOpportunityId=op-1#funding-opportunity-op-1-project"
     );
     expect(card().queryByRole("button")).toBeNull();
-    // A read-only member has no project choices, so nothing here offers a change.
-    update({ projectOptions: [], trackedOpportunities: [{ id: "op-1", title: SS4A.name, project: MAIN }, { id: "op-2", title: SS4A.name, project: null }] });
+    // A read-only member sees the same record with nothing to change it with.
+    update({ canTrack: false, trackedOpportunities: [{ id: "op-1", title: SS4A.name, project: MAIN }, { id: "op-2", title: SS4A.name, project: null }] });
     expect(card().getByText(`For ${MAIN.name}`)).toBeInTheDocument();
     expect(card().queryByRole("button")).toBeNull();
     expect(card().queryByRole("link", { name: "Link a project" })).toBeNull();
+  });
+
+  it("offers tracking in a workspace with no projects, but never to a read-only member", () => {
+    const { card, update } = mountCard({ projectOptions: [] });
+    expect(card().getByRole("button", { name: "Track as opportunity" })).toBeInTheDocument();
+    for (const projectOptions of [[], [MAIN, SCHOOL]]) {
+      update({ canTrack: false, projectOptions });
+      expect(card().queryByRole("button")).toBeNull();
+    }
   });
 });
