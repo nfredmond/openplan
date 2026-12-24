@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
-import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import { createDefaultTargetedReportSections } from "@/lib/reports/catalog";
@@ -73,22 +72,11 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Workspace access denied" }, { status: 403 });
     }
 
-    const initialReportsLookupResult = await supabase
+    const { data: reports, error: reportsError } = await supabase
       .from("reports")
-      .select("id, rtp_cycle_id, title, metadata_json")
+      .select("id, rtp_cycle_id")
       .in("rtp_cycle_id", uniqueCycleIds)
       .eq("report_type", "board_packet");
-
-    const reportsLookupResult =
-      initialReportsLookupResult.error && looksLikePendingSchema(initialReportsLookupResult.error.message)
-        ? await supabase
-            .from("reports")
-            .select("id, rtp_cycle_id, title")
-            .in("rtp_cycle_id", uniqueCycleIds)
-            .eq("report_type", "board_packet")
-        : initialReportsLookupResult;
-
-    const { data: reports, error: reportsError } = reportsLookupResult;
 
     if (reportsError) {
       audit.error("reports_lookup_failed", { message: reportsError.message, code: reportsError.code ?? null });
@@ -146,34 +134,9 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    for (const report of reports ?? []) {
-      const updateResult = await supabase
-        .from("reports")
-        .update({
-          metadata_json: {
-            queueTrace: {
-              action: "reset_layout",
-              actedAt: new Date().toISOString(),
-              actorUserId: user.id,
-              source: "rtp_cycles.packet_presets",
-              detail: "Applied recommended RTP packet preset.",
-            },
-          },
-        })
-        .eq("id", report.id);
-
-      if (updateResult.error && !looksLikePendingSchema(updateResult.error.message)) {
-        audit.error("report_trace_update_failed", {
-          reportId: report.id,
-          message: updateResult.error.message,
-          code: updateResult.error.code ?? null,
-        });
-        return NextResponse.json({ error: "Failed to persist packet preset trace" }, { status: 500 });
-      }
-    }
-
     audit.info("packet_presets_applied", {
       userId: user.id,
+      cycleIds: uniqueCycleIds,
       targetedCycleCount: uniqueCycleIds.length,
       updatedReportCount: reportIds.length,
       durationMs: Date.now() - startedAt,

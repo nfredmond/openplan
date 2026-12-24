@@ -366,7 +366,7 @@ describe("RTP packet lifecycle: create → generate → review posture", () => {
     });
   });
 
-  it("moves no-packet → generated → review posture with expected queueTrace transitions", async () => {
+  it("moves no-packet → generated → review posture and keeps the history of each file", async () => {
     const createResponse = await postReports(
       createReportRequest({
         rtpCycleId: RTP_CYCLE_ID,
@@ -379,11 +379,7 @@ describe("RTP packet lifecycle: create → generate → review posture", () => {
     expect(createBody).toMatchObject({ reportId: REPORT_ID });
 
     expect(reportInsertPayloads).toHaveLength(1);
-    const insertedMetadata = reportInsertPayloads[0]?.metadata_json as
-      | { queueTrace?: { action?: string; source?: string } }
-      | undefined;
-    expect(insertedMetadata?.queueTrace?.action).toBe("create_record");
-    expect(insertedMetadata?.queueTrace?.source).toBe("reports.create");
+    expect(reportInsertPayloads[0]?.metadata_json).toEqual({});
     expect(reportRow?.status).toBe("draft");
     expect(reportRow?.generated_at).toBeNull();
 
@@ -411,11 +407,8 @@ describe("RTP packet lifecycle: create → generate → review posture", () => {
       status: "generated",
       latest_artifact_kind: "html",
     });
-    const firstQueueTrace = (firstUpdate.metadata_json as {
-      queueTrace?: { action?: string; source?: string };
-    } | undefined)?.queueTrace;
-    expect(firstQueueTrace?.action).toBe("generate_first_artifact");
-    expect(firstQueueTrace?.source).toBe("reports.generate");
+    const madeBy = { artifactId: ARTIFACT_ID, generatedBy: USER_ID };
+    expect(firstUpdate.metadata_json).toEqual({ artifactHistory: [expect.objectContaining(madeBy)] });
 
     expect(reportRow?.status).toBe("generated");
     expect(reportRow?.latest_artifact_url).toBe(`/reports/${REPORT_ID}#artifact-${ARTIFACT_ID}`);
@@ -428,10 +421,8 @@ describe("RTP packet lifecycle: create → generate → review posture", () => {
     expect(reportUpdatePayloads).toHaveLength(2);
     expect(writeQueries[2]).toEqual({ table: "reports", filters: [["id", REPORT_ID], ["updated_at", "2026-04-16T00:00:01.000Z"]], projection: "updated_at" });
     expect(artifactMetadata.generationWriteback).toEqual({ schema: "openplan.report-generation-writeback.v1", reportUpdatedAt: reportRow?.updated_at });
-    const secondQueueTrace = (reportUpdatePayloads[1].metadata_json as {
-      queueTrace?: { action?: string; source?: string };
-    } | undefined)?.queueTrace;
-    expect(secondQueueTrace?.action).toBe("refresh_artifact");
-    expect(secondQueueTrace?.source).toBe("reports.generate");
+    expect(reportUpdatePayloads[1].metadata_json).toEqual({
+      artifactHistory: [expect.objectContaining(madeBy), expect.objectContaining(madeBy)],
+    });
   });
 });
