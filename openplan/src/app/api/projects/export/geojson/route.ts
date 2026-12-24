@@ -77,7 +77,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         {
           error: reason === "project_limit"
             ? `This workspace has more than ${PORTFOLIO_GEOJSON_MAX_PROJECTS.toLocaleString("en-US")} projects, so the map layer was not generated. Nothing was left out of a partial file.`
-            : "The project areas and corridors are too large for one map layer file, so it was not generated. Nothing was left out of a partial file. Download a project's own map data from its page.",
+            : "This project list is too large for one map layer file, so it was not generated. Nothing was left out of a partial file. Download a project's own map data from its page.",
           code: reason,
         },
         { status: 409 }

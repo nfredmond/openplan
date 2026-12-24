@@ -12,7 +12,7 @@ vi.mock("@/lib/workspaces/current", () => ({
 vi.mock("@/lib/observability/audit", () => ({ createApiAuditLogger: () => audit }));
 
 import { GET } from "@/app/api/projects/export/geojson/route";
-import { PORTFOLIO_GEOJSON_MAX_BYTES, type PortfolioGeoJson } from "@/lib/projects/portfolio-geojson";
+import { PORTFOLIO_GEOJSON_MAX_BYTES, PORTFOLIO_GEOJSON_MAX_PROJECTS, type PortfolioGeoJson } from "@/lib/projects/portfolio-geojson";
 
 const USER_ID = "11111111-1111-4111-8111-111111111111";
 const WORKSPACE_ID = "22222222-2222-4222-8222-222222222222";
@@ -204,6 +204,25 @@ describe("GET /api/projects/export/geojson", () => {
     // One page of areas was enough to know. The other 180 were never pulled.
     expect(fake.queries.filter((query) => query.notNull.length > 0)).toHaveLength(1);
     expect(fake.queries.some((query) => query.table === "project_corridors")).toBe(false);
+  });
+
+  it("gives a reason that is true when the list is too large with no areas or corridors at all", async () => {
+    // Site points only, under the project limit. Their attributes alone pass the size limit.
+    const count = 15_000;
+    expect(count).toBeLessThan(PORTFOLIO_GEOJSON_MAX_PROJECTS);
+    const projects = Array.from({ length: count }, (_, index) => project(`00000000-0000-4000-8000-${String(index).padStart(12, "0")}`, {
+      name: `Main Street reconstruction, phase ${index}`, latitude: 40 + index / 100_000, longitude: -100,
+      place_label: "5th Street and Main Street", estimated_cost_amount: "1250000.00", estimated_cost_currency: "USD", estimated_cost_basis_year: 2026,
+    }));
+    const { response, fake } = await download({ projects, project_corridors: [] });
+    // No area and no corridor was found, so neither can be the reason.
+    expect(fake.queries.filter((query) => query.notNull.length > 0)).toHaveLength(1);
+
+    expect(response.status).toBe(409);
+    const body = (await response.json()) as { code: string; error: string };
+    expect(body.code).toBe("size_limit");
+    expect(body.error).toMatch(/^This project list is too large for one map layer file, so it was not generated\./);
+    expect(body.error).not.toMatch(/areas|corridors/);
   });
 
   it("requires a signed-in member and reports a failed read as a failure, not an empty map", async () => {
