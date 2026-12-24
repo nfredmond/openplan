@@ -101,6 +101,29 @@ describe("GrantsOpportunityRegistryCard", () => {
     expect(screen.queryByText("Modeling-backed")).not.toBeInTheDocument();
   });
 
+  it("shows entered dates on the workspace clock, with the zone named", () => {
+    render(
+      <GrantsOpportunityRegistryCard
+        opportunity={{
+          ...baseOpportunity,
+          opens_at: "2027-02-01T15:00:00+00:00",
+          closes_at: "2027-03-04T23:00:00+00:00",
+          decision_due_at: "2027-02-20T02:00:00+00:00",
+          updated_at: "2027-01-10T03:30:00+00:00",
+        }}
+        activeFocusedOpportunityId={null}
+        projectGrantModelingEvidence={null}
+        timeZone="America/Chicago"
+      />
+    );
+
+    expect(screen.getByText("Opens February 1, 2027 at 09:00 (America/Chicago)")).toBeInTheDocument();
+    expect(screen.getByText("Closes March 4, 2027 at 17:00 (America/Chicago)")).toBeInTheDocument();
+    // 02:00 UTC on the 20th is still the 19th in Chicago, and so is the stamp's evening.
+    expect(screen.getByText("Decision due Feb 19, 2027")).toBeInTheDocument();
+    expect(screen.getByText("Updated Jan 9, 2027")).toBeInTheDocument();
+  });
+
   it("labels a grant pursuit as a grant application (rows without pursuit_kind included)", () => {
     render(
       <GrantsOpportunityRegistryCard

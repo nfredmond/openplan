@@ -11,7 +11,8 @@ import type { buildProjectFundingStackSummary } from "@/lib/projects/funding";
 import { buildInvoiceTriageHref } from "@/lib/invoicing/triage-links";
 import { formatMoney } from "@/lib/money/format";
 import { isAwardedFundingOpportunity } from "@/lib/operations/funding-decision-status";
-import { isDeadlinePast } from "@/lib/work/deadlines";
+import { UTC_TIME_ZONE, formatRecordedMoment } from "@/lib/time/workspace-calendar";
+import { isDeadlinePast, validTimeZone } from "@/lib/work/deadlines";
 
 export type GrantsPageSearchParams = Promise<{
   status?: string;
@@ -387,10 +388,19 @@ export function formatDateTime(value: string | null | undefined) {
  * synopses carry synthetic sentinel times (00:00:00Z opens, 23:59:59Z closes)
  * because the API publishes dates only — rendering those as precise local
  * timestamps would fabricate a deadline time. Sentinels render date-only,
- * with closes flagged to check the NOFO; real operator-entered times keep
- * the precise rendering.
+ * with closes flagged to check the NOFO.
+ *
+ * A time a planner entered is shown on the workspace's clock with the zone
+ * named: "March 4, 2027 at 17:00 (America/Chicago)". Printed on the server's
+ * own clock with no zone, a 5:00 PM deadline read as 3:00 PM on one machine
+ * and 11:00 PM on a UTC host, which is after the real deadline. A caller with
+ * no workspace zone gets UTC, said out loud.
  */
-export function formatDeadline(value: string | null | undefined, kind: "opens" | "closes") {
+export function formatDeadline(
+  value: string | null | undefined,
+  kind: "opens" | "closes",
+  timeZone: string = UTC_TIME_ZONE
+) {
   if (!value) return "Not set";
   const parsed = new Date(value);
   if (Number.isNaN(parsed.getTime())) return value;
@@ -398,7 +408,7 @@ export function formatDeadline(value: string | null | undefined, kind: "opens" |
     kind === "opens"
       ? parsed.getUTCHours() === 0 && parsed.getUTCMinutes() === 0 && parsed.getUTCSeconds() === 0
       : parsed.getUTCHours() === 23 && parsed.getUTCMinutes() === 59 && parsed.getUTCSeconds() === 59;
-  if (!isSentinel) return parsed.toLocaleString("en-US");
+  if (!isSentinel) return formatRecordedMoment(value, validTimeZone(timeZone) ?? UTC_TIME_ZONE) ?? value;
   const dateOnly = parsed.toLocaleDateString("en-US", {
     month: "short",
     day: "numeric",

@@ -16,9 +16,43 @@ describe("formatDeadline", () => {
     expect(formatDeadline("2026-07-06T00:00:00.000Z", "opens")).toBe("Jul 6, 2026");
   });
 
-  it("keeps precise rendering for operator-entered real times", () => {
-    const precise = "2026-08-31T17:00:00.000Z";
-    expect(formatDeadline(precise, "closes")).toBe(new Date(precise).toLocaleString());
+  // A planner entered 5:00 PM in Chicago. The card printed the server's own
+  // clock with no zone: 3:00 PM on one machine, 11:00 PM on a UTC host.
+  it("shows an entered time on the workspace clock with the zone named", () => {
+    const fivePmChicago = "2027-03-04T23:00:00.000Z";
+    expect(formatDeadline(fivePmChicago, "closes", "America/Chicago")).toBe(
+      "March 4, 2027 at 17:00 (America/Chicago)"
+    );
+    expect(formatDeadline("2027-03-05T04:30:00+00:00", "opens", "America/Los_Angeles")).toBe(
+      "March 4, 2027 at 20:30 (America/Los_Angeles)"
+    );
+  });
+
+  it("does not follow the clock of the machine it runs on", () => {
+    const before = process.env.TZ;
+    try {
+      for (const serverZone of ["Pacific/Kiritimati", "America/Los_Angeles", "UTC"]) {
+        process.env.TZ = serverZone;
+        expect(formatDeadline("2027-03-04T23:00:00.000Z", "closes", "America/Chicago"), serverZone).toBe(
+          "March 4, 2027 at 17:00 (America/Chicago)"
+        );
+      }
+    } finally {
+      if (before === undefined) delete process.env.TZ;
+      else process.env.TZ = before;
+    }
+  });
+
+  it("says UTC when the caller has no workspace zone or an unreadable one", () => {
+    expect(formatDeadline("2026-08-31T17:00:00.000Z", "closes")).toBe("August 31, 2026 at 17:00 (UTC)");
+    expect(formatDeadline("2026-08-31T17:00:00.000Z", "closes", "Not/AZone")).toBe("August 31, 2026 at 17:00 (UTC)");
+  });
+
+  it("keeps a date-only sentinel on its own day in every workspace zone", () => {
+    expect(formatDeadline("2026-08-31T23:59:59.000Z", "closes", "Pacific/Kiritimati")).toBe(
+      "Aug 31, 2026 (deadline time per NOFO)"
+    );
+    expect(formatDeadline("2026-07-06T00:00:00.000Z", "opens", "America/Los_Angeles")).toBe("Jul 6, 2026");
   });
 
   it("handles null and unparseable values like formatDateTime", () => {
