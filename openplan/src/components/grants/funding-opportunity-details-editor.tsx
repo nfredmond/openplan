@@ -24,6 +24,8 @@ type Props = {
   details: OpportunityDetails;
   /** The title and agency still match a catalog program, which picks the application template. */
   fromCatalog: boolean;
+  /** The catalog program this title names. The catalog lists it as tracked by the title alone. */
+  catalogProgramName?: string | null;
 };
 
 const TEXT_FIELDS = [
@@ -49,7 +51,13 @@ function toDraft(details: OpportunityDetails): Draft {
  * PATCH route, sending only the fields that changed. Mounted only for callers
  * who may write grants. Dates, project and decision have their own controls.
  */
-export function FundingOpportunityDetailsEditor({ opportunityId, workspaceId, details, fromCatalog }: Props) {
+export function FundingOpportunityDetailsEditor({
+  opportunityId,
+  workspaceId,
+  details,
+  fromCatalog,
+  catalogProgramName = null,
+}: Props) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -78,6 +86,7 @@ export function FundingOpportunityDetailsEditor({ opportunityId, workspaceId, de
             workspaceId={workspaceId}
             details={current}
             fromCatalog={fromCatalog}
+            catalogProgramName={catalogProgramName}
             onBusy={setBusy}
             onCancel={() => setOpen(false)}
             onSaved={(next) => {
@@ -102,6 +111,7 @@ function DetailsForm({
   workspaceId,
   details,
   fromCatalog,
+  catalogProgramName = null,
   onBusy,
   onCancel,
   onSaved,
@@ -120,6 +130,8 @@ function DetailsForm({
     (name) => draft[name].trim() !== initial[name].trim()
   );
   const losesTemplate = fromCatalog && (changedFields.includes("title") || changedFields.includes("agencyName"));
+  const leavesCatalog =
+    catalogProgramName !== null && draft.title.trim().toLowerCase() !== catalogProgramName.trim().toLowerCase();
 
   function update(name: keyof Draft, value: string) {
     setDraft((previous) => ({ ...previous, [name]: value }));
@@ -231,6 +243,11 @@ function DetailsForm({
           onChange={(event) => update("summary", event.target.value)}
         />
       </div>
+      {leavesCatalog ? (
+        <p role="status" className="text-muted-foreground">
+          With a new title, the catalog will stop showing {catalogProgramName} as tracked.
+        </p>
+      ) : null}
       {losesTemplate ? (
         <p role="status" className="text-muted-foreground">
           With a new title or agency, you will need to pick the application template by hand.

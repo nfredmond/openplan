@@ -10,6 +10,7 @@ import {
 } from "@/components/grants/funding-opportunity-narrative-draft-panel";
 import { FundingOpportunityApplicationWorkspace } from "@/components/grants/funding-opportunity-application-workspace";
 import { catalogKeyTrackedAs } from "@/lib/grants/application-templates";
+import { grantProgramTrackedAs } from "@/lib/grants/program-catalog";
 import { FundingOpportunityProjectLink } from "@/components/grants/funding-opportunity-project-link";
 import { StatusBadge } from "@/components/ui/status-badge";
 import type { ProjectBcaScreeningSummary } from "@/lib/grants/bca-evidence";
@@ -401,6 +402,7 @@ export function GrantsOpportunityRegistryCard({
               summary: opportunity.summary,
             }}
             fromCatalog={trackedCatalogKey !== null}
+            catalogProgramName={grantProgramTrackedAs(opportunity.title)?.name ?? null}
           />
         ) : null}
 

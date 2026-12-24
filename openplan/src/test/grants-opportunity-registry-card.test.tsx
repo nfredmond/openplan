@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import type { ComponentPropsWithoutRef } from "react";
 import { describe, expect, it, vi } from "vitest";
 
@@ -21,6 +21,7 @@ vi.mock("@/components/programs/funding-opportunity-decision-controls", () => ({
 import { GrantsOpportunityRegistryCard } from "@/components/grants/grants-opportunity-registry-card";
 import type { ProjectGrantModelingEvidence } from "@/lib/grants/modeling-evidence";
 import type { FundingOpportunityRow } from "@/lib/grants/page-helpers";
+import { GRANT_PROGRAM_CATALOG, grantProgramTrackedAs } from "@/lib/grants/program-catalog";
 
 type Opportunity = Parameters<typeof GrantsOpportunityRegistryCard>[0]["opportunity"];
 
@@ -122,6 +123,28 @@ describe("GrantsOpportunityRegistryCard", () => {
     // 02:00 UTC on the 20th is still the 19th in Chicago, and so is the stamp's evening.
     expect(screen.getByText("Decision due Feb 19, 2027")).toBeInTheDocument();
     expect(screen.getByText("Updated Jan 9, 2027")).toBeInTheDocument();
+  });
+
+  it("tells the details form which catalog program the title names, by the catalog's own rule", () => {
+    const program = GRANT_PROGRAM_CATALOG[0];
+    // The catalog matches the title alone, in any case, whatever the agency says.
+    expect(grantProgramTrackedAs(` ${program.name.toUpperCase()} `)).toBe(program);
+    expect(grantProgramTrackedAs(`${program.name} 2027`)).toBeNull();
+    expect(grantProgramTrackedAs(null)).toBeNull();
+
+    render(
+      <GrantsOpportunityRegistryCard
+        opportunity={{ ...baseOpportunity, title: program.name.toUpperCase(), agency_name: "Another agency" }}
+        activeFocusedOpportunityId={null}
+        projectGrantModelingEvidence={null}
+        projectLinkOptions={[]}
+      />
+    );
+    fireEvent.click(screen.getByText("Edit details"));
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Truck route update" } });
+    expect(
+      screen.getByText(`With a new title, the catalog will stop showing ${program.name} as tracked.`)
+    ).toBeInTheDocument();
   });
 
   it("labels a grant pursuit as a grant application (rows without pursuit_kind included)", () => {

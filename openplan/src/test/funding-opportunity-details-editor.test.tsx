@@ -103,6 +103,25 @@ describe("funding opportunity details editor", () => {
     expect(refresh).not.toHaveBeenCalled();
   });
 
+  // The catalog lists a program as tracked by the opportunity's title alone.
+  // Renamed, it showed as untracked and could be tracked for the same project twice.
+  it("warns that a renamed opportunity drops off its catalog program", () => {
+    const warning = "With a new title, the catalog will stop showing Safe Streets Grant as tracked.";
+    const { unmount } = render(editor({ catalogProgramName: "Safe Streets Grant" }));
+    fireEvent.click(screen.getByText("Edit details"));
+    fireEvent.change(screen.getByLabelText("Agency"), { target: { value: "State DOT" } });
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: " safe streets GRANT " } });
+    expect(screen.queryByText(warning)).toBeNull();
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Truck route update" } });
+    expect(screen.getByText(warning)).toBeInTheDocument();
+    unmount();
+
+    render(editor());
+    fireEvent.click(screen.getByText("Edit details"));
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Truck route update" } });
+    expect(screen.queryByText(/catalog will stop showing/)).toBeNull();
+  });
+
   it("warns that a renamed catalog program loses its template start", () => {
     const warning = /pick the application template by hand/;
     const { unmount } = render(editor({ fromCatalog: true }));
