@@ -12,8 +12,12 @@ const membershipEqWorkspaceMock = vi.fn(() => ({ eq: membershipEqUserMock }));
 const membershipSelectMock = vi.fn(() => ({ eq: membershipEqWorkspaceMock }));
 
 const runsGetLimitMock = vi.fn();
-const runsGetOrderMock = vi.fn(() => ({ limit: runsGetLimitMock }));
-const runsGetEqMock = vi.fn(() => ({ order: runsGetOrderMock }));
+const runsListRangeMock = vi.fn();
+const runsListTieOrderMock = vi.fn(() => ({ range: runsListRangeMock }));
+const runsGetOrderMock = vi.fn(() => ({ limit: runsGetLimitMock, order: runsListTieOrderMock }));
+const runsGetOneMock = vi.fn();
+const runsGetOneEqMock = vi.fn(() => ({ maybeSingle: runsGetOneMock }));
+const runsGetEqMock = vi.fn(() => ({ order: runsGetOrderMock, eq: runsGetOneEqMock }));
 const runsGetSelectMock = vi.fn(() => ({ eq: runsGetEqMock }));
 const runsGetProjectionMock = vi.fn();
 
@@ -40,9 +44,9 @@ const fromMock = vi.fn((table: string) => {
 
   if (table === "runs") {
     return {
-      select: (fields: string) => {
+      select: (fields: string, options?: unknown) => {
         if (fields.includes("title") || fields.includes("summary_text")) {
-          runsGetProjectionMock(fields);
+          runsGetProjectionMock(...(options ? [fields, options] : [fields]));
           return runsGetSelectMock();
         }
         return runsDeleteLookupSelectMock();
@@ -242,6 +246,70 @@ describe("/api/runs auth + membership guards", () => {
 
     expect(response.status).toBe(200);
     expect(runsGetLimitMock).toHaveBeenCalledWith(10);
+  });
+
+  it("GET view=list leaves the heavy columns out and reports the exact total", async () => {
+    runsListRangeMock.mockResolvedValueOnce({ data: [{ id: RUN_ID, title: "Oldest" }], error: null, count: 210 });
+
+    const response = await getRuns(
+      new NextRequest(`http://localhost/api/runs?workspaceId=${WORKSPACE_ID}&view=list&limit=25&offset=200`)
+    );
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ runs: [{ id: RUN_ID, title: "Oldest" }], total: 210 });
+    expect(runsGetEqMock).toHaveBeenCalledWith("workspace_id", WORKSPACE_ID);
+    expect(runsListRangeMock).toHaveBeenCalledWith(200, 224);
+    const [columns, options] = runsGetProjectionMock.mock.calls[0];
+    expect(columns).toContain("metrics");
+    expect(columns).not.toMatch(/result_geojson|corridor_geojson|ai_interpretation|summary_text/);
+    expect(options).toEqual({ count: "exact" });
+  });
+
+  it("GET view=list answers an offset past the last run with an empty page, and any other error with 500", async () => {
+    const url = `http://localhost/api/runs?workspaceId=${WORKSPACE_ID}&view=list&offset=500`;
+    runsListRangeMock.mockResolvedValueOnce({ data: null, error: { code: "PGRST103", message: "range" }, count: null });
+    const past = await getRuns(new NextRequest(url));
+    expect(past.status).toBe(200);
+    expect(await past.json()).toEqual({ runs: [], total: null });
+
+    runsListRangeMock.mockResolvedValueOnce({ data: null, error: { code: "42501", message: "denied" }, count: null });
+    expect((await getRuns(new NextRequest(url))).status).toBe(500);
+  });
+
+  it("GET by id returns one full run, scoped to the workspace that was checked", async () => {
+    runsGetOneMock.mockResolvedValueOnce({ data: { id: RUN_ID, title: "Old run" }, error: null });
+
+    const response = await getRuns(
+      new NextRequest(`http://localhost/api/runs?workspaceId=${WORKSPACE_ID}&id=${RUN_ID}`)
+    );
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ run: { id: RUN_ID, title: "Old run" } });
+    expect(runsGetEqMock).toHaveBeenCalledWith("workspace_id", WORKSPACE_ID);
+    expect(runsGetOneEqMock).toHaveBeenCalledWith("id", RUN_ID);
+    expect(runsGetProjectionMock).toHaveBeenCalledWith(expect.stringContaining("result_geojson"));
+    expect(runsGetLimitMock).not.toHaveBeenCalled();
+  });
+
+  it("GET by id says when the run is missing or the id is malformed, and refuses a non-member", async () => {
+    runsGetOneMock.mockResolvedValueOnce({ data: null, error: null });
+    const missing = await getRuns(
+      new NextRequest(`http://localhost/api/runs?workspaceId=${WORKSPACE_ID}&id=${RUN_ID}`)
+    );
+    expect(missing.status).toBe(404);
+
+    const malformed = await getRuns(
+      new NextRequest(`http://localhost/api/runs?workspaceId=${WORKSPACE_ID}&id=nope`)
+    );
+    expect(malformed.status).toBe(400);
+
+    runsGetOneMock.mockClear();
+    membershipMaybeSingleMock.mockResolvedValueOnce({ data: null, error: null });
+    const outsider = await getRuns(
+      new NextRequest(`http://localhost/api/runs?workspaceId=${WORKSPACE_ID}&id=${RUN_ID}`)
+    );
+    expect(outsider.status).toBe(403);
+    expect(runsGetOneMock).not.toHaveBeenCalled();
   });
 
   it("DELETE returns 400 when explicit confirmation is missing", async () => {
