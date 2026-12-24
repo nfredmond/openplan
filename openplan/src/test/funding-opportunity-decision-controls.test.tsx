@@ -1,5 +1,5 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const refreshMock = vi.fn();
 
@@ -15,6 +15,7 @@ describe("FundingOpportunityDecisionControls", () => {
   beforeEach(() => {
     refreshMock.mockReset();
   });
+  afterEach(() => vi.unstubAllGlobals());
 
   it("surfaces modeling-backed guidance and inserts support into editable decision fields", () => {
     render(
@@ -69,5 +70,58 @@ describe("FundingOpportunityDecisionControls", () => {
     expect(screen.getByLabelText("Decision rationale")).toHaveValue(
       "Advance this opportunity to pursue now because Mobility Grant Packet appears decision-ready as planning support for prioritization. 1 saved comparison · 1 ready. Treat it as planning support only, not proof of award likelihood or a replacement for funding-source review."
     );
+  });
+
+  const AWARD_HREF = "/grants?focusOpportunityId=opp-1#grants-award-conversion-composer";
+
+  function mountWithSaves(...statuses: string[]) {
+    const transport = vi.fn();
+    for (const status of statuses) {
+      transport.mockResolvedValueOnce({ ok: true, json: async () => ({ opportunity: { opportunity_status: status } }) });
+    }
+    vi.stubGlobal("fetch", transport);
+    return { transport, body: (call: number) => JSON.parse(transport.mock.calls[call][1].body) };
+  }
+  async function saveDecision(value: string) {
+    fireEvent.change(screen.getByLabelText("Decision state"), { target: { value } });
+    fireEvent.click(screen.getByRole("button", { name: "Save decision" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Save decision" })).toBeEnabled());
+  }
+
+  it("marks the call awarded once, then links to recording the award", async () => {
+    const { body } = mountWithSaves("awarded", "closed", "awarded");
+    render(<FundingOpportunityDecisionControls opportunityId="opp-1" initialDecisionState="pursue" awardHref={AWARD_HREF} />);
+    expect(screen.queryByRole("link", { name: "Record the award" })).toBeNull();
+
+    await saveDecision("awarded");
+    expect(body(0)).toMatchObject({ decisionState: "awarded", status: "awarded" });
+    expect(screen.getByRole("link", { name: "Record the award" })).toHaveAttribute("href", AWARD_HREF);
+
+    // The planner has since closed the call. Saving notes must not mark it awarded again.
+    await saveDecision("awarded");
+    expect(body(1)).not.toHaveProperty("status");
+
+    // Undoing the decision leaves the status alone and says where to change it.
+    await saveDecision("denied");
+    expect(body(2)).not.toHaveProperty("status");
+    expect(screen.getByRole("status")).toHaveTextContent("The status is still Awarded.");
+    expect(screen.queryByRole("link", { name: "Record the award" })).toBeNull();
+  });
+
+  it("sends no status for any other decision", async () => {
+    const { body } = mountWithSaves("upcoming");
+    render(<FundingOpportunityDecisionControls opportunityId="opp-1" initialDecisionState="monitor" awardHref={AWARD_HREF} />);
+    await saveDecision("pursue");
+    expect(body(0)).not.toHaveProperty("status");
+    expect(screen.getByRole("status")).toHaveTextContent(/^Funding decision saved\.$/);
+  });
+
+  it("keeps the award link for a decision already saved, unless an award record exists", () => {
+    const { rerender } = render(
+      <FundingOpportunityDecisionControls opportunityId="opp-1" initialDecisionState="awarded" awardHref={AWARD_HREF} />
+    );
+    expect(screen.getByRole("link", { name: "Record the award" })).toBeInTheDocument();
+    rerender(<FundingOpportunityDecisionControls opportunityId="opp-1" initialDecisionState="awarded" awardHref={null} />);
+    expect(screen.queryByRole("link", { name: "Record the award" })).toBeNull();
   });
 });

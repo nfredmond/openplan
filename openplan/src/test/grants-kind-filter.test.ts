@@ -4,6 +4,7 @@ import {
   KIND_FILTERS,
   PURSUIT_KIND_LABELS,
   buildGrantsFilterHref,
+  getOpportunityPriority,
   normalizeKindFilter,
   resolveOpportunityPursuitKind,
 } from "@/lib/grants/page-helpers";
@@ -41,5 +42,18 @@ describe("grants registry kind filter", () => {
     expect(resolveOpportunityPursuitKind({ pursuit_kind: "grant" })).toBe("grant");
     expect(resolveOpportunityPursuitKind({ pursuit_kind: null })).toBe("grant");
     expect(resolveOpportunityPursuitKind({})).toBe("grant");
+  });
+});
+
+describe("grants registry order", () => {
+  it("puts a call decided as awarded after the calls still in play, whatever its status says", () => {
+    const priority = (opportunity_status: "open" | "upcoming" | "awarded", decision_state: "monitor" | "pursue" | "awarded") =>
+      getOpportunityPriority({ opportunity_status, decision_state, closes_at: null, decision_due_at: null });
+    const awarded = priority("awarded", "awarded");
+    expect(priority("open", "awarded")).toBe(awarded);
+    expect(priority("upcoming", "awarded")).toBe(awarded);
+    for (const live of [priority("open", "pursue"), priority("open", "monitor"), priority("upcoming", "monitor")]) {
+      expect(live).toBeLessThan(awarded);
+    }
   });
 });

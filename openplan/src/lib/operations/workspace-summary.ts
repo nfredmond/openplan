@@ -5,6 +5,7 @@ import { computeNetInvoiceAmount, resolveExactBillingInvoiceAwardMatch } from "@
 import { isDeadlinePast } from "@/lib/work/deadlines";
 import {
   describeFundingDeadlines,
+  isAwardedFundingOpportunity,
   isClosingSoonFundingOpportunity,
   isCurrentFundingCall,
   isOverdueFundingDecision,
@@ -1820,7 +1821,7 @@ export function buildWorkspaceOperationsSummary({
       const awardedOpportunity = [...opportunities]
         .filter(
           (opportunity) =>
-            (opportunity.has_source_backed_issuance || opportunity.opportunityStatus === "awarded") && !fundingAwardOpportunityIds.has(opportunity.id)
+            isAwardedFundingOpportunity(opportunity) && !fundingAwardOpportunityIds.has(opportunity.id)
         )
         .sort((left, right) => new Date(right.updatedAt ?? 0).getTime() - new Date(left.updatedAt ?? 0).getTime())[0] ?? null;
       if (!summary.hasTargetNeed || !awardedOpportunity) {
