@@ -38,6 +38,7 @@ import { loadCountyRunModelingEvidence } from "@/lib/models/evidence-backbone";
 import type { ReportModelingEvidence } from "@/lib/reports/modeling-evidence";
 import { summarizeEngagementItems } from "@/lib/engagement/summary";
 import { readEveryPage } from "@/lib/supabase/paged-read";
+import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import {
   buildPortfolioFundingSnapshot,
   buildProjectFundingProfileScan,
@@ -935,6 +936,17 @@ export async function buildRtpCycleExportInput(input: {
         titleSuffix: presentation.titleSuffix,
         publicReviewSummary: {
           ...publicReviewSummary,
+  // The calendar the document's dates are read on. Not a refusal when it
+  // fails: the document prints UTC and says the workspace calendar was
+  // unavailable, which is true, instead of a clock with no zone named.
+  const workspaceCalendar = await loadWorkspaceCalendar(supabase, cycle.workspace_id);
+  if (workspaceCalendar.readError) {
+    audit.warn("rtp_export_workspace_calendar_unreadable", { rtpCycleId: cycle.id });
+  }
+  const calendar = workspaceCalendar.readError
+    ? null
+    : { timeZone: workspaceCalendar.timeZone, source: workspaceCalendar.source };
+
           cycleLevelCampaignCount,
           chapterLevelCampaignCount,
           pendingCommentCount: engagementCounts.moderationQueue.pendingCount,
@@ -976,3 +988,4 @@ export async function buildRtpCycleExportInput(input: {
     },
   };
 }
+        calendar,

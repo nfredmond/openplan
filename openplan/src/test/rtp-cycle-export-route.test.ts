@@ -343,3 +343,26 @@ describe("GET /api/rtp-cycles/[rtpCycleId]/export", () => {
     expect(response.status).toBe(403);
   });
 });
+  it("prints the review window and the cover time on the workspace's own calendar", async () => {
+    // 11:59 pm Pacific on October 14, stored as an instant.
+    rows.rtp_cycles[0].public_review_open_at = "2026-09-01T15:00:00.000Z";
+    rows.rtp_cycles[0].public_review_close_at = "2026-10-15T06:59:00.000Z";
+    rows.workspaces = [{ id: WORKSPACE_ID, time_zone: "America/Los_Angeles", home_country_code: "US" }];
+
+    const html = await (await callExport()).text();
+    expect(html).toContain("September 1, 2026 at 08:00 to October 14, 2026 at 23:59 (America/Los_Angeles)");
+    expect(html).toMatch(/OpenPlan RTP Export · Generated [A-Z][a-z]+ \d{1,2}, \d{4} at \d{2}:\d{2} \(America\/Los_Angeles\)/);
+    expect(html).toContain("<strong>Adoption target</strong><br/>June 1, 2027");
+  });
+
+  it("says UTC when the workspace has no time zone, and that the calendar was unavailable when its read fails", async () => {
+    rows.rtp_cycles[0].public_review_close_at = "2026-10-15T06:59:00.000Z";
+    expect(await (await callExport()).text()).toContain("October 15, 2026 at 06:59 (UTC, no workspace time zone set)");
+
+    errors.workspaces = { message: "permission denied for table workspaces", code: "42501" };
+    const response = await callExport();
+    expect(response.status).toBe(200);
+    expect(await response.text()).toContain("October 15, 2026 at 06:59 (UTC, workspace calendar unavailable)");
+    expect(auditMock.warn).toHaveBeenCalledWith("rtp_export_workspace_calendar_unreadable", { rtpCycleId: CYCLE_ID });
+  });
+
