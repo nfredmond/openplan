@@ -6,6 +6,7 @@ import Link from "next/link";
 import { CartographicSurfaceWide } from "@/components/cartographic/cartographic-surface-wide";
 import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-membership-required";
 import { ProjectRecordComposer } from "@/components/projects/project-record-composer";
+import { ProjectBudgetEditor } from "@/components/projects/project-budget-editor";
 import { ProjectEstimatedCostEditor } from "@/components/projects/project-estimated-cost-editor";
 import { buildStageGateRunOptions, type StageGateEvidenceRunRow } from "./_components/_helpers";
 import { summarizeBillingInvoiceRecords } from "@/lib/invoicing/invoice-records";
@@ -1351,6 +1352,7 @@ export default async function ProjectDetailPage({
             totalsWithheldReason={projectInvoiceTotalsWithheldReason}
           />
 
+          <ProjectBudgetEditor projectId={project.id} currentBudget={projectBudgetSnapshot.statedBudget} canWrite={!budgetInputsUnavailable && canAccessWorkspaceAction("plans.write", projectRole)} />
           <ProjectBudgetPanel
             projectId={project.id}
             snapshot={projectBudgetSnapshot}

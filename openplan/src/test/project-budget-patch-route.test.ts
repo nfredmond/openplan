@@ -1,0 +1,231 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { NextRequest } from "next/server";
+
+const audit = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
+let supabase: unknown;
+
+vi.mock("@/lib/supabase/server", () => ({
+  createClient: async () => supabase,
+  createServiceRoleClient: () => { throw new Error("The budget is written with the caller's own client."); },
+}));
+vi.mock("@/lib/observability/audit", () => ({ createApiAuditLogger: () => audit }));
+
+import { PATCH } from "@/app/api/projects/[projectId]/route";
+
+const PROJECT_ID = "33333333-3333-4333-8333-333333333333";
+const WORKSPACE_ID = "11111111-1111-4111-8111-111111111111";
+const USER_ID = "22222222-2222-4222-8222-222222222222";
+
+type Row = Record<string, unknown>;
+type Failure = { message: string; code?: string };
+
+/** A small in-memory database with the parts of row security this route depends on. */
+let db: {
+  budget: string | null;
+  role: string;
+  timeZone: string | null;
+  decisions: Row[];
+  updateError: Failure | null;
+  updateBlocked: boolean;
+  insertError: Failure | null;
+  insertLosesReply: boolean;
+  /** Runs just before the budget write, as another person's save would. */
+  beforeUpdate: (() => void) | null;
+};
+
+function query(table: string) {
+  const filters: Row = {};
+  let operation: { kind: "select" | "update" | "insert"; values?: Row } = { kind: "select" };
+
+  function run(): { data: unknown; error: Failure | null } {
+    if (table === "workspace_members") return { data: { workspace_id: WORKSPACE_ID, role: db.role }, error: null };
+    if (table === "workspaces") return { data: { time_zone: db.timeZone, home_country_code: null }, error: null };
+    if (table === "projects") {
+      if (operation.kind === "update") {
+        db.beforeUpdate?.();
+        db.beforeUpdate = null;
+        if (db.updateError) return { data: null, error: db.updateError };
+        if (!("budget_amount" in filters)) throw new Error("A budget write must name the budget it replaces.");
+        if (db.updateBlocked || filters.budget_amount !== db.budget) return { data: null, error: null };
+        db.budget = operation.values!.budget_amount as string | null;
+      }
+      return {
+        data: { id: PROJECT_ID, workspace_id: WORKSPACE_ID, name: "Main Street", budget_amount: db.budget, updated_at: "2026-12-01T00:00:00Z" },
+        error: null,
+      };
+    }
+    if (table === "project_decisions") {
+      if (operation.kind === "insert") {
+        if (db.insertError) return { data: null, error: db.insertError };
+        db.decisions.push(operation.values!);
+        return db.insertLosesReply ? { data: null, error: { message: "fetch failed" } } : { data: { id: operation.values!.id }, error: null };
+      }
+      return { data: db.decisions.find((row) => row.id === filters.id) ?? null, error: null };
+    }
+    throw new Error(`Unexpected table ${table}`);
+  }
+
+  const builder = {
+    select: () => builder,
+    eq: (column: string, value: unknown) => { filters[column] = value; return builder; },
+    is: (column: string, value: unknown) => { filters[column] = value; return builder; },
+    update: (values: Row) => { operation = { kind: "update", values }; return builder; },
+    insert: (values: Row) => { operation = { kind: "insert", values }; return builder; },
+    maybeSingle: async () => run(),
+    single: async () => run(),
+  };
+  return builder;
+}
+
+function patch(body: Row, headers: Record<string, string> = {}) {
+  return PATCH(
+    new NextRequest(`http://localhost/api/projects/${PROJECT_ID}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json", ...headers },
+      body: JSON.stringify(body),
+    }),
+    { params: Promise.resolve({ projectId: PROJECT_ID }) }
+  );
+}
+
+const APPROVED_CHANGE = { budgetAmount: 560000, budgetChangeReason: "Council added a signal.", budgetApprovedOn: "2026-12-01" };
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  db = {
+    budget: null, role: "member", timeZone: "America/Los_Angeles", decisions: [], updateError: null,
+    updateBlocked: false, insertError: null, insertLosesReply: false, beforeUpdate: null,
+  };
+  supabase = { auth: { getUser: async () => ({ data: { user: { id: USER_ID } } }) }, from: query };
+});
+
+describe("project budget", () => {
+  it("stores a first budget without a decision", async () => {
+    const response = await patch({ budgetAmount: 500000 });
+    expect(response.status).toBe(200);
+    expect((await response.json()).project.budget_amount).toBe("500000.00");
+    expect(db.budget).toBe("500000.00");
+    expect(db.decisions).toEqual([]);
+    expect(audit.info).toHaveBeenCalledWith("project_updated", expect.objectContaining({ fields: ["budget_amount"] }));
+  });
+
+  it.each([
+    [{ budgetAmount: 560000 }],
+    [{ budgetAmount: 560000, budgetChangeReason: "Council added a signal." }],
+    [{ budgetAmount: 560000, budgetApprovedOn: "2026-12-01" }],
+    [{ budgetAmount: 560000, budgetChangeReason: "   ", budgetApprovedOn: "2026-12-01" }],
+    [{ budgetAmount: null }],
+  ])("refuses to change a budget without both a reason and a date: %j", async (body) => {
+    db.budget = "500000.00";
+    expect((await patch(body)).status).toBe(400);
+    expect(db.budget).toBe("500000.00");
+    expect(db.decisions).toEqual([]);
+  });
+
+  it("stores the change with one approved decision", async () => {
+    db.budget = "500000.00";
+    expect((await patch(APPROVED_CHANGE)).status).toBe(200);
+    expect(db.budget).toBe("560000.00");
+    expect(db.decisions).toEqual([
+      expect.objectContaining({
+        project_id: PROJECT_ID,
+        status: "approved",
+        title: "Project budget changed from $500,000.00 to $560,000.00",
+        rationale: "Council added a signal.",
+        impact_summary: "Increase of $60,000.00",
+        decided_at: "2026-12-01T20:00:00.000Z",
+        created_by: USER_ID,
+      }),
+    ]);
+  });
+
+  it("records a decrease and a cleared budget to the cent", async () => {
+    db.budget = "560000.10";
+    await patch({ ...APPROVED_CHANGE, budgetAmount: 500000.05 });
+    expect(db.decisions[0].impact_summary).toBe("Decrease of $60,000.05");
+    expect((await patch({ ...APPROVED_CHANGE, budgetAmount: null })).status).toBe(200);
+    expect(db.budget).toBeNull();
+    expect(db.decisions[1].title).toBe("Project budget of $500,000.05 cleared");
+  });
+
+  it("treats the same amount as no change", async () => {
+    db.budget = "500000.00";
+    expect((await patch({ budgetAmount: 500000 })).status).toBe(200);
+    expect(db.decisions).toEqual([]);
+    expect(audit.info).not.toHaveBeenCalled();
+  });
+
+  it("leaves no decision when the budget write fails", async () => {
+    db.budget = "500000.00";
+    db.updateError = { message: "connection reset" };
+    expect((await patch(APPROVED_CHANGE)).status).toBe(500);
+    expect(db.decisions).toEqual([]);
+
+    db.updateError = null;
+    db.updateBlocked = true;
+    expect((await patch(APPROVED_CHANGE)).status).toBe(500);
+    expect(db.budget).toBe("500000.00");
+    expect(db.decisions).toEqual([]);
+  });
+
+  it("does not overwrite a budget someone else just changed", async () => {
+    db.budget = "500000.00";
+    db.beforeUpdate = () => { db.budget = "700000.00"; };
+    expect((await patch(APPROVED_CHANGE)).status).toBe(409);
+    expect(db.budget).toBe("700000.00");
+    expect(db.decisions).toEqual([]);
+  });
+
+  it("puts the budget back when the decision cannot be saved", async () => {
+    db.budget = "500000.00";
+    db.insertError = { message: "insert refused" };
+    const response = await patch(APPROVED_CHANGE);
+    expect(response.status).toBe(500);
+    expect((await response.json()).error).toMatch(/budget was not changed/);
+    expect(db.budget).toBe("500000.00");
+  });
+
+  it("keeps a change whose decision was saved but whose reply was lost", async () => {
+    db.budget = "500000.00";
+    db.insertLosesReply = true;
+    expect((await patch(APPROVED_CHANGE)).status).toBe(200);
+    expect(db.budget).toBe("560000.00");
+    expect(db.decisions).toHaveLength(1);
+  });
+
+  it("refuses a viewer", async () => {
+    db.role = "viewer";
+    expect((await patch({ budgetAmount: 500000 })).status).toBe(403);
+    expect(db.budget).toBeNull();
+  });
+
+  it.each([
+    "x-openplan-assistant-execution-source",
+    "x-openplan-assistant-input-hash",
+    "x-openplan-assistant-approval-id",
+  ])("refuses an assistant request carrying %s", async (header) => {
+    expect((await patch({ budgetAmount: 500000 }, { [header]: "x" })).status).toBe(403);
+    expect(db.budget).toBeNull();
+  });
+
+  it.each([
+    [{ budgetAmount: -1 }],
+    [{ budgetAmount: 1_000_000_000_000 }],
+    [{ budgetAmount: 1.005 }],
+    [{ budgetAmount: "500000" }],
+    [{ ...APPROVED_CHANGE, budgetApprovedOn: "2026-02-30" }],
+    [{ ...APPROVED_CHANGE, budgetApprovedOn: "2999-01-01" }],
+    [{ budgetAmount: 500000, name: "Renamed" }],
+    [{ budgetChangeReason: "No amount" }],
+  ])("refuses %j", async (body) => {
+    db.budget = "400000.00";
+    expect((await patch(body)).status).toBe(400);
+    expect(db.budget).toBe("400000.00");
+    expect(db.decisions).toEqual([]);
+  });
+
+  it("accepts the largest amount the column holds", async () => {
+    expect((await patch({ budgetAmount: 999_999_999_999.99 })).status).toBe(200);
+    expect(db.budget).toBe("999999999999.99");
+  });
+});
