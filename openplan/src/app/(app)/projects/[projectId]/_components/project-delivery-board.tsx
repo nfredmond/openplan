@@ -488,13 +488,25 @@ export function ProjectDeliveryBoard({
                       {milestone.actual_date ? `${milestone.owner_label ? " · " : ""}Actual ${fmtDateTime(milestone.actual_date)}` : ""}
                     </p>
                     <div className="mt-3">
-                      <RecordStatusAdvanceButton
-                        projectId={project.id}
-                        recordId={milestone.id}
-                        recordType="milestone"
-                        currentStatus={milestone.status}
-                        completeNeedsDate={milestone.milestone_type === "obligation" && !milestone.actual_date}
-                      />
+                      {/* A status saved here cannot undo the award's date, so the
+                          control gives way to it. Work set by award conditions
+                          keeps its own recorded outcome. */}
+                      {milestone.recorded && !milestone.handoff_origin_revision_id ? (
+                        <p className="text-xs text-muted-foreground">
+                          Complete because the award is obligated.{" "}
+                          <Link href="?tab=funding" className="module-inline-action">
+                            Change the date
+                          </Link>
+                        </p>
+                      ) : (
+                        <RecordStatusAdvanceButton
+                          projectId={project.id}
+                          recordId={milestone.id}
+                          recordType="milestone"
+                          currentStatus={(milestone.recorded ?? milestone).status}
+                          completeNeedsDate={milestone.milestone_type === "obligation" && !(milestone.recorded ?? milestone).actual_date}
+                        />
+                      )}
                     </div>
                     {/* Reassign or unassign — the chip above only READS. */}
                     <RecordAssigneeControl
