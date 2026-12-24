@@ -14,7 +14,7 @@ vi.mock("@/lib/supabase/server", () => ({
   }),
 }));
 
-import { GET as confirm } from "@/app/auth/confirm/route";
+import { GET as openLink, POST as pressButton } from "@/app/auth/confirm/route";
 import { GET as callback } from "@/app/auth/callback/route";
 import { isAuthLinkError } from "@/lib/auth/link-errors";
 import { recoveryErrorLooksLikeSuccess } from "@/lib/auth/recovery-reply";
@@ -25,6 +25,11 @@ function get(route: string, query: Record<string, string>) {
   const url = new URL(route, ORIGIN);
   for (const [key, value] of Object.entries(query)) url.searchParams.set(key, value);
   return new NextRequest(url);
+}
+
+/** What a browser sends when the person presses the button on our page. */
+function press(query: Record<string, string>, headers: Record<string, string> = { origin: ORIGIN }) {
+  return new NextRequest(get("/auth/confirm", query).url, { method: "POST", headers });
 }
 
 function landing(response: Response) {
@@ -43,9 +48,85 @@ describe("/auth/confirm", () => {
     verifyOtpMock.mockResolvedValue({ error: null });
   });
 
+  it("redeems nothing when the link is opened, however often", async () => {
+    const link = { token_hash: "pkce_abc", type: "signup", next: `${ORIGIN}/auth/callback?next=/dashboard` };
+    for (let opened = 0; opened < 2; opened += 1) {
+      const response = await openLink(get("/auth/confirm", link));
+      expect(response.status).toBe(200);
+      expect(response.headers.get("set-cookie")).toBeNull();
+      expect(response.headers.get("cache-control")).toBe("no-store");
+    }
+    expect(verifyOtpMock).not.toHaveBeenCalled();
+
+    expect(landing(await pressButton(press(link))).href).toBe(`${ORIGIN}/dashboard`);
+    expect(verifyOtpMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("names the step on one button that posts back to the same address", async () => {
+    for (const [type, button] of [
+      ["signup", "Confirm email"],
+      ["email", "Confirm email"],
+      ["email_change", "Confirm email"],
+      ["recovery", "Continue"],
+      ["magiclink", "Sign in"],
+      ["invite", "Sign in"],
+    ]) {
+      const response = await openLink(
+        get("/auth/confirm", { token_hash: 'x"><script>alert(1)</script>', type, next: '"><b>hi' }),
+      );
+      const html = await response.text();
+      const page = new DOMParser().parseFromString(html, "text/html");
+      expect([...page.querySelectorAll("button")].map((node) => node.textContent)).toEqual([button]);
+      const form = page.querySelector("form")!;
+      expect(form.getAttribute("method")).toBe("post");
+      // No action: the browser posts to the address it is on, query included.
+      expect(form.hasAttribute("action")).toBe(false);
+      // Nothing from the link reaches the page, and nothing submits by script.
+      expect(html).not.toContain("alert(1)");
+      expect(html).not.toContain("<b>hi");
+      expect(html).not.toMatch(/\.(submit|requestSubmit|click)\(/);
+    }
+  });
+
+  it("keeps a referrer policy under which browsers still send Origin", async () => {
+    const response = await openLink(get("/auth/confirm", { token_hash: "h", type: "signup" }));
+    expect(response.headers.get("referrer-policy") ?? "").not.toContain("no-referrer");
+    expect(await response.text()).not.toMatch(/name="referrer"/);
+  });
+
+  it("refuses a form another site submitted, without spending the token", async () => {
+    for (const headers of [
+      {},
+      { origin: "https://evil.example" },
+      { origin: "null" },
+      { origin: "https://openplan.example.evil.example" },
+      { origin: ORIGIN, "sec-fetch-site": "cross-site" },
+    ] as Record<string, string>[]) {
+      const response = await pressButton(press({ token_hash: "h", type: "magiclink" }, headers));
+      expect(response.status, JSON.stringify(headers)).toBe(403);
+    }
+    expect(verifyOtpMock).not.toHaveBeenCalled();
+  });
+
+  it("accepts the address the browser used when the server sees an internal one", async () => {
+    for (const proxy of [
+      { host: "openplan.example" },
+      { host: "localhost:3000", "x-forwarded-host": "openplan.example" },
+    ] as Record<string, string>[]) {
+      const response = await pressButton(
+        new NextRequest("http://localhost:3000/auth/confirm?token_hash=h&type=recovery&next=/reset-password", {
+          method: "POST",
+          headers: { ...proxy, origin: ORIGIN },
+        }),
+      );
+      expect(response.status).toBe(303);
+    }
+    expect(verifyOtpMock).toHaveBeenCalledTimes(2);
+  });
+
   it("verifies the token hash on the server and lands on the path inside the old callback URL", async () => {
-    const response = await confirm(
-      get("/auth/confirm", {
+    const response = await pressButton(
+      press({
         token_hash: "pkce_abc",
         type: "recovery",
         next: `${ORIGIN}/auth/callback?next=/reset-password`,
@@ -53,11 +134,13 @@ describe("/auth/confirm", () => {
     );
     expect(verifyOtpMock).toHaveBeenCalledWith({ type: "recovery", token_hash: "pkce_abc" });
     expect(landing(response).href).toBe(`${ORIGIN}/reset-password`);
+    // 307 would make the browser POST to the new page.
+    expect(response.status).toBe(303);
   });
 
   it("keeps a query string on the destination path", async () => {
-    const response = await confirm(
-      get("/auth/confirm", {
+    const response = await pressButton(
+      press({
         token_hash: "h",
         type: "signup",
         next: `${ORIGIN}/auth/callback?next=${encodeURIComponent("/dashboard?intent=modeling")}`,
@@ -67,7 +150,7 @@ describe("/auth/confirm", () => {
   });
 
   it("accepts a plain same-origin path as next", async () => {
-    const response = await confirm(get("/auth/confirm", { token_hash: "h", type: "email", next: "/projects" }));
+    const response = await pressButton(press({ token_hash: "h", type: "email", next: "/projects" }));
     expect(landing(response).href).toBe(`${ORIGIN}/projects`);
   });
 
@@ -79,15 +162,17 @@ describe("/auth/confirm", () => {
       `${ORIGIN}/auth/callback?next=${encodeURIComponent("/\t/evil.example")}`,
       `https://evil.example/auth/callback?next=/reset-password`,
     ]) {
-      const response = await confirm(get("/auth/confirm", { token_hash: "h", type: "signup", next: hostile }));
+      const response = await pressButton(press({ token_hash: "h", type: "signup", next: hostile }));
       expect(landing(response).href).toBe(`${ORIGIN}/dashboard`);
     }
   });
 
   it("does not call the provider for a missing token or an unknown type", async () => {
     const queries: Record<string, string>[] = [{ type: "signup" }, { token_hash: "h" }, { token_hash: "h", type: "phone_change" }];
-    for (const query of queries) {
-      const response = await confirm(get("/auth/confirm", query));
+    for (const response of [
+      ...(await Promise.all(queries.map((query) => openLink(get("/auth/confirm", query))))),
+      ...(await Promise.all(queries.map((query) => pressButton(press(query))))),
+    ]) {
       expect(landing(response).pathname).toBe("/sign-in");
       expect(landing(response).searchParams.get("auth_error")).toBe("incomplete");
     }
@@ -96,7 +181,7 @@ describe("/auth/confirm", () => {
 
   it("reports an expired or used link with a fixed code", async () => {
     verifyOtpMock.mockResolvedValue({ error: { code: "otp_expired", message: "Email link is invalid or has expired" } });
-    const response = await confirm(get("/auth/confirm", { token_hash: "h", type: "signup" }));
+    const response = await pressButton(press({ token_hash: "h", type: "signup" }));
     expect(landing(response).pathname).toBe("/sign-in");
     expect(landing(response).searchParams.get("auth_error")).toBe("expired");
   });

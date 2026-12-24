@@ -63,7 +63,7 @@ const { appRoot } = require('./harness-env');
 const first = require('./first-job-journey-lib');
 const lib = require('./engagement-job-journey-lib');
 const campaign = require('./journey-campaign-lib');
-const { readWholeScreen } = require('./journey-browser-lib');
+const { pressEmailedLinkButton, readWholeScreen } = require('./journey-browser-lib');
 
 const puppeteer = require(require.resolve('puppeteer-core', { paths: [appRoot] }));
 const XLSX = require(require.resolve('xlsx', { paths: [appRoot] }));
@@ -411,6 +411,7 @@ async function main() {
     first.checkConfirmLinkOrigin(link, allowed);
     await targetPage.goto(link, { waitUntil: 'domcontentloaded', timeout: 120000 });
     link = '';
+    await pressEmailedLinkButton(targetPage);
     // A used link is still a sign-in credential until it expires: remove the
     // file the operator wrote it to (review 59, journey finding 10).
     fs.rmSync(confirmFile, { force: true });
