@@ -4,8 +4,11 @@ import {
   buildRouteFrequencyTable,
   GTFS_ROUTE_FREQUENCY_COLUMNS,
   GTFS_ROUTE_FREQUENCY_ORDER,
+  ROUTE_FREQUENCY_DATES_LABEL,
+  ROUTE_FREQUENCY_MEDIAN_BASIS,
   ROUTE_FREQUENCY_NO_SERVICE,
   routeFrequencyCsv,
+  routeFrequencyDatesCounted,
   routeFrequencyMissingDays,
   routeFrequencyPeakHours,
   type RouteFrequencyLine,
@@ -22,6 +25,17 @@ import type { GtfsServiceDayName } from "@/lib/gtfs/types";
  * feed gives no direction. That is three lines.
  */
 
+/** The one date an import counts each day on, for every route of the feed. */
+const DATE_COUNTED: Record<GtfsServiceDayName, string> = {
+  monday: "2026-10-05",
+  tuesday: "2026-10-06",
+  wednesday: "2026-10-07",
+  thursday: "2026-10-08",
+  friday: "2026-10-09",
+  saturday: "2026-10-10",
+  sunday: "2026-10-11",
+};
+
 function day(
   route: Pick<RouteServiceDayRow, "route_id" | "direction_id" | "route_short_name" | "route_long_name">,
   serviceDay: GtfsServiceDayName,
@@ -31,6 +45,7 @@ function day(
   return {
     ...route,
     service_day: serviceDay,
+    representative_date: DATE_COUNTED[serviceDay],
     trips_per_day: trips,
     peak_headway_seconds: 900,
     peak_headway_is_lower_bound: false,
@@ -122,6 +137,77 @@ describe("the route frequency table", () => {
     expect(group(line(lines, "r10", 1), "weekday").varies).toBe(false);
   });
 
+  it("says service varies when the trips match and the headway or the hours do not", () => {
+    const weekdayWith = (friday: Partial<RouteServiceDayRow>) =>
+      group(
+        buildRouteFrequencyTable(WEEKDAYS.map((name) => day(ROUTE_10_OUT, name, 40, name === "friday" ? friday : {})))
+          .lines[0],
+        "weekday"
+      );
+
+    expect(weekdayWith({}).varies).toBe(false);
+    expect(weekdayWith({ peak_headway_seconds: 3600 }).varies).toBe(true);
+    expect(weekdayWith({ peak_headway_seconds: null }).varies).toBe(true);
+    expect(weekdayWith({ served_hours: 9 }).varies).toBe(true);
+    expect(weekdayWith({ span_hours: 12 }).varies).toBe(true);
+  });
+
+  it("keeps the shortest and longest headway beside a median that hides them", () => {
+    const rows = WEEKDAYS.map((name) =>
+      day(ROUTE_10_OUT, name, 40, name === "friday" ? { peak_headway_seconds: 3600, peak_headway_is_lower_bound: true } : {})
+    );
+    const weekday = group(buildRouteFrequencyTable(rows).lines[0], "weekday");
+
+    expect(weekday.peakHeadwayMinutes).toBe(15);
+    expect([weekday.minPeakHeadwayMinutes, weekday.maxPeakHeadwayMinutes]).toEqual([15, 60]);
+    expect(weekday.maxPeakHeadwayIsMinimum).toBe(true);
+    expect(weekday.daysCounted).toBe(5);
+
+    const even = group(line(buildRouteFrequencyTable(ROWS).lines, "r10", 1), "weekday");
+    expect([even.minPeakHeadwayMinutes, even.maxPeakHeadwayMinutes, even.maxPeakHeadwayIsMinimum]).toEqual([15, 15, false]);
+  });
+
+  it("reports the date each day was counted on, in the order the days are grouped", () => {
+    const table = buildRouteFrequencyTable([...ROWS].reverse());
+
+    expect(table.datesCounted).toEqual(
+      [...WEEKDAYS, "saturday", "sunday"].map((name) => ({
+        day: name,
+        dates: [DATE_COUNTED[name as GtfsServiceDayName]],
+        someNotRecorded: false,
+      }))
+    );
+    expect(routeFrequencyDatesCounted(table)).toBe(
+      "Monday 2026-10-05; Tuesday 2026-10-06; Wednesday 2026-10-07; Thursday 2026-10-08; " +
+        "Friday 2026-10-09; Saturday 2026-10-10; Sunday 2026-10-11"
+    );
+    // Only days with a stored row are listed.
+    expect(routeFrequencyDatesCounted(buildRouteFrequencyTable([day(SHUTTLE, "saturday", 8)]))).toBe("Saturday 2026-10-10");
+    expect(routeFrequencyDatesCounted(buildRouteFrequencyTable([]))).toBe("");
+  });
+
+  it("says a date is not recorded, and never borrows another row's", () => {
+    const undated = { representative_date: null };
+
+    expect(routeFrequencyDatesCounted(buildRouteFrequencyTable([day(SHUTTLE, "saturday", 8, undated)]))).toBe(
+      "Saturday not recorded"
+    );
+    expect(
+      routeFrequencyDatesCounted(
+        buildRouteFrequencyTable([day(ROUTE_10_OUT, "saturday", 20), day(SHUTTLE, "saturday", 8, undated)])
+      )
+    ).toBe("Saturday 2026-10-10 (not recorded for some routes)");
+    // Two rows of one day that name different dates are both reported.
+    expect(
+      routeFrequencyDatesCounted(
+        buildRouteFrequencyTable([
+          day(ROUTE_10_OUT, "saturday", 20, { representative_date: "2026-10-17" }),
+          day(SHUTTLE, "saturday", 8),
+        ])
+      )
+    ).toBe("Saturday 2026-10-10 and 2026-10-17");
+  });
+
   it("gives a Saturday-only route no weekday or Sunday number at all", () => {
     const shuttle = line(buildRouteFrequencyTable(ROWS).lines, "mkt", null);
 
@@ -206,6 +292,8 @@ describe("the route frequency table", () => {
 });
 
 describe("the route frequency file", () => {
+  /** The row of column names in `csv`: after six heading rows and a blank one. */
+  const HEADINGS = 7;
   const table = buildRouteFrequencyTable(ROWS);
   const csv = routeFrequencyCsv({
     feedName: "Mountain Transit",
@@ -219,10 +307,81 @@ describe("the route frequency file", () => {
 
     expect(rows[0]).toBe("Route frequency,Mountain Transit");
     expect(rows[1]).toBe('Service window,"Service window 2026-01-05 to 2026-12-31, in effect today."');
-    expect(rows[2]).toBe('Note,"Headways are hourly averages, not measured gaps."');
-    expect(rows[3]).toBe("Note,The peak hour is derived from the feed.");
-    expect(rows[4]).toBe("");
-    expect(rows[5].startsWith("Route,Route name,Route ID,Direction,Weekday trips per day,")).toBe(true);
+    expect(rows[2]).toBe(
+      `${ROUTE_FREQUENCY_DATES_LABEL},Monday 2026-10-05; Tuesday 2026-10-06; Wednesday 2026-10-07; ` +
+        "Thursday 2026-10-08; Friday 2026-10-09; Saturday 2026-10-10; Sunday 2026-10-11"
+    );
+    expect(rows[3]).toBe(`Weekday median,"${ROUTE_FREQUENCY_MEDIAN_BASIS}"`);
+    expect(rows[4]).toBe('Note,"Headways are hourly averages, not measured gaps."');
+    expect(rows[5]).toBe("Note,The peak hour is derived from the feed.");
+    expect(rows[6]).toBe("");
+    expect(rows[7].startsWith("Route,Route name,Route ID,Direction,Weekday median trips per day,")).toBe(true);
+  });
+
+  it("says in the file when a date is not recorded", () => {
+    const undated = routeFrequencyCsv({
+      feedName: "Feed",
+      serviceWindow: "",
+      caveats: [],
+      table: buildRouteFrequencyTable([day(SHUTTLE, "saturday", 8, { representative_date: null })]),
+    });
+
+    expect(undated.split("\n")[2]).toBe(`${ROUTE_FREQUENCY_DATES_LABEL},Saturday not recorded`);
+  });
+
+  it("names the median in every column that is one, and in no column of a single day", () => {
+    const columns = csv.split("\n")[HEADINGS].split(",");
+
+    for (const figure of ["trips per day", "peak headway (minutes)", "hours with service", "hours from first to last trip"]) {
+      expect(columns).toContain(`Weekday median ${figure}`);
+      expect(columns).not.toContain(`Weekday ${figure}`);
+      expect(columns).toContain(`Saturday ${figure}`);
+    }
+    expect(columns.filter((column) => column.includes("median"))).toHaveLength(5);
+    expect(columns.filter((column) => column.startsWith("Saturday") && column.includes("median"))).toEqual([]);
+
+    // A workweek under another name is still a median, and its single days are not.
+    const other = routeFrequencyCsv({
+      feedName: "Feed",
+      serviceWindow: "",
+      caveats: [],
+      table: buildRouteFrequencyTable(ROWS, SUNDAY_TO_THURSDAY_WORKWEEK),
+    }).split("\n");
+    expect(other[3]).toBe(`Workweek median,"${ROUTE_FREQUENCY_MEDIAN_BASIS}"`);
+    expect(other[5].split(",")).toContain("Workweek median trips per day");
+    expect(other[5].split(",")).toContain("Friday trips per day");
+  });
+
+  it("says whether a group's service varies by day, and by how much the headway does", () => {
+    const rows = WEEKDAYS.map((name) =>
+      day(ROUTE_10_OUT, name, 40, name === "friday" ? { peak_headway_seconds: 3600, peak_headway_is_lower_bound: true } : {})
+    );
+    const file = routeFrequencyCsv({
+      feedName: "Feed",
+      serviceWindow: "",
+      caveats: [],
+      table: buildRouteFrequencyTable([...rows, ...WEEKDAYS.map((name) => day(ROUTE_10_BACK, name, 40))]),
+    });
+    const columns = file.split("\n")[5].split(",");
+    const [out, back] = csvDataRows(file).map((entry) => entry.split(","));
+    const cell = (entry: string[], column: string) => entry[columns.indexOf(column)];
+
+    expect(cell(out, "Weekday median trips per day")).toBe("40");
+    expect(cell(out, "Weekday median peak headway (minutes)")).toBe("15");
+    expect(cell(out, "Weekday shortest peak headway in a day (minutes)")).toBe("15");
+    expect(cell(out, "Weekday longest peak headway in a day (minutes)")).toBe("60");
+    expect(cell(out, "Weekday longest peak headway is a minimum")).toBe("Yes");
+    expect(cell(out, "Weekday service varies by day")).toBe("Yes");
+    expect(cell(back, "Weekday longest peak headway in a day (minutes)")).toBe("15");
+    expect(cell(back, "Weekday longest peak headway is a minimum")).toBe("No");
+    expect(cell(back, "Weekday service varies by day")).toBe("No");
+
+    // One day has nothing to vary against, and a group with no service has no answer.
+    expect(columns).not.toContain("Saturday service varies by day");
+    expect(columns).not.toContain("Saturday longest peak headway in a day (minutes)");
+    expect(cell(out, "Saturday trips per day")).toBe(ROUTE_FREQUENCY_NO_SERVICE);
+    const shuttle = csvDataRows(csv)[2].split(",");
+    expect(shuttle[csv.split("\n")[HEADINGS].split(",").indexOf("Weekday service varies by day")]).toBe("");
   });
 
   it("has one row per line of the table", () => {
@@ -231,14 +390,14 @@ describe("the route frequency file", () => {
   });
 
   it("writes a day group with no service in words, never as 0", () => {
-    const columns = csv.split("\n")[5].split(",");
+    const columns = csv.split("\n")[HEADINGS].split(",");
     const shuttle = csvDataRows(csv)[2].split(",");
 
     expect(shuttle[columns.indexOf("Route name")]).toBe("Market shuttle");
     expect(shuttle[columns.indexOf("Direction")]).toBe("Not given");
-    expect(shuttle[columns.indexOf("Weekday trips per day")]).toBe(ROUTE_FREQUENCY_NO_SERVICE);
+    expect(shuttle[columns.indexOf("Weekday median trips per day")]).toBe(ROUTE_FREQUENCY_NO_SERVICE);
     expect(shuttle[columns.indexOf("Sunday trips per day")]).toBe(ROUTE_FREQUENCY_NO_SERVICE);
-    expect(shuttle[columns.indexOf("Weekday peak headway (minutes)")]).toBe("");
+    expect(shuttle[columns.indexOf("Weekday median peak headway (minutes)")]).toBe("");
     expect(shuttle[columns.indexOf("Saturday trips per day")]).toBe("8");
     expect(shuttle[columns.indexOf("Saturday peak headway (minutes)")]).toBe("60");
     expect(shuttle[columns.indexOf("Saturday peak headway is a minimum")]).toBe("Yes");
@@ -246,15 +405,15 @@ describe("the route frequency file", () => {
   });
 
   it("shows the range a weekday number hides", () => {
-    const columns = csv.split("\n")[5].split(",");
+    const columns = csv.split("\n")[HEADINGS].split(",");
     const out = csvDataRows(csv)[0].split(",");
 
-    expect(out[columns.indexOf("Weekday trips per day")]).toBe("40");
+    expect(out[columns.indexOf("Weekday median trips per day")]).toBe("40");
     expect(out[columns.indexOf("Weekday fewest trips in a day")]).toBe("40");
     expect(out[columns.indexOf("Weekday most trips in a day")]).toBe("52");
     expect(out[columns.indexOf("Weekday peak hour")]).toBe("07:00");
-    expect(out[columns.indexOf("Weekday hours with service")]).toBe("16");
-    expect(out[columns.indexOf("Weekday hours from first to last trip")]).toBe("18");
+    expect(out[columns.indexOf("Weekday median hours with service")]).toBe("16");
+    expect(out[columns.indexOf("Weekday median hours from first to last trip")]).toBe("18");
     expect(out[columns.indexOf("Most stops served in a day")]).toBe("30");
   });
 

@@ -104,6 +104,7 @@ function serviceLevelRows(versionId: string, workspaceId: string, count: number)
         route_short_name: String(Math.floor(index / 2) + 1),
         route_long_name: null,
         service_day: serviceDay,
+        representative_date: `2026-10-${String(5 + GTFS_SERVICE_DAY_NAMES.indexOf(serviceDay)).padStart(2, "0")}`,
         trips_per_day: 24,
         peak_headway_seconds: 1800,
         peak_headway_is_lower_bound: false,
@@ -335,8 +336,17 @@ describe("GET /api/gtfs/feeds/[feedId]/routes", () => {
     expect(notes.length).toBeGreaterThan(0);
     expect(notes.join("\n")).toContain("Headways are hourly averages");
 
+    // The date each day was counted on, which one of the notes says is reported.
+    expect(serviceLevelReads()[0].columns?.split(", ")).toContain("representative_date");
+    expect(rows[2]).toBe(
+      "Busiest date counted for each day,Monday 2026-10-05; Tuesday 2026-10-06; Wednesday 2026-10-07; " +
+        "Thursday 2026-10-08; Friday 2026-10-09; Saturday 2026-10-10; Sunday 2026-10-11"
+    );
+    expect(notes.join("\n")).toContain("that date is reported");
+    expect(rows[3]).toMatch(/^Weekday median,/);
+
     const blank = rows.indexOf("");
-    expect(blank).toBe(2 + notes.length);
+    expect(blank).toBe(4 + notes.length);
     expect(rows[blank + 1].startsWith("Route,Route name,Route ID,Direction,")).toBe(true);
     expect(rows.slice(blank + 2)).toHaveLength(json.lines.length);
     expect(mockAudit.info).toHaveBeenCalledWith(

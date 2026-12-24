@@ -21,7 +21,7 @@ import {
   median,
   type ServiceDayGroupingProfile,
 } from "./service-day-groups";
-import type { GtfsServiceDayName } from "./types";
+import { GTFS_SERVICE_DAY_NAMES, type GtfsServiceDayName } from "./types";
 
 /** What a group with no stored row says, on screen and in the file. */
 export const ROUTE_FREQUENCY_NO_SERVICE = "No service or not derived";
@@ -39,6 +39,7 @@ export const GTFS_ROUTE_FREQUENCY_COLUMNS = [
   "route_short_name",
   "route_long_name",
   "service_day",
+  "representative_date",
   "trips_per_day",
   "peak_headway_seconds",
   "peak_headway_is_lower_bound",
@@ -62,6 +63,8 @@ export type RouteServiceDayRow = {
   route_short_name: string | null;
   route_long_name: string | null;
   service_day: string;
+  /** The date this day's counts describe. Null on a row stored before the date was kept. */
+  representative_date: string | null;
   trips_per_day: number | null;
   peak_headway_seconds: number | null;
   peak_headway_is_lower_bound: boolean | null;
@@ -75,11 +78,16 @@ export type RouteServiceDayRow = {
 export type RouteFrequencyDayGroup = {
   key: string;
   label: string;
+  /** How many days of the group have a stored row. Above one, every figure here is a median. */
+  daysCounted: number;
   /** Trips on a representative day: the median of the days stored. Null when none is. */
   tripsPerDay: number | null;
   minTripsPerDay: number | null;
   maxTripsPerDay: number | null;
-  /** True when the days in the group do not all have the same service. */
+  /**
+   * True when the stored days differ in trips, peak headway or hours, or when
+   * a day of the group has no stored row while another has one.
+   */
   varies: boolean;
   /** Days of the group with no stored row, when at least one other day has one. */
   daysMissing: GtfsServiceDayName[];
@@ -87,6 +95,11 @@ export type RouteFrequencyDayGroup = {
   peakHeadwayMinutes: number | null;
   /** True when that headway is a floor: the busiest hour held one trip or none. */
   peakHeadwayIsMinimum: boolean;
+  /** The shortest and longest busiest-hour headway on any one stored day. */
+  minPeakHeadwayMinutes: number | null;
+  maxPeakHeadwayMinutes: number | null;
+  /** True when the longest of them is a floor. */
+  maxPeakHeadwayIsMinimum: boolean;
   /** The busiest hours the feed itself shows, counted from the start of the service day. */
   peakHours: number[];
   /** Clock hours with at least one trip, on a representative day. */
@@ -107,9 +120,20 @@ export type RouteFrequencyLine = {
   groups: RouteFrequencyDayGroup[];
 };
 
+/** The date one day's counts describe, across every stored row of that day. */
+export type RouteFrequencyDateCounted = {
+  day: GtfsServiceDayName;
+  /** The dates the stored rows name, earliest first. An import stores one. Empty when no row names any. */
+  dates: string[];
+  /** True when at least one stored row of the day names no date. */
+  someNotRecorded: boolean;
+};
+
 /** The table, with the day groups its lines are split into, in column order. */
 export type RouteFrequencyTable = {
-  groups: Array<{ key: string; label: string }>;
+  groups: Array<{ key: string; label: string; days: GtfsServiceDayName[] }>;
+  /** One entry per day with a stored row, in the order the groups list their days. */
+  datesCounted: RouteFrequencyDateCounted[];
   lines: RouteFrequencyLine[];
 };
 
@@ -129,6 +153,18 @@ export function routeServiceDayKey(row: Pick<RouteServiceDayRow, "route_id" | "d
 
 function present(values: Array<number | null | undefined>): number[] {
   return values.filter((value): value is number => typeof value === "number" && Number.isFinite(value));
+}
+
+/** Busiest-hour headway in minutes, to one decimal place, as the roll-up reads it. */
+function headwayMinutes(row: RouteServiceDayRow): number | null {
+  return row.peak_headway_seconds === null || row.peak_headway_seconds === undefined
+    ? null
+    : Math.round((row.peak_headway_seconds / 60) * 10) / 10;
+}
+
+/** True when the days do not all hold the same value. A day with none differs from a day with one. */
+function differs(values: Array<number | null | undefined>): boolean {
+  return new Set(values.map((value) => value ?? null)).size > 1;
 }
 
 const ROUTE_ORDER = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
@@ -158,10 +194,7 @@ export function buildRouteFrequencyTable(
         // Not read. See the header.
         firstDepartureSeconds: null,
         lastDepartureSeconds: null,
-        peakHeadwayMinutes:
-          row.peak_headway_seconds === null || row.peak_headway_seconds === undefined
-            ? null
-            : Math.round((row.peak_headway_seconds / 60) * 10) / 10,
+        peakHeadwayMinutes: headwayMinutes(row),
         // A reporting tier is not stored and this table shows none.
         frequentServiceTierMinutes: null,
         peakHour:
@@ -182,17 +215,30 @@ export function buildRouteFrequencyTable(
       // are floors. Anything but an explicit false counts as a floor.
       const floors = withHeadway.filter((row) => row.peak_headway_is_lower_bound !== false).length;
       const partlyMissing = stored.length > 0 && summary.daysMissing.length > 0;
+      const headways = present(withHeadway.map(headwayMinutes));
+      const longest = headways.length > 0 ? Math.max(...headways) : null;
 
       return {
         key: summary.group.key,
         label: summary.group.label,
+        daysCounted: stored.length,
         tripsPerDay: summary.tripsPerDay,
         minTripsPerDay: summary.minTripsPerDay,
         maxTripsPerDay: summary.maxTripsPerDay,
-        varies: summary.varies || partlyMissing,
+        varies:
+          summary.varies ||
+          partlyMissing ||
+          differs(stored.map(headwayMinutes)) ||
+          differs(stored.map((row) => row.served_hours)) ||
+          differs(stored.map((row) => row.span_hours)),
         daysMissing: partlyMissing ? summary.daysMissing : [],
         peakHeadwayMinutes: summary.medianPeakHeadwayMinutes,
         peakHeadwayIsMinimum: withHeadway.length > 0 && floors * 2 >= withHeadway.length,
+        minPeakHeadwayMinutes: headways.length > 0 ? Math.min(...headways) : null,
+        maxPeakHeadwayMinutes: longest,
+        maxPeakHeadwayIsMinimum: withHeadway.some(
+          (row) => headwayMinutes(row) === longest && row.peak_headway_is_lower_bound !== false
+        ),
         peakHours: summary.peakHours,
         hoursWithService: median(present(stored.map((row) => row.served_hours))),
         spanHours: median(present(stored.map((row) => row.span_hours))),
@@ -217,7 +263,23 @@ export function buildRouteFrequencyTable(
       ROUTE_ORDER.compare(left.routeId, right.routeId) ||
       (left.directionId ?? -1) - (right.directionId ?? -1)
   );
-  return { groups: profile.groups.map((group) => ({ key: group.key, label: group.label })), lines };
+
+  // An import counts each day on one date for the whole feed, so every row of
+  // a day should name the same one. Rows that name another, or none, are
+  // reported as they are and never folded into the first.
+  const dayOrder = [...new Set([...profile.groups.flatMap((group) => group.days), ...GTFS_SERVICE_DAY_NAMES])];
+  const datesCounted = dayOrder.flatMap((day): RouteFrequencyDateCounted[] => {
+    const dayRows = rows.filter((row) => row.service_day === day);
+    if (dayRows.length === 0) return [];
+    const dates = dayRows.map((row) => row.representative_date).filter((date): date is string => Boolean(date));
+    return [{ day, dates: [...new Set(dates)].sort(), someNotRecorded: dates.length < dayRows.length }];
+  });
+
+  return {
+    groups: profile.groups.map((group) => ({ key: group.key, label: group.label, days: [...group.days] })),
+    datesCounted,
+    lines,
+  };
 }
 
 /* -------------------------------------------------------------------------- */
@@ -233,6 +295,31 @@ export function routeFrequencyMissingDays(group: RouteFrequencyDayGroup): string
   return group.daysMissing.map(dayLabel).join(", ");
 }
 
+/** What heads the dates each day was counted on, on screen and in the file. */
+export const ROUTE_FREQUENCY_DATES_LABEL = "Busiest date counted for each day";
+
+/** What a day says when its stored rows name no date. */
+export const ROUTE_FREQUENCY_DATE_NOT_RECORDED = "not recorded";
+
+/** "Monday 2026-10-05; Saturday not recorded". Empty when the table has no stored row. */
+export function routeFrequencyDatesCounted(table: Pick<RouteFrequencyTable, "datesCounted">): string {
+  return (table.datesCounted ?? [])
+    .map((entry) => {
+      if (entry.dates.length === 0) return `${dayLabel(entry.day)} ${ROUTE_FREQUENCY_DATE_NOT_RECORDED}`;
+      const partly = entry.someNotRecorded ? ` (${ROUTE_FREQUENCY_DATE_NOT_RECORDED} for some routes)` : "";
+      return `${dayLabel(entry.day)} ${entry.dates.join(" and ")}${partly}`;
+    })
+    .join("; ");
+}
+
+/** True when a group holds more than one day, so its figures are medians. */
+function isMedianGroup(group: { days?: readonly GtfsServiceDayName[] }): boolean {
+  return (group.days?.length ?? 0) > 1;
+}
+
+/** What a group of several days says its medians are taken over, in the file. */
+export const ROUTE_FREQUENCY_MEDIAN_BASIS = "The median of the days with service. A day with none is listed, not counted as 0.";
+
 /** "07:00", or "07:00, 16:00" when the days of a group peak at different hours. */
 export function routeFrequencyPeakHours(group: RouteFrequencyDayGroup): string {
   return group.peakHours.map((hour) => formatServiceDaySeconds(hour * 3600)).join(", ");
@@ -242,28 +329,65 @@ export function routeFrequencyPeakHours(group: RouteFrequencyDayGroup): string {
 /* The file                                                                     */
 /* -------------------------------------------------------------------------- */
 
+function yesNo(value: boolean): string {
+  return value ? "Yes" : "No";
+}
+
+/**
+ * The columns each day group adds. `label` is the group's name, followed by
+ * "median" when the group holds several days, so the statistic is named where
+ * the number is. `severalDays` columns compare the days of a group, and a group
+ * of one day has nothing to compare.
+ */
 const GROUP_CSV_COLUMNS: ReadonlyArray<{
-  heading: (label: string) => string;
+  heading: (label: string, group: string) => string;
   cell: (group: RouteFrequencyDayGroup) => unknown;
+  severalDays?: true;
 }> = [
   { heading: (label) => `${label} trips per day`, cell: (group) => group.tripsPerDay ?? ROUTE_FREQUENCY_NO_SERVICE },
-  { heading: (label) => `${label} fewest trips in a day`, cell: (group) => group.minTripsPerDay },
-  { heading: (label) => `${label} most trips in a day`, cell: (group) => group.maxTripsPerDay },
-  { heading: (label) => `${label} days with no service or not derived`, cell: routeFrequencyMissingDays },
+  { heading: (_, group) => `${group} fewest trips in a day`, cell: (group) => group.minTripsPerDay },
+  { heading: (_, group) => `${group} most trips in a day`, cell: (group) => group.maxTripsPerDay },
+  { heading: (_, group) => `${group} days with no service or not derived`, cell: routeFrequencyMissingDays },
   { heading: (label) => `${label} peak headway (minutes)`, cell: (group) => group.peakHeadwayMinutes },
   {
     heading: (label) => `${label} peak headway is a minimum`,
-    cell: (group) => (group.peakHeadwayMinutes === null ? null : group.peakHeadwayIsMinimum ? "Yes" : "No"),
+    cell: (group) => (group.peakHeadwayMinutes === null ? null : yesNo(group.peakHeadwayIsMinimum)),
   },
-  { heading: (label) => `${label} peak hour`, cell: routeFrequencyPeakHours },
+  {
+    heading: (_, group) => `${group} shortest peak headway in a day (minutes)`,
+    cell: (group) => group.minPeakHeadwayMinutes,
+    severalDays: true,
+  },
+  {
+    heading: (_, group) => `${group} longest peak headway in a day (minutes)`,
+    cell: (group) => group.maxPeakHeadwayMinutes,
+    severalDays: true,
+  },
+  {
+    heading: (_, group) => `${group} longest peak headway is a minimum`,
+    cell: (group) => (group.maxPeakHeadwayMinutes === null ? null : yesNo(group.maxPeakHeadwayIsMinimum)),
+    severalDays: true,
+  },
+  { heading: (_, group) => `${group} peak hour`, cell: routeFrequencyPeakHours },
   { heading: (label) => `${label} hours with service`, cell: (group) => group.hoursWithService },
   { heading: (label) => `${label} hours from first to last trip`, cell: (group) => group.spanHours },
+  {
+    heading: (_, group) => `${group} service varies by day`,
+    cell: (group) => (group.tripsPerDay === null ? null : yesNo(group.varies)),
+    severalDays: true,
+  },
 ];
 
+/** The columns one group gets: all of them for several days, and no day-to-day comparison for one. */
+function groupCsvColumns(group: RouteFrequencyTable["groups"][number]) {
+  return GROUP_CSV_COLUMNS.filter((column) => !column.severalDays || isMedianGroup(group));
+}
+
 /**
- * The table as a file a planner opens. The feed, its service window and every
- * note that qualifies the numbers come first, one per row, then a blank row,
- * the column names and one row per line of the table.
+ * The table as a file a planner opens. The feed, its service window, the date
+ * each day was counted on, what a group of days reports and every note that
+ * qualifies the numbers come first, one per row, then a blank row, the column
+ * names and one row per line of the table.
  */
 export function routeFrequencyCsv(input: {
   feedName: string;
@@ -271,9 +395,12 @@ export function routeFrequencyCsv(input: {
   caveats: readonly string[];
   table: RouteFrequencyTable;
 }): string {
+  const dates = routeFrequencyDatesCounted(input.table);
   const heading = [
     ["Route frequency", input.feedName],
     ["Service window", input.serviceWindow],
+    ...(dates ? [[ROUTE_FREQUENCY_DATES_LABEL, dates]] : []),
+    ...input.table.groups.filter(isMedianGroup).map((group) => [`${group.label} median`, ROUTE_FREQUENCY_MEDIAN_BASIS]),
     ...input.caveats.map((caveat) => ["Note", caveat]),
   ].map((cells) => cells.map(escapeCsvField).join(","));
 
@@ -282,7 +409,11 @@ export function routeFrequencyCsv(input: {
     "Route name",
     "Route ID",
     "Direction",
-    ...input.table.groups.flatMap((group) => GROUP_CSV_COLUMNS.map((column) => column.heading(group.label))),
+    ...input.table.groups.flatMap((group) =>
+      groupCsvColumns(group).map((column) =>
+        column.heading(isMedianGroup(group) ? `${group.label} median` : group.label, group.label)
+      )
+    ),
     "Most stops served in a day",
   ];
 
@@ -292,7 +423,9 @@ export function routeFrequencyCsv(input: {
       line.longName,
       line.routeId,
       line.directionId ?? ROUTE_FREQUENCY_NO_DIRECTION,
-      ...line.groups.flatMap((group) => GROUP_CSV_COLUMNS.map((column) => column.cell(group))),
+      ...line.groups.flatMap((group, index) =>
+        groupCsvColumns(input.table.groups[index]).map((column) => column.cell(group))
+      ),
       line.stopsServed,
     ]
       .map(csvCellForValue)
