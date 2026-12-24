@@ -410,6 +410,21 @@ describe("WorkspaceTeamPanel invitation outcomes", () => {
     expect(shown.nextElementSibling).toContainElement(link);
   });
 
+  it.each([
+    { reissued: true, shown: 1 },
+    { reissued: false, shown: 0 },
+  ])("says so only when a new link cancels an earlier one: $reissued", async ({ reissued, shown }) => {
+    mutationResponse = jsonResponse({ invitationUrl: "https://openplan.example/i/2", email: "new@agency.gov", reissued });
+    render(<WorkspaceTeamPanel workspaceId={WORKSPACE_ID} workspaceName="Foothill COG & Transit" canManage />);
+    await screen.findByText("owner@agency.gov");
+
+    fireEvent.change(screen.getByLabelText("Work email"), { target: { value: "new@agency.gov" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create invitation" }));
+
+    await screen.findByText("https://openplan.example/i/2");
+    expect(screen.queryAllByText("The earlier link for new@agency.gov no longer works.")).toHaveLength(shown);
+  });
+
   it("no longer says that signing in is enough to join", async () => {
     render(<WorkspaceTeamPanel workspaceId={WORKSPACE_ID} workspaceName="Foothill COG & Transit" canManage />);
     expect(

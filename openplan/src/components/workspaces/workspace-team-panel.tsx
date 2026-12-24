@@ -141,7 +141,11 @@ export function WorkspaceTeamPanel({ workspaceId, workspaceName, canManage }: Wo
   const [callerUserId, setCallerUserId] = useState<string | null>(null);
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<InviteRole>("member");
-  const [readyInvite, setReadyInvite] = useState<{ url: string; email: string } | null>(null);
+  const [readyInvite, setReadyInvite] = useState<{
+    url: string;
+    email: string;
+    replacedEarlier: boolean;
+  } | null>(null);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selfChangeNotice, setSelfChangeNotice] = useState<string | null>(null);
@@ -221,7 +225,11 @@ export function WorkspaceTeamPanel({ workspaceId, workspaceName, canManage }: Wo
       if (!res.ok) throw new Error(body.error ?? "Could not create the invitation");
       setReadyInvite(
         typeof body.invitationUrl === "string"
-          ? { url: body.invitationUrl, email: typeof body.email === "string" ? body.email : email.trim() }
+          ? {
+              url: body.invitationUrl,
+              email: typeof body.email === "string" ? body.email : email.trim(),
+              replacedEarlier: body.reissued === true,
+            }
           : null
       );
       setEmail("");
@@ -422,6 +430,9 @@ export function WorkspaceTeamPanel({ workspaceId, workspaceName, canManage }: Wo
             OpenPlan does not email invitations. This link is shown once. If you lose it, create a
             new invitation.
           </p>
+          {readyInvite.replacedEarlier ? (
+            <p className="mt-1">The earlier link for {readyInvite.email} no longer works.</p>
+          ) : null}
           <code className="mt-2 block break-all rounded bg-background/70 px-2 py-1 text-xs">{readyInvite.url}</code>
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <Button
