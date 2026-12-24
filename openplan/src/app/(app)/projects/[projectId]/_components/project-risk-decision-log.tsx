@@ -7,6 +7,9 @@ import {
 } from "@/components/projects/record-assignee";
 import { RecordAssigneeControl } from "@/components/projects/record-assignee-control";
 import { RecordEditControl } from "@/components/projects/record-edit-control";
+import { DecisionOutcomeControl } from "@/components/projects/decision-outcome-control";
+import { dateTimeInputOf, todayIn, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 import {
   fmtDateTime,
   titleize,
@@ -61,6 +64,8 @@ type ProjectRiskAndDecisionLogProps = {
   meetingsReadFailed?: boolean;
   /** Lanes holding more rows than were read. */
   truncated?: { risks: boolean; issues: boolean; decisions: boolean; meetings: boolean };
+  /** The project's workspace calendar: decision days and meeting times are read and typed on it. */
+  calendar: WorkspaceCalendar;
   /**
    * The workspace roster, or an explicit failure, for the issue lane's
    * assignee. Required for the same reason `projectId` is: an optional prop the
@@ -95,8 +100,11 @@ export function ProjectRiskAndDecisionLog({
   decisionsReadFailed = false,
   meetingsReadFailed = false,
   truncated,
+  calendar,
   assigneeRoster,
 }: ProjectRiskAndDecisionLogProps) {
+  // A UTC fallback turns over early across the Americas, so the browser's day stands in.
+  const today = calendar.source === "utc_fallback" ? undefined : todayIn(calendar.timeZone);
   // Open work first, newest change first within each; settled rows wait behind "Show all".
   const orderedRisks = [...(risks ?? [])].sort((left, right) => Number(isSettledRisk(left)) - Number(isSettledRisk(right)));
   const orderedIssues = [...(issues ?? [])].sort(
@@ -251,12 +259,23 @@ export function ProjectRiskAndDecisionLog({
                     <div className="space-y-1.5">
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <h3 className="module-record-title">{decision.title}</h3>
-                        {decision.decided_at ? <p className="module-record-stamp">{fmtDateTime(decision.decided_at)}</p> : null}
+                        {decision.decided_at ? <p className="module-record-stamp">{formatWorkDeadlineDate(decision.decided_at, calendar.timeZone)}</p> : null}
                       </div>
                       <p className="module-record-summary">{decision.rationale}</p>
                     </div>
                     {decision.impact_summary ? (
                       <p className="mt-1.5 text-label text-muted-foreground">{decision.impact_summary}</p>
+                    ) : null}
+                    {decision.status === "proposed" ? (
+                      <DecisionOutcomeControl
+                        projectId={projectId}
+                        decisionId={decision.id}
+                        title={decision.title}
+                        rationale={decision.rationale}
+                        impactSummary={decision.impact_summary}
+                        canWrite={canWrite}
+                        today={today}
+                      />
                     ) : null}
                   </div>
                 </div>
@@ -297,8 +316,21 @@ export function ProjectRiskAndDecisionLog({
                       {meeting.attendees_summary ? (
                         <p className="text-xs text-muted-foreground">Attendees: {meeting.attendees_summary}</p>
                       ) : null}
-                      <p className="module-record-summary">{meeting.notes || "No notes yet."}</p>
+                      <p className="module-record-summary whitespace-pre-line">{meeting.notes || "No notes yet."}</p>
                     </div>
+                    <RecordEditControl
+                      projectId={projectId}
+                      recordId={meeting.id}
+                      recordType="meeting"
+                      values={{
+                        title: meeting.title,
+                        meetingAt: dateTimeInputOf(meeting.meeting_at, calendar.timeZone),
+                        attendeesSummary: meeting.attendees_summary,
+                        notes: meeting.notes,
+                      }}
+                      calendar={calendar}
+                      canWrite={canWrite}
+                    />
                   </div>
                 </div>
               )}

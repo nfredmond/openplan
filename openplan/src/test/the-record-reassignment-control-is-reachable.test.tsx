@@ -324,6 +324,7 @@ async function renderProjectRecordSurfaces({
         issues={lanes.issues}
         decisions={lanes.decisions}
         meetings={lanes.meetings}
+        calendar={{ timeZone: "UTC", source: "utc_fallback" }}
         assigneeRoster={{ ok: true, members: ROSTER_MEMBERS }}
       />
     </>

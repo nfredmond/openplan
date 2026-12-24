@@ -203,6 +203,9 @@ export default async function ProjectDetailPage({
   const { binding: stageGateBinding, unavailableReason: reviewUnavailableReason } =
     resolveBoundStageGateTemplate(workspaceData, workspaceRead.error);
 
+  // The clock and calendar every recorded time on this page is printed on.
+  const calendar = await loadWorkspaceCalendar(supabase, project.workspace_id);
+
   // The project's own corridors, for the backdrop-presence panel. Read through
   // the pending-schema fallback like every other optional table on this page, so
   // a deployment that has not applied the corridor migration renders a stated
@@ -1297,7 +1300,7 @@ export default async function ProjectDetailPage({
             submittalsReadFailed={projectSubmittalsReadFailed}
             prioritizedSubmittals={prioritizedSubmittals}
             truncated={scheduleTruncated}
-            calendar={await loadWorkspaceCalendar(supabase, project.workspace_id)}
+            calendar={calendar}
             invoicesReadFailed={projectInvoicesReadFailed}
             deliverables={deliverables}
             deliverableReadState={deliverableReadState}
@@ -1413,6 +1416,7 @@ export default async function ProjectDetailPage({
             decisionsReadFailed={decisionsReadFailed}
             meetingsReadFailed={meetingsReadFailed}
             truncated={recordTruncated}
+            calendar={calendar}
             assigneeRoster={assigneeRoster}
           />
 
