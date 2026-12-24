@@ -47,18 +47,13 @@ export type InsightPoint = {
  *                     migration. A named operator move fixes it.
  *  - `truncated`    — more rows exist than were read, so any total drawn from
  *                     them would be an undercount presented as a count.
- *  - `impossible`   — the read succeeded and handed back a value that cannot
- *                     exist (a negative count of queued work). Something
- *                     upstream is counting wrong, and clamping it to zero would
- *                     render that bug as "nothing is queued".
  */
 export type InsightBlockedKind =
   | "empty"
   | "insufficient"
   | "unreadable"
   | "pending"
-  | "truncated"
-  | "impossible";
+  | "truncated";
 
 export type InsightSeries = {
   points: InsightPoint[];
@@ -134,13 +129,6 @@ export type DashboardRunRow = {
   metrics?: unknown;
   summary_text?: string | null;
   report_generated_count?: number | null;
-};
-
-export type DashboardLaneCount = {
-  label: string;
-  value: number;
-  /** What the number counts, shown in the tooltip and the table. */
-  detail: string;
 };
 
 /** A trend needs at least two observations. One point is a reading, not a trend. */
@@ -283,72 +271,4 @@ export function recentOverallScores(
   }
 
   return series(scored.slice(-limit));
-}
-
-/**
- * Where the workspace's attention is being asked for, by lane.
- *
- * Lanes with nothing outstanding are kept at zero on purpose: here the zero IS
- * the measurement — "nothing queued in Grants" is a real, useful reading — and
- * dropping empty lanes would make the chart's shape depend on which lanes
- * happened to be busy.
- *
- * THE CLAMP IS GONE, AND DELETING IT IS THE POINT (2026-08-13). This function
- * used to write `Math.max(0, lane.value)`. A lane count is the size of a queue,
- * so a negative one is not a small error to tidy up — it cannot happen, and its
- * appearance means something upstream is counting wrong. Clamping it produced
- * all-zero lanes, which fell straight into the branch below and told the planner
- * "Every lane is clear — nothing is queued", turning a counting bug into a
- * reassuring sentence. That is precisely the failure this module exists to
- * refuse, so an impossible value now blocks the figure and says what it saw.
- * Non-finite values (a NaN from a subtraction of two missing counts) go the same
- * way, for the same reason.
- */
-export function lanePressure(lanes: readonly DashboardLaneCount[]): InsightSeries {
-  if (lanes.length === 0) {
-    return blocked("No workspace lanes reported a queue, so there is nothing to compare.", "empty");
-  }
-
-  const impossible = lanes.filter((lane) => !Number.isFinite(lane.value) || lane.value < 0);
-  if (impossible.length > 0) {
-    const named = impossible.map((lane) => `${lane.label} (${lane.value})`).join(", ");
-    return blocked(
-      `${named} reported a count that cannot exist: a queue cannot hold fewer than nothing. Something upstream is counting wrong, so nothing is drawn here. This is a fault, not an empty queue: do not read it as "no open work".`,
-      "impossible"
-    );
-  }
-
-  const points = lanes.map((lane) => ({
-    label: lane.label,
-    value: lane.value,
-    detail: lane.detail,
-  }));
-
-  if (points.every((point) => point.value === 0)) {
-    return blocked(
-      "Every lane is clear: nothing is queued in RTP, grants, engagement, modeling or aerial right now.",
-      "empty"
-    );
-  }
-
-  return series(points);
-}
-
-/** Reports generated across all runs — a single headline, not a chart. */
-export function reportsGenerated(runs: readonly DashboardRunRow[]): number {
-  return runs.reduce((total, run) => total + Math.max(0, run.report_generated_count ?? 0), 0);
-}
-
-/** Median composite score, or null when nothing has scored. Median, not mean: one screening outlier should not move the headline. */
-export function medianOverallScore(runs: readonly DashboardRunRow[]): number | null {
-  const scores = runs
-    .map((run) => readOverallScore(run.metrics))
-    .filter((score): score is number => score !== null)
-    .sort((a, b) => a - b);
-
-  if (scores.length === 0) return null;
-  const middle = Math.floor(scores.length / 2);
-  return scores.length % 2 === 0
-    ? Math.round((scores[middle - 1] + scores[middle]) / 2)
-    : scores[middle];
 }

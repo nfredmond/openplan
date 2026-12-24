@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import type { ComponentPropsWithoutRef } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -51,6 +51,10 @@ let recordedSelects: RecordedSelect[] = [];
 let transitFeedsResult: { data: unknown; error: { message: string } | null };
 /** What `gtfs_feed_versions` answers — where the service window lives. */
 let transitFeedVersionsResult: { data: unknown; error: { message: string } | null };
+/** What any other table answers. Unset tables are empty. */
+let tableResults: Record<string, { data: unknown; error: { message: string } | null }> = {};
+/** Every prop the record composer was mounted with, or null if it never mounted. */
+let composerProps: Record<string, unknown> | null = null;
 /** Every prop the ingest panel was mounted with, or null if it never mounted. */
 let ingestPanelProps: Record<string, unknown> | null = null;
 
@@ -69,6 +73,11 @@ function makeChain(table: string, resolve: () => { data: unknown; error: unknown
   chain.in = vi.fn(() => chain);
   chain.order = vi.fn(() => chain);
   chain.limit = vi.fn(() => chain);
+  // Answers one page of the fixture, so a read that stops early is visible.
+  chain.range = vi.fn(async (from: number, to: number) => {
+    const { data, error } = resolve();
+    return { data: Array.isArray(data) ? data.slice(from, to + 1) : data, error };
+  });
   chain.maybeSingle = vi.fn(async () => resolve());
   chain.single = vi.fn(async () => resolve());
   chain.then = (onFulfilled: (value: unknown) => unknown, onRejected?: (reason: unknown) => unknown) =>
@@ -113,7 +122,10 @@ vi.mock("@/components/cartographic/cartographic-surface-wide", () => ({
 }));
 
 vi.mock("@/components/data-hub/data-hub-record-composer", () => ({
-  DataHubRecordComposer: () => <div data-testid="data-hub-record-composer" />,
+  DataHubRecordComposer: (props: Record<string, unknown>) => {
+    composerProps = props;
+    return <div data-testid="data-hub-record-composer" />;
+  },
 }));
 
 vi.mock("@/components/operations/workspace-runtime-cue", () => ({
@@ -159,9 +171,11 @@ function transitVersionProjection(): string | undefined {
   return recordedSelects.find((entry) => entry.table === "gtfs_feed_versions")?.columns;
 }
 
-describe("DataHubPage — the transit feed card", () => {
+describe("DataHubPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    tableResults = {};
+    composerProps = null;
     recordedSelects = [];
     transitFeedsResult = { data: [], error: null };
     transitFeedVersionsResult = { data: [], error: null };
@@ -188,10 +202,119 @@ describe("DataHubPage — the transit feed card", () => {
         makeChain(table, () => {
           if (table === "gtfs_feeds") return transitFeedsResult;
           if (table === "gtfs_feed_versions") return transitFeedVersionsResult;
-          return { data: [], error: null };
+          return tableResults[table] ?? { data: [], error: null };
         })
       ),
     });
+  });
+
+  const CONNECTOR = {
+    key: "k", source_type: "census", category: "federal", status: "active", cadence: "annual", auth_mode: "none",
+    policy_monitor_enabled: false, updated_at: "2026-08-01T00:00:00.000Z",
+  };
+  const DATASET = {
+    connector_id: null, status: "ready", geography_scope: "tract", geometry_attachment: "analysis_tracts",
+    refresh_cadence: "manual", row_count: null, updated_at: "2026-08-01T00:00:00.000Z",
+  };
+  const many = <T,>(count: number, build: (index: number) => T) => Array.from({ length: count }, (_, index) => build(index));
+  const figure = (label: string) =>
+    within(screen.getByLabelText("Data figures")).getByText(label).closest("div") as HTMLElement;
+
+  it("counts and offers every connector, dataset and refresh, not only the newest", async () => {
+    tableResults = {
+      data_connectors: {
+        data: many(12, (index) => ({ ...CONNECTOR, id: `c-${index}`, display_name: `Source ${index}` })),
+        error: null,
+      },
+      data_datasets: {
+        // More than one page of a read, and the last one points at the last connector.
+        data: many(514, (index) => ({
+          ...DATASET, id: `d-${index}`, name: `Dataset ${index}`, connector_id: index === 513 ? "c-11" : null,
+        })),
+        error: null,
+      },
+      data_refresh_jobs: {
+        data: many(9, (index) => ({
+          id: `j-${index}`, job_name: `Refresh ${index}`, job_type: "refresh", status: "succeeded",
+          refresh_mode: "manual", dataset_id: "d-513", connector_id: null, created_at: "2026-08-01T00:00:00.000Z",
+        })),
+        error: null,
+      },
+    };
+
+    await renderPage();
+
+    expect(figure("Connectors")).toHaveTextContent("12");
+    expect(figure("Datasets")).toHaveTextContent("514");
+    expect(figure("Refreshes recorded")).toHaveTextContent("9");
+    expect(screen.getByText("Source 11")).toBeInTheDocument();
+    expect(screen.getByText("Dataset 513")).toBeInTheDocument();
+    expect(screen.getByText("4 more connectors")).toBeInTheDocument();
+    expect(screen.getByText("Connector Source 11")).toBeInTheDocument();
+    expect(composerProps?.connectors).toHaveLength(12);
+    expect(composerProps?.datasets).toHaveLength(514);
+  });
+
+  it("reports a failed dataset read as unavailable, never as an empty workspace", async () => {
+    tableResults = {
+      data_connectors: { data: [{ ...CONNECTOR, id: "c-1", display_name: "Census" }], error: null },
+      data_datasets: { data: null, error: { message: "permission denied for table data_datasets" } },
+    };
+
+    await renderPage();
+
+    expect(screen.getByText(/could not read datasets/i)).toBeInTheDocument();
+    expect(figure("Datasets")).toHaveTextContent("Not available");
+    expect(figure("Connectors")).toHaveTextContent("1");
+    expect(screen.queryByText("No datasets registered yet.")).toBeNull();
+    expect(composerProps?.datasets).toBeNull();
+  });
+
+  it("does not call a dataset unused, or manual, when its links or source could not be read", async () => {
+    tableResults = {
+      data_connectors: { data: null, error: { message: "timeout" } },
+      data_datasets: { data: [{ ...DATASET, id: "d-1", name: "Tracts", connector_id: "c-1" }], error: null },
+      data_dataset_project_links: { data: null, error: { message: "timeout" } },
+    };
+
+    await renderPage();
+
+    expect(screen.getByText(/could not read source connections and project links/i)).toBeInTheDocument();
+    expect(screen.queryByText("Registry only")).toBeNull();
+    expect(screen.queryByText("Manual dataset")).toBeNull();
+    expect(screen.getByText("Connector unavailable")).toBeInTheDocument();
+  });
+
+  it("keeps an uninstalled database update separate from a failed read", async () => {
+    tableResults = {
+      data_datasets: { data: null, error: { message: 'relation "data_datasets" does not exist' } },
+    };
+
+    await renderPage();
+
+    expect(screen.getByText(/database update has not been applied/i)).toBeInTheDocument();
+    expect(screen.queryByText(/could not read datasets/i)).toBeNull();
+    expect(figure("Datasets")).toHaveTextContent("Not available");
+  });
+
+  it("offers registration to members who can save and not to viewers", async () => {
+    await renderPage();
+    expect(screen.getByTestId("data-hub-record-composer")).toBeInTheDocument();
+    expect(screen.getByText("Register a dataset")).toBeInTheDocument();
+  });
+
+  it("shows a viewer no registration form or buttons", async () => {
+    loadCurrentWorkspaceMembershipMock.mockResolvedValue({
+      membership: { workspace_id: WORKSPACE_ID, role: "viewer" },
+      workspace: { id: WORKSPACE_ID, name: "Planning Workspace" },
+    });
+
+    await renderPage();
+
+    expect(screen.queryByTestId("data-hub-record-composer")).toBeNull();
+    expect(screen.queryByText("Register a dataset")).toBeNull();
+    expect(screen.queryByText("Register a data source")).toBeNull();
+    expect(screen.getByText("No datasets registered yet.")).toBeInTheDocument();
   });
 
   it("no longer claims transit feed uploads already work", async () => {

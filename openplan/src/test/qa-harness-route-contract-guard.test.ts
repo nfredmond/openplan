@@ -541,13 +541,43 @@ function walkSrc(dir: string): string[] {
 
 type SelectorNeedle = { file: string; needle: string; caseInsensitive: boolean };
 
-/** getByText literals + role-name regexes that reduce to plain text. */
+/**
+ * Quoted strings given to getByRole's `name`, getByLabel and getByPlaceholder.
+ * Playwright matches these ignoring case unless `exact: true` is set. Anchored
+ * to the call, because a bare `name: '...'` is also how a script names data.
+ */
+function quotedSelectorNames(source: string): Array<{ raw: string; exact: boolean }> {
+  const found: Array<{ raw: string; exact: boolean }> = [];
+  const options = String.raw`\{((?:'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|[^{}'"])*)\}`;
+  for (const match of source.matchAll(new RegExp(String.raw`getByRole\(\s*(['"])\w+\1\s*,\s*${options}`, "g"))) {
+    const name = match[2].match(/(?:^|[\s,])name:\s*(['"])((?:\\.|(?!\1).)*)\1/);
+    if (name) found.push({ raw: name[2], exact: /\bexact:\s*true\b/.test(match[2]) });
+  }
+  const labelled = String.raw`getBy(?:Label|Placeholder)\(\s*(['"])((?:\\.|(?!\1).)*)\1\s*(?:,\s*${options})?`;
+  for (const match of source.matchAll(new RegExp(labelled, "g"))) {
+    found.push({ raw: match[2], exact: /\bexact:\s*true\b/.test(match[3] ?? "") });
+  }
+  return found;
+}
+
+/** Quoted selectors, plus regex selectors that reduce to plain text. */
 function harnessSelectorNeedles(): { needles: SelectorNeedle[]; skippedComplex: number } {
   const needles: SelectorNeedle[] = [];
   let skippedComplex = 0;
 
   for (const file of harnessFiles()) {
     const source = readFileSync(path.join(HARNESS_DIR, file), "utf8");
+
+    // Until 2026-12-24 only getByText literals were read, so the renamed
+    // "Area to fly" heading broke the nightly run for a week unnoticed.
+    const quoted = quotedSelectorNames(source);
+    for (const { raw, exact } of quoted) {
+      // Selected more than once is still a selector. Exempt it only when the
+      // string also appears outside a selector, as data the script wrote.
+      const asSelector = quoted.filter((entry) => entry.raw === raw).length;
+      const elsewhere = source.split(raw).length - 1 > asSelector;
+      if (!elsewhere) needles.push({ file, needle: raw.replace(/\\(['"])/g, "$1"), caseInsensitive: !exact });
+    }
 
     for (const match of source.matchAll(/getByText\(\s*(['"])((?:\\.|(?!\1).)*)\1/g)) {
       const literal = match[2].replace(/\\(['"])/g, "$1");
@@ -560,7 +590,7 @@ function harnessSelectorNeedles(): { needles: SelectorNeedle[]; skippedComplex: 
     // Role-name regexes AND getByText regexes — the first version read only
     // `name:` regexes, so `getByText(/…/i)` selectors were invisible and a
     // planted dead one sailed through the mutation check (2026-08-04).
-    for (const match of source.matchAll(/(?:name:\s*|getByText\(\s*)\/((?:[^/\\]|\\.)+)\/(i?)/g)) {
+    for (const match of source.matchAll(/(?:name:\s*|getBy(?:Text|Label|Placeholder)\(\s*)\/((?:[^/\\]|\\.)+)\/(i?)/g)) {
       const bare = match[1].replace(/^\^/, "").replace(/\$$/, "");
       if (/[.*+?()[\]{}|]/.test(bare.replace(/\\[.*+?()[\]{}|]/g, ""))) {
         skippedComplex += 1; // a real regex — not statically checkable
@@ -596,10 +626,10 @@ describe("every UI copy string the qa-harness targets still renders somewhere", 
   });
 
   it("scans a real selector population (guard is not vacuous)", () => {
-    // 70 checkable needles today after the self-authored exemption; the floor
+    // 241 checkable needles on 2026-12-24 after the self-authored exemption; the floor
     // exists so the scan cannot quietly degrade to matching nothing.
     const { needles } = harnessSelectorNeedles();
-    expect(needles.length).toBeGreaterThan(60);
+    expect(needles.length).toBeGreaterThan(220);
     // Check entity decoding independently of the wording of any one heading.
     expect(decodeJsxEntities("Model&apos;s runs &amp; results")).toBe("Model's runs & results");
     expect(corpus).toContain("Model runs");

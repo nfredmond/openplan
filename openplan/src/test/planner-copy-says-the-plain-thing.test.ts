@@ -214,9 +214,9 @@ const BASELINE: Readonly<Record<string, number>> = {
   downstream: 7,
   durable: 1,
   entity: 0,
-  geometry: 10,
+  geometry: 9,
   "governance hold": 2,
-  ingest: 7,
+  ingest: 6,
   input: 30,
   intake: 2,
   lane: 0,
@@ -231,17 +231,17 @@ const BASELINE: Readonly<Record<string, number>> = {
   populate: 1,
   posture: 12,
   preset: 11,
-  provenance: 7,
+  provenance: 6,
   readiness: 26,
   // Safety must distinguish crash records from people killed or injured.
   // 232 on 2026-11-02, not new copy: an `&mdash;` in rtp-horizon-band-editor.tsx
   // put a `;` in that paragraph, so LOOKS_LIKE_CODE skipped it. Without the dash
   // the scan reads it, and its two uses ("nowhere to record revenue") are the verb.
-  record: 228,
+  record: 226,
   registry: 9,
   resolve: 2,
   scaffold: 3,
-  schema: 3,
+  schema: 2,
   signal: 4,
   spine: 2,
   "study area": 20,

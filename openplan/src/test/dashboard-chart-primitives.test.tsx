@@ -100,17 +100,14 @@ describe("money drawn beyond the award", () => {
 
 /**
  * The blocked note is the one place a failed read and an empty workspace are
- * told apart on screen. `impossible` was added 2026-08-13 for a lane count that
- * cannot exist, and it must not collapse into the default "Nothing here yet".
+ * told apart on screen.
  */
 describe("the sentence shown instead of a figure", () => {
-  it("gives an impossible value its own lead, not the empty one", () => {
-    const { unmount } = render(
-      <ChartBlockedNote reason="Grants (-3) reported a count that cannot exist." kind="impossible" />
-    );
+  it("gives a failed read its own lead, not the empty one", () => {
+    const { unmount } = render(<ChartBlockedNote reason="The runs could not be read." kind="unreadable" />);
     const note = screen.getByTestId("chart-blocked");
-    expect(note).toHaveAttribute("data-blocked-kind", "impossible");
-    expect(note).toHaveTextContent("Something is counted wrong");
+    expect(note).toHaveAttribute("data-blocked-kind", "unreadable");
+    expect(note).toHaveTextContent("Could not be read");
     expect(note).not.toHaveTextContent("Nothing here yet");
     unmount();
 

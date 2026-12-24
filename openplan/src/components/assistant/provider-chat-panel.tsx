@@ -4,9 +4,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ChatReviewCancelled, advanceRetainedChatProgress, type RetainedChatProgress } from "@/lib/assistant/chat-stream";
 import type { AssistantChatAcceptedGrantV1 } from "@/lib/assistant/provider-chat-task";
 import type { ChatIntentReview } from "@/lib/assistant/provider-chat-intents";
-import { ApprovedSubmittalRecovery } from "./approved-hold-recovery";
+import { Button } from "@/components/ui/button";
 
 type Option = { id: string; selection: Pick<AssistantChatAcceptedGrantV1["selection"], "modelId" | "endpoint" | "authMode"> };
+type OtherProject = { id: string; name: string; workspace_id: string };
+// One request can cover 25 projects, counting the one this page is about.
+const MAX_PROJECTS = 25;
 type Prepared = { canonical: string; digest: string; turnId: string };
 type IntentStatus = { intentId: string; state: string; executionState: string; receiptState: string; originalApprovalId: string | null; recoveryHref: string };
 const chatUrl = "/api/assistant/providers/chat";
@@ -20,14 +23,16 @@ const post = <T,>(url: string, body: unknown) => json<T>(url, { method: "POST", 
 
 export function ProviderChatPanel({ workspaceId, projectId, onReview }: { workspaceId: string; projectId: string | null; onReview: (review: ChatIntentReview) => Promise<void> }) {
   const [opened, setOpened] = useState(false), [options, setOptions] = useState<Option[]>([]), [selected, setSelected] = useState("");
-  const [question, setQuestion] = useState(""), [additionalIds, setAdditionalIds] = useState(""), [includeIndex, setIncludeIndex] = useState(false);
+  const [question, setQuestion] = useState(""), [otherIds, setOtherIds] = useState<string[]>([]), [includeIndex, setIncludeIndex] = useState(false);
   const [prepared, setPrepared] = useState<Prepared | null>(null), [acknowledged, setAcknowledged] = useState(false);
   const [active, setActive] = useState<string | null>(null), [view, setView] = useState<RetainedChatProgress | null>(null);
   const [history, setHistory] = useState<Array<{ id: string; state: string }>>([]), [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null);
   const [readTurns, setReadTurns] = useState<Array<{ id: string; state: string; workspaceId: string }>>([]);
   const [statuses, setStatuses] = useState<Record<string, IntentStatus>>({}), [uncertain, setUncertain] = useState<Record<string, boolean>>({});
   const [repeatAcknowledged, setRepeatAcknowledged] = useState<Record<string, boolean>>({});
-  const [showRecovery, setShowRecovery] = useState(false);
+  // Reads run when the drawer mounts this panel and again each time it opens.
+  const [readAttempt, setReadAttempt] = useState(0), [reloading, setReloading] = useState(false), [loadFailed, setLoadFailed] = useState(false);
+  const [otherProjects, setOtherProjects] = useState<OtherProject[]>([]), [projectsFailed, setProjectsFailed] = useState(false);
   const repeatRequests = useRef<Record<string, string>>({});
   const retainedCursor = useRef<{ turnId: string; sequence: number } | null>(null);
   const reading = useRef(false);
@@ -79,13 +84,35 @@ export function ProviderChatPanel({ workspaceId, projectId, onReview }: { worksp
     } finally { reading.current = false; }
   }, [workspaceId, rememberRead]);
   useEffect(() => {
-    if (!opened) return; let current = true;
-    Promise.all([json<{ options: Option[] }>(`${chatUrl}?operation=options&workspaceId=${workspaceId}`),
+    let current = true;
+    void Promise.allSettled([json<{ options: Option[] }>(`${chatUrl}?operation=options&workspaceId=${workspaceId}`),
       json<{ turns: Array<{ id: string; state: string }> }>(`${chatUrl}?operation=history&workspaceId=${workspaceId}`)])
-      .then(([available, saved]) => { if (current) { setOptions(available.options); setHistory(saved.turns); } })
-      .catch(() => { if (current) setError("Saved API chat is unassessed or unavailable. Apply and validate its upgrade and exact capability before admission."); });
+      .then(([available, saved]) => {
+        if (!current) return;
+        // A failed read is not an empty list. Keep what was already shown and say so.
+        const nextOptions = available.status === "fulfilled" && Array.isArray(available.value.options) ? available.value.options : null;
+        const nextTurns = saved.status === "fulfilled" && Array.isArray(saved.value.turns) ? saved.value.turns : null;
+        if (nextOptions) setOptions(nextOptions);
+        if (nextTurns) setHistory(nextTurns);
+        setLoadFailed(!nextOptions || !nextTurns); setReloading(false);
+      });
     return () => { current = false; };
-  }, [opened, workspaceId]);
+  }, [readAttempt, workspaceId]);
+  const canAsk = options.length > 0;
+  useEffect(() => {
+    if (!opened || !canAsk) return;
+    let current = true;
+    void json<{ projects: OtherProject[] }>("/api/projects")
+      .then(({ projects }) => {
+        const others = projects.filter(p => p.workspace_id === workspaceId && p.id !== projectId);
+        if (!current) return;
+        setOtherProjects(others); setProjectsFailed(false);
+        // A project the planner can no longer see must not stay chosen out of sight.
+        setOtherIds(old => old.filter(id => others.some(p => p.id === id)));
+      })
+      .catch(() => { if (current) setProjectsFailed(true); });
+    return () => { current = false; };
+  }, [opened, canAsk, readAttempt, workspaceId, projectId]);
   useEffect(() => {
     if (!active || !opened) return;
     let stopped = false, timer: ReturnType<typeof setTimeout>;
@@ -96,7 +123,7 @@ export function ProviderChatPanel({ workspaceId, projectId, onReview }: { worksp
   async function prepare() {
     setBusy(true); setError(null); invalidate();
     try {
-      const ids = [projectId, ...additionalIds.split(/[\s,]+/)].filter((id): id is string => Boolean(id));
+      const ids = [projectId, ...otherIds].filter((id): id is string => Boolean(id));
       const response = await post<Prepared>(chatUrl, { operation: "prepare", input: { prepareRequestId: crypto.randomUUID(), acceptanceRequestId: crypto.randomUUID(), turnRequestId: crypto.randomUUID(),
         capabilityRecordId: selected, question, scope: { target: { kind: projectId ? "project" : "workspace", id: projectId, workspaceId },
           selectedProjectIds: [...new Set(ids)].sort(), includeWorkspaceIndex: includeIndex } } });
@@ -157,21 +184,36 @@ export function ProviderChatPanel({ workspaceId, projectId, onReview }: { worksp
   const grant = prepared ? JSON.parse(prepared.canonical) as AssistantChatAcceptedGrantV1 : null;
   const retainedTurns = new Map(history.map(t => [t.id, t]));
   for (const turn of readTurns) if (turn.workspaceId === workspaceId) retainedTurns.set(turn.id, turn);
-  if (active && !retainedTurns.has(active)) retainedTurns.set(active, { id: active, state: "unassessed" });
+  if (active && !retainedTurns.has(active)) retainedTurns.set(active, { id: active, state: "not read yet" });
+  const hasContent = canAsk || retainedTurns.size > 0;
+  // Nothing to use and nothing saved, so there is nothing to show.
+  if (!opened && !hasContent && !loadFailed) return null;
+  function toggle() { if (!opened) setReadAttempt(n => n + 1); setOpened(v => !v); }
+  const projectLimitReached = otherIds.length + (projectId ? 1 : 0) >= MAX_PROJECTS;
   return <section ref={panelRef} tabIndex={-1} aria-label="Saved API Planner Agent chat" className="min-w-0 rounded-lg border border-border bg-background p-3 text-sm text-foreground">
-    <button type="button" aria-expanded={opened} onClick={() => setOpened(v => !v)}>Saved API chat · shared context and selected projects</button>
+    {opened || hasContent ? <Button type="button" variant="outline" className="h-auto min-h-10 w-full whitespace-normal" aria-expanded={opened} onClick={toggle}>Ask with a saved API</Button> : null}
+    {loadFailed ? <div className={opened || hasContent ? "mt-3 space-y-2" : "space-y-2"}>
+      <p role="alert">Saved API chats could not be loaded.</p>
+      <Button type="button" variant="outline" size="sm" disabled={reloading} onClick={() => { setReloading(true); setReadAttempt(n => n + 1); }}>{reloading ? "Loading…" : "Try again"}</Button>
+    </div> : null}
     {opened ? <div className="mt-3 min-w-0 space-y-3">
-      <p>This first profile excludes runs, financial data, documents, history and searches. Installed Codex, Claude Code, OpenCode and the remaining contexts and tools remain unfinished.</p>
       {error ? <p role="alert">{error}</p> : null}
-      <button type="button" onClick={() => setShowRecovery(v => !v)}>Read original approved-submittal results</button>
-      {showRecovery ? <div><p>This recovery uses original approval permissions, separately from chat-body access.</p><ApprovedSubmittalRecovery workspaceId={workspaceId} /></div> : null}
-      {!options.length ? <p role="status">No saved API/model has an admitted chat capability for this installation. Status: unassessed.</p> : null}
+      {!canAsk && !loadFailed ? <p role="status">No saved API is ready for new questions.</p> : null}
+      {canAsk ? <>
       <label className="block">Saved API and model<select aria-label="Saved API and model" value={selected} disabled={busy} className="block w-full border border-border bg-background text-foreground" onChange={e => { setSelected(e.target.value); invalidate(); }}>
-        <option value="">Choose an admitted saved API/model</option>{options.map(o => <option key={o.id} value={o.id}>{o.selection.modelId} · {o.selection.endpoint} · {o.selection.authMode}</option>)}</select></label>
-      <label className="block">Additional selected project IDs, optional<input aria-label="Additional selected project IDs" className="block w-full border border-border bg-background text-foreground" value={additionalIds} disabled={busy} onChange={e => { setAdditionalIds(e.target.value); invalidate(); }} /></label>
-      <label className="flex gap-2"><input type="checkbox" checked={includeIndex} disabled={busy} onChange={e => { setIncludeIndex(e.target.checked); invalidate(); }} />Allow the separate project list here, at most 25 names/statuses. Listing does not authorize deeper reads.</label>
+        <option value="">Choose a saved API and model</option>{options.map(o => <option key={o.id} value={o.id}>{o.selection.modelId} · {o.selection.endpoint} · {o.selection.authMode}</option>)}</select></label>
+      {projectsFailed ? <p role="alert">Your other projects could not be loaded. Close and reopen this box to try again.</p> : null}
+      {otherProjects.length ? <details><summary className="cursor-pointer">{projectId ? "Include other projects" : "Include projects"}{otherIds.length ? ` (${otherIds.length} selected)` : ""}</summary>
+        <div role="group" aria-label={projectId ? "Include other projects" : "Include projects"} className="mt-2 max-h-48 space-y-2 overflow-y-auto">
+          {otherProjects.map(p => { const chosen = otherIds.includes(p.id); return <label key={p.id} className="flex gap-2 break-words"><input type="checkbox" checked={chosen} disabled={busy || (!chosen && projectLimitReached)}
+            onChange={e => { const add = e.target.checked; setOtherIds(old => add ? [...old, p.id] : old.filter(id => id !== p.id)); invalidate(); }} />{p.name}</label>; })}
+        </div>
+        {projectLimitReached ? <p role="status" className="mt-2">{MAX_PROJECTS} projects is the most one question can cover.</p> : null}
+      </details> : null}
+      <label className="flex gap-2"><input type="checkbox" checked={includeIndex} disabled={busy} onChange={e => { setIncludeIndex(e.target.checked); invalidate(); }} />Include the project list (up to 25 names and statuses)</label>
       <label className="block">Saved API chat question<textarea aria-label="Saved API chat question" className="block w-full border border-border bg-background text-foreground" maxLength={2000} value={question} disabled={busy} onChange={e => { setQuestion(e.target.value); invalidate(); }} /></label>
       <button type="button" disabled={busy || !selected || !question.trim()} onClick={() => { void prepare(); }}>Preview exact disclosure</button>
+      </> : null}
       {prepared && grant ? <div aria-label="Exact API chat disclosure" className="space-y-2 border border-border p-2">
         <p>Destination: {grant.selection.endpoint}. Model: {grant.selection.modelId}. Authentication: {grant.selection.authMode}.</p>
         <p>Saved connection {grant.selection.connectionId}, revision {grant.selection.revisionId}. Credential source: {grant.selection.credentialSource.kind}.</p>
@@ -185,7 +227,7 @@ export function ProviderChatPanel({ workspaceId, projectId, onReview }: { worksp
         <label className="flex gap-2"><input type="checkbox" checked={acknowledged} onChange={e => setAcknowledged(e.target.checked)} />I accept this exact disclosure and possible unknown provider charges for this selected API/model and installation.</label>
         <button type="button" disabled={busy || !acknowledged} onClick={() => { void accept(); }}>Accept disclosure and start once</button>
       </div> : null}
-      {retainedTurns.size ? <label className="block">Retained chat turns<select aria-label="Retained chat turns" value={active ?? ""} onChange={e => { chooseTurn(e.target.value || null); invalidate(); }} className="block w-full border border-border bg-background text-foreground"><option value="">Choose a retained turn</option>{[...retainedTurns.values()].map(t => <option key={t.id} value={t.id}>{t.id} · {t.state}</option>)}</select></label> : null}
+      {retainedTurns.size ? <label className="block">Saved chats<select aria-label="Saved chats" value={active ?? ""} onChange={e => { chooseTurn(e.target.value || null); invalidate(); }} className="block w-full border border-border bg-background text-foreground"><option value="">Choose a saved chat</option>{[...retainedTurns.values()].map(t => <option key={t.id} value={t.id}>{t.id} · {t.state}</option>)}</select></label> : null}
       {view ? <div aria-live="polite" className="space-y-2"><p>Status: {view.state}. {view.complete ? "Checked completion retained." : "No complete answer is confirmed."}</p>
         {view.released && view.state === "accepted" && active ? <button type="button" disabled={busy} onClick={() => { setBusy(true); void post(chatUrl, { operation: "drive", turnId: active }).catch(() => setError("Start outcome is uncertain. Read retained status.")).finally(() => setBusy(false)); }}>Start this accepted turn once</button> : null}
         {active ? <button type="button" onClick={() => { void post(chatUrl, { operation: "cancel", turnId: active }).then(() => refresh(active)).catch(() => setError("Cancellation could not be confirmed. Read retained status.")); }}>Cancel further work</button> : null}
