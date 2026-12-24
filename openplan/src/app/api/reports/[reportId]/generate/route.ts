@@ -96,6 +96,7 @@ import {
 } from "@/lib/reports/engagement";
 import { loadReportEngagementTrace } from "@/lib/reports/engagement-trace";
 import { readEveryPage } from "@/lib/supabase/paged-read";
+import { resolveWorkspaceTimeZone, WORKSPACE_CALENDAR_COLUMNS } from "@/lib/time/workspace-calendar";
 import { buildCampaignReportHtml, buildReportHtml } from "@/lib/reports/html";
 import { renderReportPdf, type ReportPdfEngine } from "@/lib/reports/pdf";
 import { buildEvidenceChainSummary } from "@/lib/reports/evidence-chain";
@@ -1020,7 +1021,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
     if (campaignTargetId) {
       const [workspaceResult, campaignResult, sectionsResult, campaignReportRunsResult] = await Promise.all([
-        supabase.from("workspaces").select("id, name").eq("id", report.workspace_id).maybeSingle(),
+        supabase.from("workspaces").select(`id, name, ${WORKSPACE_CALENDAR_COLUMNS}`).eq("id", report.workspace_id).maybeSingle(),
         supabase
           .from("engagement_campaigns")
           // demographics_enabled is the campaign's own opt-in switch, and it has
@@ -1266,6 +1267,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
         report,
         generatedAt,
         workspace: workspaceResult.data,
+        timeZone: resolveWorkspaceTimeZone(workspaceResult.data).timeZone,
         engagement,
         sections,
         citedModelRuns,
@@ -1530,7 +1532,9 @@ export async function POST(request: NextRequest, context: RouteContext) {
         // area of its own ("anything that needs a place falls back to …"). It is
         // never drawn and never inherited by the figure: the packet must not
         // show the agency's home county as if it were this project's extent.
-        .select(`id, name, home_geography_label, ${STAGE_GATE_BINDING_WORKSPACE_COLUMNS}`)
+        // `time_zone` for the report's printed times; the home country, the
+        // calendar's other input, is among the binding columns.
+        .select(`id, name, home_geography_label, time_zone, ${STAGE_GATE_BINDING_WORKSPACE_COLUMNS}`)
         .eq("id", report.workspace_id)
         .maybeSingle(),
       supabase
@@ -2604,6 +2608,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
       // interpolated from STAGE_GATE_BINDING_WORKSPACE_COLUMNS), which the
       // client's string-parser cannot type.
       workspace: workspaceResult.data as { id: string; name: string } | null,
+      timeZone: resolveWorkspaceTimeZone(workspaceResult.data as { time_zone?: unknown; home_country_code?: unknown } | null).timeZone,
       project: { ...projectRow, estimated_cost_source_title: estimatedCostSourceTitle },
       jurisdictionReadiness,
       runs: linkedRuns,

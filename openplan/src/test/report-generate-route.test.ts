@@ -4315,6 +4315,39 @@ describe("POST /api/reports/[reportId]/generate", () => {
     expectProvenanceLanguageOnly(generatedHtml);
   });
 
+  it("prints a campaign packet's times on the workspace's clock", async () => {
+    reportMaybeSingleMock.mockResolvedValueOnce({
+      data: {
+        id: "11111111-1111-4111-8111-111111111111", workspace_id: "33333333-3333-4333-8333-333333333333", project_id: null,
+        rtp_cycle_id: null, engagement_campaign_id: "99999999-9999-4999-8999-999999999999", title: "What we heard", summary: null,
+        report_type: "project_status", status: "draft", created_at: "2026-12-24T21:05:00.000Z",
+      },
+      error: null,
+    });
+    workspaceMaybeSingleMock.mockResolvedValueOnce({
+      data: { id: "33333333-3333-4333-8333-333333333333", name: "Prairie agency", time_zone: "America/Chicago", home_country_code: "US" },
+      error: null,
+    });
+    sectionsOrderMock.mockResolvedValueOnce({
+      data: [{ id: "section-1", section_key: "engagement_summary", title: "What we heard", enabled: true, sort_order: 0, config_json: {} }],
+      error: null,
+    });
+    reportRunsOrderMock.mockResolvedValueOnce({ data: [], error: null });
+
+    const response = await postGenerate(
+      new NextRequest("http://localhost/api/reports/1/generate", {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ format: "html" }),
+      }),
+      { params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }) }
+    );
+
+    expect(response.status).toBe(200);
+    expect(workspaceSelectMock).toHaveBeenCalledWith("id, name, time_zone, home_country_code");
+    const html = String(artifactsInsertMock.mock.calls.at(-1)?.[0]?.metadata_json?.htmlContent ?? "");
+    expect(html).toContain("Dec 24, 2026, 3:05 PM CST");
+    expect(html).not.toContain("21:05 UTC");
+  });
+
   describe("a campaign with more comments than the server returns in one response", () => {
     const CAMPAIGN_ID = "99999999-9999-4999-8999-999999999999";
     // `title` names an approved contribution in the comment-to-decision trace.

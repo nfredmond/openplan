@@ -24,15 +24,33 @@ import {
   titleize,
 } from "@/lib/reports/catalog";
 import { formatEvidenceTimestamp } from "@/lib/grants/evidence-timestamp";
+import { calendarDayOf, UTC_TIME_ZONE, wallClockTimeOf } from "@/lib/time/workspace-calendar";
 
 /**
- * Every date and time a report prints: "Nov 14, 2026, 17:33 UTC", or the date
- * alone for a stored date. The cover used to print "11/14/2026, 5:33:55 PM"
- * in the server's zone with no zone named, which on the hosted site was UTC
- * and read as local time (KI-2026-11-14-304). The SS4A packet's appendices
+ * Every date and time a report prints, in the agency's time zone with the zone
+ * named: "Nov 14, 2026, 9:33 AM PST". A stored date prints as the date alone
+ * and is never moved into a zone. With no zone it prints UTC, "Nov 14, 2026,
+ * 17:33 UTC". The cover used to print "11/14/2026, 5:33:55 PM" in the server's
+ * zone with no zone named (KI-2026-11-14-304), and then every time in UTC,
+ * which put an evening meeting on the next day. The SS4A packet's appendices
  * print through the same formatter.
  */
-const formatDateTime = formatEvidenceTimestamp;
+let reportTimeZone: string | null = null;
+const formatDateTime = (value: string | null | undefined) => formatEvidenceTimestamp(value, reportTimeZone);
+
+/**
+ * Build one report with its times in the agency's zone. A build is one
+ * synchronous call, so the zone cannot leak into another report's build.
+ */
+function inReportTimeZone<Result>(timeZone: string | null | undefined, build: () => Result): Result {
+  const previous = reportTimeZone;
+  reportTimeZone = timeZone ?? null;
+  try {
+    return build();
+  } finally {
+    reportTimeZone = previous;
+  }
+}
 import {
   extractEngagementHandoffProvenance,
   type ReportEngagementSummary,
@@ -242,6 +260,8 @@ export type ReportGenerationData = {
   project: ProjectRecord;
   /** When this copy was generated. Absent means now. */
   generatedAt?: string;
+  /** The agency's time zone (IANA). Times print in it; absent prints UTC. */
+  timeZone?: string | null;
   runs: RunRecord[];
   sections: ReportSectionRecord[];
   deliverables: ProjectItem[];
@@ -374,6 +394,8 @@ export type CampaignReportGenerationData = {
   } | null;
   /** When this copy was generated. Absent means now. */
   generatedAt?: string;
+  /** The agency's time zone (IANA). Times print in it; absent prints UTC. */
+  timeZone?: string | null;
   /** Always present: the campaign is the report's target, not an attachment. */
   engagement: ReportEngagementSummary;
   sections: ReportSectionRecord[];
@@ -409,6 +431,17 @@ function formatCurrency(value: number | null | undefined): string {
   return formatMoney(value, { precision: "whole", absent:"Unassessed" });
 }
 
+/**
+ * A date a planner entered on a project record. One saved with no time of day
+ * sits at midnight on the agency's clock, and prints as the date alone.
+ */
+function formatRecordDate(value: string | null | undefined): string {
+  const zone = reportTimeZone ?? UTC_TIME_ZONE;
+  const day = calendarDayOf(value, zone);
+  const onTheMinute = value ? new Date(value).getTime() % 60_000 === 0 : false;
+  return day && onTheMinute && wallClockTimeOf(value, zone) === "00:00" ? formatDateTime(day) : formatDateTime(value);
+}
+
 function listMarkup(items: ProjectItem[], emptyMessage: string): string {
   if (items.length === 0) {
     return `<p class="empty">${esc(emptyMessage)}</p>`;
@@ -416,7 +449,7 @@ function listMarkup(items: ProjectItem[], emptyMessage: string): string {
 
   return `<ul class="record-list">${items
     .map((item) => {
-      const meta = [item.status ? titleize(item.status) : null, item.at ? formatDateTime(item.at) : null]
+      const meta = [item.status ? titleize(item.status) : null, item.at ? formatRecordDate(item.at) : null]
         .filter(Boolean)
         .join(" • ");
 
@@ -503,7 +536,7 @@ function timelineMarkup(data: ReportGenerationData): string {
   return `<ol class="timeline">${items
     .map(
       (item) => `<li>
-        <span class="meta">${esc(item.kind)} • ${esc(formatDateTime(item.at))}</span>
+        <span class="meta">${esc(item.kind)} • ${esc(formatRecordDate(item.at))}</span>
         <strong>${esc(item.title)}</strong>
         ${item.detail ? `<p>${esc(item.detail)}</p>` : ""}
       </li>`
@@ -2347,6 +2380,10 @@ function reportDocument(
 }
 
 export function buildReportHtml(input: ReportGenerationData): string {
+  return inReportTimeZone(input.timeZone, () => projectReportHtml(input));
+}
+
+function projectReportHtml(input: ReportGenerationData): string {
   const generatedAt = input.generatedAt ?? new Date().toISOString();
   const data = { ...input, generatedAt };
   const enabledSections = data.sections
@@ -2540,6 +2577,10 @@ export function campaignReportSections(
  * `buildReportHtml`, printing campaign records, what was heard and cited runs.
  */
 export function buildCampaignReportHtml(input: CampaignReportGenerationData): string {
+  return inReportTimeZone(input.timeZone, () => campaignReportHtml(input));
+}
+
+function campaignReportHtml(input: CampaignReportGenerationData): string {
   const generatedAt = input.generatedAt ?? new Date().toISOString();
   const data = { ...input, generatedAt };
   const citedRunCount = (data.citedModelRuns?.length ?? 0) + (data.citedCountyRuns?.length ?? 0);

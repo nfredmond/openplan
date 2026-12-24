@@ -23,6 +23,13 @@ const projectIssuesSingleMock = vi.fn();
 const projectIssuesSelectMock = vi.fn(() => ({ single: projectIssuesSingleMock }));
 const projectIssuesInsertMock = vi.fn(() => ({ select: projectIssuesSelectMock }));
 
+const projectDecisionsSingleMock = vi.fn();
+const projectDecisionsInsertMock = vi.fn((row: Record<string, unknown>) => { void row; return { select: () => ({ single: projectDecisionsSingleMock }) }; });
+const projectMeetingsSingleMock = vi.fn();
+const projectMeetingsInsertMock = vi.fn((row: Record<string, unknown>) => { void row; return { select: () => ({ single: projectMeetingsSingleMock }) }; });
+const workspaceCalendarMaybeSingleMock = vi.fn();
+const workspaceCalendarSelectMock = vi.fn(() => ({ eq: () => ({ maybeSingle: workspaceCalendarMaybeSingleMock }) }));
+
 const projectsSelectEqMock = vi.fn(() => ({ single: projectsSingleMock }));
 const projectsSelectMock = vi.fn(() => ({ eq: projectsSelectEqMock }));
 
@@ -50,6 +57,18 @@ const fromMock = vi.fn((table: string) => {
 
   if (table === "project_issues") {
     return { insert: projectIssuesInsertMock };
+  }
+
+  if (table === "project_decisions") {
+    return { insert: projectDecisionsInsertMock };
+  }
+
+  if (table === "project_meetings") {
+    return { insert: projectMeetingsInsertMock };
+  }
+
+  if (table === "workspaces") {
+    return { select: workspaceCalendarSelectMock };
   }
 
   if (table === "assistant_action_executions") {
@@ -427,5 +446,40 @@ describe("POST /api/projects/[projectId]/records", () => {
       expect(response.status, `${role} should still be able to create a project record`).toBe(201);
       expect(projectDeliverablesInsertMock).toHaveBeenCalledTimes(1);
     }
+  });
+
+  describe("a decision or meeting saved with a date and no time", () => {
+    const params = { params: Promise.resolve({ projectId: "11111111-1111-4111-8111-111111111111" }) };
+
+    beforeEach(() => {
+      projectDecisionsSingleMock.mockResolvedValue({ data: { id: "decision-1" }, error: null });
+      projectMeetingsSingleMock.mockResolvedValue({ data: { id: "meeting-1" }, error: null });
+      workspaceCalendarMaybeSingleMock.mockResolvedValue({ data: { time_zone: "America/Chicago", home_country_code: "US" }, error: null });
+    });
+
+    it("is stored at the start of that day on the workspace calendar, not at midnight UTC", async () => {
+      // Sent as it is, Postgres reads 2026-07-14 as midnight UTC: 7 p.m. on the 13th in Chicago.
+      const decision = await postRecord(
+        jsonRequest({ recordType: "decision", title: "Build the north side first", rationale: "More students walk there.", decidedAt: "2026-07-14" }),
+        params
+      );
+      expect(decision.status).toBe(201);
+      expect(projectDecisionsInsertMock.mock.calls[0][0]).toMatchObject({ decided_at: "2026-07-14T05:00:00.000Z" });
+
+      const meeting = await postRecord(jsonRequest({ recordType: "meeting", title: "Plan review", meetingAt: "2026-12-16" }), params);
+      expect(meeting.status).toBe(201);
+      expect(projectMeetingsInsertMock.mock.calls[0][0]).toMatchObject({ meeting_at: "2026-12-16T06:00:00.000Z" });
+    });
+
+    it("leaves a full date and time exactly as sent, and a missing one empty", async () => {
+      await postRecord(
+        jsonRequest({ recordType: "decision", title: "Use colored concrete", rationale: "The downtown group asked.", decidedAt: "2026-10-08T23:30:00.000Z" }),
+        params
+      );
+      await postRecord(jsonRequest({ recordType: "decision", title: "Drop the overpass", rationale: "It costs too much." }), params);
+      expect(projectDecisionsInsertMock.mock.calls[0][0]).toMatchObject({ decided_at: "2026-10-08T23:30:00.000Z" });
+      expect(projectDecisionsInsertMock.mock.calls[1][0]).toMatchObject({ decided_at: null });
+      expect(workspaceCalendarSelectMock).not.toHaveBeenCalled();
+    });
   });
 });
