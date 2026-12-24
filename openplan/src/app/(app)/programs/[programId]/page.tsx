@@ -19,6 +19,9 @@ import { RecordHubHeader } from "@/components/ui/record-hub-header";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { EmptyState, StateBlock } from "@/components/ui/state-block";
 import { createClient } from "@/lib/supabase/server";
+import { formatDeadline } from "@/lib/grants/page-helpers";
+import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 import { ProgramCycleMetadataCard, ProgramReadinessCard } from "./_components/program-overview-cards";
 import { resolvePageTab, unreadableLanes, type PageTabDefinition } from "@/lib/ui/page-tabs";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
@@ -257,7 +260,7 @@ export default async function ProgramDetailPage({
     workProgramRecordsUnreadable ||
     workProgramRecordResults.some((result) => (result.data ?? []).length > 0);
 
-  const [projectsResult, primaryProjectResult, linksResult, projectPlansResult, projectReportsResult, projectCampaignsResult, fundingOpportunitiesResult] =
+  const [projectsResult, primaryProjectResult, linksResult, projectPlansResult, projectReportsResult, projectCampaignsResult, fundingOpportunitiesResult, calendar] =
     await Promise.all([
       supabase
         .from("projects")
@@ -300,6 +303,8 @@ export default async function ProgramDetailPage({
         )
         .eq("program_id", program.id)
         .order("updated_at", { ascending: false }),
+      // An opportunity's dates are shown on the workspace's clock, as on Grants.
+      loadWorkspaceCalendar(supabase, program.workspace_id),
     ]);
 
   const selectableProjectsUnreadable = reads.check("selectable projects", projectsResult);
@@ -975,9 +980,9 @@ export default async function ProgramDetailPage({
                               <MetaItem>Lead contact {opportunity.owner_label || "Not set"}</MetaItem>
                               <MetaItem>Application frequency {opportunity.cadence_label || "Not set"}</MetaItem>
                               <MetaItem>Likely {formatMoney(opportunity.expected_award_amount, { precision: "whole", absent: "Not set" })}</MetaItem>
-                              <MetaItem>Opens {formatProgramDateTime(opportunity.opens_at)}</MetaItem>
-                              <MetaItem>Closes {formatProgramDateTime(opportunity.closes_at)}</MetaItem>
-                              <MetaItem>Decision {formatProgramDateTime(opportunity.decision_due_at)}</MetaItem>
+                              <MetaItem>Opens {formatDeadline(opportunity.opens_at, "opens", calendar.timeZone)}</MetaItem>
+                              <MetaItem>Closes {formatDeadline(opportunity.closes_at, "closes", calendar.timeZone)}</MetaItem>
+                              <MetaItem>Decision due {formatWorkDeadlineDate(opportunity.decision_due_at, calendar.timeZone) ?? "Not set"}</MetaItem>
                               {opportunity.project?.name ? <MetaItem>Project {opportunity.project.name}</MetaItem> : null}
                             </MetaList>
                           </div>
