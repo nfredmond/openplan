@@ -6,6 +6,7 @@ import {
   MAP_FEATURE_LAYER_LIMIT,
 } from "@/lib/cartographic/layer-disclosure";
 import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
+import { coerceLat, coerceLng } from "@/lib/projects/portfolio-geojson";
 
 type ProjectRow = {
   id: string;
@@ -17,25 +18,6 @@ type ProjectRow = {
   latitude: number | string | null;
   longitude: number | string | null;
 };
-
-// Lat/lng are stored as NUMERIC in Postgres (see migration
-// 20260421000065_projects_location.sql), which surfaces through PostgREST as
-// either `number` or `string` depending on driver plumbing. Normalize to a
-// finite number and drop rows that are missing / out of range — the row-
-// level check constraints reject out-of-range writes, but defense in depth.
-function coerceLat(value: unknown): number | null {
-  const n = typeof value === "string" ? Number.parseFloat(value) : typeof value === "number" ? value : NaN;
-  if (!Number.isFinite(n)) return null;
-  if (n < -90 || n > 90) return null;
-  return n;
-}
-
-function coerceLng(value: unknown): number | null {
-  const n = typeof value === "string" ? Number.parseFloat(value) : typeof value === "number" ? value : NaN;
-  if (!Number.isFinite(n)) return null;
-  if (n < -180 || n > 180) return null;
-  return n;
-}
 
 export async function GET(request: NextRequest) {
   const audit = createApiAuditLogger("map-features.projects", request);

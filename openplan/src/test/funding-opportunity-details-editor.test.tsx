@@ -1,0 +1,121 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const refresh = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
+
+import {
+  FundingOpportunityDetailsEditor,
+  type OpportunityDetails,
+} from "@/components/grants/funding-opportunity-details-editor";
+
+const OPPORTUNITY_ID = "11111111-1111-4111-8111-111111111111";
+const WORKSPACE_ID = "22222222-2222-4222-8222-222222222222";
+const details: OpportunityDetails = {
+  status: "upcoming",
+  title: "Safe Streets grant",
+  agencyName: "USDOT",
+  ownerLabel: null,
+  cadenceLabel: "Annual",
+  summary: "Planning grant.",
+};
+const transport = vi.fn();
+
+function reply(body: unknown, status = 200) {
+  return { ok: status < 300, status, json: async () => body };
+}
+function savedRow(overrides: Record<string, unknown> = {}) {
+  return {
+    opportunity: {
+      id: OPPORTUNITY_ID, workspace_id: WORKSPACE_ID, opportunity_status: "closed", title: "Safe Streets grant 2027",
+      agency_name: "USDOT", owner_label: "Rosa Diaz", cadence_label: "Annual", summary: "Planning grant.", ...overrides,
+    },
+  };
+}
+function editor(props: Partial<Parameters<typeof FundingOpportunityDetailsEditor>[0]> = {}) {
+  return (
+    <FundingOpportunityDetailsEditor
+      opportunityId={OPPORTUNITY_ID} workspaceId={WORKSPACE_ID} details={details} fromCatalog={false} {...props}
+    />
+  );
+}
+
+beforeEach(() => {
+  refresh.mockReset();
+  transport.mockReset();
+  vi.stubGlobal("fetch", transport);
+});
+afterEach(() => vi.unstubAllGlobals());
+
+describe("funding opportunity details editor", () => {
+  it("sends only the changed fields and reopens on the saved values", async () => {
+    transport.mockResolvedValue(reply(savedRow()));
+    const { rerender } = render(editor());
+    fireEvent.click(screen.getByText("Edit details"));
+    expect(screen.getByRole("button", { name: "Save details" })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Status"), { target: { value: "closed" } });
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: " Safe Streets grant 2027 " } });
+    fireEvent.change(screen.getByLabelText("Lead contact"), { target: { value: "Rosa Diaz" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save details" }));
+
+    await screen.findByText("Details saved.");
+    const [url, init] = transport.mock.calls[0];
+    expect(url).toBe(`/api/funding-opportunities/${OPPORTUNITY_ID}`);
+    expect(init.method).toBe("PATCH");
+    expect(JSON.parse(init.body)).toEqual({ status: "closed", title: "Safe Streets grant 2027", ownerLabel: "Rosa Diaz" });
+    expect(refresh).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByText("Edit details"));
+    expect(screen.getByLabelText("Status")).toHaveValue("closed");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+    // A newer page (the decision form has since marked it awarded) wins over the last save.
+    rerender(editor({ details: { ...details, status: "awarded" } }));
+    fireEvent.click(screen.getByText("Edit details"));
+    expect(screen.getByLabelText("Status")).toHaveValue("awarded");
+  });
+
+  it("clears an emptied field but never the title", async () => {
+    transport.mockResolvedValue(reply(savedRow({ agency_name: null })));
+    render(editor());
+    fireEvent.click(screen.getByText("Edit details"));
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "   " } });
+    fireEvent.click(screen.getByRole("button", { name: "Save details" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Enter a title.");
+    expect(transport).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: details.title } });
+    fireEvent.change(screen.getByLabelText("Agency"), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save details" }));
+    await screen.findByText("Details saved.");
+    expect(JSON.parse(transport.mock.calls[0][1].body)).toEqual({ agencyName: null });
+  });
+
+  it("keeps the typed text when the save is refused", async () => {
+    transport.mockResolvedValue(reply({ error: "Workspace access denied" }, 403));
+    render(editor());
+    fireEvent.click(screen.getByText("Edit details"));
+    fireEvent.change(screen.getByLabelText("Summary"), { target: { value: "Construction grant." } });
+    fireEvent.click(screen.getByRole("button", { name: "Save details" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Workspace access denied");
+    expect(screen.getByLabelText("Summary")).toHaveValue("Construction grant.");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Save details" })).toBeEnabled());
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("warns that a renamed catalog program loses its template start", () => {
+    const warning = /pick the application template by hand/;
+    const { unmount } = render(editor({ fromCatalog: true }));
+    fireEvent.click(screen.getByText("Edit details"));
+    fireEvent.change(screen.getByLabelText("Lead contact"), { target: { value: "Rosa Diaz" } });
+    expect(screen.queryByText(warning)).toBeNull();
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Safe Streets 2027" } });
+    expect(screen.getByText(warning)).toBeInTheDocument();
+    unmount();
+
+    render(editor());
+    fireEvent.click(screen.getByText("Edit details"));
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Safe Streets 2027" } });
+    expect(screen.queryByText(warning)).toBeNull();
+  });
+});

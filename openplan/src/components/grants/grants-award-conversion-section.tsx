@@ -4,6 +4,7 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { ProjectFundingAwardCreator } from "@/components/projects/project-funding-award-creator";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { projectLinkAnchorId } from "@/lib/grants/opportunity-project-link";
 import { formatFundingOpportunityDecisionLabel } from "@/lib/programs/catalog";
 import {
   type FundingOpportunityRow,
@@ -21,6 +22,7 @@ export function GrantsAwardConversionSection({
   activeFocusedOpportunityId,
   awardCommandCallout,
   canRecordClosure = false,
+  canLinkProject,
 }: {
   awardedOpportunitiesMissingRecords: AwardedOpportunity[];
   awardConversionOpportunity: AwardedOpportunity | null;
@@ -28,6 +30,8 @@ export function GrantsAwardConversionSection({
   awardCommandCallout: ReactNode | null;
   /** Owner or admin (awards.close): may record an award as already closed. */
   canRecordClosure?: boolean;
+  /** May write grants (programs.write). Only then does the opportunity's card have a project link to go to. */
+  canLinkProject: boolean;
 }) {
   return (
     <article id="grants-award-conversion-lane" className="module-section-surface">
@@ -36,7 +40,7 @@ export function GrantsAwardConversionSection({
         <div className="module-section-heading">
           <h2 className="module-section-title">Awarded opportunities without award records</h2>
           <p className="module-section-description">
-            Check the latest notice before recording a commitment. This list includes opportunities marked awarded or with an award notice on file.
+            Marked awarded, or with an award notice on file. Check the latest notice before recording an award.
           </p>
         </div>
         <StatusBadge tone={awardedOpportunitiesMissingRecords.length > 0 ? "warning" : "success"}>
@@ -60,7 +64,8 @@ export function GrantsAwardConversionSection({
             defaultProgramId={awardConversionOpportunity.program?.id ?? null}
             defaultTitle={`${awardConversionOpportunity.title} award`}
             canRecordClosure={canRecordClosure}
-            titleLabel="New committed award record"
+            titleLabel="Record the award"
+            description={awardConversionOpportunity.title}
           />
         </div>
       ) : null}
@@ -119,10 +124,13 @@ export function GrantsAwardConversionSection({
                       <ArrowRight className="h-4 w-4" />
                     </Link>
                   ) : null}
-                  {!projectHref ? (
-                    <span className="text-muted-foreground">
-                      Link this opportunity to a project before recording the committed award.
-                    </span>
+                  {!projectHref && canLinkProject ? (
+                    <Link
+                      href={`/grants?tab=opportunities&focusOpportunityId=${opportunity.id}#${projectLinkAnchorId(opportunity.id)}`}
+                      className="underline"
+                    >
+                      Link a project to record this award
+                    </Link>
                   ) : null}
                 </div>
               </div>
@@ -130,7 +138,7 @@ export function GrantsAwardConversionSection({
           })
         ) : (
           <div className="module-subpanel text-sm text-muted-foreground">
-            No awarded opportunities are currently missing committed award records in this workspace.
+            Every awarded opportunity has its award saved.
           </div>
         )}
       </div>

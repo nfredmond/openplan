@@ -115,8 +115,9 @@ const ENGAGEMENT_KIND_LABELS: Record<string, string> = {
 /**
  * The receivable direction of the invoicing module: this workspace invoicing
  * ITS OWN CLIENTS. The register groups client invoices under their client
- * with an aging strip and per-engagement not-to-exceed position; below it sit
- * the composers and the time ledger the invoice lines are pulled from.
+ * with their documented balance, its aging, and each engagement's
+ * not-to-exceed position; below it sit the composers and the time ledger the
+ * invoice lines are pulled from.
  */
 export async function ReceivablesLane({
   workspaceId,

@@ -104,6 +104,7 @@ import { PageTabNav } from "@/components/ui/page-tab-nav";
 import { PageTabPanel } from "@/components/ui/page-tab-panel";
 import { resolvePageTab } from "@/lib/ui/page-tabs";
 import { GRANTS_TABS, defaultGrantsTab } from "../_tabs";
+import { isAwardedFundingOpportunity } from "@/lib/operations/funding-decision-status";
 import { PlanningContextStrip } from "@/components/projects/planning-context-strip";
 import { resolvePlanningContext } from "@/lib/projects/planning-context";
 
@@ -698,9 +699,16 @@ export default async function GrantsPage({
   const pursueCount = opportunities.filter((opportunity) => opportunity.decision_state === "pursue").length;
   const monitorCount = opportunities.filter((opportunity) => opportunity.decision_state === "monitor").length;
   const closingSoonCount = opportunities.filter((opportunity) => isClosingSoon(opportunity.closes_at)).length;
-  const awardedCount = opportunities.filter((opportunity) => (opportunity.has_source_backed_issuance || opportunity.opportunity_status === "awarded")).length;
-  const awardedOpportunitiesMissingRecords = opportunities.filter(
-    (opportunity) => (opportunity.has_source_backed_issuance || opportunity.opportunity_status === "awarded") && !fundingAwardOpportunityIds.has(opportunity.id)
+  const awardedOpportunities = opportunities.filter((opportunity) =>
+    isAwardedFundingOpportunity({
+      opportunityStatus: opportunity.opportunity_status,
+      decisionState: opportunity.decision_state,
+      has_source_backed_issuance: opportunity.has_source_backed_issuance,
+    })
+  );
+  const awardedCount = awardedOpportunities.length;
+  const awardedOpportunitiesMissingRecords = awardedOpportunities.filter(
+    (opportunity) => !fundingAwardOpportunityIds.has(opportunity.id)
   );
   const leadAwardConversionOpportunity =
     awardedOpportunitiesMissingRecords.find((opportunity) => Boolean(opportunity.project?.id)) ?? null;
@@ -835,6 +843,7 @@ export default async function GrantsPage({
             focusedOpportunityNarrativeDraft={focusedOpportunityNarrativeDraft}
             focusedDraftUnavailable={focusedDraftUnavailable}
             projectLinkOptions={canWritePrograms ? projectOptions : null}
+            recordedAwardOpportunityIds={fundingAwardOpportunityIds}
             decisionCommandCallout={
               leadDecisionCommand ? (
                 <GrantsQueueCallout kind="decision" command={leadDecisionCommand} />
@@ -842,7 +851,9 @@ export default async function GrantsPage({
             }
           />
           <GrantsProgramCatalogSection
-            trackedTitles={trackedOpportunityTitles}
+            trackedOpportunities={opportunities.map(({ id, title, project }) => ({ id, title, project }))}
+            canTrack={canWritePrograms}
+            projectOptions={projectOptions.map(({ id, name }) => ({ id, name }))}
             workspaceJurisdiction={workspaceJurisdiction}
             focusedProjectId={activeFocusedProjectId}
           />
@@ -894,6 +905,7 @@ export default async function GrantsPage({
       <PageTabPanel tabKey="awards" active={activeTab === "awards"} className="grid gap-6">
           <GrantsAwardConversionSection
             canRecordClosure={canAccessWorkspaceAction("awards.close", membership.role)}
+            canLinkProject={canWritePrograms}
             awardedOpportunitiesMissingRecords={awardedOpportunitiesMissingRecords}
             awardConversionOpportunity={awardConversionOpportunity}
             activeFocusedOpportunityId={activeFocusedOpportunityId}
