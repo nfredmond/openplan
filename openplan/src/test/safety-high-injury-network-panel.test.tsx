@@ -549,8 +549,8 @@ describe("the network files", () => {
     fireEvent.click(screen.getByRole("button", { name: "Network table (CSV)" }));
     fireEvent.click(screen.getByRole("button", { name: "Network map layer (GeoJSON)" }));
     expect(saved.map((file) => file.name)).toEqual([
-      "openplan-high-injury-network-2022-2023-2024.csv",
-      "openplan-high-injury-network-2022-2023-2024.geojson",
+      "openplan-high-injury-network-2022-2024.csv",
+      "openplan-high-injury-network-2022-2024.geojson",
     ]);
     const csv = await saved[0].blob.text();
     expect(csv).toContain("Oak Avenue");

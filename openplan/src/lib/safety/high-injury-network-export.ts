@@ -10,9 +10,9 @@ import {
   describeHighInjuryNetworkLocation,
   describeHighInjuryNetworkMethod,
   describeHighInjuryNetworkTie,
-  describeHighInjuryNetworkYears,
   highInjuryNetworkCrashWord,
   highInjuryNetworkMeasureLabel,
+  joinCrashYears,
   type HighInjuryNetwork,
   type HighInjuryNetworkSegment,
 } from "./high-injury-network";
@@ -34,7 +34,8 @@ const TRUNCATED_NOTE = "Retrieval stopped at the record cap, so crashes are miss
 const NOT_AVAILABLE = "Not available";
 
 function describeListed(network: HighInjuryNetworkExportInput["network"]): string {
-  const places = network.method === "road_segments" ? "road pieces" : "grid squares";
+  const place = network.method === "road_segments" ? "road piece" : "grid square";
+  const places = network.segmentsWithCrashes === 1 ? place : `${place}s`;
   return `Top ${network.segments.length.toLocaleString("en-US")} of ${network.segmentsWithCrashes.toLocaleString("en-US")} ${places} with crashes`;
 }
 
@@ -86,7 +87,12 @@ export function buildHighInjuryNetworkGeoJson(input: HighInjuryNetworkExportInpu
 
 /** Named for its crash years, so two pulls do not share a name. */
 export function highInjuryNetworkFilename(years: readonly number[], extension: "csv" | "geojson"): string {
-  return `openplan-high-injury-network-${years.join("-")}.${extension}`;
+  return `openplan-high-injury-network-${joinCrashYears(years, "-", "_")}.${extension}`;
+}
+
+/** To the decimals the list on screen shows. The map layer keeps the full value. */
+function rounded(value: number | null, decimals: number): string | number {
+  return value === null ? NOT_AVAILABLE : Number(value.toFixed(decimals));
 }
 
 const COLUMNS: ReadonlyArray<{ header: string; cell: (segment: HighInjuryNetworkSegment) => string | number }> = [
@@ -95,11 +101,11 @@ const COLUMNS: ReadonlyArray<{ header: string; cell: (segment: HighInjuryNetwork
   { header: "Road or area", cell: (segment) => segment.label },
   // Pieces of one road share its name. This tells them apart.
   { header: "Location", cell: (segment) => describeHighInjuryNetworkLocation(segment.geometry) ?? NOT_AVAILABLE },
-  { header: "Miles", cell: (segment) => segment.lengthMiles ?? NOT_AVAILABLE },
+  { header: "Miles", cell: (segment) => rounded(segment.lengthMiles, 2) },
   { header: "Crashes counted", cell: (segment) => segment.crashCount },
   { header: "Fatal crashes", cell: (segment) => segment.fatalCrashCount },
   { header: "Serious-injury crashes", cell: (segment) => segment.seriousInjuryCrashCount ?? NOT_AVAILABLE },
-  { header: "Crashes per mile", cell: (segment) => segment.crashesPerMile ?? NOT_AVAILABLE },
+  { header: "Crashes per mile", cell: (segment) => rounded(segment.crashesPerMile, 1) },
   { header: "Road source", cell: (segment) => segment.roadSource ?? NOT_AVAILABLE },
 ];
 
@@ -115,7 +121,7 @@ export function buildHighInjuryNetworkCsv(input: HighInjuryNetworkExportInput): 
     ["Measure", highInjuryNetworkMeasureLabel(network.basis, network.method)],
     ["Crashes counted", describeCrashesCounted(network)],
     ["Method", describeHighInjuryNetworkMethod(network.method, network.parameters)],
-    ["Years", describeHighInjuryNetworkYears(network.years)],
+    ["Crash years requested", network.years.length === 0 ? "not recorded" : joinCrashYears(network.years, " to ", ", ")],
     ["Area counted", input.areaScope ?? "not recorded"],
     ["Source", input.sourceLabel ?? "not recorded"],
     ["Coverage", describeHighInjuryNetworkCoverage(network)],

@@ -85,16 +85,30 @@ describe("the table", () => {
     expect(csv).toContain("Listed,Top 2 of 5 road pieces with crashes");
     expect(csv).toContain("Screening list. Adoption is the agency's decision.");
     expect(csv).toContain("10 fatal crashes. Only the year filter applies.");
-    expect(csv).toContain("Years,\"Requested crash years: 2022, 2024\"");
+    expect(csv).toContain('Crash years requested,"2022, 2024"');
   });
 
   it("gives a grid square no length or per-mile figure, and keeps a real zero", () => {
     const csv = buildHighInjuryNetworkCsv(input(grid));
-    expect(csv).toContain("Listed,Top 1 of 1 grid squares with crashes");
+    expect(csv).toContain("Listed,Top 1 of 1 grid square with crashes");
     expect(csv).toContain("fatal or serious-injury crashes");
     expect(lines(csv).at(-1)).toBe(
       '1,No,Near Oak Avenue,"near 40.0050, -99.9950",Not available,3,3,0,Not available,Not available'
     );
+  });
+
+  it("rounds the table as the list on screen does and leaves the map layer whole", () => {
+    const long = { ...roads, segments: [piece({ lengthMiles: 0.5283912, crashesPerMile: 5.677611587778147 })] };
+    expect(lines(buildHighInjuryNetworkCsv(input(long))).at(-1)).toContain(",0.53,3,3,Not available,5.7,");
+    expect(buildHighInjuryNetworkGeoJson(input(long)).features[0].properties).toMatchObject({
+      lengthMiles: 0.5283912, crashesPerMile: 5.677611587778147,
+    });
+  });
+
+  it("writes a run of years in words, with no dash a spreadsheet can garble", () => {
+    const csv = buildHighInjuryNetworkCsv(input({ ...roads, years: [2022, 2023, 2024] }));
+    expect(csv).toContain("Crash years requested,2022 to 2024");
+    expect(csv).not.toMatch(/[^\x00-\x7f]/);
   });
 
   it("says when the crash retrieval was cut off", () => {
@@ -104,6 +118,8 @@ describe("the table", () => {
   });
 });
 
-it("names the files for their crash years", () => {
-  expect(highInjuryNetworkFilename(roads.years, "geojson")).toBe("openplan-high-injury-network-2022-2024.geojson");
+it("names the files for their crash years, and a gap does not read as a range", () => {
+  expect(highInjuryNetworkFilename(roads.years, "geojson")).toBe("openplan-high-injury-network-2022_2024.geojson");
+  expect(highInjuryNetworkFilename([2024, 2022, 2023], "csv")).toBe("openplan-high-injury-network-2022-2024.csv");
+  expect(highInjuryNetworkFilename([2024], "csv")).toBe("openplan-high-injury-network-2024.csv");
 });
