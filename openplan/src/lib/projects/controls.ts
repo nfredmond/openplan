@@ -18,6 +18,7 @@ import {
   isDeadlinePast,
   sortByEarliestDate,
   sortDeadlineItems,
+  submittalHolder,
 } from "@/lib/work/deadlines";
 
 export type ProjectMilestoneRecordLike = {
@@ -133,17 +134,19 @@ export function buildProjectControlsSummary(
   const invoiceRows = invoices ?? [];
 
   const openMilestones = milestoneRows.filter((item) => item.status !== "complete");
-  const pendingSubmittals = submittalRows.filter((item) => item.status !== "accepted");
+  const pendingSubmittals = submittalRows.filter((item) => submittalHolder(item.status) !== "closed");
+  // A sent packet is with its reviewer: still open, never overdue or next to prepare.
+  const ourSubmittals = pendingSubmittals.filter((item) => submittalHolder(item.status) === "ours");
   const activeInvoices = invoiceRows.filter((item) => !["paid", "rejected"].includes(item.status ?? "draft"));
   const overdueMilestoneCount = openMilestones.filter((item) => isPast(item.target_date, now)).length;
-  const overdueSubmittalCount = pendingSubmittals.filter((item) => isPast(item.due_date, now)).length;
+  const overdueSubmittalCount = ourSubmittals.filter((item) => isPast(item.due_date, now)).length;
   const blockedMilestoneCount = milestoneRows.filter((item) => item.status === "blocked").length;
   const completedMilestoneCount = milestoneRows.filter((item) => item.status === "complete").length;
   const nextMilestone = sortByEarliestDate(
     openMilestones.filter((item) => Boolean(item.target_date)) as Array<ProjectMilestoneRecordLike & { target_date: string }>
   )[0] ?? null;
   const nextSubmittal = sortByEarliestDate(
-    pendingSubmittals.filter((item) => Boolean(item.due_date)) as Array<ProjectSubmittalRecordLike & { due_date: string }>
+    ourSubmittals.filter((item) => Boolean(item.due_date)) as Array<ProjectSubmittalRecordLike & { due_date: string }>
   )[0] ?? null;
   const reportReadUnavailable = reportSummary?.readState === "unreadable" || reportSummary?.readState === "schema_pending";
   const reportUnassessedCount = reportSummary?.unassessedCount ?? 0;
@@ -165,13 +168,13 @@ export function buildProjectControlsSummary(
     openMilestones.filter((item) => isPast(item.target_date, now) && Boolean(item.target_date)) as Array<ProjectMilestoneRecordLike & { target_date: string }>
   )[0] ?? null;
   const firstOverdueSubmittal = sortByEarliestDate(
-    pendingSubmittals.filter((item) => isPast(item.due_date, now) && Boolean(item.due_date)) as Array<ProjectSubmittalRecordLike & { due_date: string }>
+    ourSubmittals.filter((item) => isPast(item.due_date, now) && Boolean(item.due_date)) as Array<ProjectSubmittalRecordLike & { due_date: string }>
   )[0] ?? null;
   const invoiceSummary = summarizeBillingInvoiceRecords(invoices, now);
   const firstOverdueInvoice = sortByEarliestDate(
     activeInvoices.filter((item) => isPast(item.due_date, now) && Boolean(item.due_date)) as Array<ProjectInvoiceControlRecordLike & { due_date: string }>
   )[0] ?? null;
-  const deadlineItems = sortDeadlineItems([
+  const ourDeadlineItems = sortDeadlineItems([
     ...openMilestones
       .filter((item): item is ProjectMilestoneRecordLike & { target_date: string } => Boolean(item.target_date))
       .map((item) => ({
@@ -185,7 +188,7 @@ export function buildProjectControlsSummary(
         targetId: PROJECT_CONTROL_TARGET_IDS.milestone,
         targetRowId: buildProjectControlRowTargetId("milestone", item.id),
       })),
-    ...pendingSubmittals
+    ...ourSubmittals
       .filter((item): item is ProjectSubmittalRecordLike & { due_date: string } => Boolean(item.due_date))
       .map((item) => ({
         kind: "submittal" as const,
@@ -212,10 +215,28 @@ export function buildProjectControlsSummary(
         targetRowId: buildProjectControlRowTargetId("invoice", item.id),
       })),
   ]);
+  // Sent packets stay on the list, after the work this agency still owes.
+  const sentSubmittalItems = sortDeadlineItems(
+    pendingSubmittals
+      .filter((item): item is ProjectSubmittalRecordLike & { due_date: string } =>
+        submittalHolder(item.status) === "reviewer" && Boolean(item.due_date))
+      .map((item) => ({
+        kind: "submittal" as const,
+        title: item.title,
+        deadlineAt: item.due_date,
+        label: "With reviewer",
+        detail: `${item.submittal_type ? `${item.submittal_type} packet` : "Project packet"} ${item.agency_label ? `for ${item.agency_label}` : ""} is with the reviewer. Due date ${item.due_date}.`.replace(/ {2,}/g, " "),
+        tone: "info" as const,
+        isOverdue: false,
+        targetId: PROJECT_CONTROL_TARGET_IDS.submittal,
+        targetRowId: buildProjectControlRowTargetId("submittal", item.id),
+      }))
+  );
+  const deadlineItems = [...ourDeadlineItems, ...sentSubmittalItems];
   const deadlineSummary = {
     totalCount: deadlineItems.length,
-    overdueCount: deadlineItems.filter((item) => item.isOverdue).length,
-    upcomingCount: deadlineItems.filter((item) => !item.isOverdue).length,
+    overdueCount: ourDeadlineItems.filter((item) => item.isOverdue).length,
+    upcomingCount: ourDeadlineItems.filter((item) => !item.isOverdue).length,
     nextDeadline: deadlineItems[0] ?? null,
     items: deadlineItems.slice(0, 4),
   };
@@ -276,7 +297,7 @@ export function buildProjectControlsSummary(
       : overdueSubmittalCount > 0
         ? {
             label: "Recover overdue submittal",
-            detail: `${overdueSubmittalCount} submittal${overdueSubmittalCount === 1 ? " is" : "s are"} overdue for review or agency response. Reconfirm the next packet owner and due date.`,
+            detail: `${overdueSubmittalCount} submittal${overdueSubmittalCount === 1 ? " is" : "s are"} overdue to send. Reconfirm the packet owner and due date.`,
             tone: "danger" as const,
             targetId: PROJECT_CONTROL_TARGET_IDS.submittal,
             targetRowId: buildProjectControlRowTargetId("submittal", firstOverdueSubmittal?.id),

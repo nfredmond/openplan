@@ -112,11 +112,11 @@ import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
 import {
   CLOSED_DELIVERABLE_STATUS,
   CLOSED_MILESTONE_STATUS,
-  CLOSED_SUBMITTAL_STATUS,
   formatWorkDeadlineDate,
   invoicePriority,
   isDeadlinePast,
   SETTLED_INVOICE_STATUSES,
+  SUBMITTAL_STATUSES_NOT_OURS,
 } from "@/lib/work/deadlines";
 import {
   isOnRoster,
@@ -575,7 +575,8 @@ const submittalsSource: SweepSource = {
   dateColumn: "due_date",
   dateColumnKind: "date",
   recipientColumn: "assignee_user_id",
-  staticFilters: [{ kind: "neq", column: "status", value: CLOSED_SUBMITTAL_STATUS }],
+  // A sent packet is with its reviewer: no first reminder and no overdue one.
+  staticFilters: [{ kind: "notIn", column: "status", values: SUBMITTAL_STATUSES_NOT_OURS }],
   toCandidates: (rows, now) =>
     rows.flatMap((row) => {
       const { workspaceId, projectName } = projectContext(row);

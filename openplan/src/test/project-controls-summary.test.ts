@@ -1,5 +1,99 @@
 import { describe, expect, it } from "vitest";
 import { buildProjectControlsSummary } from "@/lib/projects/controls";
+import { SUBMITTAL_STATUSES_NOT_OURS, submittalHolder } from "@/lib/work/deadlines";
+
+/**
+ * A submittal's due date is the day the packet must be sent. NOW is March 10;
+ * the packet below was due ten days earlier.
+ */
+function withSubmittal(status: string | null, extra: Array<Record<string, unknown>> = []) {
+  return buildProjectControlsSummary(
+    [{ id: "milestone-next", title: "Design review", status: "scheduled", target_date: "2026-03-20" }],
+    [
+      { id: "packet", title: "Authorization packet", status, due_date: "2026-02-28", submittal_type: "authorization", agency_label: "the state office" },
+      ...extra,
+    ] as Parameters<typeof buildProjectControlsSummary>[1],
+    [],
+    undefined,
+    "2026-03-10T00:00:00.000Z"
+  );
+}
+
+describe("who holds a submittal", () => {
+  it("is this agency until the packet is sent, the reviewer after, and nobody once accepted", () => {
+    expect(["draft", "internal_review", "revise_and_resubmit"].map(submittalHolder)).toEqual(["ours", "ours", "ours"]);
+    expect(submittalHolder("submitted")).toBe("reviewer");
+    expect(submittalHolder("accepted")).toBe("closed");
+    // The deadline reads filter on exactly the statuses that are not ours.
+    expect([...SUBMITTAL_STATUSES_NOT_OURS].sort()).toEqual(["accepted", "submitted"]);
+  });
+
+  it("keeps a missing or unknown status with this agency", () => {
+    for (const status of [null, undefined, "", "constructor", "a status added later"]) {
+      expect(submittalHolder(status), String(status)).toBe("ours");
+    }
+  });
+});
+
+describe("project controls, a sent submittal past its due date", () => {
+  it("is not overdue, and stays on the list as with the reviewer", () => {
+    const summary = withSubmittal("submitted");
+
+    expect(summary.overdueSubmittalCount).toBe(0);
+    expect(summary.attentionSummary.overdueSubmittals).toMatchObject({ count: 0, targetRowId: undefined });
+    expect(summary.pendingSubmittalCount).toBe(1);
+    expect(summary.nextSubmittal).toBeNull();
+    expect(summary.controlHealth).toBe("active");
+    expect(summary.recommendedNextAction.label).not.toBe("Recover overdue submittal");
+
+    const item = summary.deadlineSummary.items.find((entry) => entry.kind === "submittal");
+    expect(item).toMatchObject({
+      title: "Authorization packet",
+      label: "With reviewer",
+      tone: "info",
+      isOverdue: false,
+      deadlineAt: "2026-02-28",
+      targetRowId: "project-submittal-packet",
+    });
+    expect(item?.detail).toBe("authorization packet for the state office is with the reviewer. Due date 2026-02-28.");
+    expect(summary.deadlineSummary.overdueCount).toBe(0);
+    expect(JSON.stringify(summary).toLowerCase()).not.toContain("on time");
+  });
+
+  it("does not stand in front of work this agency still owes", () => {
+    const summary = withSubmittal("submitted");
+
+    // The milestone on March 20 is next, though the sent packet's date is earlier.
+    expect(summary.deadlineSummary.nextDeadline?.title).toBe("Design review");
+    expect(summary.deadlineSummary.items.map((entry) => entry.label)).toEqual(["Milestone due", "With reviewer"]);
+    expect(summary.deadlineSummary).toMatchObject({ totalCount: 2, overdueCount: 0, upcomingCount: 1 });
+  });
+
+  it.each(["draft", "internal_review", "revise_and_resubmit", null])("is overdue to send while its status is %s", (status) => {
+    const summary = withSubmittal(status);
+
+    expect(summary.overdueSubmittalCount).toBe(1);
+    expect(summary.attentionSummary.overdueSubmittals).toMatchObject({ count: 1, targetRowId: "project-submittal-packet" });
+    expect(summary.nextSubmittal?.title).toBe("Authorization packet");
+    expect(summary.controlHealth).toBe("attention");
+    expect(summary.deadlineSummary.items[0]).toMatchObject({ label: "Submittal overdue", tone: "danger", isOverdue: true });
+    expect(summary.recommendedNextAction).toMatchObject({
+      label: "Recover overdue submittal",
+      detail: "1 submittal is overdue to send. Reconfirm the packet owner and due date.",
+      targetRowId: "project-submittal-packet",
+    });
+  });
+
+  it("names the first packet still to send, not an earlier one already sent", () => {
+    const summary = withSubmittal("submitted", [
+      { id: "late-draft", title: "Late progress report", status: "draft", due_date: "2026-03-05" },
+    ]);
+
+    expect(summary.overdueSubmittalCount).toBe(1);
+    expect(summary.attentionSummary.overdueSubmittals.targetRowId).toBe("project-submittal-late-draft");
+    expect(summary.nextSubmittal?.title).toBe("Late progress report");
+  });
+});
 
 describe("project controls summary", () => {
   it("flags attention when milestones, submittals, or invoices are overdue", () => {
@@ -21,7 +115,7 @@ describe("project controls summary", () => {
       [
         {
           title: "Invoice backup packet",
-          status: "submitted",
+          status: "internal_review",
           due_date: "2026-03-08",
           submittal_type: "invoice_backup",
         },
@@ -173,7 +267,7 @@ describe("project controls summary", () => {
         {
           id: "submittal-overdue",
           title: "Late invoice backup",
-          status: "submitted",
+          status: "draft",
           due_date: "2026-03-02",
         },
       ],

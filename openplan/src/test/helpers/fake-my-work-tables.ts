@@ -396,7 +396,9 @@ export function createFakeSupabase(
   const limits: Record<string, number> = {};
   const countSelects: Record<string, string> = {};
   /** Every read, with each chained call in order, so a test can assert the filter it relies on. */
-  const queries: Array<{ table: string; select: string; ops: Array<{ verb: string; args: unknown[] }> }> = [];
+  const queries: Array<{ table: string; ops: Array<{ verb: string; args: unknown[] }> }> = [];
+  /** The column list of each entry in `queries`, at the same index. */
+  const querySelects: string[] = [];
   const client = {
     from(table: string) {
       return {
@@ -404,7 +406,8 @@ export function createFakeSupabase(
           selects[table] = select;
           if (options?.count) countSelects[table] = options.count;
           const ops: Array<{ verb: string; args: unknown[] }> = [];
-          queries.push({ table, select, ops });
+          queries.push({ table, ops });
+          querySelects.push(select);
           const filters: Filter[] = [];
           const orders: OrderKey[] = [];
           let limitCount: number | null = null;
@@ -518,7 +521,7 @@ export function createFakeSupabase(
       };
     },
   };
-  return { client, selects, limits, queries, countSelects };
+  return { client, selects, limits, queries, querySelects, countSelects };
 }
 
 // ── Fixtures ────────────────────────────────────────────────────────────────
@@ -690,6 +693,17 @@ export function buildDb(): Db {
         due_date: "2026-07-01",
         agency_label: "State DOT district office",
         submittal_type: "progress_report",
+        assignee_user_id: ME,
+      },
+      {
+        // Sent and past its due date: with the reviewer, not late work.
+        id: "s-sent",
+        project_id: P1,
+        title: "Environmental packet",
+        status: "submitted",
+        due_date: "2026-08-03",
+        agency_label: "State DOT district office",
+        submittal_type: "other",
         assignee_user_id: ME,
       },
       {
@@ -1098,9 +1112,9 @@ export async function loadSeededMyWork(
   result: MyWorkResult;
   selects: Record<string, string>;
   limits: Record<string, number>;
-  queries: ReturnType<typeof createFakeSupabase>["queries"];
+  reads: Pick<ReturnType<typeof createFakeSupabase>, "queries" | "querySelects">;
 }> {
-  const { client, selects, limits, queries } = createFakeSupabase(options.db ?? buildDb(), options.failures);
+  const { client, selects, limits, queries, querySelects } = createFakeSupabase(options.db ?? buildDb(), options.failures);
   const result = await loadMyWork(client, {
     workspaceId: WS_A,
     userId: ME,
@@ -1110,7 +1124,7 @@ export async function loadSeededMyWork(
     now: NOW,
     timeZone: options.timeZone ?? "UTC",
   });
-  return { result, selects, limits, queries };
+  return { result, selects, limits, reads: { queries, querySelects } };
 }
 
 export const idsOf = (items: MyWorkItem[]) => items.map((item) => item.id);
@@ -1120,11 +1134,11 @@ export const idsOf = (items: MyWorkItem[]) => items.map((item) => item.id);
  * so the read is named by the column it orders on, not by its table alone.
  */
 export function columnsRead(
-  queries: ReturnType<typeof createFakeSupabase>["queries"],
+  reads: Pick<ReturnType<typeof createFakeSupabase>, "queries" | "querySelects">,
   table: string,
   orderColumn: string
 ): string[] {
-  const read = queries.find((query) =>
+  const index = reads.queries.findIndex((query) =>
     query.table === table && query.ops.some((op) => op.verb === "order" && op.args[0] === orderColumn));
-  return (read?.select ?? "").split(",").map((column) => column.trim());
+  return (reads.querySelects[index] ?? "").split(",").map((column) => column.trim());
 }

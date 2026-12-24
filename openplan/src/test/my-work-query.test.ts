@@ -208,6 +208,23 @@ describe("my work — the union read", () => {
     expect(idsOf(blocks.deadlines)).not.toContain("s-accepted");
   });
 
+  it("leaves out a submittal that has been sent, and lists it again when it comes back", async () => {
+    // `s-sent` was due August 3 and NOW is August 11. It is with the reviewer.
+    expect(idsOf((await load({ scope: "all_projects" })).result.items)).not.toContain("s-sent");
+
+    const db = buildDb();
+    db.project_submittals.find((row) => row.id === "s-sent")!.status = "revise_and_resubmit";
+    const returned = (await load({ db })).result.items.find((item) => item.id === "s-sent");
+    expect(returned).toMatchObject({ isOverdue: true, badge: { label: "Submittal overdue", tone: "danger" } });
+  });
+
+  it("does not let a sent submittal take a place under the per-source cap", async () => {
+    // `s-sent` (August 3) is dated before `s-mine` (August 12). Read one row deep,
+    // a filter applied after the read would return the sent packet and show nothing.
+    const submittals = (await load({ limitPerSource: 1 })).result.items.filter((item) => item.sourceId === "submittals");
+    expect(idsOf(submittals)).toEqual(["s-mine"]);
+  });
+
   it("keeps undated issues out of the deadline queue", async () => {
     const { result } = await load();
     const blocks = groupMyWorkItemsByBlock(result.items);
@@ -292,7 +309,7 @@ describe("my work — the union read", () => {
     const award = db.funding_awards.find(row => row.id === AWARD_MIRRORED)!;
     award.spending_status = "fully_spent";
     award.closure_basis = basis;
-    const { result, queries } = await load({ db });
+    const { result, reads } = await load({ db });
     const item = result.items.find(row => row.id === AWARD_MIRRORED)!;
     expect(item).toBeDefined();
     expect(item.badge).toEqual({ label: "Review obligation", tone: "warning" });
@@ -301,7 +318,7 @@ describe("my work — the union read", () => {
     expect(item.detail).not.toContain("Funds must be obligated");
     expect(item.dueOn).toBe(award.obligation_due_at);
     expect(idsOf(result.items)).toContain("m-obligation");
-    expect(columnsRead(queries, "legacy_calendar_funding_awards", "obligation_due_at")).toContain("closure_basis");
+    expect(columnsRead(reads, "legacy_calendar_funding_awards", "obligation_due_at")).toContain("closure_basis");
   });
 
   describe("a closed award's obligation date (KI-2026-10-12-015)", () => {
@@ -312,14 +329,14 @@ describe("my work — the union read", () => {
       const award = db.funding_awards.find(row => row.id === "a-spent")!;
       award.closure_basis = "earned_coverage";
       award.closed_at = closedAt;
-      const { result, queries } = await load({ db, scope: "all_projects" });
-      return { item: result.items.find(row => row.id === "a-spent"), queries };
+      const { result, reads } = await load({ db, scope: "all_projects" });
+      return { item: result.items.find(row => row.id === "a-spent"), reads };
     }
 
     it("is not work when the award was recorded closed before the date", async () => {
-      const { item, queries } = await closedAward("2026-08-08T23:59:00Z");
+      const { item, reads } = await closedAward("2026-08-08T23:59:00Z");
       expect(item).toBeUndefined();
-      expect(columnsRead(queries, "legacy_calendar_funding_awards", "obligation_due_at")).toContain("closed_at");
+      expect(columnsRead(reads, "legacy_calendar_funding_awards", "obligation_due_at")).toContain("closed_at");
     });
 
     it("stays a past-due record when the award was recorded closed after the date", async () => {

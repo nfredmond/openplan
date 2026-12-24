@@ -27,7 +27,7 @@ describe("award reader fixture contracts", () => {
     expect(legacy.data).not.toContainEqual({ id: AWARD_MIRRORED });
     const legacyAward = db.funding_awards.find((row) => row.current_handoff_revision_id == null)!;
     expect(legacy.data).toContainEqual({ id: legacyAward.id });
-    const { result, selects, queries } = await loadSeededMyWork({ db });
+    const { result, selects, reads } = await loadSeededMyWork({ db });
     expect(result.items.some((row) => row.id === current.id)).toBe(true);
     expect(result.items.some((row) => row.id === historical.id)).toBe(false);
     expect(result.items.some((row) => row.id === AWARD_MIRRORED)).toBe(false);
@@ -35,7 +35,7 @@ describe("award reader fixture contracts", () => {
     expect(db.funding_awards.some((row) => row.id === AWARD_MIRRORED)).toBe(true);
     expect(selects.active_project_milestones).toContain("projects!inner");
     expect(selects.active_project_submittals).toContain("projects!inner");
-    expect(columnsRead(queries, "legacy_calendar_funding_awards", "obligation_due_at")).toContain("closure_basis");
+    expect(columnsRead(reads, "legacy_calendar_funding_awards", "obligation_due_at")).toContain("closure_basis");
   });
 
   it("can fail the active milestone view independently of its retained base table", async () => {

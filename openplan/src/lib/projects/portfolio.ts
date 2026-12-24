@@ -68,8 +68,8 @@ import {
 import {
   CLOSED_DELIVERABLE_STATUS,
   CLOSED_MILESTONE_STATUS,
-  CLOSED_SUBMITTAL_STATUS,
   isDeadlinePast,
+  submittalHolder,
 } from "@/lib/work/deadlines";
 
 /** The project facts the table shows that the page already has in hand. */
@@ -181,7 +181,8 @@ function buildDeadlineColumn(
     candidates.push({ kind: "milestone", title: row.title ?? "(untitled milestone)", dueOn: row.target_date });
   }
   for (const row of inputs.submittals.byProjectId.get(projectId) ?? []) {
-    if (row.status === CLOSED_SUBMITTAL_STATUS || !row.due_date) continue;
+    // A sent packet is with its reviewer, so its due date is no longer this agency's.
+    if (submittalHolder(row.status) !== "ours" || !row.due_date) continue;
     candidates.push({ kind: "submittal", title: row.title ?? "(untitled submittal)", dueOn: row.due_date });
   }
 

@@ -187,6 +187,28 @@ function fixtures() {
         project_id: PROJECT_TWO,
         title: "Authorization packet",
         due_date: "2026-08-17",
+        status: "internal_review",
+        agency_label: "the state DOT district office",
+        assignee_user_id: BOB,
+        projects: projectTwo(),
+      },
+      // Sent: the packet is with the reviewer, so neither a coming due date
+      // nor a passed one is a reminder for the person who sent it.
+      {
+        id: "s-sent-soon",
+        project_id: PROJECT_TWO,
+        title: "Sent progress report",
+        due_date: "2026-08-16",
+        status: "submitted",
+        agency_label: "the state DOT district office",
+        assignee_user_id: BOB,
+        projects: projectTwo(),
+      },
+      {
+        id: "s-sent-past-due",
+        project_id: PROJECT_TWO,
+        title: "Sent environmental packet",
+        due_date: "2026-08-01",
         status: "submitted",
         agency_label: "the state DOT district office",
         assignee_user_id: BOB,
@@ -748,7 +770,7 @@ describe("the daily deadline sweep", () => {
     await run(db);
 
     const subjects = db.notifications.map((row) => row.subject_id);
-    for (const excluded of ["d-complete", "d-far", "d-unassigned", "fo-decided", "bi-paid"]) {
+    for (const excluded of ["d-complete", "d-far", "d-unassigned", "fo-decided", "bi-paid", "s-sent-soon", "s-sent-past-due"]) {
       expect(subjects, `${excluded} must not produce a reminder`).not.toContain(excluded);
     }
     // Closed awards retain obligation review independently of expenditure reminders.

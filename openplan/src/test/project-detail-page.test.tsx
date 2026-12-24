@@ -3824,11 +3824,11 @@ describe("ProjectDetailPage", () => {
       notes: null,
       created_at: "2026-09-01T00:00:00.000Z",
     });
-    const submittal = (id: string, title: string, dueDate: string) => ({
+    const submittal = (id: string, title: string, dueDate: string, status = "internal_review") => ({
       id,
       title,
       submittal_type: "design",
-      status: "submitted",
+      status,
       agency_label: null,
       assignee_user_id: null,
       reference_number: null,
@@ -3919,6 +3919,25 @@ describe("ProjectDetailPage", () => {
       expect(screen.getByText("First: Timing sheet due the 13th")).toBeInTheDocument();
       expect(screen.getByText("First: INV-DUE-13")).toBeInTheDocument();
       expect(screen.queryByText(/^First: .*14/)).toBeNull();
+    });
+
+    it("does not name a sent submittal whose due date has passed", async () => {
+      // The only packet past its date is with the reviewer, so no name is the pick.
+      submittalsLimitMock.mockResolvedValue({
+        data: [
+          submittal("submittal-12", "Sent packet due the 12th", "2026-10-12", "submitted"),
+          submittal("submittal-14", "Design packet due the 14th", "2026-10-14"),
+        ],
+        error: null,
+      });
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(THE_13TH_HAS_ENDED);
+
+      await renderPage("delivery");
+
+      expect(screen.getByText("Overdue submittals")).toBeInTheDocument();
+      expect(screen.getByText("First: Network memo due the 13th")).toBeInTheDocument();
+      expect(screen.queryByText(/^First: .*packet/)).toBeNull();
     });
   });
 });

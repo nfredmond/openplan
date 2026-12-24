@@ -377,6 +377,21 @@ describe("the next-deadline column", () => {
     expect(p2?.deadlines.overdueCount).toBe(0);
   });
 
+  it("does not count a sent submittal as next due or overdue", async () => {
+    const db = buildDb();
+    // Due before NOW. Sent, it is with the reviewer; in draft it is late.
+    db.project_submittals.push({ id: "s-sent", project_id: P2, title: "Sent packet", status: "submitted", due_date: "2026-07-20" });
+    const sent = (await summarize(db)).summary.rows.find((row) => row.id === P2);
+    expect(sent?.deadlines.overdueCount).toBe(0);
+    expect(sent?.deadlines.next).toMatchObject({ kind: "submittal", title: "Authorization packet", dueOn: "2026-08-18" });
+
+    db.project_submittals.find((row) => row.id === "s-sent")!.status = "draft";
+    const draft = (await summarize(db)).summary.rows.find((row) => row.id === P2);
+    expect(draft?.deadlines.overdueCount).toBe(1);
+    expect(draft?.deadlines.next).toMatchObject({ title: "Sent packet", isOverdue: true });
+    expect(draft?.deadlines.openDatedCount).toBe((sent?.deadlines.openDatedCount ?? 0) + 1);
+  });
+
   it("is unavailable rather than zero when ANY of its three lanes failed", async () => {
     const { summary } = await summarize(buildDb(), { project_submittals: "permission denied for table" });
     const p1 = summary.rows.find((row) => row.id === P1);

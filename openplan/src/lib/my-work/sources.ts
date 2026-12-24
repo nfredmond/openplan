@@ -49,11 +49,11 @@ import {
   calendarDateInTimeZone,
   CLOSED_DELIVERABLE_STATUS,
   CLOSED_MILESTONE_STATUS,
-  CLOSED_SUBMITTAL_STATUS,
   formatWorkDeadlineDate,
   invoicePriority,
   isDeadlinePast,
   SETTLED_INVOICE_STATUSES,
+  SUBMITTAL_STATUSES_NOT_OURS,
 } from "@/lib/work/deadlines";
 
 import type { MyWorkBlockId, MyWorkItem, MyWorkSourceId } from "./types";
@@ -365,7 +365,9 @@ const submittalsSource: MyWorkSource = {
   orderColumn: "due_date",
   orderAscending: true,
   staticFilters: [
-    { kind: "neq", column: "status", value: CLOSED_SUBMITTAL_STATUS },
+    // Accepted is closed and sent is with the reviewer. Neither is this
+    // agency's deadline, so neither takes a place under the per-source cap.
+    { kind: "notIn", column: "status", values: SUBMITTAL_STATUSES_NOT_OURS },
     { kind: "notNull", column: "due_date" },
   ],
   toItems: (rows, { now, timeZone }) =>
