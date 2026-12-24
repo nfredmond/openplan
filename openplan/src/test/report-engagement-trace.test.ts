@@ -111,14 +111,13 @@ function packetHtml(trace: ReportEngagementTrace) {
 const words = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&#39;/g, "'").replace(/\s+/g, " ");
 
 describe("the project packet carries the comment-to-decision trace", () => {
-  it("keeps the campaign and cited runs paired with their own labels on the cover", async () => {
+  it("keeps the campaign paired with its own label on the cover and leaves an empty run count off", async () => {
     const doc = new DOMParser().parseFromString(packetHtml(await loadedTrace()), "text/html");
     const facts = doc.querySelectorAll("header dl > div");
     expect(Array.from(facts, (item) => item.querySelector("dt")?.textContent)).toEqual([
-      "Engagement Campaign", "Report Type", "Created", "Generated", "Cited Runs",
+      "Engagement Campaign", "Report Type", "Created", "Generated",
     ]);
     expect(facts[0].querySelector("dd")?.textContent).toBe("Fifth Avenue listening");
-    expect(facts[4].querySelector("dd")?.textContent).toBe("0");
   });
 
   it("names the response, the contributions it answers, the staff review theme and the decision link", async () => {

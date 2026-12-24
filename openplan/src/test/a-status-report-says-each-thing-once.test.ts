@@ -86,6 +86,9 @@ describe("a project status report", () => {
     expect(cover).not.toContain("USD");
     const cents = statusReport({ project: { ...safetyReportData().project, estimated_cost_amount: "1840000.50", estimated_cost_currency: "USD" } });
     expect(text(cents.querySelector("header"))).toContain("$1,840,000.50.");
+    // Another currency keeps its code: "$" alone would not say whose dollars.
+    const canadian = statusReport({ project: { ...safetyReportData().project, estimated_cost_amount: "1840000.00", estimated_cost_currency: "CAD" } });
+    expect(text(canadian.querySelector("header"))).toMatch(/cost: CAD\s1,840,000\. /);
     const invalid = statusReport({ project: { ...safetyReportData().project, estimated_cost_amount: "0", estimated_cost_currency: "USD" } });
     expect(text(invalid.querySelector("header"))).toContain("Invalid recorded estimate");
   });

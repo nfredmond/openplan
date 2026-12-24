@@ -1148,14 +1148,18 @@ function estimatedProjectCostMarkup(project: ProjectRecord): string {
     ? ` Price year ${esc(String(project.estimated_cost_basis_year))}.`
     : " Price year not entered.";
   // Written like every other amount in the report ("$1,840,000"), cents only
-  // when the estimate has them. `formatProjectEstimate` still decides whether
-  // the stored value is a usable estimate at all.
+  // when the estimate has them. Any other currency keeps its code
+  // ("CAD 1,840,000"), because "$" alone would not say whose dollars.
+  // `formatProjectEstimate` still decides whether the stored value is a usable
+  // estimate at all.
   const checked = formatProjectEstimate(project.estimated_cost_amount, project.estimated_cost_currency);
   const wholeAmount = /^\d+(?:\.0+)?$/.test(String(project.estimated_cost_amount).trim());
+  const usDollars = project.estimated_cost_currency.trim().toUpperCase() === "USD";
   const amount = /\d/.test(checked)
     ? formatMoney(project.estimated_cost_amount, {
         precision: wholeAmount ? "whole" : "hundredths",
         currency: project.estimated_cost_currency,
+        currencyDisplay: usDollars ? "symbol" : "code",
         absent: checked,
       })
     : checked;
