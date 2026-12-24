@@ -11,7 +11,6 @@ import {
   getReportPacketPriority,
   getReportPacketWorkStatus,
   getRtpPacketActionButtonLabel,
-  getRtpRegistryDominantActionLabel,
   matchesReportFreshnessFilter,
   matchesReportPostureFilter,
   normalizeReportFreshnessFilter,
@@ -155,13 +154,6 @@ describe("getReportPacketFreshness", () => {
     expect(getRtpPacketActionButtonLabel({ packetAttention: "refresh" })).toBe("Refresh packet artifact");
     expect(getRtpPacketActionButtonLabel({ packetAttention: "reset" })).toBe("Reset layout and regenerate");
     expect(getRtpPacketActionButtonLabel({ packetAttention: "current" })).toBe("Open release review");
-  });
-
-  it("provides consistent dominant RTP queue labels", () => {
-    expect(getRtpRegistryDominantActionLabel("createPacket")).toBe("Create first RTP packets");
-    expect(getRtpRegistryDominantActionLabel("generateFirstArtifact")).toBe("Generate first packet artifacts");
-    expect(getRtpRegistryDominantActionLabel("refreshArtifact")).toBe("Refresh stale RTP packets");
-    expect(getRtpRegistryDominantActionLabel("resetAndRegenerate")).toBe("Reset and regenerate RTP packets");
   });
 
   it("formats compact evidence-chain posture for report surfaces", () => {

@@ -21,7 +21,7 @@
  * that stays in the language they sent it in. A cookie cannot be put on a
  * poster and cannot be forwarded. `?lang=` can.
  *
- * CLIENT-SAFE. Constants and pure functions only. `translation.ts` reaches the
+ * CLIENT-SAFE. Constants and pure functions only. `translation-generation.ts` reaches the
  * Anthropic access layer (node:crypto) and must never enter a browser bundle;
  * nothing here imports it.
  */

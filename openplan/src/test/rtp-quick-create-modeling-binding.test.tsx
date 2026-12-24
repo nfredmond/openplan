@@ -24,7 +24,6 @@ vi.mock("@/lib/reports/client", async () => {
 });
 
 import { RtpReportCreator } from "@/components/rtp/rtp-report-creator";
-import { RtpRegistryNextActionShortcut } from "@/components/rtp/rtp-registry-next-action-shortcut";
 import { RtpRegistryPacketQueueCommandBoard } from "@/components/rtp/rtp-registry-packet-queue-command-board";
 import { RtpRegistryPacketRowAction } from "@/components/rtp/rtp-registry-packet-row-action";
 import { buildAssistantOperations } from "@/lib/assistant/operations";
@@ -104,39 +103,6 @@ describe("RTP quick-create modeling evidence binding", () => {
     });
     expect(pushMock).toHaveBeenCalledWith("/reports/report-1");
     expect(refreshMock).toHaveBeenCalled();
-  });
-
-  it("passes modeling evidence through the dominant create-packet shortcut", async () => {
-    render(
-      <RtpRegistryNextActionShortcut
-        actionKey="createPacket"
-        cycleIds={["rtp-1", "rtp-2"]}
-        reportIds={[]}
-        modelingCountyRunId="county-run-1"
-      />
-    );
-
-    fireEvent.click(screen.getByRole("button"));
-
-    await waitFor(() => {
-      expect(createRtpPacketRecordMock).toHaveBeenCalledTimes(2);
-    });
-    expect(createRtpPacketRecordMock).toHaveBeenNthCalledWith(
-      1,
-      expect.objectContaining({
-        rtpCycleId: "rtp-1",
-        modelingCountyRunId: "county-run-1",
-        generateAfterCreate: true,
-      })
-    );
-    expect(createRtpPacketRecordMock).toHaveBeenNthCalledWith(
-      2,
-      expect.objectContaining({
-        rtpCycleId: "rtp-2",
-        modelingCountyRunId: "county-run-1",
-        generateAfterCreate: true,
-      })
-    );
   });
 
   it("passes modeling evidence through the queue command board when creating missing packet records", async () => {

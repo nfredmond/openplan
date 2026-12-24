@@ -419,7 +419,7 @@ async function main() {
       .first()
       .waitFor({ timeout: 30000 });
     await page.goto(`${missionUrl}?tab=plan`, { waitUntil: 'networkidle' });
-    await page.getByRole('heading', { name: 'Area to fly', exact: true }).waitFor({ timeout: 30000 });
+    await page.getByRole('heading', { name: 'Mission area', exact: true }).waitFor({ timeout: 30000 });
 
     /*
       THE DJI EXPORT MOVED, AND IT MOVED UP. This asserted an "Export DJI JSON"

@@ -62,16 +62,3 @@ export function buildWorkspaceKpis({
     timeToFirstResultHours,
   };
 }
-
-export function formatTimeToFirstResult(hours: number | null): string {
-  if (hours === null) {
-    return "Not available";
-  }
-
-  if (hours < 24) {
-    return `${hours}h`;
-  }
-
-  const days = Math.round((hours / 24) * 10) / 10;
-  return `${days}d`;
-}

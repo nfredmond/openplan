@@ -9,6 +9,15 @@ import { isWriteFailure, noRowsMatchedResponse, writeMatchedNoRows } from "@/lib
 const workspaceIdSchema = z.string().uuid();
 const runIdSchema = z.string().uuid();
 const runLimitSchema = z.coerce.number().int().min(1).max(200);
+const runOffsetSchema = z.coerce.number().int().min(0).default(0);
+
+const RUN_COLUMNS =
+  "id, workspace_id, project_id, title, query_text, corridor_geojson, metrics, result_geojson, summary_text, ai_interpretation, created_at";
+/** The history list. The map data and written results load one run at a time, by id. */
+const RUN_LIST_COLUMNS = "id, workspace_id, project_id, title, query_text, metrics, created_at";
+/** PostgREST's answer when the offset is past the last row. */
+const OFFSET_PAST_END = "PGRST103";
+
 const mapViewStateSchema = z.object({
   tractMetric: z.enum(["minority", "poverty", "income", "disadvantaged"]).optional(),
   showTracts: z.boolean().optional(),
@@ -65,6 +74,20 @@ export async function GET(request: NextRequest) {
       limit = parsedLimit.data;
     }
 
+    const requestedRunId = request.nextUrl.searchParams.get("id");
+    if (requestedRunId !== null && !runIdSchema.safeParse(requestedRunId).success) {
+      audit.warn("validation_failed", { workspaceId: parsed.data, requestedRunId });
+      return NextResponse.json({ error: "Invalid run id" }, { status: 400 });
+    }
+
+    const view = request.nextUrl.searchParams.get("view");
+    const parsedOffset = runOffsetSchema.safeParse(request.nextUrl.searchParams.get("offset") ?? undefined);
+    if ((view !== null && view !== "list") || !parsedOffset.success) {
+      audit.warn("validation_failed", { workspaceId: parsed.data, view });
+      return NextResponse.json({ error: "Invalid run list request" }, { status: 400 });
+    }
+    const offset = parsedOffset.data;
+
     const supabase = await createClient();
     const {
       data: { user },
@@ -119,11 +142,78 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "Workspace access denied" }, { status: 403 });
     }
 
+    if (requestedRunId) {
+      const { data: run, error: runError } = await supabase
+        .from("runs")
+        .select(RUN_COLUMNS)
+        .eq("workspace_id", parsed.data)
+        .eq("id", requestedRunId)
+        .maybeSingle();
+
+      if (runError) {
+        audit.error("fetch_failed", {
+          workspaceId: parsed.data,
+          runId: requestedRunId,
+          userId: user.id,
+          message: runError.message,
+          code: runError.code ?? null,
+        });
+        return NextResponse.json(
+          { error: "Failed to fetch run", details: runError.message },
+          { status: 500 }
+        );
+      }
+
+      if (!run) {
+        audit.warn("run_not_found", { workspaceId: parsed.data, runId: requestedRunId, userId: user.id });
+        return NextResponse.json({ error: "Run not found" }, { status: 404 });
+      }
+
+      audit.info("run_fetched", {
+        workspaceId: parsed.data,
+        runId: requestedRunId,
+        userId: user.id,
+        durationMs: Date.now() - startedAt,
+      });
+      return NextResponse.json({ run }, { status: 200 });
+    }
+
+    if (view === "list") {
+      const { data: rows, error: listError, count } = await supabase
+        .from("runs")
+        .select(RUN_LIST_COLUMNS, { count: "exact" })
+        .eq("workspace_id", parsed.data)
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
+        .range(offset, offset + limit - 1);
+
+      if (listError && listError.code !== OFFSET_PAST_END) {
+        audit.error("fetch_failed", {
+          workspaceId: parsed.data,
+          userId: user.id,
+          message: listError.message,
+          code: listError.code ?? null,
+        });
+        return NextResponse.json(
+          { error: "Failed to fetch runs", details: listError.message },
+          { status: 500 }
+        );
+      }
+
+      audit.info("runs_fetched", {
+        workspaceId: parsed.data,
+        userId: user.id,
+        runCount: rows?.length ?? 0,
+        limit,
+        offset,
+        durationMs: Date.now() - startedAt,
+      });
+      return NextResponse.json({ runs: rows ?? [], total: count ?? null }, { status: 200 });
+    }
+
     const { data, error } = await supabase
       .from("runs")
-      .select(
-        "id, workspace_id, project_id, title, query_text, corridor_geojson, metrics, result_geojson, summary_text, ai_interpretation, created_at"
-      )
+      .select(RUN_COLUMNS)
       .eq("workspace_id", parsed.data)
       .order("created_at", { ascending: false })
       .limit(limit);
