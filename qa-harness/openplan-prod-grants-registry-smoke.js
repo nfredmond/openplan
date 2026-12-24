@@ -380,7 +380,7 @@ async function main() {
     notes.push('The grants workspace command queue now retargets closing-window and funding-decision commands to the exact opportunity row it flagged.');
 
     await focusedOpportunityRow.locator('select[id^="funding-decision-"]').first().selectOption('pursue');
-    await focusedOpportunityRow.getByPlaceholder('Record why the team chose pursue, monitor, or skip.').first().fill('Smoke proof moved this grant into a real pursue posture from the shared registry.');
+    await focusedOpportunityRow.getByPlaceholder('Record why the team chose this decision state (monitor, pursue, under review, awarded, denied, or skip).').first().fill('Smoke proof moved this grant into a real pursue posture from the shared registry.');
     await focusedOpportunityRow.getByRole('button', { name: /save decision/i }).first().click();
     await page.getByText(/Funding decision saved\./i).waitFor({ timeout: 30000 });
     notes.push('Updated the opportunity decision to pursue directly from the grants registry row controls.');
@@ -409,7 +409,7 @@ async function main() {
     await page.goto(`${productionBaseUrl}/grants`, { waitUntil: 'networkidle' });
     await page.getByRole('heading', { name: /^grants$/i }).waitFor({ timeout: 30000 });
     await page.getByText(/Awarded opportunities without award records/i).waitFor({ timeout: 30000 });
-    await page.getByRole('heading', { name: /New committed award record/i }).waitFor({ timeout: 30000 });
+    await page.getByRole('button', { name: /Record the award/i }).first().waitFor({ timeout: 30000 });
 
     const grantsCommandQueueSectionBeforeAward = page.locator('article').filter({ has: page.getByRole('heading', { name: /What should move next on the grants lane/i }) }).first();
     const recordAwardLink = grantsCommandQueueSectionBeforeAward.locator(`a[href*="focusOpportunityId=${ids.opportunityId}"]`).first();
@@ -418,8 +418,7 @@ async function main() {
       page.waitForURL(new RegExp(`/grants\?.*focusOpportunityId=${ids.opportunityId}`, 'i'), { timeout: 30000 }),
       recordAwardLink.click(),
     ]);
-    const focusedAwardNotice = page.getByText(/Selected workspace priority/i).first();
-    await focusedAwardNotice.waitFor({ timeout: 30000 });
+    await page.locator(`#award-opportunity-${ids.opportunityId}.ring-2`).waitFor({ timeout: 30000 });
     notes.push('The grants workspace command queue now retargets the inline award conversion creator to the exact opportunity it flagged for committed-award recording.');
 
     const leadAwardCard = page.locator('#grants-award-conversion-composer').first();

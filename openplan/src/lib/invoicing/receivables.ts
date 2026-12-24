@@ -59,36 +59,6 @@ export type ClientInvoiceTotals = {
   totalAmount: number;
 };
 
-export type ReceivableAgingBucket =
-  | "current"
-  | "days_1_30"
-  | "days_31_60"
-  | "days_61_90"
-  | "days_over_90";
-
-export const RECEIVABLE_AGING_BUCKETS: readonly ReceivableAgingBucket[] = [
-  "current",
-  "days_1_30",
-  "days_31_60",
-  "days_61_90",
-  "days_over_90",
-] as const;
-
-export type ReceivableAgingBucketSummary = {
-  count: number;
-  amount: number;
-};
-
-export type ReceivableAgingSummary = {
-  buckets: Record<ReceivableAgingBucket, ReceivableAgingBucketSummary>;
-  /**
-   * Outstanding (sent) invoices with no due date. They cannot be aged without
-   * guessing, so they land here explicitly instead of in a bucket.
-   */
-  undatedCount: number;
-  undatedAmount: number;
-};
-
 /** Headline shape mirrors BillingInvoiceSummary in invoice-records.ts. */
 export type ClientInvoiceReceivableSummary = {
   totalCount: number;
@@ -211,9 +181,7 @@ export function isReceivableOutstanding(status: string | null | undefined): bool
 
 /**
  * Overdue begins the day AFTER the due date — an invoice due today is not yet
- * overdue. Deliberately the same whole-day arithmetic as the aging bucketer
- * (daysPastDue >= 1 ⇔ the days_1_30 and later buckets), so the overdue flag
- * and the aging buckets can never disagree at the boundary.
+ * overdue. The aging table in contracts/cash-position.tsx draws the same line.
  *
  * `timeZone` is the workspace's IANA zone (`loadWorkspaceCalendar`); "today"
  * is the date there. Without it the day is the UTC day, which turns over at
@@ -252,55 +220,6 @@ function daysPastDue(dueDate: string, now: Date, timeZone: string): number | nul
     return null;
   }
   return Math.round((new Date(todayIn(timeZone, now)).getTime() - dueAt) / DAY_MS);
-}
-
-function agingBucketForDays(days: number): ReceivableAgingBucket {
-  if (days <= 0) return "current";
-  if (days <= 30) return "days_1_30";
-  if (days <= 60) return "days_31_60";
-  if (days <= 90) return "days_61_90";
-  return "days_over_90";
-}
-
-/**
- * Aging applies ONLY to sent invoices — draft is not yet a receivable, paid is
- * settled, void never was one. Sent invoices without a parseable due date are
- * reported in the explicit undated count, never guessed into a bucket.
- */
-export function buildReceivableAgingSummary(
-  invoices: ClientInvoiceRecordLike[] | null | undefined,
-  nowInput: Date | string = new Date(),
-  timeZone: string = UTC_TIME_ZONE
-): ReceivableAgingSummary {
-  const now = nowInput instanceof Date ? nowInput : new Date(nowInput);
-
-  const buckets = Object.fromEntries(
-    RECEIVABLE_AGING_BUCKETS.map((bucket) => [bucket, { count: 0, amount: 0 }])
-  ) as Record<ReceivableAgingBucket, ReceivableAgingBucketSummary>;
-
-  let undatedCount = 0;
-  let undatedAmount = 0;
-
-  for (const invoice of invoices ?? []) {
-    if (!isReceivableOutstanding(invoice.status)) {
-      continue;
-    }
-
-    const amount = receivableInvoiceAmount(invoice);
-    const days = invoice.due_date ? daysPastDue(invoice.due_date, now, timeZone) : null;
-
-    if (days === null) {
-      undatedCount += 1;
-      undatedAmount = roundCurrency(undatedAmount + amount);
-      continue;
-    }
-
-    const bucket = buckets[agingBucketForDays(days)];
-    bucket.count += 1;
-    bucket.amount = roundCurrency(bucket.amount + amount);
-  }
-
-  return { buckets, undatedCount, undatedAmount };
 }
 
 export function summarizeReceivables(

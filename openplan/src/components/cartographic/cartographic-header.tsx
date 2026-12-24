@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { Search } from "lucide-react";
 import type { WorkspaceOption } from "@/lib/workspaces/current";
 import { WorkspaceSwitcher } from "@/components/workspaces/workspace-switcher";
@@ -15,6 +15,20 @@ type CartographicHeaderProps = {
   currentWorkspaceId?: string | null;
 };
 
+const subscribeToNothing = () => () => {};
+
+/**
+ * The shortcut as this keyboard prints it. The server cannot know the device,
+ * so it sends the Windows and Linux form and an Apple device corrects it.
+ */
+function useSearchShortcutLabel() {
+  return useSyncExternalStore(
+    subscribeToNothing,
+    () => (/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? "⌘K" : "Ctrl K"),
+    () => "Ctrl K"
+  );
+}
+
 export function CartographicHeader({
   workspaceName,
   accountControl,
@@ -22,6 +36,7 @@ export function CartographicHeader({
   currentWorkspaceId = null,
 }: CartographicHeaderProps) {
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const shortcutLabel = useSearchShortcutLabel();
 
   return (
     <>
@@ -50,11 +65,14 @@ export function CartographicHeader({
           type="button"
           className="op-cart-pill op-cart-search"
           onClick={() => setPaletteOpen(true)}
-          aria-label="Jump to a module (Command-K)"
+          aria-label="Find a project, plan or page"
+          aria-keyshortcuts="Control+K Meta+K"
         >
-          <Search size={14} strokeWidth={1.8} />
-          <span className="op-cart-search__placeholder">Jump to a module…</span>
-          <span className="op-cart-kbd">⌘K</span>
+          <Search size={14} strokeWidth={1.8} aria-hidden="true" />
+          <span className="op-cart-search__placeholder">Find a project, plan or page…</span>
+          <span className="op-cart-kbd" aria-hidden="true">
+            {shortcutLabel}
+          </span>
         </button>
 
         {/* Appearance stays in the header because it affects every page. Work

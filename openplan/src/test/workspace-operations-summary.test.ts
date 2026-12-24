@@ -403,7 +403,11 @@ describe("workspace operations summary", () => {
     });
   });
 
-  it("surfaces awarded opportunities without award records before final gap closure", () => {
+  it.each([
+    ["awarded", "pursue"],
+    // The decision alone, with the call's own status never changed.
+    ["upcoming", "awarded"],
+  ])("surfaces awarded opportunities without award records before final gap closure (status %s, decision %s)", (opportunityStatus, decisionState) => {
     const summary = buildWorkspaceOperationsSummaryFromSourceRows({
       projects: [
         {
@@ -421,8 +425,8 @@ describe("workspace operations summary", () => {
         {
           id: "opp-gap-1",
           title: "ATP Cycle 8",
-          opportunity_status: "awarded",
-          decision_state: "pursue",
+          opportunity_status: opportunityStatus,
+          decision_state: decisionState,
           expected_award_amount: 250000,
           closes_at: null,
           decision_due_at: null,

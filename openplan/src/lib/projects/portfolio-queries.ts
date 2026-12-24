@@ -31,41 +31,50 @@
  *     named operator move, not an outage.
  *   - `failed`  — anything else. The database's own words go into the
  *     `ReadFailureLog` so the page can say which columns to disbelieve.
- *   - `truncated` — the read hit its row cap. THIS IS THE ONE THAT WOULD
- *     OTHERWISE LIE. A capped read returns the first N rows across the whole
- *     workspace, so a project whose rows all fell outside the cap comes back
- *     with none — and "no open deliverables" is then rendered over a project
- *     that has forty. A truncated lane therefore makes every value derived from
- *     it unknown ("—") rather than wrong, and the page discloses the cap.
+ *   - `truncated` — the read stopped before its last page. THIS IS THE ONE
+ *     THAT WOULD OTHERWISE LIE. A partial read returns the first N rows across
+ *     the whole workspace, so a project whose rows all fell outside it comes
+ *     back with none — and "no open deliverables" is then rendered over a
+ *     project that has forty. A truncated lane therefore makes every value
+ *     derived from it unknown ("—") rather than wrong, and the page says so.
+ *
+ * EVERY LANE IS READ TO ITS LAST PAGE, WHATEVER THE TABLE SHOWS. The reads are
+ * workspace-wide, so their size is the workspace's, not the number of projects
+ * a search or filter left on screen. An allowance sized by the projects shown
+ * (40 rows each, until December 24, 2026) cut every lane short as soon as a
+ * search matched one project in a workspace of sixty, and blanked that
+ * project's dates and budget. One request also stops at the server's own row
+ * cap with no error, so each lane is paged until an empty page ends it.
  *
  * The caller must branch on these flags and never on emptiness: an empty group
  * is the same value in all four cases, and only one of them means "this project
  * has none of these".
  */
 
+import {
+  DEFAULT_PAGED_READ_MAX_PAGES,
+  DEFAULT_PAGED_READ_SIZE,
+  readEveryPage,
+} from "@/lib/supabase/paged-read";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 
 /**
- * How many projects one batch covers.
- *
- * The portfolio TABLE renders this many rows, and the batched reads cover
- * exactly the projects it renders — the list's own limit, so the reads and the
- * screen can never disagree about which projects were measured. A workspace with
- * more projects than this still sees every one of them in the card list below;
- * the table says how many it summarized.
+ * How many rows the portfolio TABLE renders, and how many projects one batch
+ * groups unless the caller asks for more with `maxProjects`. /projects asks for
+ * every project its search and filter matched, so any of them can be ordered by
+ * its next due date, and shows the first this-many. A workspace with more
+ * projects still sees every one in the card list below; the table says how many
+ * it shows.
  */
 export const PORTFOLIO_MAX_PROJECTS = 50;
 
 /**
- * Row allowance per project, per lane, and the hard ceiling on any one lane.
- *
- * Generous on purpose: the cost of hitting the cap is not a slow page, it is a
- * column of "—" across the whole table, so the cap should bind only for an
- * agency whose portfolio genuinely needs pagination rather than a summary.
+ * The most rows one lane reads: the paged read's own ceiling. It does not
+ * depend on how many projects the table shows, because the read does not. Past
+ * it the lane is `truncated` and its columns show "—".
  */
-export const PORTFOLIO_ROWS_PER_PROJECT = 40;
-export const PORTFOLIO_MAX_ROWS_PER_LANE = 1000;
+export const PORTFOLIO_MAX_ROWS_PER_LANE = DEFAULT_PAGED_READ_SIZE * DEFAULT_PAGED_READ_MAX_PAGES;
 
 export const PORTFOLIO_LANE_IDS = [
   "project_budgets",
@@ -153,13 +162,17 @@ export type ProjectPortfolioInputs = {
 };
 
 /** The slice of a supabase-js chain this module uses. Structural: clients are untyped by design. */
-type PortfolioReadResult = { data: unknown; error: { message?: string | null } | null };
+type PortfolioReadError = { message?: string | null };
+type PortfolioRow = Record<string, unknown>;
+type PortfolioPage = { data: PortfolioRow[] | null; error: PortfolioReadError | null };
+/** One lane, read to its end. `complete` is false when the page ceiling stopped it. */
+type PortfolioReadResult = { data: PortfolioRow[] | null; error: PortfolioReadError | null; complete: boolean };
 
-type PortfolioQuery = PromiseLike<PortfolioReadResult> & {
+type PortfolioQuery = PromiseLike<PortfolioPage> & {
   eq(column: string, value: string): PortfolioQuery;
   in(column: string, values: readonly string[]): PortfolioQuery;
   order(column: string, options: { ascending: boolean }): PortfolioQuery;
-  limit(count: number): PortfolioQuery;
+  range(from: number, toInclusive: number): PortfolioQuery;
 };
 
 type PortfolioReadClient = {
@@ -173,10 +186,6 @@ export type LoadProjectPortfolioOptions = {
   maxProjects?: number;
 };
 
-function rowLimitFor(projectCount: number): number {
-  return Math.min(PORTFOLIO_MAX_ROWS_PER_LANE, Math.max(projectCount, 1) * PORTFOLIO_ROWS_PER_PROJECT);
-}
-
 type LaneSpec = {
   id: PortfolioLaneId;
   table: string;
@@ -184,8 +193,6 @@ type LaneSpec = {
   workspaceFilterColumn: string;
   /** Column the rows are grouped by. `projects` groups by its own id. */
   groupColumn: string;
-  orderColumn: string;
-  orderAscending: boolean;
   /** Restrict to a value set (client invoices: billed statuses only). */
   inFilter?: { column: string; values: readonly string[] };
 };
@@ -206,8 +213,6 @@ const LANE_SPECS: readonly LaneSpec[] = [
     select: "id, budget_amount",
     workspaceFilterColumn: "workspace_id",
     groupColumn: "id",
-    orderColumn: "updated_at",
-    orderAscending: false,
   },
   {
     id: "deliverables",
@@ -217,8 +222,6 @@ const LANE_SPECS: readonly LaneSpec[] = [
     select: `id, project_id, title, status, due_date, budget_amount, percent_complete, ${PROJECT_EMBED}`,
     workspaceFilterColumn: "projects.workspace_id",
     groupColumn: "project_id",
-    orderColumn: "due_date",
-    orderAscending: true,
   },
   {
     id: "milestones",
@@ -226,8 +229,6 @@ const LANE_SPECS: readonly LaneSpec[] = [
     select: `id, project_id, title, status, target_date, ${PROJECT_EMBED}`,
     workspaceFilterColumn: "projects.workspace_id",
     groupColumn: "project_id",
-    orderColumn: "target_date",
-    orderAscending: true,
   },
   {
     id: "submittals",
@@ -235,8 +236,6 @@ const LANE_SPECS: readonly LaneSpec[] = [
     select: `id, project_id, title, status, due_date, ${PROJECT_EMBED}`,
     workspaceFilterColumn: "projects.workspace_id",
     groupColumn: "project_id",
-    orderColumn: "due_date",
-    orderAscending: true,
   },
   {
     id: "spend_entries",
@@ -244,8 +243,6 @@ const LANE_SPECS: readonly LaneSpec[] = [
     select: `project_id, deliverable_id, amount, ${PROJECT_EMBED}`,
     workspaceFilterColumn: "projects.workspace_id",
     groupColumn: "project_id",
-    orderColumn: "entry_date",
-    orderAscending: false,
   },
   {
     id: "billed_lines",
@@ -256,8 +253,6 @@ const LANE_SPECS: readonly LaneSpec[] = [
     select: "id, project_id, status, client_invoice_line_items(deliverable_id, amount)",
     workspaceFilterColumn: "workspace_id",
     groupColumn: "project_id",
-    orderColumn: "invoice_date",
-    orderAscending: false,
     inFilter: { column: "status", values: BILLED_INVOICE_STATUSES },
   },
 ];
@@ -270,24 +265,38 @@ export const PORTFOLIO_LANE_SELECTS: Readonly<Record<PortfolioLaneId, string>> =
 /** The deliverable projection without the columns 20260727000012 added, for a deployment behind it. */
 const DELIVERABLE_SELECT_WITHOUT_BUDGET = `id, project_id, title, status, due_date, ${PROJECT_EMBED}`;
 
+/**
+ * Read one lane page by page until an empty page ends it.
+ *
+ * Ordered by `id` alone. Nothing downstream depends on the order the rows
+ * arrive in (deadlines are sorted where they are shaped, money is summed), so
+ * the only job of the order is to keep a row from moving between two page
+ * requests, and a primary key does that with no ties.
+ */
 async function readLane(
   client: PortfolioReadClient,
   spec: LaneSpec,
   workspaceId: string,
-  rowLimit: number,
   selectOverride?: string
 ): Promise<PortfolioReadResult> {
   try {
-    let query = client
-      .from(spec.table)
-      .select(selectOverride ?? spec.select)
-      .eq(spec.workspaceFilterColumn, workspaceId);
-    if (spec.inFilter) query = query.in(spec.inFilter.column, spec.inFilter.values);
-    return await query.order(spec.orderColumn, { ascending: spec.orderAscending }).limit(rowLimit);
+    const read = await readEveryPage<PortfolioRow, PortfolioReadError>((from, toInclusive) => {
+      let query = client
+        .from(spec.table)
+        .select(selectOverride ?? spec.select)
+        .eq(spec.workspaceFilterColumn, workspaceId);
+      if (spec.inFilter) query = query.in(spec.inFilter.column, spec.inFilter.values);
+      return query.order("id", { ascending: true }).range(from, toInclusive);
+    });
+    return { data: read.error ? null : read.rows, error: read.error, complete: read.complete };
   } catch (error) {
     // A thrown read (network, malformed response) is still a failed read, not
     // an empty lane; shape it like one so the classification below sees it.
-    return { data: null, error: { message: error instanceof Error ? error.message : "read threw" } };
+    return {
+      data: null,
+      error: { message: error instanceof Error ? error.message : "read threw" },
+      complete: false,
+    };
   }
 }
 
@@ -320,7 +329,6 @@ export async function loadProjectPortfolioInputs(
   const maxProjects = options.maxProjects ?? PORTFOLIO_MAX_PROJECTS;
   const projectIds = options.projectIds.slice(0, maxProjects);
   const keep = new Set(projectIds);
-  const rowLimit = rowLimitFor(projectIds.length);
   const reads = new ReadFailureLog();
 
   const readLabels: Record<PortfolioLaneId, string> = {
@@ -345,12 +353,12 @@ export async function loadProjectPortfolioInputs(
       billedLines: emptyLane(idle),
       deliverableBudgetColumnsPending: false,
       reads,
-      rowLimitPerLane: rowLimit,
+      rowLimitPerLane: PORTFOLIO_MAX_ROWS_PER_LANE,
     };
   }
 
   const results = await Promise.all(
-    LANE_SPECS.map((spec) => readLane(client, spec, options.workspaceId, rowLimit))
+    LANE_SPECS.map((spec) => readLane(client, spec, options.workspaceId))
   );
 
   // The deliverable lane alone has a projection ladder: `budget_amount` and
@@ -363,7 +371,6 @@ export async function loadProjectPortfolioInputs(
       client,
       LANE_SPECS[deliverableIndex],
       options.workspaceId,
-      rowLimit,
       DELIVERABLE_SELECT_WITHOUT_BUDGET
     );
     // A second failure means the TABLE is missing, not the columns; the lane's
@@ -381,16 +388,16 @@ export async function loadProjectPortfolioInputs(
     // not be read"), collect what is left.
     const pending = looksLikePendingSchema(result.error?.message);
     const failed = pending ? false : reads.check(readLabels[spec.id], result);
-    const rows = pending || failed ? [] : ((result.data ?? []) as Array<Record<string, unknown>>);
+    const rows = pending || failed ? [] : (result.data ?? []);
     lanes.set(spec.id, {
       byProjectId: groupRows(rows, spec.groupColumn, keep),
       outcome: {
         rowCount: rows.length,
         pending,
         failed,
-        // `>=` rather than `===`: a client that returned more than asked for is
-        // still a read this module cannot prove was complete.
-        truncated: rows.length >= rowLimit,
+        // Only an empty page proves a lane was read to its end. A read the
+        // page ceiling stopped is a prefix, whatever its length.
+        truncated: !pending && !failed && !result.complete,
       },
     });
   });
@@ -437,6 +444,6 @@ export async function loadProjectPortfolioInputs(
     billedLines: { byProjectId: billedByProject, outcome: invoiceLane.outcome },
     deliverableBudgetColumnsPending,
     reads,
-    rowLimitPerLane: rowLimit,
+    rowLimitPerLane: PORTFOLIO_MAX_ROWS_PER_LANE,
   };
 }

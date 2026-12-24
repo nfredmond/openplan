@@ -1,11 +1,11 @@
-import type { DominantActionKey } from "@/components/rtp/rtp-registry-next-action-shortcut";
+import type { RtpRegistryDominantActionKey } from "@/lib/reports/catalog";
 
 export type PacketAttentionFilter = "all" | "generate" | "refresh" | "missing" | "reset" | "current";
 export type PacketAttention = Exclude<PacketAttentionFilter, "all">;
 export type QueueActionFilter = "all" | "create_record" | "reset_layout" | "generate_first_artifact" | "refresh_artifact";
 export type QueueTraceStateFilter = "all" | "outpaced" | "aligned" | "unrecorded";
 export type QueueTraceState = Exclude<QueueTraceStateFilter, "all">;
-export type { DominantActionKey };
+export type DominantActionKey = RtpRegistryDominantActionKey;
 
 export type StatusBadgeTone = "neutral" | "info" | "success" | "warning" | "danger";
 

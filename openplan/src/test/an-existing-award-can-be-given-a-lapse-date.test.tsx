@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { ComponentProps } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/components/projects/project-funding-profile-editor", () => ({
@@ -74,6 +75,7 @@ function awardRow(expenditureDeadlineAt: string | null | undefined) {
 function renderPanel(options: {
   expenditureDeadlineAt: string | null | undefined;
   canWriteAwards?: boolean;
+  fundingOpportunities?: ComponentProps<typeof ProjectFundingPanel>["fundingOpportunities"];
 }) {
   const awards = [awardRow(options.expenditureDeadlineAt)];
 
@@ -87,7 +89,7 @@ function renderPanel(options: {
       fundingAwardsPending={false}
       fundingOpportunitiesPending={false}
       fundingAwards={awards}
-      fundingOpportunities={[]}
+      fundingOpportunities={options.fundingOpportunities ?? []}
       fundingStackSummary={buildProjectFundingStackSummary(null, awards, [], [])}
       fundingNeedAmount={0}
       committedFundingAmount={250000}
@@ -183,6 +185,24 @@ describe("the lapse date is reachable from the project funding lane", () => {
     // The date is still shown — reading it is not a write.
     expect(screen.getByText("2027-06-30")).toBeInTheDocument();
     expect(screen.queryByLabelText("Award lapse date")).not.toBeInTheDocument();
+  });
+
+  it("links an awarded call to its award form only for a reader with programs.write", () => {
+    const fundingOpportunities = [{
+      id: "op-1", program_id: null, project_id: PROJECT_ID, title: "Ridge call",
+      opportunity_status: "awarded", decision_state: "awarded", agency_name: null,
+      closes_at: null, decision_due_at: null, expected_award_amount: null, summary: null,
+      fit_notes: null, readiness_notes: null, decision_rationale: null, decided_at: null,
+      updated_at: "2026-05-02T18:00:00.000Z", created_at: "2026-04-01T18:00:00.000Z",
+      programs: null, program: null,
+    }] as unknown as ComponentProps<typeof ProjectFundingPanel>["fundingOpportunities"];
+    const { unmount } = renderPanel({ expenditureDeadlineAt: null, fundingOpportunities });
+    expect(screen.getByRole("link", { name: "Record the award" })).toHaveAttribute(
+      "href", "/grants?focusOpportunityId=op-1#grants-award-conversion-composer");
+    unmount();
+    renderPanel({ expenditureDeadlineAt: null, fundingOpportunities, canWriteAwards: false });
+    expect(screen.getByText("Ridge call")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Record the award" })).toBeNull();
   });
 
   it("distinguishes a column the page did not select from an award with no date", () => {
