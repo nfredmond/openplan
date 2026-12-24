@@ -21,6 +21,8 @@ type AerialOrthoLayerContextValue = {
   toggleSelected: (custodyId: string) => void;
   requestFocus: (custodyId: string) => void;
   setLayerFailure: (custodyId: string, message: string | null) => void;
+  /** Read the catalog, once. Each reader asks, so a page without one never does. */
+  ensureLoaded: () => void;
 };
 
 const AerialOrthoLayerContext = createContext<AerialOrthoLayerContextValue | null>(null);
@@ -69,9 +71,11 @@ export function AerialOrthoLayerProvider({
   const [selected, setSelectedState] = useState<Record<string, boolean>>({});
   const [failures, setFailures] = useState<Record<string, string>>({});
   const [focusRequest, setFocusRequest] = useState<{ custodyId: string; sequence: number } | null>(null);
+  const [wanted, setWanted] = useState(false);
+  const ensureLoaded = useCallback(() => setWanted(true), []);
 
   useEffect(() => {
-    if (!workspaceId) return;
+    if (!workspaceId || !wanted) return;
 
     const controller = new AbortController();
     fetch("/api/map-layers/aerial-orthos", {
@@ -116,7 +120,7 @@ export function AerialOrthoLayerProvider({
       });
 
     return () => controller.abort();
-  }, [workspaceId]);
+  }, [workspaceId, wanted]);
 
   const setSelected = useCallback(
     (custodyId: string, on: boolean) => {
@@ -172,8 +176,9 @@ export function AerialOrthoLayerProvider({
       toggleSelected,
       requestFocus,
       setLayerFailure,
+      ensureLoaded,
     }),
-    [workspaceId, catalogState, layers, notes, selected, failures, focusRequest, setSelected, toggleSelected, requestFocus, setLayerFailure],
+    [workspaceId, catalogState, layers, notes, selected, failures, focusRequest, setSelected, toggleSelected, requestFocus, setLayerFailure, ensureLoaded],
   );
 
   return <AerialOrthoLayerContext.Provider value={value}>{children}</AerialOrthoLayerContext.Provider>;
@@ -184,8 +189,17 @@ const EMPTY_FAILURES: Record<string, string> = {};
 const EMPTY_LAYERS: VerifiedAerialOrthoLayer[] = [];
 const NOOP = () => {};
 
-export function useAerialOrthoLayers(): AerialOrthoLayerContextValue {
+/**
+ * The workspace's aerial previews. The provider wraps every signed-in page, but
+ * the server signs a link per preview, so the catalog is read only when a reader
+ * mounts. A map that never draws private imagery passes `enabled: false`.
+ */
+export function useAerialOrthoLayers({ enabled = true }: { enabled?: boolean } = {}): AerialOrthoLayerContextValue {
   const context = useContext(AerialOrthoLayerContext);
+  const ensureLoaded = context?.ensureLoaded;
+  useEffect(() => {
+    if (enabled) ensureLoaded?.();
+  }, [enabled, ensureLoaded]);
   return context ?? {
     workspaceId: null,
     catalogState: "absent",
@@ -198,6 +212,7 @@ export function useAerialOrthoLayers(): AerialOrthoLayerContextValue {
     toggleSelected: NOOP,
     requestFocus: NOOP,
     setLayerFailure: NOOP,
+    ensureLoaded: NOOP,
   };
 }
 
