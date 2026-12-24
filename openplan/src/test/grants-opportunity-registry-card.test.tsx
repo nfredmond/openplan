@@ -2,6 +2,8 @@ import { render, screen } from "@testing-library/react";
 import type { ComponentPropsWithoutRef } from "react";
 import { describe, expect, it, vi } from "vitest";
 
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+
 vi.mock("next/link", () => ({
   default: ({ href, children, ...props }: ComponentPropsWithoutRef<"a"> & { href: string }) => (
     <a href={href} {...props}>
@@ -11,8 +13,8 @@ vi.mock("next/link", () => ({
 }));
 
 vi.mock("@/components/programs/funding-opportunity-decision-controls", () => ({
-  FundingOpportunityDecisionControls: (props: { opportunityId: string }) => (
-    <div data-testid="decision-controls" data-opportunity-id={props.opportunityId} />
+  FundingOpportunityDecisionControls: (props: { opportunityId: string; awardHref?: string | null }) => (
+    <div data-testid="decision-controls" data-opportunity-id={props.opportunityId} data-award-href={props.awardHref ?? ""} />
   ),
 }));
 
@@ -132,6 +134,44 @@ describe("GrantsOpportunityRegistryCard", () => {
     expect(screen.queryByText("Grant application")).not.toBeInTheDocument();
     // The application workspace panel speaks the proposal language.
     expect(screen.getByText("Proposal workspace")).toBeInTheDocument();
+  });
+
+  it("offers the details form only to callers who may write grants", () => {
+    const card = (projectLinkOptions: Array<{ id: string; name: string }> | null) => (
+      <GrantsOpportunityRegistryCard
+        opportunity={baseOpportunity}
+        activeFocusedOpportunityId={null}
+        projectGrantModelingEvidence={null}
+        projectLinkOptions={projectLinkOptions}
+      />
+    );
+    const { rerender } = render(card(null));
+    expect(screen.queryByText("Edit details")).not.toBeInTheDocument();
+    rerender(card([]));
+    expect(screen.getByText("Edit details")).toBeInTheDocument();
+  });
+
+  it("points the decision at the award form, the project link step, or nowhere", () => {
+    const awardHref = (overrides: Partial<Opportunity>, awardRecorded = false, projectLinkOptions: [] | null = []) => {
+      const { unmount } = render(
+        <GrantsOpportunityRegistryCard
+          opportunity={{ ...baseOpportunity, ...overrides } as Opportunity}
+          activeFocusedOpportunityId={null}
+          projectGrantModelingEvidence={null}
+          awardRecorded={awardRecorded}
+          projectLinkOptions={projectLinkOptions}
+        />
+      );
+      const href = screen.getByTestId("decision-controls").getAttribute("data-award-href");
+      unmount();
+      return href;
+    };
+    expect(awardHref({})).toBe("/grants?focusOpportunityId=op-1#grants-award-conversion-composer");
+    expect(awardHref({ project: null })).toBe("/grants?tab=awards&focusOpportunityId=op-1#award-opportunity-op-1");
+    expect(awardHref({}, true)).toBe("");
+    // A read-only member cannot record an award, so gets no link to do it.
+    expect(awardHref({}, false, null)).toBe("");
+    expect(awardHref({ project: null }, false, null)).toBe("");
   });
 
   it("shows focus ring + badge when the opportunity is the focused one and not awarded", () => {
