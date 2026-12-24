@@ -405,7 +405,7 @@ export default async function DashboardPage({
           failedSentence={needsYouFailed}
           incompleteSentence={needsYouCapped}
           moreHref="/my-work?scope=all_projects"
-          emptySentence={isViewer ? "No project is on hold and no undated work is open." : undefined}
+          emptySentence={isViewer ? "Nothing here needs you." : undefined}
         />
         <ComingUpRail
           today={workspaceToday}
