@@ -50,9 +50,8 @@ import { loadSchemaInventory } from "./migrations/schema-inventory";
  * checksum: content arrives as parsed GeoJSON in a request body, so the
  * column's original premise never matched the design. And
  * `equity_tract_designations.retrieved_at` was WRITE_ONLY until the sweep found
- * it, and now reaches the analysis payload as the capture date of a Justice40
- * designation — which is the point of counting these rather than shrugging at
- * them.
+ * it. Its table is unused since 2026-12-24, when the loader that filled it was
+ * removed because no analysis read the rows.
  */
 
 const APP_ROOT = path.join(__dirname, "..", "..");
@@ -286,6 +285,7 @@ const UNREAD_COLUMNS: ReadonlyArray<{
   })),
 
   // ---- UNBUILT: the schema implies a capability that does not exist --------
+  { column: "equity_tract_designations.is_disadvantaged", category: "UNBUILT", reason: "State designation lists (such as CalEnviroScreen) need an analysis that reads them and a rule for which list wins. The loader that filled this table was removed on 2026-12-24 because no analysis read it; the live finding uses the bundled CEJST list." },
   {
     column: "census_tracts.pop_black",
     category: "UNBUILT",
