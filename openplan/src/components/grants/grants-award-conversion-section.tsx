@@ -53,12 +53,6 @@ export function GrantsAwardConversionSection({
               : ""
           }`}
         >
-          {activeFocusedOpportunityId === awardConversionOpportunity.id ? (
-            <div className="mb-3 rounded-2xl border border-sky-300/70 bg-sky-50/80 px-4 py-3 text-sm text-sky-950 dark:border-sky-700/60 dark:bg-sky-950/25 dark:text-sky-100">
-              <p className="font-semibold tracking-tight">Selected workspace priority</p>
-              <p className="mt-1">This award creator is pre-targeted to {awardConversionOpportunity.title} so you can record the exact committed award flagged next in the queue.</p>
-            </div>
-          ) : null}
           <ProjectFundingAwardCreator
             projectId={awardConversionOpportunity.project?.id ?? ""}
             opportunityOptions={[{ id: awardConversionOpportunity.id, title: awardConversionOpportunity.title }]}
@@ -67,7 +61,6 @@ export function GrantsAwardConversionSection({
             defaultTitle={`${awardConversionOpportunity.title} award`}
             canRecordClosure={canRecordClosure}
             titleLabel="New committed award record"
-            description={`Convert ${awardConversionOpportunity.title} into a committed award record here so reimbursement and invoicing can start from the shared grant record.`}
           />
         </div>
       ) : null}
@@ -92,7 +85,7 @@ export function GrantsAwardConversionSection({
                   <div>
                     <div className="flex flex-wrap gap-2">
                       <StatusBadge tone="warning">Award record missing</StatusBadge>
-                      {activeFocusedOpportunityId === opportunity.id ? <StatusBadge tone="info">Selected workspace priority</StatusBadge> : null}
+                      {activeFocusedOpportunityId === opportunity.id ? <StatusBadge tone="info">Selected</StatusBadge> : null}
                       {opportunity.project ? <StatusBadge tone="info">{opportunity.project.name}</StatusBadge> : null}
                       {opportunity.program ? <StatusBadge tone="info">{opportunity.program.title}</StatusBadge> : null}
                     </div>
