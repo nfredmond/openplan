@@ -443,7 +443,7 @@ export function WorkspaceTeamPanel({ workspaceId, workspaceName, canManage }: Wo
             new invitation.
           </p>
           {readyInvite.replacedEarlier ? (
-            <p className="mt-1">The earlier link for {readyInvite.email} no longer works.</p>
+            <p className="mt-1 [overflow-wrap:anywhere]">The earlier link for {readyInvite.email} no longer works.</p>
           ) : null}
           <code className="mt-2 block break-all rounded bg-background/70 px-2 py-1 text-xs">{readyInvite.url}</code>
           <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -471,7 +471,7 @@ export function WorkspaceTeamPanel({ workspaceId, workspaceName, canManage }: Wo
       ) : null}
 
       {error ? (
-        <p className="mt-3 text-sm text-destructive" role="alert">
+        <p className="mt-3 text-sm text-destructive [overflow-wrap:anywhere]" role="alert">
           {error}
         </p>
       ) : null}
