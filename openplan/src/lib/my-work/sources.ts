@@ -42,7 +42,7 @@ import { classifyRunLiveness, stalenessMessage } from "@/lib/models/run-liveness
 import { isWorkerExecutedRunMode } from "@/lib/models/run-modes";
 import { isInterruptedModelRun } from "@/lib/models/run-status";
 import {
-  fundingDecisionLabel,
+  GRANT_DECISION_LABEL,
   isClosingSoonFundingOpportunity,
   isFundingDecisionOutstanding,
   UNDECIDED_FUNDING_STATES,
@@ -1148,7 +1148,7 @@ const grantDecisionsSource: MyWorkSource = {
           ownerLabel: null,
           badge: overdue
             ? { label: "Decision overdue", tone: "danger" }
-            : { label: fundingDecisionLabel(facts.decisionState), tone: "info" },
+            : { label: GRANT_DECISION_LABEL, tone: "info" },
           detail: [
             agency,
             closingSoon ? "closing soon" : null,

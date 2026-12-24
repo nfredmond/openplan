@@ -108,7 +108,7 @@ import {
   MEASURE_CLAIM_SWEEP_COLUMNS,
 } from "@/lib/measures/claims";
 import { parseWorkspaceHomeGeography, resolveJurisdiction } from "@/lib/workspaces/home-geography";
-import { fundingDecisionLabel, isFundingDecisionOutstanding } from "@/lib/operations/funding-decision-status";
+import { GRANT_DECISION_LABEL, isFundingDecisionOutstanding } from "@/lib/operations/funding-decision-status";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
 import {
   CLOSED_DELIVERABLE_STATUS,
@@ -659,7 +659,6 @@ const grantDecisionsSource: SweepSource = {
       if (wasPastWhenEntered(asString(row.decision_due_at), asString(row.created_at))) return [];
       const isOverdue = isDeadlinePast(asString(row.decision_due_at), now);
       const agency = asString(row.agency_name);
-      const decision = fundingDecisionLabel(asString(row.decision_state));
       return [
         {
           workspace_id: workspaceId,
@@ -671,7 +670,7 @@ const grantDecisionsSource: SweepSource = {
           due_on: dueOn,
           title: asString(row.title) ?? "(untitled opportunity)",
           body: `${deadlineSentence(
-            agency ? `${decision} on the ${agency} opportunity` : decision,
+            agency ? `${GRANT_DECISION_LABEL} on the ${agency} opportunity` : GRANT_DECISION_LABEL,
             null,
             dueOn,
             isOverdue

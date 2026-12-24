@@ -65,15 +65,15 @@ describe("a recorded grant deadline change", () => {
 
   it("says you, without reading the team, when the edit was yours", async () => {
     const { bodies, loadRoster } = await inbox([row("mine", notice("not recorded", "2027-01-05T20:00:00.000000Z", `Recorded actor: ${ME}.`, "Pursue-or-skip decision"))]);
-    expect(bodies).toEqual(["Pursue-or-skip decision due January 5, 2027 at 14:00 (America/Chicago). Recorded by you."]);
+    expect(bodies).toEqual(["Grant decision due January 5, 2027 at 14:00 (America/Chicago). Recorded by you."]);
     expect(loadRoster).not.toHaveBeenCalled();
   });
 
   it("covers a removed date and an edit with nobody signed in", () => {
     expect(describeDeadlineChange({ field: "decision", previousAt: "2027-01-05T20:00:00Z", nextAt: null, actorUserId: ME }, "UTC", "you"))
-      .toBe("Pursue-or-skip decision date removed. It was January 5, 2027 at 20:00 (UTC). Removed by you.");
+      .toBe("Grant decision date removed. It was January 5, 2027 at 20:00 (UTC). Removed by you.");
     expect(describeDeadlineChange({ field: "decision", previousAt: null, nextAt: "2027-01-05T20:00:00Z", actorUserId: null }, "UTC", null))
-      .toBe("Pursue-or-skip decision due January 5, 2027 at 20:00 (UTC). Who made the change is not recorded.");
+      .toBe("Grant decision due January 5, 2027 at 20:00 (UTC). Who made the change is not recorded.");
   });
 
   it("puts the timestamps in older reminders into the same words", async () => {

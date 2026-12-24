@@ -7,7 +7,9 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: 
 
 import { GrantsOpportunityRegistryCard } from "@/components/grants/grants-opportunity-registry-card";
 import { comingUpFromMyWork } from "@/lib/dashboard/coming-up";
+import { GRANT_DEADLINE_FIELDS } from "@/lib/grants/deadline-edit";
 import { DECISION_FILTERS, formatFilterLabel, normalizeDecisionFilter } from "@/lib/grants/page-helpers";
+import { describeDeadlineChange } from "@/lib/notifications/deadline-change-notice";
 import { sweepWorkDeadlines, type WorkSweepClient } from "@/lib/notifications/work";
 import { FUNDING_OPPORTUNITY_DECISION_OPTIONS } from "@/lib/programs/catalog";
 import { buildDb, loadSeededMyWork, ME, NOW, P1, WS_A } from "./helpers/fake-my-work-tables";
@@ -63,9 +65,9 @@ describe("a grant decision date", () => {
   it("lists a grant under review on My Work, the dashboard, the reminders and Grants", async () => {
     // 11 p.m. Pacific on August 14 is already the 15th in UTC.
     const said = await surfaces(grant("under_review", "closed", "2026-08-15T06:00:00Z"));
-    expect(said).toMatchObject({ myWork: ["Funding decision"], dashboard: ["2026-08-14"], grantsSoon: true, grantsOverdue: false });
+    expect(said).toMatchObject({ myWork: ["Grant decision"], dashboard: ["2026-08-14"], grantsSoon: true, grantsOverdue: false });
     expect(said.reminders).toHaveLength(1);
-    expect(said.reminders[0]).toContain("Funding decision, due");
+    expect(said.reminders[0]).toContain("Grant decision, due");
     expect(said.grants).toContain("Decision due Aug 14, 2026");
   });
 
@@ -75,8 +77,13 @@ describe("a grant decision date", () => {
     expect(said.reminders[0]).toContain("is now overdue");
   });
 
-  it("still asks for the pursue-or-skip decision on a call being monitored", async () => {
-    expect(await surfaces(grant("monitor", "open", inDays(3)))).toMatchObject({ myWork: ["Pursue-or-skip decision"], grantsSoon: true });
+  it("uses the same name for a call still being monitored", async () => {
+    const said = await surfaces(grant("monitor", "open", inDays(3)));
+    expect(said).toMatchObject({ myWork: ["Grant decision"], grantsSoon: true });
+    expect(said.reminders[0]).toContain("Grant decision, due");
+    // The date editor and the notice of a changed date say it too.
+    expect(GRANT_DEADLINE_FIELDS.find((field) => field.name === "decisionDueAt")!.label).toBe("Grant decision deadline");
+    expect(describeDeadlineChange({ field: "decision", previousAt: null, nextAt: inDays(3), actorUserId: ME }, ZONE, "you")).toMatch(/^Grant decision due /);
   });
 
   it.each([["pursue", "open"], ["skip", "open"], ["awarded", "closed"], ["denied", "closed"], ["under_review", "archived"], ["monitor", "closed"]])(

@@ -89,10 +89,12 @@ export function isFundingDecisionOutstanding(
   return isPendingFundingDecision(facts);
 }
 
-/** Whose decision the date is for, in words. */
-export function fundingDecisionLabel(decisionState: string | null | undefined): string {
-  return decisionState === "under_review" ? "Funding decision" : "Pursue-or-skip decision";
-}
+/**
+ * The one name for `decision_due_at`, whichever decision it is: ours to pursue
+ * or skip, or the funder's on an application under review. The date editor, My
+ * Work and every reminder use it, so one stored date has one name.
+ */
+export const GRANT_DECISION_LABEL = "Grant decision";
 
 /** A pending decision whose recorded decision_due_at has already passed. */
 export function isOverdueFundingDecision(

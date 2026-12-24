@@ -1,3 +1,4 @@
+import { GRANT_DECISION_LABEL } from "@/lib/operations/funding-decision-status";
 import { formatRecordedMoment } from "@/lib/time/workspace-calendar";
 
 /**
@@ -42,7 +43,7 @@ export function describeDeadlineChange(change: DeadlineChange, timeZone: string,
   return [
     closing
       ? next ? `Application closes ${next}.` : "Application closing date removed."
-      : next ? `Pursue-or-skip decision due ${next}.` : "Pursue-or-skip decision date removed.",
+      : next ? `${GRANT_DECISION_LABEL} due ${next}.` : `${GRANT_DECISION_LABEL} date removed.`,
     previous ? `It was ${previous}.` : null,
     actor ? `${did} by ${actor}.` : "Who made the change is not recorded.",
     closing ? "Check the official notice." : null,
