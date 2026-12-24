@@ -101,6 +101,27 @@ export async function CartographicShell({ children }: { children: React.ReactNod
     redirect("/");
   }
 
+  // The same two account actions sit in the desktop account card, the header of
+  // narrower windows and the phone's More sheet. Only the sheet has room for
+  // the full words.
+  const accountActions = (passwordLabel: string) =>
+    user ? (
+      <div className="op-cart-account__actions">
+        <Link href="/reset-password" className="op-cart-account__signout" aria-label="Change password">
+          {passwordLabel}
+        </Link>
+        <form action={handleSignOut}>
+          <button type="submit" className="op-cart-account__signout">
+            Sign out
+          </button>
+        </form>
+      </div>
+    ) : (
+      <Link href="/sign-in" className="op-cart-account__signout">
+        Sign in
+      </Link>
+    );
+
   return (
     <CartographicProvider>
       <AerialOrthoLayerProvider
@@ -115,18 +136,14 @@ export async function CartographicShell({ children }: { children: React.ReactNod
 
         <CartographicRail
           groups={buildNavGroups()}
-          accountControl={user ? <form action={handleSignOut}>
-            <button type="submit" className="op-cart-account__signout">Sign out</button>
-          </form> : <Link href="/sign-in" className="op-cart-account__signout">Sign in</Link>}
+          accountControl={accountActions("Change password")}
         />
 
         <CartographicHeader
           workspaceName={shellState.workspaceName}
           workspaces={workspaceOptions}
           currentWorkspaceId={membership?.workspace_id ?? null}
-          accountControl={user ? <form action={handleSignOut}>
-            <button type="submit" className="op-cart-account__signout">Sign out</button>
-          </form> : <Link href="/sign-in" className="op-cart-account__signout">Sign in</Link>}
+          accountControl={accountActions("Password")}
         />
 
         <CartographicOverviewSurface>
@@ -219,17 +236,7 @@ export async function CartographicShell({ children }: { children: React.ReactNod
               {user ? shellState.workspaceRole : "Preview mode"}
             </span>
           </div>
-          {user ? (
-            <form action={handleSignOut}>
-              <button type="submit" className="op-cart-account__signout">
-                Sign out
-              </button>
-            </form>
-          ) : (
-            <Link href="/sign-in" className="op-cart-account__signout">
-              Sign in
-            </Link>
-          )}
+          {accountActions("Password")}
         </section>
       </div>
       </AerialOrthoLayerProvider>

@@ -946,6 +946,23 @@ html.dark .op-cart-zoom button:hover {
 .op-cart-account__signout:hover {
   color: var(--ink);
 }
+.op-cart-account__actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+.op-cart-account__actions .op-cart-account__signout {
+  display: inline-flex;
+  align-items: center;
+}
+/* The header of a narrow window has no width to spare, so the two actions
+   stack inside its 64px. */
+.op-cart-mobile-account .op-cart-account__actions {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
+}
 
 /* The desktop account card is hidden on narrow screens. Keep its action
    reachable beside the appearance controls instead. */
@@ -1414,7 +1431,7 @@ body[data-surface-wide="true"] .op-cart-legend:focus-within {
     display: block;
   }
   .op-cart-mobile-account .op-cart-account__signout {
-    min-height: 40px;
+    min-height: 28px;
   }
 }
 

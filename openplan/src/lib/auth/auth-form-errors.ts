@@ -96,5 +96,10 @@ export function passwordUpdateFailureMessage(error: ProviderError): string {
   }
   if (isWeakPassword(error)) return weakPasswordMessage(error);
   if (isRateLimited(error)) return TOO_MANY_TRIES;
+  // Some installations refuse a change from an older sign-in or without the
+  // current password. An emailed link meets both rules.
+  if (/^(reauth|current_password)/.test(code) || /reauthentication|current password required/.test(message)) {
+    return "Sign out, then choose Forgot password? to change it from an emailed link.";
+  }
   return "Could not save the password. Try again.";
 }
