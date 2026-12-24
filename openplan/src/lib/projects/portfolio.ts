@@ -323,6 +323,28 @@ export function comparePortfolioUrgency(left: ProjectPortfolioRow, right: Projec
   return leftGroup !== rightGroup ? leftGroup - rightGroup : leftValue - rightValue;
 }
 
+/** A row's next due date as a time, or infinity when it has none that can be ordered. */
+function nextDueTime(row: ProjectPortfolioRow): number {
+  const dueOn = row.deadlines.available ? row.deadlines.next?.dueOn : null;
+  const time = dueOn ? new Date(dueOn).getTime() : Number.NaN;
+  return Number.isNaN(time) ? Number.POSITIVE_INFINITY : time;
+}
+
+/**
+ * The date in the "Next due" column, earliest first, so the column reads in
+ * order from top to bottom. A late date is still the earliest one. Projects
+ * with nothing dated and open, a date that cannot be read, or deadlines that
+ * could not be read go last. Ties keep the caller's order.
+ *
+ * Not `comparePortfolioUrgency`: that one ranks late projects by HOW MANY items
+ * are late, so three items a week late came before one item two years late.
+ */
+export function comparePortfolioNextDue(left: ProjectPortfolioRow, right: ProjectPortfolioRow): number {
+  const leftTime = nextDueTime(left);
+  const rightTime = nextDueTime(right);
+  return leftTime === rightTime ? 0 : leftTime < rightTime ? -1 : 1;
+}
+
 /**
  * The table shows the first `maxRows` rows of an already ordered summary and
  * says how many it left to the list below.

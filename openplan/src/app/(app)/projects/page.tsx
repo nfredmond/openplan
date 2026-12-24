@@ -39,7 +39,9 @@ import { ProjectPortfolioTable } from "@/components/projects/project-portfolio-t
 import { WorkPlanTemplateApplier } from "@/components/projects/work-plan-template-applier";
 import {
   buildProjectPortfolioSummary,
+  comparePortfolioNextDue,
   comparePortfolioUrgency,
+  type ProjectPortfolioRow,
   limitPortfolioTable,
 } from "@/lib/projects/portfolio";
 import {
@@ -570,23 +572,27 @@ export default async function ProjectsPage({
   const portfolioRowById = new Map(portfolioSummary.rows.map((row) => [row.id, row]));
   const byUpdated = (left: { updated_at: string }, right: { updated_at: string }) =>
     new Date(right.updated_at).getTime() - new Date(left.updated_at).getTime();
-  const byUrgency = (left: { id: string }, right: { id: string }) => {
-    const leftRow = portfolioRowById.get(left.id);
-    const rightRow = portfolioRowById.get(right.id);
-    return leftRow && rightRow ? comparePortfolioUrgency(leftRow, rightRow) : 0;
-  };
+  const byTableRow = (compare: (left: ProjectPortfolioRow, right: ProjectPortfolioRow) => number) =>
+    (left: { id: string }, right: { id: string }) => {
+      const leftRow = portfolioRowById.get(left.id);
+      const rightRow = portfolioRowById.get(right.id);
+      return leftRow && rightRow ? compare(leftRow, rightRow) : 0;
+    };
   // One order for the list and the table. "Needs attention" keeps the list in
-  // report-attention order, as before, and the table in deadline order.
+  // report-attention order, as before, and the table with the most late work
+  // first. "Next due" is the date in the table's column, earliest first.
   const filteredProjects =
     listQuery.sort === "name"
       ? [...matchedProjects].sort(compareProjectNames)
       : listQuery.sort === "updated"
         ? [...matchedProjects].sort(byUpdated)
         : listQuery.sort === "due"
-          ? [...matchedProjects].sort(byUrgency)
+          ? [...matchedProjects].sort(byTableRow(comparePortfolioNextDue))
           : matchedProjects;
   const tableProjects =
-    listQuery.sort === "attention" ? [...matchedProjects].sort(byUrgency) : filteredProjects;
+    listQuery.sort === "attention"
+      ? [...matchedProjects].sort(byTableRow(comparePortfolioUrgency))
+      : filteredProjects;
   const portfolioTable = limitPortfolioTable({
     rows: tableProjects.flatMap((project) => portfolioRowById.get(project.id) ?? []),
     disclosures: portfolioSummary.disclosures,
@@ -683,8 +689,10 @@ export default async function ProjectsPage({
       {/* ABOVE the cards, deliberately: the comparative view comes first, and
           the cards below keep everything they always said. Both are skipped
           when the portfolio read failed — a table of "—" over a list that
-          already says why would be noise. */}
-      {projectsReadFailed ? null : (
+          already says why would be noise. The table is also skipped when a
+          search or filter matches nothing: its empty text is about a
+          workspace with no projects, and the list below says what happened. */}
+      {projectsReadFailed || (projects.length > 0 && matchedProjects.length === 0) ? null : (
         <ProjectPortfolioTable summary={portfolioTable} />
       )}
 
@@ -795,11 +803,15 @@ export default async function ProjectsPage({
             <div className="mt-4 module-record-list">
               {listPage.total === 0 ? (
                 <div className="module-empty-state text-sm" role="status">
-                  {listQuery.q
-                    ? `No project matches "${listQuery.q}".`
-                    : "No projects match the current filter."}{" "}
+                  {!listQuery.q
+                    ? "No projects match the current filter."
+                    : statusFilter
+                      ? `No ${titleize(statusFilter).toLowerCase()} project matches "${listQuery.q}".`
+                      : `No project matches "${listQuery.q}".`}{" "}
+                  {/* Same place as the "Clear search" link beside the search
+                      box: the search goes, the status filter stays. */}
                   <Link
-                    href={projectListHref({ sort: listQuery.sort })}
+                    href={projectListHref({ status: listQuery.q ? statusFilter : null, sort: listQuery.sort })}
                     className="text-emerald-700 underline-offset-2 hover:underline dark:text-emerald-300"
                   >
                     {listQuery.q ? "Clear search" : "Clear filter"}

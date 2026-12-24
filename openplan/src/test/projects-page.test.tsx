@@ -99,7 +99,7 @@ function emptyLaneBuilder() {
     then: <T,>(resolve: (value: { data: unknown[]; error: null }) => T) =>
       Promise.resolve(resolve({ data: [], error: null })),
   };
-  for (const method of ["select", "eq", "in", "order", "limit"]) {
+  for (const method of ["select", "eq", "in", "order", "range"]) {
     builder[method] = () => builder;
   }
   return builder;
