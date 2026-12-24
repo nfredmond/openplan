@@ -1,0 +1,130 @@
+/**
+ * The listed high-injury network as two files: a map layer (GeoJSON) and a
+ * table (CSV). Built in the browser from the network already on screen, so a
+ * file cannot rank differently from the list beside it. Pure.
+ */
+
+import { csvCellForValue, escapeCsvField } from "@/lib/export/csv";
+import {
+  describeHighInjuryNetworkCoverage,
+  describeHighInjuryNetworkLocation,
+  describeHighInjuryNetworkMethod,
+  describeHighInjuryNetworkTie,
+  describeHighInjuryNetworkYears,
+  highInjuryNetworkCrashWord,
+  highInjuryNetworkMeasureLabel,
+  type HighInjuryNetwork,
+  type HighInjuryNetworkSegment,
+} from "./high-injury-network";
+
+type HighInjuryNetworkExportInput = {
+  network: Extract<HighInjuryNetwork, { status: "computed" }>;
+  /** The crash source's name, as printed beside the list. */
+  sourceLabel: string | null;
+  /** What bounds the crashes: a place boundary or a rectangle. */
+  areaScope: string | null;
+  /** Retrieval from the crash source stopped at its record cap. */
+  retrievalTruncated: boolean;
+  /** ISO timestamp, passed in so the output is testable. */
+  generatedAt: string;
+};
+
+const SCREENING_NOTE = "Screening list. Adoption is the agency's decision.";
+const TRUNCATED_NOTE = "Retrieval stopped at the record cap, so crashes are missing and the ranking may be wrong.";
+const NOT_AVAILABLE = "Not available";
+
+function describeListed(network: HighInjuryNetworkExportInput["network"]): string {
+  const places = network.method === "road_segments" ? "road pieces" : "grid squares";
+  return `Top ${network.segments.length.toLocaleString("en-US")} of ${network.segmentsWithCrashes.toLocaleString("en-US")} ${places} with crashes`;
+}
+
+function describeCrashesCounted(network: HighInjuryNetworkExportInput["network"]): string {
+  return `${network.crashesConsidered.toLocaleString("en-US")} ${highInjuryNetworkCrashWord(network.basis)}. Only the year filter applies.`;
+}
+
+export function buildHighInjuryNetworkGeoJson(input: HighInjuryNetworkExportInput) {
+  const { network } = input;
+  return {
+    type: "FeatureCollection" as const,
+    features: network.segments.map((segment) => ({
+      type: "Feature" as const,
+      id: segment.id,
+      geometry: segment.geometry,
+      properties: {
+        rank: segment.rank,
+        tied: segment.tied,
+        label: segment.label,
+        lengthMiles: segment.lengthMiles,
+        crashCount: segment.crashCount,
+        fatalCrashCount: segment.fatalCrashCount,
+        seriousInjuryCrashCount: segment.seriousInjuryCrashCount,
+        crashesPerMile: segment.crashesPerMile,
+        roadSource: segment.roadSource,
+      },
+    })),
+    openplan: {
+      export: "high_injury_network",
+      generatedAt: input.generatedAt,
+      note: SCREENING_NOTE,
+      incomplete: input.retrievalTruncated ? TRUNCATED_NOTE : null,
+      listed: describeListed(network),
+      tie: describeHighInjuryNetworkTie(network.segments),
+      basis: network.basis,
+      crashesCounted: describeCrashesCounted(network),
+      measure: highInjuryNetworkMeasureLabel(network.basis, network.method),
+      method: network.method,
+      methodDescription: describeHighInjuryNetworkMethod(network.method, network.parameters),
+      years: network.years,
+      parameters: network.parameters,
+      areaCounted: input.areaScope,
+      sourceLabel: input.sourceLabel,
+      roadSources: network.roadSources,
+      coverage: describeHighInjuryNetworkCoverage(network),
+    },
+  };
+}
+
+/** Named for its crash years, so two pulls do not share a name. */
+export function highInjuryNetworkFilename(years: readonly number[], extension: "csv" | "geojson"): string {
+  return `${["openplan-high-injury-network", ...years].join("-")}.${extension}`;
+}
+
+const COLUMNS: ReadonlyArray<{ header: string; cell: (segment: HighInjuryNetworkSegment) => string | number }> = [
+  { header: "Rank", cell: (segment) => segment.rank },
+  { header: "Tied", cell: (segment) => (segment.tied ? "Yes" : "No") },
+  { header: "Road or area", cell: (segment) => segment.label },
+  // Pieces of one road share its name. This tells them apart.
+  { header: "Location", cell: (segment) => describeHighInjuryNetworkLocation(segment.geometry) ?? NOT_AVAILABLE },
+  { header: "Miles", cell: (segment) => segment.lengthMiles ?? NOT_AVAILABLE },
+  { header: "Crashes counted", cell: (segment) => segment.crashCount },
+  { header: "Fatal crashes", cell: (segment) => segment.fatalCrashCount },
+  { header: "Serious-injury crashes", cell: (segment) => segment.seriousInjuryCrashCount ?? NOT_AVAILABLE },
+  { header: "Crashes per mile", cell: (segment) => segment.crashesPerMile ?? NOT_AVAILABLE },
+  { header: "Road source", cell: (segment) => segment.roadSource ?? NOT_AVAILABLE },
+];
+
+export function buildHighInjuryNetworkCsv(input: HighInjuryNetworkExportInput): string {
+  const { network } = input;
+  const tie = describeHighInjuryNetworkTie(network.segments);
+  const heading: Array<[string, string]> = [
+    ["OpenPlan high-injury network", SCREENING_NOTE],
+    ["Generated", input.generatedAt],
+    ...(input.retrievalTruncated ? [["INCOMPLETE", TRUNCATED_NOTE] as [string, string]] : []),
+    ["Listed", describeListed(network)],
+    ...(tie ? [["Tie", tie] as [string, string]] : []),
+    ["Measure", highInjuryNetworkMeasureLabel(network.basis, network.method)],
+    ["Crashes counted", describeCrashesCounted(network)],
+    ["Method", describeHighInjuryNetworkMethod(network.method, network.parameters)],
+    ["Years", describeHighInjuryNetworkYears(network.years)],
+    ["Area counted", input.areaScope ?? "not recorded"],
+    ["Source", input.sourceLabel ?? "not recorded"],
+    ["Coverage", describeHighInjuryNetworkCoverage(network)],
+  ];
+  return [
+    ...heading.map(([label, value]) => `${escapeCsvField(label)},${escapeCsvField(value)}`),
+    "",
+    COLUMNS.map((column) => escapeCsvField(column.header)).join(","),
+    ...network.segments.map((segment) => COLUMNS.map((column) => csvCellForValue(column.cell(segment))).join(",")),
+    "",
+  ].join("\n");
+}

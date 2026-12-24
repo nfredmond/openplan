@@ -1755,6 +1755,7 @@ export function SafetyWorkspace({
                 network={response.highInjuryNetwork}
                 sourceLabel={ingest.sourceLabel}
                 areaScope={crashAreaScope}
+                retrievalTruncated={ingest.truncated}
                 // The headline's total, so the panel can reconcile its own
                 // with it. Null whenever the headline is not on screen.
                 filteredKsiTotal={ksiTotal}
