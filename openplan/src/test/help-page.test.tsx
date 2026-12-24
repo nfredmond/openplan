@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
 import { render, screen, within } from "@testing-library/react";
 import type { ComponentPropsWithoutRef } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -91,6 +94,16 @@ describe("HelpPage", () => {
     // And the path to fix it: the dedicated workspace setup page.
     const hrefs = screen.getAllByRole("link").map((link) => link.getAttribute("href"));
     expect(hrefs).toContain("/workspace#workspace-ai-key");
+  });
+
+  // The translation entry once named a module no page reached any more.
+  it("names, for each key feature, live files that check for the key", () => {
+    for (const feature of AI_KEY_FEATURES) {
+      for (const file of feature.checkedIn.split(", ")) {
+        const source = readFileSync(path.join(process.cwd(), file), "utf8");
+        expect(source, `${feature.short}: ${file}`).toMatch(/hasAnthropicAccess\(\)|await prepareWorkspaceTranslationSelection\(/);
+      }
+    }
   });
 
   it("tells planners plainly which fixes belong to whoever operates the deployment", () => {
