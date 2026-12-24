@@ -36,8 +36,8 @@ const text = (node: Element | null) => (node?.textContent ?? "").replace(/\s+/g,
 
 describe("a time in a report", () => {
   it("prints on the agency's clock with the zone named, and in UTC when no zone is known", () => {
-    expect(formatEvidenceTimestamp(MEETING, "America/Chicago")).toBe("Oct 8, 2026, 6:30 PM CDT");
-    expect(formatEvidenceTimestamp("2026-12-24T21:05:00Z", "America/Chicago")).toBe("Dec 24, 2026, 3:05 PM CST");
+    expect(formatEvidenceTimestamp(MEETING, "America/Chicago")).toBe("Oct 8, 2026, 18:30 CDT");
+    expect(formatEvidenceTimestamp("2026-12-24T21:05:00Z", "America/Chicago")).toBe("Dec 24, 2026, 15:05 CST");
     expect(formatEvidenceTimestamp(MEETING)).toBe("Oct 8, 2026, 23:30 UTC");
     expect(formatEvidenceTimestamp(MEETING, "UTC")).toBe("Oct 8, 2026, 23:30 UTC");
     expect(formatEvidenceTimestamp(MEETING, "Not/A_Zone")).toBe("Oct 8, 2026, 23:30 UTC");
@@ -52,8 +52,8 @@ describe("a time in a report", () => {
 describe("a project status report for an agency on Central time", () => {
   it("prints the cover, meetings and dated records on that clock", () => {
     const doc = statusReport({ timeZone: "America/Chicago" });
-    expect(text(doc.querySelector("header"))).toContain("GeneratedDec 24, 2026, 4:05 PM CST");
-    expect(text(doc.querySelector("#decisions_meetings"))).toContain("Downtown business owners Oct 8, 2026, 6:30 PM CDT");
+    expect(text(doc.querySelector("header"))).toContain("GeneratedDec 24, 2026, 16:05 CST");
+    expect(text(doc.querySelector("#decisions_meetings"))).toContain("Downtown business owners Oct 8, 2026, 18:30 CDT");
     expect(text(doc.querySelector("#deliverables"))).toContain("Complete • Oct 2, 2026");
     // A decision saved with a date and no time prints as that date, with no clock time.
     expect(text(doc.querySelector("#decisions_meetings"))).toMatch(/Approved • Jul 14, 2026(?!,)/);
@@ -81,6 +81,6 @@ it("a campaign report prints on the agency's clock too", () => {
     sections: [{ id: "s", section_key: "methods_assumptions", title: "Methods", enabled: true, sort_order: 0, config_json: {} }],
   });
   const doc = new DOMParser().parseFromString(html, "text/html");
-  expect(text(doc.querySelector("header"))).toContain("CreatedDec 24, 2026, 3:05 PM CST");
-  expect(text(doc.querySelector("#methods_assumptions"))).toContain("Generated on Dec 24, 2026, 4:05 PM CST. Campaign last updated Dec 24, 2026, 3:05 PM CST.");
+  expect(text(doc.querySelector("header"))).toContain("CreatedDec 24, 2026, 15:05 CST");
+  expect(text(doc.querySelector("#methods_assumptions"))).toContain("Generated on Dec 24, 2026, 16:05 CST. Campaign last updated Dec 24, 2026, 15:05 CST.");
 });

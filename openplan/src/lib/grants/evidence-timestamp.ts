@@ -12,7 +12,7 @@ import { validTimeZone } from "@/lib/work/deadlines";
  * zone. A value that is not a date prints as stored, so nothing is invented.
  *
  * Given the agency's time zone, an instant prints on that zone's calendar and
- * clock with the zone named: "Nov 2, 2026, 9:42 PM PST". With no zone, UTC, or
+ * clock with the zone named: "Nov 2, 2026, 21:42 PST". With no zone, UTC, or
  * a zone `Intl` rejects, it prints in UTC exactly as before.
  */
 export function formatEvidenceTimestamp(value: string | null | undefined, timeZone?: string | null): string {
@@ -23,9 +23,12 @@ export function formatEvidenceTimestamp(value: string | null | undefined, timeZo
   if (Number.isNaN(parsed.getTime()) || !/^\d{4}-\d{2}-\d{2}/.test(text)) return text;
   const zone = dateOnly ? null : validTimeZone(timeZone);
   if (zone && zone !== "UTC") {
-    return parsed.toLocaleString("en-US", {
-      month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: zone, timeZoneName: "short",
-    });
+    const parts = new Intl.DateTimeFormat("en-US", {
+      hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: zone, timeZoneName: "short",
+    }).formatToParts(parsed);
+    const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((entry) => entry.type === type)?.value ?? "";
+    const zoneDay = parsed.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: zone });
+    return `${zoneDay}, ${part("hour")}:${part("minute")} ${part("timeZoneName")}`;
   }
   const day = parsed.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
   if (dateOnly) return day;

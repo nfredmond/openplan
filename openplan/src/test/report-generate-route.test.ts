@@ -4344,7 +4344,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
     expect(response.status).toBe(200);
     expect(workspaceSelectMock).toHaveBeenCalledWith("id, name, time_zone, home_country_code");
     const html = String(artifactsInsertMock.mock.calls.at(-1)?.[0]?.metadata_json?.htmlContent ?? "");
-    expect(html).toContain("Dec 24, 2026, 3:05 PM CST");
+    expect(html).toContain("Dec 24, 2026, 15:05 CST");
     expect(html).not.toContain("21:05 UTC");
   });
 
