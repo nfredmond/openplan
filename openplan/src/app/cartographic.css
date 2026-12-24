@@ -2607,3 +2607,44 @@ body[data-page-flush="true"] .op-cart-shell .op-cart-surface__body > .analysis-e
     overflow: visible;
   }
 }
+
+/* A printed sheet that is its page's own content (Project status report). On
+   screen the surface is fixed and scrolls inside itself, so paper got the first
+   screenful and nothing after it. In print the sheet goes back into the normal
+   flow, in black on white, and runs to as many pages as it needs. */
+@media print {
+  body:has(.module-page > .safety-print-sheet) {
+    background: #ffffff !important;
+  }
+  body:has(.module-page > .safety-print-sheet) .op-cart-shell > :not(.op-cart-surface),
+  body:has(.module-page > .safety-print-sheet) .op-cart-surface > :not(.op-cart-surface__body),
+  body:has(.module-page > .safety-print-sheet) .module-page > :not(.safety-print-sheet) {
+    display: none !important;
+  }
+  body:has(.module-page > .safety-print-sheet) :is(.op-cart-shell, .op-cart-surface, .op-cart-surface__body, .module-page, .safety-print-sheet) {
+    display: block !important;
+    position: static !important;
+    min-height: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    backdrop-filter: none !important;
+  }
+  .module-page > .safety-print-sheet * {
+    color: #000000 !important;
+    background-color: transparent !important;
+    border-color: #999999 !important;
+    box-shadow: none !important;
+  }
+  .module-page > .safety-print-sheet :is(.module-section-surface, [class*="overflow-x-"]) {
+    padding: 0;
+    border: 0;
+    overflow: visible;
+  }
+  .module-page > .safety-print-sheet table {
+    min-width: 0;
+    font-size: 9pt;
+  }
+  .module-page > .safety-print-sheet tr {
+    break-inside: avoid;
+  }
+}
