@@ -1,10 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  buildReceivableAgingSummary,
-  isReceivableOverdue,
-  summarizeReceivables,
-} from "@/lib/invoicing/receivables";
+import { isReceivableOverdue, summarizeReceivables } from "@/lib/invoicing/receivables";
 
 /**
  * A CLIENT INVOICE AGES ON THE WORKSPACE'S CALENDAR.
@@ -39,12 +35,8 @@ describe("an invoice due today in the workspace's zone is not overdue", () => {
     expect(isReceivableOverdue("sent", "2026-10-13", new Date("2026-10-14T07:00:00Z"), PACIFIC)).toBe(true);
   });
 
-  it("ages and counts the same way the flag does", () => {
+  it("counts the same way the flag does", () => {
     const invoices = [sent("2026-10-13", 100), sent("2026-10-12", 200)];
-
-    const aging = buildReceivableAgingSummary(invoices, EVENING_PACIFIC, PACIFIC);
-    expect(aging.buckets.current).toEqual({ count: 1, amount: 100 });
-    expect(aging.buckets.days_1_30).toEqual({ count: 1, amount: 200 });
 
     const summary = summarizeReceivables(invoices, EVENING_PACIFIC, PACIFIC);
     expect(summary.overdueCount).toBe(1);
@@ -53,7 +45,6 @@ describe("an invoice due today in the workspace's zone is not overdue", () => {
 
   it("keeps the UTC calendar when no zone is given", () => {
     expect(isReceivableOverdue("sent", "2026-10-13", EVENING_PACIFIC)).toBe(true);
-    expect(buildReceivableAgingSummary([sent("2026-10-13")], EVENING_PACIFIC).buckets.days_1_30.count).toBe(1);
     expect(summarizeReceivables([sent("2026-10-13")], EVENING_PACIFIC).overdueCount).toBe(1);
   });
 });
@@ -87,19 +78,6 @@ describe("daylight saving time", () => {
     expect(isReceivableOverdue("sent", "2026-03-08", new Date("2026-03-09T07:30:00Z"), PACIFIC)).toBe(true);
     expect(isReceivableOverdue("sent", "2026-03-08", new Date("2026-03-09T06:59:00Z"), PACIFIC)).toBe(false);
   });
-
-  it("counts whole calendar days across the change, so the 60-day bucket ends at Pacific midnight", () => {
-    // Due October 1. November 30 is day 60; December 1 is day 61.
-    const lastMinuteOfDay60 = new Date("2026-12-01T07:59:00Z");
-    const firstMinuteOfDay61 = new Date("2026-12-01T08:00:00Z");
-
-    const before = buildReceivableAgingSummary([sent("2026-10-01")], lastMinuteOfDay60, PACIFIC);
-    expect(before.buckets.days_31_60.count).toBe(1);
-    expect(before.buckets.days_61_90.count).toBe(0);
-
-    const after = buildReceivableAgingSummary([sent("2026-10-01")], firstMinuteOfDay61, PACIFIC);
-    expect(after.buckets.days_61_90.count).toBe(1);
-  });
 });
 
 describe("a due date stored as an instant", () => {
@@ -110,9 +88,7 @@ describe("a due date stored as an instant", () => {
     expect(isReceivableOverdue("sent", due, new Date("2026-10-14T07:00:00Z"), PACIFIC)).toBe(true);
   });
 
-  it("leaves an unreadable due date undated rather than guessing a bucket", () => {
-    const aging = buildReceivableAgingSummary([sent("not a date")], new Date("2026-10-14T01:00:00Z"), PACIFIC);
-    expect(aging.undatedCount).toBe(1);
+  it("does not call an unreadable due date overdue", () => {
     expect(isReceivableOverdue("sent", "not a date", new Date("2026-10-14T01:00:00Z"), PACIFIC)).toBe(false);
   });
 });

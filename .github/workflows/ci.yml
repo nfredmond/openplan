@@ -14,10 +14,47 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# `npm run qa:gate` runs its steps one after another, which took 30 minutes
+# here. The jobs below run the same steps at the same time, and "verify (qa
+# gate)" passes only when every one of them did. Branch protection and Vercel
+# wait for that name, so keep it. src/test/ci-runs-every-gate-step.test.ts
+# fails if a step of qa:gate, a part of the suite or a job is left out.
 jobs:
-  verify:
-    name: verify (qa gate)
+  static-checks:
+    name: lint, dead code, dependencies and build
     runs-on: ubuntu-latest
+    env:
+      # Placeholders. No job here reaches a real service.
+      NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-placeholder-anon-key
+      SUPABASE_SERVICE_ROLE_KEY: ci-placeholder-service-role
+      ANTHROPIC_API_KEY: ci-placeholder-anthropic-key
+    defaults:
+      run:
+        working-directory: ./openplan
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./.github/actions/app-setup
+      - run: npm run lint
+      - run: npm run deadcode
+      - run: npm run test:provider-connector
+      - run: node scripts/ops/rls-gate.mjs
+      - run: npm run audit:dependencies
+      - run: npm run build
+
+  unit-tests:
+    name: unit tests, part ${{ matrix.part }} of 4
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    env:
+      # Placeholders. No job here reaches a real service.
+      NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-placeholder-anon-key
+      SUPABASE_SERVICE_ROLE_KEY: ci-placeholder-service-role
+      ANTHROPIC_API_KEY: ci-placeholder-anthropic-key
     defaults:
       run:
         working-directory: ./openplan
@@ -27,34 +64,24 @@ jobs:
           # The active-roadmap guard verifies the commit at which the queue was
           # reviewed. A one-commit checkout makes that evidence unknowable.
           fetch-depth: 0
-
-      - name: Setup Node
-        uses: actions/setup-node@v6
+      - uses: ./.github/actions/app-setup
         with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: openplan/package-lock.json
+          poppler: "true"
+      - run: npm test -- --shard=${{ matrix.part }}/4
 
-      - name: Install
-        run: npm ci
-
-      # The proven job record checker reads PDF text with Poppler's pdftotext,
-      # and the export test renders both safety PDFs with Chrome and reads them
-      # back with pdftotext and pdftoppm. The ubuntu-latest image (24.04,
-      # 20261111) ships Google Chrome but not Poppler, so without this step the
-      # export test's PDF block and the real-reader test skip (KI-2026-11-14-101).
-      # The checks fail the job if either tool goes missing, rather than letting
-      # those tests skip without notice. Text reads back differently on Linux
-      # than on Windows, so both checks find text with the shared matcher in
-      # openplan/scripts/lib/pdf-text-match.mjs (KI-2026-11-14-117).
-      - name: Poppler for PDF checks
-        run: |
-          test -s /etc/apt/sources.list.d/ubuntu.sources
-          control_apt_sources=(-o Dir::Etc::sourcelist=sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-)
-          sudo apt-get "${control_apt_sources[@]}" update -qq
-          sudo apt-get "${control_apt_sources[@]}" install -y poppler-utils
-          for tool in pdftotext pdftoppm pdfinfo; do command -v "$tool"; done
-          test -x /usr/bin/google-chrome
+  source-controls:
+    name: worker, journey and custody source controls
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./openplan
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/app-setup
+        with:
+          poppler: "true"
 
       - name: Hosted queue supervisor
         run: node --test ../workers/hosted-node/supervise.test.mjs
@@ -69,14 +96,6 @@ jobs:
           npm run check:engagement-job-journey
           npm run check:atp-job-journey
           npm run check:award-job-journey
-
-      - name: QA gate
-        run: npm run qa:gate
-        env:
-          NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
-          NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-placeholder-anon-key
-          SUPABASE_SERVICE_ROLE_KEY: ci-placeholder-service-role
-          ANTHROPIC_API_KEY: ci-placeholder-anthropic-key
 
       - name: Aerial callback retry source controls
         run: |
@@ -98,9 +117,35 @@ jobs:
           python3 -B ../docs/reviews/2026-10-14-aerial-immutable-custody/verify_transport_controls.py \
             --repo "$GITHUB_WORKSPACE" --out "$RUNNER_TEMP/aerial-storage-transport-controls"
 
-  order-independence:
-    name: order independence (shuffled vitest)
+  verify:
+    name: verify (qa gate)
     runs-on: ubuntu-latest
+    needs: [static-checks, unit-tests, source-controls]
+    # Runs even after a failure, so a failed or cancelled part reports red here
+    # instead of leaving the required check waiting.
+    if: always()
+    steps:
+      - name: Every part passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "results: $RESULTS"
+          test -n "$RESULTS"
+          for result in $RESULTS; do test "$result" = success || exit 1; done
+
+  shuffled-tests:
+    name: shuffled tests, part ${{ matrix.part }} of 4
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    env:
+      # Placeholders. No job here reaches a real service.
+      NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-placeholder-anon-key
+      SUPABASE_SERVICE_ROLE_KEY: ci-placeholder-service-role
+      ANTHROPIC_API_KEY: ci-placeholder-anthropic-key
     defaults:
       run:
         working-directory: ./openplan
@@ -108,56 +153,45 @@ jobs:
       - uses: actions/checkout@v6
         with:
           # Shuffled order still runs the roadmap guard, so it needs the same
-          # history as the filename-order gate above.
+          # history as the unit tests above.
           fetch-depth: 0
-
-      - name: Setup Node
-        uses: actions/setup-node@v6
+      - uses: ./.github/actions/app-setup
         with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: openplan/package-lock.json
+          poppler: "true"
 
-      - name: Install
-        run: npm ci
-
-      # The proven job record checker reads PDF text with Poppler's pdftotext,
-      # and the export test renders both safety PDFs with Chrome and reads them
-      # back with pdftotext and pdftoppm. The ubuntu-latest image (24.04,
-      # 20261111) ships Google Chrome but not Poppler, so without this step the
-      # export test's PDF block and the real-reader test skip (KI-2026-11-14-101).
-      # The checks fail the job if either tool goes missing, rather than letting
-      # those tests skip without notice. Text reads back differently on Linux
-      # than on Windows, so both checks find text with the shared matcher in
-      # openplan/scripts/lib/pdf-text-match.mjs (KI-2026-11-14-117).
-      - name: Poppler for PDF checks
-        run: |
-          test -s /etc/apt/sources.list.d/ubuntu.sources
-          control_apt_sources=(-o Dir::Etc::sourcelist=sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-)
-          sudo apt-get "${control_apt_sources[@]}" update -qq
-          sudo apt-get "${control_apt_sources[@]}" install -y poppler-utils
-          for tool in pdftotext pdftoppm pdfinfo; do command -v "$tool"; done
-          test -x /usr/bin/google-chrome
-
-      # The qa gate above always walks test files in the same order, so it
+      # The unit tests above always walk test files in the same order, so they
       # cannot see a test that depends on another test having run first. Vitest
       # reuses a worker process across files: a stubbed global, a stubbed env
       # var, or a queued `mockResolvedValueOnce` that the code under test never
       # consumed is inherited by whatever file runs next. Eight such defects
       # were found on 2026-08-21/22, each green in file-name order.
       #
-      # The seed is random per run, ON PURPOSE. A fixed seed pins one order and
+      # The seed changes with each run, ON PURPOSE. A fixed seed pins one order and
       # would go permanently green against the one arrangement it happened to
       # pick, which is the same blindness as not shuffling at all. A failure
       # here is a real defect, never a flake, and the script prints the seed
       # that produced it so the order can be replayed exactly.
+      #
+      # The seed also decides which files share a part, so files that never meet
+      # in one run meet in another. Every part of a run must use the same seed.
       - name: Shuffled suite
-        run: npm run test:shuffled
+        run: npm run test:shuffled -- "$(( GITHUB_RUN_ID % 1000000 ))" ${{ matrix.part }}/4
+
+  order-independence:
+    name: order independence (shuffled vitest)
+    runs-on: ubuntu-latest
+    needs: [shuffled-tests]
+    # Runs even after a failure, so a failed or cancelled part reports red here
+    # instead of leaving the required check waiting.
+    if: always()
+    steps:
+      - name: Every part passed
         env:
-          NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
-          NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-placeholder-anon-key
-          SUPABASE_SERVICE_ROLE_KEY: ci-placeholder-service-role
-          ANTHROPIC_API_KEY: ci-placeholder-anthropic-key
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "results: $RESULTS"
+          test -n "$RESULTS"
+          for result in $RESULTS; do test "$result" = success || exit 1; done
 
   modeling-script-tests:
     name: modeling scripts (python unit tests)

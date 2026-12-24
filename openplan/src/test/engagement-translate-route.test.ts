@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-const mocks = vi.hoisted(() => ({ queue: vi.fn(), read: vi.fn(), cache: vi.fn(), service: vi.fn(), legacyModel: vi.fn(), legacyLimit: vi.fn(), legacyRecord: vi.fn() }));
+const mocks = vi.hoisted(() => ({ queue: vi.fn(), read: vi.fn(), cache: vi.fn(), service: vi.fn(), inlineModel: vi.fn(), legacyLimit: vi.fn(), legacyRecord: vi.fn() }));
 const service = { synthetic: "public route service" };
 vi.mock("@/lib/supabase/server", () => ({ createServiceRoleClient: mocks.service, createClient: vi.fn() }));
 vi.mock("@/lib/observability/audit", () => ({ createApiAuditLogger: () => ({ warn: vi.fn(), info: vi.fn(), error: vi.fn() }) }));
@@ -8,7 +8,7 @@ vi.mock("@/lib/engagement/public-translation-generation", async importOriginal =
   ...await importOriginal<typeof import("@/lib/engagement/public-translation-generation")>(),
   queuePublicTranslationGeneration: mocks.queue, readPublicTranslationGeneration: mocks.read, readPublicTranslationCache: mocks.cache,
 }));
-vi.mock("@/lib/engagement/translation", () => ({ translateEngagementText: mocks.legacyModel }));
+vi.mock("ai", () => ({ generateText: mocks.inlineModel }));
 vi.mock("@/lib/runtime/ai-rate-limit", () => ({ checkAiUsageRateLimit: mocks.legacyLimit, recordAiUsageEvent: mocks.legacyRecord }));
 import { PublicTranslationQueueError } from "@/lib/engagement/public-translation-generation";
 import { POST, GET } from "@/app/api/engage/[shareToken]/items/[itemId]/translate/route";
@@ -27,7 +27,7 @@ beforeEach(() => {
   mocks.queue.mockResolvedValue({ ...queued(), created: true });
 });
 afterEach(() => {
-  expect(mocks.legacyModel).not.toHaveBeenCalled(); expect(mocks.legacyLimit).not.toHaveBeenCalled(); expect(mocks.legacyRecord).not.toHaveBeenCalled();
+  expect(mocks.inlineModel).not.toHaveBeenCalled(); expect(mocks.legacyLimit).not.toHaveBeenCalled(); expect(mocks.legacyRecord).not.toHaveBeenCalled();
 });
 
 describe("public durable translation endpoint", () => {

@@ -51,10 +51,17 @@ function createClientStub() {
       const result = tableErrors[table]
         ? { data: null, error: { message: tableErrors[table] } }
         : { data: tables[table] ?? [], error: null };
+      // A paged read asks for one range after another and stops on an empty
+      // page, so a range past the rows must answer with none.
+      let range: [number, number] | null = null;
       const builder: Record<string, unknown> = {
-        then: <T,>(resolve: (value: typeof result) => T) => Promise.resolve(resolve(result)),
+        then: <T,>(resolve: (value: typeof result) => T) =>
+          Promise.resolve(resolve(range && result.data
+            ? { data: result.data.slice(range[0], range[1] + 1), error: null }
+            : result)),
+        range: (from: number, to: number) => { range = [from, to]; return builder; },
       };
-      for (const method of ["select", "eq", "in", "order", "limit", "not", "neq", "range"]) {
+      for (const method of ["select", "eq", "in", "order", "limit", "not", "neq"]) {
         builder[method] = (...args: unknown[]) => {
           if (table === "reports" && method === "select") reportColumns(args[0]);
           return builder;

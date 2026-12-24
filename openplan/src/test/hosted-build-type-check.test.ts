@@ -15,12 +15,13 @@ describe("type checking when the hosted builder skips it", () => {
   });
 
   it("keeps the full type check in the CI gate that Vercel waits for", () => {
-    // The QA gate's only TypeScript check is `next build`; CI is not Vercel,
+    // The gate's only TypeScript check is `next build`; CI is not Vercel,
     // so its build still type-checks. If either link breaks, a type error
     // could reach production unchecked.
     expect(scripts["qa:gate"]).toMatch(/npm run build$/);
     expect(scripts.build).toMatch(/next build/);
-    expect(ci).toContain("npm run qa:gate");
+    // ci-runs-every-gate-step.test.ts holds this job to the gate Vercel reads.
+    expect(ci).toMatch(/^ {6}- run: npm run build\r?$/m);
     expect(ci).not.toMatch(/^\s*VERCEL:\s*["']?1/m);
   });
 });

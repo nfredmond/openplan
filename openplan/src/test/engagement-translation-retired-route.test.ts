@@ -4,7 +4,7 @@ import { POST, DELETE } from "@/app/api/engagement/campaigns/[campaignId]/transl
 
 const forbidden = vi.hoisted(() => ({ client: vi.fn(), service: vi.fn(), model: vi.fn(), keys: vi.fn(), meter: vi.fn() }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: forbidden.client, createServiceRoleClient: forbidden.service }));
-vi.mock("@/lib/engagement/translation", () => ({ translateEngagementText: forbidden.model }));
+vi.mock("ai", () => ({ generateText: forbidden.model }));
 vi.mock("@/lib/integrations/workspace-keys", () => ({ withWorkspaceIntegrationContext: forbidden.keys }));
 vi.mock("@/lib/runtime/ai-rate-limit", () => ({ checkAiUsageRateLimit: forbidden.meter, recordAiUsageEvent: forbidden.meter }));
 const url = "http://localhost/api/engagement/campaigns/11111111-1111-4111-8111-111111111111/translations";

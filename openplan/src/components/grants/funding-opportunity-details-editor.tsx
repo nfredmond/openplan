@@ -1,0 +1,254 @@
+"use client";
+
+import { useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { FUNDING_OPPORTUNITY_STATUS_OPTIONS, type FundingOpportunityStatus } from "@/lib/programs/catalog";
+
+export type OpportunityDetails = {
+  status: FundingOpportunityStatus;
+  title: string;
+  agencyName: string | null;
+  ownerLabel: string | null;
+  cadenceLabel: string | null;
+  summary: string | null;
+};
+
+type Draft = Record<keyof OpportunityDetails, string>;
+
+type Props = {
+  opportunityId: string;
+  workspaceId: string;
+  details: OpportunityDetails;
+  /** The title and agency still match a catalog program, which picks the application template. */
+  fromCatalog: boolean;
+};
+
+const TEXT_FIELDS = [
+  { name: "title", label: "Title" },
+  { name: "agencyName", label: "Agency" },
+  { name: "ownerLabel", label: "Lead contact" },
+  { name: "cadenceLabel", label: "Application frequency" },
+] as const;
+
+function toDraft(details: OpportunityDetails): Draft {
+  return {
+    status: details.status,
+    title: details.title,
+    agencyName: details.agencyName ?? "",
+    ownerLabel: details.ownerLabel ?? "",
+    cadenceLabel: details.cadenceLabel ?? "",
+    summary: details.summary ?? "",
+  };
+}
+
+/**
+ * Edits an opportunity's status and descriptive fields through the opportunity
+ * PATCH route, sending only the fields that changed. Mounted only for callers
+ * who may write grants. Dates, project and decision have their own controls.
+ */
+export function FundingOpportunityDetailsEditor({ opportunityId, workspaceId, details, fromCatalog }: Props) {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  // Saved values stand in until the page refreshes with newer ones.
+  const pageValues = JSON.stringify(details);
+  const [saved, setSaved] = useState<{ over: string; details: OpportunityDetails } | null>(null);
+  const current = saved?.over === pageValues ? saved.details : details;
+
+  return (
+    <>
+      <details className="mt-4" open={open}>
+        <summary
+          className="cursor-pointer text-sm font-semibold text-foreground"
+          onClick={(event) => {
+            event.preventDefault();
+            if (busy) return;
+            setMessage(null);
+            setOpen(!open);
+          }}
+        >
+          Edit details
+        </summary>
+        {open ? (
+          <DetailsForm
+            opportunityId={opportunityId}
+            workspaceId={workspaceId}
+            details={current}
+            fromCatalog={fromCatalog}
+            onBusy={setBusy}
+            onCancel={() => setOpen(false)}
+            onSaved={(next) => {
+              setSaved({ over: pageValues, details: next });
+              setOpen(false);
+              setMessage("Details saved.");
+            }}
+          />
+        ) : null}
+      </details>
+      {message ? (
+        <p role="status" className="mt-3 text-sm text-emerald-700 dark:text-emerald-300">
+          {message}
+        </p>
+      ) : null}
+    </>
+  );
+}
+
+function DetailsForm({
+  opportunityId,
+  workspaceId,
+  details,
+  fromCatalog,
+  onBusy,
+  onCancel,
+  onSaved,
+}: Props & {
+  onBusy: (busy: boolean) => void;
+  onCancel: () => void;
+  onSaved: (details: OpportunityDetails) => void;
+}) {
+  const router = useRouter();
+  const [initial] = useState(() => toDraft(details));
+  const [draft, setDraft] = useState(initial);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const fieldId = (name: keyof Draft) => `funding-opportunity-details-${opportunityId}-${name}`;
+  const changedFields = (Object.keys(draft) as Array<keyof Draft>).filter(
+    (name) => draft[name].trim() !== initial[name].trim()
+  );
+  const losesTemplate = fromCatalog && (changedFields.includes("title") || changedFields.includes("agencyName"));
+
+  function update(name: keyof Draft, value: string) {
+    setDraft((previous) => ({ ...previous, [name]: value }));
+    setError(null);
+  }
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (saving || changedFields.length === 0) return;
+    if (!draft.title.trim()) {
+      setError("Enter a title.");
+      return;
+    }
+    setSaving(true);
+    onBusy(true);
+    setError(null);
+    try {
+      const response = await fetch(`/api/funding-opportunities/${encodeURIComponent(opportunityId)}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(Object.fromEntries(changedFields.map((name) => [name, draft[name].trim() || null]))),
+      });
+      const body = (await response.json().catch(() => null)) as {
+        error?: unknown;
+        opportunity?: {
+          id?: unknown;
+          workspace_id?: unknown;
+          opportunity_status: FundingOpportunityStatus;
+          title: string;
+          agency_name: string | null;
+          owner_label: string | null;
+          cadence_label: string | null;
+          summary: string | null;
+        };
+      } | null;
+      if (!response.ok) {
+        throw new Error(
+          typeof body?.error === "string" ? body.error : "The details were not saved. Your changes are still here."
+        );
+      }
+      const row = body?.opportunity;
+      if (row?.id !== opportunityId || row.workspace_id !== workspaceId) {
+        throw new Error("The saved details could not be confirmed. Reload the page.");
+      }
+      router.refresh();
+      onSaved({
+        status: row.opportunity_status,
+        title: row.title,
+        agencyName: row.agency_name,
+        ownerLabel: row.owner_label,
+        cadenceLabel: row.cadence_label,
+        summary: row.summary,
+      });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The details were not saved. Your changes are still here.");
+      setSaving(false);
+    } finally {
+      onBusy(false);
+    }
+  }
+
+  return (
+    <form className="mt-3 space-y-3 text-sm" onSubmit={(event) => void save(event)}>
+      <div className="grid gap-3 md:grid-cols-2">
+        <div className="min-w-0 space-y-1.5">
+          <label htmlFor={fieldId("status")} className="font-semibold text-foreground">
+            Status
+          </label>
+          <select
+            id={fieldId("status")}
+            className="module-select"
+            value={draft.status}
+            disabled={saving}
+            onChange={(event) => update("status", event.target.value)}
+          >
+            {FUNDING_OPPORTUNITY_STATUS_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </div>
+        {TEXT_FIELDS.map(({ name, label }) => (
+          <div key={name} className="min-w-0 space-y-1.5">
+            <label htmlFor={fieldId(name)} className="font-semibold text-foreground">
+              {label}
+            </label>
+            <Input
+              id={fieldId(name)}
+              value={draft[name]}
+              maxLength={160}
+              required={name === "title"}
+              disabled={saving}
+              onChange={(event) => update(name, event.target.value)}
+            />
+          </div>
+        ))}
+      </div>
+      <div className="space-y-1.5">
+        <label htmlFor={fieldId("summary")} className="font-semibold text-foreground">
+          Summary
+        </label>
+        <Textarea
+          id={fieldId("summary")}
+          rows={3}
+          value={draft.summary}
+          maxLength={4000}
+          disabled={saving}
+          onChange={(event) => update("summary", event.target.value)}
+        />
+      </div>
+      {losesTemplate ? (
+        <p role="status" className="text-muted-foreground">
+          With a new title or agency, you will need to pick the application template by hand.
+        </p>
+      ) : null}
+      {error ? (
+        <p role="alert" className="break-words text-destructive">
+          {error}
+        </p>
+      ) : null}
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" disabled={saving || changedFields.length === 0}>
+          {saving ? "Saving…" : "Save details"}
+        </Button>
+        <Button type="button" variant="outline" disabled={saving} onClick={onCancel}>
+          Cancel
+        </Button>
+      </div>
+    </form>
+  );
+}

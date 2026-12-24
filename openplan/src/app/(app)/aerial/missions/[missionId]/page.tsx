@@ -21,7 +21,7 @@ import { AerialProcessingFreshness } from "@/components/aerial/aerial-processing
 import { FlightPlanEditor } from "@/components/aerial/flight-plan-editor";
 import { AerialProcessingJobsPanel } from "@/components/aerial/aerial-processing-jobs-panel";
 import { AerialProcessingRequestForm } from "@/components/aerial/aerial-processing-request";
-import { isAoiPolygonGeoJson } from "@/lib/aerial/dji-export";
+import { isAoiPolygonGeoJson } from "@/lib/aerial/aoi-polygon";
 import {
   aerialMissionStatusTone,
   aerialPackageStatusTone,
