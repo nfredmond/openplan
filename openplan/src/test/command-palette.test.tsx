@@ -1,47 +1,100 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import "./guided-flow-jsdom-dialog-shim";
 
 const pushMock = vi.fn();
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: pushMock }),
+  useRouter: () => ({ push: pushMock, refresh: vi.fn() }),
 }));
 
 import { CommandPalette } from "@/components/cartographic/command-palette";
+import { CartographicHeader } from "@/components/cartographic/cartographic-header";
 
 /**
- * THE PALETTE IS A MODAL COMBOBOX, NOT A PAINTED OVERLAY.
+ * THE PALETTE IS A MODAL COMBOBOX, NOT A PAINTED OVERLAY — AND IT FINDS THINGS BY NAME.
  *
  * It was a hand-built overlay with `role="dialog"`: focus could leave it, and
  * moving the highlight with the arrow keys changed a background colour and told
- * a screen reader nothing. These tests hold the parts a sighted mouse user never
- * notices are missing.
+ * a screen reader nothing. Then it only listed pages. These tests hold the parts
+ * a sighted mouse user never notices are missing, and the three ways a name
+ * search goes wrong quietly: an old answer replacing a newer one, a failed
+ * search reading as "nothing found", and Enter opening a row that just moved.
  *
  * Blind category: jsdom has no top layer and no real focus trap, so this cannot
  * show that focus is held inside the dialog or returned on close. That is the
  * shared `ModalDialog`'s job and needs a browser.
  */
+
+type SearchBody = {
+  results: Array<{ kind: string; title: string; href: string }>;
+  unsearched: string[];
+  more?: boolean;
+};
+type Pending = { url: string; signal: AbortSignal | undefined; answer: (body: SearchBody, status?: number) => void; fail: () => void };
+
+const NOTHING: SearchBody = { results: [], unsearched: [] };
+const PAVING = { kind: "project", title: "Main Street paving", href: "/projects/p1" };
+
+let requests: Pending[];
+/** When set, every search is answered at once with this. Otherwise tests answer by hand. */
+let autoAnswer: SearchBody | null;
+
+function response(body: unknown, status = 200) {
+  return { ok: status >= 200 && status < 300, status, json: async () => body } as Response;
+}
+
+const fetchMock = vi.fn((url: string, init?: RequestInit) => {
+  if (autoAnswer) return Promise.resolve(response(autoAnswer));
+  return new Promise<Response>((resolve, reject) => {
+    requests.push({
+      url,
+      signal: init?.signal ?? undefined,
+      answer: (body, status = 200) => resolve(response(body, status)),
+      fail: () => reject(new Error("network down")),
+    });
+  });
+});
+
+async function requestFor(query: string): Promise<Pending> {
+  const url = `/api/search?q=${encodeURIComponent(query)}`;
+  await waitFor(() => expect(requests.some((request) => request.url === url)).toBe(true));
+  return requests.findLast((request) => request.url === url) as Pending;
+}
+
+function type(value: string) {
+  fireEvent.change(screen.getByRole("combobox"), { target: { value } });
+}
+
 describe("CommandPalette", () => {
   beforeEach(() => {
     pushMock.mockClear();
+    fetchMock.mockClear();
+    requests = [];
+    autoAnswer = NOTHING;
+    vi.stubGlobal("fetch", fetchMock);
   });
 
-  it("renders nothing while closed", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("renders nothing while closed, and searches nothing", () => {
     render(<CommandPalette open={false} onOpenChange={() => {}} />);
     expect(screen.queryByRole("combobox")).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("exposes a listbox owned by the input, and names the highlighted option", () => {
+  it("exposes a listbox owned by the input, and names the highlighted option", async () => {
     render(<CommandPalette open onOpenChange={() => {}} />);
 
-    const input = screen.getByRole("combobox", { name: "Jump to a module" });
-    const list = screen.getByRole("listbox", { name: "Modules" });
+    const input = screen.getByRole("combobox", { name: "Find a project, plan or page" });
+    const list = screen.getByRole("listbox", { name: "Search results" });
     expect(input.getAttribute("aria-controls")).toBe(list.id);
 
     const options = screen.getAllByRole("option");
     expect(options.length).toBeGreaterThan(5);
-    expect(input.getAttribute("aria-activedescendant")).toBe(options[0].id);
+    await waitFor(() => expect(input.getAttribute("aria-activedescendant")).toBe(options[0].id));
     expect(options[0].getAttribute("aria-selected")).toBe("true");
 
     fireEvent.keyDown(input, { key: "ArrowDown" });
@@ -51,27 +104,258 @@ describe("CommandPalette", () => {
     expect(options[0].getAttribute("aria-selected")).toBe("false");
   });
 
-  it("goes to the highlighted module on Enter and closes", () => {
+  it("goes to the highlighted page on Enter and closes", () => {
     const onOpenChange = vi.fn();
     render(<CommandPalette open onOpenChange={onOpenChange} />);
 
     const input = screen.getByRole("combobox");
-    fireEvent.change(input, { target: { value: "grants" } });
+    type("grants");
     fireEvent.keyDown(input, { key: "Enter" });
 
     expect(pushMock).toHaveBeenCalledWith("/grants");
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
-  it("says so when nothing matches, and points at no option", () => {
+  it("finds pages by parts of words in any order", () => {
+    render(<CommandPalette open onOpenChange={() => {}} />);
+
+    type("plan land");
+
+    expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
+      expect.stringContaining("Land use plans"),
+    ]);
+  });
+
+  it("matches a page's hidden keywords from the start of a word only", () => {
+    render(<CommandPalette open onOpenChange={() => {}} />);
+    const labels = () => screen.queryAllByRole("option").map((option) => option.textContent ?? "");
+
+    // Dashboard's keywords include "cross-domain" and Projects' "milestones".
+    type("cross");
+    expect(labels()).toEqual([expect.stringContaining("Dashboard")]);
+    type("domain");
+    expect(labels()).toEqual([]);
+    type("est");
+    expect(labels().some((label) => label.startsWith("Projects"))).toBe(false);
+    type("mile");
+    expect(labels()).toEqual([expect.stringContaining("Projects")]);
+    // The name on the row still matches anywhere in a word.
+    type("ashbo");
+    expect(labels()).toEqual([expect.stringContaining("Dashboard")]);
+  });
+
+  it("opens the Main Street project, not Dashboard, when a planner types main", async () => {
+    autoAnswer = null;
+    const onOpenChange = vi.fn();
+    render(<CommandPalette open onOpenChange={onOpenChange} />);
+    const input = screen.getByRole("combobox");
+
+    type("main");
+    const asked = await requestFor("main");
+    await act(async () => asked.answer({ results: [PAVING], unsearched: [] }));
+
+    const options = await screen.findAllByRole("option");
+    expect(options[0].textContent).toContain("Main Street paving");
+    expect(input.getAttribute("aria-activedescendant")).toBe(options[0].id);
+
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(pushMock).toHaveBeenCalledWith("/projects/p1");
+    expect(pushMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("says when matches were left out, and says nothing when the list is whole", async () => {
+    autoAnswer = { results: [PAVING], unsearched: [], more: true };
+    render(<CommandPalette open onOpenChange={() => {}} />);
+
+    type("pavi");
+    await waitFor(() => expect(screen.getByRole("status").textContent).toBe("More matches. Keep typing."));
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+
+    autoAnswer = { results: [PAVING], unsearched: [] };
+    type("pavin");
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith("/api/search?q=pavin", expect.anything()));
+    await waitFor(() => expect(screen.getByRole("status").textContent).toBe(""));
+  });
+
+  it("moves the highlight when the pointer moves, not when a row slides under it", async () => {
+    render(<CommandPalette open onOpenChange={() => {}} />);
+    const input = screen.getByRole("combobox");
+    const options = screen.getAllByRole("option");
+    await waitFor(() => expect(input.getAttribute("aria-activedescendant")).toBe(options[0].id));
+
+    // Arrowing scrolls the list. A row that arrives under a resting pointer
+    // gets `mouseenter` with no movement, and must not take the highlight.
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    fireEvent.mouseEnter(options[3]);
+    expect(input.getAttribute("aria-activedescendant")).toBe(options[1].id);
+
+    fireEvent.mouseMove(options[3]);
+    expect(input.getAttribute("aria-activedescendant")).toBe(options[3].id);
+  });
+
+  it("finds a project by part of its name and opens it with Enter", async () => {
+    autoAnswer = null;
+    const onOpenChange = vi.fn();
+    render(<CommandPalette open onOpenChange={onOpenChange} />);
+    const input = screen.getByRole("combobox");
+
+    type("pavi");
+    // Asked, not yet answered: it says so, and does not say nothing was found.
+    const asked = await requestFor("pavi");
+    expect(screen.getByRole("status").textContent).toBe("Searching…");
+    expect(screen.queryByText("Nothing found.")).toBeNull();
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(pushMock).not.toHaveBeenCalled();
+
+    await act(async () => asked.answer({ results: [PAVING], unsearched: [] }));
+
+    const option = await screen.findByRole("option", { name: /Main Street paving/ });
+    expect(option.textContent).toContain("Project");
+    expect(input.getAttribute("aria-activedescendant")).toBe(option.id);
+    expect(screen.getByRole("status").textContent).toBe("");
+
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(pushMock).toHaveBeenCalledWith("/projects/p1");
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it("opens on what changed most recently, and highlights nothing until that list has answered", async () => {
+    autoAnswer = null;
+    render(<CommandPalette open onOpenChange={() => {}} />);
+    const input = screen.getByRole("combobox");
+
+    const asked = await requestFor("");
+    // The recent rows will arrive above the pages. Enter now must not open
+    // whatever happens to be first.
+    expect(input.getAttribute("aria-activedescendant")).toBeNull();
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(pushMock).not.toHaveBeenCalled();
+
+    await act(async () => asked.answer({ results: [PAVING], unsearched: [] }));
+
+    const options = screen.getAllByRole("option");
+    expect(options[0].textContent).toContain("Main Street paving");
+    expect(screen.getByText("Recently updated")).toBeInTheDocument();
+    expect(screen.getByText("Pages")).toBeInTheDocument();
+    expect(input.getAttribute("aria-activedescendant")).toBe(options[0].id);
+    expect(options.length).toBeGreaterThan(6);
+  });
+
+  it("never lets a slow older answer replace a newer one", async () => {
+    autoAnswer = null;
+    render(<CommandPalette open onOpenChange={() => {}} />);
+
+    type("pav");
+    const older = await requestFor("pav");
+    type("pavi");
+    const newer = await requestFor("pavi");
+    expect(older.signal?.aborted).toBe(true);
+
+    await act(async () => newer.answer({ results: [PAVING], unsearched: [] }));
+    await screen.findByRole("option", { name: /Main Street paving/ });
+
+    await act(async () =>
+      older.answer({ results: [{ kind: "plan", title: "Pavement plan", href: "/plans/old" }], unsearched: [] })
+    );
+
+    expect(screen.queryByRole("option", { name: /Pavement plan/ })).toBeNull();
+    expect(screen.getByRole("option", { name: /Main Street paving/ })).toBeInTheDocument();
+  });
+
+  it("keeps pages first and rows in place when names arrive late", async () => {
+    autoAnswer = null;
+    render(<CommandPalette open onOpenChange={() => {}} />);
+    const input = screen.getByRole("combobox");
+
+    type("report");
+    const pagesBefore = screen.getAllByRole("option").map((option) => option.textContent);
+    expect(pagesBefore.length).toBeGreaterThan(0);
+    const highlighted = input.getAttribute("aria-activedescendant");
+
+    const asked = await requestFor("report");
+    await act(async () =>
+      asked.answer({ results: [{ kind: "report", title: "Annual report", href: "/reports/r1" }], unsearched: [] })
+    );
+
+    const after = screen.getAllByRole("option").map((option) => option.textContent);
+    expect(after.slice(0, pagesBefore.length)).toEqual(pagesBefore);
+    expect(after.at(-1)).toContain("Annual report");
+    expect(input.getAttribute("aria-activedescendant")).toBe(highlighted);
+
+    // Typing on narrows the rows already shown at once, and the next answer
+    // adds below them instead of reordering what is on screen.
+    type("annual rep");
+    expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
+      expect.stringContaining("Annual report"),
+    ]);
+    const next = await requestFor("annual rep");
+    await act(async () =>
+      next.answer({
+        results: [
+          { kind: "plan", title: "Annual reporting plan", href: "/plans/p9" },
+          { kind: "report", title: "Annual report", href: "/reports/r1" },
+        ],
+        unsearched: [],
+      })
+    );
+    expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
+      expect.stringContaining("Annual report"),
+      expect.stringContaining("Annual reporting plan"),
+    ]);
+  });
+
+  it("says a search failed instead of saying nothing was found, keeps the text, and can try again", async () => {
+    autoAnswer = null;
+    render(<CommandPalette open onOpenChange={() => {}} />);
+    const input = screen.getByRole("combobox") as HTMLInputElement;
+
+    type("zzzz-no-such-page");
+    await act(async () => (await requestFor("zzzz-no-such-page")).answer({ error: "Search failed" } as never, 500));
+
+    await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Search failed."));
+    expect(screen.queryByText("Nothing found.")).toBeNull();
+    expect(input.value).toBe("zzzz-no-such-page");
+
+    const before = requests.length;
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(requests.length).toBe(before + 1));
+    expect(screen.getByRole("status").textContent).toBe("Searching…");
+    await act(async () => requests.at(-1)?.fail());
+    await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Search failed."));
+  });
+
+  it("names the kinds it could not search, and still does not say nothing was found", async () => {
+    autoAnswer = { results: [], unsearched: ["Reports", "Plans"] };
+    render(<CommandPalette open onOpenChange={() => {}} />);
+
+    type("zzzz-no-such-page");
+
+    await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Could not search: Reports, Plans."));
+    expect(screen.queryByText("Nothing found.")).toBeNull();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+  });
+
+  it("says so when a finished search found nothing, and points at no option", async () => {
     render(<CommandPalette open onOpenChange={() => {}} />);
 
     const input = screen.getByRole("combobox");
-    fireEvent.change(input, { target: { value: "zzzz-no-such-module" } });
+    type("zzzz-no-such-page");
 
-    expect(screen.getByText("No matching module.")).toBeInTheDocument();
+    expect(await screen.findByText("Nothing found.")).toBeInTheDocument();
     expect(screen.queryAllByRole("option")).toHaveLength(0);
     expect(input.getAttribute("aria-activedescendant")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  });
+
+  it("does not search names on one character", async () => {
+    render(<CommandPalette open onOpenChange={() => {}} />);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+
+    type("~");
+
+    expect(screen.getByRole("status").textContent).toBe("Keep typing to search by name.");
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("closes when the dimmed area outside the panel is pressed, not when the panel is", () => {
@@ -84,5 +368,46 @@ describe("CommandPalette", () => {
     // A backdrop press lands on the dialog element itself.
     fireEvent.click(screen.getByRole("dialog"));
     expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it("has a close button a phone can tap", () => {
+    const onOpenChange = vi.fn();
+    render(<CommandPalette open onOpenChange={onOpenChange} />);
+
+    const close = screen.getByRole("button", { name: "Close search" });
+    // 44 px each way on a phone, like the rows; the small "esc" hint from `sm` up.
+    expect(close.className.split(" ")).toEqual(
+      expect.arrayContaining(["min-h-11", "min-w-11", "sm:min-h-0", "sm:min-w-0"])
+    );
+    fireEvent.click(close);
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+});
+
+describe("the header search button", () => {
+  const platform = Object.getOwnPropertyDescriptor(window.navigator, "platform");
+
+  afterEach(() => {
+    if (platform) Object.defineProperty(window.navigator, "platform", platform);
+    else Reflect.deleteProperty(window.navigator, "platform");
+  });
+
+  function renderOn(value: string) {
+    Object.defineProperty(window.navigator, "platform", { value, configurable: true });
+    return render(<CartographicHeader workspaceName="Planning" />);
+  }
+
+  it("says what it finds and shows Ctrl K on Windows", () => {
+    renderOn("Win32");
+
+    const button = screen.getByRole("button", { name: "Find a project, plan or page" });
+    expect(button.textContent).toContain("Ctrl K");
+    expect(button.textContent).not.toContain("⌘");
+  });
+
+  it("shows the Command key on a Mac", () => {
+    renderOn("MacIntel");
+
+    expect(screen.getByRole("button", { name: "Find a project, plan or page" }).textContent).toContain("⌘K");
   });
 });
