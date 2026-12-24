@@ -343,6 +343,45 @@ describe("WorkspaceTeamPanel invitation outcomes", () => {
     expect(recent.queryByRole("button", { name: "Invite again" })).toBeNull();
   });
 
+  it("orders past invitations by when they were answered, not when they were created", async () => {
+    // The API sends newest-created first. The oldest invitation was declined
+    // today, after six later ones had joined, and one answer has no date.
+    const joined = Array.from({ length: 6 }, (_, index) =>
+      invitation({
+        id: `i-joined-${index}`,
+        email: `joined${index}@agency.gov`,
+        status: "accepted",
+        created_at: `2026-12-${String(20 - index).padStart(2, "0")}T18:00:00Z`,
+        accepted_at: `2026-12-${String(21 - index).padStart(2, "0")}T18:00:00Z`,
+      })
+    );
+    invitationsBody = {
+      invitations: [
+        invitation({ id: "i-undated", email: "undated@agency.gov", status: "revoked", created_at: "2026-12-22T18:00:00Z" }),
+        ...joined,
+        invitation({
+          id: "i-first",
+          email: "first@agency.gov",
+          status: "declined",
+          created_at: "2026-12-01T18:00:00Z",
+          declined_at: "2026-12-24T18:00:00Z",
+        }),
+      ],
+    };
+    render(<WorkspaceTeamPanel workspaceId={WORKSPACE_ID} canManage />);
+
+    const rows = within(await screen.findByRole("list", { name: "Recent invitations" })).getAllByRole("listitem");
+    expect(rows.map((row) => row.textContent?.match(/^\S+@agency\.gov/)?.[0])).toEqual([
+      "first@agency.gov",
+      "joined0@agency.gov",
+      "joined1@agency.gov",
+      "joined2@agency.gov",
+      "joined3@agency.gov",
+    ]);
+    expect(rows[0]).toHaveTextContent("Declined Dec 24, 2026");
+    expect(rows[1]).toHaveTextContent("Joined Dec 21, 2026");
+  });
+
   it("offers the new link as a ready-written email in the planner's own mail program", async () => {
     const url = "https://openplan.example/invitations/tok_en-123?a=1&b=2";
     mutationResponse = jsonResponse({ invitationUrl: url, email: "new.person+gis@agency.gov" }, 201);
@@ -357,7 +396,10 @@ describe("WorkspaceTeamPanel invitation outcomes", () => {
     expect(href.startsWith("mailto:new.person%2Bgis@agency.gov?subject=")).toBe(true);
     expect(href).toContain(encodeURIComponent(url));
     // The link's own ? and & must not end the body early.
-    expect(new URLSearchParams(href.slice(href.indexOf("?"))).get("body")).toContain(url);
+    const body = new URLSearchParams(href.slice(href.indexOf("?"))).get("body");
+    expect(body).toContain(url);
+    // A signed-out visitor lands on sign-up, and many invited people have no account yet.
+    expect(body).toContain("sign in or create an account with this email address");
     expect(screen.getByText(url)).toBeInTheDocument();
   });
 

@@ -84,13 +84,23 @@ function shortDate(value: string | null): string | null {
 
 const RECENT_INVITATION_LIMIT = 5;
 
+/** Latest answer first. An answer with no readable date goes last. */
+function byLatestOutcome(a: { outcome: InvitationOutcome }, b: { outcome: InvitationOutcome }): number {
+  const when = (outcome: InvitationOutcome) => {
+    const time = outcome.at ? Date.parse(outcome.at) : Number.NaN;
+    return Number.isNaN(time) ? Number.NEGATIVE_INFINITY : time;
+  };
+  const [left, right] = [when(a.outcome), when(b.outcome)];
+  return left === right ? 0 : right > left ? 1 : -1;
+}
+
 /**
  * Opens the planner's own mail program with the link already written out.
  * OpenPlan still sends nothing.
  */
 function invitationMailto(address: string, url: string): string {
   const subject = "Invitation to our OpenPlan workspace";
-  const body = `I invited you to our OpenPlan workspace. Open this link, sign in with this email address, then choose Accept and join.\n\n${url}`;
+  const body = `I invited you to our OpenPlan workspace. Open this link, sign in or create an account with this email address, then choose Accept and join.\n\n${url}`;
   return `mailto:${encodeURIComponent(address).replace(/%40/g, "@")}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 }
 
@@ -325,6 +335,8 @@ export function WorkspaceTeamPanel({ workspaceId, canManage }: WorkspaceTeamPane
   );
   // Newest first from the API. Only an address's latest invitation is shown, so
   // an old "Declined" does not sit beside the new invitation that replaced it.
+  // The answers are then ordered by when they happened, not by when the
+  // invitation was created, so today's decline of an old invitation is not cut.
   const seenAddresses = new Set<string>();
   const recent = invitations
     .filter((invitation) => {
@@ -337,6 +349,7 @@ export function WorkspaceTeamPanel({ workspaceId, canManage }: WorkspaceTeamPane
       const outcome = invitationOutcome(invitation, loadedAt);
       return outcome ? [{ invitation, outcome }] : [];
     })
+    .sort(byLatestOutcome)
     .slice(0, RECENT_INVITATION_LIMIT);
 
   function inviteAgain(invitation: Invitation) {
