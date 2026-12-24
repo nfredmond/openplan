@@ -1071,6 +1071,23 @@ describe("EngagementCampaignDetailPage", () => {
       expect(screen.getByText(/map layers but not change them/i)).toBeInTheDocument();
     });
 
+    it("offers a viewer no survey control the question routes would refuse", async () => {
+      // The same `engagement.write` answer the survey routes give. A viewer saw
+      // every button and each one ended in "Workspace access denied".
+      await renderPage({ tab: "setup" });
+      expect(screen.getByRole("button", { name: /add question/i })).toBeInTheDocument();
+
+      await renderTabAfresh("setup", () =>
+        membershipMaybeSingleMock.mockResolvedValue({
+          data: { workspace_id: "50000000-0000-4000-8000-000000000002", role: "viewer" },
+          error: null,
+        })
+      );
+      expect(screen.getByText("Survey and form questions")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /add question/i })).not.toBeInTheDocument();
+      expect(screen.getByText(/can view this survey but not change it/i)).toBeInTheDocument();
+    });
+
     it("says the layer list could not be read instead of showing a campaign with none", async () => {
       contextLayerReadError = { message: "connection reset" };
 

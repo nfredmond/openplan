@@ -788,6 +788,7 @@ export default async function EngagementCampaignDetailPage({
             campaignId={campaign.id}
             categories={builderCategories}
             initialQuestions={surveyQuestions}
+            canWrite={canManageContextLayers}
           />
         </section>
 

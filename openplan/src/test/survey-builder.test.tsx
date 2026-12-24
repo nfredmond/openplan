@@ -26,7 +26,7 @@ describe("EngagementSurveyBuilder", () => {
   afterEach(() => vi.restoreAllMocks());
 
   it("renders existing questions with their type badge", () => {
-    render(<EngagementSurveyBuilder campaignId="c1" categories={[]} initialQuestions={[Q]} />);
+    render(<EngagementSurveyBuilder canWrite campaignId="c1" categories={[]} initialQuestions={[Q]} />);
     expect(screen.getByText("How was your experience?")).toBeTruthy();
     // "Free text" also appears in the type <select> options, so assert >=1.
     expect(screen.getAllByText("Free text").length).toBeGreaterThanOrEqual(1);
@@ -39,7 +39,7 @@ describe("EngagementSurveyBuilder", () => {
     );
     vi.stubGlobal("fetch", fetchMock);
 
-    render(<EngagementSurveyBuilder campaignId="c1" categories={[{ id: "cat1", label: "Access" }]} initialQuestions={[]} />);
+    render(<EngagementSurveyBuilder canWrite campaignId="c1" categories={[{ id: "cat1", label: "Access" }]} initialQuestions={[]} />);
     fireEvent.change(screen.getByPlaceholderText("What would you like to ask?"), { target: { value: "Pick your top priority" } });
     fireEvent.click(screen.getByRole("button", { name: /add question/i }));
 
@@ -58,7 +58,7 @@ describe("EngagementSurveyBuilder", () => {
       new Response(JSON.stringify({ error: "Invalid question configuration" }), { status: 400, headers: { "content-type": "application/json" } })
     );
     vi.stubGlobal("fetch", fetchMock);
-    render(<EngagementSurveyBuilder campaignId="c1" categories={[]} initialQuestions={[]} />);
+    render(<EngagementSurveyBuilder canWrite campaignId="c1" categories={[]} initialQuestions={[]} />);
     fireEvent.change(screen.getByPlaceholderText("What would you like to ask?"), { target: { value: "Broken" } });
     fireEvent.click(screen.getByRole("button", { name: /add question/i }));
     await waitFor(() => expect(screen.getByText("Invalid question configuration")).toBeTruthy());
@@ -79,6 +79,7 @@ describe("a draft is visibly not public, and a person is the one who publishes i
     // has been given a draft state that does nothing.
     render(
       <EngagementSurveyBuilder
+        canWrite
         campaignId="c1"
         categories={[]}
         initialQuestions={[{ ...Q, status: "published" as const }, DRAFT]}
@@ -97,7 +98,7 @@ describe("a draft is visibly not public, and a person is the one who publishes i
     });
     vi.stubGlobal("fetch", fetchMock);
 
-    render(<EngagementSurveyBuilder campaignId="c1" categories={[]} initialQuestions={[DRAFT]} />);
+    render(<EngagementSurveyBuilder canWrite campaignId="c1" categories={[]} initialQuestions={[DRAFT]} />);
 
     // Nothing has been sent by rendering it — publishing is an act, not a state.
     expect(fetchMock).not.toHaveBeenCalled();
@@ -117,6 +118,7 @@ describe("a draft is visibly not public, and a person is the one who publishes i
     // every respondent, because the portal never serves the question it waits on.
     render(
       <EngagementSurveyBuilder
+        canWrite
         campaignId="c1"
         categories={[]}
         initialQuestions={[DRAFT, { ...Q, id: "q-live", prompt: "Live question", status: "published" as const }]}
@@ -161,7 +163,7 @@ describe("saying when a question applies", () => {
   afterEach(() => vi.restoreAllMocks());
 
   it("asks for a number, not an option, when the earlier question is a scale", async () => {
-    render(<EngagementSurveyBuilder campaignId="c1" categories={[]} initialQuestions={[SCALE, FOLLOW_UP]} />);
+    render(<EngagementSurveyBuilder canWrite campaignId="c1" categories={[]} initialQuestions={[SCALE, FOLLOW_UP]} />);
     fireEvent.click(screen.getByRole("button", { name: /What would make it feel safer\?/ }));
 
     // Point the follow-up at the scale question, then compare with "is".
@@ -205,7 +207,7 @@ describe("saying when a question applies", () => {
       config_json: {},
       options: [{ id: "opt-bus", question_id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", label: "Bus", value: null, is_active: true, sort_order: 0, metadata_json: {} }],
     };
-    render(<EngagementSurveyBuilder campaignId="c1" categories={[]} initialQuestions={[CHOICE, FOLLOW_UP]} />);
+    render(<EngagementSurveyBuilder canWrite campaignId="c1" categories={[]} initialQuestions={[CHOICE, FOLLOW_UP]} />);
     fireEvent.click(screen.getByRole("button", { name: /What would make it feel safer\?/ }));
 
     fireEvent.change(screen.getByLabelText("Show this question only when"), { target: { value: CHOICE.id } });
@@ -248,7 +250,7 @@ describe("answer options can be fixed without losing their answers", () => {
   const labels = () => screen.getAllByRole("button", { name: /^Rename / }).map((b) => b.getAttribute("aria-label"));
 
   function open(options: ReturnType<typeof option>[]) {
-    render(<EngagementSurveyBuilder campaignId="c1" categories={[]} initialQuestions={[choice(options)]} />);
+    render(<EngagementSurveyBuilder canWrite campaignId="c1" categories={[]} initialQuestions={[choice(options)]} />);
     fireEvent.click(screen.getByRole("button", { name: /How do you usually travel here\?/ }));
   }
 
@@ -394,6 +396,95 @@ describe("answer options can be fixed without losing their answers", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Restore Bus" })).toBeTruthy());
     expect(sent(fetchMock)).toEqual([["PATCH", `${OPTIONS_URL}/o1`, { isActive: false }]]);
   });
+
+  /** A response the test hands over when it chooses, so a write can be caught on its way. */
+  function held() {
+    let release!: (response: Response) => void;
+    const response = new Promise<Response>((resolve) => (release = resolve));
+    return { response, release };
+  }
+  const disabled = (name: string | RegExp) => (screen.getByRole("button", { name }) as HTMLButtonElement).disabled;
+
+  it("holds Add until a move has been saved, so the new option is not dropped from the list", async () => {
+    // A move rewrites positions one request at a time. Add used to stay live
+    // through it: the option was saved, the move then put its own list on
+    // screen without it, and a planner who saw it missing added it twice.
+    const first = held();
+    const fetchMock = vi.fn().mockReturnValueOnce(first.response).mockImplementation(async () => ok({ option: {} }));
+    vi.stubGlobal("fetch", fetchMock);
+    open([option("o1", "Bus", 0), option("o2", "Bike", 1)]);
+    fireEvent.change(screen.getByLabelText("New option label"), { target: { value: "Walk" } });
+    expect(disabled("Add")).toBe(false);
+
+    fireEvent.click(screen.getByRole("button", { name: "Move Bike up" }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(disabled("Add")).toBe(true);
+    // Enter in the field sends nothing either.
+    fireEvent.submit(screen.getByLabelText("New option label").closest("form")!);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    first.release(ok({ option: {} }));
+    await waitFor(() => expect(labels()).toEqual(["Rename Bike", "Rename Bus"]));
+    expect(sent(fetchMock).map(([method]) => method)).toEqual(["PATCH", "PATCH"]);
+    // The typed label is still there, and Add works again.
+    expect((screen.getByLabelText("New option label") as HTMLInputElement).value).toBe("Walk");
+    expect(disabled("Add")).toBe(false);
+  });
+
+  it("holds every option button while an option is being added", async () => {
+    const adding = held();
+    const fetchMock = vi.fn().mockReturnValueOnce(adding.response);
+    vi.stubGlobal("fetch", fetchMock);
+    open([option("o1", "Bus", 0), option("o2", "Bike", 1)]);
+
+    fireEvent.change(screen.getByLabelText("New option label"), { target: { value: "Walk" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    for (const name of ["Move Bus down", "Move Bike up", "Rename Bus", "Archive Bus", "Delete Bus"]) {
+      expect(disabled(name)).toBe(true);
+    }
+
+    adding.release(new Response(JSON.stringify({ option: option("o3", "Walk", 2) }), { status: 201, headers: { "content-type": "application/json" } }));
+    await waitFor(() => expect(labels()).toEqual(["Rename Bus", "Rename Bike", "Rename Walk"]));
+    expect(disabled("Move Bike up")).toBe(false);
+  });
+
+  it("keeps an option added while the question itself was being saved", async () => {
+    // A saved question comes back without its options. The card used to put
+    // back the options it was drawn with, which were one short.
+    const saving = held();
+    const fetchMock = vi
+      .fn()
+      .mockReturnValueOnce(saving.response)
+      .mockResolvedValueOnce(new Response(JSON.stringify({ option: option("o2", "Bike", 1) }), { status: 201, headers: { "content-type": "application/json" } }));
+    vi.stubGlobal("fetch", fetchMock);
+    open([option("o1", "Bus", 0)]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.change(screen.getByLabelText("New option label"), { target: { value: "Bike" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    await waitFor(() => expect(labels()).toEqual(["Rename Bus", "Rename Bike"]));
+
+    // As the route answers: the question's own columns, and no options.
+    saving.release(ok({ question: { ...choice([]), options: undefined, prompt: "How do you get here?" } }));
+
+    await waitFor(() => expect(screen.getByText("How do you get here?")).toBeTruthy());
+    expect(labels()).toEqual(["Rename Bus", "Rename Bike"]);
+  });
+
+  it("gives the option name the whole line on a phone, with the buttons under it", () => {
+    // Layout is not computed here. This pins the three classes the phone
+    // layout rests on: a full-width name below 640 px, and a name that may
+    // shrink and break inside it.
+    open([option("o1", "Transportation improvements nearby", 0)]);
+
+    const name = screen.getByText("Transportation improvements nearby");
+    expect(name.className.split(" ")).toEqual(expect.arrayContaining(["min-w-0", "break-words"]));
+    expect(name.parentElement!.className.split(" ")).toEqual(expect.arrayContaining(["min-w-0", "basis-full", "sm:basis-0"]));
+    expect(name.closest("li")!.className.split(" ")).toContain("flex-wrap");
+  });
 });
 
 describe("questions can be moved up and down", () => {
@@ -428,6 +519,7 @@ describe("questions can be moved up and down", () => {
     vi.stubGlobal("fetch", fetchMock);
     render(
       <EngagementSurveyBuilder
+        canWrite
         campaignId="c1"
         categories={[]}
         initialQuestions={[question(ID.first, "First", 0), question(ID.second, "Second", 1), question(ID.third, "Third", 4)]}
@@ -453,6 +545,7 @@ describe("questions can be moved up and down", () => {
     vi.stubGlobal("fetch", fetchMock);
     render(
       <EngagementSurveyBuilder
+        canWrite
         campaignId="c1"
         categories={[]}
         initialQuestions={[question(ID.first, "First", 0), question(ID.second, "Second", 2), question(ID.third, "Third", 2)]}
@@ -474,6 +567,7 @@ describe("questions can be moved up and down", () => {
     vi.stubGlobal("fetch", fetchMock);
     render(
       <EngagementSurveyBuilder
+        canWrite
         campaignId="c1"
         categories={[]}
         initialQuestions={[
@@ -500,6 +594,7 @@ describe("questions can be moved up and down", () => {
     vi.stubGlobal("fetch", fetchMock);
     render(
       <EngagementSurveyBuilder
+        canWrite
         campaignId="c1"
         categories={[]}
         initialQuestions={[question(ID.first, "First", 0), question(ID.second, "Second", 1)]}
@@ -526,6 +621,7 @@ describe("questions can be moved up and down", () => {
     vi.stubGlobal("fetch", fetchMock);
     render(
       <EngagementSurveyBuilder
+        canWrite
         campaignId="c1"
         categories={[]}
         initialQuestions={[question(ID.first, "First", 0), question(ID.second, "Second", 1)]}
@@ -544,6 +640,7 @@ describe("questions can be moved up and down", () => {
     vi.stubGlobal("fetch", fetchMock);
     render(
       <EngagementSurveyBuilder
+        canWrite
         campaignId="c1"
         categories={[]}
         initialQuestions={[question(ID.first, "First", 0), question(ID.second, "Second", 4)]}
@@ -555,5 +652,147 @@ describe("questions can be moved up and down", () => {
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     expect(sent(fetchMock)[0][1].sortOrder).toBe(5);
+  });
+
+  /** A response the test hands over when it chooses. */
+  function held() {
+    let release!: (response: Response) => void;
+    const response = new Promise<Response>((resolve) => (release = resolve));
+    return { response, release };
+  }
+  const disabled = (name: string | RegExp) => (screen.getByRole("button", { name }) as HTMLButtonElement).disabled;
+
+  it("holds Add question and the open card's buttons until a move has been saved", async () => {
+    // The move used to finish by putting its own list on screen: a question
+    // added meanwhile vanished, and one deleted meanwhile came back.
+    const first = held();
+    const fetchMock = vi.fn().mockReturnValueOnce(first.response).mockImplementation(async () => ok());
+    vi.stubGlobal("fetch", fetchMock);
+    render(
+      <EngagementSurveyBuilder
+        canWrite
+        campaignId="c1"
+        categories={[]}
+        initialQuestions={[question(ID.first, "First", 0), question(ID.second, "Second", 1), question(ID.third, "Third", 2)]}
+      />
+    );
+    fireEvent.click(screen.getByRole("button", { name: /First/ }));
+    fireEvent.change(screen.getByPlaceholderText("What would you like to ask?"), { target: { value: "Fourth" } });
+    expect(disabled(/add question/i)).toBe(false);
+
+    fireEvent.click(screen.getByRole("button", { name: "Move question 3 up" }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(disabled(/add question/i)).toBe(true);
+    for (const name of ["Save", "Unpublish", "Archive", "Delete"]) expect(disabled(name)).toBe(true);
+    // Enter in the prompt sends nothing either.
+    fireEvent.submit(screen.getByPlaceholderText("What would you like to ask?").closest("form")!);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    first.release(ok());
+    await waitFor(() => expect(order()).toEqual(["First", "Third", "Second"]));
+    expect(sent(fetchMock)).toHaveLength(2);
+    expect(disabled(/add question/i)).toBe(false);
+    expect(disabled("Delete")).toBe(false);
+  });
+
+  it("holds the move buttons while a question is being added", async () => {
+    const adding = held();
+    const fetchMock = vi.fn().mockReturnValueOnce(adding.response);
+    vi.stubGlobal("fetch", fetchMock);
+    render(
+      <EngagementSurveyBuilder
+        canWrite
+        campaignId="c1"
+        categories={[]}
+        initialQuestions={[question(ID.first, "First", 0), question(ID.second, "Second", 1)]}
+      />
+    );
+
+    fireEvent.change(screen.getByPlaceholderText("What would you like to ask?"), { target: { value: "Third" } });
+    fireEvent.click(screen.getByRole("button", { name: /add question/i }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(disabled("Move question 2 up")).toBe(true);
+    expect(disabled("Move question 1 down")).toBe(true);
+
+    adding.release(new Response(JSON.stringify({ question: question(ID.third, "Third", 2) }), { status: 201, headers: { "content-type": "application/json" } }));
+    await waitFor(() => expect(order()).toEqual(["First", "Second", "Third"]));
+    expect(disabled("Move question 2 up")).toBe(false);
+  });
+
+  it("does not bring back a question whose delete landed while a move was being saved", async () => {
+    // Delete has no pending state the list can see, so it can already be on
+    // its way when a move starts. The move reorders the list as it is when
+    // its writes land, not the list it started from.
+    const deleting = held();
+    const moving = held();
+    const fetchMock = vi
+      .fn()
+      .mockReturnValueOnce(deleting.response)
+      .mockReturnValueOnce(moving.response)
+      .mockImplementation(async () => ok());
+    vi.stubGlobal("fetch", fetchMock);
+    render(
+      <EngagementSurveyBuilder
+        canWrite
+        campaignId="c1"
+        categories={[]}
+        initialQuestions={[question(ID.first, "First", 0), question(ID.second, "Second", 1), question(ID.third, "Third", 2)]}
+      />
+    );
+    fireEvent.click(screen.getByRole("button", { name: /First/ }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    fireEvent.click(screen.getByRole("button", { name: "Move question 3 up" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+
+    deleting.release(new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "content-type": "application/json" } }));
+    await waitFor(() => expect(order()).toEqual(["Second", "Third"]));
+    moving.release(ok());
+
+    await waitFor(() => expect(order()).toEqual(["Third", "Second"]));
+  });
+});
+
+describe("a role that can only view the survey", () => {
+  const CHOICE = {
+    ...Q,
+    id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+    question_type: "single_choice" as const,
+    prompt: "How do you usually travel here?",
+    options: [{ id: "o1", question_id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee", label: "Bus", value: null, is_active: true, sort_order: 0, metadata_json: {} }],
+  };
+
+  afterEach(() => vi.restoreAllMocks());
+
+  it("is shown every question and option, and no control a write route would refuse", () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    render(<EngagementSurveyBuilder canWrite={false} campaignId="c1" categories={[]} initialQuestions={[Q, CHOICE]} />);
+    fireEvent.click(screen.getByRole("button", { name: /How do you usually travel here\?/ }));
+
+    // Still readable.
+    expect(screen.getByText("Bus")).toBeTruthy();
+    expect(screen.getByText(/can view this survey but not change it/)).toBeTruthy();
+    // Nothing to press.
+    for (const name of [/^Move /, /^Rename /, /^Archive/, /^Restore/, /^Delete/, "Save", "Unpublish", "Add", /add question/i]) {
+      expect(screen.queryAllByRole("button", { name })).toEqual([]);
+    }
+    expect(screen.queryByLabelText("New option label")).toBeNull();
+    expect(screen.queryByPlaceholderText("What would you like to ask?")).toBeNull();
+    // The settings are shown and locked.
+    expect(document.querySelector("fieldset")!.disabled).toBe(true);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("leaves an editor every control", () => {
+    render(<EngagementSurveyBuilder canWrite campaignId="c1" categories={[]} initialQuestions={[Q, CHOICE]} />);
+    fireEvent.click(screen.getByRole("button", { name: /How do you usually travel here\?/ }));
+
+    for (const name of ["Move Bus up", "Rename Bus", "Archive Bus", "Delete Bus", "Save", "Add", /add question/i]) {
+      expect(screen.getByRole("button", { name })).toBeTruthy();
+    }
+    expect(document.querySelector("fieldset")!.disabled).toBe(false);
   });
 });
