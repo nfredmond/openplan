@@ -89,18 +89,74 @@ export async function ReimbursementLane({
 
   const supabase = await createClient();
 
+  // caltrans_posture stays selected as the legacy read fallback for rows that
+  // predate the reimbursement-profile backfill (20260727000009).
+  const invoiceRegisterSelectLegacy =
+    "id, project_id, funding_award_id, invoice_number, consultant_name, billing_basis, status, period_start, period_end, invoice_date, due_date, amount, retention_percent, retention_amount, net_amount, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, supporting_docs_status, submitted_to, caltrans_posture, notes, over_ceiling_note, created_at, updated_at, funding_awards(id, title)";
+  const invoiceRegisterSelect = invoiceRegisterSelectLegacy.replace(
+    "caltrans_posture,",
+    "caltrans_posture, reimbursement_profile_id, reimbursement_posture, reimbursement_profile_selection, paid_date, rejection_reason, resubmits_invoice_id,"
+  );
+
+  // Cast to one loose shape: the two select strings would otherwise infer
+  // different structural types, and this codebase's Supabase reads are cast
+  // deliberately (clients are untyped by convention).
+  type InvoiceRegisterQueryResult = { count:number|null; data: unknown[] | null; error: { message?: string } | null };
+
+  const readInvoiceRegister = async (): Promise<InvoiceRegisterQueryResult> => {
+    const read = (await supabase
+      .from("billing_invoice_records")
+      .select(invoiceRegisterSelect,{count:"exact"})
+      .eq("workspace_id", workspaceId)
+      .order("created_at", { ascending: false })) as InvoiceRegisterQueryResult;
+    if (!read.error || !looksLikePendingSchema(read.error.message)) return read;
+    // A database that has the register but not the profile columns yet still
+    // gets its register; rows from this path simply carry no profile fields.
+    return (await supabase
+      .from("billing_invoice_records")
+      .select(invoiceRegisterSelectLegacy,{count:"exact"})
+      .eq("workspace_id", workspaceId)
+      .order("created_at", { ascending: false })) as InvoiceRegisterQueryResult;
+  };
+
+  // None of these needs another's answer, so the page waits for the slowest
+  // one instead of the sum. Each failure is still classified on its own below.
+  const [
+    workspaceGeographyRead,
+    calendar,
+    workspaceProjectsResult,
+    fundingAwardsResult,
+    invoiceRecordsResult,
+    operationsSummary,
+  ] = await Promise.all([
+    supabase
+      .from("workspaces")
+      .select("home_geography_source, home_geography_kind, home_geography_ref, home_country_code, home_subdivision_code")
+      .eq("id", workspaceId)
+      .maybeSingle(),
+    loadWorkspaceCalendar(supabase, workspaceId),
+    supabase
+      .from("projects")
+      .select("id, name, status, delivery_phase")
+      .eq("workspace_id", workspaceId)
+      .order("updated_at", { ascending: false }),
+    supabase
+      .from("funding_awards")
+      .select("id, project_id, title, spending_status, closure_basis, current_handoff_revision_id, latest_handoff_revision_id, currency_code", { count: "exact" })
+      .eq("workspace_id", workspaceId)
+      .order("updated_at", { ascending: false }),
+    readInvoiceRegister(),
+    loadWorkspaceOperationsSummaryForWorkspace(
+      supabase as unknown as WorkspaceOperationsSupabaseLike,
+      workspaceId
+    ),
+  ]);
+
   // Which reimbursement profile governs this workspace's register: its own
   // home geography when a registered profile covers it, otherwise the labeled
   // interim default. A failed geography read (columns pending on an older
   // deployment) resolves as "jurisdiction unknown" — a disclosed fallback,
   // never a guess.
-  const workspaceGeographyRead = await supabase
-    .from("workspaces")
-    .select("home_geography_source, home_geography_kind, home_geography_ref, home_country_code, home_subdivision_code")
-    .eq("id", workspaceId)
-    .maybeSingle();
-
-  const calendar = await loadWorkspaceCalendar(supabase, workspaceId);
   const workspaceCalendar = !calendar.readError && (!calendar.setting || calendar.source === "workspace_setting")
     ? { timeZone: calendar.timeZone, source: calendar.source }
     : null;
@@ -123,48 +179,7 @@ export async function ReimbursementLane({
   // be read".
   const reads = new ReadFailureLog();
 
-  const workspaceProjectsResult = await supabase
-    .from("projects")
-    .select("id, name, status, delivery_phase")
-    .eq("workspace_id", workspaceId)
-    .order("updated_at", { ascending: false });
   reads.check("this workspace's projects", workspaceProjectsResult);
-
-  const fundingAwardsResult = await supabase
-    .from("funding_awards")
-    .select("id, project_id, title, spending_status, closure_basis, current_handoff_revision_id, latest_handoff_revision_id, currency_code", { count: "exact" })
-    .eq("workspace_id", workspaceId)
-    .order("updated_at", { ascending: false });
-
-  // caltrans_posture stays selected as the legacy read fallback for rows that
-  // predate the reimbursement-profile backfill (20260727000009).
-  const invoiceRegisterSelectLegacy =
-    "id, project_id, funding_award_id, invoice_number, consultant_name, billing_basis, status, period_start, period_end, invoice_date, due_date, amount, retention_percent, retention_amount, net_amount, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, supporting_docs_status, submitted_to, caltrans_posture, notes, over_ceiling_note, created_at, updated_at, funding_awards(id, title)";
-  const invoiceRegisterSelect = invoiceRegisterSelectLegacy.replace(
-    "caltrans_posture,",
-    "caltrans_posture, reimbursement_profile_id, reimbursement_posture, reimbursement_profile_selection, paid_date, rejection_reason, resubmits_invoice_id,"
-  );
-
-  // Cast to one loose shape: the two select strings would otherwise infer
-  // different structural types, and this codebase's Supabase reads are cast
-  // deliberately (clients are untyped by convention).
-  type InvoiceRegisterQueryResult = { count:number|null; data: unknown[] | null; error: { message?: string } | null };
-
-  let invoiceRecordsResult = (await supabase
-    .from("billing_invoice_records")
-    .select(invoiceRegisterSelect,{count:"exact"})
-    .eq("workspace_id", workspaceId)
-    .order("created_at", { ascending: false })) as InvoiceRegisterQueryResult;
-
-  if (invoiceRecordsResult.error && looksLikePendingSchema(invoiceRecordsResult.error.message)) {
-    // A database that has the register but not the profile columns yet still
-    // gets its register; rows from this path simply carry no profile fields.
-    invoiceRecordsResult = (await supabase
-      .from("billing_invoice_records")
-      .select(invoiceRegisterSelectLegacy,{count:"exact"})
-      .eq("workspace_id", workspaceId)
-      .order("created_at", { ascending: false })) as InvoiceRegisterQueryResult;
-  }
 
   if(!invoiceRecordsResult.error && invoiceRecordsResult.count!==invoiceRecordsResult.data?.length) invoiceRecordsResult.error={message:"Complete invoice register unavailable; no partial totals are presented."};
   const invoiceRegisterPending = looksLikePendingSchema(invoiceRecordsResult.error?.message);
@@ -211,7 +226,7 @@ export async function ReimbursementLane({
     data: [] as Array<Record<string, unknown>>,
     error: null as { message?: string } | null,
   };
-  const [awardMilestonesResult, awardSubmittalsResult] = await Promise.all([
+  const [awardMilestonesResult, awardSubmittalsResult, fulfillmentRead] = await Promise.all([
     substantiationAwardIds.length > 0
       ? supabase
           .from("project_milestones")
@@ -224,6 +239,10 @@ export async function ReimbursementLane({
           .select("project_id, submitted_at")
           .in("project_id", substantiationAwardProjectIds)
       : Promise.resolve(emptySubstantiationRead),
+    supabase
+      .from("funding_award_handoff_fulfillment")
+      .select("award_id, revision_id, submittal_status, submitted_at, fulfillment_evidence, milestone_status, actual_date", { count: "exact" })
+      .in("award_id", substantiationAwardIds),
   ]);
   const awardSubstantiationPending =
     looksLikePendingSchema(awardMilestonesResult.error?.message) ||
@@ -234,7 +253,6 @@ export async function ReimbursementLane({
   }
   const awardSubstantiationAvailable =
     !awardSubstantiationPending && !awardMilestonesResult.error && !awardSubmittalsResult.error;
-  const fulfillmentRead=await supabase.from("funding_award_handoff_fulfillment").select("award_id, revision_id, submittal_status, submitted_at, fulfillment_evidence, milestone_status, actual_date",{count:"exact"}).in("award_id",substantiationAwardIds);
   const fulfillment = {
     ...fulfillmentRead,
     error: fulfillmentRead.error ?? (fulfillmentRead.count !== fulfillmentRead.data?.length
@@ -381,11 +399,6 @@ export async function ReimbursementLane({
     netAmount: number;
   }>;
   const activeOverdueFilterOption = overdueFilterOptions.find((option) => option.value === overdueFilter) ?? overdueFilterOptions[0];
-
-  const operationsSummary = await loadWorkspaceOperationsSummaryForWorkspace(
-    supabase as unknown as WorkspaceOperationsSupabaseLike,
-    workspaceId
-  );
 
   return (
     <section className="space-y-4">

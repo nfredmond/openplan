@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { navLabel } from "@/components/nav/nav-registry";
@@ -193,7 +194,16 @@ export default async function InvoicingPage({
         </p>
       </PageHeader>
 
-      <InvoicingCashStrip workspaceId={workspaceId} />
+      {/* The strip reads every client contract, so it may not hold back the register. */}
+      <Suspense
+        fallback={
+          <div role="status" className={`${insetClass()} flex min-h-32 items-center px-4 py-4 text-sm text-muted-foreground`}>
+            Loading balances…
+          </div>
+        }
+      >
+        <InvoicingCashStrip workspaceId={workspaceId} />
+      </Suspense>
 
       <nav aria-label="Invoicing direction" className="flex flex-wrap items-center gap-2 border-b border-border/60 pb-3">
         {DIRECTION_TABS.map((tab) => {
