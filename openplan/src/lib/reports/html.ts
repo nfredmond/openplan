@@ -2242,7 +2242,8 @@ function engagementSummaryMarkup(data: EngagementMarkupContext): string {
  * that cell's lines, and unpadded cells ran into each other.
  *
  * On paper a card, a list entry or a drawing stays on one page, and a heading
- * stays with what follows it.
+ * stays with what follows it. No rule forces a new page: the appendix once
+ * did, and left a page holding one small box ahead of it.
  */
 const REPORT_DOCUMENT_STYLES = `
       :root { color-scheme: light; }
@@ -2301,7 +2302,6 @@ const REPORT_DOCUMENT_STYLES = `
       .block-title { margin-top: 18px; }
       h4 { margin: 16px 0 8px; font-size: 16px; }
       .comment-body { margin: 4px 0 0; white-space: pre-line; }
-      .records-appendix { break-before: page; }
       @media (max-width: 700px) {
         main { padding: 20px 14px 56px; }
         .hero, section { padding: 18px; }
@@ -2423,7 +2423,7 @@ export function buildReportHtml(input: ReportGenerationData): string {
 
 /** The back appendix of a project report: a heading that says what follows, then the records. */
 function recordsAppendixMarkup(blocks: readonly string[]): string {
-  return `<section id="records-appendix" class="records-appendix">
+  return `<section id="records-appendix">
     <h2 class="section-title">Appendix: OpenPlan records behind this report</h2>
     <p>The evidence chain, what OpenPlan's readiness registry says for this place, and the stage-gate, project-record and scenario snapshots, as recorded when this report was generated. They describe OpenPlan and the project record, not the findings above.</p>
   </section>${blocks.join("")}`;

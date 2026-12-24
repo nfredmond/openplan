@@ -71,4 +71,11 @@ describe("a printed project status report", () => {
       expect(coveredBy(heading, kept), `${heading.textContent} may be left at the foot of a page`).toBe(true);
     }
   });
+
+  it("forces no new page, so no page is left nearly empty ahead of the appendix", () => {
+    const doc = statusReport();
+    expect(doc.querySelector("#records-appendix h2")?.textContent).toBe("Appendix: OpenPlan records behind this report");
+    expect(selectorsWith(doc, /break-(before|after):\s*(page|always)/)).toEqual([]);
+    expect(doc.documentElement.outerHTML).not.toMatch(/page-break-(before|after):\s*always/);
+  });
 });
