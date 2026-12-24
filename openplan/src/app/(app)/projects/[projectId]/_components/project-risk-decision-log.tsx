@@ -6,6 +6,7 @@ import {
   type ProjectAssigneeRoster,
 } from "@/components/projects/record-assignee";
 import { RecordAssigneeControl } from "@/components/projects/record-assignee-control";
+import { RecordEditControl } from "@/components/projects/record-edit-control";
 import {
   fmtDateTime,
   titleize,
@@ -144,6 +145,13 @@ export function ProjectRiskAndDecisionLog({
                         currentStatus={risk.status}
                       />
                     </div>
+                    <RecordEditControl
+                      projectId={projectId}
+                      recordId={risk.id}
+                      recordType="risk"
+                      values={{ title: risk.title, description: risk.description, severity: risk.severity, mitigation: risk.mitigation }}
+                      canWrite={canWrite}
+                    />
                   </div>
                 </div>
               )}
@@ -199,6 +207,13 @@ export function ProjectRiskAndDecisionLog({
                       recordId={issue.id}
                       recordType="issue"
                       currentAssigneeUserId={issue.assignee_user_id}
+                      canWrite={canWrite}
+                    />
+                    <RecordEditControl
+                      projectId={projectId}
+                      recordId={issue.id}
+                      recordType="issue"
+                      values={{ title: issue.title, description: issue.description, severity: issue.severity, ownerLabel: issue.owner_label }}
                       canWrite={canWrite}
                     />
                   </div>

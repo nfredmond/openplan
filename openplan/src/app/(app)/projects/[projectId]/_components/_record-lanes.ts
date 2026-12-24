@@ -171,9 +171,9 @@ export async function loadProjectRecordLanes(
  * pending (apply the migration), failed (say so), or an answer.
  */
 const MILESTONE_COLUMNS =
-  "id, title, summary, milestone_type, phase_code, status, owner_label, assignee_user_id, target_date, actual_date, notes, created_at";
+  "id, title, summary, milestone_type, phase_code, status, owner_label, assignee_user_id, target_date, actual_date, notes, handoff_origin_revision_id, created_at";
 const SUBMITTAL_COLUMNS =
-  "id, title, submittal_type, status, agency_label, assignee_user_id, reference_number, due_date, submitted_at, review_cycle, notes, created_at";
+  "id, title, submittal_type, status, agency_label, assignee_user_id, reference_number, due_date, submitted_at, review_cycle, notes, handoff_origin_revision_id, created_at";
 
 export type ProjectScheduleLanes = {
   milestones: MilestoneRow[];

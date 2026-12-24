@@ -1,0 +1,234 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { Loader2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+
+/**
+ * Edit the wording and dates of a saved project record.
+ *
+ * A record could be created, moved through its statuses and reassigned, and
+ * nothing else: a slipped date or a typo in a title stayed until someone added
+ * a second record beside it. This opens inline on the row, prefilled, and sends
+ * ONLY the fields that differ from what the page rendered, so two people
+ * editing different fields of one record do not undo each other.
+ *
+ * Every field is a literal key inside the `JSON.stringify` below on purpose:
+ * `every-record-patch-field-is-sent-by-a-caller.test.ts` reads the payload
+ * there to prove each field the route accepts has a sender.
+ */
+
+export type EditableRecordType = "milestone" | "submittal" | "deliverable" | "risk" | "issue";
+
+type FieldKey =
+  | "title"
+  | "summary"
+  | "description"
+  | "mitigation"
+  | "severity"
+  | "ownerLabel"
+  | "agencyLabel"
+  | "referenceNumber"
+  | "targetDate"
+  | "dueDate";
+
+type Field = { key: FieldKey; label: string; kind: "text" | "area" | "date" | "severity"; maxLength?: number };
+
+const TITLE: Field = { key: "title", label: "Title", kind: "text", maxLength: 160 };
+const OWNER: Field = { key: "ownerLabel", label: "Owner", kind: "text", maxLength: 120 };
+const SEVERITY: Field = { key: "severity", label: "Severity", kind: "severity" };
+
+const FIELDS: Record<EditableRecordType, Field[]> = {
+  milestone: [
+    TITLE,
+    { key: "targetDate", label: "Target date", kind: "date" },
+    OWNER,
+    { key: "summary", label: "Summary", kind: "area", maxLength: 2000 },
+  ],
+  submittal: [
+    TITLE,
+    { key: "dueDate", label: "Due date", kind: "date" },
+    { key: "agencyLabel", label: "Agency", kind: "text", maxLength: 160 },
+    { key: "referenceNumber", label: "Reference number", kind: "text", maxLength: 160 },
+  ],
+  deliverable: [
+    TITLE,
+    { key: "dueDate", label: "Due date", kind: "date" },
+    OWNER,
+    { key: "summary", label: "Summary", kind: "area", maxLength: 2000 },
+  ],
+  risk: [
+    TITLE,
+    SEVERITY,
+    { key: "description", label: "Description", kind: "area", maxLength: 2000 },
+    { key: "mitigation", label: "Mitigation", kind: "area", maxLength: 2000 },
+  ],
+  issue: [TITLE, SEVERITY, OWNER, { key: "description", label: "Description", kind: "area", maxLength: 2000 }],
+};
+
+const SEVERITIES = ["low", "medium", "high", "critical"] as const;
+
+export type RecordEditValues = Partial<Record<FieldKey, string | null>>;
+
+/** A stored date arrives as `YYYY-MM-DD` or a longer stamp; the input wants the day. */
+function initialValue(field: Field, value: string | null | undefined): string {
+  if (!value) return "";
+  return field.kind === "date" ? value.slice(0, 10) : value;
+}
+
+export function RecordEditControl({
+  projectId,
+  recordId,
+  recordType,
+  values,
+  canWrite,
+  awardManaged = false,
+}: {
+  projectId: string;
+  recordId: string;
+  recordType: EditableRecordType;
+  /** What the page rendered, keyed the way the route names each field. */
+  values: RecordEditValues;
+  /** False for the read-only viewer tier. The route refuses them as well. */
+  canWrite: boolean;
+  /** A milestone or submittal made from an award's terms: the award owns its title and dates. */
+  awardManaged?: boolean;
+}) {
+  const router = useRouter();
+  const fields = FIELDS[recordType];
+  const start = () =>
+    Object.fromEntries(fields.map((field) => [field.key, initialValue(field, values[field.key])])) as Record<FieldKey, string>;
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState(start);
+  const [error, setError] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+
+  if (!canWrite) return null;
+  if (awardManaged) {
+    return <p className="mt-3 text-xs text-muted-foreground">Title and dates come from the award terms.</p>;
+  }
+
+  if (!open) {
+    return (
+      <div className="mt-3">
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          aria-label={`Edit ${values.title ?? recordType}`}
+          onClick={() => {
+            setDraft(start());
+            setError(null);
+            setOpen(true);
+          }}
+        >
+          Edit
+        </Button>
+      </div>
+    );
+  }
+
+  const initial = start();
+  const text = (key: FieldKey) => (draft[key] ?? "").trim();
+  const changed = (key: FieldKey) => fields.some((field) => field.key === key) && text(key) !== (initial[key] ?? "").trim();
+
+  async function save(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError(null);
+    if (!text("title")) return setError("Enter a title.");
+    if (!fields.some((field) => changed(field.key))) return setOpen(false);
+
+    setIsSaving(true);
+    try {
+      const response = await fetch(`/api/projects/${projectId}/records/${recordId}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          recordType,
+          ...(changed("title") ? { title: text("title") } : {}),
+          ...(changed("summary") ? { summary: text("summary") } : {}),
+          ...(changed("description") ? { description: text("description") } : {}),
+          ...(changed("mitigation") ? { mitigation: text("mitigation") } : {}),
+          ...(changed("severity") ? { severity: text("severity") } : {}),
+          ...(changed("ownerLabel") ? { ownerLabel: text("ownerLabel") } : {}),
+          ...(changed("agencyLabel") ? { agencyLabel: text("agencyLabel") } : {}),
+          ...(changed("referenceNumber") ? { referenceNumber: text("referenceNumber") } : {}),
+          // A cleared date is an instruction, so it is sent as null.
+          ...(changed("targetDate") ? { targetDate: text("targetDate") || null } : {}),
+          ...(changed("dueDate") ? { dueDate: text("dueDate") || null } : {}),
+        }),
+      });
+
+      const payload = (await response.json().catch(() => ({}))) as { error?: string };
+      if (!response.ok) {
+        throw new Error(payload.error || "The changes were not saved. Try again.");
+      }
+
+      setOpen(false);
+      router.refresh();
+    } catch (submitError) {
+      setError(submitError instanceof Error ? submitError.message : "The changes were not saved. Try again.");
+    } finally {
+      setIsSaving(false);
+    }
+  }
+
+  return (
+    <form onSubmit={save} className="mt-3 grid gap-3 rounded-[0.5rem] border border-border/70 bg-background/80 p-3 sm:grid-cols-2">
+      {fields.map((field) => {
+        const id = `record-edit-${recordId}-${field.key}`;
+        const set = (value: string) => setDraft((current) => ({ ...current, [field.key]: value }));
+        return (
+          <div key={field.key} className={field.kind === "area" || field.key === "title" ? "space-y-1 sm:col-span-2" : "space-y-1"}>
+            <label htmlFor={id} className="text-label font-medium text-muted-foreground">
+              {field.label}
+            </label>
+            {field.kind === "area" ? (
+              <Textarea id={id} rows={3} maxLength={field.maxLength} value={draft[field.key]} disabled={isSaving} onChange={(event) => set(event.target.value)} />
+            ) : field.kind === "severity" ? (
+              <select id={id} className="module-select" value={draft[field.key]} disabled={isSaving} onChange={(event) => set(event.target.value)}>
+                {SEVERITIES.map((severity) => (
+                  <option key={severity} value={severity}>
+                    {severity[0].toUpperCase() + severity.slice(1)}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <Input
+                id={id}
+                type={field.kind === "date" ? "date" : "text"}
+                maxLength={field.maxLength}
+                value={draft[field.key]}
+                disabled={isSaving}
+                onChange={(event) => set(event.target.value)}
+              />
+            )}
+          </div>
+        );
+      })}
+      <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
+        <Button type="submit" size="sm" disabled={isSaving}>
+          {isSaving ? (
+            <span className="inline-flex items-center gap-2">
+              <Loader2 className="h-4 w-4 animate-spin" />
+              Saving…
+            </span>
+          ) : (
+            "Save changes"
+          )}
+        </Button>
+        <Button type="button" variant="ghost" size="sm" disabled={isSaving} onClick={() => setOpen(false)}>
+          Cancel
+        </Button>
+      </div>
+      {error ? (
+        <p role="alert" className="text-xs text-destructive sm:col-span-2">
+          {error}
+        </p>
+      ) : null}
+    </form>
+  );
+}

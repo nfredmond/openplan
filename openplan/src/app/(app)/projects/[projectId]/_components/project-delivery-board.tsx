@@ -10,6 +10,7 @@ import {
   type ProjectAssigneeRoster,
 } from "@/components/projects/record-assignee";
 import { RecordAssigneeControl } from "@/components/projects/record-assignee-control";
+import { RecordEditControl } from "@/components/projects/record-edit-control";
 import type { BillingInvoiceSummary } from "@/lib/invoicing/invoice-records";
 import {
   DELIVERABLE_PACE_LABELS,
@@ -514,6 +515,14 @@ export function ProjectDeliveryBoard({
                       currentAssigneeUserId={milestone.assignee_user_id}
                       canWrite={canWrite}
                     />
+                    <RecordEditControl
+                      projectId={project.id}
+                      recordId={milestone.id}
+                      recordType="milestone"
+                      values={{ title: milestone.title, summary: milestone.summary, targetDate: milestone.target_date, ownerLabel: milestone.owner_label }}
+                      canWrite={canWrite}
+                      awardManaged={Boolean(milestone.handoff_origin_revision_id)}
+                    />
                   </div>
                 </div>
               )}
@@ -587,6 +596,14 @@ export function ProjectDeliveryBoard({
                       recordType="submittal"
                       currentAssigneeUserId={submittal.assignee_user_id}
                       canWrite={canWrite}
+                    />
+                    <RecordEditControl
+                      projectId={project.id}
+                      recordId={submittal.id}
+                      recordType="submittal"
+                      values={{ title: submittal.title, dueDate: submittal.due_date, agencyLabel: submittal.agency_label, referenceNumber: submittal.reference_number }}
+                      canWrite={canWrite}
+                      awardManaged={Boolean(submittal.handoff_origin_revision_id)}
                     />
                   </div>
                 </div>
@@ -688,6 +705,13 @@ export function ProjectDeliveryBoard({
                       recordId={deliverable.id}
                       recordType="deliverable"
                       currentAssigneeUserId={deliverable.assignee_user_id}
+                      canWrite={canWrite}
+                    />
+                    <RecordEditControl
+                      projectId={project.id}
+                      recordId={deliverable.id}
+                      recordType="deliverable"
+                      values={{ title: deliverable.title, summary: deliverable.summary, dueDate: deliverable.due_date, ownerLabel: deliverable.owner_label }}
                       canWrite={canWrite}
                     />
                   </div>

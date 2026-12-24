@@ -33,13 +33,50 @@ const paramsSchema = z.object({
  * this schema's accepted fields and requires each one to have a sender.
  *
  * So each field is written ONLY when present, and `atLeastOneFieldToWrite`
- * below refuses a body that would otherwise be an expensive no-op. Risks keep a
- * required status: they carry no assignee (no due date, so no personal queue
- * could ever surface them), which leaves status as their only editable field.
+ * below refuses a body that would otherwise be an expensive no-op.
+ *
+ * WORDING AND DATES arrived last (title, summary or description, target or due
+ * date, owner, agency, reference number, severity, mitigation). Until then a
+ * slipped date or a typo could only be answered with a duplicate record. They
+ * follow the same rule: written only when named, a blank text field clears it,
+ * `null` clears a date, and a title can never be blank. See `EDIT_FIELDS` for
+ * who may send them.
  */
+
+/** A day that exists. `2026-02-31` has the right shape and is no day. */
+function isCalendarDay(value: string): boolean {
+  const parsed = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
+
+/**
+ * Wording and dates. A person edits these on the project page; no approved
+ * assistant action covers them, so a request that is not manual is refused.
+ */
+const EDIT_FIELDS = [
+  "title", "summary", "description", "mitigation", "severity",
+  "ownerLabel", "agencyLabel", "referenceNumber", "targetDate", "dueDate",
+] as const;
+
+/**
+ * What the award's terms own on a milestone or submittal made from them. The
+ * database refuses these too (`guard_handoff_record`), with a message no
+ * planner should have to read, so the route answers first. Owner, notes,
+ * status and the outcome dates stay editable there.
+ */
+const AWARD_OWNED_FIELDS = ["title", "summary", "targetDate", "dueDate", "agencyLabel", "referenceNumber"] as const;
+
+function namesAny(data: object, fields: readonly string[]): boolean {
+  return fields.some((field) => (data as Record<string, unknown>)[field] !== undefined);
+}
+
 const updateRecordSchema = z.discriminatedUnion("recordType", [
   z.object({
     recordType: z.literal("milestone"),
+    title: z.string().trim().min(1).max(160).optional(),
+    summary: z.string().trim().max(2000).optional(),
+    targetDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(isCalendarDay).nullable().optional(),
+    ownerLabel: z.string().trim().max(120).optional(),
     actualDate:z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
     status: z.enum(["not_started", "scheduled", "in_progress", "blocked", "complete"]).optional(),
     note: z.string().trim().max(2000).optional(),
@@ -47,6 +84,10 @@ const updateRecordSchema = z.discriminatedUnion("recordType", [
   }),
   z.object({
     recordType: z.literal("submittal"),
+    title: z.string().trim().min(1).max(160).optional(),
+    dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(isCalendarDay).nullable().optional(),
+    agencyLabel: z.string().trim().max(160).optional(),
+    referenceNumber: z.string().trim().max(160).optional(),
     submittedAt:z.string().datetime({offset:true}).nullable().optional(),
     status: z.enum(["draft", "internal_review", "submitted", "accepted", "revise_and_resubmit"]).optional(),
     note: z.string().trim().max(4000).optional(),
@@ -54,6 +95,10 @@ const updateRecordSchema = z.discriminatedUnion("recordType", [
   }),
   z.object({
     recordType: z.literal("deliverable"),
+    title: z.string().trim().min(1).max(160).optional(),
+    summary: z.string().trim().max(2000).optional(),
+    dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(isCalendarDay).nullable().optional(),
+    ownerLabel: z.string().trim().max(120).optional(),
     status: z.enum(["not_started", "in_progress", "blocked", "complete"]).optional(),
     // NUMERIC(14,2) not-to-exceed budget; only written when provided.
     budgetAmount: z.number().min(0).max(999_999_999_999.99).nullable().optional(),
@@ -62,15 +107,22 @@ const updateRecordSchema = z.discriminatedUnion("recordType", [
   }),
   // Risks and issues were creatable from day one and movable by nobody: the
   // create route accepted both vocabularies, this route knew neither, so a
-  // register filled up with `open` rows that no planner could retire. Status is
-  // the only field either branch writes — a risk's mitigation text and an
-  // issue's owner are editing, not transition, and belong to their own change.
+  // register filled up with `open` rows that no planner could retire. Status
+  // came first; wording, severity, mitigation and the issue's owner followed.
   z.object({
     recordType: z.literal("risk"),
-    status: z.enum(["open", "watch", "mitigated", "closed"]),
+    title: z.string().trim().min(1).max(160).optional(),
+    description: z.string().trim().max(2000).optional(),
+    severity: z.enum(["low", "medium", "high", "critical"]).optional(),
+    mitigation: z.string().trim().max(2000).optional(),
+    status: z.enum(["open", "watch", "mitigated", "closed"]).optional(),
   }),
   z.object({
     recordType: z.literal("issue"),
+    title: z.string().trim().min(1).max(160).optional(),
+    description: z.string().trim().max(2000).optional(),
+    severity: z.enum(["low", "medium", "high", "critical"]).optional(),
+    ownerLabel: z.string().trim().max(120).optional(),
     status: z.enum(["open", "in_progress", "blocked", "resolved"]).optional(),
     assigneeUserId: z.string().uuid().nullable().optional(),
   }),
@@ -84,7 +136,8 @@ const updateRecordSchema = z.discriminatedUnion("recordType", [
     ("assigneeUserId" in value && value.assigneeUserId !== undefined) ||
     ("note" in value && value.note !== undefined) ||
     ("budgetAmount" in value && value.budgetAmount !== undefined) ||
-    ("percentComplete" in value && value.percentComplete !== undefined);
+    ("percentComplete" in value && value.percentComplete !== undefined) ||
+    namesAny(value, EDIT_FIELDS);
 
   if (!writes) {
     ctx.addIssue({
@@ -153,6 +206,10 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     if (!writeAccess.ok) return writeAccess.response;
 
     const manual = readAssistantExecutionSource(request) === "manual";
+    if (!manual && namesAny(parsed.data, EDIT_FIELDS)) {
+      audit.warn("record_edit_not_manual", { projectId: project.id, recordId: parsedParams.data.recordId });
+      return NextResponse.json({ error: "Editing a record's wording or dates requires manual entry. No approved action covers this mutation." }, { status: 403 });
+    }
     let recordFundingAwardId: string | null = null;
     if (parsed.data.recordType === "milestone" || parsed.data.recordType === "submittal") {
       const table = parsed.data.recordType === "milestone" ? "project_milestones" : "project_submittals";
@@ -160,6 +217,9 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       if (origin.error) return NextResponse.json({error:"Record origin unavailable"},{status:503});
       if (!origin.data) return NextResponse.json({error:"Record not found"},{status:404});
       if (!manual && origin.data.handoff_origin_revision_id) return NextResponse.json({error:"Managed award outcomes require manual entry. No approved action covers this mutation."},{status:403});
+      if (origin.data.handoff_origin_revision_id && namesAny(parsed.data, AWARD_OWNED_FIELDS)) {
+        return NextResponse.json({ error: "This record comes from the award terms, so its title and dates cannot be edited here." }, { status: 409 });
+      }
       recordFundingAwardId = origin.data.funding_award_id ?? null;
     }
 
@@ -221,6 +281,10 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     }
 
     const updatedAt = new Date().toISOString();
+    /** Which fields this request named, for the audit line. Never their values. */
+    const namedFields = Object.entries(parsed.data)
+      .filter(([key, value]) => key !== "recordType" && value !== undefined)
+      .map(([key]) => key);
     /**
      * Only the fields the request actually named. `assigneeUserId: null` is a
      * real instruction ("unassign"), which is why the test is against
@@ -235,6 +299,10 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       const mutation = supabase
         .from("project_milestones")
         .update({
+          ...(parsed.data.title !== undefined ? { title: parsed.data.title } : {}),
+          ...(parsed.data.summary !== undefined ? { summary: parsed.data.summary || null } : {}),
+          ...(parsed.data.targetDate !== undefined ? { target_date: parsed.data.targetDate } : {}),
+          ...(parsed.data.ownerLabel !== undefined ? { owner_label: parsed.data.ownerLabel || null } : {}),
           ...(parsed.data.actualDate !== undefined ? {actual_date:parsed.data.actualDate}:{}),
           ...(parsed.data.status !== undefined ? { status: parsed.data.status } : {}),
           ...(parsed.data.note !== undefined ? { notes: parsed.data.note.trim() || null } : {}),
@@ -293,6 +361,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         recordId: data.id,
         recordType: "milestone",
         status: parsed.data.status ?? null,
+        fields: namedFields,
         durationMs: Date.now() - startedAt,
       });
 
@@ -303,6 +372,10 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       const { data, error } = await supabase
         .from("project_deliverables")
         .update({
+          ...(parsed.data.title !== undefined ? { title: parsed.data.title } : {}),
+          ...(parsed.data.summary !== undefined ? { summary: parsed.data.summary || null } : {}),
+          ...(parsed.data.dueDate !== undefined ? { due_date: parsed.data.dueDate } : {}),
+          ...(parsed.data.ownerLabel !== undefined ? { owner_label: parsed.data.ownerLabel || null } : {}),
           ...(parsed.data.status !== undefined ? { status: parsed.data.status } : {}),
           ...(parsed.data.budgetAmount !== undefined ? { budget_amount: parsed.data.budgetAmount } : {}),
           ...(parsed.data.percentComplete !== undefined ? { percent_complete: parsed.data.percentComplete } : {}),
@@ -338,6 +411,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         recordId: data.id,
         recordType: "deliverable",
         status: parsed.data.status ?? null,
+        fields: namedFields,
         durationMs: Date.now() - startedAt,
       });
 
@@ -348,7 +422,11 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       const { data, error } = await supabase
         .from("project_risks")
         .update({
-          status: parsed.data.status,
+          ...(parsed.data.title !== undefined ? { title: parsed.data.title } : {}),
+          ...(parsed.data.description !== undefined ? { description: parsed.data.description || null } : {}),
+          ...(parsed.data.severity !== undefined ? { severity: parsed.data.severity } : {}),
+          ...(parsed.data.mitigation !== undefined ? { mitigation: parsed.data.mitigation || null } : {}),
+          ...(parsed.data.status !== undefined ? { status: parsed.data.status } : {}),
           updated_at: updatedAt,
         })
         .eq("id", parsedParams.data.recordId)
@@ -382,6 +460,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         recordId: data.id,
         recordType: "risk",
         status: parsed.data.status ?? null,
+        fields: namedFields,
         durationMs: Date.now() - startedAt,
       });
 
@@ -392,6 +471,10 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       const { data, error } = await supabase
         .from("project_issues")
         .update({
+          ...(parsed.data.title !== undefined ? { title: parsed.data.title } : {}),
+          ...(parsed.data.description !== undefined ? { description: parsed.data.description || null } : {}),
+          ...(parsed.data.severity !== undefined ? { severity: parsed.data.severity } : {}),
+          ...(parsed.data.ownerLabel !== undefined ? { owner_label: parsed.data.ownerLabel || null } : {}),
           ...(parsed.data.status !== undefined ? { status: parsed.data.status } : {}),
           ...assigneeUpdate,
           updated_at: updatedAt,
@@ -425,6 +508,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         recordId: data.id,
         recordType: "issue",
         status: parsed.data.status ?? null,
+        fields: namedFields,
         durationMs: Date.now() - startedAt,
       });
 
@@ -434,6 +518,10 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     const mutation = supabase
       .from("project_submittals")
       .update({
+        ...(parsed.data.title !== undefined ? { title: parsed.data.title } : {}),
+        ...(parsed.data.dueDate !== undefined ? { due_date: parsed.data.dueDate } : {}),
+        ...(parsed.data.agencyLabel !== undefined ? { agency_label: parsed.data.agencyLabel || null } : {}),
+        ...(parsed.data.referenceNumber !== undefined ? { reference_number: parsed.data.referenceNumber || null } : {}),
         ...(parsed.data.submittedAt !== undefined ? {submitted_at:parsed.data.submittedAt}:{}),
         ...(parsed.data.status !== undefined ? { status: parsed.data.status } : {}),
         ...(parsed.data.note !== undefined ? { notes: parsed.data.note.trim() || null } : {}),
@@ -470,6 +558,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       recordId: data.id,
       recordType: "submittal",
       status: parsed.data.status ?? null,
+      fields: namedFields,
       durationMs: Date.now() - startedAt,
     });
 
