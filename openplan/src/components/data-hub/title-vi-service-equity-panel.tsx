@@ -1,7 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Scale } from "lucide-react";
+import { Download, Scale } from "lucide-react";
+
+import { Button } from "@/components/ui/button";
 
 import type {
   MeasureComparison,
@@ -9,6 +11,11 @@ import type {
   ServiceEquityResult,
 } from "@/lib/title-vi/service-equity";
 import type { TitleViPolicy, TractDefinitionMethod } from "@/lib/title-vi/policy";
+import {
+  SERVICE_EQUITY_NOT_A_FINDING,
+  buildServiceEquityCsv,
+  thresholdResultLabel,
+} from "@/lib/title-vi/service-equity-csv";
 
 /**
  * TITLE VI SERVICE EQUITY — the panel a planner actually reaches.
@@ -38,6 +45,8 @@ type EquityBody = {
   serviceDay: string;
   availableServiceDays: string[];
   tractServiceComputedAt: string | null;
+  /** The adopted policy the result was measured under. */
+  policy?: TitleViPolicy | null;
   result: ServiceEquityResult | { ok: false; refusal: { code: string; message: string } };
 };
 
@@ -69,12 +78,12 @@ function MeasureTable({
   title,
   measures,
   focusLabel,
-  thresholdAdopted,
+  adoptedThresholdPct,
 }: {
   title: string;
   measures: MeasureComparison[];
   focusLabel: string;
-  thresholdAdopted: boolean;
+  adoptedThresholdPct: number | null;
 }) {
   return (
     <div className="overflow-x-auto">
@@ -105,17 +114,15 @@ function MeasureTable({
                 {formatDifference(measure)}
               </td>
               <td className="py-1.5 text-xs">
-                {measure.exceedsAdoptedThreshold === null ? (
-                  <span className="text-muted-foreground">
-                    {thresholdAdopted ? "Not measurable" : "No threshold adopted"}
-                  </span>
-                ) : measure.exceedsAdoptedThreshold ? (
-                  <span className="font-semibold text-red-600 dark:text-red-400">
-                    Exceeds the adopted threshold
-                  </span>
-                ) : (
-                  <span className="text-muted-foreground">Within the adopted threshold</span>
-                )}
+                <span
+                  className={
+                    measure.exceedsAdoptedThreshold
+                      ? "font-semibold text-red-600 dark:text-red-400"
+                      : "text-muted-foreground"
+                  }
+                >
+                  {thresholdResultLabel(measure, adoptedThresholdPct)}
+                </span>
               </td>
             </tr>
           ))}
@@ -125,13 +132,28 @@ function MeasureTable({
   );
 }
 
-function Comparison({ comparison }: { comparison: ServiceEquityComparison }) {
-  const thresholdAdopted = comparison.minorityMeasures.some(
-    (measure) => measure.exceedsAdoptedThreshold !== null
+function downloadComparison(comparison: ServiceEquityComparison, policy: TitleViPolicy) {
+  const url = URL.createObjectURL(
+    new Blob([buildServiceEquityCsv(comparison, policy)], { type: "text/csv;charset=utf-8" })
   );
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  // The day of the comparison on screen, not the day picked in the menu.
+  anchor.download = `title-vi-service-equity-${comparison.serviceDay}.csv`;
+  anchor.click();
+  URL.revokeObjectURL(url);
+}
+
+function Comparison({ comparison, policy }: { comparison: ServiceEquityComparison; policy: TitleViPolicy }) {
   return (
     <div className="space-y-5">
-      <p className="text-sm text-muted-foreground">{comparison.classificationBasis}</p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <p className="min-w-0 max-w-3xl text-sm text-muted-foreground">{comparison.classificationBasis}</p>
+        <Button type="button" variant="outline" size="sm" onClick={() => downloadComparison(comparison, policy)}>
+          <Download className="h-4 w-4" />
+          Download CSV
+        </Button>
+      </div>
 
       <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
         <div>
@@ -162,13 +184,13 @@ function Comparison({ comparison }: { comparison: ServiceEquityComparison }) {
         title="Minority tracts compared with the rest of the service area"
         measures={comparison.minorityMeasures}
         focusLabel="Minority tracts"
-        thresholdAdopted={thresholdAdopted}
+        adoptedThresholdPct={policy.disparateImpactThresholdPct}
       />
       <MeasureTable
         title="Low-income tracts compared with the rest of the service area"
         measures={comparison.lowIncomeMeasures}
         focusLabel="Low-income tracts"
-        thresholdAdopted={thresholdAdopted}
+        adoptedThresholdPct={policy.disproportionateBurdenThresholdPct}
       />
 
       <div className="rounded-[0.5rem] border border-border/60 bg-muted/30 p-3">
@@ -179,11 +201,7 @@ function Comparison({ comparison }: { comparison: ServiceEquityComparison }) {
           {comparison.disclosures.map((line) => (
             <li key={line}>{line}</li>
           ))}
-          <li>
-            OpenPlan measures a difference and compares it to the threshold your agency adopted. It
-            does not determine that a disparate impact or a disproportionate burden exists. That is
-            your governing body&apos;s determination, on a record that includes public participation.
-          </li>
+          <li>{SERVICE_EQUITY_NOT_A_FINDING}</li>
         </ul>
       </div>
     </div>
@@ -557,9 +575,9 @@ export function TitleViServiceEquityPanel({
         </span>
       </div>
 
-      {result && result.ok ? (
-        <Comparison comparison={result.comparison} />
-      ) : result ? (
+      {result?.ok && equity?.policy ? (
+        <Comparison comparison={result.comparison} policy={equity.policy} />
+      ) : result && !result.ok ? (
         <p className="rounded-[0.5rem] border border-border/60 bg-muted/30 p-3 text-sm">
           {result.refusal.message}
         </p>

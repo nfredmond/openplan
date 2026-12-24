@@ -321,6 +321,8 @@ describe("what it computes with what it read", () => {
 
     expect(status).toBe(200);
     const result = body.result as { ok: boolean; comparison: Record<string, unknown> };
+    // The download cites the policy the result was measured under.
+    expect(body.policy).toMatchObject({ id: POLICY_ROW.id, adoptedBy: "Board of Directors", disparateImpactThresholdPct: 20 });
     expect(result.ok).toBe(true);
     // 600 of a race universe of 1,000 → 60%, above the adopted 25%.
     expect(result.comparison.minorityFocus).toMatchObject({ tracts: 2 });

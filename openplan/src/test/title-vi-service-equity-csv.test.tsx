@@ -1,0 +1,122 @@
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { parse } from "csv-parse/sync";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { TitleViServiceEquityPanel } from "@/components/data-hub/title-vi-service-equity-panel";
+import type { TitleViPolicy } from "@/lib/title-vi/policy";
+import { compareServiceEquity, type TractServiceRow } from "@/lib/title-vi/service-equity";
+import { buildServiceEquityCsv } from "@/lib/title-vi/service-equity-csv";
+
+const POLICY: TitleViPolicy = {
+  id: "policy-1", workspaceId: "ws-1", adoptedOn: "2026-01-15", adoptedBy: "Board of Directors", boardActionReference: "Res. 2026-04",
+  documentUrl: null, minorityDefinitionMethod: "fixed_threshold", minorityThresholdPct: 50, lowIncomeDefinitionMethod: "service_area_average",
+  lowIncomeThresholdPct: null, disparateImpactThresholdPct: 20, disproportionateBurdenThresholdPct: null, standardPeakHeadwayMinutes: null,
+  standardOffpeakHeadwayMinutes: null, standardSpanHours: null, standardOnTimePerformancePct: null, standardVehicleLoadNote: null,
+  standardServiceAvailabilityNote: null, policyAmenityDistributionNote: null, policyVehicleAssignmentNote: null, supersededAt: null,
+};
+
+/** The minority tract has no stop at all, so its headway and span cannot be measured. */
+const TRACTS: TractServiceRow[] = [
+  { geoid: "focus", populationTotal: 1000, populationWhiteNonHispanic: 200, raceUniverse: 1000, populationBelowPoverty: 300, povertyUniverse: 1000, stopsInTract: 0, stopEventsPerDay: 0, bestPeakHeadwaySeconds: null, bestSpanSeconds: null, routesServing: 0 },
+  { geoid: "rest", populationTotal: 2000, populationWhiteNonHispanic: 1800, raceUniverse: 2000, populationBelowPoverty: 100, povertyUniverse: 2000, stopsInTract: 5, stopEventsPerDay: 80, bestPeakHeadwaySeconds: 900, bestSpanSeconds: 54000, routesServing: 2 },
+];
+
+function compare(policy: TitleViPolicy, serviceDay = "saturday") {
+  const result = compareServiceEquity({ serviceDay, tracts: TRACTS, policy, tractServiceComputed: true });
+  if (!result.ok) throw new Error(result.refusal.message);
+  return result.comparison;
+}
+const rowsOf = (csv: string) => parse(csv, { relax_column_count: true, skip_empty_lines: true }) as string[][];
+const measureRow = (rows: string[][], group: string, measure: string) => rows.find((row) => row[0] === group && row[1] === measure);
+
+describe("the service equity file", () => {
+  const comparison = compare(POLICY);
+  const rows = rowsOf(buildServiceEquityCsv(comparison, POLICY));
+
+  it("carries each measure as computed, with the adopted policy and the limits", () => {
+    for (const [group, measures] of [["Minority tracts", comparison.minorityMeasures], ["Low-income tracts", comparison.lowIncomeMeasures]] as const) {
+      for (const entry of measures) {
+        expect(measureRow(rows, group, entry.measure.label)?.slice(4, 7)).toEqual(
+          [entry.focusValue, entry.comparisonValue, entry.relativeDifferencePct].map((value) => (value === null ? "" : String(value))),
+        );
+      }
+    }
+    expect(rows).toContainEqual(["Service day", "Saturday"]);
+    expect(rows).toContainEqual(["Policy adopted on", "2026-01-15"]);
+    expect(rows).toContainEqual(["Disparate-impact threshold (%)", "20"]);
+    expect(rows).toContainEqual(["Minority tracts", "At or above 50%"]);
+    expect(rows).toContainEqual(["Minority tracts", "1", "1000", "1", "1000"]);
+    expect(rows.find((row) => row[0] === "Not a finding")?.[1]).toMatch(/does not determine that a disparate impact/);
+    expect(rows.filter((row) => row[0] === "Limit").map((row) => row[1])).toEqual(comparison.disclosures);
+  });
+
+  it("leaves an unmeasured value blank and says so, and keeps a measured 0", () => {
+    const headway = measureRow(rows, "Minority tracts", "Best peak headway in the tract")!;
+    expect(headway.slice(4, 8)).toEqual(["", "15", "", "Not measurable"]);
+    expect(headway.at(-1)).toBe("Not measurable");
+    const events = measureRow(rows, "Minority tracts", "Daily stop events available")!;
+    expect(events.slice(4, 8)).toEqual(["0", "80", "-100", "Exceeds the adopted threshold"]);
+    expect(events.at(-1)).toBe("");
+  });
+
+  it("says no threshold is adopted for the half that has none", () => {
+    expect(rows).toContainEqual(["Disproportionate-burden threshold (%)", "No threshold adopted"]);
+    for (const row of rows.filter((candidate) => candidate[0] === "Low-income tracts" && candidate.length === 11)) {
+      expect(row[7]).toBe("No threshold adopted");
+    }
+  });
+
+  it("keeps a typed formula or comma as text", () => {
+    const csv = buildServiceEquityCsv(comparison, { ...POLICY, adoptedBy: "=SUM(1,2)", boardActionReference: "Res. 4, as amended" });
+    expect(csv).toContain(`"'=SUM(1,2)"`);
+    expect(rowsOf(csv)).toContainEqual(["Board action", "Res. 4, as amended"]);
+  });
+});
+
+describe("downloading it from the panel", () => {
+  let pending: Array<{ path: string; answer: (body: unknown) => void }>;
+  let blobs: Blob[];
+  let names: string[];
+
+  beforeEach(() => {
+    pending = []; blobs = []; names = [];
+    vi.stubGlobal("fetch", vi.fn((path: string) => {
+      // The page's own policy read is behind: an adoption recorded since.
+      if (path.includes("/policy?")) return Promise.resolve(new Response(JSON.stringify({ policy: { ...POLICY, adoptedBy: "Another adoption" }, gaps: [], canEdit: false })));
+      return new Promise<Response>((resolve) => pending.push({ path, answer: (body) => resolve(new Response(JSON.stringify(body))) }));
+    }));
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: (blob: Blob) => { blobs.push(blob); return "blob:x"; }, revokeObjectURL: () => undefined }));
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) { names.push(this.download); });
+  });
+  afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+  const show = () => render(<TitleViServiceEquityPanel workspaceId="ws-1" today="2026-12-24" />);
+  const answerNext = async (index: number, body: unknown) => {
+    await waitFor(() => expect(pending).toHaveLength(index + 1));
+    await act(async () => { pending[index].answer(body); });
+  };
+  const button = () => screen.queryByRole("button", { name: "Download CSV" });
+
+  it("saves the comparison on screen, under the policy it was measured with", async () => {
+    show();
+    expect(button()).toBeNull();
+    await answerNext(0, { serviceDay: "saturday", policy: POLICY, result: { ok: true, comparison: compare(POLICY) } });
+    // The half with no adopted threshold says so on screen too.
+    expect(screen.getAllByText("No threshold adopted")).toHaveLength(5);
+    fireEvent.click(button()!);
+    expect(names).toEqual(["title-vi-service-equity-saturday.csv"]);
+    const text = await blobs[0].text();
+    expect(text).toBe(buildServiceEquityCsv(compare(POLICY), POLICY));
+
+    // A newly picked day has nothing to download until its comparison arrives.
+    fireEvent.change(screen.getByLabelText("Service day"), { target: { value: "sunday" } });
+    await waitFor(() => expect(button()).toBeNull());
+  });
+
+  it("offers no file when the comparison is refused", async () => {
+    show();
+    await answerNext(0, { serviceDay: "monday", policy: null, result: { ok: false, refusal: { code: "no_adopted_policy", message: "No adopted policy." } } });
+    expect(screen.getByText("No adopted policy.")).toBeInTheDocument();
+    expect(button()).toBeNull();
+  });
+});
