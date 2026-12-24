@@ -29,7 +29,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import mapboxgl from "mapbox-gl";
+import type mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { Map as MapIcon } from "lucide-react";
@@ -349,7 +349,7 @@ export function RtpCycleProjectMap(props: RtpCycleProjectMapProps) {
     const container = containerRef.current;
     if (!container || mapRef.current) return;
 
-    return startMap(MAP_ENGINE, mapboxgl, (gl) => {
+    return startMap(MAP_ENGINE, (gl) => {
       const first = latestCollectionRef.current?.features[0]?.geometry.coordinates ?? null;
       const map = new gl.Map({
         container,

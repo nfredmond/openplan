@@ -18,6 +18,13 @@ const fakeMapLibre = vi.hoisted(() => async () => {
   const api = { ...fake.default, addProtocol: (name: string) => protocols.added.push(name), setWorkerUrl: () => undefined };
   return { default: api, ...api };
 });
+const mapboxRequested = vi.hoisted(() => vi.fn());
+const fakeMapboxModule = vi.hoisted(() => async () => {
+  mapboxRequested();
+  const { createMapboxGlModuleFake } = await import("@/test/helpers/mapbox-gl-fake");
+  return createMapboxGlModuleFake();
+});
+vi.mock("mapbox-gl", fakeMapboxModule);
 vi.mock("maplibre-gl", fakeMapLibre);
 vi.mock("pmtiles", () => ({ Protocol: class { tile = () => undefined; } }));
 
@@ -36,10 +43,12 @@ beforeEach(() => {
   vi.resetModules();
   resetFakeMaps();
   protocols.added = [];
+  mapboxRequested.mockClear();
   vi.spyOn(console, "error").mockImplementation(() => undefined);
 });
 
 afterEach(() => {
+  vi.doMock("mapbox-gl", fakeMapboxModule);
   vi.doMock("maplibre-gl", fakeMapLibre);
   vi.restoreAllMocks();
 });
@@ -91,7 +100,66 @@ describe("chooseMapEngine", () => {
 });
 
 describe("startMap", () => {
-  it("builds with Mapbox at once and sets the token", async () => {
+  it("fetches Mapbox when the map starts, sets the token, then builds", async () => {
+    const { startMap } = await engineModule();
+    let tokenAtBuild: unknown = null;
+    const build = vi.fn((gl: MapLibrary) => {
+      tokenAtBuild = gl.accessToken;
+      new gl.Map({ container: document.createElement("div") });
+      return () => undefined;
+    });
+    // Loading the starter, as every page with a map does, fetches no library.
+    expect(mapboxRequested).not.toHaveBeenCalled();
+    startMap({ kind: "mapbox", token: "pk.abc" }, build, vi.fn());
+    expect(build).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(build).toHaveBeenCalledTimes(1));
+    expect(tokenAtBuild).toBe("pk.abc");
+    expect(mapboxRequested).toHaveBeenCalledTimes(1);
+    expect(protocols.added).toEqual([]);
+  });
+
+  it("never fetches Mapbox on an install that draws with MapLibre, or with nothing", async () => {
+    const { startMap } = await engineModule();
+    const build = vi.fn((_gl: MapLibrary) => () => undefined);
+    startMap({ kind: "none", unusableToken: false }, build, vi.fn());
+    startMap({ kind: "maplibre", styleUrl: STYLE }, build, vi.fn());
+    await vi.waitFor(() => expect(build).toHaveBeenCalledTimes(1));
+    expect(protocols.added).toEqual(["pmtiles"]);
+    expect(mapboxRequested).not.toHaveBeenCalled();
+  });
+
+  it("reports a Mapbox chunk that never arrives, and the next map tries again", async () => {
+    vi.doMock("mapbox-gl", () => {
+      throw new Error("chunk failed to load");
+    });
+    const { startMap } = await engineModule();
+    const build = vi.fn((_gl: MapLibrary) => () => undefined);
+    const onCannotStart = vi.fn();
+    startMap({ kind: "mapbox", token: "pk.abc" }, build, onCannotStart);
+    await vi.waitFor(() => expect(onCannotStart).toHaveBeenCalledTimes(1));
+    expect(build).not.toHaveBeenCalled();
+
+    vi.doMock("mapbox-gl", fakeMapboxModule);
+    startMap({ kind: "mapbox", token: "pk.abc" }, build, onCannotStart);
+    await vi.waitFor(() => expect(build).toHaveBeenCalledTimes(1));
+    expect(onCannotStart).toHaveBeenCalledTimes(1);
+  });
+
+  it("builds nothing when the effect is torn down before Mapbox arrives, and tears down a map that was built", async () => {
+    const { startMap } = await engineModule();
+    const remove = vi.fn();
+    const build = vi.fn((_gl: MapLibrary) => remove);
+    startMap({ kind: "mapbox", token: "pk.abc" }, build, vi.fn())();
+    await vi.dynamicImportSettled();
+    expect(build).not.toHaveBeenCalled();
+
+    const stop = startMap({ kind: "mapbox", token: "pk.abc" }, build, vi.fn());
+    await vi.waitFor(() => expect(build).toHaveBeenCalledTimes(1));
+    stop();
+    expect(remove).toHaveBeenCalledTimes(1);
+  });
+
+  it("builds at once with a Mapbox the caller already has", async () => {
     const { startMap } = await engineModule();
     const mapbox = await fakeMapbox();
     const build = vi.fn((gl: MapLibrary) => {

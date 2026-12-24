@@ -17,7 +17,7 @@ export function useAerialOrthoMapBinding(input: {
   enabled: boolean;
   resolveAnchorLayerId: (map: AerialOrthoMapTarget) => string | undefined;
 }) {
-  const { layers, selected, focusRequest, setLayerFailure } = useAerialOrthoLayers();
+  const { layers, selected, focusRequest, setLayerFailure } = useAerialOrthoLayers({ enabled: input.enabled });
   const [resolved, setResolved] = useState<Record<string, ResolvedAerialOrthoLayer>>({});
   const anchorResolverRef = useRef(input.resolveAnchorLayerId);
   const knownCustodyIdsRef = useRef(new Set<string>());
