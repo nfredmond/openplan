@@ -72,7 +72,16 @@ export type SurveyAnswerRow = {
 };
 
 export type SurveyQuestionAggregation = {
+  /** The newest saved survey definition these answers arrived under. */
   configurationVersionId?: string | null;
+  /**
+   * How this card stands against the survey as it is today. `now`: the question
+   * as currently asked. `changed`: the question is still asked, with different
+   * wording, settings or choices. `removed`: no longer on the public survey.
+   * Absent when the caller did not say which definition is current, or the
+   * answers have no saved question to compare.
+   */
+  asked?: "now" | "changed" | "removed";
   interpretationUnavailable?: boolean;
   questionId: string;
   questionType: SurveyQuestionType;
@@ -995,7 +1004,46 @@ export async function insertSurveyResponse(
   return { ok: true, sessionId: session.id };
 }
 
+type SavedSurveyQuestion = SurveyQuestionRow & { options?: SurveyOptionRow[] };
+
+/** JSON with object keys in one order, so equal settings always compare equal. */
+function stableJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
+  if (value && typeof value === "object") {
+    const record = value as Record<string, unknown>;
+    return `{${Object.keys(record).sort().map((key) => `${JSON.stringify(key)}:${stableJson(record[key])}`).join(",")}}`;
+  }
+  return JSON.stringify(value ?? null);
+}
+
+/**
+ * WHAT MAKES TWO SAVED COPIES OF A QUESTION THE SAME QUESTION: its type, its
+ * wording, its settings, and the choices offered (their ids and labels).
+ *
+ * Position is left out on purpose, for the question and for its choices. A
+ * saved survey definition is campaign-wide: it changes when the closing date
+ * moves, a translation is added or a question is reordered. None of those
+ * change what a resident was asked, so none of them may split a question's
+ * answers into separate result cards. A new scale, new wording or a different
+ * set of choices does, and those answers stay apart.
+ */
+function savedQuestionSignature(question: SavedSurveyQuestion): string {
+  const options = (question.options ?? [])
+    .map((option) => [option.id, option.label] as const)
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  return stableJson([question.id, question.question_type, question.prompt, question.config_json ?? {}, options]);
+}
+
 /** Full campaign survey aggregation: approved answers dispatched per question.
+ *
+ * Answers are grouped by the question AS IT WAS ASKED (`savedQuestionSignature`),
+ * not by the campaign-wide saved definition they arrived under.
+ *
+ * `currentVersionId` is the campaign's `configuration_version_id`. When the
+ * caller passes it, each card says whether it is the question as asked today
+ * (`asked`), and cards follow the survey's order with a question's earlier
+ * forms directly under its current one. Without it nothing is claimed about
+ * which form is current.
  *
  * `error` is the first of the three reads that failed, and it is what makes
  * `approvedResponseCount` readable: a zero with an error is not a count, it is
@@ -1004,7 +1052,8 @@ export async function insertSurveyResponse(
  * a query that never answered. */
 export async function aggregateCampaignSurvey(
   supabase: QueryClient,
-  campaignId: string
+  campaignId: string,
+  currentVersionId?: string | null
 ): Promise<{
   approvedResponseCount: number;
   questions: SurveyQuestionAggregation[];
@@ -1013,28 +1062,58 @@ export async function aggregateCampaignSurvey(
   const answers = await loadApprovedSurveyAnswers(supabase, campaignId);
   const approvedSessions = await loadSurveyResponseSessions(supabase, campaignId, { status: "approved" });
   const versions = await readEveryPage((from, to) => supabase.from("engagement_configuration_versions")
-    .select("id, definition_json").eq("campaign_id", campaignId).order("id").range(from, to));
+    .select("id, created_at, definition_json").eq("campaign_id", campaignId).order("id").range(from, to));
   if (!versions.complete) return { approvedResponseCount: approvedSessions.rows.length, questions: [], error: versions.error ?? { message: "Historical definitions unavailable" } };
-  type Version = { id: string; definition_json: { questions: Array<SurveyQuestionRow & { options?: SurveyOptionRow[] }> } };
-  const definitions = new Map((versions.rows as Version[]).map(version => [version.id, version.definition_json]));
-  const groups = new Map<string, { version: string | null; question: string | null; answers: SurveyAnswerRow[] }>();
+  type Version = { id: string; created_at?: string | null; definition_json: { questions: SavedSurveyQuestion[] } };
+  const versionById = new Map((versions.rows as Version[]).map(version => [version.id, version]));
+  /** True when `a` was saved after `b`. The id settles a tie so the choice is repeatable. */
+  const savedAfter = (a: Version, b: Version) => {
+    const [at, bt] = [a.created_at ?? "", b.created_at ?? ""];
+    return at === bt ? a.id > b.id : at > bt;
+  };
+
+  type Group = { version: Version | null; versionId: string | null; question: SavedSurveyQuestion | null; questionId: string | null; signature: string | null; answers: SurveyAnswerRow[] };
+  const groups = new Map<string, Group>();
   for (const answer of answers.rows) {
-    const version = answer.engagement_survey_response_sessions?.configuration_version_id ?? null;
-    const key = JSON.stringify([version, answer.question_id, answer.question_prompt_snapshot ?? null, answer.question_type]);
-    const group = groups.get(key) ?? { version, question: answer.question_id, answers: [] };
+    const versionId = answer.engagement_survey_response_sessions?.configuration_version_id ?? null;
+    const version = versionId ? versionById.get(versionId) ?? null : null;
+    const question = version?.definition_json.questions.find(saved => saved.id === answer.question_id) ?? null;
+    const signature = question ? savedQuestionSignature(question) : null;
+    // With no saved question there is nothing to compare, so those answers stay
+    // grouped by the definition they arrived under, as before.
+    const key = signature ?? JSON.stringify([versionId, answer.question_id, answer.question_prompt_snapshot ?? null, answer.question_type]);
+    const group = groups.get(key) ?? { version, versionId, question, questionId: answer.question_id, signature, answers: [] };
+    // The newest saved copy supplies the order choices are listed in.
+    if (question && version && group.version && savedAfter(version, group.version)) {
+      group.version = version; group.versionId = version.id; group.question = question;
+    }
     group.answers.push(answer); groups.set(key, group);
   }
-  const aggregated = [...groups.values()].map(group => {
-    const question = group.version ? definitions.get(group.version)?.questions.find(question => question.id === group.question) : undefined;
-    if (!question) return {
-      questionId: group.question ?? "deleted", configurationVersionId: group.version, interpretationUnavailable: true,
+
+  const currentQuestions = currentVersionId ? versionById.get(currentVersionId)?.definition_json.questions ?? null : null;
+  const currentSignatures = new Map((currentQuestions ?? []).map((question, index) => [question.id, { signature: savedQuestionSignature(question), index }]));
+  const standing = (group: Group): { asked?: "now" | "changed" | "removed"; index: number; rank: number } => {
+    if (!currentQuestions || !group.signature || !group.questionId) return { index: Number.MAX_SAFE_INTEGER, rank: 2 };
+    const current = currentSignatures.get(group.questionId);
+    if (!current) return { asked: "removed", index: Number.MAX_SAFE_INTEGER, rank: 1 };
+    return current.signature === group.signature ? { asked: "now", index: current.index, rank: 0 } : { asked: "changed", index: current.index, rank: 1 };
+  };
+
+  const aggregated = [...groups.values()].map((group, arrival) => {
+    const place = standing(group);
+    if (!group.question) return { place, arrival, card: {
+      questionId: group.questionId ?? "deleted", configurationVersionId: group.versionId, interpretationUnavailable: true,
       questionType: group.answers[0].question_type, family: SURVEY_QUESTION_TYPES[group.answers[0].question_type].family,
       prompt: group.answers[0].question_prompt_snapshot ?? "Historical question prompt unavailable",
       answeredCount: group.answers.length, aggregation: null,
-    };
-    return { ...aggregateSurveyQuestion(question, question.options ?? [], group.answers), configurationVersionId: group.version };
+    } satisfies SurveyQuestionAggregation };
+    const card: SurveyQuestionAggregation = { ...aggregateSurveyQuestion(group.question, group.question.options ?? [], group.answers), configurationVersionId: group.versionId };
+    if (place.asked) card.asked = place.asked;
+    return { place, arrival, card };
   });
-  return { approvedResponseCount: approvedSessions.rows.length, questions: aggregated, error: answers.error ?? approvedSessions.error ?? null };
+  // Survey order when it is known; otherwise the order answers arrived in.
+  aggregated.sort((a, b) => a.place.index - b.place.index || a.place.rank - b.place.rank || a.arrival - b.arrival);
+  return { approvedResponseCount: approvedSessions.rows.length, questions: aggregated.map(entry => entry.card), error: answers.error ?? approvedSessions.error ?? null };
 }
 
 /** Idempotent public survey writes commit the session and all answers in one transaction. */

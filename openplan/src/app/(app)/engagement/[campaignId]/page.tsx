@@ -288,7 +288,7 @@ export default async function EngagementCampaignDetailPage({
   const surveyQuestions = await loadSurveyBuilderDefinition(supabase, campaign.id);
   // Survey RESULTS read the sensitive response tables → service-role (RLS proven
   // by the campaign membership check above). Reads stay confined to survey-responses.ts.
-  const surveyResults = await aggregateCampaignSurvey(createServiceRoleClient(), campaign.id);
+  const surveyResults = await aggregateCampaignSurvey(createServiceRoleClient(), campaign.id, campaign.configuration_version_id);
   // Close-loop entries are operator-authored (RLS client is fine — membership proven above).
   const closeLoopEntries = await loadCloseLoopEntries(supabase, campaign.id);
   // Operator inbox — engagement_notifications has a member SELECT policy, so the

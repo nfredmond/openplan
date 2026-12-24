@@ -427,6 +427,20 @@ vi.mock("@/lib/supabase/server", () => {
   };
 });
 
+// The real aggregation, watched: the page decides which saved definition is
+// "the survey as asked today", and only the call's arguments show that it did.
+const aggregateCampaignSurveySpy = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/engagement/survey-responses", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/engagement/survey-responses")>();
+  return {
+    ...actual,
+    aggregateCampaignSurvey: (...args: Parameters<typeof actual.aggregateCampaignSurvey>) => {
+      aggregateCampaignSurveySpy(...args);
+      return actual.aggregateCampaignSurvey(...args);
+    },
+  };
+});
+
 vi.mock("@/components/engagement/engagement-campaign-controls", () => ({
   // The calendar is exposed so the participation inputs' zone wiring can be checked.
   EngagementCampaignControls: ({ calendar }: { calendar?: { timeZone: string; source: string } }) => (
@@ -1617,6 +1631,23 @@ describe("EngagementCampaignDetailPage", () => {
       );
       // No setup steps on a live campaign.
       expect(screen.queryByTestId("publish-step-share_token")).not.toBeInTheDocument();
+    });
+
+    it("tells the survey results which saved definition is the one in use", async () => {
+      // Without it no result card can say it is an earlier form of a question,
+      // and cards fall back to the order answers arrived in.
+      campaignMaybeSingleMock.mockResolvedValueOnce({
+        data: campaignRow({ configuration_version_id: "50000000-0000-4000-8000-0000000000c1" }),
+        error: null,
+      });
+
+      await renderPage();
+
+      expect(aggregateCampaignSurveySpy).toHaveBeenLastCalledWith(
+        expect.anything(),
+        "50000000-0000-4000-8000-000000000001",
+        "50000000-0000-4000-8000-0000000000c1"
+      );
     });
 
     it("derives the setup steps from the campaign's real saved state", async () => {
