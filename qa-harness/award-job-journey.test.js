@@ -1142,3 +1142,18 @@ test('award screen scans use verified link receipts without manufacturing an HTT
     assert.throws(() => lib.assertAwardScreen({ ...scan, ...changes }, job), /did not reach its route/);
   }
 });
+
+test('an emailed link that lands on the button page is pressed, and one that lands past it is not', async () => {
+  const { pressEmailedLinkButton } = require('./journey-browser-lib');
+  const visit = async (url) => {
+    const calls = [];
+    await pressEmailedLinkButton({
+      url: () => url,
+      waitForNavigation: async () => { calls.push('wait'); },
+      click: async (selector) => { calls.push(selector); },
+    });
+    return calls;
+  };
+  assert.deepEqual(await visit(PROOF_ORIGIN + '/auth/confirm?token_hash=x&type=signup'), ['wait', 'form[method=post] button[type=submit]']);
+  assert.deepEqual(await visit(PROOF_ORIGIN + '/dashboard'), []);
+});
