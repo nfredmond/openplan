@@ -106,6 +106,8 @@ export type ProjectControlsSummary = {
     totalCount: number;
     overdueCount: number;
     upcomingCount: number;
+    /** Sent packets: on the list, neither overdue nor upcoming. */
+    withReviewerCount: number;
     nextDeadline: ProjectControlDeadlineItem | null;
     items: ProjectControlDeadlineItem[];
   };
@@ -237,6 +239,7 @@ export function buildProjectControlsSummary(
     totalCount: deadlineItems.length,
     overdueCount: ourDeadlineItems.filter((item) => item.isOverdue).length,
     upcomingCount: ourDeadlineItems.filter((item) => !item.isOverdue).length,
+    withReviewerCount: sentSubmittalItems.length,
     nextDeadline: deadlineItems[0] ?? null,
     items: deadlineItems.slice(0, 4),
   };

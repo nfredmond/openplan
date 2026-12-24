@@ -66,7 +66,8 @@ describe("project controls, a sent submittal past its due date", () => {
     // The milestone on March 20 is next, though the sent packet's date is earlier.
     expect(summary.deadlineSummary.nextDeadline?.title).toBe("Design review");
     expect(summary.deadlineSummary.items.map((entry) => entry.label)).toEqual(["Milestone due", "With reviewer"]);
-    expect(summary.deadlineSummary).toMatchObject({ totalCount: 2, overdueCount: 0, upcomingCount: 1 });
+    // Overdue, upcoming and with reviewer add up to the total the board shows.
+    expect(summary.deadlineSummary).toMatchObject({ totalCount: 2, overdueCount: 0, upcomingCount: 1, withReviewerCount: 1 });
   });
 
   it.each(["draft", "internal_review", "revise_and_resubmit", null])("is overdue to send while its status is %s", (status) => {
@@ -77,6 +78,7 @@ describe("project controls, a sent submittal past its due date", () => {
     expect(summary.nextSubmittal?.title).toBe("Authorization packet");
     expect(summary.controlHealth).toBe("attention");
     expect(summary.deadlineSummary.items[0]).toMatchObject({ label: "Submittal overdue", tone: "danger", isOverdue: true });
+    expect(summary.deadlineSummary).toMatchObject({ totalCount: 2, overdueCount: 1, upcomingCount: 1, withReviewerCount: 0 });
     expect(summary.recommendedNextAction).toMatchObject({
       label: "Recover overdue submittal",
       detail: "1 submittal is overdue to send. Reconfirm the packet owner and due date.",

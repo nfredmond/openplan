@@ -1044,6 +1044,7 @@ describe("ProjectDetailPage", () => {
         totalCount: 0,
         overdueCount: 0,
         upcomingCount: 0,
+        withReviewerCount: 0,
         nextDeadline: null,
         items: [],
       },
