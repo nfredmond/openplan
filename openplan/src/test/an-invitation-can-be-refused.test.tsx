@@ -27,6 +27,11 @@ vi.mock("next/navigation", () => ({
 }));
 
 const getUserMock = vi.fn();
+const signOutMock = vi.fn();
+
+vi.mock("@/lib/supabase/client", () => ({
+  createClient: () => ({ auth: { signOut: signOutMock } }),
+}));
 const loadInvitationByTokenMock = vi.fn();
 const getUserByIdMock = vi.fn();
 const workspaceMaybeSingleMock = vi.fn();
@@ -74,6 +79,7 @@ describe("an invitation can be refused", () => {
     loadInvitationByTokenMock.mockResolvedValue({ ok: true, invitation: INVITATION });
     getUserByIdMock.mockResolvedValue({ data: { user: { email: "director@city.example" } } });
     workspaceMaybeSingleMock.mockResolvedValue({ data: { name: "City of Example" }, error: null });
+    signOutMock.mockResolvedValue({ error: null });
     vi.stubGlobal("fetch", vi.fn());
   });
 
@@ -114,6 +120,8 @@ describe("an invitation can be refused", () => {
       );
     });
     expect(await screen.findByText(/Invitation declined/i)).toBeInTheDocument();
+    // A declined invitation is not the end of the road for a signed-in person.
+    expect(screen.getByRole("link", { name: "Go to your dashboard" })).toHaveAttribute("href", "/dashboard");
     // Declining must not land them in the workspace they just refused.
     expect(routerPush).not.toHaveBeenCalled();
   });
@@ -169,15 +177,56 @@ describe("an invitation can be refused", () => {
     expect(screen.getByText(/personal@example.com/)).toBeInTheDocument();
   });
 
+  it("lets the wrong account sign out and come straight back to the same invitation", async () => {
+    getUserMock.mockResolvedValue({ data: { user: { id: "user-2", email: "personal@example.com" } } });
+    await renderPage("tok/abc 123");
+
+    await act(async () =>
+      fireEvent.click(screen.getByRole("button", { name: "Sign out and use the invited address" }))
+    );
+
+    expect(signOutMock).toHaveBeenCalledTimes(1);
+    // This browser only: other devices on the personal account stay signed in.
+    expect(signOutMock).toHaveBeenCalledWith({ scope: "local" });
+    expect(routerPush).toHaveBeenCalledTimes(1);
+    const destination = new URL(String(routerPush.mock.calls[0][0]), "http://localhost");
+    expect(destination.pathname).toBe("/sign-in");
+    expect(destination.searchParams.get("invite")).toBe("tok/abc 123");
+    expect(destination.searchParams.get("redirect")).toBe("/invitations/tok%2Fabc%20123");
+    // Switching accounts answers nothing.
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("stays put and says so when signing out fails", async () => {
+    getUserMock.mockResolvedValue({ data: { user: { id: "user-2", email: "personal@example.com" } } });
+    signOutMock.mockResolvedValue({ error: { message: "network" } });
+    await renderPage();
+
+    await act(async () =>
+      fireEvent.click(screen.getByRole("button", { name: "Sign out and use the invited address" }))
+    );
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/still signed in/i);
+    expect(routerPush).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Sign out and use the invited address" })).toBeEnabled();
+  });
+
+  it("offers no account switch to the invited account itself", async () => {
+    await renderPage();
+    expect(screen.queryByRole("button", { name: /sign out/i })).toBeNull();
+  });
+
   it("distinguishes an expired invitation from one that was withdrawn", async () => {
     loadInvitationByTokenMock.mockResolvedValue({ ok: false, reason: "expired", invitation: INVITATION });
     const expired = await renderPage();
     expect(expired.container.textContent).toMatch(/has expired/i);
+    expect(screen.getByRole("link", { name: "Go to your dashboard" })).toHaveAttribute("href", "/dashboard");
     expired.unmount();
 
     loadInvitationByTokenMock.mockResolvedValue({ ok: false, reason: "not_pending", invitation: INVITATION });
     const withdrawn = await renderPage();
     expect(withdrawn.container.textContent).toMatch(/no longer open/i);
+    expect(screen.getByRole("link", { name: "Go to your dashboard" })).toHaveAttribute("href", "/dashboard");
   });
 
   it("does not blame the link when the read itself failed", async () => {
