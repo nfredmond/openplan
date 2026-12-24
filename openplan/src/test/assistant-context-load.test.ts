@@ -149,9 +149,13 @@ function createSupabaseStub() {
         return {
           select() {
             return {
-              eq() {
+              // The database refuses `id = null` for a uuid column.
+              eq(_column: string, value: unknown) {
                 return {
-                  maybeSingle: async () => ({ data: null }),
+                  maybeSingle: async () =>
+                    value === null
+                      ? { data: null, error: { message: 'invalid input syntax for type uuid: "null"' } }
+                      : { data: null },
                 };
               },
             };
@@ -693,6 +697,8 @@ describe("loadAssistantContext", () => {
 
     expect(context.report.generatedAt).toBe("2026-03-28T18:00:00.000Z");
     expect(context.latestArtifact?.generatedAt).toBe("2026-03-28T18:00:00.000Z");
+    // This packet has no project. That is not a project that failed to load.
+    expect(context.unreadable ?? []).toEqual([]);
 
     const preview = buildAssistantPreview(context);
 

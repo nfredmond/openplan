@@ -155,13 +155,13 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
     rtpProjectLinksResult,
     rtpCampaignsResult,
   ] = await Promise.all([
-    supabase
-      .from("projects")
-        .select(
-          "workspace_id, name, summary, status, plan_type, delivery_phase, id, updated_at, jurisdiction_context, place_label, place_country_code, place_subdivision_code"
-        )
-        .eq("id", report.project_id)
-        .maybeSingle(),
+    report.project_id
+      ? supabase
+          .from("projects")
+          .select("workspace_id, name, summary, status, plan_type, delivery_phase, id, updated_at, jurisdiction_context, place_label, place_country_code, place_subdivision_code")
+          .eq("id", report.project_id)
+          .maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
     report.rtp_cycle_id
       ? supabase
           .from("rtp_cycles")

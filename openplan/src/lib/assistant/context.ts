@@ -3918,11 +3918,15 @@ async function loadReportContext(
   }
 
   const [projectResult, rtpCycleResult, sectionsResult, reportRunLinksResult, artifactsResult] = await Promise.all([
-    supabase
-      .from("projects")
-      .select("id, name, summary, updated_at")
-      .eq("id", report.project_id)
-      .maybeSingle(),
+    // A regional or campaign report has no project. Asking for one anyway is a
+    // failed read, which told the assistant every such report had lost its project.
+    report.project_id
+      ? supabase
+          .from("projects")
+          .select("id, name, summary, updated_at")
+          .eq("id", report.project_id)
+          .maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
     report.rtp_cycle_id
       ? supabase
           .from("rtp_cycles")
