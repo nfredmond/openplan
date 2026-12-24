@@ -281,6 +281,18 @@ describe("POST /api/workspaces/invitations", () => {
     expect(createWorkspaceInvitationMock).not.toHaveBeenCalled();
   });
 
+  it.each([
+    [{ email: "a@b" }, "Check the email address and try again."],
+    [{ email: "a@b.gov", role: "superuser" }, "Could not create the invitation. Reload the page and try again."],
+  ])("explains a refused form in plain words: %j", async (fields, error) => {
+    const response = await postWorkspaceInvitation(
+      invitationRequest({ workspaceId: "11111111-1111-4111-8111-111111111111", ...fields })
+    );
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error });
+  });
+
   it("still invites when a listed account was deleted a moment ago", async () => {
     getUserByIdMock.mockResolvedValue({ data: { user: null }, error: { status: 404 } });
     expect((await inviteDesmond()).status).toBe(201);

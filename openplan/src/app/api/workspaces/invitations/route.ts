@@ -118,7 +118,7 @@ export async function DELETE(request: NextRequest) {
   if (!body.ok) return body.response;
   const parsed = revokeSchema.safeParse(body.data);
   if (!parsed.success) {
-    return NextResponse.json({ error: "Invalid revoke payload" }, { status: 400 });
+    return NextResponse.json({ error: "Could not withdraw the invitation. Reload the page and try again." }, { status: 400 });
   }
 
   const supabase = await createClient();
@@ -168,7 +168,15 @@ export async function POST(request: NextRequest) {
 
   if (!parsed.success) {
     audit.warn("workspace_invitation_validation_failed", { issues: parsed.error.issues.length });
-    return NextResponse.json({ error: "Invalid workspace invitation payload" }, { status: 400 });
+    const wrongEmail = parsed.error.issues.some((issue) => issue.path[0] === "email");
+    return NextResponse.json(
+      {
+        error: wrongEmail
+          ? "Check the email address and try again."
+          : "Could not create the invitation. Reload the page and try again.",
+      },
+      { status: 400 }
+    );
   }
 
   const supabase = await createClient();
@@ -290,6 +298,6 @@ export async function POST(request: NextRequest) {
       message: error instanceof Error ? error.message : "unknown",
       durationMs: Date.now() - startedAt,
     });
-    return NextResponse.json({ error: "Failed to create workspace invitation" }, { status: 500 });
+    return NextResponse.json({ error: "Could not create the invitation. Try again." }, { status: 500 });
   }
 }
