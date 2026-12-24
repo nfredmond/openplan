@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { reviewPortfolioImport, reviewPortfolioWorkbook, type PortfolioSheetConfiguration } from "@/lib/projects/portfolio-import";
+import { reviewPortfolioWorkbook, type PortfolioSheetConfiguration } from "@/lib/projects/portfolio-import";
 
 const configuration: PortfolioSheetConfiguration = {
   worksheetIndex: 0, headerRow: 1, mapping: { name: 0, estimatedCost: 1 },
@@ -17,23 +17,11 @@ function review(csv: string, config = configuration) {
 }
 
 describe("portfolio cost price-year evidence", () => {
-  it.each([0, 3001, 2022.5])("does not turn an invalid explicit default %s into an unknown year", (priceYear) => {
-    expect(() => reviewPortfolioImport({
-      bytes: new TextEncoder().encode("Name,Cost\nBridge,4200000"),
-      mapping: configuration.mapping,
+  it.each([0, 3001, 2022.5])("does not turn an invalid explicit default %s into an unknown year", async (priceYear) => {
+    await expect(review("Name,Cost\nBridge,4200000", {
+      ...configuration,
       defaults: { ...configuration.defaults, cost: { ...configuration.defaults.cost!, priceYear } },
-    })).toThrowError(expect.objectContaining({ code: "missing_cost_defaults" }));
-  });
-
-  it("preserves unknown price-year evidence in the legacy CSV reviewer too", () => {
-    const result = reviewPortfolioImport({
-      bytes: new TextEncoder().encode("Name,Cost\nBridge,4200000"),
-      mapping: configuration.mapping, defaults: configuration.defaults,
-    });
-    expect(result.rows[0]).toMatchObject({
-      estimatedCost: { amount: "4200000", currency: "USD", priceYear: null },
-      state: "warning", errors: [], warnings: [{ code: "unknown_price_year" }],
-    });
+    })).rejects.toMatchObject({ code: "missing_cost_defaults" });
   });
 
   it("retains a cost with an unknown year and warns instead of inventing the current year", async () => {
