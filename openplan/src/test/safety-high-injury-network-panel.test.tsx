@@ -530,3 +530,39 @@ describe("the network markers (D7)", () => {
     }
   });
 });
+
+describe("the network files", () => {
+  const saved: Array<{ name: string; blob: Blob }> = [];
+  beforeEach(() => {
+    saved.length = 0;
+    let blob: Blob;
+    URL.createObjectURL = (value) => { blob = value as Blob; return "blob:network"; };
+    URL.revokeObjectURL = () => undefined;
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+      saved.push({ name: this.download, blob });
+    });
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it("downloads the listed pieces as a table and a map layer", async () => {
+    renderPanel({ retrievalTruncated: true });
+    fireEvent.click(screen.getByRole("button", { name: "Network table (CSV)" }));
+    fireEvent.click(screen.getByRole("button", { name: "Network map layer (GeoJSON)" }));
+    expect(saved.map((file) => file.name)).toEqual([
+      "openplan-high-injury-network-2022-2024.csv",
+      "openplan-high-injury-network-2022-2024.geojson",
+    ]);
+    const csv = await saved[0].blob.text();
+    expect(csv).toContain("Oak Avenue");
+    expect(csv).toContain("Source,Statewide crash file");
+    expect(csv).toContain("INCOMPLETE");
+    const layer = JSON.parse(await saved[1].blob.text());
+    expect(layer.features).toHaveLength(2);
+    expect(layer.openplan.listed).toBe("Top 2 of 5 road pieces with crashes");
+  });
+
+  it("offers no file when nothing is listed", () => {
+    renderPanel({ network: { ...network(), segments: [] } as HighInjuryNetwork });
+    expect(screen.queryByRole("button", { name: /Network/ })).toBeNull();
+  });
+});

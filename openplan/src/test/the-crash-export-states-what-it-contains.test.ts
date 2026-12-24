@@ -91,7 +91,7 @@ describe("the export states which subset it is", () => {
       expect(lines.some((line) => line.startsWith(`${facet.label}:`)), facet.label).toBe(true);
     }
     expect(lines).toContain("Severity: Fatal, Serious injury");
-    expect(lines).toContain("Collision year: 2021–2025");
+    expect(lines).toContain("Collision year: 2021 to 2025");
     // Unconstrained facets say so IN WORDS rather than being absent, because an
     // absent line reads as "this dimension was filtered somehow".
     expect(lines.some((line) => /^Lighting: all \(no filter applied\)$/.test(line))).toBe(true);
