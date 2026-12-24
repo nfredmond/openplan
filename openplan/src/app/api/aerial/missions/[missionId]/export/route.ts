@@ -5,10 +5,10 @@ import { createApiAuditLogger } from "@/lib/observability/audit";
  * SUPERSEDED — 410 Gone.
  *
  * This endpoint exported the mission AOI's PERIMETER as waypoints in a
- * private JSON shape ("natford-dji-1") that no DJI app could import, with
- * defaults (90 m, 5 m/s) nobody had authored. It is replaced by the
- * flight-plan exports, which serve the planner-authored, generated-and-saved
- * survey grid in formats a crew can actually fly:
+ * private JSON shape that no DJI app could import, with defaults
+ * (90 m, 5 m/s) nobody had authored. It is replaced by the flight-plan
+ * exports, which serve the planner-authored, generated-and-saved survey grid
+ * in formats a crew can actually fly:
  *
  *   GET /api/aerial/missions/[missionId]/flight-plan/export?format=wpml|litchi|kml
  *
