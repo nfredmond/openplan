@@ -196,6 +196,68 @@ function slugify(value: string): string {
 }
 
 // ---------------------------------------------------------------------------
+// The plan's recorded status
+// ---------------------------------------------------------------------------
+
+/**
+ * How the page names the plan, by the status staff recorded.
+ *
+ * The page repeats that status and never decides it. An adopted plan still
+ * shared by link must not call itself a draft, and a status this page does not
+ * know gets no qualifier at all rather than a guessed one.
+ */
+function describePlanStatus(status: string | null): {
+  /** After "Regional Transportation Plan ·" and the plan title. Null when unknown. */
+  qualifier: string | null;
+  /** Inside the footer sentence: "a read-only public view of ...". */
+  phrase: string;
+  description: string;
+  /** Adopted or archived: the comment period is over and the text is not a draft. */
+  settled: boolean;
+} {
+  switch (status) {
+    case "draft":
+      return {
+        qualifier: "Draft",
+        phrase: "a draft plan",
+        description: "A draft Regional Transportation Plan, published by the agency.",
+        settled: false,
+      };
+    case "public_review":
+      return {
+        qualifier: "Draft for public review",
+        phrase: "a draft plan",
+        description: "The draft Regional Transportation Plan, published by the agency for public review.",
+        settled: false,
+      };
+    case "adopted":
+      return {
+        qualifier: "Adopted plan",
+        phrase: "an adopted plan",
+        description: "An adopted Regional Transportation Plan, published by the agency.",
+        settled: true,
+      };
+    case "archived":
+      return {
+        qualifier: "Archived plan",
+        phrase: "an archived plan",
+        description: "An archived Regional Transportation Plan, published by the agency.",
+        settled: true,
+      };
+    default:
+      return {
+        qualifier: null,
+        phrase: "a plan",
+        description: "A Regional Transportation Plan, published by the agency.",
+        settled: false,
+      };
+  }
+}
+
+/** The plan was not read, so its status is unknown and no qualifier is claimed. */
+const PLAN_KIND = "Regional Transportation Plan";
+
+// ---------------------------------------------------------------------------
 // The public-review window
 // ---------------------------------------------------------------------------
 
@@ -416,29 +478,30 @@ export async function generateMetadata({
   // people — and the NOT-FOUND branch matters just as much as the found one,
   // because a crawler that reaches a revoked token still records the URL.
   if (!shareToken || shareToken.length < 8) {
-    return { title: "Draft plan for public review", robots: NO_INDEX };
+    return { title: PLAN_KIND, robots: NO_INDEX };
   }
 
   const supabase = createServiceRoleClient();
   const cycleResult = await supabase
     .from("rtp_cycles")
-    .select("title")
+    .select("title, status")
     .eq("public_share_token", shareToken)
     .eq("public_share_enabled", true)
     .maybeSingle();
 
   if (cycleResult.error) {
-    return { title: "Draft plan for public review", robots: NO_INDEX };
+    return { title: PLAN_KIND, robots: NO_INDEX };
   }
 
-  const cycle = cycleResult.data as { title: string } | null;
+  const cycle = cycleResult.data as { title: string; status: string | null } | null;
   if (!cycle) {
-    return { title: "Draft plan for public review", robots: NO_INDEX };
+    return { title: PLAN_KIND, robots: NO_INDEX };
   }
 
+  const planStatus = describePlanStatus(cycle.status);
   return {
-    title: `${cycle.title} · Draft for public review`,
-    description: "The draft Regional Transportation Plan, published by the agency for public review.",
+    title: planStatus.qualifier ? `${cycle.title} · ${planStatus.qualifier}` : cycle.title,
+    description: planStatus.description,
     robots: NO_INDEX,
   };
 }
@@ -496,9 +559,7 @@ export default async function PublicRtpDocumentPage({
     return (
       <article className={PAGE_COLUMN}>
         <header className="border-b border-border pb-6">
-          <p className="text-xs font-semibold text-muted-foreground">
-            Regional Transportation Plan · Draft for public review
-          </p>
+          <p className="text-xs font-semibold text-muted-foreground">{PLAN_KIND}</p>
           <h1 className="min-w-0 break-words [overflow-wrap:anywhere] mt-2 text-[2rem] font-semibold leading-tight tracking-tight text-foreground sm:text-[2.35rem]">
             Plan unavailable
           </h1>
@@ -685,12 +746,18 @@ export default async function PublicRtpDocumentPage({
           },
         ].filter((group) => group.links.length > 0);
 
+  const planStatus = describePlanStatus(cycle.status);
   const reviewWindow = describePublicReviewWindow({
     status: cycle.status,
     openAt: cycle.public_review_open_at,
     closeAt: cycle.public_review_close_at,
     now: new Date(),
   });
+
+  const reviewClosedLabel =
+    planStatus.settled && reviewWindow.state === "closed"
+      ? formatInstant(cycle.public_review_close_at)
+      : null;
 
   const horizon =
     typeof cycle.horizon_start_year === "number" && typeof cycle.horizon_end_year === "number"
@@ -703,7 +770,7 @@ export default async function PublicRtpDocumentPage({
     <article className={PAGE_COLUMN}>
       <header className="border-b border-border pb-6">
         <p className="text-xs font-semibold text-muted-foreground">
-          Regional Transportation Plan · Draft for public review
+          {planStatus.qualifier ? `${PLAN_KIND} · ${planStatus.qualifier}` : PLAN_KIND}
         </p>
         <h1 className="min-w-0 break-words [overflow-wrap:anywhere] mt-2 text-[2rem] font-semibold leading-tight tracking-tight text-foreground sm:text-[2.35rem]">{cycle.title}</h1>
         <p className="mt-2 text-[0.95rem] text-muted-foreground">
@@ -734,30 +801,56 @@ export default async function PublicRtpDocumentPage({
         </div>
       ) : null}
 
-      {/* RULE 4. Stated plainly, and never a reason to hide the document. */}
-      <section id="public-review" className="mt-6">
-        <div
-          className={
-            reviewWindow.state === "open"
-              ? "rounded-lg border border-emerald-300/50 bg-emerald-50/50 p-4 dark:border-emerald-900/40 dark:bg-emerald-950/20"
-              : "rounded-lg border border-border bg-muted/30 p-4"
-          }
-        >
-          <h2 className={`${NOTICE_HEADING} text-foreground`}>Public review period</h2>
-          <p className={`mt-2 ${PROSE} text-foreground`}>{reviewWindow.headline}</p>
-          <p className={`mt-2 ${PROSE} text-muted-foreground`}>{reviewWindow.detail}</p>
-          <p className="mt-3 text-[0.95rem] text-muted-foreground">
-            The whole draft is readable below whether or not the comment period is open.
-          </p>
-        </div>
-        {reviewWindow.conflict ? (
-          <div className="mt-2">
-            <Notice tone="warning" headingLevel={3} title="Public review record conflict">
-              <p>{reviewWindow.conflict}</p>
-            </Notice>
+      {/*
+        RULE 4. Stated plainly, and never a reason to hide the document.
+
+        An adopted or archived plan gets no review box: every sentence in it
+        speaks of a draft and of comments that may still count. It gets one
+        line, and only when the recorded close date has passed. A close date
+        still ahead is the record conflict below, not a closed review.
+      */}
+      {planStatus.settled ? (
+        reviewClosedLabel || reviewWindow.conflict ? (
+          <section id="public-review" className="mt-6">
+            {reviewClosedLabel ? (
+              <p className="text-[0.95rem] text-muted-foreground">
+                Public review closed {reviewClosedLabel}
+              </p>
+            ) : null}
+            {reviewWindow.conflict ? (
+              <div className={reviewClosedLabel ? "mt-2" : undefined}>
+                <Notice tone="warning" title="Public review record conflict">
+                  <p>{reviewWindow.conflict}</p>
+                </Notice>
+              </div>
+            ) : null}
+          </section>
+        ) : null
+      ) : (
+        <section id="public-review" className="mt-6">
+          <div
+            className={
+              reviewWindow.state === "open"
+                ? "rounded-lg border border-emerald-300/50 bg-emerald-50/50 p-4 dark:border-emerald-900/40 dark:bg-emerald-950/20"
+                : "rounded-lg border border-border bg-muted/30 p-4"
+            }
+          >
+            <h2 className={`${NOTICE_HEADING} text-foreground`}>Public review period</h2>
+            <p className={`mt-2 ${PROSE} text-foreground`}>{reviewWindow.headline}</p>
+            <p className={`mt-2 ${PROSE} text-muted-foreground`}>{reviewWindow.detail}</p>
+            <p className="mt-3 text-[0.95rem] text-muted-foreground">
+              The whole draft is readable below whether or not the comment period is open.
+            </p>
           </div>
-        ) : null}
-      </section>
+          {reviewWindow.conflict ? (
+            <div className="mt-2">
+              <Notice tone="warning" headingLevel={3} title="Public review record conflict">
+                <p>{reviewWindow.conflict}</p>
+              </Notice>
+            </div>
+          ) : null}
+        </section>
+      )}
 
       {/* --- Financial element ------------------------------------------- */}
       <section id="financial-element" className="mt-14">
@@ -1015,7 +1108,7 @@ export default async function PublicRtpDocumentPage({
               <p>
                 No chapter text is shown below because the chapters could not be loaded, not
                 because the plan has none. What you can see on this page is incomplete in a way
-                nobody can currently describe, so please do not treat it as the whole draft.
+                nobody can currently describe, so please do not treat it as the whole plan.
               </p>
             </Notice>
           </div>
@@ -1079,7 +1172,9 @@ export default async function PublicRtpDocumentPage({
                         </p>
                       ) : null}
                       <p className={`${PROSE} text-muted-foreground`}>
-                        No draft text has been published for this chapter yet.
+                        {planStatus.settled
+                          ? "No text has been published for this chapter."
+                          : "No draft text has been published for this chapter yet."}
                       </p>
                     </div>
                   )}
@@ -1092,8 +1187,8 @@ export default async function PublicRtpDocumentPage({
 
       <footer className="mt-16 border-t border-border pt-5 text-[0.95rem] leading-[1.6] text-muted-foreground">
         <p>
-          This is a read-only public view of a draft plan, published by the agency that wrote it.
-          Costs and revenue are the agency&apos;s own recorded figures; where a figure has not been
+          This is a read-only public view of {planStatus.phrase}, published by the agency that
+          wrote it. Costs and revenue are the agency&apos;s own recorded figures; where a figure has not been
           entered it is shown as not recorded rather than as zero. The adopted plan document
           remains the official record.
         </p>

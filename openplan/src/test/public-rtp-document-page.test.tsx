@@ -473,8 +473,9 @@ describe("public RTP document page — the filters are the access control", () =
     const [read] = readsOf("rtp_cycles");
     expect(filterValue(read, "public_share_token")).toBe(SHARE_TOKEN);
     expect(filterValue(read, "public_share_enabled")).toBe(true);
-    // Without this the tab reads "undefined · Draft for public review".
+    // Without these the tab reads "undefined", or calls an adopted plan a draft.
     expect(read.columns).toContain("title");
+    expect(read.columns).toContain("status");
   });
 
   it("scopes every child read to THIS plan, never to the table at large", async () => {
@@ -792,6 +793,131 @@ describe("public RTP document page — a resident is never left guessing whether
     await renderPage();
 
     expect(screen.queryByText(/Public review record conflict/)).toBeNull();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The recorded status
+// ---------------------------------------------------------------------------
+
+/**
+ * The heading, the tab title and the footer used to say "draft" whatever the
+ * status, so an adopted plan still shared by link called itself a draft.
+ */
+describe("public RTP document page: it names the plan by its recorded status", () => {
+  function setCycle(fields: Record<string, unknown>) {
+    Object.assign(tableData.rtp_cycles as Record<string, unknown>, fields);
+  }
+
+  async function tabTitle() {
+    const metadata = await generateMetadata({ params: Promise.resolve({ shareToken: SHARE_TOKEN }) });
+    return { title: String(metadata.title), description: String(metadata.description) };
+  }
+
+  it("calls a plan in public review a draft for public review", async () => {
+    await renderPage();
+
+    expect(screen.getByText("Regional Transportation Plan · Draft for public review")).toBeTruthy();
+    expect(screen.getByText(/read-only public view of a draft plan,/)).toBeTruthy();
+    expect((await tabTitle()).title).toBe("Example Region RTP 2050 · Draft for public review");
+  });
+
+  it("calls a draft a draft, without saying it is out for review", async () => {
+    setCycle({ status: "draft" });
+
+    await renderPage();
+
+    expect(screen.getByText("Regional Transportation Plan · Draft")).toBeTruthy();
+    const tab = await tabTitle();
+    expect(tab.title).toBe("Example Region RTP 2050 · Draft");
+    expect(tab.description).not.toMatch(/public review/i);
+  });
+
+  it("never calls an adopted plan a draft, anywhere on the page or in the tab", async () => {
+    setCycle({
+      status: "adopted",
+      summary: "The plan the board adopted.",
+      public_review_open_at: LAST_MONTH,
+      public_review_close_at: YESTERDAY,
+    });
+
+    const { container } = await renderPage();
+
+    expect(screen.getByText("Regional Transportation Plan · Adopted plan")).toBeTruthy();
+    expect(screen.getByText(/read-only public view of an adopted plan,/)).toBeTruthy();
+    expect(container.textContent ?? "").not.toMatch(/draft/i);
+    // The plan itself is still all there.
+    expect(screen.getByText("Vision, goals, and policy framework")).toBeTruthy();
+    expect(screen.getByText("No text has been published for this chapter.")).toBeTruthy();
+
+    const tab = await tabTitle();
+    expect(tab.title).toBe("Example Region RTP 2050 · Adopted plan");
+    expect(`${tab.title} ${tab.description}`).not.toMatch(/draft/i);
+  });
+
+  it("calls an archived plan archived", async () => {
+    setCycle({ status: "archived", summary: null, public_review_close_at: YESTERDAY });
+
+    const { container } = await renderPage();
+
+    expect(screen.getByText("Regional Transportation Plan · Archived plan")).toBeTruthy();
+    expect(screen.getByText(/read-only public view of an archived plan,/)).toBeTruthy();
+    expect(container.textContent ?? "").not.toMatch(/draft/i);
+    expect((await tabTitle()).title).toBe("Example Region RTP 2050 · Archived plan");
+  });
+
+  it("adds no qualifier for a status it does not know", async () => {
+    setCycle({ status: "superseded" });
+
+    await renderPage();
+
+    expect(screen.getByText("Regional Transportation Plan")).toBeTruthy();
+    expect(screen.getByText(/read-only public view of a plan,/)).toBeTruthy();
+    expect((await tabTitle()).title).toBe("Example Region RTP 2050");
+  });
+
+  it("claims no status when the plan was not read", async () => {
+    tableErrors.rtp_cycles = { message: "permission denied" };
+
+    const { container } = await renderPage();
+
+    expect(screen.getByText("Plan unavailable")).toBeTruthy();
+    expect(container.textContent ?? "").not.toMatch(/draft|adopted|archived/i);
+    expect((await tabTitle()).title).toBe("Regional Transportation Plan");
+
+    tableErrors = {};
+    tableData.rtp_cycles = null;
+    expect((await tabTitle()).title).toBe("Regional Transportation Plan");
+  });
+
+  it("replaces the review box with one line once an adopted plan's review has closed", async () => {
+    setCycle({ status: "adopted", public_review_open_at: LAST_MONTH, public_review_close_at: YESTERDAY });
+
+    await renderPage();
+
+    expect(screen.queryByText("Public review period")).toBeNull();
+    expect(screen.queryByText("Public review has closed")).toBeNull();
+    expect(screen.getByText(/^Public review closed .+ UTC$/)).toBeTruthy();
+    expect(screen.queryByText(/Public review record conflict/)).toBeNull();
+  });
+
+  it("says nothing about review on an adopted plan with no close date on record", async () => {
+    setCycle({ status: "adopted", summary: null, public_review_open_at: null, public_review_close_at: null });
+
+    const { container } = await renderPage();
+
+    expect(container.querySelector("#public-review")).toBeNull();
+    expect(container.textContent ?? "").not.toMatch(/public review/i);
+  });
+
+  it("does not say review closed on a date that has not come, and keeps the conflict warning", async () => {
+    setCycle({ status: "adopted", public_review_open_at: LAST_MONTH, public_review_close_at: NEXT_MONTH });
+
+    await renderPage();
+
+    expect(screen.queryByText(/^Public review closed /)).toBeNull();
+    expect(screen.queryByText("Public review period")).toBeNull();
+    expect(screen.getByText(/Public review record conflict/)).toBeTruthy();
   });
 });
 
