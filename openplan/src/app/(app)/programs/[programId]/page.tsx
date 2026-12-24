@@ -972,8 +972,8 @@ export default async function ProgramDetailPage({
                             </p>
                             <MetaList>
                               <MetaItem>Agency {opportunity.agency_name || "Not set"}</MetaItem>
-                              <MetaItem>Owner {opportunity.owner_label || "Unassigned"}</MetaItem>
-                              <MetaItem>Cadence {opportunity.cadence_label || "Not set"}</MetaItem>
+                              <MetaItem>Lead contact {opportunity.owner_label || "Not set"}</MetaItem>
+                              <MetaItem>Application frequency {opportunity.cadence_label || "Not set"}</MetaItem>
                               <MetaItem>Likely {formatMoney(opportunity.expected_award_amount, { precision: "whole", absent: "Not set" })}</MetaItem>
                               <MetaItem>Opens {formatProgramDateTime(opportunity.opens_at)}</MetaItem>
                               <MetaItem>Closes {formatProgramDateTime(opportunity.closes_at)}</MetaItem>

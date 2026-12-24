@@ -855,8 +855,8 @@ export default async function ProgramsPage({
                   </span>
                   <span className="module-record-chip">Window {formatFiscalWindow(program.fiscal_year_start, program.fiscal_year_end)}</span>
                   <span className="module-record-chip">Project {program.project?.name ?? "No primary project"}</span>
-                  <span className="module-record-chip">Owner {program.owner_label ?? "Unassigned"}</span>
-                  <span className="module-record-chip">Cadence {program.cadence_label ?? "Not set"}</span>
+                  <span className="module-record-chip">Program lead {program.owner_label ?? "Not set"}</span>
+                  <span className="module-record-chip">Program frequency {program.cadence_label ?? "Not set"}</span>
                   {rowBasisUnreadable ? (
                     <span className="module-record-chip">Linkage counts unavailable</span>
                   ) : (
@@ -1016,8 +1016,8 @@ export default async function ProgramsPage({
 
                   <div className="module-record-meta">
                     <span className="module-record-chip">Agency {opportunity.agency_name ?? "Not set"}</span>
-                    <span className="module-record-chip">Owner {opportunity.owner_label ?? "Unassigned"}</span>
-                    <span className="module-record-chip">How often {opportunity.cadence_label ?? "Not set"}</span>
+                    <span className="module-record-chip">Lead contact {opportunity.owner_label ?? "Not set"}</span>
+                    <span className="module-record-chip">Application frequency {opportunity.cadence_label ?? "Not set"}</span>
                     <span className="module-record-chip">Likely {formatMoney(opportunity.expected_award_amount, { precision: "whole", absent: "Not set" })}</span>
                     <span className="module-record-chip">Opens {formatProgramDateTime(opportunity.opens_at)}</span>
                     <span className="module-record-chip">Closes {formatProgramDateTime(opportunity.closes_at)}</span>

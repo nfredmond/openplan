@@ -253,6 +253,13 @@ describe("ProgramsPage", () => {
     ).toBe(true);
   });
 
+  it("names a program's lead and frequency as the form that records them does", async () => {
+    await renderPage();
+    expect(screen.getByText("Program lead Planner")).toBeInTheDocument();
+    expect(screen.getByText("Program frequency Quarterly")).toBeInTheDocument();
+    expect(screen.queryByText(/^(Owner|Cadence|How often) /)).not.toBeInTheDocument();
+  });
+
   it("explains when filters hide existing programming cycles", async () => {
     await renderPage({ status: "programmed" });
 

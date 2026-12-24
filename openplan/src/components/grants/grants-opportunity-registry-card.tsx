@@ -166,8 +166,8 @@ export function GrantsOpportunityRegistryCard({
             <span className="module-record-chip">Solicitation {opportunity.solicitation_number}</span>
           ) : null}
           <span className="module-record-chip">Agency {opportunity.agency_name ?? "Not set"}</span>
-          <span className="module-record-chip">Owner {opportunity.owner_label ?? "Unassigned"}</span>
-          <span className="module-record-chip">Cadence {opportunity.cadence_label ?? "Not set"}</span>
+          <span className="module-record-chip">Lead contact {opportunity.owner_label ?? "Not set"}</span>
+          <span className="module-record-chip">Application frequency {opportunity.cadence_label ?? "Not set"}</span>
           <span className="module-record-chip">Likely {formatMoney(opportunity.expected_award_amount, { precision: "whole", absent: "Not set" })}</span>
           <span className="module-record-chip">Opens {formatDeadline(opportunity.opens_at, "opens", timeZone)}</span>
           <span className="module-record-chip">Closes {formatDeadline(opportunity.closes_at, "closes", timeZone)}</span>

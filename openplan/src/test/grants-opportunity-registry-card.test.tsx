@@ -92,7 +92,10 @@ describe("GrantsOpportunityRegistryCard", () => {
       screen.getByRole("heading", { name: "Bridge Replacement HBP" })
     ).toBeInTheDocument();
     expect(screen.getByText(/Agency Caltrans/)).toBeInTheDocument();
-    expect(screen.getByText(/Owner Program lead/)).toBeInTheDocument();
+    // The same names the forms use for these two boxes.
+    expect(screen.getByText("Lead contact Program lead")).toBeInTheDocument();
+    expect(screen.getByText("Application frequency Annual")).toBeInTheDocument();
+    expect(screen.queryByText(/^(Owner|Cadence) /)).toBeNull();
     expect(screen.getByText(/Project Main St Bridge/)).toBeInTheDocument();
     expect(screen.getByTestId("decision-controls")).toHaveAttribute(
       "data-opportunity-id",
@@ -171,6 +174,24 @@ describe("GrantsOpportunityRegistryCard", () => {
     fireEvent.click(screen.getByText("Edit recorded dates"));
     expect(screen.getByText(/Browser time zone/)).toBeInTheDocument();
     expect(screen.queryByText(note)).toBeNull();
+  });
+
+  // The form said "Lead contact" and "Application frequency". The card showed
+  // the same two values as "Owner" and "Cadence".
+  it("names the lead contact and application frequency as its own form does", () => {
+    render(
+      <GrantsOpportunityRegistryCard
+        opportunity={baseOpportunity}
+        activeFocusedOpportunityId={null}
+        projectGrantModelingEvidence={null}
+        projectLinkOptions={[]}
+      />
+    );
+    fireEvent.click(screen.getByText("Edit details"));
+    for (const [label, value] of [["Lead contact", "Program lead"], ["Application frequency", "Annual"]]) {
+      expect(screen.getByLabelText(label)).toHaveValue(value);
+      expect(screen.getByText(`${label} ${value}`)).toBeInTheDocument();
+    }
   });
 
   it("labels a grant pursuit as a grant application (rows without pursuit_kind included)", () => {
