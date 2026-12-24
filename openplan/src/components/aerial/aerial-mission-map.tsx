@@ -37,7 +37,7 @@ import { Map as MapIcon } from "lucide-react";
 import { keepMapSizedToContainer } from "@/lib/mapbox/keep-map-sized";
 import { deploymentMapEngine, startMap, styleForEngine } from "@/lib/maps/map-engine";
 import { extractArtifactGeoref } from "@/lib/aerial/artifact-custody";
-import { isAoiPolygonGeoJson } from "@/lib/aerial/dji-export";
+import { isAoiPolygonGeoJson } from "@/lib/aerial/aoi-polygon";
 import { MapUnavailableNotice } from "@/components/ui/map-unavailable-notice";
 import { OperatorDetail } from "@/components/ui/read-failure-notice";
 import { useAerialOrthoLayers } from "@/components/cartographic/aerial-ortho-layer-context";

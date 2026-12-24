@@ -18,9 +18,9 @@ import { describe, expect, it } from "vitest";
  * feature. It is a feature that does not exist, described by code that looks
  * like it does.
  *
- * This pins BOTH halves of the current arrangement: the tract ingest must stay
- * reachable, and the designation ingest must stay UNREACHABLE, because they are
- * gated differently on purpose.
+ * A second write route, the designation ingest, used to be excused here as
+ * operator-only. It was removed on 2026-12-24: it reported success, and no
+ * analysis ever read what it saved.
  */
 
 const API_GEOGRAPHIES = path.join(process.cwd(), "src", "app", "api", "geographies");
@@ -34,15 +34,7 @@ const UI_ROOTS = [
  * The value is the reason, and it has to be a reason about AUTHORITY — not
  * about effort.
  */
-const OPERATOR_ONLY_BY_DESIGN: Record<string, string> = {
-  "equity-designation/ingest/route.ts":
-    "OPERATOR-ONLY BY DESIGN. It writes caller-supplied disadvantaged-community FLAGS into a table " +
-    "served to every workspace, so it is gated on OPENPLAN_EQUITY_INGEST_TOKEN and answers 403 when " +
-    "that env is unset. Its own header spells out why 'authenticated' is not enough: sign-up is free " +
-    "and ungated, so 'any signed-in user' means 'anyone', and this route decides which communities " +
-    "are labelled disadvantaged. Giving it a UI would hand a stranger a cross-tenant reference-data " +
-    "write. Do not 'fix' this by adding one.",
-};
+const OPERATOR_ONLY_BY_DESIGN: Record<string, string> = {};
 
 function walk(dir: string): string[] {
   if (!statSync(dir, { throwIfNoEntry: false })?.isDirectory()) return [];
@@ -103,19 +95,6 @@ describe("geography write routes are reachable", () => {
     expect(uiSources.some((source) => source.includes(ingest))).toBe(true);
     // And the read that makes its result observable, rather than asserted.
     expect(uiSources.some((source) => source.includes(coverage))).toBe(true);
-  });
-
-  it("keeps the designation ingest UNreachable, and its gate intact", () => {
-    // The other half of the invariant. This one must never gain an entry point.
-    const designation = "/api/geographies/equity-designation/ingest";
-    expect(uiSources.some((source) => source.includes(designation))).toBe(false);
-
-    const source = readFileSync(
-      path.join(API_GEOGRAPHIES, "equity-designation", "ingest", "route.ts"),
-      "utf8"
-    );
-    expect(source).toContain("OPENPLAN_EQUITY_INGEST_TOKEN");
-    expect(source).toContain("timingSafeEqual");
   });
 
   it("keeps the allowlist honest — no entry for a route that no longer writes", () => {

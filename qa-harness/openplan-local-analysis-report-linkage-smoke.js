@@ -393,7 +393,7 @@ async function main() {
       reportTitle,
       ids.sourceAnalysisRunTitle,
       'Selected run summaries',
-      'Analysis query',
+      'Question asked',
       queryText,
     ]) {
       if (!srcDoc.includes(expected)) {
