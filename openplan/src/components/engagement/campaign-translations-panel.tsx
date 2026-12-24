@@ -9,6 +9,9 @@ import { useTranslationWrites } from "./translation-write-recovery";
 import { useTranslationDrafts } from "./translation-draft-recovery";
 import { translationSnapshotSource, type TranslationSnapshot } from "@/lib/engagement/translation-snapshot";
 import { pendingTranslationSchema } from "@/lib/engagement/pending-translation";
+import { TRANSLATION_WRITE_BATCH_MAX } from "@/lib/engagement/translation-write";
+import { buildWorksheet, decodeWorksheet, parseWorksheet, worksheetFileName, WORKSHEET_FILE_MAX_BYTES } from "@/lib/engagement/translation-worksheet";
+import { downloadText } from "@/lib/export/download";
 import { TranslationHistory } from "./translation-history";
 import { useRouter } from "next/navigation";
 import { Languages, Loader2 } from "lucide-react";
@@ -107,6 +110,13 @@ const ACCEPT_CONSEQUENCE =
   "participants are reading right now disappears. The history retains its machine origin. " +
   "Only accept wording you have read.";
 
+const FILE_INPUT_CLASS =
+  "max-w-full min-w-0 text-sm text-muted-foreground file:me-3 file:rounded-md file:border file:border-border/70 file:bg-background file:px-3 file:py-1.5 file:text-sm file:text-foreground";
+
+function translationCount(count: number): string {
+  return `${count} ${count === 1 ? "translation" : "translations"}`;
+}
+
 const PUBLISH_MACHINE_CONSEQUENCE =
   "This publishes the model's wording to the public portal straight away, labelled as a machine " +
   "translation. Residents will see it in their language with a caveat saying a machine produced it, " +
@@ -196,8 +206,11 @@ export function CampaignTranslationsPanel({
   const draftStore = useTranslationDrafts({ userId, workspaceId, campaignId });
   const [historyRevision, setHistoryRevision] = useState(0);
   const [state, setState] = useState<FetchState>({ busy: null, error: null, notice: null });
-  const { reason, setReason } = draftStore;
+  const { reason, setReason, record: draftRecord } = draftStore;
   const [needsRefresh, setNeedsRefresh] = useState(false);
+  /** A chosen worksheet, held as text and re-read against the current wording on every change. */
+  const [worksheet, setWorksheet] = useState<{ name: string; text: string; locale: PortalLocale } | null>(null);
+  const [readingWorksheet, setReadingWorksheet] = useState(false);
   useEffect(() => { setNeedsRefresh(false); }, [snapshot]);
   const writes = useTranslationWrites({ userId, workspaceId, campaignId, canWrite,
     onConfirmed: (_result, pending) => {
@@ -277,6 +290,25 @@ export function CampaignTranslationsPanel({
     return map;
   }, [entries, locale]);
 
+  /** What each box holds now, unsaved wording first. */
+  const boxText = useMemo(() => {
+    const drafts = new Map<string, string>();
+    for (const draft of draftRecord?.entries ?? []) {
+      if (draft.locale === locale) drafts.set(`${draft.entityType}:${draft.entityId}:${draft.field}`, draft.text);
+    }
+    return { unsaved: drafts, of: (key: string) => drafts.get(key) ?? entryByKey.get(key)?.text ?? "" };
+  }, [draftRecord, entryByKey, locale]);
+  const unsavedKeys = fields
+    .filter((field) => {
+      const value = boxText.of(field.key);
+      return field.available !== false && value.trim().length > 0 && value !== (entryByKey.get(field.key)?.text ?? "");
+    })
+    .map((field) => field.key);
+  const worksheetReading = useMemo(
+    () => (worksheet && worksheet.locale === locale ? parseWorksheet(worksheet.text, { fields, locale, current: boxText.of }) : null),
+    [worksheet, locale, fields, boxText]
+  );
+
   const machineKeys = fields.filter((field) => field.available !== false && entryByKey.get(field.key)?.source === "machine").map((f) => f.key);
   const untranslatedKeys = fields.filter((field) => field.available !== false && !entryByKey.has(field.key)).map((f) => f.key);
 
@@ -331,6 +363,54 @@ export function CampaignTranslationsPanel({
   }
 
   async function save(keys: string[]) { await submitManual("save", keys); }
+
+  function downloadWorksheet() {
+    const title = fields.find((field) => field.entity === "campaign" && field.field === "title")?.sourceText;
+    downloadText(buildWorksheet(fields, entries, locale), worksheetFileName(locale, title), "text/csv;charset=utf-8");
+  }
+
+  async function chooseWorksheet(file: File) {
+    setWorksheet(null);
+    if (file.size > WORKSHEET_FILE_MAX_BYTES) {
+      setState({ busy: null, error: "That file is too large to be a translation worksheet. Choose the CSV downloaded from this page.", notice: null });
+      return;
+    }
+    setReadingWorksheet(true);
+    try {
+      const text = decodeWorksheet(await file.arrayBuffer());
+      if (text === null) {
+        setState({ busy: null, error: "That file is not saved as UTF-8, so its letters cannot be trusted. Save it as CSV UTF-8, then load it again.", notice: null });
+      } else {
+        setState({ busy: null, error: null, notice: null });
+        setWorksheet({ name: file.name, text, locale });
+      }
+    } catch {
+      setState({ busy: null, error: "That file could not be read. Choose it again.", notice: null });
+    } finally {
+      setReadingWorksheet(false);
+    }
+  }
+
+  /** Fills the boxes and nothing else: the words stay unsaved until staff save them. */
+  function loadWorksheet() {
+    if (!editable || busy || !snapshot || !worksheetReading?.ok || worksheetReading.apply.length === 0) return;
+    const loaded = translationCount(worksheetReading.apply.length);
+    try {
+      const rows = worksheetReading.apply.map((row) => {
+        const field = fields.find((candidate) => candidate.key === row.key);
+        if (!field) throw new Error("Worksheet field is unavailable");
+        return { address: { entityType: field.entity, entityId: field.entityId, field: field.field }, text: row.text };
+      });
+      const outcome = draftStore.setTexts(snapshot, rows, locale);
+      if (outcome === "not_ready") throw new Error("Drafts are unavailable");
+      setWorksheet(null);
+      setState(outcome === "kept"
+        ? { busy: null, error: null, notice: `${loaded} loaded into the ${englishName} boxes below. Nothing is published until you save.` }
+        : { busy: null, notice: null, error: `${loaded} loaded into the boxes below, but this tab could not keep a copy. Save them or download your drafts before you leave or refresh.` });
+    } catch {
+      setState({ busy: null, error: "Nothing was loaded. Refresh the page, then load the file again.", notice: null });
+    }
+  }
 
   async function requestGeneration(keys: string[]) {
     if (!canWrite || !snapshot || writes.blocked || needsRefresh || !draftStore.ready) return;
@@ -564,7 +644,7 @@ export function CampaignTranslationsPanel({
                 size="sm"
                 variant={candidate === locale ? "default" : "outline"}
                 aria-pressed={candidate === locale}
-                onClick={() => setLocale(candidate)}
+                onClick={() => { setLocale(candidate); setWorksheet(null); }}
               >
                 <span lang={candidate} dir={PORTAL_LOCALE_DIRECTION[candidate]}>
                   {TRANSLATION_LANGUAGE_NATIVE_LABELS[candidate]}
@@ -656,7 +736,100 @@ export function CampaignTranslationsPanel({
               {Math.min(machineKeys.length, acceptBatchMax) === 1 ? "translation" : "translations"} as our wording
             </Button>
           ) : null}
+          {unsavedKeys.length > 1 ? (
+            <Button type="button" size="sm" disabled={busy} onClick={() => void save(unsavedKeys.slice(0, TRANSLATION_WRITE_BATCH_MAX))}>
+              {/* The count this request carries, for the same reason as the accept button. */}
+              Save {translationCount(Math.min(unsavedKeys.length, TRANSLATION_WRITE_BATCH_MAX))} as our wording
+            </Button>
+          ) : null}
         </div>
+      ) : null}
+
+      {editable && fields.some((field) => field.available !== false) ? (
+        <section aria-label="Translator worksheet" className="mt-4 rounded-[0.5rem] border border-border/70 p-3">
+          <h3 className="text-sm font-semibold text-foreground">Translator worksheet ({englishName})</h3>
+          <div className="mt-2 flex flex-wrap items-end gap-x-4 gap-y-3">
+            <Button type="button" size="sm" variant="outline" disabled={busy} onClick={downloadWorksheet}>
+              Download worksheet
+            </Button>
+            <label className="flex min-w-0 flex-col gap-1 text-sm text-foreground">
+              <span>Load completed worksheet</span>
+              <input
+                type="file"
+                accept=".csv,text/csv"
+                disabled={busy || readingWorksheet}
+                className={FILE_INPUT_CLASS}
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  // Cleared so the same file can be chosen again after it is corrected.
+                  event.target.value = "";
+                  if (file) void chooseWorksheet(file);
+                }}
+              />
+            </label>
+          </div>
+          {readingWorksheet ? <p role="status" className="mt-2 text-sm text-muted-foreground">Reading the file…</p> : null}
+          {worksheet && worksheetReading ? (
+            <div className="mt-3 space-y-2 border-t border-border/60 pt-3 text-sm">
+              <p className="break-words font-medium text-foreground">{worksheet.name}</p>
+              {!worksheetReading.ok ? (
+                <div role="alert" className="rounded-[0.5rem] border border-destructive/40 bg-destructive/10 px-3 py-2 text-foreground">
+                  <p>Nothing was loaded.</p>
+                  <ul role="list" className="mt-1 space-y-1">
+                    {worksheetReading.problems.map((problem) => <li key={problem}>{problem}</li>)}
+                  </ul>
+                  <Button type="button" size="sm" variant="ghost" className="mt-2" onClick={() => setWorksheet(null)}>
+                    Close
+                  </Button>
+                </div>
+              ) : (
+                <>
+                  <ul role="list" className="space-y-1 text-foreground">
+                    <li>
+                      {worksheetReading.apply.length > 0
+                        ? `${translationCount(worksheetReading.apply.length)} will fill the boxes below.`
+                        : "This file has nothing new to load."}
+                    </li>
+                    {worksheetReading.blank > 0 ? <li>{worksheetReading.blank} left blank. Those boxes stay as they are.</li> : null}
+                    {worksheetReading.unchanged > 0 ? <li>{worksheetReading.unchanged} already {worksheetReading.unchanged === 1 ? "matches" : "match"}.</li> : null}
+                    {worksheetReading.apply.some((row) => unsavedKeys.includes(row.key)) ? (
+                      <li>
+                        {worksheetReading.apply.filter((row) => unsavedKeys.includes(row.key)).length} will replace unsaved
+                        wording typed on this page.
+                      </li>
+                    ) : null}
+                  </ul>
+                  {worksheetReading.stale.length > 0 ? (
+                    <div className="rounded-[0.5rem] border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-foreground">
+                      <p>{worksheetReading.stale.length} will not load. Type {worksheetReading.stale.length === 1 ? "it" : "them"} in below, or download a new worksheet.</p>
+                      <ul role="list" className="mt-1 space-y-1">
+                        {worksheetReading.stale.map((skipped) => (
+                          <li key={skipped.row}>
+                            Row {skipped.row}: {skipped.label}.{" "}
+                            {skipped.reason === "changed" ? "The original wording changed." : "No longer on the public page."}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ) : null}
+                  <div className="flex flex-wrap gap-2">
+                    {worksheetReading.apply.length > 0 ? (
+                      <Button type="button" size="sm" disabled={busy} onClick={loadWorksheet}>
+                        Load {translationCount(worksheetReading.apply.length)}
+                      </Button>
+                    ) : null}
+                    <Button type="button" size="sm" variant="ghost" onClick={() => setWorksheet(null)}>
+                      {worksheetReading.apply.length > 0 ? "Cancel" : "Close"}
+                    </Button>
+                  </div>
+                  {worksheetReading.apply.length > 0 ? (
+                    <p className="text-muted-foreground">Nothing is published until you save.</p>
+                  ) : null}
+                </>
+              )}
+            </div>
+          ) : null}
+        </section>
       ) : null}
 
       {fields.length === 0 ? (

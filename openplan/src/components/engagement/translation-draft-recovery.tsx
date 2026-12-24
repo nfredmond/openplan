@@ -40,10 +40,11 @@ export function useTranslationDrafts(scope: TranslationDraftScope) {
     // The page keys this panel by the complete scope.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
-  function remember(next: TranslationDraftRecord) {
+  /** False when the words are on the page but this tab could not keep its copy. */
+  function remember(next: TranslationDraftRecord): boolean {
     current.current = next; setRecord(next);
-    try { const retained = retainTranslationDrafts(window.sessionStorage, next, storedRaw.current); storedRaw.current = JSON.stringify(retained); setWriteFailed(false); setMessage(null); }
-    catch { setWriteFailed(true); setMessage("This tab could not retain the latest draft. Keep the page open and download your words before leaving or refreshing."); }
+    try { const retained = retainTranslationDrafts(window.sessionStorage, next, storedRaw.current); storedRaw.current = JSON.stringify(retained); setWriteFailed(false); setMessage(null); return true; }
+    catch { setWriteFailed(true); setMessage("This tab could not retain the latest draft. Keep the page open and download your words before leaving or refreshing."); return false; }
   }
   function observed(snapshot: TranslationSnapshot, address: TranslationAddress, locale: string, text: string): TranslationDraft {
     if (snapshot.campaignId !== scope.campaignId) throw new Error("Different draft campaign");
@@ -61,6 +62,16 @@ export function useTranslationDrafts(scope: TranslationDraftScope) {
     const old = value.entries.find(entry => translationDraftKey(entry) === key);
     const draft = old ? { ...old, text } : observed(snapshot, address, locale, text);
     remember({ ...value, entries: [...value.entries.filter(entry => translationDraftKey(entry) !== key), draft] });
+  }
+  /** Fill many boxes with one stored write, so a loaded file is kept whole or reported as not kept. */
+  function setTexts(snapshot: TranslationSnapshot, rows: Array<{ address: TranslationAddress; text: string }>, locale: string): "kept" | "not_kept" | "not_ready" {
+    const value = current.current; if (!ready || !value) return "not_ready";
+    const entries = new Map(value.entries.map(entry => [translationDraftKey(entry), entry]));
+    for (const row of rows) {
+      const key = translationDraftKey({ ...row.address, locale }), old = entries.get(key);
+      entries.set(key, old ? { ...old, text: row.text } : observed(snapshot, row.address, locale, row.text));
+    }
+    return remember({ ...value, entries: [...entries.values()] }) ? "kept" : "not_kept";
   }
   function clearConfirmed(pending: PendingTranslation) {
     const value = current.current; if (!value) return;
@@ -122,6 +133,6 @@ export function useTranslationDrafts(scope: TranslationDraftScope) {
       {archives.map((copy, index) => <Button className="h-auto min-h-10 min-w-0 max-w-full whitespace-normal" key={copy.key} type="button" variant="outline" onClick={() => downloadDraft(copy.raw)}>Download earlier draft copy {index + 1}</Button>)}
     </details>}
   </div>;
-  return { ready, record, find, setText, clearConfirmed, reopen, clear, recovery,
+  return { ready, record, find, setText, setTexts, clearConfirmed, reopen, clear, recovery,
     reason: record?.reason ?? "", setReason: (reason: string) => { if (current.current) remember({ ...current.current, reason }); } };
 }
