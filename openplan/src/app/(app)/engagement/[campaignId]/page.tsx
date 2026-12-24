@@ -46,6 +46,7 @@ import { PageTabPanel } from "@/components/ui/page-tab-panel";
 import { PAGE_TAB_QUERY_KEY, resolvePageTab } from "@/lib/ui/page-tabs";
 import { buildCampaignTabs } from "./_tabs";
 import { CampaignModerationSummary } from "./_components/campaign-moderation-summary";
+import { loadCampaignRowForRequest } from "./_components/campaign-row-for-request";
 import { RecordHubHeader } from "@/components/ui/record-hub-header";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import { engagementStatusTone, titleizeEngagementValue } from "@/lib/engagement/catalog";
@@ -169,11 +170,7 @@ export default async function EngagementCampaignDetailPage({
     redirect("/sign-in");
   }
 
-  const { data: campaignData, error: campaignError } = await supabase
-    .from("engagement_campaigns")
-    .select("id, workspace_id, project_id, rtp_cycle_id, rtp_cycle_chapter_id, title, summary, status, configuration_version_id, engagement_type, participation_starts_at, participation_ends_at, share_token, public_description, allow_public_submissions, submissions_closed_at, demographics_enabled, representativeness_json, ai_synthesis_json, ai_synthesized_at, created_at, updated_at, accessibility_contact_label, accessibility_contact_email, accessibility_contact_phone, accessibility_alternate_formats")
-    .eq("id", campaignId)
-    .maybeSingle();
+  const { data: campaignData, error: campaignError } = await loadCampaignRowForRequest(campaignId);
 
   // A failed read used to render a 404, telling a moderator the campaign did not exist when OpenPlan had failed to
   // look. On this page that is expensive: the next move is to re-create a
