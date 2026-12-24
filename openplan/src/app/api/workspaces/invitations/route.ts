@@ -144,10 +144,10 @@ export async function DELETE(request: NextRequest) {
 
   if (error) {
     audit.error("workspace_invitation_revoke_failed", { message: error.message });
-    return NextResponse.json({ error: "Failed to revoke invitation" }, { status: 500 });
+    return NextResponse.json({ error: "Could not withdraw the invitation. Try again." }, { status: 500 });
   }
   if (!data) {
-    return NextResponse.json({ error: "No pending invitation matched" }, { status: 404 });
+    return NextResponse.json({ error: "This invitation is no longer pending. Reload the page to see what happened." }, { status: 404 });
   }
 
   audit.info("workspace_invitation_revoked", {

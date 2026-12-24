@@ -340,7 +340,7 @@ describe("WorkspaceTeamPanel invitation outcomes", () => {
     const recent = within(await screen.findByRole("list", { name: "Recent invitations" }));
     expect(recent.getAllByRole("listitem")).toHaveLength(5);
     expect(recent.getAllByText(/Withdrawn Dec 24, 2026/)).toHaveLength(5);
-    expect(recent.queryByRole("button", { name: "Invite again" })).toBeNull();
+    expect(recent.getAllByRole("button", { name: "Invite again" })).toHaveLength(5);
   });
 
   it("orders past invitations by when they were answered, not when they were created", async () => {
@@ -423,6 +423,33 @@ describe("WorkspaceTeamPanel invitation outcomes", () => {
 
     await screen.findByText("https://openplan.example/i/2");
     expect(screen.queryAllByText("The earlier link for new@agency.gov no longer works.")).toHaveLength(shown);
+  });
+
+  it("asks before withdrawing, then stops offering the dead link", async () => {
+    invitationsBody = { invitations: [FOUR_OUTCOMES[0]] };
+    mutationResponse = jsonResponse({
+      invitationId: "i-open",
+      invitationUrl: "https://openplan.example/i/3",
+      email: "open@agency.gov",
+    });
+    render(<WorkspaceTeamPanel workspaceId={WORKSPACE_ID} workspaceName="Foothill COG & Transit" canManage />);
+    await screen.findByRole("button", { name: "Withdraw" });
+    fireEvent.change(screen.getByLabelText("Work email"), { target: { value: "open@agency.gov" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create invitation" }));
+    await screen.findByText("https://openplan.example/i/3");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Withdraw" })).toBeEnabled());
+
+    fireEvent.click(screen.getByRole("button", { name: "Withdraw" }));
+    expect(await confirmDialogText()).toContain("Withdraw the invitation to open@agency.gov?");
+    await declineConfirmation();
+    expect(fetchCalls.some((call) => call.init?.method === "DELETE")).toBe(false);
+    expect(screen.getByText("https://openplan.example/i/3")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Withdraw" }));
+    await confirmDestructiveAction("Withdraw invitation");
+    await waitFor(() => expect(screen.queryByText("https://openplan.example/i/3")).toBeNull());
+    const sent = fetchCalls.find((call) => call.init?.method === "DELETE");
+    expect(JSON.parse(String(sent?.init?.body))).toEqual({ workspaceId: WORKSPACE_ID, invitationId: "i-open" });
   });
 
   it("no longer says that signing in is enough to join", async () => {

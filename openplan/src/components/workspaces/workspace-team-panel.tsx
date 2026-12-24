@@ -142,6 +142,7 @@ export function WorkspaceTeamPanel({ workspaceId, workspaceName, canManage }: Wo
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<InviteRole>("member");
   const [readyInvite, setReadyInvite] = useState<{
+    invitationId: string | null;
     url: string;
     email: string;
     replacedEarlier: boolean;
@@ -226,6 +227,7 @@ export function WorkspaceTeamPanel({ workspaceId, workspaceName, canManage }: Wo
       setReadyInvite(
         typeof body.invitationUrl === "string"
           ? {
+              invitationId: typeof body.invitationId === "string" ? body.invitationId : null,
               url: body.invitationUrl,
               email: typeof body.email === "string" ? body.email : email.trim(),
               replacedEarlier: body.reissued === true,
@@ -241,19 +243,29 @@ export function WorkspaceTeamPanel({ workspaceId, workspaceName, canManage }: Wo
     }
   }
 
-  async function revoke(invitationId: string) {
+  async function withdraw(invitation: Invitation) {
+    const confirmed = await confirm({
+      headline: "Invitation withdrawal",
+      prompt: `Withdraw the invitation to ${invitation.email}?`,
+      consequence: "The link stops working at once.",
+      confirmLabel: "Withdraw invitation",
+    });
+    if (!confirmed) return;
+
     setWorking(true);
     setError(null);
     try {
       const res = await fetch("/api/workspaces/invitations", {
         method: "DELETE",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ workspaceId, invitationId }),
+        body: JSON.stringify({ workspaceId, invitationId: invitation.id }),
       });
-      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? "Could not revoke");
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? "Could not withdraw the invitation");
+      // Do not keep offering a link that has just stopped working.
+      setReadyInvite((ready) => (ready?.invitationId === invitation.id ? null : ready));
       await load();
-    } catch (revokeError) {
-      setError(revokeError instanceof Error ? revokeError.message : "Could not revoke");
+    } catch (withdrawError) {
+      setError(withdrawError instanceof Error ? withdrawError.message : "Could not withdraw the invitation");
     } finally {
       setWorking(false);
     }
@@ -542,8 +554,8 @@ export function WorkspaceTeamPanel({ workspaceId, workspaceName, canManage }: Wo
                         </span>
                       ) : null}
                     </span>
-                    <Button type="button" variant="outline" disabled={busy} onClick={() => void revoke(invitation.id)}>
-                      Revoke
+                    <Button type="button" variant="outline" disabled={busy} onClick={() => void withdraw(invitation)}>
+                      Withdraw
                     </Button>
                   </li>
                 ))}
@@ -565,7 +577,7 @@ export function WorkspaceTeamPanel({ workspaceId, workspaceName, canManage }: Wo
                             {when ? ` ${when}` : ""}
                           </span>
                         </span>
-                        {outcome.word === "Declined" || outcome.word === "Expired" ? (
+                        {outcome.word !== "Joined" ? (
                           <Button
                             type="button"
                             variant="outline"
