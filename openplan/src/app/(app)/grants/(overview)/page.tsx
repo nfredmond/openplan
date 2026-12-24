@@ -851,7 +851,8 @@ export default async function GrantsPage({
             }
           />
           <GrantsProgramCatalogSection
-            trackedTitles={trackedOpportunityTitles}
+            trackedOpportunities={opportunities.map(({ id, title, project }) => ({ id, title, project }))}
+            projectOptions={canWritePrograms ? projectOptions.map(({ id, name }) => ({ id, name })) : []}
             workspaceJurisdiction={workspaceJurisdiction}
             focusedProjectId={activeFocusedProjectId}
           />

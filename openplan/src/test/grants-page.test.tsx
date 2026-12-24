@@ -203,8 +203,13 @@ vi.mock("@/components/programs/funding-opportunity-creator", () => ({
 }));
 
 vi.mock("@/components/grants/program-catalog-section", () => ({
-  GrantsProgramCatalogSection: (props: { trackedTitles: string[] }) => (
-    <div data-testid="grants-program-catalog-section" data-tracked-count={props.trackedTitles.length} />
+  GrantsProgramCatalogSection: (props: { trackedOpportunities: unknown[]; projectOptions?: unknown[] }) => (
+    <div
+      data-testid="grants-program-catalog-section"
+      data-tracked-count={props.trackedOpportunities.length}
+      data-tracked={JSON.stringify(props.trackedOpportunities)}
+      data-projects={JSON.stringify(props.projectOptions)}
+    />
   ),
 }));
 
@@ -934,6 +939,19 @@ describe("GrantsPage", () => {
 
     const catalogSection = screen.getByTestId("grants-program-catalog-section");
     expect(catalogSection).toHaveAttribute("data-tracked-count", "4");
+    const tracked = JSON.parse(catalogSection.getAttribute("data-tracked")!) as Array<{ id: string; title: string; project: { id: string } | null }>;
+    const linked = tracked.find((opportunity) => opportunity.project)!;
+    expect(linked).toMatchObject({ id: expect.any(String), title: expect.any(String), project: { id: expect.any(String), name: expect.any(String) } });
+    expect(JSON.parse(catalogSection.getAttribute("data-projects")!).length).toBeGreaterThan(0);
+  });
+
+  it("gives a read-only member no project to track a program for", async () => {
+    loadCurrentWorkspaceMembershipMock.mockResolvedValue({
+      membership: { workspace_id: "workspace-1", role: "viewer" },
+      workspace: { id: "workspace-1", name: "OpenPlan QA" },
+    });
+    await renderPage();
+    expect(screen.getByTestId("grants-program-catalog-section")).toHaveAttribute("data-projects", "[]");
   });
 
   it("ranks unreadable evidence between changed sources and thin comparisons in the rendered queue", async () => {

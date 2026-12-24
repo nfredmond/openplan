@@ -15,7 +15,7 @@ describe("GrantsProgramCatalogSection coverage labeling", () => {
   it("tells a workspace outside the registered state bundle that no bundle covers it", () => {
     render(
       <GrantsProgramCatalogSection
-        trackedTitles={[]}
+        trackedOpportunities={[]}
         workspaceJurisdiction={{ country: "US", subdivision: "VT" }}
       />
     );
@@ -35,7 +35,7 @@ describe("GrantsProgramCatalogSection coverage labeling", () => {
   it("does not warn a workspace whose own jurisdiction is registered", () => {
     render(
       <GrantsProgramCatalogSection
-        trackedTitles={[]}
+        trackedOpportunities={[]}
         workspaceJurisdiction={{ country: "US", subdivision: "CA" }}
       />
     );
@@ -47,7 +47,7 @@ describe("GrantsProgramCatalogSection coverage labeling", () => {
   });
 
   it("discloses an unset home geography rather than implying the catalog is this workspace's", () => {
-    render(<GrantsProgramCatalogSection trackedTitles={[]} workspaceJurisdiction={null} />);
+    render(<GrantsProgramCatalogSection trackedOpportunities={[]} workspaceJurisdiction={null} />);
 
     const disclosure = screen.getByTestId("grants-program-coverage-disclosure");
     expect(disclosure.textContent).toContain("has not said where it works");
@@ -68,7 +68,7 @@ describe("tracking a catalog program", () => {
     vi.stubGlobal("fetch", fetchMock);
     render(
       <GrantsProgramCatalogSection
-        trackedTitles={[]}
+        trackedOpportunities={[]}
         workspaceJurisdiction={{ country: "US", subdivision: "CA" }}
         focusedProjectId={focusedProjectId}
       />
@@ -97,5 +97,86 @@ describe("tracking a catalog program", () => {
   it("sends no project when Grants was opened for none", async () => {
     const body = await trackSs4a(null);
     expect(body).not.toHaveProperty("projectId");
+  });
+
+  const MAIN = { id: "a1a1a1a1-0000-4000-8000-0000000000a1", name: "Main Street sidewalk gap" };
+  const SCHOOL = { id: "a2a2a2a2-0000-4000-8000-0000000000a2", name: "School crossing" };
+  const SS4A = GRANT_PROGRAM_CATALOG.find((program) => program.key === "ss4a")!;
+  type Props = Parameters<typeof GrantsProgramCatalogSection>[0];
+
+  function mountCard(props: Partial<Props>, ok = true) {
+    const fetchMock = vi.fn().mockResolvedValue({ ok, json: async () => (ok ? {} : { error: "Tracking refused" }) });
+    vi.stubGlobal("fetch", fetchMock);
+    const element = (next: Partial<Props>) => (
+      // Outside California: the choice does not depend on one state's catalog.
+      <GrantsProgramCatalogSection
+        trackedOpportunities={[]}
+        projectOptions={[MAIN, SCHOOL]}
+        workspaceJurisdiction={{ country: "US", subdivision: "VT" }}
+        {...next}
+      />
+    );
+    const { rerender } = render(element(props));
+    const card = () => within(screen.getByText(SS4A.name).closest("div.flex.flex-wrap.items-start") as HTMLElement);
+    const sent = () => fetchMock.mock.calls.map(([, init]) => JSON.parse(String(init.body)) as Record<string, unknown>);
+    return { card, sent, update: (next: Partial<Props>) => rerender(element(next)) };
+  }
+  const choices = (card: ReturnType<typeof within>) =>
+    [...(card.getByLabelText(`Project for ${SS4A.name}`) as HTMLSelectElement).options].map((option) => option.text);
+
+  it("asks which project a program is for when none is in focus, and allows none", async () => {
+    const { card, sent } = mountCard({});
+    fireEvent.click(card().getByRole("button", { name: "Track as opportunity" }));
+    expect(sent()).toHaveLength(0);
+    expect(choices(card())).toEqual(["No project yet", MAIN.name, SCHOOL.name]);
+    await act(async () => { fireEvent.click(card().getByRole("button", { name: "Track" })); });
+    expect(sent()).toHaveLength(1);
+    expect(sent()[0]).not.toHaveProperty("projectId");
+  });
+
+  it("tracks a program again for a second project, with the catalog title and agency, and never twice for one", async () => {
+    const first = { id: "op-1", title: SS4A.name, project: MAIN };
+    const { card, sent, update } = mountCard({ trackedOpportunities: [first] });
+    expect(card().getByText(`For ${MAIN.name}`)).toBeInTheDocument();
+
+    fireEvent.click(card().getByRole("button", { name: "Track for another project" }));
+    expect(choices(card())).toEqual(["Choose a project", SCHOOL.name]);
+    expect(card().getByRole("button", { name: "Track" })).toBeDisabled();
+    fireEvent.change(card().getByLabelText(`Project for ${SS4A.name}`), { target: { value: SCHOOL.id } });
+    await act(async () => { fireEvent.click(card().getByRole("button", { name: "Track" })); });
+
+    expect(sent()).toHaveLength(1);
+    expect(sent()[0]).toMatchObject({ title: SS4A.name, agencyName: SS4A.administeringAgency, projectId: SCHOOL.id });
+    // Before and after the page refreshes, neither project is offered again.
+    for (const refreshed of [false, true]) {
+      if (refreshed) update({ trackedOpportunities: [first, { id: "op-2", title: SS4A.name, project: SCHOOL }] });
+      expect(card().getByRole("status")).toHaveTextContent("Added to opportunities");
+      expect(card().getByText(`For ${MAIN.name}, ${SCHOOL.name}`)).toBeInTheDocument();
+      expect(card().queryByRole("button", { name: "Track for another project" })).toBeNull();
+    }
+  });
+
+  it("keeps the choice open when tracking is refused", async () => {
+    const { card } = mountCard({ trackedOpportunities: [{ id: "op-1", title: SS4A.name, project: MAIN }] }, false);
+    fireEvent.click(card().getByRole("button", { name: "Track for another project" }));
+    fireEvent.change(card().getByLabelText(`Project for ${SS4A.name}`), { target: { value: SCHOOL.id } });
+    await act(async () => { fireEvent.click(card().getByRole("button", { name: "Track" })); });
+    expect(screen.getByRole("alert")).toHaveTextContent("Tracking refused");
+    expect(card().getByLabelText(`Project for ${SS4A.name}`)).toHaveValue(SCHOOL.id);
+    expect(card().queryByText("Added to opportunities")).toBeNull();
+  });
+
+  it("sends a program tracked without a project to its project link, not to a second copy", () => {
+    const { card, update } = mountCard({ trackedOpportunities: [{ id: "op-1", title: SS4A.name, project: null }] });
+    expect(card().getByRole("link", { name: "Link a project" })).toHaveAttribute(
+      "href",
+      "/grants?tab=opportunities&focusOpportunityId=op-1#funding-opportunity-op-1-project"
+    );
+    expect(card().queryByRole("button")).toBeNull();
+    // A read-only member has no project choices, so nothing here offers a change.
+    update({ projectOptions: [], trackedOpportunities: [{ id: "op-1", title: SS4A.name, project: MAIN }, { id: "op-2", title: SS4A.name, project: null }] });
+    expect(card().getByText(`For ${MAIN.name}`)).toBeInTheDocument();
+    expect(card().queryByRole("button")).toBeNull();
+    expect(card().queryByRole("link", { name: "Link a project" })).toBeNull();
   });
 });

@@ -150,6 +150,8 @@ export function GrantsOpportunityRegistryCard({
             <h3 className="module-record-title">{opportunity.title}</h3>
             <p className="module-record-stamp">Updated {formatDateTime(opportunity.updated_at)}</p>
           </div>
+          {/* Beside the title: one program can be tracked for several projects. */}
+          <p className="text-sm font-semibold text-foreground">Project {opportunity.project?.name ?? "Not linked"}</p>
           <p className="module-record-summary">
             {opportunity.summary || "No summary recorded yet for this funding opportunity."}
           </p>
@@ -166,7 +168,6 @@ export function GrantsOpportunityRegistryCard({
           <span className="module-record-chip">Opens {formatDeadline(opportunity.opens_at, "opens")}</span>
           <span className="module-record-chip">Closes {formatDeadline(opportunity.closes_at, "closes")}</span>
           <span className="module-record-chip">Decision due {formatDateTime(opportunity.decision_due_at)}</span>
-          <span className="module-record-chip">Project {opportunity.project?.name ?? "Not linked"}</span>
           {projectGrantModelingEvidence ? (
             <>
               <span className="module-record-chip">
