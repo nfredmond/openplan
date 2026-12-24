@@ -790,6 +790,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
         <RtpCycleProjectMap rtpCycleId={cycle.id} />
 
         <RtpProgrammeLists
+          cycleId={cycle.id}
           entries={projectLinksWithFunding.map((link) => ({
             id: link.id,
             portfolioRole: link.portfolio_role,

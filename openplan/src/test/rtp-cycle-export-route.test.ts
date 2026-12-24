@@ -25,6 +25,8 @@ type TableError = { message: string; code?: string | null } | null;
 let rows: Record<string, Row[]>;
 let errors: Record<string, TableError>;
 let selects: Record<string, string[]>;
+/** The exact row count the server reports for a table, when a test sets one. */
+let counts: Record<string, number>;
 
 function baseRows(): Record<string, Row[]> {
   return {
@@ -161,7 +163,11 @@ function chainable(table: string) {
     return node;
   };
   for (const method of ["eq", "in", "order", "limit", "not", "is"]) node[method] = self;
-  const result = () => ({ data: rows[table] ?? [], error: errors[table] ?? null });
+  const result = () => ({
+    data: rows[table] ?? [],
+    error: errors[table] ?? null,
+    ...(table in counts ? { count: counts[table] } : {}),
+  });
   node.maybeSingle = async () => ({ data: (rows[table] ?? [])[0] ?? null, error: errors[table] ?? null });
   // The engagement comment read pages. A range answers its slice, held to the
   // server's 1,000-row cap, so an empty slice past the end ends the read.
@@ -194,8 +200,8 @@ vi.mock("@/lib/reports/pdf", () => ({
 
 import { GET } from "@/app/api/rtp-cycles/[rtpCycleId]/export/route";
 
-async function callExport() {
-  return GET(new NextRequest("http://localhost/api/rtp-cycles/x/export?format=html"), {
+async function callExport(format = "html") {
+  return GET(new NextRequest(`http://localhost/api/rtp-cycles/x/export?format=${format}`), {
     params: Promise.resolve({ rtpCycleId: CYCLE_ID }),
   });
 }
@@ -205,7 +211,76 @@ describe("GET /api/rtp-cycles/[rtpCycleId]/export", () => {
     rows = baseRows();
     errors = {};
     selects = {};
+    counts = {};
     vi.clearAllMocks();
+  });
+
+  describe("the project list as a spreadsheet file", () => {
+    it("downloads one row per project, with the plan and the day in the file name", async () => {
+      const response = await callExport("csv");
+      expect(response.status).toBe(200);
+      expect(response.headers.get("content-type")).toBe("text/csv; charset=utf-8");
+      expect(response.headers.get("content-disposition")).toMatch(
+        /^attachment; filename="2027-regional-transportation-plan-project-list-\d{4}-\d{2}-\d{2}\.csv"$/
+      );
+      expect(response.headers.get("cache-control")).toBe("private, no-store");
+
+      const lines = (await response.text()).trimEnd().split("\r\n");
+      expect(lines).toHaveLength(2);
+      expect(lines[1]).toBe("Near term,2027-2035,Constrained,North Corridor Complete Street,Active,12000000,2026,,Closes a network gap.");
+    });
+
+    it("lists the same projects the document does", async () => {
+      rows.project_rtp_cycle_links.push({
+        ...rows.project_rtp_cycle_links[0],
+        id: "link-2",
+        horizon_band_id: null,
+        estimated_cost: null,
+        projects: { id: "p2", name: "River Trail extension", status: "planned", delivery_phase: null, summary: null },
+      });
+      const csv = await (await callExport("csv")).text();
+      const html = await (await callExport()).text();
+      for (const name of ["North Corridor Complete Street", "River Trail extension"]) {
+        expect(csv).toContain(name);
+        expect(html).toContain(name);
+      }
+      expect(csv).toContain("No period assigned,,Constrained,River Trail extension,Planned,,,,");
+    });
+
+    it("refuses a member of another workspace", async () => {
+      rows.workspace_members = [];
+      const response = await callExport("csv");
+      expect(response.status).toBe(403);
+      expect(response.headers.get("content-type")).not.toContain("text/csv");
+    });
+
+    it("answers with an error, not a short file, when a read fails", async () => {
+      errors.project_rtp_cycle_links = { message: "permission denied", code: "42501" };
+      const failed = await callExport("csv");
+      expect(failed.status).toBe(500);
+      expect(failed.headers.get("content-type")).not.toContain("text/csv");
+
+      errors = { rtp_horizon_bands: { message: "permission denied", code: "42501" } };
+      const noPeriods = await callExport("csv");
+      expect(noPeriods.status).toBe(500);
+      expect(noPeriods.headers.get("content-type")).not.toContain("text/csv");
+    });
+
+    it("refuses every format when the server cut the project list short", async () => {
+      // The server caps one read and reports no error, only a larger count.
+      counts.project_rtp_cycle_links = 1204;
+      for (const format of ["csv", "html", "pdf"]) {
+        const response = await callExport(format);
+        expect(response.status, format).toBe(500);
+        const body = await response.json();
+        expect(body.error).toBe("This plan's project list could not be read in full");
+        expect(body.hint).toBe("The plan lists 1204 projects and 1 were read, so nothing was exported.");
+      }
+      // A count that matches what was read is a complete list.
+      counts.project_rtp_cycle_links = 1;
+      expect((await callExport("csv")).status).toBe(200);
+      expect((selects.project_rtp_cycle_links ?? []).length).toBeGreaterThan(0);
+    });
   });
 
   it("carries the funding basis the board packet carries", async () => {
@@ -273,6 +348,29 @@ describe("GET /api/rtp-cycles/[rtpCycleId]/export", () => {
     // The other polarity: this document has no report behind it, so it must not
     // claim a report's section selection composed it.
     expect(html).not.toContain("own section selection");
+  });
+
+  it("prints the review window and the cover time on the workspace's own calendar", async () => {
+    // 11:59 pm Pacific on October 14, stored as an instant.
+    rows.rtp_cycles[0].public_review_open_at = "2026-09-01T15:00:00.000Z";
+    rows.rtp_cycles[0].public_review_close_at = "2026-10-15T06:59:00.000Z";
+    rows.workspaces = [{ id: WORKSPACE_ID, time_zone: "America/Los_Angeles", home_country_code: "US" }];
+
+    const html = await (await callExport()).text();
+    expect(html).toContain("September 1, 2026 at 08:00 to October 14, 2026 at 23:59 (America/Los_Angeles)");
+    expect(html).toMatch(/OpenPlan RTP Export · Generated [A-Z][a-z]+ \d{1,2}, \d{4} at \d{2}:\d{2} \(America\/Los_Angeles\)/);
+    expect(html).toContain("<strong>Adoption target</strong><br/>June 1, 2027");
+  });
+
+  it("says UTC when the workspace has no time zone, and that the calendar was unavailable when its read fails", async () => {
+    rows.rtp_cycles[0].public_review_close_at = "2026-10-15T06:59:00.000Z";
+    expect(await (await callExport()).text()).toContain("October 15, 2026 at 06:59 (UTC, no workspace time zone set)");
+
+    errors.workspaces = { message: "permission denied for table workspaces", code: "42501" };
+    const response = await callExport();
+    expect(response.status).toBe(200);
+    expect(await response.text()).toContain("October 15, 2026 at 06:59 (UTC, workspace calendar unavailable)");
+    expect(auditMock.warn).toHaveBeenCalledWith("rtp_export_workspace_calendar_unreadable", { rtpCycleId: CYCLE_ID });
   });
 
   it("asks the database for the columns the exported plan renders", async () => {
@@ -343,26 +441,3 @@ describe("GET /api/rtp-cycles/[rtpCycleId]/export", () => {
     expect(response.status).toBe(403);
   });
 });
-  it("prints the review window and the cover time on the workspace's own calendar", async () => {
-    // 11:59 pm Pacific on October 14, stored as an instant.
-    rows.rtp_cycles[0].public_review_open_at = "2026-09-01T15:00:00.000Z";
-    rows.rtp_cycles[0].public_review_close_at = "2026-10-15T06:59:00.000Z";
-    rows.workspaces = [{ id: WORKSPACE_ID, time_zone: "America/Los_Angeles", home_country_code: "US" }];
-
-    const html = await (await callExport()).text();
-    expect(html).toContain("September 1, 2026 at 08:00 to October 14, 2026 at 23:59 (America/Los_Angeles)");
-    expect(html).toMatch(/OpenPlan RTP Export · Generated [A-Z][a-z]+ \d{1,2}, \d{4} at \d{2}:\d{2} \(America\/Los_Angeles\)/);
-    expect(html).toContain("<strong>Adoption target</strong><br/>June 1, 2027");
-  });
-
-  it("says UTC when the workspace has no time zone, and that the calendar was unavailable when its read fails", async () => {
-    rows.rtp_cycles[0].public_review_close_at = "2026-10-15T06:59:00.000Z";
-    expect(await (await callExport()).text()).toContain("October 15, 2026 at 06:59 (UTC, no workspace time zone set)");
-
-    errors.workspaces = { message: "permission denied for table workspaces", code: "42501" };
-    const response = await callExport();
-    expect(response.status).toBe(200);
-    expect(await response.text()).toContain("October 15, 2026 at 06:59 (UTC, workspace calendar unavailable)");
-    expect(auditMock.warn).toHaveBeenCalledWith("rtp_export_workspace_calendar_unreadable", { rtpCycleId: CYCLE_ID });
-  });
-
