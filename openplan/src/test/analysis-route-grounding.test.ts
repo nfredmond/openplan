@@ -605,6 +605,55 @@ describe("/api/analysis records the transit measurement on the run", () => {
     );
   });
 
+  /**
+   * A road-width corridor is counted by the tracts it touches. The run says so
+   * in its summary and on its census snapshot, and does not carry the county
+   * warning, which would be untrue.
+   */
+  it("says the figures cover the tracts a narrow corridor touches", async () => {
+    fetchCensusForCorridorMock.mockResolvedValue({
+      ...CENSUS_FIXTURE,
+      clip: { status: "touching_tracts" as const, corridorTracts: 4, countyTracts: 12, counties: 1 },
+    });
+    const metrics = await persistedMetrics(TRANSIT_FIXTURE);
+    const summary = (runsInsertMock.mock.calls[0][0] as { summary_text: string }).summary_text;
+    const census = (metrics.sourceSnapshots as Record<string, unknown>).census as Record<string, unknown>;
+
+    const sentence =
+      "Figures cover every census tract this corridor touches. Tracts are counted whole, so this is more people than live inside the corridor.";
+    expect(summary).toContain(`> ${sentence}`);
+    expect(summary).not.toContain("County-scale demographics");
+    expect(census.clipStatus).toBe("touching_tracts");
+    expect(census.clipScale).toBe("touching_tracts");
+    expect(census.corridorTracts).toBe(4);
+    expect(census.note).toBe(sentence);
+  });
+
+  it("keeps the county warning, and not the touching sentence, when both lookups failed", async () => {
+    fetchCensusForCorridorMock.mockResolvedValue({
+      ...CENSUS_FIXTURE,
+      clip: { status: "unclipped_county_fallback" as const, corridorTracts: 0, countyTracts: 12, counties: 1 },
+    });
+    const metrics = await persistedMetrics(TRANSIT_FIXTURE);
+    const summary = (runsInsertMock.mock.calls[0][0] as { summary_text: string }).summary_text;
+    const census = (metrics.sourceSnapshots as Record<string, unknown>).census as Record<string, unknown>;
+
+    expect(summary).toContain("County-scale demographics, not corridor-scale.");
+    expect(summary).not.toContain("every census tract this corridor touches");
+    expect(census.clipScale).toBe("county");
+    expect(String(census.note)).toContain("whole overlapping county set (12 tracts across 1 county)");
+  });
+
+  it("keeps the corridor scale and neither notice for a corridor with center points inside", async () => {
+    const metrics = await persistedMetrics(TRANSIT_FIXTURE);
+    const summary = (runsInsertMock.mock.calls[0][0] as { summary_text: string }).summary_text;
+    const census = (metrics.sourceSnapshots as Record<string, unknown>).census as Record<string, unknown>;
+
+    expect(census.clipScale).toBe("corridor");
+    expect(summary).not.toContain("County-scale demographics");
+    expect(summary).not.toContain("every census tract this corridor touches");
+  });
+
   it("stores the transit lane's own snapshot, method and all", async () => {
     const metrics = await persistedMetrics(GTFS_TRANSIT_FIXTURE);
     const snapshot = (metrics.sourceSnapshots as Record<string, unknown>).transit as Record<string, unknown>;
