@@ -115,6 +115,24 @@ describe("normal-user recorded deadline editor", () => {
     expect(screen.getByText(note)).toBeInTheDocument();
   });
 
+  it("returns focus to Edit recorded dates after a save, through the refresh, and after Cancel", async () => {
+    const view = render(<FundingOpportunityDeadlineEditor {...props} />);
+    const summary = screen.getByText("Edit recorded dates");
+    const focus = vi.spyOn(summary, "focus");
+    await open();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(focus).toHaveBeenCalledTimes(1);
+
+    await open();
+    fireEvent.change(screen.getByLabelText(closing), { target: { value: "2026-10-21T11:45" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save dates" }));
+    await screen.findByText("Recorded dates saved.");
+    expect(focus).toHaveBeenCalledTimes(2);
+    // The refresh must not replace the element that now has focus.
+    view.rerender(<FundingOpportunityDeadlineEditor {...props} closesAt="2026-10-21T06:15:00.000Z" />);
+    expect(screen.getByText("Edit recorded dates")).toBe(summary);
+  });
+
   it("clears only the selected date and preserves the untouched microsecond timestamp", async () => {
     render(<FundingOpportunityDeadlineEditor {...props} />); await open();
     fireEvent.change(screen.getByLabelText(decision), { target: { value: "" } });

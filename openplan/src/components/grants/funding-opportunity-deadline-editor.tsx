@@ -43,15 +43,21 @@ export function FundingOpportunityDeadlineEditor(props: Props) {
     setBusy(false);
     setRecorded(null);
   }
+  // Closing the form removes the button that had focus, so hand it to the summary.
+  const summary = useRef<HTMLElement>(null);
+  const close = () => {
+    setOpen(false);
+    summary.current?.focus();
+  };
   return (
     <>
       <details className="mt-4" open={open}>
-        <summary className="cursor-pointer text-sm font-semibold text-foreground" onClick={(event) => {
+        <summary ref={summary} className="cursor-pointer text-sm font-semibold text-foreground" onClick={(event) => {
           event.preventDefault();
           if (!busy) { setSaved(null); setOpen(!open); }
         }}>Edit recorded dates</summary>
-        {open ? <DeadlineForm key={session} {...props} {...recorded} onBusy={setBusy} onCancel={() => setOpen(false)} onSaved={(values) => {
-          setRecorded(values); setBusy(false); setOpen(false);
+        {open ? <DeadlineForm key={session} {...props} {...recorded} onBusy={setBusy} onCancel={close} onSaved={(values) => {
+          setRecorded(values); setBusy(false); close();
           setSaved({
             sessions: [session, sessionOf(props, values)],
             message: decisionFallsAfterClosing(values, props.decisionState)

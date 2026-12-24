@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -65,11 +65,19 @@ export function FundingOpportunityDetailsEditor({
   const pageValues = JSON.stringify(details);
   const [saved, setSaved] = useState<{ over: string; details: OpportunityDetails } | null>(null);
   const current = saved?.over === pageValues ? saved.details : details;
+  // Closing the form removes the button that had focus. Without this, a
+  // keyboard user is sent back to the top of a long page.
+  const summary = useRef<HTMLElement>(null);
+  const close = () => {
+    setOpen(false);
+    summary.current?.focus();
+  };
 
   return (
     <>
       <details className="mt-4" open={open}>
         <summary
+          ref={summary}
           className="cursor-pointer text-sm font-semibold text-foreground"
           onClick={(event) => {
             event.preventDefault();
@@ -88,11 +96,11 @@ export function FundingOpportunityDetailsEditor({
             fromCatalog={fromCatalog}
             catalogProgramName={catalogProgramName}
             onBusy={setBusy}
-            onCancel={() => setOpen(false)}
+            onCancel={close}
             onSaved={(next) => {
               setSaved({ over: pageValues, details: next });
-              setOpen(false);
               setMessage("Details saved.");
+              close();
             }}
           />
         ) : null}

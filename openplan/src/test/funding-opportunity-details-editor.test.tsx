@@ -103,6 +103,26 @@ describe("funding opportunity details editor", () => {
     expect(refresh).not.toHaveBeenCalled();
   });
 
+  // Saving unmounts the form and the button that had focus. Focus fell to the
+  // page body, so a keyboard user started again from the top of a long page.
+  it("returns focus to Edit details after a save and after Cancel", async () => {
+    transport.mockResolvedValue(reply(savedRow()));
+    render(editor());
+    const summary = screen.getByText("Edit details");
+    const focus = vi.spyOn(summary, "focus");
+    fireEvent.click(summary);
+    fireEvent.change(screen.getByLabelText("Lead contact"), { target: { value: "Rosa Diaz" } });
+    fireEvent.submit(screen.getByRole("button", { name: "Save details" }).closest("form")!);
+    await screen.findByText("Details saved.");
+    expect(focus).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("Edit details")).toBe(summary);
+
+    fireEvent.click(summary);
+    expect(focus).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(focus).toHaveBeenCalledTimes(2);
+  });
+
   // The catalog lists a program as tracked by the opportunity's title alone.
   // Renamed, it showed as untracked and could be tracked for the same project twice.
   it("warns that a renamed opportunity drops off its catalog program", () => {
