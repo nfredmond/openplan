@@ -56,8 +56,13 @@ import { CrashExportButton } from "./crash-export-button";
 import { SeriousInjuryCaveat } from "./serious-injury-caveat";
 import {
   COVERAGE_STATE_COPY,
+  CRASH_RETRIEVAL_TIME_LIMIT_SECONDS,
+  CRASH_STORE_NEEDS_WRITE_ACCESS,
+  crashAcquisitionHasResult,
   describeCrashRetrievalFailure,
+  readFailedCrashSourceYears,
   SEVERITY_LABELS,
+  type CrashSourceYearNotRead,
   type SafetyCrashCollection,
   type SafetyCrashFeature,
   type SafetyCrashQueryResponse,
@@ -182,12 +187,15 @@ function countFacetValues(features: SafetyCrashFeature[]): CrashFacetCounts {
  */
 export function splitLiveReadYears(
   yearsRequested: number[],
-  yearsCovered: number[]
+  yearsCovered: number[],
+  /** Years whose file could not be read. The source did not answer for them at all. */
+  yearsNotRead: CrashSourceYearNotRead[] = []
 ): { answered: number[]; silent: number[] } {
   const covered = new Set(yearsCovered);
+  const notRead = new Set(yearsNotRead.map((entry) => entry.year));
   return {
     answered: yearsRequested.filter((year) => covered.has(year)),
-    silent: yearsRequested.filter((year) => !covered.has(year)),
+    silent: yearsRequested.filter((year) => !covered.has(year) && !notRead.has(year)),
   };
 }
 
@@ -204,6 +212,55 @@ function SilentYearsNote({ years }: { years: { answered: number[]; silent: numbe
         : "No records came back for any year requested. "}
       {`The source returned nothing for ${years.silent.join(", ")}. That may mean no qualifying crashes were reported, that none could be mapped, or that the source has not published ${years.silent.length === 1 ? "that year" : "those years"} yet. It is not evidence that no crashes occurred.`}
     </p>
+  );
+}
+
+/**
+ * Years whose source file could not be read, said beside the counts they are
+ * missing from, with the reason the source's receipt recorded. Read from the
+ * acquisition's file receipts, so it is the same after a reload as right
+ * after the retrieval.
+ */
+function YearsNotReadNote({
+  years,
+  onRetry,
+  retrying,
+  canRetry,
+}: {
+  years: CrashSourceYearNotRead[];
+  /** Null when a newer attempt's own message already carries the retry. */
+  onRetry: (() => void) | null;
+  retrying: boolean;
+  canRetry: boolean;
+}) {
+  if (years.length === 0) return null;
+  const list = years.map((entry) => entry.year);
+  const reasons = [...new Set(years.map((entry) => entry.reason).filter((reason) => reason !== null))];
+  return (
+    <div role="alert" data-testid="safety-years-not-read" className="flex flex-col items-start gap-2">
+      <p className="font-medium text-destructive">
+        {list.length === 1
+          ? `The file for ${list[0]} could not be read, so ${list[0]} is not in these counts.`
+          : `The files for ${list.join(", ")} could not be read, so those years are not in these counts.`}
+      </p>
+      {reasons.length === 0 ? null : (
+        <p className="break-words text-muted-foreground">
+          {reasons.length === 1
+            ? `Reason: ${reasons[0]}.`
+            : `${years.filter((entry) => entry.reason !== null).map((entry) => `${entry.year}: ${entry.reason}`).join("; ")}.`}
+        </p>
+      )}
+      {onRetry ? (
+        <button
+          type="button"
+          onClick={onRetry}
+          disabled={retrying || !canRetry}
+          className="rounded-md border px-3 py-1.5 text-xs font-semibold"
+        >
+          {retrying ? "Trying again…" : "Try again"}
+        </button>
+      ) : null}
+    </div>
   );
 }
 
@@ -416,16 +473,38 @@ export function SafetyWorkspace({
   // area clears it fully.
   const [corridorText, setCorridorText] = useState(studyArea.corridorText);
   const [place, setPlace] = useState<PlaceBoundaryResponse | null>(studyArea.place);
-  // A failed attempt is never the acquisition on screen: its zero counts
-  // describe nothing. It is kept apart, and only its reason is shown.
+  // An attempt that failed or never finished is never the acquisition on
+  // screen: its zero counts describe nothing. It is kept apart, and only what
+  // happened to it is shown.
+  const newestHasResult = !latestIngest || crashAcquisitionHasResult(latestIngest.status);
   const [ingest, setIngest] = useState<SafetyIngestSummary | null>(
-    latestIngest?.status === "failed" ? lastGoodIngest : latestIngest
+    newestHasResult ? latestIngest : lastGoodIngest
   );
   const [failedAttempt, setFailedAttempt] = useState<SafetyIngestSummary | null>(
     latestIngest?.status === "failed" ? latestIngest : null
   );
-  // Nothing stored to read for this area: the only attempt failed.
-  const onlyAttemptFailed = Boolean(failedAttempt) && !ingest;
+  // A row still marked as running: this visit's page load found it that way.
+  // The host stops a retrieval at its time limit without marking the row, and
+  // a colleague's retrieval looks the same while it runs.
+  const [unfinishedAttempt, setUnfinishedAttempt] = useState<SafetyIngestSummary | null>(
+    !newestHasResult && latestIngest?.status !== "failed" ? latestIngest : null
+  );
+  // Try again is offered once the row is older than the route may run. Kept
+  // by id and set from a timer, so the server and first browser render agree.
+  const [overdueAttemptId, setOverdueAttemptId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!unfinishedAttempt) return;
+    const limitMs = CRASH_RETRIEVAL_TIME_LIMIT_SECONDS * 1000;
+    const remaining = Date.parse(unfinishedAttempt.createdAt) + limitMs - Date.now();
+    const timer = window.setTimeout(
+      () => setOverdueAttemptId(unfinishedAttempt.id),
+      Number.isFinite(remaining) ? Math.min(Math.max(remaining, 0), limitMs) : 0
+    );
+    return () => window.clearTimeout(timer);
+  }, [unfinishedAttempt]);
+  const unfinishedIsOverdue = Boolean(unfinishedAttempt) && overdueAttemptId === unfinishedAttempt?.id;
+  // Nothing stored to read for this area: its only attempt gave no result.
+  const onlyAttemptHasNoResult = Boolean(failedAttempt || unfinishedAttempt) && !ingest;
   const [history, setHistory] = useState<SafetyIngestHistoryEntry[]>(ingestHistory);
   // Optional project the NEXT acquisition is attached to. "" = unattached.
   // A project named in the URL is context; a prior acquisition is history and
@@ -657,7 +736,7 @@ export function SafetyWorkspace({
 
   const loadCrashes = useCallback(async (signal: AbortSignal) => {
     const params = buildCrashQueryParams();
-    if (!params || (ingestsReadFailed && !ingest?.id) || onlyAttemptFailed) {
+    if (!params || (ingestsReadFailed && !ingest?.id) || onlyAttemptHasNoResult) {
       setResponse(null);
       setLoading(false);
       return;
@@ -678,7 +757,7 @@ export function SafetyWorkspace({
     } finally {
       if (!signal.aborted) setLoading(false);
     }
-  }, [buildCrashQueryParams, ingest?.id, ingestsReadFailed, onlyAttemptFailed]);
+  }, [buildCrashQueryParams, ingest?.id, ingestsReadFailed, onlyAttemptHasNoResult]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -754,7 +833,16 @@ export function SafetyWorkspace({
   // when written, and silently wrong from each January onward — while the
   // corridor scorecard derived its window from the clock. The two lanes read the
   // same registry, so they must ask it the same question.
-  const [yearWindow, setYearWindow] = useState(CRASH_ANALYSIS_YEAR_WINDOW);
+  // Try again asks for as many years as the attempt it sits under: one that
+  // gave no result, or one with a year whose file could not be read.
+  const [yearWindow, setYearWindow] = useState(() => {
+    const retried =
+      latestIngest &&
+      (!newestHasResult || readFailedCrashSourceYears(latestIngest.publishedThroughProvenance).length > 0)
+        ? new Set(latestIngest.yearsRequested).size
+        : null;
+    return retried !== null && CRASH_YEAR_WINDOW_CHOICES.includes(retried) ? retried : CRASH_ANALYSIS_YEAR_WINDOW;
+  });
   const years = useMemo(() => recentCrashYears(new Date(), yearWindow), [yearWindow]);
 
   // A drawn or uploaded area has no identity the server can re-read, so its
@@ -838,6 +926,7 @@ export function SafetyWorkspace({
           studyArea: readCrashStudyAreaCoverage(body.dimensionCoverage),
         });
         setFailedAttempt(null);
+        setUnfinishedAttempt(null);
         return;
       }
 
@@ -884,6 +973,8 @@ export function SafetyWorkspace({
           typeof body.involvementBasis === "string" ? body.involvementBasis : null,
         studyArea: readCrashStudyAreaCoverage(body.dimensionCoverage),
       };
+      // This answer is newer than any attempt the page load found running.
+      setUnfinishedAttempt(null);
       if (summary.status === "failed") {
         // The crashes already on screen for this area stay. Replacing them
         // with this attempt would show its zeros as a result.
@@ -945,6 +1036,7 @@ export function SafetyWorkspace({
     setLiveRead(null);
     setIngest(null);
     setFailedAttempt(null);
+    setUnfinishedAttempt(null);
     setResponse(null);
   }, [corridorText]);
 
@@ -960,15 +1052,30 @@ export function SafetyWorkspace({
 
   // Which of the requested years the source actually answered with records.
   // Computed even when there is no live read so the hook order never varies.
-  const liveYears = useMemo(
-    () => splitLiveReadYears(liveRead?.yearsRequested ?? [], liveRead?.yearsCovered ?? []),
+  // A year whose file could not be read is said on its own line, with its real
+  // reason, and is left out of the years the source "returned nothing" for.
+  const liveYearsNotRead = useMemo(
+    () => readFailedCrashSourceYears(liveRead?.publishedThroughProvenance),
     [liveRead]
   );
-  // The same for a stored acquisition, when this visit retrieved it and so
-  // knows which years answered.
-  const storedYears = useMemo(
-    () => (ingest?.yearsCovered ? splitLiveReadYears(ingest.yearsRequested, ingest.yearsCovered) : null),
+  const liveYears = useMemo(
+    () => splitLiveReadYears(liveRead?.yearsRequested ?? [], liveRead?.yearsCovered ?? [], liveYearsNotRead),
+    [liveRead, liveYearsNotRead]
+  );
+  // The stored acquisition keeps its file receipts, so this is known after a
+  // reload too.
+  const storedYearsNotRead = useMemo(
+    () => readFailedCrashSourceYears(ingest?.publishedThroughProvenance),
     [ingest]
+  );
+  // Which years answered is known only when this visit retrieved the
+  // acquisition.
+  const storedYears = useMemo(
+    () =>
+      ingest?.yearsCovered
+        ? splitLiveReadYears(ingest.yearsRequested, ingest.yearsCovered, storedYearsNotRead)
+        : null,
+    [ingest, storedYearsNotRead]
   );
 
   const facetCounts = useMemo(() => countFacetValues(visibleFeatures), [visibleFeatures]);
@@ -1006,10 +1113,13 @@ export function SafetyWorkspace({
   // told that, not shown a panel of controls that can only return nothing.
   const sourceConfigured = Boolean(liveRead) || Boolean(ingest && ingest.status !== "no_coverage");
 
-  // A failed attempt with no earlier crashes for this area: one message, and
-  // no counts, filters, footer or export for an attempt that returned nothing.
-  const nothingRetrieved = onlyAttemptFailed && !liveRead;
+  // An attempt with no result and no earlier crashes for this area: one
+  // message, and no counts, filters, footer or export for an attempt that
+  // returned nothing.
+  const nothingRetrieved = onlyAttemptHasNoResult && !liveRead;
   const retrievalFailure = failedAttempt ? describeCrashRetrievalFailure(failedAttempt.fetchError) : null;
+  // A member who may not store crashes gets the same refusal every time.
+  const retryCannotHelp = failedAttempt?.fetchError === CRASH_STORE_NEEDS_WRITE_ACCESS;
   const shownDataRetrievedAt = liveRead?.retrievedAt ?? ingest?.createdAt ?? null;
 
   const selectedCrash = useMemo(
@@ -1606,14 +1716,45 @@ export function SafetyWorkspace({
                 ? ""
                 : ` Still showing the crashes retrieved ${formatWorkspaceRecordTime(shownDataRetrievedAt, calendar)}.`}
             </p>
-            <button
-              type="button"
-              onClick={() => void runIngest()}
-              disabled={ingesting || !bbox}
-              className="rounded-md border px-3 py-1.5 text-xs font-semibold"
-            >
-              {ingesting ? "Trying again…" : "Try again"}
-            </button>
+            {retryCannotHelp ? null : (
+              <button
+                type="button"
+                onClick={() => void runIngest()}
+                disabled={ingesting || !bbox}
+                className="rounded-md border px-3 py-1.5 text-xs font-semibold"
+              >
+                {ingesting ? "Trying again…" : "Try again"}
+              </button>
+            )}
+          </div>
+        ) : null}
+        {unfinishedAttempt ? (
+          <div
+            role="status"
+            data-testid="safety-retrieval-unfinished"
+            className={`flex flex-col items-start gap-2${nothingRetrieved ? "" : " mb-3 border-b pb-3"}`}
+          >
+            <p className="font-medium">
+              A retrieval started {formatWorkspaceRecordTime(unfinishedAttempt.createdAt, calendar)} and has
+              not finished.
+            </p>
+            {nothingRetrieved ? null : (
+              <p className="text-muted-foreground">
+                Still showing the crashes retrieved {formatWorkspaceRecordTime(shownDataRetrievedAt, calendar)}.
+              </p>
+            )}
+            {unfinishedIsOverdue ? (
+              <button
+                type="button"
+                onClick={() => void runIngest()}
+                disabled={ingesting || !bbox}
+                className="rounded-md border px-3 py-1.5 text-xs font-semibold"
+              >
+                {ingesting ? "Trying again…" : "Try again"}
+              </button>
+            ) : (
+              <p className="text-muted-foreground">Reload to check.</p>
+            )}
           </div>
         ) : null}
         {nothingRetrieved ? null : liveRead ? (
@@ -1650,6 +1791,12 @@ export function SafetyWorkspace({
                 and those are routinely different — see `splitLiveReadYears`. A
                 planner told "12 fatal crashes" for a four-year window has been
                 told something false if two of those years returned nothing. */}
+            <YearsNotReadNote
+              years={liveYearsNotRead}
+              onRetry={() => void runIngest()}
+              retrying={ingesting}
+              canRetry={Boolean(bbox)}
+            />
             <SilentYearsNote years={liveYears} />
             {liveRead.truncated && (
               <p className="text-muted-foreground">
@@ -1677,6 +1824,14 @@ export function SafetyWorkspace({
                 Years requested: {[...new Set(ingest.yearsRequested)].sort((a, b) => a - b).join(", ")}.
               </p>
             )}
+            {ingest.status === "ready" ? (
+              <YearsNotReadNote
+                years={storedYearsNotRead}
+                onRetry={failedAttempt || unfinishedAttempt ? null : () => void runIngest()}
+                retrying={ingesting}
+                canRetry={Boolean(bbox)}
+              />
+            ) : null}
             {ingest.status === "ready" && storedYears ? <SilentYearsNote years={storedYears} /> : null}
             <p className="text-muted-foreground">
               {COVERAGE_STATE_COPY[ingest.coverageState] ?? ingest.coverageState}
@@ -2029,8 +2184,9 @@ export function SafetyWorkspace({
               <li key={entry.id} className="flex flex-wrap items-center gap-2">
                 <span className="text-muted-foreground">{entry.createdAt.slice(0, 10)}</span>
                 <span>{entry.sourceLabel ?? "No source"}</span>
-                {/* A failed attempt imported nothing; its zeros are not counts. */}
-                {entry.status === "failed" ? null : (
+                {/* A failed or unfinished attempt imported nothing; its zeros
+                    are not counts. */}
+                {!crashAcquisitionHasResult(entry.status) ? null : (
                 <span className="text-muted-foreground">
                   {/* Reported vs geocoded, always both — an ungeocoded crash is
                       a real crash that cannot be plotted. */}

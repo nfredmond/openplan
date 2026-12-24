@@ -2,7 +2,12 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { SafetyWorkspace } from "@/components/safety/safety-workspace";
 import { ingestCrashesForStudyArea } from "@/lib/safety/ingest";
-import { CRASH_SAVE_FAILURE_PREFIX, type SafetyIngestSummary } from "@/lib/safety/client-types";
+import {
+  CRASH_RETRIEVAL_TIME_LIMIT_SECONDS,
+  CRASH_SAVE_FAILURE_PREFIX,
+  CRASH_STORE_NEEDS_WRITE_ACCESS,
+  type SafetyIngestSummary,
+} from "@/lib/safety/client-types";
 import { CRASH_SEVERITY_BANDS } from "@/lib/safety/crash-filters";
 import { recentCrashYears } from "@/lib/safety/crash-years";
 import type { CrashRecord } from "@/lib/safety/sources/types";
@@ -683,7 +688,7 @@ describe("SafetyWorkspace coverage disclosure", () => {
     expect(screen.getByTestId("safety-sidebar")).not.toHaveTextContent(/could not be reached/);
   });
 
-  it("lists a failed attempt in the history without zero counts", () => {
+  it("lists a failed or unfinished attempt in the history without zero counts", () => {
     render(
       <SafetyWorkspace
         workspaceId="ws-1"
@@ -699,12 +704,129 @@ describe("SafetyWorkspace coverage disclosure", () => {
           yearsRequested: [2024],
           scope: null,
           createdAt: "2026-12-20T18:30:00.000Z",
+        }, {
+          // Stopped at the time limit, so its row never left "fetching".
+          id: "ingest-unfinished",
+          projectId: null,
+          sourceLabel: "Source A",
+          coverageState: "source_unavailable",
+          status: "fetching",
+          crashCount: 0,
+          geocodedCount: 0,
+          yearsRequested: [2024],
+          scope: null,
+          createdAt: "2026-12-19T18:30:00.000Z",
         }]}
       />
     );
     const history = screen.getByLabelText("Import history");
     expect(history).toHaveTextContent("failed");
+    expect(history).toHaveTextContent("fetching");
     expect(history).not.toHaveTextContent(/0 crashes ingested/);
+  });
+
+  // The host stops a retrieval at the route's time limit without marking its
+  // row, so the next page load finds it still "fetching".
+  describe("a retrieval whose row never finished", () => {
+    const unfinished = (over: Partial<SafetyIngestSummary> = {}) =>
+      ingest({
+        id: "ingest-unfinished",
+        status: "fetching",
+        crashCount: 0,
+        geocodedCount: 0,
+        createdAt: "2026-12-20T18:30:00.000Z",
+        ...over,
+      });
+
+    it("keeps the earlier crashes on screen and offers Try again once it is overdue", async () => {
+      const fetchMock = routedFetch();
+      vi.stubGlobal("fetch", fetchMock as unknown as typeof fetch);
+      render(
+        <SafetyWorkspace
+          workspaceId="ws-1"
+          studyArea={seededStudyArea()}
+          latestIngest={unfinished()}
+          lastGoodIngest={ingest({ id: "ingest-good", createdAt: "2026-11-02T15:00:00.000Z" })}
+          calendar={{ timeZone: "America/Chicago", source: "workspace_setting" }}
+        />
+      );
+
+      const coverage = screen.getByLabelText("Crash data coverage");
+      const note = within(coverage).getByTestId("safety-retrieval-unfinished");
+      expect(note).toHaveTextContent(
+        "A retrieval started December 20, 2026 at 12:30 (America/Chicago) and has not finished."
+      );
+      expect(note).toHaveTextContent(
+        "Still showing the crashes retrieved November 2, 2026 at 09:00 (America/Chicago)."
+      );
+      expect(within(coverage).getByText(/1,180 reported ·/)).toBeInTheDocument();
+      expect(coverage).not.toHaveTextContent(/\b0 reported/);
+      expect(screen.queryByTestId("safety-retrieval-failed")).toBeNull();
+      await waitFor(() =>
+        expect(fetchMock.mock.calls.some(([url]) => String(url).includes("ingestId=ingest-good"))).toBe(true)
+      );
+      expect(fetchMock.mock.calls.some(([url]) => String(url).includes("ingestId=ingest-unfinished"))).toBe(false);
+
+      // Days old, so far past the route's limit.
+      fireEvent.click(await within(note).findByRole("button", { name: "Try again" }));
+      await waitFor(() => expect(screen.queryByTestId("safety-retrieval-unfinished")).toBeNull());
+      expect(fetchMock.mock.calls.some(([url]) => String(url).includes("/ingest"))).toBe(true);
+    });
+
+    it("shows one message and no zeros, filters or export when it is the only attempt", async () => {
+      const fetchMock = routedFetch();
+      vi.stubGlobal("fetch", fetchMock as unknown as typeof fetch);
+      render(<SafetyWorkspace workspaceId="ws-1" studyArea={seededStudyArea()} latestIngest={unfinished()} />);
+
+      const note = screen.getByTestId("safety-retrieval-unfinished");
+      expect(note).toHaveTextContent(/A retrieval started .* and has not finished\./);
+      expect(note).not.toHaveTextContent(/Still showing/);
+      const sidebar = screen.getByTestId("safety-sidebar");
+      expect(sidebar).not.toHaveTextContent(/\b0 reported/);
+      expect(sidebar).not.toHaveTextContent(/Fatal \(0\)/);
+      expect(sidebar).not.toHaveTextContent(/Showing 0 of/);
+      expect(screen.queryByRole("button", { name: /export/i })).toBeNull();
+      expect(await within(note).findByRole("button", { name: "Try again" })).toBeInTheDocument();
+      expect(fetchMock.mock.calls.some(([url]) => String(url).startsWith("/api/safety/crashes?"))).toBe(false);
+    });
+
+    it("does not offer Try again while the retrieval may still be running", async () => {
+      vi.stubGlobal("fetch", routedFetch() as unknown as typeof fetch);
+      const startedMsAgo = (CRASH_RETRIEVAL_TIME_LIMIT_SECONDS - 30) * 1000;
+      render(
+        <SafetyWorkspace
+          workspaceId="ws-1"
+          studyArea={seededStudyArea()}
+          latestIngest={unfinished({ createdAt: new Date(Date.now() - startedMsAgo).toISOString() })}
+        />
+      );
+      const note = screen.getByTestId("safety-retrieval-unfinished");
+      // Long enough for an overdue row's timer to have fired.
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 30)); });
+      expect(within(note).queryByRole("button", { name: "Try again" })).toBeNull();
+      expect(note).toHaveTextContent("Reload to check.");
+    });
+  });
+
+  it("offers no Try again to a member who may not store crashes", async () => {
+    // What the retrieval really answers a viewer where crashes are stored.
+    const refusal = await ingestCrashesForStudyArea({
+      service: {} as never,
+      workspaceId: "ws-1",
+      bbox: { minLon: -121.3, minLat: 39.1, maxLon: -120.3, maxLat: 39.6 },
+      stateFips: ["06"],
+      years: [2025],
+      mayStore: false,
+    });
+    expect(refusal).toMatchObject({ status: "failed", ingestId: null, error: CRASH_STORE_NEEDS_WRITE_ACCESS });
+    const fetchMock = routedFetch(mockCrashResponse(), { ok: true, json: async () => refusal } as Response);
+    vi.stubGlobal("fetch", fetchMock as unknown as typeof fetch);
+    render(<SafetyWorkspace workspaceId="ws-1" latestIngest={null} studyArea={seededStudyArea()} />);
+
+    fireEvent.click(screen.getByRole("button", { name: /Retrieve crash data/i }));
+    const failure = await screen.findByTestId("safety-retrieval-failed");
+    expect(failure).toHaveTextContent("Ask an editor to run the acquisition.");
+    expect(within(failure).queryByRole("button", { name: "Try again" })).toBeNull();
   });
 
   // KI-2026-11-02-025: the window was fixed at four years.
@@ -740,6 +862,110 @@ describe("SafetyWorkspace coverage disclosure", () => {
       const silent = [five[0], five[3], five[4]];
       expect(coverage).toHaveTextContent(`Records came back for ${answered.join(", ")}`);
       expect(coverage).toHaveTextContent(`The source returned nothing for ${silent.join(", ")}.`);
+    });
+
+    // A federal file that misses its deadline leaves its year out, and the
+    // acquisition still ends as ready. Only the file receipts say so.
+    const receipts = (years: number[], failedYear: number) => ({
+      sourceFiles: years.map((year) =>
+        year === failedYear
+          ? { year, sourceUrl: `https://example.test/${year}.zip`, status: "failed", failure: "the file was not delivered within 40 s" }
+          : { year, sourceUrl: `https://example.test/${year}.zip`, status: "read", failure: null }
+      ),
+    });
+
+    it("says a year's file could not be read, and never that the source returned nothing for it", async () => {
+      const five = recentCrashYears(new Date(), 5);
+      const [newest, , , , oldest] = five;
+      // The oldest year's file failed; the newest answered with no crashes here.
+      const answered = [five[1], five[2], five[3]];
+      const fetchMock = routedFetch(
+        mockCrashResponse(),
+        mockIngestResponse({ yearsCovered: answered, publishedThroughProvenance: receipts(five, oldest) })
+      );
+      vi.stubGlobal("fetch", fetchMock as unknown as typeof fetch);
+      render(<SafetyWorkspace workspaceId="ws-1" latestIngest={null} studyArea={seededStudyArea()} />);
+      fireEvent.change(screen.getByLabelText("Years of crashes to retrieve"), { target: { value: "5" } });
+      fireEvent.click(screen.getByRole("button", { name: /Retrieve crash data/i }));
+
+      const coverage = screen.getByLabelText("Crash data coverage");
+      const notRead = await within(coverage).findByTestId("safety-years-not-read");
+      expect(notRead).toHaveTextContent(
+        `The file for ${oldest} could not be read, so ${oldest} is not in these counts.`
+      );
+      expect(notRead).toHaveTextContent("Reason: the file was not delivered within 40 s.");
+      // The year that did answer empty keeps its own sentence, without the
+      // year that was never read.
+      expect(coverage).toHaveTextContent(`The source returned nothing for ${newest}. That may mean`);
+      expect(coverage).not.toHaveTextContent(new RegExp(`returned nothing for[^.]*${oldest}`));
+    });
+
+    it("still says so after a reload, and Try again asks for the same years", async () => {
+      const five = recentCrashYears(new Date(), 5);
+      const oldest = five[4];
+      const fetchMock = routedFetch();
+      vi.stubGlobal("fetch", fetchMock as unknown as typeof fetch);
+      render(
+        <SafetyWorkspace
+          workspaceId="ws-1"
+          studyArea={seededStudyArea()}
+          latestIngest={ingest({ yearsRequested: five, publishedThroughProvenance: receipts(five, oldest) })}
+        />
+      );
+      const coverage = screen.getByLabelText("Crash data coverage");
+      expect(within(coverage).getByTestId("safety-years-requested")).toBeInTheDocument();
+      const notRead = within(coverage).getByTestId("safety-years-not-read");
+      expect(notRead).toHaveTextContent(
+        `The file for ${oldest} could not be read, so ${oldest} is not in these counts.`
+      );
+      expect(screen.getByLabelText("Years of crashes to retrieve")).toHaveValue("5");
+      fireEvent.click(within(notRead).getByRole("button", { name: "Try again" }));
+      await waitFor(() => expect(postedYears(fetchMock)).toEqual(five));
+    });
+
+    it("offers one Try again when a newer attempt failed over crashes with an unread year", () => {
+      const five = recentCrashYears(new Date(), 5);
+      render(
+        <SafetyWorkspace
+          workspaceId="ws-1"
+          studyArea={seededStudyArea()}
+          latestIngest={ingest({ id: "ingest-failed", status: "failed", fetchError: "source timed out", crashCount: 0, geocodedCount: 0 })}
+          lastGoodIngest={ingest({ id: "ingest-good", yearsRequested: five, publishedThroughProvenance: receipts(five, five[4]) })}
+        />
+      );
+      const coverage = screen.getByLabelText("Crash data coverage");
+      expect(within(coverage).getByTestId("safety-years-not-read")).toHaveTextContent(`The file for ${five[4]} could not be read`);
+      expect(within(coverage).getAllByRole("button", { name: "Try again" })).toHaveLength(1);
+    });
+
+    it("says nothing about unread files when every file was read", () => {
+      const five = recentCrashYears(new Date(), 5);
+      render(
+        <SafetyWorkspace
+          workspaceId="ws-1"
+          studyArea={seededStudyArea()}
+          latestIngest={ingest({ yearsRequested: five, publishedThroughProvenance: receipts(five, 0) })}
+        />
+      );
+      expect(screen.queryByTestId("safety-years-not-read")).toBeNull();
+      // A finished five-year retrieval does not move the default.
+      expect(screen.getByLabelText("Years of crashes to retrieve")).toHaveValue("4");
+    });
+
+    it("starts Try again from the years a failed attempt asked for", async () => {
+      const five = recentCrashYears(new Date(), 5);
+      const fetchMock = routedFetch();
+      vi.stubGlobal("fetch", fetchMock as unknown as typeof fetch);
+      render(
+        <SafetyWorkspace
+          workspaceId="ws-1"
+          studyArea={seededStudyArea()}
+          latestIngest={ingest({ id: "ingest-failed", status: "failed", fetchError: "source timed out", crashCount: 0, geocodedCount: 0, yearsRequested: five })}
+        />
+      );
+      expect(screen.getByLabelText("Years of crashes to retrieve")).toHaveValue("5");
+      fireEvent.click(within(screen.getByTestId("safety-retrieval-failed")).getByRole("button", { name: "Try again" }));
+      await waitFor(() => expect(postedYears(fetchMock)).toEqual(five));
     });
 
     it("says a retrieval ran out of time and what to change", async () => {

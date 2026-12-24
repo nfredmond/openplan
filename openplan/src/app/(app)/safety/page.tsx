@@ -24,10 +24,11 @@ import { setupPendingSentence } from "@/lib/ui/setup-pending";
 import { SafetyWorkspace } from "@/components/safety/safety-workspace";
 import { PlanningContextStrip } from "@/components/projects/planning-context-strip";
 import { resolvePlanningContext } from "@/lib/projects/planning-context";
-import type {
-  SafetyIngestHistoryEntry,
-  SafetyIngestSummary,
-  SafetyProjectOption,
+import {
+  crashAcquisitionHasResult,
+  type SafetyIngestHistoryEntry,
+  type SafetyIngestSummary,
+  type SafetyProjectOption,
 } from "@/lib/safety/client-types";
 
 import { moduleMetadata } from "@/lib/ui/page-title";
@@ -234,8 +235,8 @@ export default async function SafetyPage({
     currentStudyAreaBbox
       ? currentAreaIngests(currentStudyAreaBbox).order("created_at", { ascending: false }).limit(1)
       : Promise.resolve({ data: [], error: null }),
-    // The newest retrieval that succeeded for this same area. A failed retry
-    // must not hide it.
+    // The newest retrieval that succeeded for this same area. A newer attempt
+    // that failed or never finished must not hide it.
     currentStudyAreaBbox
       ? currentAreaIngests(currentStudyAreaBbox).eq("status", "ready").order("created_at", { ascending: false }).limit(1)
       : Promise.resolve({ data: [], error: null }),
@@ -259,9 +260,6 @@ export default async function SafetyPage({
 
   const historyReadFailed = reads.check("this workspace's crash imports", ingestsResult);
   const newestIngestReadFailed = reads.check("this study area's crash acquisition", currentIngestResult);
-  const lastGoodIngestReadFailed = reads.check("this study area's last retrieved crashes", lastGoodIngestResult);
-  const currentIngestReadFailed = newestIngestReadFailed || lastGoodIngestReadFailed;
-  const ingestsReadFailed = historyReadFailed || currentIngestReadFailed;
   reads.check("this workspace's projects", projectsResult);
   reads.check("this project's reports", reportsResult);
   const ingestRows = ingestsResult.data;
@@ -283,12 +281,22 @@ export default async function SafetyPage({
   // is not enough: a project's area can change, and an unattached acquisition
   // can belong to an older workspace home. Only an acquisition whose recorded
   // extent matches the area currently on screen may become the banner.
-  const currentAreaRow = (rows: unknown) => currentIngestReadFailed ? null : ((rows ?? []) as Array<Record<string, unknown>>).find((row) => {
+  const currentAreaRow = (rows: unknown) => ((rows ?? []) as Array<Record<string, unknown>>).find((row) => {
     const contextMatches = requestedProjectId
       ? row.project_id === requestedProjectId
       : row.project_id === null;
     return contextMatches && studyAreaBboxesMatch(readIngestScope(row), currentStudyAreaBbox);
   }) ?? null;
+  const newestRow = newestIngestReadFailed ? null : currentAreaRow(currentIngestResult.data);
+  // A newest attempt that failed, or whose row still says it is running, holds
+  // no crashes. Only then are the same area's earlier crashes needed, so only
+  // then can a failure to read them withhold anything.
+  const newestHasNoResult = Boolean(newestRow) && !crashAcquisitionHasResult(String(newestRow?.status));
+  const lastGoodIngestReadFailed = newestHasNoResult
+    ? reads.check("this study area's last retrieved crashes", lastGoodIngestResult)
+    : false;
+  const currentIngestReadFailed = newestIngestReadFailed || lastGoodIngestReadFailed;
+  const ingestsReadFailed = historyReadFailed || currentIngestReadFailed;
   const toIngestSummary = (ingestRow: Record<string, unknown> | null): SafetyIngestSummary | null => ingestRow
     ? {
         id: ingestRow.id as string,
@@ -312,10 +320,10 @@ export default async function SafetyPage({
         studyArea: readCrashStudyAreaCoverage(ingestRow.dimension_coverage),
       }
     : null;
-  const latestIngest = toIngestSummary(currentAreaRow(currentIngestResult.data));
-  // Only when the newest attempt failed: the same area's earlier crashes stay
-  // on screen under a note about the failure.
-  const lastGoodIngest = latestIngest?.status === "failed"
+  const latestIngest = currentIngestReadFailed ? null : toIngestSummary(newestRow);
+  // The same area's earlier crashes stay on screen under a note about the
+  // newer attempt.
+  const lastGoodIngest = newestHasNoResult && !currentIngestReadFailed
     ? toIngestSummary(currentAreaRow(lastGoodIngestResult.data))
     : null;
 

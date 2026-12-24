@@ -362,6 +362,52 @@ export const CRASH_SAVE_FAILURE_PREFIX = "Could not save crashes: ";
 // Messages stored before the prefix above existed.
 const EARLIER_SAVE_FAILURE = /^Failed to (?:persist crashes|finalize crash acquisition): /;
 
+/**
+ * What a member without write access is told where crashes are stored. Trying
+ * again returns the same answer, so no retry is offered under it.
+ */
+export const CRASH_STORE_NEEDS_WRITE_ACCESS =
+  "This study area is covered by a source whose crashes are stored in the workspace, and storing them needs write access. Ask an editor to run the acquisition.";
+
+/**
+ * Only a finished retrieval has counts to show. One that failed, or whose row
+ * still says it is running, describes nothing and must not reach the screen
+ * as zeros.
+ */
+export function crashAcquisitionHasResult(status: string): boolean {
+  return status === "ready" || status === "no_coverage";
+}
+
+/**
+ * How long the retrieval route may run. A row still marked as running after
+ * this long was stopped by the host, or belongs to a retrieval worth
+ * restarting. Tied to the route's own limit by a test.
+ */
+export const CRASH_RETRIEVAL_TIME_LIMIT_SECONDS = 60;
+
+/** A requested year whose source file could not be read, and the recorded reason. */
+export type CrashSourceYearNotRead = { year: number; reason: string | null };
+
+/**
+ * Years whose source file could not be read, from an acquisition's file
+ * receipts, oldest first. Those years are missing from its counts, which is a
+ * different thing from a year the source answered with no crashes.
+ */
+export function readFailedCrashSourceYears(
+  provenance: Record<string, unknown> | null | undefined
+): CrashSourceYearNotRead[] {
+  const files = provenance?.sourceFiles;
+  if (!Array.isArray(files)) return [];
+  const reasons = new Map<number, string | null>();
+  for (const file of files as Array<{ status?: unknown; year?: unknown; failure?: unknown } | null>) {
+    if (file?.status !== "failed" || typeof file.year !== "number" || !Number.isInteger(file.year)) continue;
+    const reason = typeof file.failure === "string" && file.failure.trim() ? file.failure.trim() : null;
+    // One reason a year: the first file that says why.
+    if (!reasons.has(file.year) || (reasons.get(file.year) === null && reason)) reasons.set(file.year, reason);
+  }
+  return [...reasons].map(([year, reason]) => ({ year, reason })).sort((a, b) => a.year - b.year);
+}
+
 /** What a failed retrieval may say: which step failed, and the recorded reason. */
 export function describeCrashRetrievalFailure(fetchError: string | null | undefined): {
   kind: "not_saved" | "not_retrieved";

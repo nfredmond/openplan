@@ -36,6 +36,7 @@ import {
   recentCrashYears,
 } from "@/lib/safety/crash-years";
 import { recentCrashYears as scorecardCrashYears } from "@/lib/data-sources/crashes";
+import { CRASH_RETRIEVAL_TIME_LIMIT_SECONDS } from "@/lib/safety/client-types";
 
 /** Dates chosen to cross a year boundary and a leap year, in UTC. */
 const PROBE_DATES = [
@@ -69,6 +70,17 @@ describe("the crash analysis year window", () => {
       expect(count).toBeGreaterThanOrEqual(1);
       expect(count).toBeLessThanOrEqual(20);
     }
+  });
+
+  it("waits as long as the retrieval route may run before offering Try again", () => {
+    // Next reads `maxDuration` as a literal, so the route cannot import the
+    // constant the page waits on. This is what keeps the two the same number.
+    const route = stripSourceComments(
+      readFileSync(path.join(process.cwd(), "src/app/api/safety/crashes/ingest/route.ts"), "utf8")
+    );
+    const limit = /export const maxDuration = (\d+);/.exec(route);
+    expect(limit).not.toBeNull();
+    expect(Number(limit?.[1])).toBe(CRASH_RETRIEVAL_TIME_LIMIT_SECONDS);
   });
 
   it("is the SAME window in the Safety lane and the corridor scorecard", () => {

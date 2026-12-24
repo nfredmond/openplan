@@ -32,7 +32,12 @@ import {
   type CrashDimensionCapability,
   type CrashPartyRole,
 } from "./vocabulary";
-import { CRASH_SAVE_FAILURE_PREFIX, type SafetyCrashCollection, type SafetyCrashFeature } from "./client-types";
+import {
+  CRASH_SAVE_FAILURE_PREFIX,
+  CRASH_STORE_NEEDS_WRITE_ACCESS,
+  type SafetyCrashCollection,
+  type SafetyCrashFeature,
+} from "./client-types";
 import { readCrashesForStudyArea, type CrashSourceIdentity } from "./read-only-lane";
 import { enrichSeriousInjuries, seriousInjuryInputsForAdapter } from "./sources/serious-injury";
 import { keptSourceFileStore } from "./sources/kept-source-files";
@@ -528,8 +533,7 @@ export async function ingestCrashesForStudyArea(
       studyArea: null,
       crashes: null,
       checkedSources: [{ id: resolution.adapter.id, label: resolution.adapter.label }],
-      error:
-        "This study area is covered by a source whose crashes are stored in the workspace, and storing them needs write access. Ask an editor to run the acquisition.",
+      error: CRASH_STORE_NEEDS_WRITE_ACCESS,
     };
   }
 
