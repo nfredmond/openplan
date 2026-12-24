@@ -21,10 +21,18 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# The live files run one at a time against one database, which took 37 minutes.
+# Each part below starts its own database and runs a sixth of the files. "live
+# RLS isolation" is the name branch protection and Vercel wait for, so keep it.
+# src/test/ci-runs-every-gate-step.test.ts fails if a part is left out.
 jobs:
   rls-isolation:
-    name: live RLS isolation
+    name: live RLS isolation, part ${{ matrix.part }} of 6
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6]
     defaults:
       run:
         working-directory: ./openplan
@@ -51,8 +59,24 @@ jobs:
         env:
           OPENPLAN_CHAT_NATIVE_FIXTURE: '1'
           OPENPLAN_SUPABASE_WORKDIR: '${{ github.workspace }}/openplan'
-        run: npm run test:rls-live
+        run: npm run test:rls-live -- --shard=${{ matrix.part }}/6
 
       - name: Stop Supabase
         if: always()
         run: npm exec -- supabase stop --workdir "${{ github.workspace }}/openplan"
+
+  rls-isolation-result:
+    name: live RLS isolation
+    runs-on: ubuntu-latest
+    needs: [rls-isolation]
+    # Runs even after a failure, so a failed or cancelled part reports red here
+    # instead of leaving the required check waiting.
+    if: always()
+    steps:
+      - name: Every part passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "results: $RESULTS"
+          test -n "$RESULTS"
+          for result in $RESULTS; do test "$result" = success || exit 1; done
