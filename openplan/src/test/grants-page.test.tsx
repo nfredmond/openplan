@@ -639,7 +639,7 @@ describe("GrantsPage", () => {
     expect(within(figure).getByText(String(expected), { selector: "dd[data-figure]" })).toBeInTheDocument();
     expect(within(figure).getByText(`${recordedAwards} recorded award${recordedAwards === 1 ? "" : "s"}`, { selector: "dd.figure-row-note" })).toBeInTheDocument();
     const missing = document.getElementById("grants-award-conversion-lane")!;
-    expect(within(missing).getByText("Check the latest notice before recording a commitment. This list includes opportunities marked awarded or with an award notice on file.")).toBeInTheDocument();
+    expect(within(missing).getByText("Marked awarded, or with an award notice on file. Check the latest notice before recording an award.")).toBeInTheDocument();
     const unlinked = within(missing).queryByText("No award record is linked to this opportunity.");
     if (expected && !recordedAwards) expect(unlinked).toBeInTheDocument();
     else expect(unlinked).toBeNull();
@@ -652,6 +652,16 @@ describe("GrantsPage", () => {
       expect(within(register).getByText("Award records").parentElement!.querySelector(".module-summary-value")).toHaveTextContent("1");
       expect(within(register).getByText("Committed dollars").parentElement!.querySelector(".module-summary-value")).toHaveTextContent("$200,000.00");
     }
+  });
+
+  it("offers the award form for a call decided as awarded whose status never changed", async () => {
+    const opportunities = await fundingOpportunitiesOrderMock();
+    const row = { ...opportunities.data[0], opportunity_status: "upcoming", has_source_backed_issuance: false };
+    fundingOpportunitiesOrderMock.mockResolvedValue({ data: [{ ...row, decision_state: "awarded" }], error: null });
+    await renderPage({ tab: "awards" });
+    const missing = document.getElementById("grants-award-conversion-lane")!;
+    expect(missing.querySelector("#grants-award-conversion-composer")).not.toBeNull();
+    expect(missing.querySelector(`#award-opportunity-${row.id}`)).not.toBeNull();
   });
 
   it.each([1, 2])("keeps recorded awards visible beside %i projects missing an award record", async (missingProjects) => {

@@ -546,6 +546,17 @@ export function buildFocusedGrantsAwardConversionHref(opportunityId: string | nu
   return `/grants?${params.toString()}#grants-award-conversion-composer`;
 }
 
+/**
+ * Where to record the award for a call decided as awarded: the award form, or,
+ * with no linked project, the opportunity's row in the Awards tab, which offers
+ * the project link first.
+ */
+export function buildRecordAwardHref(opportunityId: string, projectId: string | null) {
+  if (projectId) return buildFocusedGrantsAwardConversionHref(opportunityId);
+  const params = new URLSearchParams({ tab: "awards", focusOpportunityId: opportunityId });
+  return `/grants?${params.toString()}#award-opportunity-${opportunityId}`;
+}
+
 export function resolveGrantsQueueHref(
   item: {
     key: string;

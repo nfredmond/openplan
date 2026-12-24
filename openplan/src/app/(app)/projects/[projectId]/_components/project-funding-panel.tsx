@@ -12,6 +12,7 @@ import { ReimbursementWorksheetDownload } from "@/components/invoicing/reimburse
 import { AwardExpenditureDeadlineControl } from "@/components/projects/award-expenditure-deadline-control";
 import { AwardObligatedOnControl } from "@/components/projects/award-obligated-on-control";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { buildFocusedGrantsAwardConversionHref } from "@/lib/grants/page-helpers";
 import type { BillingInvoiceSummary } from "@/lib/invoicing/invoice-records";
 import {
   FUNDING_AWARD_CLOSED_SPENDING_STATUS,
@@ -739,6 +740,11 @@ export function ProjectFundingPanel({
                         initialFitNotes={opportunity.fit_notes}
                         initialReadinessNotes={opportunity.readiness_notes}
                         initialDecisionRationale={opportunity.decision_rationale}
+                        awardHref={
+                          fundingAwards.some((award) => award.funding_opportunity_id === opportunity.id)
+                            ? null
+                            : buildFocusedGrantsAwardConversionHref(opportunity.id)
+                        }
                       />
                     </div>
                   </div>
