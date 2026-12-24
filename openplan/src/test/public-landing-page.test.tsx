@@ -131,6 +131,17 @@ describe("PublicLandingPage", () => {
     expect(document.body).not.toHaveTextContent(/get a scored corridor|score (?:it|any corridor)|anywhere in the United States/i);
   });
 
+  it("promises only the exports that exist, and shows the public no build notes", () => {
+    render(<PrivacyPage />);
+    // There is no whole-workspace export; each module exports its own records.
+    expect(document.body).toHaveTextContent(/Each module exports its own records/);
+    expect(document.body).toHaveTextContent(/There is no single export of a whole workspace\./);
+    expect(document.body).not.toHaveTextContent(/export their workspace data at any time/i);
+    // The limit on screening results stays; the internal names for modules go.
+    expect(document.body).toHaveTextContent(/screening-grade or prototype only are never presented as planning-grade/);
+    expect(document.body).not.toHaveTextContent(/internal prototype|modeling runtime/i);
+  });
+
   it.each([
     ["home", PublicLandingPage],
     ["contact", ContactPage],
