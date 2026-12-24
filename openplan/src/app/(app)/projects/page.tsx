@@ -1,4 +1,4 @@
-import { readEveryPageAsResult } from "@/lib/supabase/paged-read";
+import { inBatches, readEveryPageAsResult } from "@/lib/supabase/paged-read";
 import { loadReportPacketFreshness, packetEvidenceUnavailable, UNASSESSED_PACKET_FRESHNESS } from "@/lib/reports/packet-freshness-loader";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -24,7 +24,6 @@ import {
   describeComparisonSnapshotAggregate,
   describeEvidenceChainSummary,
   getReportNavigationHref,
-  getReportPacketActionLabel,
   type ReportPacketFreshness,
   getReportPacketPriority,
   getReportPacketWorkStatus,
@@ -35,9 +34,21 @@ import { PACKET_FRESHNESS_LABELS } from "@/lib/reports/packet-labels";
 import { FigureRow } from "@/components/ui/figure-row";
 import { PageHeader } from "@/components/ui/page-header";
 import { StateBlock } from "@/components/ui/state-block";
+import { ProjectListSearch } from "@/components/projects/project-list-search";
 import { ProjectPortfolioTable } from "@/components/projects/project-portfolio-table";
 import { WorkPlanTemplateApplier } from "@/components/projects/work-plan-template-applier";
-import { buildProjectPortfolioSummary } from "@/lib/projects/portfolio";
+import {
+  buildProjectPortfolioSummary,
+  comparePortfolioUrgency,
+  limitPortfolioTable,
+} from "@/lib/projects/portfolio";
+import {
+  compareProjectNames,
+  pageOfProjects,
+  parseProjectListQuery,
+  projectListHref,
+  projectMatchesSearch,
+} from "@/lib/projects/project-list-filter";
 import { loadProjectPortfolioInputs } from "@/lib/projects/portfolio-queries";
 import { workPlanTemplateRegistry } from "@/lib/work-plans/built-in";
 import { createClient } from "@/lib/supabase/server";
@@ -57,16 +68,6 @@ type ProjectRow = {
   delivery_phase: string;
   created_at: string;
   updated_at: string;
-  workspaces:
-    | {
-        name: string | null;
-        created_at: string | null;
-      }
-    | Array<{
-        name: string | null;
-        created_at: string | null;
-      }>
-    | null;
 };
 
 type ProjectReportRow = {
@@ -215,7 +216,7 @@ function describeProjectPacketCommand(
 export default async function ProjectsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const supabase = await createClient();
   const {
@@ -248,24 +249,42 @@ export default async function ProjectsPage({
   // per-card packet copy, which has its own false-absence sentence.
   const reads = new ReadFailureLog();
 
-  const projectsResult = await supabase
-    .from("projects")
-    .select(
-      "id, workspace_id, name, summary, status, plan_type, delivery_phase, created_at, updated_at, workspaces(name, created_at)"
-    )
-    .eq("workspace_id", workspaceId)
-    .order("updated_at", { ascending: false });
+  // Status and search narrow the list and the table. Every header figure stays
+  // a whole-workspace number.
+  const listQuery = parseProjectListQuery(await searchParams);
+  const statusFilter = listQuery.status;
+  const matchesList = (project: { name: string; summary: string | null; status: string }) =>
+    (!statusFilter || project.status === statusFilter) && projectMatchesSearch(project, listQuery.q);
+
+  // The three reads that need nothing from each other start together. Projects
+  // are read page by page: one unpaged read stops at the server's row cap with
+  // no error, and the count in the header is then low with no warning.
+  const [projectsResult, portfolioImportsResult, projectReportsResult] = await Promise.all([
+    readEveryPageAsResult<ProjectRow>(
+      (from, to) => supabase.from("projects")
+        .select("id, workspace_id, name, summary, status, plan_type, delivery_phase, created_at, updated_at")
+        .eq("workspace_id", workspaceId)
+        .order("updated_at", { ascending: false }).order("id", { ascending: false }).range(from, to),
+      "The project list read stopped before its last page.",
+    ),
+    supabase
+      .from("project_portfolio_import_batches")
+      .select(
+        "id, source_sha256, source_format, sheet_configurations_json, row_count, created_count, skipped_count, conflicted_count, invalid_count, previously_created_count, imported_at, source_document:kb_documents!project_portfolio_import_batches_source_document_id_fkey(title, original_filename)"
+      )
+      .eq("workspace_id", workspaceId)
+      .order("imported_at", { ascending: false })
+      .limit(6),
+    readEveryPageAsResult<ProjectReportRow>(
+      (from, to) => supabase.from("reports")
+        .select("id, project_id, title, status, updated_at, generated_at, latest_artifact_kind")
+        .eq("workspace_id", workspaceId)
+        .order("updated_at", { ascending: false }).order("id", { ascending: false }).range(from, to),
+      "The project report read stopped before its last page.",
+    ),
+  ]);
   const projectsReadFailed = reads.check("your projects", projectsResult);
   const projectsData = projectsReadFailed ? [] : projectsResult.data;
-
-  const portfolioImportsResult = await supabase
-    .from("project_portfolio_import_batches")
-    .select(
-      "id, source_sha256, source_format, sheet_configurations_json, row_count, created_count, skipped_count, conflicted_count, invalid_count, previously_created_count, imported_at, source_document:kb_documents!project_portfolio_import_batches_source_document_id_fkey(title, original_filename)"
-    )
-    .eq("workspace_id", workspaceId)
-    .order("imported_at", { ascending: false })
-    .limit(6);
   const importHistoryReadFailed = reads.check("recent project-list imports", portfolioImportsResult);
   const recentImports: PortfolioImportSummary[] = importHistoryReadFailed
     ? []
@@ -292,38 +311,54 @@ export default async function ProjectsPage({
         };
       });
 
-  const projectIds = ((projectsData ?? []) as ProjectRow[]).map((project) => project.id);
-  const projectReportsResult = projectIds.length
-    ? await readEveryPageAsResult<ProjectReportRow>(
-        (from, to) => supabase.from("reports")
-          .select("id, project_id, title, status, updated_at, generated_at, latest_artifact_kind")
-          .eq("workspace_id", workspaceId)
-          .order("updated_at", { ascending: false }).order("id", { ascending: false }).range(from, to),
-        "The project report read stopped before its last page.",
-      )
-    : { data: [], error: null };
+  const projectIds = (projectsData ?? []).map((project) => project.id);
+  const matchedProjectIds = (projectsData ?? []).filter(matchesList).map((project) => project.id);
   const reportsReadFailed = reads.check("the reports linked to them", projectReportsResult);
   const projectReportsData = reportsReadFailed ? [] : projectReportsResult.data;
+  const reportIds = (projectReportsData ?? []).map((report) => report.id);
 
-  const projectRtpLinksResult = projectIds.length
-    ? await supabase
-        .from("project_rtp_cycle_links")
-        .select("id, project_id, portfolio_role")
-        .in("project_id", projectIds)
-    : { data: [], error: null };
-  const rtpLinksReadFailed = reads.check("RTP cycle links", projectRtpLinksResult);
-  const projectRtpLinksData = rtpLinksReadFailed ? [] : projectRtpLinksResult.data;
-
-  const reportIds = ((projectReportsData ?? []) as ProjectReportRow[]).map(
-    (report) => report.id
-  );
-  const packetLoad = await loadReportPacketFreshness(supabase, { workspaceId, reportIds });
+  // The second wave needs only the ids above, so it also runs side by side. Ids
+  // go out in batches: every project id in one filter makes a request a gateway
+  // can refuse once a workspace has a few hundred projects.
+  const [
+    projectRtpLinkResults,
+    packetLoad,
+    { missions: aerialMissions, packages: aerialPackages },
+    portfolioInputs,
+  ] = await Promise.all([
+      Promise.all(
+        inBatches(projectIds).map((ids) =>
+          supabase
+            .from("project_rtp_cycle_links")
+            .select("id, project_id, portfolio_role")
+            .in("project_id", ids)
+        )
+      ),
+      loadReportPacketFreshness(supabase, { workspaceId, reportIds }),
+      loadAerialPostureInputsForProjects(supabase, projectIds),
+      /**
+       * THE PORTFOLIO TABLE'S OWN READS: six batched lanes, one per source, not
+       * one set of reads per project. Every MATCHING project is covered, not
+       * only the first screenful: the lanes are read once for the workspace
+       * however many projects are grouped from them, so a project far down the
+       * list still gets its next due date, and "Next due" can order the whole
+       * list.
+       */
+      loadProjectPortfolioInputs(supabase, {
+        workspaceId,
+        projectIds: matchedProjectIds,
+        maxProjects: Math.max(matchedProjectIds.length, 1),
+      }),
+    ]);
+  const failedRtpLinkRead = projectRtpLinkResults.find((result) => result.error);
+  const rtpLinksReadFailed = reads.check("RTP cycle links", failedRtpLinkRead ?? { error: null });
+  const projectRtpLinksData = rtpLinksReadFailed
+    ? []
+    : projectRtpLinkResults.flatMap((result) => (result.data ?? []) as ProjectRtpLinkRow[]);
   for (const failure of packetLoad.failures) reads.check(failure.label, { error: failure });
   const packetsById = new Map(packetLoad.entries.map((entry) => [entry.reportId, entry]));
   const reportArtifactsData = packetLoad.entries.flatMap((entry) => entry.latestArtifact
     ? [{ ...entry.latestArtifact, report_id: entry.reportId }] : []);
-  const { missions: aerialMissions, packages: aerialPackages } =
-    await loadAerialPostureInputsForProjects(supabase, projectIds);
 
   const aerialPostureByProjectId = new Map<string, AerialProjectPosture>();
   for (const projectId of projectIds) {
@@ -432,9 +467,6 @@ export default async function ProjectsPage({
 
     const projectRecord = {
       ...project,
-      workspace: Array.isArray(project.workspaces)
-        ? project.workspaces[0] ?? null
-        : project.workspaces ?? null,
       reportSummary: {
         totalCount: reports.length,
         attentionCount: refreshRecommendedCount + noPacketCount + unassessedCount,
@@ -481,10 +513,7 @@ export default async function ProjectsPage({
     return new Date(right.updated_at).getTime() - new Date(left.updated_at).getTime();
   });
 
-  const { status: statusFilter = null } = await searchParams;
-  const filteredProjects = statusFilter
-    ? projects.filter((project) => project.status === statusFilter)
-    : projects;
+  const matchedProjects = projects.filter(matchesList);
 
   const statusCounts = projects.reduce<Record<string, number>>((acc, project) => {
     acc[project.status] = (acc[project.status] ?? 0) + 1;
@@ -521,16 +550,6 @@ export default async function ProjectsPage({
   const portfolioCountsUnknown = projectsReadFailed;
   const reportCountsUnknown = projectsReadFailed || reportsReadFailed;
   const rtpCountsUnknown = projectsReadFailed || rtpLinksReadFailed;
-  /**
-   * THE PORTFOLIO TABLE'S OWN READS — six batched lanes, one per source, not one
-   * set of reads per project. `filteredProjects` rather than `projects`, so the
-   * status filter above governs the table and the cards together; the loader
-   * caps the list and says so on screen.
-   */
-  const portfolioInputs = await loadProjectPortfolioInputs(supabase, {
-    workspaceId,
-    projectIds: filteredProjects.map((project) => project.id),
-  });
   // Fold the loader's failures into the page's single banner. They are already
   // classified and labelled by the loader (which is the only module that knows
   // which tables it read); re-checking them here just puts them in one place.
@@ -538,7 +557,7 @@ export default async function ProjectsPage({
     reads.check(failure.label, { error: { message: failure.message } });
   }
   const portfolioSummary = buildProjectPortfolioSummary({
-    projects: filteredProjects.map((project) => ({
+    projects: matchedProjects.map((project) => ({
       id: project.id,
       name: project.name,
       status: project.status,
@@ -548,6 +567,32 @@ export default async function ProjectsPage({
     inputs: portfolioInputs,
     now: new Date(),
   });
+  const portfolioRowById = new Map(portfolioSummary.rows.map((row) => [row.id, row]));
+  const byUpdated = (left: { updated_at: string }, right: { updated_at: string }) =>
+    new Date(right.updated_at).getTime() - new Date(left.updated_at).getTime();
+  const byUrgency = (left: { id: string }, right: { id: string }) => {
+    const leftRow = portfolioRowById.get(left.id);
+    const rightRow = portfolioRowById.get(right.id);
+    return leftRow && rightRow ? comparePortfolioUrgency(leftRow, rightRow) : 0;
+  };
+  // One order for the list and the table. "Needs attention" keeps the list in
+  // report-attention order, as before, and the table in deadline order.
+  const filteredProjects =
+    listQuery.sort === "name"
+      ? [...matchedProjects].sort(compareProjectNames)
+      : listQuery.sort === "updated"
+        ? [...matchedProjects].sort(byUpdated)
+        : listQuery.sort === "due"
+          ? [...matchedProjects].sort(byUrgency)
+          : matchedProjects;
+  const tableProjects =
+    listQuery.sort === "attention" ? [...matchedProjects].sort(byUrgency) : filteredProjects;
+  const portfolioTable = limitPortfolioTable({
+    rows: tableProjects.flatMap((project) => portfolioRowById.get(project.id) ?? []),
+    disclosures: portfolioSummary.disclosures,
+  });
+  const listPage = pageOfProjects(filteredProjects, listQuery.page);
+  const listIsNarrowed = Boolean(statusFilter || listQuery.q);
   const workPlanTemplates = workPlanTemplateRegistry.list();
 
   const packetQueueProjects = projects.filter(
@@ -632,7 +677,7 @@ export default async function ProjectsPage({
           when the portfolio read failed — a table of "—" over a list that
           already says why would be noise. */}
       {projectsReadFailed ? null : (
-        <ProjectPortfolioTable summary={portfolioSummary} />
+        <ProjectPortfolioTable summary={portfolioTable} />
       )}
 
       <article className="module-section-surface">
@@ -650,7 +695,7 @@ export default async function ProjectsPage({
         {/* Status filter bar */}
         <div className="mt-4 flex flex-wrap items-center gap-1.5 border-b border-border/60 pb-3 text-compact">
           <Link
-            href="/projects"
+            href={projectListHref({ q: listQuery.q, sort: listQuery.sort })}
             className={cn(
               "rounded px-2 py-0.5 transition-colors",
               !statusFilter ? "bg-emerald-500/10 font-semibold text-emerald-700 dark:text-emerald-300" : "text-muted-foreground hover:text-foreground"
@@ -663,7 +708,7 @@ export default async function ProjectsPage({
             .map(([status, count]) => (
               <Link
                 key={status}
-                href={`/projects?status=${status}`}
+                href={projectListHref({ status, q: listQuery.q, sort: listQuery.sort })}
                 className={cn(
                   "rounded px-2 py-0.5 transition-colors",
                   statusFilter === status ? "bg-emerald-500/10 font-semibold text-emerald-700 dark:text-emerald-300" : "text-muted-foreground hover:text-foreground"
@@ -673,6 +718,7 @@ export default async function ProjectsPage({
               </Link>
             ))}
         </div>
+        {projectsReadFailed || projects.length === 0 ? null : <ProjectListSearch query={listQuery} />}
 
         {projectsReadFailed ? (
           /* Never "No project records yet" on a failed read: that sentence
@@ -730,15 +776,28 @@ export default async function ProjectsPage({
               />
             </div>
 
+            {listPage.total > 0 && (listIsNarrowed || listPage.pageCount > 1) ? (
+              <p className="mt-3 text-sm text-muted-foreground" role="status">
+                {listPage.pageCount > 1
+                  ? `${listPage.from} to ${listPage.to} of ${listPage.total}`
+                  : `${listPage.total} of ${projects.length} projects`}
+              </p>
+            ) : null}
+
             <div className="mt-4 module-record-list">
-              {filteredProjects.length === 0 ? (
-                <div className="module-empty-state text-sm">
-                  No projects match the current filter.{" "}
-                  <Link href="/projects" className="text-emerald-700 underline-offset-2 hover:underline">
-                    Clear filter
+              {listPage.total === 0 ? (
+                <div className="module-empty-state text-sm" role="status">
+                  {listQuery.q
+                    ? `No project matches "${listQuery.q}".`
+                    : "No projects match the current filter."}{" "}
+                  <Link
+                    href={projectListHref({ sort: listQuery.sort })}
+                    className="text-emerald-700 underline-offset-2 hover:underline dark:text-emerald-300"
+                  >
+                    {listQuery.q ? "Clear search" : "Clear filter"}
                   </Link>
                 </div>
-              ) : filteredProjects.map((project) => (
+              ) : listPage.rows.map((project) => (
                 <CartographicSelectionLink
                   key={project.id}
                   href={`/projects/${project.id}`}
@@ -788,7 +847,6 @@ export default async function ProjectsPage({
                   </div>
 
                   <div className="module-record-meta">
-                    <span className="module-record-chip"><span>Workspace</span><strong>{project.workspace?.name ?? "Unknown"}</strong></span>
                     <span className="module-record-chip"><span>Created</span><strong>{fmtDate(project.created_at)}</strong></span>
                     {project.rtpSummary.totalCount > 0 ? (
                       <span className="module-record-chip"><span>RTP cycles</span><strong>{project.rtpSummary.totalCount}</strong></span>
@@ -826,6 +884,9 @@ export default async function ProjectsPage({
                     ) : null}
                   </div>
 
+                  {/* One line. The reasons, the evidence and the grant review are
+                      on the project page. The second line appears only when a
+                      read failed, because that is a warning, not detail. */}
                   <div className="mt-3 border-t border-border/70 pt-3">
                     <p className="text-label font-semibold text-muted-foreground">
                       Next action
@@ -833,72 +894,41 @@ export default async function ProjectsPage({
                     <p className="mt-1 text-sm font-semibold text-foreground">
                       {project.packetCommand.label}
                     </p>
-                    <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                      {project.packetCommand.detail}
-                    </p>
-                    {project.reportSummary.recommendedReport ? (
-                      <>
-                        <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
-                          {getReportPacketActionLabel(
-                            project.reportSummary.recommendedReport.packetFreshness.label
-                          )}
-                        </p>
-                        {project.reportSummary.recommendedReport.evidenceChainDigest ? (
-                          <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
-                            {project.reportSummary.recommendedReport.evidenceChainDigest.headline}
-                            {project.reportSummary.recommendedReport.evidenceChainDigest.blockedGateDetail
-                              ? ` · ${project.reportSummary.recommendedReport.evidenceChainDigest.blockedGateDetail}`
-                              : ""}
-                          </p>
-                        ) : null}
-                        {project.reportSummary.recommendedReport.comparisonDigest ? (
-                          <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
-                            {project.reportSummary.recommendedReport.comparisonDigest.headline}
-                            {` · ${project.reportSummary.recommendedReport.comparisonDigest.detail}`}
-                          </p>
-                        ) : null}
-                        {project.grantModelingEvidence ? (
-                          /* A HAIRLINE, NOT A BOX. This used to be a bordered,
-                             tinted panel inside the project card, inside the
-                             section, inside the page shell — four frames, one more
-                             than the interface has hierarchy to spend. It only
-                             renders for a project that HAS grant modeling evidence,
-                             so an empty workspace never showed it and the browser
-                             audit could not see it. A 1px top rule separates it
-                             without boxing it, and no background tint stands in for
-                             the border. */
-                          <div className="mt-3 border-t border-border/60 pt-2.5">
-                            <p className="text-label font-semibold text-muted-foreground">
-                              Grant release review
-                            </p>
-                            <div className="mt-2 flex flex-wrap gap-1.5">
-                              {project.grantModelingReadiness ? (
-                                <span className="module-record-chip">{project.grantModelingReadiness.label}</span>
-                              ) : null}
-                              <span className="module-record-chip">
-                                Suggested {titleize(project.grantModelingSupport.recommendedDecisionState)}
-                              </span>
-                              <span className="module-record-chip">
-                                Lead packet {project.grantModelingEvidence.leadComparisonReport.packetFreshness.label}
-                              </span>
-                            </div>
-                            <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
-                              {project.grantModelingSupport.recommendedNextActionSummary}
-                            </p>
-                          </div>
-                        ) : null}
-                      </>
-                    ) : (
+                    {project.reportSummary.evidenceUnavailable ? (
                       <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                        {reportsReadFailed
-                          ? REPORTS_UNREADABLE_DETAIL
-                          : "No reports linked yet. Open the project to write the first one."}
+                        {project.reportSummary.recommendedReport
+                          ? project.packetCommand.detail
+                          : REPORTS_UNREADABLE_DETAIL}
                       </p>
-                    )}
+                    ) : null}
                   </div>
                 </CartographicSelectionLink>
               ))}
             </div>
+
+            {listPage.pageCount > 1 ? (
+              <nav aria-label="Project list pages" className="mt-4 flex flex-wrap items-center gap-3 text-sm">
+                {listPage.page > 1 ? (
+                  <Link
+                    href={projectListHref({ ...listQuery, page: listPage.page - 1 })}
+                    className="inline-flex min-h-11 items-center rounded-md border border-border px-4 font-semibold text-foreground no-underline hover:bg-muted"
+                  >
+                    Previous
+                  </Link>
+                ) : null}
+                <span className="text-muted-foreground">
+                  Page {listPage.page} of {listPage.pageCount}
+                </span>
+                {listPage.page < listPage.pageCount ? (
+                  <Link
+                    href={projectListHref({ ...listQuery, page: listPage.page + 1 })}
+                    className="inline-flex min-h-11 items-center rounded-md border border-border px-4 font-semibold text-foreground no-underline hover:bg-muted"
+                  >
+                    Next
+                  </Link>
+                ) : null}
+              </nav>
+            ) : null}
           </>
         )}
       </article>

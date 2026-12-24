@@ -62,6 +62,7 @@ import {
 } from "@/lib/projects/budget";
 import {
   laneAnswered,
+  PORTFOLIO_MAX_PROJECTS,
   type PortfolioLaneOutcome,
   type ProjectPortfolioInputs,
 } from "@/lib/projects/portfolio-queries";
@@ -301,6 +302,42 @@ export function buildProjectPortfolioSummary({
   return {
     rows,
     disclosures: describePortfolioDisclosures(inputs, rows.length),
+  };
+}
+
+/**
+ * What is wrong first: overdue work, then the soonest deadline, then projects
+ * whose deadlines could not be read, then the rest. Ties keep the caller's order.
+ */
+function urgencyKey(row: ProjectPortfolioRow): [number, number] {
+  const { deadlines } = row;
+  if (!deadlines.available) return [2, 0];
+  if (deadlines.overdueCount > 0) return [0, -deadlines.overdueCount];
+  if (deadlines.next) return [1, new Date(deadlines.next.dueOn).getTime()];
+  return [3, 0];
+}
+
+export function comparePortfolioUrgency(left: ProjectPortfolioRow, right: ProjectPortfolioRow): number {
+  const [leftGroup, leftValue] = urgencyKey(left);
+  const [rightGroup, rightValue] = urgencyKey(right);
+  return leftGroup !== rightGroup ? leftGroup - rightGroup : leftValue - rightValue;
+}
+
+/**
+ * The table shows the first `maxRows` rows of an already ordered summary and
+ * says how many it left to the list below.
+ */
+export function limitPortfolioTable(
+  summary: ProjectPortfolioSummary,
+  maxRows: number = PORTFOLIO_MAX_PROJECTS
+): ProjectPortfolioSummary {
+  if (summary.rows.length <= maxRows) return summary;
+  return {
+    rows: summary.rows.slice(0, maxRows),
+    disclosures: [
+      `This table shows the first ${maxRows} of ${summary.rows.length} projects. Every project is in the list below.`,
+      ...summary.disclosures,
+    ],
   };
 }
 
