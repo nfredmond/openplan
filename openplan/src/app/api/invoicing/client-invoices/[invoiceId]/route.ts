@@ -4,7 +4,8 @@ import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import { computeLineItemAmount, summarizeClientInvoiceTotals } from "@/lib/invoicing/receivables";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { createClient } from "@/lib/supabase/server";
-import { todayInWorkspace } from "@/lib/time/workspace-calendar";
+import { requestDate } from "@/lib/invoicing/request-date-schema";
+import { loadWorkspaceCalendar, todayIn, todayInWorkspace } from "@/lib/time/workspace-calendar";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 import {
   isWriteFailure,
@@ -42,15 +43,31 @@ const lineItemSchema = z.object({
 
 type LineItemInput = z.infer<typeof lineItemSchema>;
 
+const misplacedStatusDate = "Enter a sent date only when marking an invoice sent, and a paid date only when marking it paid.";
+
 const patchClientInvoiceSchema = z
   .object({
     workspaceId: z.string().uuid(),
     status: z.enum(["sent", "paid", "void"]).optional(),
+    /** With `status: "sent"`: the day the invoice went out, YYYY-MM-DD. Today when left out. */
+    sentDate: requestDate.optional(),
+    /** With `status: "paid"`: the day the client paid, YYYY-MM-DD. Today when left out. */
+    paidDate: requestDate.optional(),
     lineItems: z.array(lineItemSchema).min(1).max(200).optional(),
   })
   .refine((value) => value.status !== undefined || value.lineItems !== undefined, {
     message: "At least one invoice patch field is required",
     path: ["status"],
+  })
+  // Each date belongs to its own step. The database fixes both once written,
+  // so a date sent with the wrong step is refused, never dropped.
+  .refine((value) => value.status === "sent" || value.sentDate === undefined, {
+    message: misplacedStatusDate,
+    path: ["sentDate"],
+  })
+  .refine((value) => value.status === "paid" || value.paidDate === undefined, {
+    message: misplacedStatusDate,
+    path: ["paidDate"],
   });
 
 type RouteContext = {
@@ -115,6 +132,13 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 
     if (!parsed.success) {
       audit.warn("validation_failed", { issues: parsed.error.issues });
+      const dateIssue = parsed.error.issues.find((issue) => issue.path[0] === "sentDate" || issue.path[0] === "paidDate");
+      if (dateIssue) {
+        const error = dateIssue.message === misplacedStatusDate
+          ? misplacedStatusDate
+          : dateIssue.path[0] === "sentDate" ? "Use a valid sent date." : "Use a valid paid date.";
+        return NextResponse.json({ error }, { status: 400 });
+      }
       return NextResponse.json({ error: "Invalid invoice patch payload" }, { status: 400 });
     }
 
@@ -151,7 +175,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 
     const { data: invoiceRow, error: invoiceError } = await supabase
       .from("client_invoices")
-      .select("id, workspace_id, engagement_id, project_id, status, retention_percent")
+      .select("id, workspace_id, engagement_id, project_id, status, retention_percent, invoice_date, sent_date")
       .eq("id", parsedParams.data.invoiceId)
       .single();
 
@@ -162,6 +186,8 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       project_id: string | null;
       status: string;
       retention_percent: number | string | null;
+      invoice_date?: string | null;
+      sent_date?: string | null;
     } | null;
 
     if (invoiceError || !invoice || invoice.workspace_id !== parsed.data.workspaceId) {
@@ -180,6 +206,45 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         status: invoice.status,
       });
       return NextResponse.json({ error: IMMUTABLE_LINES_REFUSAL }, { status: 409 });
+    }
+
+    // A date the planner entered is checked before anything is written, so a
+    // refused date leaves the lines as they were. The database keeps both
+    // dates for good once stored.
+    const enteredDay = parsed.data.status === "sent" ? parsed.data.sentDate : parsed.data.paidDate;
+    if (enteredDay !== undefined) {
+      const sending = parsed.data.status === "sent";
+      const calendar = await loadWorkspaceCalendar(supabase, invoice.workspace_id);
+      if (calendar.readError !== null || (calendar.setting && calendar.source !== "workspace_setting")) {
+        audit.warn("workspace_calendar_unreadable", { workspaceId: invoice.workspace_id, message: calendar.readError });
+        return NextResponse.json({ error: "Could not verify the workspace calendar. Check the time zone and try again." }, { status: 503 });
+      }
+      const today = todayIn(calendar.timeZone);
+      if (enteredDay > today) {
+        return NextResponse.json(
+          { error: `The ${sending ? "sent" : "paid"} date is in the future on the workspace calendar.` },
+          { status: 422 }
+        );
+      }
+      // Sent follows the invoice date and paid follows the sent date. A sent
+      // invoice with no sent date on record is held to its invoice date.
+      const after = !sending && invoice.sent_date ? "sent" : "invoice";
+      const earliest = after === "sent" ? invoice.sent_date : invoice.invoice_date;
+      if (earliest != null && !requestDate.safeParse(earliest).success) {
+        return NextResponse.json(
+          { error: `Check the recorded ${after} date before marking this invoice ${sending ? "sent" : "paid"}.` },
+          { status: 422 }
+        );
+      }
+      // An invoice dated ahead of today cannot hold back a date that may not
+      // be in the future, or the invoice could not be marked at all.
+      const datedAhead = after === "invoice" && earliest != null && earliest > today;
+      if (earliest && !datedAhead && enteredDay < earliest) {
+        return NextResponse.json(
+          { error: `The ${sending ? "sent" : "paid"} date cannot be before the ${after} date.` },
+          { status: 422 }
+        );
+      }
     }
 
     // The current line ids tell the time-entry check which stamps are this
@@ -407,7 +472,8 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 
     if (parsed.data.status) {
       const requested = parsed.data.status;
-      // Sent and paid dates are the workspace's calendar day, not the server's.
+      // With no date entered, sent and paid dates are the workspace's calendar
+      // day, not the server's.
       const workspaceToday = async () => {
         const calendar = await todayInWorkspace(supabase, invoice.workspace_id);
         if (calendar.readError) {
@@ -421,13 +487,13 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
           return NextResponse.json({ error: "Only a draft invoice can be sent" }, { status: 409 });
         }
         update.status = "sent";
-        update.sent_date = await workspaceToday();
+        update.sent_date = parsed.data.sentDate ?? (await workspaceToday());
       } else if (requested === "paid") {
         if (statusAfterLines !== "sent") {
           return NextResponse.json({ error: "Only a sent invoice can be marked paid" }, { status: 409 });
         }
         update.status = "paid";
-        update.paid_date = await workspaceToday();
+        update.paid_date = parsed.data.paidDate ?? (await workspaceToday());
       } else {
         // Void is reachable from any status and is deliberately idempotent:
         // re-voiding re-runs the time-entry release below, which is the

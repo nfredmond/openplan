@@ -1339,3 +1339,194 @@ describe("PATCH /api/invoicing/client-invoices/[invoiceId]: the date stamped", (
     expect(invoiceUpdateMock).toHaveBeenCalledWith(expect.objectContaining({ sent_date: "2026-10-13" }));
   });
 });
+
+/**
+ * THE PLANNER ENTERS THE REAL DAY. "Mark paid" used to record the day the
+ * button was pressed, and the database keeps both dates for good, so payments
+ * entered in January carried January dates on the register.
+ *
+ * Same clock as above: 01:00 UTC on Oct 13 is still Oct 12 in Los Angeles.
+ */
+describe("PATCH /api/invoicing/client-invoices/[invoiceId]: an entered sent or paid date", () => {
+  const context = { params: Promise.resolve({ invoiceId: INVOICE }) };
+  const LOS_ANGELES = { data: { time_zone: "America/Los_Angeles", home_country_code: "US" }, error: null };
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-10-13T01:00:00Z"));
+    workspaceCalendarMaybeSingleMock.mockReset();
+    workspaceCalendarMaybeSingleMock.mockResolvedValue(LOS_ANGELES);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  function invoiceIs(row: Record<string, unknown>) {
+    invoiceDetailSingleMock.mockResolvedValueOnce({
+      data: { id: INVOICE, workspace_id: WORKSPACE, engagement_id: ENGAGEMENT, project_id: PROJECT, retention_percent: 0, ...row },
+      error: null,
+    });
+  }
+
+  function patch(body: Record<string, unknown>) {
+    return patchClientInvoice(
+      jsonRequest(`http://localhost/api/invoicing/client-invoices/${INVOICE}`, "PATCH", { workspaceId: WORKSPACE, ...body }),
+      context
+    );
+  }
+
+  it("records the sent date the planner entered", async () => {
+    invoiceIs({ status: "draft", invoice_date: "2026-09-30" });
+    const response = await patch({ status: "sent", sentDate: "2026-10-01" });
+    expect(response.status).toBe(200);
+    expect(invoiceUpdateMock).toHaveBeenCalledWith({ status: "sent", sent_date: "2026-10-01" });
+  });
+
+  it("records the paid date the planner entered", async () => {
+    invoiceIs({ status: "sent", invoice_date: "2026-09-30", sent_date: "2026-10-01" });
+    const response = await patch({ status: "paid", paidDate: "2026-10-10" });
+    expect(response.status).toBe(200);
+    expect(invoiceUpdateMock).toHaveBeenCalledWith({ status: "paid", paid_date: "2026-10-10" });
+  });
+
+  it("accepts the same day for the invoice, sent and paid dates", async () => {
+    invoiceIs({ status: "sent", invoice_date: "2026-10-12", sent_date: "2026-10-12" });
+    const response = await patch({ status: "paid", paidDate: "2026-10-12" });
+    expect(response.status).toBe(200);
+    expect(invoiceUpdateMock).toHaveBeenCalledWith({ status: "paid", paid_date: "2026-10-12" });
+  });
+
+  it("refuses tomorrow on the workspace calendar, though the server's date already reads that day", async () => {
+    invoiceIs({ status: "draft", invoice_date: "2026-09-30" });
+    const response = await patch({ status: "sent", sentDate: "2026-10-13" });
+    expect(response.status).toBe(422);
+    expect(await response.json()).toEqual({ error: "The sent date is in the future on the workspace calendar." });
+    expect(invoiceUpdateMock).not.toHaveBeenCalled();
+
+    // The same date is today where no zone is recorded, so the refusal above
+    // came from the workspace's day and not from a fixed rule.
+    workspaceCalendarMaybeSingleMock.mockResolvedValueOnce({ data: { time_zone: null, home_country_code: null }, error: null });
+    invoiceIs({ status: "draft", invoice_date: "2026-09-30" });
+    expect((await patch({ status: "sent", sentDate: "2026-10-13" })).status).toBe(200);
+    expect(invoiceUpdateMock).toHaveBeenCalledWith({ status: "sent", sent_date: "2026-10-13" });
+  });
+
+  it("refuses a paid date in the future", async () => {
+    invoiceIs({ status: "sent", invoice_date: "2026-09-30", sent_date: "2026-10-01" });
+    const response = await patch({ status: "paid", paidDate: "2026-10-13" });
+    expect(response.status).toBe(422);
+    expect(await response.json()).toEqual({ error: "The paid date is in the future on the workspace calendar." });
+    expect(invoiceUpdateMock).not.toHaveBeenCalled();
+  });
+
+  it("refuses a sent date before the invoice date", async () => {
+    invoiceIs({ status: "draft", invoice_date: "2026-10-05" });
+    const response = await patch({ status: "sent", sentDate: "2026-10-04" });
+    expect(response.status).toBe(422);
+    expect(await response.json()).toEqual({ error: "The sent date cannot be before the invoice date." });
+    expect(invoiceUpdateMock).not.toHaveBeenCalled();
+  });
+
+  it("refuses a paid date before the sent date", async () => {
+    invoiceIs({ status: "sent", invoice_date: "2026-09-30", sent_date: "2026-10-05" });
+    const response = await patch({ status: "paid", paidDate: "2026-10-04" });
+    expect(response.status).toBe(422);
+    expect(await response.json()).toEqual({ error: "The paid date cannot be before the sent date." });
+    expect(invoiceUpdateMock).not.toHaveBeenCalled();
+  });
+
+  it("holds a sent invoice with no sent date on record to its invoice date", async () => {
+    invoiceIs({ status: "sent", invoice_date: "2026-10-05", sent_date: null });
+    const response = await patch({ status: "paid", paidDate: "2026-10-04" });
+    expect(response.status).toBe(422);
+    expect(await response.json()).toEqual({ error: "The paid date cannot be before the invoice date." });
+  });
+
+  it("lets a draft dated after today be marked sent today, and still refuses a future sent date", async () => {
+    invoiceIs({ status: "draft", invoice_date: "2026-10-20" });
+    const response = await patch({ status: "sent", sentDate: "2026-10-12" });
+    expect(response.status).toBe(200);
+    expect(invoiceUpdateMock).toHaveBeenCalledWith({ status: "sent", sent_date: "2026-10-12" });
+
+    invoiceUpdateMock.mockClear();
+    invoiceIs({ status: "draft", invoice_date: "2026-10-20" });
+    const ahead = await patch({ status: "sent", sentDate: "2026-10-20" });
+    expect(ahead.status).toBe(422);
+    expect(await ahead.json()).toEqual({ error: "The sent date is in the future on the workspace calendar." });
+    expect(invoiceUpdateMock).not.toHaveBeenCalled();
+  });
+
+  it("holds a sent date to an invoice dated today", async () => {
+    invoiceIs({ status: "draft", invoice_date: "2026-10-12" });
+    const response = await patch({ status: "sent", sentDate: "2026-10-11" });
+    expect(response.status).toBe(422);
+    expect(await response.json()).toEqual({ error: "The sent date cannot be before the invoice date." });
+    expect(invoiceUpdateMock).not.toHaveBeenCalled();
+  });
+
+  it("lets a sent invoice dated after today, with no sent date on record, be marked paid", async () => {
+    invoiceIs({ status: "sent", invoice_date: "2026-10-20", sent_date: null });
+    const response = await patch({ status: "paid", paidDate: "2026-10-12" });
+    expect(response.status).toBe(200);
+    expect(invoiceUpdateMock).toHaveBeenCalledWith({ status: "paid", paid_date: "2026-10-12" });
+  });
+
+  it("answers 503 and writes nothing when the calendar cannot be read for an entered date", async () => {
+    workspaceCalendarMaybeSingleMock.mockResolvedValueOnce({ data: null, error: { message: "connection reset" } });
+    invoiceIs({ status: "draft", invoice_date: "2026-09-30" });
+    const response = await patch({ status: "sent", sentDate: "2026-10-01" });
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({ error: "Could not verify the workspace calendar. Check the time zone and try again." });
+    expect(invoiceUpdateMock).not.toHaveBeenCalled();
+  });
+
+  it("answers 503 for an entered date when the saved time zone is not one the calendar accepts", async () => {
+    workspaceCalendarMaybeSingleMock.mockResolvedValueOnce({ data: { time_zone: "Not/AZone", home_country_code: "US" }, error: null });
+    invoiceIs({ status: "sent", invoice_date: "2026-09-30", sent_date: "2026-10-01" });
+    const response = await patch({ status: "paid", paidDate: "2026-10-10" });
+    expect(response.status).toBe(503);
+    expect(invoiceUpdateMock).not.toHaveBeenCalled();
+  });
+
+  it("refuses a date sent with the wrong step, and a date that is not a real day", async () => {
+    const misplaced = "Enter a sent date only when marking an invoice sent, and a paid date only when marking it paid.";
+    for (const body of [
+      { status: "paid", sentDate: "2026-10-01" },
+      { status: "sent", paidDate: "2026-10-01" },
+      { status: "void", paidDate: "2026-10-01" },
+      { lineItems: [{ description: "Line", amount: 1 }], sentDate: "2026-10-01" },
+    ]) {
+      const response = await patch(body);
+      expect(response.status, JSON.stringify(body)).toBe(400);
+      expect(await response.json()).toEqual({ error: misplaced });
+    }
+
+    const invalidSent = await patch({ status: "sent", sentDate: "2026-02-30" });
+    expect(invalidSent.status).toBe(400);
+    expect(await invalidSent.json()).toEqual({ error: "Use a valid sent date." });
+    const invalidPaid = await patch({ status: "paid", paidDate: "10/01/2026" });
+    expect(invalidPaid.status).toBe(400);
+    expect(await invalidPaid.json()).toEqual({ error: "Use a valid paid date." });
+    expect(invoiceUpdateMock).not.toHaveBeenCalled();
+  });
+
+  it("leaves the lines as they were when the date sent with them is refused", async () => {
+    invoiceIs({ status: "draft", invoice_date: "2026-09-30" });
+    const response = await patch({
+      status: "sent",
+      sentDate: "2026-10-13",
+      lineItems: [{ description: "Revised scope", amount: 250 }],
+    });
+    expect(response.status).toBe(422);
+    expect(rpcMock).not.toHaveBeenCalledWith("replace_client_invoice_lines", expect.anything());
+    expect(invoiceUpdateMock).not.toHaveBeenCalled();
+  });
+
+  it("still refuses to mark a draft paid when a paid date comes with it", async () => {
+    invoiceIs({ status: "draft", invoice_date: "2026-09-30" });
+    const response = await patch({ status: "paid", paidDate: "2026-10-10" });
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ error: "Only a sent invoice can be marked paid" });
+    expect(invoiceUpdateMock).not.toHaveBeenCalled();
+  });
+});
