@@ -143,7 +143,7 @@ describe("the reminder panel", () => {
     }]));
     expect(screen.getByText("Recorded deadline change")).toBeTruthy();
     expect(screen.getByText("Recorded Oct 18, 2026")).toBeTruthy();
-    expect(screen.getByText(body)).toBeTruthy();
+    expect(screen.getByText("Pursue-or-skip decision date removed. It was October 18, 2026 at 18:00 (UTC). Who made the change is not recorded.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Open opportunity" }));
     await waitFor(() => expect(pushMock).toHaveBeenCalledWith("/grants?focusOpportunityId=opportunity-target#funding-opportunity-opportunity-target"));
     expect(fetchMock).toHaveBeenCalledWith("/api/workspaces/active", expect.objectContaining({ body: JSON.stringify({ workspaceId: "workspace-target" }) }));

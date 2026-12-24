@@ -1,0 +1,55 @@
+import { formatRecordedMoment } from "@/lib/time/workspace-calendar";
+
+/**
+ * A saved grant deadline change, in words a planner can read.
+ *
+ * The database writes the notice itself, inside the edit, with UTC timestamps
+ * and the editor's account id. The notice cannot be changed afterwards, so it
+ * is put into plain words when it is shown.
+ */
+export type DeadlineChange = {
+  field: "closing" | "decision";
+  previousAt: string | null;
+  nextAt: string | null;
+  /** Null when the notice names no signed-in person. */
+  actorUserId: string | null;
+};
+
+const INSTANT = "\\d{4}-\\d{2}-\\d{2}T[\\d:.]+(?:Z|[+-]\\d{2}:?\\d{2})";
+const NOTICE = new RegExp(
+  `^(Application closing|Pursue-or-skip decision) deadline recorded in OpenPlan\\. Previous: (${INSTANT}|not recorded)\\. New: (${INSTANT}|not recorded \\(cleared\\))\\.(?:.*?Recorded actor: ([0-9a-f-]{36})\\.)?`
+);
+
+/** Read a stored notice. Null when it is not in the form the database writes. */
+export function parseDeadlineChange(body: string): DeadlineChange | null {
+  const match = NOTICE.exec(body);
+  if (!match) return null;
+  const at = (value: string) => (value.startsWith("not recorded") ? null : value);
+  return {
+    field: match[1] === "Application closing" ? "closing" : "decision",
+    previousAt: at(match[2]),
+    nextAt: at(match[3]),
+    actorUserId: match[4] ?? null,
+  };
+}
+
+/** "Application closes January 5, 2027 at 14:00 (America/Chicago). Changed by …" */
+export function describeDeadlineChange(change: DeadlineChange, timeZone: string, actor: string | null): string {
+  const previous = formatRecordedMoment(change.previousAt, timeZone);
+  const next = formatRecordedMoment(change.nextAt, timeZone);
+  const closing = change.field === "closing";
+  const did = !next ? "Removed" : previous ? "Changed" : "Recorded";
+  return [
+    closing
+      ? next ? `Application closes ${next}.` : "Application closing date removed."
+      : next ? `Pursue-or-skip decision due ${next}.` : "Pursue-or-skip decision date removed.",
+    previous ? `It was ${previous}.` : null,
+    actor ? `${did} by ${actor}.` : "Who made the change is not recorded.",
+    closing ? "Check the official notice." : null,
+  ].filter(Boolean).join(" ");
+}
+
+/** Any stored text with its raw timestamps written as dates and times on the workspace's calendar. */
+export function withReadableTimes(text: string, timeZone: string): string {
+  return text.replace(new RegExp(INSTANT, "g"), (value) => formatRecordedMoment(value, timeZone) ?? value);
+}

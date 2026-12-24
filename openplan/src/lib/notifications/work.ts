@@ -122,19 +122,23 @@ import {
 import {
   isOnRoster,
   loadWorkspaceRoster,
+  WORKSPACE_ROSTER_LIMIT,
   type RosterMember,
   type RosterServiceClient,
+  type WorkspaceRosterResult,
 } from "@/lib/workspaces/roster";
 
 import { addDays } from "@/lib/dashboard/coming-up";
 import {
+  formatRecordedMoment,
   latestTodayAnywhere,
   resolveWorkspaceTimeZone,
   todayIn,
 } from "@/lib/time/workspace-calendar";
 
 import { enqueueEmail } from "./engagement";
-import { loadMetObligationSubjects } from "./reminder-facts";
+import { describeDeadlineChange, parseDeadlineChange, withReadableTimes } from "./deadline-change-notice";
+import { loadMetObligationSubjects, loadPastEntryReminderIds, wasPastWhenEntered } from "./reminder-facts";
 import { formatMoney } from "@/lib/money/format";
 import {
   DEFAULT_REMINDER_ADVANCE_DAYS,
@@ -630,7 +634,7 @@ const grantDecisionsSource: SweepSource = {
   kind: "grant_decision_due",
   table: "funding_opportunities",
   select:
-    "id, workspace_id, project_id, title, agency_name, decision_due_at, opportunity_status, decision_state, created_by",
+    "id, workspace_id, project_id, title, agency_name, decision_due_at, opportunity_status, decision_state, created_by, created_at",
   dateColumn: "decision_due_at",
   dateColumnKind: "timestamptz",
   recipientColumn: "created_by",
@@ -652,6 +656,7 @@ const grantDecisionsSource: SweepSource = {
       const dueOn = workDeadlineDueOn(asString(row.decision_due_at));
       const recipient = asString(row.created_by);
       if (!workspaceId || !dueOn || !recipient) return [];
+      if (wasPastWhenEntered(asString(row.decision_due_at), asString(row.created_at))) return [];
       const isOverdue = isDeadlinePast(asString(row.decision_due_at), now);
       const agency = asString(row.agency_name);
       return [
@@ -680,7 +685,7 @@ const grantDecisionsSource: SweepSource = {
 const grantApplicationsSource: SweepSource = {
   kind: "grant_application_due",
   table: "funding_opportunities",
-  select: "id, workspace_id, project_id, title, opportunity_status, decision_state, closes_at, agency_name, created_by",
+  select: "id, workspace_id, project_id, title, opportunity_status, decision_state, closes_at, agency_name, created_by, created_at",
   dateColumn: "closes_at",
   dateColumnKind: "timestamptz",
   recipientColumn: "created_by",
@@ -694,8 +699,11 @@ const grantApplicationsSource: SweepSource = {
     const closesAt = asString(row.closes_at);
     const recipient = asString(row.created_by);
     if (!workspaceId || !closesAt || !recipient || !Number.isFinite(Date.parse(closesAt))) return [];
-    const dueOn = todayIn(timeZoneFor(workspaceId), new Date(closesAt));
+    if (wasPastWhenEntered(closesAt, asString(row.created_at))) return [];
+    const timeZone = timeZoneFor(workspaceId);
+    const dueOn = todayIn(timeZone, new Date(closesAt));
     const isOverdue = isDeadlinePast(closesAt, now);
+    const closes = formatRecordedMoment(closesAt, timeZone) ?? dueOn;
     return [{
       workspace_id: workspaceId,
       recipient_user_id: recipient,
@@ -705,7 +713,7 @@ const grantApplicationsSource: SweepSource = {
       project_id: asString(row.project_id),
       due_on: dueOn,
       title: asString(row.title) ?? "(untitled opportunity)",
-      body: `Application closing deadline recorded in OpenPlan: ${closesAt}. ${isOverdue ? "The call has closed. Set the decision to Under review if it went in, or Skip." : "Check the official notice before submitting."} You recorded this opportunity; grant deadlines carry no assignee.`,
+      body: `${isOverdue ? `The call closed ${closes}. Set the decision to Under review if it went in, or Skip.` : `Application closes ${closes}. Check the official notice before submitting.`} You recorded this opportunity; grant deadlines carry no assignee.`,
       isOverdue,
     }];
   }),
@@ -759,7 +767,7 @@ const awardObligationsSource: SweepSource = {
           due_on: dueOn,
           title: asString(row.title) ?? "(untitled award)",
           body: review
-            ? `Review recorded obligation deadline ${dueOn}${isOverdue ? ", which has passed" : ""}. ${review}`
+            ? `Review recorded obligation deadline ${formatWorkDeadlineDate(dueOn) ?? dueOn}${isOverdue ? ", which has passed" : ""}. ${review}`
             : `${deadlineSentence("Award funds must be obligated", null, dueOn, isOverdue)} You recorded this award; obligation deadlines carry no assignee.`,
           isOverdue,
           needsReview: Boolean(review),
@@ -1790,7 +1798,11 @@ type InboxQuery = PromiseLike<SweepReadResult> & {
 export async function loadWorkNotifications(
   supabase: unknown,
   recipientUserId: string,
-  options: { limit?: number } = {}
+  options: {
+    limit?: number;
+    /** Names the person behind a recorded change. Without it, a teammate is only "a teammate". */
+    loadRoster?: (workspaceId: string) => Promise<WorkspaceRosterResult>;
+  } = {}
 ): Promise<WorkNotificationInbox> {
   const client = supabase as InboxReadClient;
   const limit = options.limit ?? WORK_NOTIFICATION_INBOX_LIMIT;
@@ -1811,16 +1823,28 @@ export async function loadWorkNotifications(
     }
 
     const stored = (result.data ?? []) as Array<Record<string, unknown>>;
-    const metObligations = await loadMetObligationSubjects(supabase, stored);
-    const current = stored.filter((row) => !metObligations.has(`${row.kind}:${row.subject_id}`));
+    const { timeZoneFor } = await loadSweepCalendars(
+      supabase as WorkSweepClient,
+      [...new Set(stored.map(rowWorkspaceId).filter((id): id is string => !!id))],
+      new Date()
+    );
+    const [metObligations, pastEntries] = await Promise.all([
+      loadMetObligationSubjects(supabase, stored),
+      loadPastEntryReminderIds(supabase, stored, timeZoneFor),
+    ]);
+    const current = stored.filter(
+      (row) => !metObligations.has(`${row.kind}:${row.subject_id}`) && !pastEntries.has(String(row.id))
+    );
+    const listed = current.slice(0, limit);
+    const actorName = await loadActorNames(listed, recipientUserId, options.loadRoster);
 
-    const rows = current.slice(0, limit).map((row): WorkNotificationInboxRow => {
+    const rows = listed.map((row): WorkNotificationInboxRow => {
       const kind = asString(row.kind);
       const dueOn = asString(row.due_on);
       const common = {
         id: String(row.id),
         title: asString(row.title) ?? "(untitled reminder)",
-        body: asString(row.body) ?? "",
+        body: reminderBody(row, timeZoneFor(rowWorkspaceId(row) ?? ""), actorName),
         ...(row.subject_table === "funding_opportunities" && asString(row.subject_id) && asString(row.workspace_id)
           ? { opportunity: { id: String(row.subject_id), workspaceId: String(row.workspace_id) } } : {}),
         projectId: asString(row.project_id),
@@ -1841,6 +1865,47 @@ export async function loadWorkNotifications(
     const message = error instanceof Error ? error.message : "the reminder read threw";
     return { ok: false, pending: looksLikePendingSchema(message), message };
   }
+}
+
+type ActorName = (workspaceId: string | null, actorUserId: string) => string;
+
+/** Who made each recorded change: "you", a teammate's email address, or what is known without it. */
+async function loadActorNames(
+  rows: ReadonlyArray<Record<string, unknown>>,
+  recipientUserId: string,
+  loadRoster?: (workspaceId: string) => Promise<WorkspaceRosterResult>
+): Promise<ActorName> {
+  const workspaceIds = new Set<string>();
+  for (const row of rows) {
+    const actorId = parseDeadlineChange(asString(row.body) ?? "")?.actorUserId;
+    const workspaceId = asString(row.workspace_id);
+    if (workspaceId && actorId && actorId !== recipientUserId) workspaceIds.add(workspaceId);
+  }
+  const rosters = new Map<string, readonly RosterMember[]>();
+  await Promise.all([...workspaceIds].map(async (workspaceId) => {
+    const roster = await loadRoster?.(workspaceId).catch(() => null);
+    if (roster?.ok) rosters.set(workspaceId, roster.members);
+  }));
+  return (workspaceId, actorUserId) => {
+    if (actorUserId === recipientUserId) return "you";
+    const members = workspaceId ? rosters.get(workspaceId) : undefined;
+    const member = members?.find((candidate) => candidate.userId === actorUserId);
+    if (member?.email) return member.email;
+    // A full roster read that lacks the person means they have left.
+    return members && !member && members.length < WORKSPACE_ROSTER_LIMIT ? "a former member" : "a teammate";
+  };
+}
+
+/** A stored reminder's sentence, with dates on the workspace's calendar and people by name. */
+function reminderBody(row: Record<string, unknown>, timeZone: string, actorName: ActorName): string {
+  const body = asString(row.body) ?? "";
+  const change = row.kind === "grant_deadline_changed" ? parseDeadlineChange(body) : null;
+  if (!change) return withReadableTimes(body, timeZone);
+  return describeDeadlineChange(
+    change,
+    timeZone,
+    change.actorUserId ? actorName(asString(row.workspace_id), change.actorUserId) : null
+  );
 }
 
 /** The workspace a source row belongs to: its own column, or its project's. */
