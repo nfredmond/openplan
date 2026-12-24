@@ -33,6 +33,7 @@
 import { loadMyWork } from "@/lib/my-work/query";
 import type { MyWorkItem, MyWorkResult, MyWorkScope } from "@/lib/my-work/types";
 import type { ProjectAssigneeRoster } from "@/lib/projects/assignee-roster";
+import { splitTopLevel } from "./split-top-level";
 
 // ── The fake ────────────────────────────────────────────────────────────────
 
@@ -126,24 +127,6 @@ function childRows(db: Db, table: string, name: string, row: Row, nodes: SelectN
 type SelectNode =
   | { kind: "column"; name: string }
   | { kind: "embed"; name: string; inner: boolean; children: SelectNode[] };
-
-function splitTopLevel(value: string): string[] {
-  const parts: string[] = [];
-  let depth = 0;
-  let current = "";
-  for (const ch of value) {
-    if (ch === "(") depth += 1;
-    if (ch === ")") depth -= 1;
-    if (ch === "," && depth === 0) {
-      parts.push(current);
-      current = "";
-    } else {
-      current += ch;
-    }
-  }
-  if (current.trim()) parts.push(current);
-  return parts;
-}
 
 function parseSelect(select: string): SelectNode[] {
   return splitTopLevel(select).map((rawPart) => {
