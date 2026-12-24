@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { WorkspaceTeamPanel } from "@/components/workspaces/workspace-team-panel";
@@ -243,5 +243,171 @@ describe("WorkspaceTeamPanel members management", () => {
     expect(screen.queryByLabelText("Role for owner@agency.gov")).toBeNull();
     // The admin can still act on their own row.
     expect(screen.getByLabelText("Role for admin@agency.gov")).toBeInTheDocument();
+  });
+});
+
+/**
+ * The list API returns every invitation, but the panel drew only the pending
+ * ones, so a declined invitation vanished and a lapsed one stayed "pending"
+ * forever. The owner now sees what became of each, and can ask again.
+ */
+describe("WorkspaceTeamPanel invitation outcomes", () => {
+  function invitation(overrides: Record<string, unknown>) {
+    return {
+      role: "member",
+      status: "pending",
+      expires_at: "2099-01-01T18:00:00Z",
+      created_at: "2026-12-01T18:00:00Z",
+      accepted_at: null,
+      declined_at: null,
+      revoked_at: null,
+      ...overrides,
+    };
+  }
+
+  // 18:00 UTC is the same calendar day in every US time zone and in UTC.
+  const FOUR_OUTCOMES = [
+    invitation({ id: "i-open", email: "open@agency.gov" }),
+    invitation({
+      id: "i-declined",
+      email: "declined@agency.gov",
+      role: "viewer",
+      status: "declined",
+      declined_at: "2026-12-24T18:00:00Z",
+    }),
+    invitation({ id: "i-joined", email: "joined@agency.gov", status: "accepted", accepted_at: "2026-12-20T18:00:00Z" }),
+    invitation({ id: "i-lapsed", email: "lapsed@agency.gov", expires_at: "2026-12-10T18:00:00Z" }),
+  ];
+
+  it("says what became of each invitation and keeps a lapsed one out of pending", async () => {
+    invitationsBody = { invitations: FOUR_OUTCOMES };
+    render(<WorkspaceTeamPanel workspaceId={WORKSPACE_ID} canManage />);
+
+    const recent = within(await screen.findByRole("list", { name: "Recent invitations" }));
+    expect(recent.getByText(/Declined Dec 24, 2026/)).toBeInTheDocument();
+    expect(recent.getByText(/Joined Dec 20, 2026/)).toBeInTheDocument();
+    expect(recent.getByText(/Expired Dec 10, 2026/)).toBeInTheDocument();
+    expect(recent.queryByText("open@agency.gov")).toBeNull();
+
+    const pending = within(screen.getByRole("list", { name: "Pending invitations" }));
+    expect(pending.getByText("open@agency.gov")).toBeInTheDocument();
+    expect(pending.queryByText("lapsed@agency.gov")).toBeNull();
+    expect(screen.getByText(/1 pending invitation$/)).toBeInTheDocument();
+  });
+
+  it("refills the form from a declined invitation without sending anything", async () => {
+    invitationsBody = { invitations: FOUR_OUTCOMES };
+    render(<WorkspaceTeamPanel workspaceId={WORKSPACE_ID} canManage />);
+
+    const recent = within(await screen.findByRole("list", { name: "Recent invitations" }));
+    // Declined and expired can be asked again; someone who joined cannot.
+    const again = recent.getAllByRole("button", { name: "Invite again" });
+    expect(again).toHaveLength(2);
+    fireEvent.click(again[0]);
+
+    expect(screen.getByLabelText("Work email")).toHaveValue("declined@agency.gov");
+    expect(screen.getByLabelText("Role")).toHaveValue("viewer");
+    expect(fetchCalls.some((call) => call.init?.method === "POST")).toBe(false);
+  });
+
+  it("hides an old answer once the same address has a newer invitation", async () => {
+    invitationsBody = {
+      invitations: [
+        invitation({ id: "i-new", email: "Declined@agency.gov", created_at: "2026-12-25T18:00:00Z" }),
+        FOUR_OUTCOMES[1],
+      ],
+    };
+    render(<WorkspaceTeamPanel workspaceId={WORKSPACE_ID} canManage />);
+
+    expect(await screen.findByRole("list", { name: "Pending invitations" })).toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: "Recent invitations" })).toBeNull();
+    expect(screen.queryByText(/Declined Dec 24/)).toBeNull();
+  });
+
+  it("shows no more than five past invitations", async () => {
+    invitationsBody = {
+      invitations: Array.from({ length: 7 }, (_, index) =>
+        invitation({
+          id: `i-${index}`,
+          email: `person${index}@agency.gov`,
+          status: "revoked",
+          revoked_at: "2026-12-24T18:00:00Z",
+        })
+      ),
+    };
+    render(<WorkspaceTeamPanel workspaceId={WORKSPACE_ID} canManage />);
+
+    const recent = within(await screen.findByRole("list", { name: "Recent invitations" }));
+    expect(recent.getAllByRole("listitem")).toHaveLength(5);
+    expect(recent.getAllByText(/Withdrawn Dec 24, 2026/)).toHaveLength(5);
+    expect(recent.queryByRole("button", { name: "Invite again" })).toBeNull();
+  });
+
+  it("orders past invitations by when they were answered, not when they were created", async () => {
+    // The API sends newest-created first. The oldest invitation was declined
+    // today, after six later ones had joined, and one answer has no date.
+    const joined = Array.from({ length: 6 }, (_, index) =>
+      invitation({
+        id: `i-joined-${index}`,
+        email: `joined${index}@agency.gov`,
+        status: "accepted",
+        created_at: `2026-12-${String(20 - index).padStart(2, "0")}T18:00:00Z`,
+        accepted_at: `2026-12-${String(21 - index).padStart(2, "0")}T18:00:00Z`,
+      })
+    );
+    invitationsBody = {
+      invitations: [
+        invitation({ id: "i-undated", email: "undated@agency.gov", status: "revoked", created_at: "2026-12-22T18:00:00Z" }),
+        ...joined,
+        invitation({
+          id: "i-first",
+          email: "first@agency.gov",
+          status: "declined",
+          created_at: "2026-12-01T18:00:00Z",
+          declined_at: "2026-12-24T18:00:00Z",
+        }),
+      ],
+    };
+    render(<WorkspaceTeamPanel workspaceId={WORKSPACE_ID} canManage />);
+
+    const rows = within(await screen.findByRole("list", { name: "Recent invitations" })).getAllByRole("listitem");
+    expect(rows.map((row) => row.textContent?.match(/^\S+@agency\.gov/)?.[0])).toEqual([
+      "first@agency.gov",
+      "joined0@agency.gov",
+      "joined1@agency.gov",
+      "joined2@agency.gov",
+      "joined3@agency.gov",
+    ]);
+    expect(rows[0]).toHaveTextContent("Declined Dec 24, 2026");
+    expect(rows[1]).toHaveTextContent("Joined Dec 21, 2026");
+  });
+
+  it("offers the new link as a ready-written email in the planner's own mail program", async () => {
+    const url = "https://openplan.example/invitations/tok_en-123?a=1&b=2";
+    mutationResponse = jsonResponse({ invitationUrl: url, email: "new.person+gis@agency.gov" }, 201);
+    render(<WorkspaceTeamPanel workspaceId={WORKSPACE_ID} canManage />);
+    await screen.findByText("owner@agency.gov");
+
+    fireEvent.change(screen.getByLabelText("Work email"), { target: { value: "new.person+gis@agency.gov" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create invitation" }));
+
+    const link = await screen.findByRole("link", { name: "Email the link" });
+    const href = link.getAttribute("href") ?? "";
+    expect(href.startsWith("mailto:new.person%2Bgis@agency.gov?subject=")).toBe(true);
+    expect(href).toContain(encodeURIComponent(url));
+    // The link's own ? and & must not end the body early.
+    const body = new URLSearchParams(href.slice(href.indexOf("?"))).get("body");
+    expect(body).toContain(url);
+    // A signed-out visitor lands on sign-up, and many invited people have no account yet.
+    expect(body).toContain("sign in or create an account with this email address");
+    expect(screen.getByText(url)).toBeInTheDocument();
+  });
+
+  it("no longer says that signing in is enough to join", async () => {
+    render(<WorkspaceTeamPanel workspaceId={WORKSPACE_ID} canManage />);
+    expect(
+      await screen.findByText("No pending invitations. People join after they open your link and accept.")
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/once they sign in/)).toBeNull();
   });
 });
