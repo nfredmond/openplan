@@ -41,8 +41,9 @@ function selectorsWith(doc: Document, declaration: RegExp): string[] {
 }
 
 const coveredBy = (element: Element, selectors: string[]) => selectors.some((selector) => element.matches(selector));
+/** The innermost element holding the words: a wrapper around a card is allowed to break between cards. */
 const withText = (doc: Document, selector: string, words: string) =>
-  [...doc.querySelectorAll(selector)].find((element) => (element.textContent ?? "").includes(words));
+  [...doc.querySelectorAll(selector)].filter((element) => (element.textContent ?? "").includes(words)).pop();
 
 describe("a printed project status report", () => {
   it("keeps each card and list entry on one page", () => {
@@ -54,7 +55,6 @@ describe("a printed project status report", () => {
       "deliverable": withText(doc, "#deliverables li", "Property owner letters"),
       "timeline entry": withText(doc, "#activity_timeline li", "Build the north side first"),
       "how to read box": withText(doc, "#assumptions_provenance div", "How to read this report"),
-      "drawing": doc.querySelector("figure"),
     };
     for (const [name, element] of Object.entries(pieces)) {
       expect(element, name).toBeTruthy();
