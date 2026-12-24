@@ -184,6 +184,15 @@ function projectRow(
   const out: Row = {};
   for (const node of nodes) {
     if (node.kind === "column") {
+      // `alias:column->key::text`: NULL for a missing key, the text "null" for a stored null.
+      const jsonText = /^(\w+):(\w+)->(\w+)::text$/.exec(node.name);
+      if (jsonText) {
+        const [, alias, column, key] = jsonText;
+        const value = row[column];
+        out[alias] = value && typeof value === "object" && !Array.isArray(value) && Object.hasOwn(value, key)
+          ? JSON.stringify((value as Row)[key]) ?? null : null;
+        continue;
+      }
       out[node.name] = row[node.name];
       continue;
     }
@@ -240,6 +249,7 @@ type Filter =
   | { kind: "in"; column: string; values: readonly string[] }
   | { kind: "neq"; column: string; value: unknown }
   | { kind: "notNull"; column: string }
+  | { kind: "isObject"; column: string }
   | { kind: "notIn"; column: string; values: string[] }
   | { kind: "or"; clauses: string[] }
   /** Date bounds compare as strings, as ISO dates and timestamps do in PostgREST. */
@@ -303,6 +313,14 @@ function runQuery(
       }
       if (filter.kind === "notNull") {
         if (row[filter.column] === null || row[filter.column] === undefined) {
+          dropped = true;
+          break;
+        }
+        continue;
+      }
+      if (filter.kind === "isObject") {
+        const cell = row[filter.column];
+        if (!cell || typeof cell !== "object" || Array.isArray(cell)) {
           dropped = true;
           break;
         }
@@ -424,6 +442,13 @@ export function createFakeSupabase(
             in(column: string, values: readonly string[]) {
               ops.push({ verb: "in", args: [column, values] });
               filters.push({ kind: "in", column, values });
+              return builder;
+            },
+            /** Only `@> '{}'`, which every jsonb object passes and nothing else does. */
+            contains(column: string, value: Record<string, unknown>) {
+              ops.push({ verb: "contains", args: [column, value] });
+              if (Object.keys(value).length) throw new Error("fake can only apply contains(column, {})");
+              filters.push({ kind: "isObject", column });
               return builder;
             },
             is(column: string, value: null) {

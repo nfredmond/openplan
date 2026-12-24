@@ -3,11 +3,26 @@ import { describeReportSourceReviewPosture } from "@/lib/reports/source-review-p
 import { safetySeedHash } from "@/lib/reports/safety-plan-snapshot";
 import { FRESH_CRASH_REPORT } from "./helpers/report-freshness-fixtures";
 vi.mock("server-only", () => ({}));
+// React keeps `cache` results per server request; outside one it calls through. Keep them here, keyed the same way.
+vi.mock("react", async (original) => ({
+  ...(await original<typeof import("react")>()),
+  cache: <Args extends unknown[], Result>(read: (...args: Args) => Result) => {
+    const kept: Array<{ args: Args; result: Result }> = [];
+    return (...args: Args) => {
+      let entry = kept.find((candidate) => candidate.args.every((value, index) => Object.is(value, args[index])));
+      if (!entry) kept.push(entry = { args, result: read(...args) });
+      return entry.result;
+    };
+  },
+}));
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
 import { PACKET_FRESHNESS_LABELS } from "@/lib/reports/packet-labels";
 import {
   loadReportPacketFreshness,
+  packetEvidenceUnavailable,
   PACKET_FRESHNESS_REPORT_SELECT,
   PACKET_FRESHNESS_SAFETY_SELECT,
   type ReportPacketFreshnessEntry,
@@ -64,7 +79,7 @@ describe("loadReportPacketFreshness", () => {
     for (const column of [
       "metadata_json", "updated_at", "generated_at", "latest_artifact_kind", "report_type", "engagement_campaign_id",
       "rtp_basis_stale", "rtp_basis_stale_reason", "rtp_cycles(id, workspace_id, updated_at)",
-      "report_artifacts!report_id(id, generated_at, metadata_json)", "jurisdiction_context", "place_subdivision_code",
+      "report_artifacts!report_id(id, generated_at, ", "jurisdiction_context", "place_subdivision_code",
     ]) {
       expect(selects.reports, column).toContain(column);
     }
@@ -76,6 +91,75 @@ describe("loadReportPacketFreshness", () => {
     expect(reportRead.ops.some((op) => op.verb === "range")).toBe(true);
     // Every artifact ever generated is never read.
     expect(queries.some((query) => query.table === "report_artifacts")).toBe(false);
+  });
+
+  it("leaves the report document in the database and keeps a stored null apart from a missing key", async () => {
+    const db = buildFreshnessDb();
+    const selected = {
+      sourceContext: { projectUpdatedAt: EARLIER, evidenceChainSummary: { linkedRunCount: 1 } },
+      generationWriteback: null, safetyPlanSnapshotV1: null, dualDemandAgreementSnapshotsV1: [], aerialOrthoSnapshotsV1: [{ kind: "x" }],
+    };
+    db.reports = [db.reports[0]];
+    db.report_artifacts = [{ id: "a-1", report_id: db.reports[0].id, generated_at: GENERATED,
+      metadata_json: { ...selected, htmlContent: "<h1>Whole report</h1>", pdfEngine: null, runAudit: [] } }];
+    const { result, selects } = await load(db);
+    expect(result.entries[0].latestArtifact?.metadata_json).toStrictEqual(selected);
+    // Null is a pending receipt, so the packet cannot be current. A missing key is a legacy packet.
+    expect(result.entries[0].evaluation.generationWritebackCurrent).toBe(false);
+    expect(selects.reports).not.toContain("htmlContent");
+    const artifactColumns = selects.reports.slice(selects.reports.indexOf("report_artifacts!"));
+    expect(artifactColumns).not.toMatch(/metadata_json(?!->)/);
+
+    delete (db.report_artifacts[0].metadata_json as Record<string, unknown>).generationWriteback;
+    const legacy = (await load(db)).result.entries[0];
+    expect(legacy.latestArtifact?.metadata_json).not.toHaveProperty("generationWriteback");
+    expect(legacy.evaluation.generationWritebackCurrent).toBeUndefined();
+  });
+
+  it.each([
+    ["an empty object", {}, {}], ["an object with no key a reader uses", { pdfEngine: null }, {}],
+    ["JSON null", null, null], ["an array", [{ sourceContext: {} }], null], ["a string", "corrupt", null],
+  ])("tells unreadable metadata from a packet that recorded nothing: %s", async (_name, stored, expected) => {
+    const db = buildFreshnessDb();
+    db.reports = [db.reports[0]];
+    db.report_artifacts = [{ id: "a-1", report_id: db.reports[0].id, generated_at: GENERATED, metadata_json: stored }];
+    const { result, queries } = await load(db);
+    expect(result.entries[0].latestArtifact?.metadata_json).toEqual(expected);
+    expect(packetEvidenceUnavailable(result.entries[0])).toBe(expected === null);
+    expect(queries.find((query) => query.table === "report_artifacts")?.ops).toContainEqual({ verb: "contains", args: ["metadata_json", {}] });
+    const denied = await load(db, { failures: { report_artifacts: "permission denied" } });
+    expect(packetEvidenceUnavailable(denied.result.entries[0])).toBe(true);
+    expect(denied.result.failures).toEqual([expect.objectContaining({ message: "permission denied" })]);
+  });
+
+  it("reads every Safety snapshot version the source names, so a new one is refused and never taken as absent", () => {
+    const named = new Set<string>();
+    for (const file of readdirSync(path.join(process.cwd(), "src"), { recursive: true, encoding: "utf8" })) {
+      if (!/\.tsx?$/.test(file) || /^test[\\/]/.test(file)) continue;
+      for (const [key] of readFileSync(path.join(process.cwd(), "src", file), "utf8").matchAll(/\bsafetyPlanSnapshotV\d+\b/g)) named.add(key);
+    }
+    expect([...named].sort()).toEqual(["safetyPlanSnapshotV1", "safetyPlanSnapshotV2"]);
+    for (const key of named) expect(PACKET_FRESHNESS_REPORT_SELECT).toContain(`${key}:metadata_json->${key}::text`);
+  });
+
+  it("refuses an artifact that holds two Safety snapshot versions", async () => {
+    const db = buildFreshnessDb();
+    const artifact = db.report_artifacts.find((row) => row.report_id === FRESH_CRASH_REPORT)!;
+    artifact.metadata_json = { ...artifact.metadata_json as object, safetyPlanSnapshotV2: { version: "openplan.safety-plan-snapshot.v2" } };
+    const entry = (await load(db)).byId.get(FRESH_CRASH_REPORT)!;
+    expect(entry.evaluation.sourceReviewDriftSummary.unassessedLabels).toContain("Selected crash evidence revision historically untracked or unreadable");
+  });
+
+  it("judges a workspace once per page, for each caller's own client", async () => {
+    const page = createFakeSupabase(buildFreshnessDb());
+    const [first, second] = await Promise.all([1, 2].map(() => loadReportPacketFreshness(page.client, { workspaceId: FRESH_WS })));
+    expect(second).toBe(first);
+    expect(page.queries).toEqual((await load()).queries);
+    const other = createFakeSupabase({ ...buildFreshnessDb(), reports: [] });
+    expect((await loadReportPacketFreshness(other.client, { workspaceId: FRESH_WS })).entries).toEqual([]);
+    // A narrower read is never answered from the workspace's, or the reverse.
+    expect((await loadReportPacketFreshness(page.client, { workspaceId: FRESH_WS, reportIds: ["r-current"] })).entries).toHaveLength(1);
+    expect((await loadReportPacketFreshness(page.client, { workspaceId: FRESH_WS, projectId: FRESH_P2 })).entries.length).toBeLessThan(first.entries.length);
   });
 
   it("judges each packet by the registry rule", async () => {
@@ -388,7 +472,10 @@ describe("the freshness projections name real columns", () => {
     if (current.trim()) parts.push(current.trim());
     return parts.flatMap((part) => {
       const open = part.indexOf("(");
-      if (open === -1) return schema.hasColumn(table, part) ? [] : [`${table}.${part}`];
+      if (open === -1) {
+        const column = /^\w+:(\w+)->\w+::text$/.exec(part)?.[1] ?? part;
+        return schema.hasColumn(table, column) ? [] : [`${table}.${column}`];
+      }
       const embedded = part.slice(0, open).split("!")[0];
       return unknownColumns(embedded, part.slice(open + 1, part.lastIndexOf(")")));
     });
