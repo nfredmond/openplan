@@ -85,7 +85,7 @@ const patchProjectSchema = z
     jurisdiction: projectJurisdictionInputSchema.optional(),
     expectedRevision: z.string().datetime({ offset: true }).optional(),
     name: projectNameSchema.optional(),
-    summary: z.union([projectSummarySchema, z.null()]).optional(),
+    summary: projectSummarySchema.nullable().optional(),
     status: projectStatusSchema.optional(),
     planType: projectPlanTypeSchema.optional(),
     deliveryPhase: projectDeliveryPhaseSchema.optional(),
