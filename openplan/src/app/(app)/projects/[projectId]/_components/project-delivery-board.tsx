@@ -27,6 +27,7 @@ import {
   toneForMilestoneStatus,
   toneForSubmittalStatus,
 } from "./_helpers";
+import { RecordRows, atLeast } from "./record-rows";
 import type {
   BillingInvoice,
   DeliverableRow,
@@ -73,6 +74,8 @@ type ProjectDeliveryBoardProps = {
   projectInvoices?: BillingInvoice[];
   prioritizedProjectInvoices?: BillingInvoice[];
   prioritizedSubmittals: SubmittalRow[];
+  /** Lanes holding more rows than were read: their counts print as "At least". */
+  truncated?: { milestones: boolean; submittals: boolean };
   deliverables: DeliverableRow[] | null;
   /** Per-deliverable budget/burn summaries keyed by deliverable id (may be empty pre-migration). */
   budgetSummaryByDeliverableId: Map<string, DeliverableBudgetSummary>;
@@ -118,6 +121,7 @@ export function ProjectDeliveryBoard({
   invoicesReadFailed = false,
   invoiceTotalsWithheldReason = null,
   prioritizedSubmittals,
+  truncated,
   deliverables,
   budgetSummaryByDeliverableId,
   assigneeRoster,
@@ -125,6 +129,11 @@ export function ProjectDeliveryBoard({
   deliverableReadState = "readable",
   canWrite,
 }: ProjectDeliveryBoardProps) {
+  // Open work first, in the order it was read; finished rows wait behind "Show all".
+  const orderedDeliverables = [...(deliverables ?? [])].sort(
+    (left, right) => Number(left.status === "complete") - Number(right.status === "complete")
+  );
+
   return (
     <>
       <article className="module-section-surface">
@@ -150,17 +159,17 @@ export function ProjectDeliveryBoard({
           </div>
           <div className="module-summary-card">
             <p className="module-summary-label">Milestones</p>
-            <p className="module-summary-value">{projectControlsSummary.milestoneCount}</p>
+            <p className="module-summary-value">{atLeast(projectControlsSummary.milestoneCount, truncated?.milestones)}</p>
             <p className="module-summary-detail">{projectControlsSummary.completedMilestoneCount} complete · {projectControlsSummary.blockedMilestoneCount} blocked.</p>
           </div>
           <div className="module-summary-card">
             <p className="module-summary-label">Pending submittals</p>
-            <p className="module-summary-value">{projectControlsSummary.pendingSubmittalCount}</p>
+            <p className="module-summary-value">{atLeast(projectControlsSummary.pendingSubmittalCount, truncated?.submittals)}</p>
             <p className="module-summary-detail">{projectControlsSummary.overdueSubmittalCount} overdue for review or agency response.</p>
           </div>
           <div className="module-summary-card">
             <p className="module-summary-label">Overdue controls</p>
-            <p className="module-summary-value">{projectControlsSummary.overdueMilestoneCount + projectControlsSummary.overdueSubmittalCount}</p>
+            <p className="module-summary-value">{atLeast(projectControlsSummary.overdueMilestoneCount + projectControlsSummary.overdueSubmittalCount, truncated?.milestones || truncated?.submittals)}</p>
             <p className="module-summary-detail">Milestones + submittals currently behind target dates.</p>
           </div>
           <div className="module-summary-card">
@@ -464,8 +473,8 @@ export function ProjectDeliveryBoard({
                 : "No milestones recorded yet."}
             </div>
           ) : (
-            <div className="mt-5 module-record-list">
-              {prioritizedMilestones.map((milestone) => (
+            <RecordRows rows={prioritizedMilestones} visible={8} truncated={truncated?.milestones}>
+              {(milestone) => (
                 <div key={milestone.id} id={`project-milestone-${milestone.id}`} className="module-record-row scroll-mt-24">
                   <div className="module-record-main">
                     <div className="module-record-kicker">
@@ -507,8 +516,8 @@ export function ProjectDeliveryBoard({
                     />
                   </div>
                 </div>
-              ))}
-            </div>
+              )}
+            </RecordRows>
           )}
         </article>
 
@@ -541,8 +550,8 @@ export function ProjectDeliveryBoard({
                 : "No submittals recorded yet."}
             </div>
           ) : (
-            <div className="mt-5 module-record-list">
-              {prioritizedSubmittals.map((submittal) => (
+            <RecordRows rows={prioritizedSubmittals} visible={8} truncated={truncated?.submittals}>
+              {(submittal) => (
                 <div key={submittal.id} id={`project-submittal-${submittal.id}`} className="module-record-row scroll-mt-24">
                   <div className="module-record-main">
                     <div className="module-record-kicker">
@@ -581,8 +590,8 @@ export function ProjectDeliveryBoard({
                     />
                   </div>
                 </div>
-              ))}
-            </div>
+              )}
+            </RecordRows>
           )}
         </article>
 
@@ -621,8 +630,8 @@ export function ProjectDeliveryBoard({
             No deliverables yet. <a href="#deliverable-add" className="underline underline-offset-2">Add a deliverable</a>.
           </div>
         ) : (
-          <div className="mt-5 module-record-list">
-            {deliverables.map((deliverable) => {
+          <RecordRows rows={orderedDeliverables} visible={6}>
+            {(deliverable) => {
               const budgetSummary = budgetSummaryByDeliverableId.get(deliverable.id) ?? null;
 
               return (
@@ -684,8 +693,8 @@ export function ProjectDeliveryBoard({
                   </div>
                 </div>
               );
-            })}
-          </div>
+            }}
+          </RecordRows>
         )}
       </article>
     </>

@@ -414,6 +414,7 @@ export default async function ProjectDetailPage({
     submittals,
     submittalsPending: projectSubmittalsPending,
     submittalsReadFailed: projectSubmittalsReadFailed,
+    truncated: scheduleTruncated,
   } = await loadProjectScheduleLanes(
     supabase as unknown as ProjectRecordLaneSupabaseLike,
     project.id,
@@ -442,9 +443,8 @@ export default async function ProjectDetailPage({
       .filter((summary): summary is DeliverableBudgetSummary & { deliverableId: string } => Boolean(summary.deliverableId))
       .map((summary) => [summary.deliverableId, summary])
   );
-  // The board and timeline keep their original six-row recency window; the
-  // budget snapshot above deliberately sees the full deliverable list.
-  const deliverables = budgetInputs.deliverables.slice(0, 6);
+  // The board lists every deliverable and the timeline takes its own window.
+  const deliverables = budgetInputs.deliverables;
   const deliverableReadState = projectDeliverableReadState(budgetInputs);
 
   // WHO IS ON THIS TEAM, so an assignee id on a deliverable, milestone,
@@ -471,6 +471,7 @@ export default async function ProjectDetailPage({
     issuesReadFailed,
     decisionsReadFailed,
     meetingsReadFailed,
+    truncated: recordTruncated,
   } = await loadProjectRecordLanes(
     supabase as unknown as ProjectRecordLaneSupabaseLike,
     project.id,
@@ -1233,6 +1234,7 @@ export default async function ProjectDetailPage({
             deliverableReadState,
             openRiskCount,
             openIssueCount,
+            countsTruncated: { ...scheduleTruncated, ...recordTruncated },
             kbDocumentCount: documentsLane.kbCount,
             reportRecordCount,
             reportListReadState: projectReportsPending ? "pending" : projectReportLane.failed ? "unreadable" : "readable",
@@ -1293,6 +1295,7 @@ export default async function ProjectDetailPage({
             submittals={submittals}
             submittalsReadFailed={projectSubmittalsReadFailed}
             prioritizedSubmittals={prioritizedSubmittals}
+            truncated={scheduleTruncated}
             invoicesReadFailed={projectInvoicesReadFailed}
             deliverables={deliverables}
             deliverableReadState={deliverableReadState}
@@ -1407,6 +1410,7 @@ export default async function ProjectDetailPage({
             issuesReadFailed={issuesReadFailed}
             decisionsReadFailed={decisionsReadFailed}
             meetingsReadFailed={meetingsReadFailed}
+            truncated={recordTruncated}
             assigneeRoster={assigneeRoster}
           />
 

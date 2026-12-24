@@ -3921,4 +3921,80 @@ describe("ProjectDetailPage", () => {
       expect(screen.queryByText(/^First: .*14/)).toBeNull();
     });
   });
+
+  /**
+   * The lane reads stopped at 8 milestones and 6 risks, and the page cut
+   * deliverables to 6, so the header and board counted a window. These mocks
+   * HONOR `.limit()`: one that ignores it returns every row to a capped read
+   * and cannot see the cap.
+   */
+  describe("every record is counted, not a window of them", () => {
+    const pad = (n: number) => String(n).padStart(2, "0");
+    const milestones = Array.from({ length: 12 }, (_, index) => ({
+      id: `milestone-${index + 1}`,
+      title: index < 9 ? `Finished milestone ${index + 1}` : `Open milestone ${index + 1}`,
+      summary: null,
+      milestone_type: "schedule",
+      phase_code: "initiation",
+      status: index < 9 ? "complete" : "scheduled",
+      owner_label: null,
+      assignee_user_id: null,
+      target_date: index < 9 ? `2026-01-${pad(index + 1)}` : `2099-03-${pad(index + 1)}`,
+      actual_date: null,
+      notes: null,
+      created_at: "2025-12-01T00:00:00.000Z",
+    }));
+    const risks = Array.from({ length: 9 }, (_, index) => ({
+      id: `risk-${index + 1}`,
+      title: `Open risk ${index + 1}`,
+      description: null,
+      severity: "medium",
+      status: "open",
+      mitigation: null,
+      created_at: "2026-06-01T00:00:00.000Z",
+    }));
+    const deliverables = Array.from({ length: 8 }, (_, index) => ({
+      id: `deliverable-${index + 1}`,
+      title: `Deliverable ${index + 1}`,
+      summary: null,
+      owner_label: null,
+      assignee_user_id: null,
+      due_date: null,
+      status: "in_progress",
+      created_at: "2026-03-28T18:00:00.000Z",
+      budget_amount: null,
+      percent_complete: null,
+    }));
+
+    beforeEach(() => {
+      milestonesLimitMock.mockImplementation(async (limit: number) => ({ data: milestones.slice(0, limit), error: null }));
+      risksLimitMock.mockImplementation(async (limit: number) => ({ data: risks.slice(0, limit), error: null }));
+      deliverablesLimitMock.mockResolvedValue({ data: deliverables, error: null });
+    });
+
+    it("counts all 12 milestones and all 9 open risks", async () => {
+      await renderPage();
+
+      // The milestone figures come from the summary builder, which this file
+      // stubs, so what the page hands it is the thing to check.
+      expect(buildProjectControlsSummaryMock.mock.calls.at(-1)?.[0]).toHaveLength(12);
+      const openRisks = screen.getByText("Open risks").closest(".module-summary-card") as HTMLElement;
+      expect(within(openRisks).getByText("9")).toBeInTheDocument();
+    });
+
+    it("puts every milestone and deliverable on the delivery tab, open milestones first", async () => {
+      await renderPage("delivery");
+
+      const milestonePanel = document.getElementById("project-milestones") as HTMLElement;
+      expect(milestonePanel.querySelectorAll(".module-record-row")).toHaveLength(12);
+      for (const id of ["milestone-10", "milestone-11", "milestone-12"]) {
+        expect((document.getElementById(`project-milestone-${id}`) as HTMLElement).closest("details")).toBeNull();
+      }
+      // A My Work link to the last row behind the control has a row to land on.
+      expect(document.getElementById("project-milestone-milestone-9")).not.toBeNull();
+
+      const deliverablePanel = document.getElementById("project-deliverables") as HTMLElement;
+      expect(deliverablePanel.querySelectorAll(".module-record-row")).toHaveLength(8);
+    });
+  });
 });
