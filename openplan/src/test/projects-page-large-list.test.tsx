@@ -346,6 +346,58 @@ describe("a workspace with 1,250 projects", () => {
     expect(screen.queryByText(/Showing the first/)).toBeNull();
   });
 
+  it("names each fact in the row, where a phone has no header row to read it from", async () => {
+    const { table } = await renderPage();
+    const headers = within(table()).getAllByRole("columnheader").map((header) => header.textContent);
+    expect(headers).toEqual(["Project", "Next due", "Budget used", "Reports"]);
+    for (const row of within(table()).getAllByRole("row").slice(1)) {
+      const labels = within(row).getAllByRole("cell").map((cell) => cell.firstElementChild);
+      expect(labels.map((label) => label?.textContent)).toEqual(headers.slice(1));
+      // Hidden only at the width where the header row appears.
+      for (const label of labels) expect(label).toHaveClass("@4xl:hidden");
+    }
+    expect(table().querySelector("thead")).toHaveClass("hidden", "@4xl:table-header-group");
+  });
+
+  /**
+   * Safari did not let a table row hold an absolutely placed child. Each
+   * project's link then covered the whole list, and the last one took every
+   * click. As a table, the project cell has to hold the link; the row must not.
+   */
+  it("keeps each project's link inside its own row or cell", async () => {
+    const { table } = await renderPage();
+    for (const row of within(table()).getAllByRole("row").slice(1)) {
+      const cell = within(row).getByRole("rowheader");
+      expect(within(cell).getByRole("link")).toHaveClass("after:absolute", "after:inset-0");
+      expect(row).toHaveClass("relative", "@4xl:static", "@4xl:table-row");
+      expect(cell).toHaveClass("@4xl:relative", "@4xl:table-cell");
+      expect(cell).not.toHaveClass("relative");
+    }
+  });
+
+  it("gives the search, sort and status controls one height a thumb can hit", async () => {
+    await renderPage();
+    for (const control of [
+      screen.getByRole("searchbox", { name: "Search projects" }),
+      screen.getByRole("combobox", { name: "Sort by" }),
+      screen.getByRole("button", { name: "Search" }),
+    ]) expect(control).toHaveClass("h-11", "text-base", "md:text-sm");
+    for (const chip of within(screen.getByRole("navigation", { name: "Project status" })).getAllByRole("link")) {
+      expect(chip).toHaveClass("min-h-11");
+    }
+  });
+
+  it.each([
+    ["America/Denver", "Updated May 31, 2026 · Created Dec 31, 2025"],
+    [null, "Updated Jun 1, 2026 · Created Jan 1, 2026"],
+  ])("dates a project on the workspace calendar: %s", async (time_zone, expected) => {
+    const { table } = await renderPage(
+      { q: "Street repair 0000" },
+      { ...buildLargeDb(), workspaces: [{ id: WS, time_zone, home_country_code: "US" }] }
+    );
+    expect(within(table()).getByText(expected)).toBeInTheDocument();
+  });
+
   it("pages through to the last project and links back", async () => {
     const { names } = await renderPage({ page: "50" });
 

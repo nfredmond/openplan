@@ -368,7 +368,7 @@ export function describePortfolioDisclosures(
 
   if (inputs.projectsTruncated) {
     disclosures.push(
-      `This table summarizes the ${renderedRowCount} most recently updated projects. Every project is still listed below.`
+      `Dates and budgets cover only the ${renderedRowCount} most recently updated projects.`
     );
   }
 

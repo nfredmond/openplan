@@ -55,6 +55,7 @@ import {
 import { loadProjectPortfolioInputs } from "@/lib/projects/portfolio-queries";
 import { workPlanTemplateRegistry } from "@/lib/work-plans/built-in";
 import { createClient } from "@/lib/supabase/server";
+import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
 import { moduleMetadata } from "@/lib/ui/page-title";
@@ -145,61 +146,52 @@ function describeProjectPacketCommand(
 ) {
   const report = project.reportSummary.recommendedReport;
 
-  // Checked before every packet rule below, because each of them reads an
-  // absence as a finding — "generate the first packet" over a project whose
-  // reports the database refused to hand over is a false instruction.
-  if (reportsReadFailed && !report) {
-    return {
-      label: "Unavailable: the linked reports could not be read",
-      detail: REPORTS_UNREADABLE_DETAIL,
-    };
+  // No report to act on. A failed read is not the same as having none, so it
+  // never says so.
+  if (!report) {
+    return reportsReadFailed
+      ? { label: "Unavailable: the linked reports could not be read", detail: REPORTS_UNREADABLE_DETAIL }
+      : { label: "No reports yet", detail: "" };
   }
 
-  if (report?.packetFreshness.label === PACKET_FRESHNESS_LABELS.REFRESH_RECOMMENDED) {
+  if (report.packetFreshness.label === PACKET_FRESHNESS_LABELS.REFRESH_RECOMMENDED) {
     return {
       label: `Refresh ${report.title}`,
       detail: report.packetFreshness.detail,
     };
   }
 
-  if (report?.packetFreshness.label === PACKET_FRESHNESS_LABELS.NO_PACKET) {
+  if (report.packetFreshness.label === PACKET_FRESHNESS_LABELS.NO_PACKET) {
     return {
       label: `Generate ${report.title}`,
       detail: report.packetFreshness.detail,
     };
   }
 
-  if (report && getReportPacketWorkStatus(report.packetFreshness.label).key === "review-evidence") {
+  if (getReportPacketWorkStatus(report.packetFreshness.label).key === "review-evidence") {
     return {
       label: `Review ${report.title}`,
       detail: report.packetFreshness.detail,
     };
   }
 
-  if (project.reportSummary.governanceHoldCount > 0 && report) {
+  if (project.reportSummary.governanceHoldCount > 0) {
     return {
       label: `Review governance hold in ${report.title}`,
       detail: "A report backed by evidence exists, but at least one report is still waiting for sign-off.",
     };
   }
 
-  if (project.reportSummary.comparisonBackedCount > 0 && report) {
+  if (project.reportSummary.comparisonBackedCount > 0) {
     return {
       label: `Review ${report.title}, which is backed by a comparison`,
       detail: `${project.reportSummary.comparisonBackedCount} report${project.reportSummary.comparisonBackedCount === 1 ? " carries" : "s carry"} saved comparison context that can support grant planning language or prioritization framing for this project. Treat it as planning support, not proof of award likelihood or a replacement for funding-source review.`,
     };
   }
 
-  if (report) {
-    return {
-      label: `Review ${report.title}`,
-      detail: report.packetFreshness.detail,
-    };
-  }
-
   return {
-    label: "Create the first report",
-    detail: "No reports linked yet. Open the project to write the first one.",
+    label: `Review ${report.title}`,
+    detail: report.packetFreshness.detail,
   };
 }
 
@@ -315,6 +307,7 @@ export default async function ProjectsPage({
     packetLoad,
     { missions: aerialMissions, packages: aerialPackages },
     portfolioInputs,
+    { timeZone },
   ] = await Promise.all([
       Promise.all(
         inBatches(projectIds).map((ids) =>
@@ -339,6 +332,7 @@ export default async function ProjectsPage({
         projectIds: matchedProjectIds,
         maxProjects: Math.max(matchedProjectIds.length, 1),
       }),
+      loadWorkspaceCalendar(supabase, workspaceId),
     ]);
   const failedRtpLinkRead = projectRtpLinkResults.find((result) => result.error);
   const rtpLinksReadFailed = reads.check("RTP cycle links", failedRtpLinkRead ?? { error: null });
@@ -746,7 +740,7 @@ export default async function ProjectsPage({
                   {portfolioSummary.disclosures.map((sentence) => (
                     <p key={sentence} className="mt-2 text-xs leading-relaxed text-muted-foreground">{sentence}</p>
                   ))}
-                  <ProjectListTable projects={listPage.rows} reportsReadFailed={reportsReadFailed} />
+                  <ProjectListTable projects={listPage.rows} reportsReadFailed={reportsReadFailed} timeZone={timeZone} />
                 </>
               )}
             </div>

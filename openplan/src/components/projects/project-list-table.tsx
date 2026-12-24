@@ -117,7 +117,7 @@ function BudgetUsed({ burn }: { burn: ProjectPortfolioRow["burn"] }) {
 function Reports({ project, readFailed }: { project: ProjectListTableRow; readFailed: boolean }) {
   const { reportSummary, packetCommand, grantModelingReadiness } = project;
   if (reportSummary.totalCount === 0 && !reportSummary.evidenceUnavailable) {
-    return <p className="text-muted-foreground">No reports yet</p>;
+    return <p className="text-muted-foreground">{packetCommand.label}</p>;
   }
   return (
     <div className="space-y-1.5">
@@ -154,7 +154,15 @@ function Reports({ project, readFailed }: { project: ProjectListTableRow; readFa
   );
 }
 
-function ProjectCell({ project, reportsReadFailed }: { project: ProjectListTableRow; reportsReadFailed: boolean }) {
+function ProjectCell({
+  project,
+  reportsReadFailed,
+  timeZone,
+}: {
+  project: ProjectListTableRow;
+  reportsReadFailed: boolean;
+  timeZone: string;
+}) {
   const { rtpSummary, aerialPosture, reportSummary } = project;
   const missionCount = aerialPosture?.missionCount ?? 0;
   const verification =
@@ -165,7 +173,9 @@ function ProjectCell({ project, reportsReadFailed }: { project: ProjectListTable
         : null;
   return (
     <div className="space-y-1">
-      {/* The link covers the row, so a tap or a pointer anywhere on it works. */}
+      {/* The link covers the compact row, and only this cell in the table: Safari
+          lets a cell hold it in place but not a table row, and there every
+          project's link would cover the whole list. */}
       <CartographicSelectionLink
         href={`/projects/${project.id}`}
         className="module-record-title inline-block no-underline underline-offset-2 after:absolute after:inset-0 after:content-[''] hover:underline"
@@ -192,7 +202,8 @@ function ProjectCell({ project, reportsReadFailed }: { project: ProjectListTable
       </p>
       {project.summary ? <p className="line-clamp-2 text-sm text-muted-foreground">{project.summary}</p> : null}
       <p className="text-xs text-muted-foreground">
-        Updated {formatWorkDeadlineDate(project.updated_at)} · Created {formatWorkDeadlineDate(project.created_at)}
+        Updated {formatWorkDeadlineDate(project.updated_at, timeZone)} · Created{" "}
+        {formatWorkDeadlineDate(project.created_at, timeZone)}
       </p>
       {rtpSummary.totalCount > 0 || missionCount > 0 || verification ? (
         <div className="module-record-meta pt-1">
@@ -211,9 +222,12 @@ function ProjectCell({ project, reportsReadFailed }: { project: ProjectListTable
 export function ProjectListTable({
   projects,
   reportsReadFailed,
+  timeZone,
 }: {
   projects: readonly ProjectListTableRow[];
   reportsReadFailed: boolean;
+  /** The workspace's zone, for the days a project was updated and created. */
+  timeZone: string;
 }) {
   return (
     <div className="@container mt-3">
@@ -235,10 +249,10 @@ export function ProjectListTable({
             <tr
               key={project.id}
               role="row"
-              className="relative grid break-inside-avoid gap-2 border-t border-border/60 py-4 transition-colors hover:bg-muted/30 @4xl:table-row @4xl:py-0 @4xl:align-top"
+              className="relative grid break-inside-avoid gap-2 border-t border-border/60 py-4 transition-colors hover:bg-muted/30 @4xl:static @4xl:table-row @4xl:py-0 @4xl:align-top"
             >
-              <th role="rowheader" scope="row" className="block min-w-0 text-left font-normal @4xl:table-cell @4xl:py-3 @4xl:pr-4">
-                <ProjectCell project={project} reportsReadFailed={reportsReadFailed} />
+              <th role="rowheader" scope="row" className="block min-w-0 text-left font-normal @4xl:relative @4xl:table-cell @4xl:py-3 @4xl:pr-4">
+                <ProjectCell project={project} reportsReadFailed={reportsReadFailed} timeZone={timeZone} />
               </th>
               <td role="cell" className={CELL}>
                 <CellLabel>Next due</CellLabel>
