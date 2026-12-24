@@ -203,8 +203,14 @@ vi.mock("@/components/programs/funding-opportunity-creator", () => ({
 }));
 
 vi.mock("@/components/grants/program-catalog-section", () => ({
-  GrantsProgramCatalogSection: (props: { trackedTitles: string[] }) => (
-    <div data-testid="grants-program-catalog-section" data-tracked-count={props.trackedTitles.length} />
+  GrantsProgramCatalogSection: (props: { trackedOpportunities: unknown[]; projectOptions?: unknown[]; canTrack: boolean }) => (
+    <div
+      data-testid="grants-program-catalog-section"
+      data-tracked-count={props.trackedOpportunities.length}
+      data-tracked={JSON.stringify(props.trackedOpportunities)}
+      data-projects={JSON.stringify(props.projectOptions)}
+      data-can-track={String(props.canTrack)}
+    />
   ),
 }));
 
@@ -639,7 +645,7 @@ describe("GrantsPage", () => {
     expect(within(figure).getByText(String(expected), { selector: "dd[data-figure]" })).toBeInTheDocument();
     expect(within(figure).getByText(`${recordedAwards} recorded award${recordedAwards === 1 ? "" : "s"}`, { selector: "dd.figure-row-note" })).toBeInTheDocument();
     const missing = document.getElementById("grants-award-conversion-lane")!;
-    expect(within(missing).getByText("Check the latest notice before recording a commitment. This list includes opportunities marked awarded or with an award notice on file.")).toBeInTheDocument();
+    expect(within(missing).getByText("Marked awarded, or with an award notice on file. Check the latest notice before recording an award.")).toBeInTheDocument();
     const unlinked = within(missing).queryByText("No award record is linked to this opportunity.");
     if (expected && !recordedAwards) expect(unlinked).toBeInTheDocument();
     else expect(unlinked).toBeNull();
@@ -652,6 +658,16 @@ describe("GrantsPage", () => {
       expect(within(register).getByText("Award records").parentElement!.querySelector(".module-summary-value")).toHaveTextContent("1");
       expect(within(register).getByText("Committed dollars").parentElement!.querySelector(".module-summary-value")).toHaveTextContent("$200,000.00");
     }
+  });
+
+  it("offers the award form for a call decided as awarded whose status never changed", async () => {
+    const opportunities = await fundingOpportunitiesOrderMock();
+    const row = { ...opportunities.data[0], opportunity_status: "upcoming", has_source_backed_issuance: false };
+    fundingOpportunitiesOrderMock.mockResolvedValue({ data: [{ ...row, decision_state: "awarded" }], error: null });
+    await renderPage({ tab: "awards" });
+    const missing = document.getElementById("grants-award-conversion-lane")!;
+    expect(missing.querySelector("#grants-award-conversion-composer")).not.toBeNull();
+    expect(missing.querySelector(`#award-opportunity-${row.id}`)).not.toBeNull();
   });
 
   it.each([1, 2])("keeps recorded awards visible beside %i projects missing an award record", async (missingProjects) => {
@@ -924,6 +940,30 @@ describe("GrantsPage", () => {
 
     const catalogSection = screen.getByTestId("grants-program-catalog-section");
     expect(catalogSection).toHaveAttribute("data-tracked-count", "4");
+    const tracked = JSON.parse(catalogSection.getAttribute("data-tracked")!) as Array<{ id: string; title: string; project: { id: string } | null }>;
+    const linked = tracked.find((opportunity) => opportunity.project)!;
+    expect(linked).toMatchObject({ id: expect.any(String), title: expect.any(String), project: { id: expect.any(String), name: expect.any(String) } });
+    expect(JSON.parse(catalogSection.getAttribute("data-projects")!).length).toBeGreaterThan(0);
+  });
+
+  it.each([["member", true], ["viewer", false]] as const)("offers a %s tracking and award links: %s", async (role, offered) => {
+    loadCurrentWorkspaceMembershipMock.mockResolvedValue({
+      membership: { workspace_id: "workspace-1", role },
+      workspace: { id: "workspace-1", name: "OpenPlan QA" },
+    });
+    const opportunities = await fundingOpportunitiesOrderMock();
+    const row = { ...opportunities.data[0], decision_state: "awarded", project_id: null, projects: null };
+    fundingOpportunitiesOrderMock.mockResolvedValue({ data: [row], error: null });
+    await renderPage({ tab: "awards", focusOpportunityId: row.id });
+
+    expect(screen.getByTestId("grants-program-catalog-section")).toHaveAttribute("data-can-track", String(offered));
+    const awardRow = document.getElementById(`award-opportunity-${row.id}`)!;
+    expect(within(awardRow).queryAllByRole("link", { name: "Link a project to record this award", hidden: true })).toHaveLength(offered ? 1 : 0);
+    // The focus ring marks the row; no badge repeats it.
+    expect(awardRow).toHaveClass("ring-2");
+    expect(within(awardRow).queryByText("Selected workspace priority")).toBeNull();
+    const decision = fundingOpportunityDecisionControlsMock.mock.calls.at(-1)![0] as { awardHref: string | null };
+    expect(Boolean(decision.awardHref)).toBe(offered);
   });
 
   it("ranks unreadable evidence between changed sources and thin comparisons in the rendered queue", async () => {

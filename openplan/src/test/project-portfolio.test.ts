@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import {
   buildProjectPortfolioSummary,
+  comparePortfolioNextDue,
+  comparePortfolioUrgency,
   type PortfolioProjectFacts,
 } from "@/lib/projects/portfolio";
 import {
@@ -148,9 +150,19 @@ function resolvePath(db: Db, table: string, row: Row, path: string[]): unknown {
 
 type Filter = { kind: "eq"; path: string[]; value: unknown } | { kind: "in"; column: string; values: readonly string[] };
 
-function createFakeSupabase(db: Db, failures: Record<string, string> = {}) {
+/**
+ * `maxRows` is the server's own cap on one response, applied with no error, as
+ * PostgREST applies it. `ignoresRange` models a server that answers every page
+ * request with the same rows, which is the case the paged read's ceiling is for.
+ */
+function createFakeSupabase(
+  db: Db,
+  failures: Record<string, string> = {},
+  server: { maxRows?: number; ignoresRange?: boolean } = {}
+) {
   const selects: Record<string, string> = {};
-  const limits: Record<string, number> = {};
+  const ordersSeen: Record<string, string[]> = {};
+  const rangesSeen: Record<string, Array<[number, number]>> = {};
   const filtersSeen: Record<string, string[]> = {};
   const client = {
     from(table: string) {
@@ -159,7 +171,8 @@ function createFakeSupabase(db: Db, failures: Record<string, string> = {}) {
           selects[table] = select;
           const nodes = parseSelect(select);
           const filters: Filter[] = [];
-          let limitCount: number | null = null;
+          let range: [number, number] | null = null;
+          const orders: string[] = [];
           const builder = {
             eq(column: string, value: unknown) {
               filters.push({ kind: "eq", path: column.split("."), value });
@@ -171,12 +184,14 @@ function createFakeSupabase(db: Db, failures: Record<string, string> = {}) {
               (filtersSeen[table] ??= []).push(`in:${column}`);
               return builder;
             },
-            order() {
+            order(column: string) {
+              orders.push(column);
+              ordersSeen[table] = orders;
               return builder;
             },
-            limit(count: number) {
-              limitCount = count;
-              limits[table] = count;
+            range(from: number, toInclusive: number) {
+              range = [from, toInclusive];
+              (rangesSeen[table] ??= []).push(range);
               return builder;
             },
             then<T>(resolve: (result: { data: unknown; error: { message: string } | null }) => T) {
@@ -208,7 +223,13 @@ function createFakeSupabase(db: Db, failures: Record<string, string> = {}) {
                 if (projected === DROP) continue;
                 kept.push(projected);
               }
-              const rows = limitCount === null ? kept : kept.slice(0, limitCount);
+              // The lanes order by `id`, so the fake does too: a page boundary
+              // only means something over a fixed order.
+              const sorted = orders.includes("id")
+                ? [...kept].sort((left, right) => String(left.id).localeCompare(String(right.id)))
+                : kept;
+              const asked = range && !server.ignoresRange ? sorted.slice(range[0], range[1] + 1) : sorted;
+              const rows = asked.slice(0, server.maxRows ?? asked.length);
               return Promise.resolve(resolve({ data: rows, error: null }));
             },
           };
@@ -217,7 +238,7 @@ function createFakeSupabase(db: Db, failures: Record<string, string> = {}) {
       };
     },
   };
-  return { client, selects, limits, filtersSeen };
+  return { client, selects, ordersSeen, rangesSeen, filtersSeen };
 }
 
 // ── fixture ─────────────────────────────────────────────────────────────────
@@ -283,9 +304,10 @@ function buildDb(): Db {
 async function summarize(
   db: Db = buildDb(),
   failures: Record<string, string> = {},
-  projects: PortfolioProjectFacts[] = [facts(P1, "Corridor Rehabilitation"), facts(P2, "Bridge Condition Study")]
+  projects: PortfolioProjectFacts[] = [facts(P1, "Corridor Rehabilitation"), facts(P2, "Bridge Condition Study")],
+  server: { maxRows?: number; ignoresRange?: boolean } = {}
 ) {
-  const fake = createFakeSupabase(db, failures);
+  const fake = createFakeSupabase(db, failures, server);
   const inputs = await loadProjectPortfolioInputs(fake.client, {
     workspaceId: WS_A,
     projectIds: projects.map((project) => project.id),
@@ -397,6 +419,58 @@ describe("the next-deadline column", () => {
   });
 });
 
+describe("ordering the table by next due date", () => {
+  const P3 = "44444444-0000-4000-8000-000000000004";
+  const P4 = "55555555-0000-4000-8000-000000000005";
+
+  async function ordered() {
+    const db = buildDb();
+    db.projects.push(
+      { id: P3, workspace_id: WS_A, name: "Signal Retiming", budget_amount: null, updated_at: "2026-08-07" },
+      { id: P4, workspace_id: WS_A, name: "Trail Gap Study", budget_amount: null, updated_at: "2026-08-06" }
+    );
+    db.project_deliverables = [];
+    db.project_submittals = [];
+    db.project_milestones = [
+      // P1: three items late, the oldest since August 1, 2026.
+      { id: "a1", project_id: P1, title: "Late A", status: "scheduled", target_date: "2026-08-01" },
+      { id: "a2", project_id: P1, title: "Late B", status: "scheduled", target_date: "2026-08-02" },
+      { id: "a3", project_id: P1, title: "Late C", status: "scheduled", target_date: "2026-08-03" },
+      // P2: one item late, since January 5, 2025.
+      { id: "b1", project_id: P2, title: "Much later", status: "scheduled", target_date: "2025-01-05" },
+      // P3: nothing late, one item coming. P4: nothing dated and open.
+      { id: "c1", project_id: P3, title: "Coming up", status: "scheduled", target_date: "2026-09-01" },
+      { id: "d1", project_id: P4, title: "No date", status: "scheduled", target_date: null },
+    ];
+    const { summary } = await summarize(db, {}, [
+      facts(P4, "Trail Gap Study"), facts(P3, "Signal Retiming"), facts(P1, "Corridor Rehabilitation"), facts(P2, "Bridge Condition Study"),
+    ]);
+    return summary.rows;
+  }
+
+  it("puts the earliest date first, late or not, and projects with no date last", async () => {
+    const rows = await ordered();
+    const byDue = [...rows].sort(comparePortfolioNextDue);
+    expect(byDue.map((row) => row.deadlines.next?.dueOn ?? null)).toEqual(["2025-01-05", "2026-08-01", "2026-09-01", null]);
+    expect(byDue.map((row) => row.id)).toEqual([P2, P1, P3, P4]);
+  });
+
+  it("leaves the default order alone: the project with the most late work still leads", async () => {
+    const rows = await ordered();
+    expect([...rows].sort(comparePortfolioUrgency).map((row) => row.id)).toEqual([P1, P2, P3, P4]);
+  });
+
+  it("puts a date it cannot read, and a project whose deadlines could not be read, last", async () => {
+    const [first, second] = await ordered();
+    const unreadable = { ...second, deadlines: { ...second.deadlines, next: { ...second.deadlines.next!, dueOn: "not a date" } } };
+    const unavailable = { ...second, deadlines: { ...second.deadlines, available: false } };
+    // `second` is Signal Retiming, due September 1; `first` has nothing dated.
+    expect(comparePortfolioNextDue(unreadable, second)).toBe(1);
+    expect(comparePortfolioNextDue(unavailable, second)).toBe(1);
+    expect(comparePortfolioNextDue(unreadable, first)).toBe(0);
+  });
+});
+
 describe("the burn column", () => {
   it("measures against the stated project budget when one is entered", async () => {
     const { summary } = await summarize();
@@ -490,7 +564,7 @@ describe("the burn column", () => {
               return {
                 eq: () => ({
                   order: () => ({
-                    limit: () => ({
+                    range: () => ({
                       then: (resolve: (r: { data: null; error: { message: string } }) => unknown) =>
                         Promise.resolve(
                           resolve({ data: null, error: { message: 'column "budget_amount" does not exist' } })
@@ -517,12 +591,48 @@ describe("the burn column", () => {
 });
 
 describe("caps are disclosed rather than applied silently", () => {
-  it("turns a truncated lane into “—” and a sentence, never into a count", async () => {
+  /**
+   * THE DEFECT THIS REPLACED (December 24, 2026). The lanes are read for the
+   * whole workspace, but their row allowance was 40 times the number of
+   * projects the table was asked about. A search that matched one project in a
+   * workspace of sixty therefore read 40 of its 60 milestones and 40 of its 60
+   * budgets, called both lanes cut short, and blanked the one project's date
+   * and budget. The last project by id is the one asked about, so a read that
+   * stops at 40 rows cannot reach it.
+   */
+  it("reads every lane to the end when the table is asked about one project of sixty", async () => {
+    const ids = Array.from({ length: 60 }, (_, index) => `${String(index).padStart(8, "0")}-0000-4000-8000-000000000000`);
+    const db: Db = {
+      projects: ids.map((id) => ({ id, workspace_id: WS_A, name: `Project ${id}`, budget_amount: "5000.00", updated_at: "2026-08-10" })),
+      project_milestones: ids.map((id, index) => ({
+        id: `m-${String(index).padStart(3, "0")}`, project_id: id, title: `Milestone ${index}`, status: "scheduled", target_date: "2026-09-30",
+      })),
+      project_spend_entries: ids.map((id, index) => ({
+        id: `sp-${String(index).padStart(3, "0")}`, project_id: id, deliverable_id: null, amount: "1250.00", entry_date: "2026-07-01",
+      })),
+    };
+    const last = ids[59];
+    const { inputs, summary, fake } = await summarize(db, {}, [facts(last, "Project sixty")]);
+
+    for (const outcome of [inputs.projectBudgets.outcome, inputs.milestones.outcome, inputs.spendEntries.outcome]) {
+      expect(outcome).toMatchObject({ rowCount: 60, truncated: false, failed: false });
+    }
+    expect(summary.rows[0].deadlines).toMatchObject({ available: true, openDatedCount: 1 });
+    expect(summary.rows[0].deadlines.next).toMatchObject({ title: "Milestone 59", dueOn: "2026-09-30" });
+    expect(summary.rows[0].burn).toMatchObject({ available: true, burnPercent: 25, basis: "stated_budget" });
+    expect(summary.disclosures).toEqual([]);
+    // Only the one project asked about is grouped; the other 59 are read and dropped.
+    expect([...inputs.milestones.byProjectId.keys()]).toEqual([last]);
+    // Every page is asked for in one total order, by primary key.
+    for (const table of ["projects", "project_milestones", "project_spend_entries", "client_invoices"]) {
+      expect(fake.ordersSeen[table], table).toEqual(["id"]);
+    }
+  });
+
+  it("reads past the server's own row cap, page after page, until an empty page", async () => {
     const db = buildDb();
-    // One project, so the row allowance is small enough to bind: 40 rows per
-    // project, and 40 deliverables fills it exactly.
-    db.project_deliverables = Array.from({ length: 40 }, (_, index) => ({
-      id: `bulk-${index}`,
+    db.project_deliverables = Array.from({ length: 25 }, (_, index) => ({
+      id: `bulk-${String(index).padStart(2, "0")}`,
       project_id: P1,
       title: `Deliverable ${index}`,
       status: "in_progress",
@@ -531,8 +641,20 @@ describe("caps are disclosed rather than applied silently", () => {
       percent_complete: 0,
       updated_at: "x",
     }));
-    const { inputs, summary } = await summarize(db, {}, [facts(P1, "Corridor Rehabilitation")]);
+    // A server that answers ten rows a request, whatever was asked for.
+    const { inputs, summary, fake } = await summarize(db, {}, [facts(P1, "Corridor Rehabilitation")], { maxRows: 10 });
+
+    expect(inputs.deliverables.outcome).toMatchObject({ rowCount: 25, truncated: false });
+    expect(summary.rows[0].deadlines.openDatedCount).toBe(26); // 25 deliverables and the open milestone
+    expect(fake.rangesSeen.project_deliverables.map(([from]) => from)).toEqual([0, 10, 20, 25]);
+  });
+
+  it("turns a lane it could not finish into “—” and a sentence, never into a count", async () => {
+    // A server that ignores the page asked for never sends the empty page that
+    // ends a read, so every lane with rows stops at the page ceiling instead.
+    const { inputs, summary } = await summarize(buildDb(), {}, [facts(P1, "Corridor Rehabilitation")], { ignoresRange: true });
     expect(inputs.deliverables.outcome.truncated).toBe(true);
+    expect(inputs.deliverables.outcome.failed).toBe(false);
     expect(summary.rows[0].deadlines.available).toBe(false);
     expect(summary.rows[0].deadlines.unavailableReason).toContain("row cap");
     expect(summary.rows[0].burn.available).toBe(false);

@@ -1361,6 +1361,10 @@ describe("assistant issuance guidance from complete scoped reads", () => {
       id: "opportunity-issued", status: "awarded", hasSourceBackedIssuance: false,
     });
     expect(statusOnly.fundingSummary.leadOpportunity).toBeNull();
+    const decisionOnly = await loadSuggestionFixture(kind, { awards: [], invoices: [], opportunities: [{ ...issuedOpportunity, opportunity_status: "upcoming", decision_state: "awarded", has_source_backed_issuance: false }] });
+    expect(decisionOnly.fundingSummary).toMatchObject({ awardRecordCount: 1, leadAwardOpportunity: { id: "opportunity-issued", decisionState: "awarded" } });
+    const denied = await loadSuggestionFixture(kind, { awards: [], invoices: [], opportunities: [{ ...issuedOpportunity, decision_state: "denied", has_source_backed_issuance: false }] });
+    expect(denied.fundingSummary).toMatchObject({ awardRecordCount: 0, leadAwardOpportunity: null });
   });
 
   it.each(["project", "program"] as const)("preserves actual %s decisions and excludes issued rows from the lead and deadline queue", async (kind) => {

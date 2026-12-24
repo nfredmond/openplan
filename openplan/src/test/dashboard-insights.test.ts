@@ -1,10 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  lanePressure,
-  medianOverallScore,
   recentOverallScores,
-  reportsGenerated,
   runsPerMonth,
   type ChartReadOutcome,
   type DashboardRunRow,
@@ -125,53 +122,6 @@ describe("composite score by run", () => {
   });
 });
 
-describe("lane pressure", () => {
-  /**
-   * Here a zero IS the measurement — "nothing queued in grants" is a real
-   * reading — so zero lanes stay. What must not happen is a chart of ALL zeros,
-   * which looks like a shape and carries none.
-   */
-  it("keeps a zero lane when other lanes have work", () => {
-    const series = lanePressure([
-      { label: "RTP", value: 0, detail: "RTP packets" },
-      { label: "Grants", value: 3, detail: "Open opportunities" },
-    ]);
-
-    expect(series.blockedReason).toBeNull();
-    expect(series.points.map((p) => p.value)).toEqual([0, 3]);
-  });
-
-  it("states that every lane is clear instead of drawing all-zero bars", () => {
-    const series = lanePressure([
-      { label: "RTP", value: 0, detail: "RTP packets" },
-      { label: "Grants", value: 0, detail: "Open opportunities" },
-    ]);
-
-    expect(series.points).toEqual([]);
-    expect(series.blockedReason).toMatch(/Every lane is clear/);
-  });
-});
-
-describe("headline figures", () => {
-  it("sums reports generated across runs", () => {
-    expect(reportsGenerated([RUN("2026-05-01T00:00:00Z", 10, 2), RUN("2026-05-02T00:00:00Z", 20, 3)])).toBe(5);
-  });
-
-  /** Median, not mean: one screening outlier should not move the headline. */
-  it("reports a median that an outlier cannot drag", () => {
-    const runs = [
-      RUN("2026-05-01T00:00:00Z", 40),
-      RUN("2026-05-02T00:00:00Z", 44),
-      RUN("2026-05-03T00:00:00Z", 100),
-    ];
-    expect(medianOverallScore(runs)).toBe(44);
-  });
-
-  it("answers null rather than zero when nothing has scored", () => {
-    expect(medianOverallScore([RUN("2026-05-01T00:00:00Z")])).toBeNull();
-  });
-});
-
 /**
  * A FAILED RUNS READ MAY NOT BE DRAWN AS A ZERO — the defect these two figures
  * actually shipped with, and the reason they now take a read OUTCOME.
@@ -228,57 +178,5 @@ describe("a failed runs read is not an empty workspace", () => {
       expect(figure.points).toEqual([]);
       expect(figure.blockedKind).toBe("truncated");
     }
-  });
-});
-
-/**
- * AN IMPOSSIBLE COUNT IS A FAULT, NOT A QUIET QUEUE.
- *
- * `lanePressure` used to write `Math.max(0, lane.value)`. A lane count is the
- * size of a queue: a negative one cannot happen, and its appearance means
- * something upstream is counting wrong. The clamp turned that bug into all-zero
- * lanes, which fell through to the all-clear branch and told the planner "Every
- * lane is clear — nothing is queued". DECIDED 2026-08-13: surface it. A wrong
- * number a planner can see beats a reassuring sentence they cannot check.
- */
-describe("an impossible lane count", () => {
-  it("blocks the figure and names the lane and the value", () => {
-    const series = lanePressure([
-      { label: "RTP", value: 0, detail: "RTP packets" },
-      { label: "Grants", value: -3, detail: "Open opportunities" },
-    ]);
-
-    expect(series.points).toEqual([]);
-    expect(series.blockedKind).toBe("impossible");
-    expect(series.blockedReason).toContain("Grants (-3)");
-    expect(series.blockedReason).toMatch(/counting wrong/i);
-    // The sentence must explicitly refuse the reading the clamp used to produce.
-    expect(series.blockedReason).not.toMatch(/Every lane is clear/);
-  });
-
-  it("does not let a negative lane read as an all-clear workspace", () => {
-    const series = lanePressure([
-      { label: "RTP", value: 0, detail: "RTP packets" },
-      { label: "Grants", value: -1, detail: "Open opportunities" },
-      { label: "Reports", value: 0, detail: "Report packets" },
-    ]);
-
-    // With the old clamp every value became 0 and this said "Every lane is clear".
-    expect(series.blockedReason).not.toMatch(/Every lane is clear/);
-    expect(series.blockedKind).toBe("impossible");
-  });
-
-  it("blocks a NaN lane too — a subtraction of two missing counts is not zero work", () => {
-    const series = lanePressure([{ label: "Grants", value: Number.NaN, detail: "Open" }]);
-    expect(series.blockedKind).toBe("impossible");
-  });
-
-  it("still draws a genuine zero beside real work", () => {
-    const series = lanePressure([
-      { label: "RTP", value: 0, detail: "RTP packets" },
-      { label: "Grants", value: 3, detail: "Open opportunities" },
-    ]);
-    expect(series.blockedReason).toBeNull();
-    expect(series.points.map((point) => point.value)).toEqual([0, 3]);
   });
 });

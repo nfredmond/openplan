@@ -1,5 +1,7 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { InvitationDecision } from "@/components/workspaces/invitation-decision";
+import { InvitationSwitchAccount } from "@/components/workspaces/invitation-switch-account";
 import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
 import {
   invitationPath,
@@ -63,7 +65,18 @@ async function inviterEmail(
   }
 }
 
-function Refusal({ heading, detail, requestNewLink = false }: { heading: string; detail: string; requestNewLink?: boolean }) {
+function Refusal({
+  heading,
+  detail,
+  requestNewLink = false,
+  children,
+}: {
+  heading: string;
+  detail: string;
+  requestNewLink?: boolean;
+  /** The one thing to do next, where there is one. */
+  children?: React.ReactNode;
+}) {
   return (
     <section className="rounded-lg border border-border/70 bg-background/60 px-6 py-6">
       <h1 className="text-2xl font-semibold tracking-tight">{heading}</h1>
@@ -73,6 +86,7 @@ function Refusal({ heading, detail, requestNewLink = false }: { heading: string;
           Ask the person who invited you to send a new link from the workspace team panel.
         </p>
       ) : null}
+      {children}
     </section>
   );
 }
@@ -123,7 +137,13 @@ export default async function InvitationPage({ params }: PageProps) {
             ? "This invitation has expired."
             : "This invitation is no longer open. It may have been accepted, declined or withdrawn."
         }
-      />
+      >
+        <p className="mt-4 text-sm">
+          <Link href="/dashboard" className="font-semibold text-foreground underline underline-offset-4">
+            Go to your dashboard
+          </Link>
+        </p>
+      </Refusal>
     );
   }
 
@@ -139,7 +159,9 @@ export default async function InvitationPage({ params }: PageProps) {
       <Refusal
         heading="Invitation for a different address"
         detail={`It was sent to ${invitation.email}, and you are signed in as ${user.email ?? "an account with no email"}. Sign in with the invited address to answer it.`}
-      />
+      >
+        <InvitationSwitchAccount token={token} />
+      </Refusal>
     );
   }
 

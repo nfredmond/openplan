@@ -17,6 +17,7 @@ import {
   WORKSPACE_GIS_LAYER_WITH_VERSION_COLUMNS,
   listWorkspaceGisLayers,
   mapLayerRow,
+  refuseLayerProject,
 } from "@/lib/workspace-gis/store";
 import { describeWorkspaceLayerVersion } from "@/lib/workspace-gis/coverage";
 import type { WorkspaceGisLayerListing } from "@/lib/workspace-gis/types";
@@ -112,6 +113,15 @@ export async function POST(request: NextRequest) {
         { error: parsed.error.issues[0]?.message ?? "Invalid layer" },
         { status: 400 }
       );
+    }
+
+    const projectRefusal = await refuseLayerProject(supabase, membership.workspace_id, parsed.data.projectId);
+    if (projectRefusal) {
+      audit.warn("workspace_gis_layer_project_refused", {
+        workspaceId: membership.workspace_id,
+        reason: projectRefusal.cause ?? projectRefusal.error,
+      });
+      return NextResponse.json({ error: projectRefusal.error }, { status: projectRefusal.status });
     }
 
     const insert: Record<string, unknown> = {

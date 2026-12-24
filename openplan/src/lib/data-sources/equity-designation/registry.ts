@@ -42,22 +42,15 @@ export const DESIGNATION_SOURCE_IDS: readonly string[] = EQUITY_DESIGNATION_ADAP
   (adapter) => adapter.persistable
 ).map((adapter) => adapter.id);
 
-export function resolveEquityDesignation(
-  bbox: StudyAreaBbox,
-  extraAdapters: readonly EquityDesignationAdapter[] = []
-): EquityDesignationResolution {
-  // Extra (e.g. DB-backed, richer/regional) adapters are checked FIRST so an
-  // ingested California SB 535 / CalEnviroScreen source outranks the national
-  // CEJST layer inside CA. Static registry adapters follow.
-  const adapters = [...extraAdapters, ...EQUITY_DESIGNATION_ADAPTERS];
-  for (const adapter of adapters) {
+export function resolveEquityDesignation(bbox: StudyAreaBbox): EquityDesignationResolution {
+  for (const adapter of EQUITY_DESIGNATION_ADAPTERS) {
     if (adapter.covers(bbox)) {
       return { kind: "resolved", adapter };
     }
   }
   return {
     kind: "out_of_coverage",
-    checked: adapters.map((adapter) => ({ id: adapter.id, label: adapter.label })),
+    checked: EQUITY_DESIGNATION_ADAPTERS.map((adapter) => ({ id: adapter.id, label: adapter.label })),
   };
 }
 
@@ -77,11 +70,10 @@ export function getEquityDesignationById(id: string): EquityDesignationAdapter |
  */
 export async function resolveJustice40ForTracts(
   bbox: StudyAreaBbox,
-  geoids: string[],
-  extraAdapters: readonly EquityDesignationAdapter[] = []
+  geoids: string[]
 ): Promise<Justice40Determination> {
   const totalTracts = geoids.length;
-  const resolution = resolveEquityDesignation(bbox, extraAdapters);
+  const resolution = resolveEquityDesignation(bbox);
 
   if (resolution.kind === "out_of_coverage") {
     return notDeterminedJustice40(totalTracts);

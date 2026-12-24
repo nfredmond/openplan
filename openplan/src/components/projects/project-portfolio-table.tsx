@@ -22,10 +22,9 @@ import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
  * summary table is the easiest place in a product to state a falsehood, because
  * one short value has no room for a caveat.
  *
- * SORTED BY WHAT IS WRONG, NOT BY NAME. Overdue work first, then the soonest
- * deadline, then everything whose deadlines could not be read, then the rest.
- * A table sorted alphabetically makes a reader do the triage the table exists to
- * do for them.
+ * THE PAGE ORDERS THE ROWS. By default that is what is wrong first
+ * (`comparePortfolioUrgency`): overdue work, then the soonest deadline. A planner
+ * who picks another sort gets the table and the list in that same order.
  */
 
 function OverdueChip({ count }: { count: number }) {
@@ -40,21 +39,8 @@ function OverdueChip({ count }: { count: number }) {
   );
 }
 
-function sortKey(row: ProjectPortfolioSummary["rows"][number]): [number, number] {
-  const { deadlines } = row;
-  if (!deadlines.available) return [2, 0];
-  if (deadlines.overdueCount > 0) return [0, -deadlines.overdueCount];
-  if (deadlines.next) return [1, new Date(deadlines.next.dueOn).getTime()];
-  return [3, 0];
-}
-
 export function ProjectPortfolioTable({ summary }: { summary: ProjectPortfolioSummary }) {
-  const rows = [...summary.rows].sort((left, right) => {
-    const [leftGroup, leftValue] = sortKey(left);
-    const [rightGroup, rightValue] = sortKey(right);
-    if (leftGroup !== rightGroup) return leftGroup - rightGroup;
-    return leftValue - rightValue;
-  });
+  const { rows } = summary;
 
   return (
     <article className="module-section-surface" id="portfolio-table">
