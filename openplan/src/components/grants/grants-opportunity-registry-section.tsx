@@ -45,6 +45,7 @@ export function GrantsOpportunityRegistrySection({
   focusedOpportunityNarrativeDraft = null,
   focusedDraftUnavailable = false,
   projectLinkOptions = null,
+  timeZone,
 }: {
   filteredOpportunities: NormalizedOpportunity[];
   opportunitiesCount: number;
@@ -63,6 +64,7 @@ export function GrantsOpportunityRegistrySection({
   focusedDraftUnavailable?: boolean;
   /** Workspace projects for the link control; null when the caller may not write grants. */
   projectLinkOptions?: Array<{ id: string; name: string }> | null;
+  timeZone?: string;
 }) {
   return (
     <article className="module-section-surface">
@@ -204,6 +206,7 @@ export function GrantsOpportunityRegistrySection({
                 opportunity.id === activeFocusedOpportunityId ? focusedOpportunityNarrativeDraft : null
               }
               projectLinkOptions={projectLinkOptions}
+              timeZone={timeZone}
             />
           ))}
         </div>

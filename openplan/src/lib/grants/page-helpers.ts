@@ -1,7 +1,9 @@
-import type {
-  FundingOpportunityStatus,
-  FundingOpportunityDecision,
+import {
+  FUNDING_OPPORTUNITY_DECISION_OPTIONS,
+  type FundingOpportunityStatus,
+  type FundingOpportunityDecision,
 } from "@/lib/programs/catalog";
+import { isFundingDecisionOutstanding } from "@/lib/operations/funding-decision-status";
 import {
   type ProjectGrantModelingEvidence,
   compareProjectGrantModelingEvidenceForQueue,
@@ -186,7 +188,7 @@ export const STATUS_FILTERS: StatusFilter[] = [
   "closed",
   "archived",
 ];
-export const DECISION_FILTERS: DecisionFilter[] = ["all", "pursue", "monitor", "skip"];
+export const DECISION_FILTERS: DecisionFilter[] = ["all", ...FUNDING_OPPORTUNITY_DECISION_OPTIONS.map((option) => option.value)];
 export const KIND_FILTERS: KindFilter[] = ["all", "grant", "proposal"];
 
 /** Per-kind display copy: what the pursuit is, as an operator names it. */
@@ -259,9 +261,7 @@ export function buildGrantsFilterHref(filters: {
 
 export function formatFilterLabel(value: StatusFilter | DecisionFilter) {
   if (value === "all") return "All";
-  return value
-    .replace(/[_-]+/g, " ")
-    .replace(/\b\w/g, (character) => character.toUpperCase());
+  return FUNDING_OPPORTUNITY_DECISION_OPTIONS.find((option) => option.value === value)?.label ?? titleize(value);
 }
 
 export type GrantsModelingTriageProject = {
@@ -425,6 +425,22 @@ export function isDecisionSoon(value: string | null | undefined) {
   return diffMs >= 0 && diffMs <= 14 * 24 * 60 * 60 * 1000;
 }
 
+/**
+ * Whether a grant's decision date is soon or past, by the rule My Work and the
+ * dashboard list it by. Null once the decision is recorded.
+ */
+export function opportunityDecisionTiming(
+  opportunity: Pick<FundingOpportunityRow, "opportunity_status" | "decision_state" | "decision_due_at">
+): "soon" | "overdue" | null {
+  const outstanding = isFundingDecisionOutstanding({
+    opportunityStatus: opportunity.opportunity_status,
+    decisionState: opportunity.decision_state,
+  });
+  if (!outstanding) return null;
+  if (isDeadlinePast(opportunity.decision_due_at, new Date())) return "overdue";
+  return isDecisionSoon(opportunity.decision_due_at) ? "soon" : null;
+}
+
 export function getOpportunityPriority(opportunity: {
   has_source_backed_issuance?: boolean;
   opportunity_status: FundingOpportunityStatus;
@@ -434,7 +450,7 @@ export function getOpportunityPriority(opportunity: {
 }) {
   if (isClosingSoon(opportunity.closes_at)) return 0;
   if (opportunity.opportunity_status === "open" && opportunity.decision_state === "pursue") return 1;
-  if (isDecisionSoon(opportunity.decision_due_at) && opportunity.decision_state !== "skip") return 2;
+  if (opportunityDecisionTiming(opportunity) === "soon") return 2;
   if (opportunity.opportunity_status === "open") return 3;
   if (opportunity.opportunity_status === "upcoming") return 4;
   if (opportunity.has_source_backed_issuance || opportunity.opportunity_status === "awarded") return 5;

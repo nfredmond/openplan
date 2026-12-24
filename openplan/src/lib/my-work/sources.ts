@@ -42,9 +42,10 @@ import { classifyRunLiveness, stalenessMessage } from "@/lib/models/run-liveness
 import { isWorkerExecutedRunMode } from "@/lib/models/run-modes";
 import { isInterruptedModelRun } from "@/lib/models/run-status";
 import {
+  fundingDecisionLabel,
   isClosingSoonFundingOpportunity,
-  isOverdueFundingDecision,
-  isPendingFundingDecision,
+  isFundingDecisionOutstanding,
+  UNDECIDED_FUNDING_STATES,
 } from "@/lib/operations/funding-decision-status";
 import {
   CLOSED_DELIVERABLE_STATUS,
@@ -1110,7 +1111,10 @@ const grantDecisionsSource: MyWorkSource = {
   orderColumn: "decision_due_at",
   orderAscending: true,
   dueIsInstant: true,
-  staticFilters: [{ kind: "notNull", column: "decision_due_at" }],
+  staticFilters: [
+    { kind: "notNull", column: "decision_due_at" },
+    { kind: "in", column: "decision_state", values: UNDECIDED_FUNDING_STATES },
+  ],
   toItems: (rows, { now, timeZone }) =>
     rows
       .map((row) => {
@@ -1125,9 +1129,9 @@ const grantDecisionsSource: MyWorkSource = {
           closesAt: asString(row.closes_at),
           decisionDueAt: asString(row.decision_due_at),
         };
-        if (!isPendingFundingDecision(facts)) return null as MyWorkItem | null;
+        if (!isFundingDecisionOutstanding(facts)) return null as MyWorkItem | null;
         const project = embedded(row.projects);
-        const overdue = isOverdueFundingDecision(facts, now);
+        const overdue = isDeadlinePast(facts.decisionDueAt, now);
         const closingSoon = isClosingSoonFundingOpportunity(facts, now);
         const agency = asString(row.agency_name);
         return {
@@ -1144,7 +1148,7 @@ const grantDecisionsSource: MyWorkSource = {
           ownerLabel: null,
           badge: overdue
             ? { label: "Decision overdue", tone: "danger" }
-            : { label: "Pursue-or-skip decision", tone: "info" },
+            : { label: fundingDecisionLabel(facts.decisionState), tone: "info" },
           detail: [
             agency,
             closingSoon ? "closing soon" : null,
