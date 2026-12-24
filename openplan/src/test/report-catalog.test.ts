@@ -11,7 +11,6 @@ import {
   getReportPacketPriority,
   getReportPacketWorkStatus,
   getRtpPacketActionButtonLabel,
-  getRtpRegistryDominantActionLabel,
   matchesReportFreshnessFilter,
   matchesReportPostureFilter,
   normalizeReportFreshnessFilter,
@@ -150,18 +149,10 @@ describe("getReportPacketFreshness", () => {
   });
 
   it("provides consistent RTP packet action labels for touched surfaces", () => {
-    expect(getRtpPacketActionButtonLabel({ packetAttention: "missing" })).toBe("Create and generate first packet");
-    expect(getRtpPacketActionButtonLabel({ packetAttention: "generate" })).toBe("Generate first packet artifact");
-    expect(getRtpPacketActionButtonLabel({ packetAttention: "refresh" })).toBe("Refresh packet artifact");
-    expect(getRtpPacketActionButtonLabel({ packetAttention: "reset" })).toBe("Reset layout and regenerate");
-    expect(getRtpPacketActionButtonLabel({ packetAttention: "current" })).toBe("Open release review");
-  });
-
-  it("provides consistent dominant RTP queue labels", () => {
-    expect(getRtpRegistryDominantActionLabel("createPacket")).toBe("Create first RTP packets");
-    expect(getRtpRegistryDominantActionLabel("generateFirstArtifact")).toBe("Generate first packet artifacts");
-    expect(getRtpRegistryDominantActionLabel("refreshArtifact")).toBe("Refresh stale RTP packets");
-    expect(getRtpRegistryDominantActionLabel("resetAndRegenerate")).toBe("Reset and regenerate RTP packets");
+    expect(getRtpPacketActionButtonLabel("missing")).toBe("Make board packet");
+    expect(getRtpPacketActionButtonLabel("generate")).toBe("Make board packet");
+    expect(getRtpPacketActionButtonLabel("refresh")).toBe("Update board packet");
+    expect(getRtpPacketActionButtonLabel("reset")).toBe("Update with the standard layout");
   });
 
   it("formats compact evidence-chain posture for report surfaces", () => {

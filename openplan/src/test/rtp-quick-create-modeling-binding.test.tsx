@@ -24,8 +24,7 @@ vi.mock("@/lib/reports/client", async () => {
 });
 
 import { RtpReportCreator } from "@/components/rtp/rtp-report-creator";
-import { RtpRegistryNextActionShortcut } from "@/components/rtp/rtp-registry-next-action-shortcut";
-import { RtpRegistryPacketQueueCommandBoard } from "@/components/rtp/rtp-registry-packet-queue-command-board";
+import { RtpBoardPacketsUpdate } from "@/components/rtp/rtp-board-packets-update";
 import { RtpRegistryPacketRowAction } from "@/components/rtp/rtp-registry-packet-row-action";
 import { buildAssistantOperations } from "@/lib/assistant/operations";
 import type { RtpAssistantContext, RtpRegistryAssistantContext } from "@/lib/assistant/context";
@@ -106,63 +105,64 @@ describe("RTP quick-create modeling evidence binding", () => {
     expect(refreshMock).toHaveBeenCalled();
   });
 
-  it("passes modeling evidence through the dominant create-packet shortcut", async () => {
+  it("makes missing packets with modeling evidence, updates old ones, and says what it did", async () => {
     render(
-      <RtpRegistryNextActionShortcut
-        actionKey="createPacket"
-        cycleIds={["rtp-1", "rtp-2"]}
-        reportIds={[]}
+      <RtpBoardPacketsUpdate
+        missingCycleIds={["rtp-1"]}
+        resetCycleIds={[]}
+        makeReportIds={["report-2"]}
+        updateReportIds={["report-3"]}
         modelingCountyRunId="county-run-1"
       />
     );
+    expect(screen.getByText("2 board packets not made yet. 1 board packet out of date.")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button"));
+    fireEvent.click(screen.getByRole("button", { name: "Update all board packets" }));
 
-    await waitFor(() => {
-      expect(createRtpPacketRecordMock).toHaveBeenCalledTimes(2);
+    expect(await screen.findByText("Made 2 board packets. Updated 1 board packet.")).toBeInTheDocument();
+    expect(createRtpPacketRecordMock).toHaveBeenCalledExactlyOnceWith({
+      rtpCycleId: "rtp-1",
+      modelingCountyRunId: "county-run-1",
     });
-    expect(createRtpPacketRecordMock).toHaveBeenNthCalledWith(
-      1,
-      expect.objectContaining({
-        rtpCycleId: "rtp-1",
-        modelingCountyRunId: "county-run-1",
-        generateAfterCreate: true,
-      })
-    );
-    expect(createRtpPacketRecordMock).toHaveBeenNthCalledWith(
-      2,
-      expect.objectContaining({
-        rtpCycleId: "rtp-2",
-        modelingCountyRunId: "county-run-1",
-        generateAfterCreate: true,
-      })
-    );
+    expect(generateReportArtifactMock.mock.calls.map(([id]) => id)).toEqual(["report-2", "report-1", "report-3"]);
   });
 
-  it("passes modeling evidence through the queue command board when creating missing packet records", async () => {
+  it("says how far it got when one fails, and refreshes so a second try does not repeat the finished ones", async () => {
+    generateReportArtifactMock
+      .mockResolvedValueOnce({ warningCount: 0 })
+      .mockRejectedValueOnce(new Error("The server is busy."));
     render(
-      <RtpRegistryPacketQueueCommandBoard
+      <RtpBoardPacketsUpdate
+        missingCycleIds={[]}
         resetCycleIds={[]}
-        missingCycleIds={["rtp-1"]}
-        generateFirstReportIds={[]}
-        refreshReportIds={[]}
-        resetCount={0}
-        missingCount={1}
-        modelingCountyRunId="county-run-1"
+        makeReportIds={[]}
+        updateReportIds={["report-1", "report-2"]}
       />
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /Clear packet queue/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Update all board packets" }));
 
-    await waitFor(() => {
-      expect(createRtpPacketRecordMock).toHaveBeenCalledWith(
-        expect.objectContaining({
-          rtpCycleId: "rtp-1",
-          modelingCountyRunId: "county-run-1",
-        })
-      );
-    });
-    expect(generateReportArtifactMock).toHaveBeenCalledWith("report-1");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Stopped after 1 of 2. The server is busy. Try again to finish the rest."
+    );
+    expect(refreshMock).toHaveBeenCalled();
+  });
+
+  it("warns before a changed layout goes back to the standard one, and stays away for a single packet", () => {
+    const { rerender, container } = render(
+      <RtpBoardPacketsUpdate
+        missingCycleIds={[]}
+        resetCycleIds={["rtp-1"]}
+        makeReportIds={[]}
+        updateReportIds={["report-1", "report-2"]}
+      />
+    );
+    expect(screen.getByText(/1 will go back to the standard layout/)).toBeInTheDocument();
+
+    rerender(
+      <RtpBoardPacketsUpdate missingCycleIds={["rtp-1"]} resetCycleIds={[]} makeReportIds={[]} updateReportIds={[]} />
+    );
+    expect(container).toBeEmptyDOMElement();
   });
 
   it("passes modeling evidence through row-level missing-packet creation", async () => {
@@ -175,7 +175,7 @@ describe("RTP quick-create modeling evidence binding", () => {
       />
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /Create/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Make board packet" }));
 
     await waitFor(() => {
       expect(createRtpPacketRecordMock).toHaveBeenCalledWith(

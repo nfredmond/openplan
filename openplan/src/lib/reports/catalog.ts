@@ -141,13 +141,6 @@ export type ReportFundingDigest = {
 };
 
 export type RtpPacketAttention = "missing" | "generate" | "reset" | "refresh" | "current";
-export type RtpRegistryDominantActionKey =
-  | "createPacket"
-  | "resetAndRegenerate"
-  | "generateFirstArtifact"
-  | "refreshArtifact"
-  | "releaseReview"
-  | "traceFollowUp";
 
 export function getReportPacketWorkStatus(
   freshnessLabel: string
@@ -214,44 +207,9 @@ export function getReportPacketPriority(freshnessLabel: string) {
   }
 }
 
-export function getRtpPacketActionButtonLabel(args: {
-  packetAttention: RtpPacketAttention;
-  needsFirstArtifact?: boolean;
-}) {
-  const { packetAttention, needsFirstArtifact = false } = args;
-
-  if (packetAttention === "current") {
-    return "Open release review";
-  }
-
-  if (packetAttention === "missing") {
-    return "Create and generate first packet";
-  }
-
-  if (packetAttention === "reset") {
-    return "Reset layout and regenerate";
-  }
-
-  if (packetAttention === "generate" || needsFirstArtifact) {
-    return "Generate first packet artifact";
-  }
-
-  return "Refresh packet artifact";
-}
-
-export function getRtpRegistryDominantActionLabel(actionKey: RtpRegistryDominantActionKey) {
-  switch (actionKey) {
-    case "createPacket":
-      return "Create first RTP packets";
-    case "resetAndRegenerate":
-      return "Reset and regenerate RTP packets";
-    case "generateFirstArtifact":
-      return "Generate first packet artifacts";
-    case "refreshArtifact":
-      return "Refresh stale RTP packets";
-    default:
-      return null;
-  }
+export function getRtpPacketActionButtonLabel(packetAttention: Exclude<RtpPacketAttention, "current">) {
+  if (packetAttention === "reset") return "Update with the standard layout";
+  return packetAttention === "refresh" ? "Update board packet" : "Make board packet";
 }
 
 export function resolveReportPacketSourceUpdatedAt(

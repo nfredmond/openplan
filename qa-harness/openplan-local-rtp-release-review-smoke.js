@@ -159,7 +159,7 @@ async function main() {
 
     await page.goto(`${baseUrl}/rtp`, { waitUntil: 'networkidle' });
     await page.getByText(cycleTitle, { exact: false }).first().waitFor({ timeout: 20000 });
-    const openLinkedPacketLink = page.getByRole('link', { name: /Open linked packet/i }).first();
+    const openLinkedPacketLink = page.getByRole('link', { name: /Open board packet/i }).first();
     await openLinkedPacketLink.waitFor({ timeout: 20000 });
     notes.push('RTP registry rendered the linked packet action for the generated current packet.');
     await screenshot('local-rtp-release-review-01-registry');

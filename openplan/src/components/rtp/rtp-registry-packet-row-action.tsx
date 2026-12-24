@@ -1,29 +1,21 @@
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowRight, FileCog, FilePlus2, Loader2, WandSparkles } from "lucide-react";
+import { FileCog, FilePlus2, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import {
-  getReportNavigationHref,
-  getRtpPacketActionButtonLabel,
-  type RtpPacketAttention,
-} from "@/lib/reports/catalog";
-import { PACKET_FRESHNESS_LABELS } from "@/lib/reports/packet-labels";
+import { getRtpPacketActionButtonLabel, type RtpPacketAttention } from "@/lib/reports/catalog";
 import { createRtpPacketRecord, generateReportArtifact } from "@/lib/reports/client";
 
 export function RtpRegistryPacketRowAction({
   cycleId,
   reportId,
   packetAttention,
-  needsFirstArtifact = false,
   modelingCountyRunId,
 }: {
   cycleId: string;
   reportId: string | null;
   packetAttention: RtpPacketAttention;
-  needsFirstArtifact?: boolean;
   modelingCountyRunId?: string | null;
 }) {
   const router = useRouter();
@@ -31,20 +23,12 @@ export function RtpRegistryPacketRowAction({
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  if (packetAttention === "current") {
-    if (!reportId) {
-      return null;
-    }
+  const outcome = message ? (
+    <p role="status" className="text-xs text-emerald-700 dark:text-emerald-300">{message}</p>
+  ) : null;
 
-    return (
-      <div className="space-y-2">
-        <Link href={getReportNavigationHref(reportId, PACKET_FRESHNESS_LABELS.CURRENT)} className="module-inline-action w-fit">
-          {getRtpPacketActionButtonLabel({ packetAttention: "current" })}
-          <ArrowRight className="h-4 w-4" />
-        </Link>
-      </div>
-    );
-  }
+  // Nothing left to do. Keep the answer on screen after the page refreshes.
+  if (packetAttention === "current") return outcome;
 
   async function handleClick() {
     setIsSubmitting(true);
@@ -64,9 +48,6 @@ export function RtpRegistryPacketRowAction({
 
         activeReportId = createResult.reportId;
         warningCount = createResult.warningCount;
-        setMessage(
-          `Created and generated the first RTP packet.${warningCount > 0 ? ` ${warningCount} generation warning${warningCount === 1 ? " was" : "s were"} returned.` : ""}`
-        );
       } else if (packetAttention === "reset") {
         const resetResponse = await fetch("/api/rtp-cycles/packet-presets", {
           method: "POST",
@@ -79,51 +60,42 @@ export function RtpRegistryPacketRowAction({
         };
 
         if (!resetResponse.ok) {
-          throw new Error(resetPayload.error || "Failed to reset the RTP packet preset");
+          throw new Error(resetPayload.error || "The standard layout could not be applied. Try again.");
         }
 
         if (!activeReportId) {
-          throw new Error("No RTP packet record was found to regenerate after preset reset");
+          throw new Error("The board packet was not found. Reload the page.");
         }
 
         warningCount = (await generateReportArtifact(activeReportId)).warningCount;
-        setMessage(
-          `Reset the packet to its recommended phase preset and regenerated it.${warningCount > 0 ? ` ${warningCount} generation warning${warningCount === 1 ? " was" : "s were"} returned.` : ""}`
-        );
       } else {
         if (!activeReportId) {
-          throw new Error("No RTP packet record was found to regenerate");
+          throw new Error("The board packet was not found. Reload the page.");
         }
 
         warningCount = (await generateReportArtifact(activeReportId)).warningCount;
-        setMessage(
-          `${needsFirstArtifact ? "Generated the first RTP packet artifact." : "Regenerated the RTP packet from current source state."}${warningCount > 0 ? ` ${warningCount} generation warning${warningCount === 1 ? " was" : "s were"} returned.` : ""}`
-        );
       }
 
+      setMessage(
+        `${packetAttention === "missing" || packetAttention === "generate" ? "Board packet made." : "Board packet updated."}${warningCount > 0 ? ` Open it to check ${warningCount} warning${warningCount === 1 ? "" : "s"}.` : ""}`
+      );
       router.refresh();
     } catch (submitError) {
-      setError(submitError instanceof Error ? submitError.message : "Failed to update RTP packet state");
+      setError(submitError instanceof Error ? submitError.message : "The board packet was not updated. Try again.");
     } finally {
       setIsSubmitting(false);
     }
   }
 
-  const buttonCopy = getRtpPacketActionButtonLabel({
-    packetAttention,
-    needsFirstArtifact,
-  });
-
-  const Icon =
-    packetAttention === "missing" ? FilePlus2 : packetAttention === "reset" ? WandSparkles : FileCog;
+  const Icon = packetAttention === "missing" ? FilePlus2 : FileCog;
 
   return (
     <div className="space-y-2">
       <Button type="button" variant="outline" onClick={handleClick} disabled={isSubmitting}>
         {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Icon className="h-4 w-4" />}
-        {buttonCopy}
+        {getRtpPacketActionButtonLabel(packetAttention)}
       </Button>
-      {message ? <p role="status" className="text-xs text-emerald-700 dark:text-emerald-300">{message}</p> : null}
+      {outcome}
       {error ? <p role="alert" className="text-xs text-destructive">{error}</p> : null}
     </div>
   );

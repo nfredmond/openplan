@@ -17,9 +17,8 @@ vi.mock("next/navigation", () => ({
  * (Nathaniel, 2026-08-11). What that costs, without this, is a registry where
  * the plan a planner is actually writing is the fourth row down.
  *
- * So: archived plans are hidden by default, offered by an explicit toggle that
- * carries their COUNT, and never silently absent — the "showing N cycles"
- * sentence says how many are hidden.
+ * So: archived plans are hidden by default, offered by an explicit toggle, and
+ * never silently absent: the "Showing N plans" sentence says how many are hidden.
  *
  * And a cycle built by reading a document says so. The label is a count of
  * records, never a quality mark, and a cycle whose counts could not be READ says
@@ -54,25 +53,8 @@ function cycle(overrides: Partial<RtpRegistryCycle> & { id: string; title: strin
     paidReimbursementAmount: 0,
     outstandingReimbursementAmount: 0,
     uninvoicedAwardAmount: 0,
-    reimbursementInFlightCount: 0,
     packetReport: null,
-    packetFreshness: { label: "No packet", tone: "neutral", detail: "" },
-    packetPresetPosture: { label: "Not set", tone: "neutral", detail: "" },
     packetAttention: "missing",
-    packetOperatorStatus: { label: "Not started", tone: "neutral", detail: "" },
-    packetFundingReview: { label: "None", tone: "neutral", detail: "" },
-    packetQueueTrace: {
-      label: "Unrecorded",
-      tone: "neutral",
-      detail: "",
-      action: null,
-      actedAt: null,
-      isRecent: false,
-      sortTimestamp: 0,
-    },
-    packetQueueTraceState: { label: "Unrecorded", tone: "neutral", detail: "", state: "unrecorded" },
-    packetActivityTrace: { label: "None", tone: "neutral", detail: "" },
-    packetScanCue: { label: "None", tone: "neutral", detail: "" },
     packetNavigationHref: "/reports",
     grantsFollowThrough: null,
     readiness: { label: "Foundation incomplete", tone: "warning", ready: false, missing: [] },
@@ -92,35 +74,24 @@ function renderTable(overrides: Partial<Parameters<typeof RtpCycleRegistryTable>
   return render(
     <RtpCycleRegistryTable
       typedCycles={[CURRENT]}
-      allCyclesCount={1}
-      recentQueueCyclesCount={0}
-      filtersStatus={null}
-      selectedPacketFilter="all"
-      recentOnly={false}
+      listedCycles={[CURRENT]}
+      stageCycles={[CURRENT]}
+      stage={null}
+      packetFilter={null}
       showArchived={false}
       archivedCycleCount={3}
+      packetsUnavailable={false}
       transcriptionCountsUnavailable={false}
       transcriptionCountsTruncated={false}
-      selectedQueueActionFilter="all"
-      selectedQueueTraceStateFilter="all"
-      packetAttentionCounts={{ reset: 0, generate: 0, refresh: 0, missing: 1, current: 0 }}
-      queueActionScopedCyclesCount={1}
-      queueActionCounts={{ createRecord: 0, resetLayout: 0, generateFirstArtifact: 0, refreshArtifact: 0 }}
-      queueTraceStateScopedCyclesCount={1}
-      queueTraceStateCounts={{ outpaced: 0, aligned: 0, unrecorded: 1 }}
-      currentFundingReviewCount={0}
-      currentFundingGapReviewCount={0}
-      currentReimbursementFollowThroughCount={0}
       {...overrides}
     />
   );
 }
 
 describe("archived plans in the registry", () => {
-  it("offers previous plans behind a toggle that says how many there are", () => {
+  it("offers previous plans behind a toggle", () => {
     renderTable();
     const toggle = screen.getByRole("link", { name: /show archived plans/i });
-    expect(toggle).toHaveTextContent("3");
     expect(toggle.getAttribute("href")).toContain("archived=1");
   });
 
@@ -130,7 +101,7 @@ describe("archived plans in the registry", () => {
   });
 
   it("offers the way back, and says so, once they are shown", () => {
-    renderTable({ showArchived: true, typedCycles: [CURRENT, PRIOR], allCyclesCount: 2 });
+    renderTable({ showArchived: true, typedCycles: [CURRENT, PRIOR], listedCycles: [CURRENT, PRIOR], stageCycles: [CURRENT, PRIOR] });
     const toggle = screen.getByRole("link", { name: /hide archived plans/i });
     // The way back must not carry `archived=1`, or the toggle is a one-way door.
     expect(toggle.getAttribute("href") ?? "").not.toContain("archived=1");
@@ -142,7 +113,7 @@ describe("archived plans in the registry", () => {
     // The defect this guards: eight filter links each rebuilt the query string
     // by hand, so one of them dropping `archived` would quietly re-hide the
     // previous plans a planner just asked to see.
-    renderTable({ showArchived: true, typedCycles: [CURRENT, PRIOR], allCyclesCount: 2 });
+    renderTable({ showArchived: true, typedCycles: [CURRENT, PRIOR], listedCycles: [CURRENT, PRIOR], stageCycles: [CURRENT, PRIOR] });
     const links = screen
       .getAllByRole("link")
       .map((link) => link.getAttribute("href") ?? "")
@@ -156,6 +127,32 @@ describe("archived plans in the registry", () => {
     renderTable({ archivedCycleCount: 0 });
     expect(screen.queryByRole("link", { name: /archived plans/i })).toBeNull();
     expect(screen.queryByText(/archived plan/i)).toBeNull();
+  });
+});
+
+describe("money that cannot be compared is never totaled", () => {
+  it("says so for unassessed amounts, and still shows a real zero", () => {
+    const { rerender, container } = render(<div />);
+    const row = (amount: number) => (
+      <RtpCycleRegistryTable
+        typedCycles={[cycle({ ...CURRENT, outstandingReimbursementAmount: amount, uninvoicedAwardAmount: amount })]}
+        listedCycles={[CURRENT]}
+        stageCycles={[CURRENT]}
+        stage={null}
+        packetFilter={null}
+        showArchived={false}
+        archivedCycleCount={0}
+        packetsUnavailable={false}
+        transcriptionCountsUnavailable={false}
+        transcriptionCountsTruncated={false}
+      />
+    );
+    rerender(row(Number.NaN));
+    expect(screen.getByText("Cannot be totaled. Check award currency and terms.")).toBeInTheDocument();
+    expect(container.textContent).not.toMatch(/\$0/);
+
+    rerender(row(0));
+    expect(screen.getByText("$0 paid, $0 outstanding, $0 not invoiced")).toBeInTheDocument();
   });
 });
 
