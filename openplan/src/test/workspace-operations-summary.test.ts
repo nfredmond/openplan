@@ -291,6 +291,51 @@ describe("workspace operations summary", () => {
     expect(summary.nextCommand?.targetProjectId).toBe("project-gap");
   });
 
+  it("does not say nothing is marked pursue when the pursued call already has a recorded award", () => {
+    const call = (id: string, decisionState: string) => ({
+      id,
+      title: id,
+      opportunity_status: "open",
+      has_source_backed_issuance: false,
+      decision_state: decisionState,
+      expected_award_amount: 500000,
+      closes_at: "2026-05-12T00:00:00.000Z",
+      decision_due_at: null,
+      program_id: null,
+      project_id: "project-gap",
+      updated_at: "2026-04-11T17:00:00.000Z",
+    });
+    const build = (pursuedDecision: string) =>
+      buildWorkspaceOperationsSummaryFromSourceRows({
+        projects: [{ id: "project-gap", name: "Gap Project", status: "active", delivery_phase: "delivery", updated_at: "2026-04-11T17:00:00.000Z" }],
+        plans: [],
+        programs: [],
+        reports: [],
+        fundingOpportunities: [call("call-a", pursuedDecision), call("call-b", "monitor")],
+        fundingAwards: [
+          {
+            id: "award-a",
+            project_id: "project-gap",
+            funding_opportunity_id: "call-a",
+            title: "Award for call A",
+            awarded_amount: 500000,
+            updated_at: "2026-04-11T17:10:00.000Z",
+          },
+        ],
+        projectFundingProfiles: [{ project_id: "project-gap", funding_need_amount: 2000000, local_match_need_amount: 0 }],
+        now: new Date("2026-04-11T12:00:00.000Z"),
+      });
+
+    const pursued = build("pursue");
+    expect(pursued.counts.projectFundingDecisionProjects).toBe(0);
+    expect(pursued.fullCommandQueue.map((item) => item.key)).not.toContain("advance-project-funding-decisions");
+
+    // The same project with both calls still monitored does need a decision.
+    const undecided = build("monitor");
+    expect(undecided.counts.projectFundingDecisionProjects).toBe(1);
+    expect(undecided.fullCommandQueue.map((item) => item.key)).toContain("advance-project-funding-decisions");
+  });
+
   it("prefers decision-ready modeling support when funding decisions share the same timing posture", () => {
     const summary = buildWorkspaceOperationsSummaryFromSourceRows({
       projects: [

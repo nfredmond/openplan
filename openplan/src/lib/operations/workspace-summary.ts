@@ -1736,7 +1736,10 @@ export function buildWorkspaceOperationsSummary({
           opportunity_status: opportunity.opportunityStatus ?? null,
         }))
       );
-      if (!summary.hasTargetNeed || pending.length === 0 || summary.pursuedOpportunityCount > 0) {
+      // "Nothing marked pursue" is about the decision. The summary's pursued count is
+      // about likely money and leaves out a pursued call once an award is recorded for it.
+      const hasPursueDecision = actionableOpportunities.some((opportunity) => opportunity.decisionState === "pursue");
+      if (!summary.hasTargetNeed || pending.length === 0 || hasPursueDecision) {
         return null;
       }
       const leadOpportunity = pending.sort((left, right) => {

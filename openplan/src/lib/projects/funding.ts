@@ -126,6 +126,12 @@ export type ProjectFundingSnapshot = {
   awardCount: number;
   opportunityCount: number;
   openOpportunityCount: number;
+  /**
+   * Calls decided "pursue" with no award notice on file. This counts the
+   * decision, so a pursued call stays in it after an award is recorded, while
+   * `likelyFundingAmount` leaves that call's money out. The stack summary's
+   * count of the same name counts only the calls behind likely money.
+   */
   pursuedOpportunityCount: number;
   awardedOpportunityCount: number;
   closingSoonOpportunityCount: number;
@@ -446,6 +452,7 @@ export function buildProjectFundingStackSummary(
     status,
     label,
     reason,
+    // The calls behind likelyFundingAmount, not every call decided "pursue".
     pursuedOpportunityCount: pursuedOpportunities.length,
     pipelineStatus,
     pipelineLabel,
