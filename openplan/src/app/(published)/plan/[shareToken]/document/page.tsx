@@ -76,6 +76,10 @@ import {
 import { ExtractionProvenanceCitation } from "@/components/rtp/extraction-provenance-chip";
 import { formatMoney } from "@/lib/money/format";
 import { keepLinksInsideWorkspace } from "@/lib/rtp/link-workspace-scope";
+import {
+  loadPublicCommentLinks,
+  type PublicCommentLinkSupabaseLike,
+} from "@/lib/engagement/public-comment-link";
 
 /**
  * The columns the gate needs. `workspace_id` scopes the project-link read; the
@@ -406,6 +410,7 @@ const PROSE = "text-reading leading-[1.65]";
 const SECTION_HEADING = "min-w-0 break-words [overflow-wrap:anywhere] text-[1.5rem] font-semibold leading-snug tracking-tight text-foreground";
 const ITEM_HEADING = "min-w-0 break-words [overflow-wrap:anywhere] text-[1.25rem] font-semibold leading-snug tracking-tight text-foreground";
 const NOTICE_HEADING = "min-w-0 break-words [overflow-wrap:anywhere] text-reading font-semibold leading-snug";
+const COMMENT_LINK = "font-semibold text-foreground underline underline-offset-4";
 
 function Notice({
   tone,
@@ -747,12 +752,33 @@ export default async function PublicRtpDocumentPage({
         ].filter((group) => group.links.length > 0);
 
   const planStatus = describePlanStatus(cycle.status);
+  const now = new Date();
   const reviewWindow = describePublicReviewWindow({
     status: cycle.status,
     openAt: cycle.public_review_open_at,
     closeAt: cycle.public_review_close_at,
-    now: new Date(),
+    now,
   });
+
+  /*
+    WHERE TO SEND A COMMENT. Read only while this page says review is open, so
+    no other state can show a link, and judged at the same instant as the
+    window. The helper returns only campaigns of this plan, in this plan's
+    workspace, whose public page takes comments right now. A failed read is
+    disclosed like every other one: no link here does not mean there is none.
+  */
+  const commentLinksRead =
+    !planStatus.settled && reviewWindow.state === "open"
+      ? await loadPublicCommentLinks(supabase as unknown as PublicCommentLinkSupabaseLike, {
+          cycleId: cycle.id,
+          workspaceId: cycle.workspace_id,
+          now,
+        })
+      : null;
+  const commentLinksFailed = commentLinksRead
+    ? reads.check("the comment page for this plan", commentLinksRead.result)
+    : false;
+  const commentLinks = commentLinksRead?.links ?? [];
 
   const reviewClosedLabel =
     planStatus.settled && reviewWindow.state === "closed"
@@ -838,6 +864,30 @@ export default async function PublicRtpDocumentPage({
             <h2 className={`${NOTICE_HEADING} text-foreground`}>Public review period</h2>
             <p className={`mt-2 ${PROSE} text-foreground`}>{reviewWindow.headline}</p>
             <p className={`mt-2 ${PROSE} text-muted-foreground`}>{reviewWindow.detail}</p>
+            {commentLinks.length === 1 ? (
+              <p className={`mt-3 ${PROSE}`}>
+                <Link href={commentLinks[0].path} className={COMMENT_LINK}>
+                  Send a comment
+                </Link>
+              </p>
+            ) : commentLinks.length > 1 ? (
+              <div className={`mt-3 ${PROSE}`}>
+                <p className="font-semibold text-foreground">Send a comment</p>
+                <ul className="mt-1 space-y-1">
+                  {commentLinks.map((link) => (
+                    <li key={link.path} className="min-w-0 break-words [overflow-wrap:anywhere]">
+                      <Link href={link.path} className={COMMENT_LINK}>
+                        {link.title}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : commentLinksFailed ? (
+              <p className={`mt-3 ${PROSE} text-muted-foreground`}>
+                The comment page could not be loaded. Try again shortly.
+              </p>
+            ) : null}
             <p className="mt-3 text-[0.95rem] text-muted-foreground">
               The whole draft is readable below whether or not the comment period is open.
             </p>

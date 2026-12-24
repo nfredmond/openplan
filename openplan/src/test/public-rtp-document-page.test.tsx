@@ -922,6 +922,136 @@ describe("public RTP document page: it names the plan by its recorded status", (
 });
 
 // ---------------------------------------------------------------------------
+// The comment link
+// ---------------------------------------------------------------------------
+
+/**
+ * The page said "Public review is open" and gave a resident nowhere to comment.
+ * It now links the plan's own comment campaigns, and a campaign's address is a
+ * credential: one that is private, staged, closed or in another workspace must
+ * not reach the HTML at all, so each case below searches the whole markup.
+ */
+describe("public RTP document page: a resident can send a comment while review is open", () => {
+  const LIVE_TOKEN = "livecampaigntoken1";
+
+  function campaign(overrides: Record<string, unknown> = {}) {
+    return {
+      title: "Tell us about the plan",
+      workspace_id: WORKSPACE_ID,
+      rtp_cycle_id: PLAN_ID,
+      status: "active",
+      share_token: LIVE_TOKEN,
+      allow_public_submissions: true,
+      submissions_closed_at: null,
+      participation_starts_at: null,
+      participation_ends_at: null,
+      ...overrides,
+    };
+  }
+
+  function setCycle(fields: Record<string, unknown>) {
+    Object.assign(tableData.rtp_cycles as Record<string, unknown>, fields);
+  }
+
+  it("links the live campaign's page from the open review box", async () => {
+    tableData.engagement_campaigns = [campaign()];
+
+    await renderPage();
+
+    const link = screen.getByRole("link", { name: "Send a comment" });
+    expect(link.getAttribute("href")).toBe(`/engage/${LIVE_TOKEN}`);
+    expect(screen.queryByText(/Partial plan data unavailable/)).toBeNull();
+  });
+
+  it("lists every live campaign by title when the plan has more than one", async () => {
+    tableData.engagement_campaigns = [
+      campaign({ title: "Workshop comments", share_token: "workshoptoken1234" }),
+      campaign({ title: "Online survey", share_token: "surveytoken123456" }),
+    ];
+
+    await renderPage();
+
+    expect(screen.getByText("Send a comment")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Workshop comments" }).getAttribute("href")).toBe(
+      "/engage/workshoptoken1234"
+    );
+    expect(screen.getByRole("link", { name: "Online survey" }).getAttribute("href")).toBe(
+      "/engage/surveytoken123456"
+    );
+  });
+
+  it.each([
+    ["staged", { status: "draft" }],
+    ["closed", { status: "closed" }],
+    ["view only", { allow_public_submissions: false }],
+    ["past its comment dates", { participation_ends_at: YESTERDAY }],
+  ])("shows no link and no address for a campaign that is %s", async (_name, overrides) => {
+    tableData.engagement_campaigns = [campaign(overrides)];
+
+    const { container } = await renderPage();
+
+    expect(screen.getByText("Public review is open")).toBeTruthy();
+    expect(screen.queryByText("Send a comment")).toBeNull();
+    expect(container.innerHTML).not.toContain(LIVE_TOKEN);
+    expect(container.innerHTML).not.toContain("/engage/");
+  });
+
+  it("never shows a campaign from another workspace that points at this plan", async () => {
+    // The fake answers whatever it was filtered on, as a forged row would.
+    tableData.engagement_campaigns = [
+      campaign({ workspace_id: OTHER_WORKSPACE_ID, share_token: "otherworkspacetoken" }),
+    ];
+
+    const { container } = await renderPage();
+
+    expect(screen.queryByText("Send a comment")).toBeNull();
+    expect(container.innerHTML).not.toContain("otherworkspacetoken");
+  });
+
+  it("scopes the campaign read to this plan and to this plan's workspace", async () => {
+    await renderPage();
+
+    const [read] = readsOf("engagement_campaigns");
+    expect(read, "engagement_campaigns was never read").toBeTruthy();
+    expect(filterValue(read, "rtp_cycle_id")).toBe(PLAN_ID);
+    expect(filterValue(read, "workspace_id")).toBe(WORKSPACE_ID);
+  });
+
+  it.each([
+    ["closed", { public_review_open_at: LAST_MONTH, public_review_close_at: YESTERDAY }],
+    ["not open yet", { public_review_open_at: NEXT_MONTH, public_review_close_at: NEXT_YEAR }],
+    ["not scheduled", { public_review_open_at: null, public_review_close_at: null }],
+    ["over because the plan is adopted", { status: "adopted" }],
+  ])("shows no link, and reads no campaign, when review is %s", async (_name, fields) => {
+    tableData.engagement_campaigns = [campaign()];
+    setCycle(fields);
+
+    const { container } = await renderPage();
+
+    expect(screen.queryByText("Send a comment")).toBeNull();
+    expect(container.innerHTML).not.toContain(LIVE_TOKEN);
+    expect(readsOf("engagement_campaigns")).toEqual([]);
+  });
+
+  it("still renders the plan, with no link, when the campaign read failed, and says so", async () => {
+    tableData.engagement_campaigns = [campaign()];
+    tableErrors.engagement_campaigns = { message: "permission denied for table engagement_campaigns" };
+
+    const { container } = await renderPage();
+
+    expect(screen.getByText("Example Region RTP 2050")).toBeTruthy();
+    expect(screen.getByText("Vision, goals, and policy framework")).toBeTruthy();
+    // A failed campaign read costs the link and nothing else.
+    expect(screen.getAllByText("Fiscally constrained").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Send a comment")).toBeNull();
+    expect(container.innerHTML).not.toContain("/engage/");
+    expect(screen.getByText(/could not read the comment page for this plan/)).toBeTruthy();
+    expect(screen.getByText("The comment page could not be loaded. Try again shortly.")).toBeTruthy();
+    expect(container.textContent ?? "").not.toContain("permission denied");
+  });
+});
+
+// ---------------------------------------------------------------------------
 // The financial element
 // ---------------------------------------------------------------------------
 
