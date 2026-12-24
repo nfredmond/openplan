@@ -1,5 +1,6 @@
 import { buildProjectPortfolioSummary, type ProjectPortfolioRow } from "@/lib/projects/portfolio";
 import { loadProjectPortfolioInputs, PORTFOLIO_MAX_PROJECTS } from "@/lib/projects/portfolio-queries";
+import type { StatusReportDecision } from "@/lib/projects/status-report";
 import type { createClient } from "@/lib/supabase/server";
 import { readEveryPageAsResult } from "@/lib/supabase/paged-read";
 import { todayInWorkspace, type LoadedWorkspaceCalendar } from "@/lib/time/workspace-calendar";
@@ -88,4 +89,40 @@ export async function loadProjectStatusReport(
     }
   }
   return { state: "ready", rows, calendar, reads };
+}
+
+type DecisionRow = {
+  id: string;
+  title: string;
+  status: string;
+  decided_at: string | null;
+  projects: { id: string; name: string } | Array<{ id: string; name: string }>;
+};
+
+/** Every project decision in the workspace, or null when they could not all be read. */
+export async function loadStatusReportDecisions(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  workspaceId: string
+): Promise<StatusReportDecision[] | null> {
+  const { data } = await readEveryPageAsResult<DecisionRow>(
+    (from, to) =>
+      supabase
+        .from("project_decisions")
+        .select("id, title, status, decided_at, projects!inner(id, name, workspace_id)")
+        .eq("projects.workspace_id", workspaceId)
+        .order("id", { ascending: true })
+        .range(from, to),
+    "project decisions have more rows than could be read"
+  );
+  return data?.map((row) => {
+    const project = Array.isArray(row.projects) ? row.projects[0] : row.projects;
+    return {
+      id: row.id,
+      title: row.title,
+      status: row.status,
+      decidedAt: row.decided_at,
+      projectId: project.id,
+      projectName: project.name,
+    };
+  }) ?? null;
 }

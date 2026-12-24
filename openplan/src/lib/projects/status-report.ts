@@ -1,3 +1,4 @@
+import { addDays } from "@/lib/dashboard/coming-up";
 import { csvCellForValue, escapeCsvField } from "@/lib/export/csv";
 import type { PortfolioBurnBasis, ProjectPortfolioRow } from "@/lib/projects/portfolio";
 import {
@@ -97,4 +98,43 @@ export function projectStatusCsv(
     csvCells(row, today, timeZone).map(csvCellForValue).join(",")
   );
   return [CSV_COLUMNS.map(escapeCsvField).join(","), ...lines].join("\n") + "\n";
+}
+
+/** A project decision as the report prints it. The rationale may be internal and is not read. */
+export type StatusReportDecision = {
+  id: string;
+  title: string;
+  status: string;
+  decidedAt: string | null;
+  projectId: string;
+  projectName: string;
+};
+
+/** The first day of "Decided since": the date asked for, or 30 days before today. */
+export function decisionsSince(requested: string | string[] | undefined, today: string): string {
+  if (typeof requested === "string" && /^\d{4}-\d{2}-\d{2}$/.test(requested)) {
+    const parsed = new Date(`${requested}T00:00:00Z`);
+    if (!Number.isNaN(parsed.getTime()) && addDays(requested, 0) === requested) return requested;
+  }
+  return addDays(today, -30);
+}
+
+/**
+ * Decisions still waiting, and those made on or after `since`, newest first. A
+ * decided one with no date cannot be placed before `since`, so it is listed
+ * last with a null day.
+ */
+export function arrangeDecisions(
+  decisions: readonly StatusReportDecision[],
+  { since, timeZone }: { since: string; timeZone: string }
+) {
+  const dated = decisions
+    .map((decision) => ({ ...decision, decidedOn: calendarDayOf(decision.decidedAt, timeZone) }))
+    .sort((left, right) => left.projectName.localeCompare(right.projectName, "en-US") || left.title.localeCompare(right.title, "en-US"));
+  return {
+    waiting: dated.filter((decision) => decision.status === "proposed"),
+    decided: dated
+      .filter((decision) => decision.status !== "proposed" && (decision.decidedOn === null || decision.decidedOn >= since))
+      .sort((left, right) => (right.decidedOn ?? "").localeCompare(left.decidedOn ?? "")),
+  };
 }

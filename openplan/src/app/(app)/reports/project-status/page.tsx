@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Download } from "lucide-react";
+import { ProjectStatusDecisions } from "@/components/reports/project-status-decisions";
 import { ProjectStatusTable } from "@/components/reports/project-status-table";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
@@ -8,9 +9,10 @@ import { PrintButton } from "@/components/ui/print-button";
 import { ReadFailureNotice } from "@/components/ui/read-failure-notice";
 import { EmptyState, ErrorState } from "@/components/ui/state-block";
 import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-membership-required";
-import { arrangeProjectStatus } from "@/lib/projects/status-report";
+import { arrangeDecisions, arrangeProjectStatus, decisionsSince } from "@/lib/projects/status-report";
 import {
   loadProjectStatusReport,
+  loadStatusReportDecisions,
   STATUS_REPORT_UNREADABLE,
   statusReportOverLimit,
 } from "@/lib/projects/status-report-data";
@@ -23,7 +25,11 @@ const TITLE = "Project status report";
 
 export const metadata = moduleMetadata(TITLE);
 
-export default async function ProjectStatusReportPage() {
+export default async function ProjectStatusReportPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ since?: string | string[] }>;
+}) {
   const supabase = await createClient();
   const {
     data: { user },
@@ -41,7 +47,10 @@ export default async function ProjectStatusReportPage() {
     );
   }
 
-  const report = await loadProjectStatusReport(supabase, membership.workspace_id);
+  const [report, decisions] = await Promise.all([
+    loadProjectStatusReport(supabase, membership.workspace_id),
+    loadStatusReportDecisions(supabase, membership.workspace_id),
+  ]);
   const back = <Link href="/reports" className="text-sm underline underline-offset-2">Back to Reports</Link>;
 
   if (report.state !== "ready") {
@@ -59,6 +68,7 @@ export default async function ProjectStatusReportPage() {
 
   const { calendar, reads, rows } = report;
   const { overdue, all } = arrangeProjectStatus(rows);
+  const since = decisionsSince((await searchParams).since, calendar.today);
   // A date on UTC can be a day off the workspace's own, so the page says so.
   const zoneNote = calendar.readError
     ? " (UTC, workspace calendar unavailable)"
@@ -102,6 +112,10 @@ export default async function ProjectStatusReportPage() {
               <h2 className="module-section-title">All projects ({all.length})</h2>
               <ProjectStatusTable caption="All projects" rows={all} timeZone={calendar.timeZone} />
             </article>
+            <ProjectStatusDecisions
+              since={since}
+              decisions={decisions && arrangeDecisions(decisions, { since, timeZone: calendar.timeZone })}
+            />
           </>
         )}
       </div>

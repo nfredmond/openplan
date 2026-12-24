@@ -24,6 +24,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 import ProjectStatusReportPage from "@/app/(app)/reports/project-status/page";
+import { decisionsSince } from "@/lib/projects/status-report";
 import { GET } from "@/app/api/projects/export/status/route";
 
 const WS = "22222222-2222-4222-8222-222222222222";
@@ -45,6 +46,7 @@ function fakeClient(db: Db, failures: Record<string, string> = {}, user: { id: s
       const tests: Array<(row: Row) => boolean> = [];
       const orders: string[] = [];
       let range: [number, number] = [0, Infinity];
+      let embedsProject = false;
       const read = () => {
         if (failures[table]) return { data: null, error: { message: failures[table], code: "42501" } };
         const rows = (db[table] ?? []).filter((row) => tests.every((test) => test(row)));
@@ -55,10 +57,16 @@ function fakeClient(db: Db, failures: Record<string, string> = {}, user: { id: s
           }
           return 0;
         });
-        return { data: rows.slice(range[0], Math.min(range[1] + 1, range[0] + SERVER_CAP)), error: null };
+        const page = rows.slice(range[0], Math.min(range[1] + 1, range[0] + SERVER_CAP));
+        return {
+          data: embedsProject
+            ? page.map((row) => ({ ...row, projects: db.projects.find((project) => project.id === row.project_id) }))
+            : page,
+          error: null,
+        };
       };
       const query = {
-        select: () => query,
+        select: (columns: string) => { embedsProject = columns.includes("projects!inner("); return query; },
         eq: (column: string, value: unknown) => { tests.push((row) => valueOf(row, column) === value); return query; },
         in: (column: string, values: unknown[]) => { tests.push((row) => values.includes(valueOf(row, column))); return query; },
         order: (column: string) => { orders.push(column); return query; },
@@ -98,6 +106,7 @@ function sixty(): Db {
       id: `s-${String(index).padStart(4, "0")}`, project_id: pid(1), deliverable_id: null, amount: "25.00", entry_date: "2026-01-01",
     })),
     client_invoices: [],
+    project_decisions: [],
   };
 }
 
@@ -110,6 +119,10 @@ async function csv() {
   return { response, lines: response.ok ? (await response.text()).trimEnd().split("\n") : [] };
 }
 
+async function renderReport(since?: string) {
+  render(await ProjectStatusReportPage({ searchParams: Promise.resolve({ since }) }));
+}
+
 const bodyRows = (name: string) => within(screen.getByRole("table", { name })).getAllByRole("row").slice(1);
 
 beforeEach(() => {
@@ -120,7 +133,7 @@ beforeEach(() => {
 describe("project status report", () => {
   it("holds every project of this workspace, and no other, on the page and in the file", async () => {
     use(sixty());
-    render(await ProjectStatusReportPage());
+    await renderReport();
     const { lines, response } = await csv();
 
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Project status report");
@@ -134,7 +147,7 @@ describe("project status report", () => {
 
   it("puts late work first and gives the page and the file the same figures", async () => {
     use(sixty());
-    render(await ProjectStatusReportPage());
+    await renderReport();
     const { lines } = await csv();
 
     const late = bodyRows("Projects with overdue work");
@@ -167,7 +180,7 @@ describe("project status report", () => {
 
   it("says a column is not available, with the reason and never a zero, when its records fail to read", async () => {
     use(sixty(), { project_milestones: "permission denied" });
-    render(await ProjectStatusReportPage());
+    await renderReport();
     const { lines } = await csv();
 
     const cells = within(bodyRows("All projects")[0]).getAllByRole("cell").map((cell) => cell.textContent ?? "");
@@ -181,7 +194,7 @@ describe("project status report", () => {
 
   it("makes no page table and no file when the project list fails to read", async () => {
     use(sixty(), { projects: "permission denied" });
-    render(await ProjectStatusReportPage());
+    await renderReport();
     const { response } = await csv();
 
     expect(screen.getByRole("alert")).toHaveTextContent("no report was made");
@@ -196,7 +209,7 @@ describe("project status report", () => {
     const db = sixty();
     db.projects = Array.from({ length: 501 }, (_, index) => ({ ...db.projects[5], id: pid(index) }));
     use(db);
-    render(await ProjectStatusReportPage());
+    await renderReport();
     const { response } = await csv();
     expect(screen.getByRole("alert")).toHaveTextContent("This workspace has 501");
     expect(response.status).toBe(409);
@@ -205,10 +218,50 @@ describe("project status report", () => {
     expect((await csv()).lines).toHaveLength(501);
   });
 
+  it("lists decisions that are waiting and those decided in the period, without the rationale", async () => {
+    const db = sixty();
+    const decision = { project_id: pid(4), status: "approved", decided_at: null as string | null, rationale: "Internal reasoning" };
+    db.project_decisions = [
+      { ...decision, id: "d1", title: "Choose the crossing type", status: "proposed" },
+      // 02:00 UTC on the 11th is the evening of the 10th on this workspace's calendar.
+      { ...decision, id: "d2", title: "Adopt the scope", decided_at: "2026-11-11T02:00:00+00:00" },
+      { ...decision, id: "d3", title: "Drop the detour", status: "rejected", decided_at: "2026-11-10T02:00:00+00:00" },
+      { ...decision, id: "d4", title: "Accept the memo", created_at: "2026-11-20T12:00:00+00:00" },
+      { ...decision, id: "d5", title: "Foreign decision", project_id: "foreign" },
+    ];
+    use(db);
+    await renderReport("2026-11-10");
+
+    const items = (name: string) => within(screen.getByRole("list", { name })).getAllByRole("listitem").map((item) => item.textContent);
+    expect(items("Waiting for a decision")).toEqual(["Choose the crossing typeProject 04"]);
+    expect(items("Decided since Nov 10, 2026")).toEqual([
+      "Adopt the scopeProject 04 · Approved · Nov 10, 2026",
+      "Accept the memoProject 04 · Approved · Date not recorded",
+    ]);
+    expect(document.body.textContent).not.toContain("Internal reasoning");
+    expect(document.body.textContent).not.toContain("Foreign");
+    expect(screen.getByLabelText("Decided since")).toHaveValue("2026-11-10");
+  });
+
+  it("starts 30 days before today when no real date is asked for", () => {
+    expect(decisionsSince(undefined, "2026-12-24")).toBe("2026-11-24");
+    expect(decisionsSince("2026-02-31", "2026-12-24")).toBe("2026-11-24");
+    expect(decisionsSince("soon", "2026-12-24")).toBe("2026-11-24");
+    expect(decisionsSince("2026-02-28", "2026-12-24")).toBe("2026-02-28");
+  });
+
+  it("keeps the project tables when the decisions fail to read, and says so", async () => {
+    use(sixty(), { project_decisions: "permission denied" });
+    await renderReport();
+    expect(screen.getByRole("alert")).toHaveTextContent("Decisions could not be read");
+    expect(screen.queryByText("None", { selector: "article:last-child p" })).toBeNull();
+    expect(bodyRows("All projects")).toHaveLength(60);
+  });
+
   it("refuses a visitor who is signed out or has no workspace", async () => {
     createClientMock.mockResolvedValue(fakeClient(sixty(), {}, null));
     expect((await csv()).response.status).toBe(401);
-    await expect(ProjectStatusReportPage()).rejects.toThrow("redirect:/sign-in");
+    await expect(renderReport()).rejects.toThrow("redirect:/sign-in");
 
     use(sixty());
     membershipMock.mockResolvedValue({ membership: undefined, workspace: null });
