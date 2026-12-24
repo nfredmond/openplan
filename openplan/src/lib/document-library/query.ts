@@ -57,6 +57,9 @@ type LibraryReadResult = {
 
 type LibraryQuery = PromiseLike<LibraryReadResult> & {
   eq(column: string, value: string): LibraryQuery;
+  in(column: string, values: readonly string[]): LibraryQuery;
+  gt(column: string, value: string): LibraryQuery;
+  lt(column: string, value: string): LibraryQuery;
   order(column: string, options: { ascending: boolean }): LibraryQuery;
   limit(count: number): LibraryQuery;
 };
@@ -100,7 +103,19 @@ async function readSource(
       .select(source.select)
       .eq(source.workspaceFilterColumn, workspaceId);
     if (projectId) query = query.eq(source.projectFilterColumn, projectId);
-    return await query.order(source.orderColumn, { ascending: false }).limit(limitPerSource);
+    const result = await query.order(source.orderColumn, { ascending: false }).limit(limitPerSource);
+    const { inlineContent } = source;
+    if (!inlineContent || result.error) return result;
+    const rows = (result.data ?? []) as Array<Record<string, unknown>>;
+    const ids = rows.filter(inlineContent.mayHold).map((row) => String(row.id));
+    if (ids.length === 0) return result;
+    // Ask which rows hold text without fetching a whole report for each. jsonb
+    // sorts null, then strings, then numbers, so these bounds keep non-empty text.
+    const held = await client.from(source.table).select("id").in("id", ids)
+      .gt(inlineContent.path, '""').lt(inlineContent.path, "0");
+    if (held.error) return held;
+    const heldIds = new Set(((held.data ?? []) as Array<{ id: unknown }>).map((row) => String(row.id)));
+    return { data: rows.map((row) => ({ ...row, has_inline_content: heldIds.has(String(row.id)) })), error: null };
   } catch (error) {
     // A thrown read (network, malformed response) is still a failed read, not
     // an empty source; shape it like one so the classification below sees it.
