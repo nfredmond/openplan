@@ -98,6 +98,51 @@ const createFundingAwardSchema = z.object({
 const FUNDING_AWARD_COLUMNS =
   "id, workspace_id, project_id, program_id, funding_opportunity_id, title, awarded_amount, match_amount, match_posture, obligation_due_at, expenditure_deadline_at, obligated_on, spending_status, risk_flag, notes, closure_basis, closed_at, closed_by, closure_note, closure_released_amount, reopened_at, reopened_by, reopen_reason, created_at, updated_at";
 
+/**
+ * Why an award may not name this opportunity or program, or null when it may.
+ *
+ * Both columns are plain foreign keys, so without this an award could name a
+ * record in another workspace, or an opportunity linked to another project,
+ * which the award handoff later refuses. A missing id and one in another
+ * workspace get the same answer, so the reply never says that it exists.
+ */
+async function refuseLinkedRecord(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  project: { id: string; workspace_id: string },
+  linked: { opportunityId?: string; programId?: string }
+): Promise<{ status: 400 | 503; error: string; cause?: string } | null> {
+  if (linked.opportunityId) {
+    const { data, error } = await supabase
+      .from("funding_opportunities")
+      .select("id, workspace_id, project_id")
+      .eq("id", linked.opportunityId)
+      .maybeSingle();
+    if (error) {
+      return { status: 503, error: "The opportunity could not be checked, so the award was not saved. Try again.", cause: error.message };
+    }
+    if (!data || data.workspace_id !== project.workspace_id) {
+      return { status: 400, error: "That opportunity is not in this workspace." };
+    }
+    if (data.project_id !== null && data.project_id !== project.id) {
+      return { status: 400, error: "That opportunity belongs to another project." };
+    }
+  }
+  if (linked.programId) {
+    const { data, error } = await supabase
+      .from("programs")
+      .select("id, workspace_id")
+      .eq("id", linked.programId)
+      .maybeSingle();
+    if (error) {
+      return { status: 503, error: "The program could not be checked, so the award was not saved. Try again.", cause: error.message };
+    }
+    if (!data || data.workspace_id !== project.workspace_id) {
+      return { status: 400, error: "That program is not in this workspace." };
+    }
+  }
+  return null;
+}
+
 export async function GET(request: NextRequest) {
   const audit = createApiAuditLogger("funding-awards.list", request);
   const startedAt = Date.now();
@@ -234,6 +279,18 @@ export async function POST(request: NextRequest) {
     if (parsed.data.recordClosedOnImport && !canAccessWorkspaceAction("awards.close", access.membership.role)) {
       audit.warn("funding_award_closure_role_refused", { projectId: parsed.data.projectId, userId: user.id, role: access.membership.role });
       return NextResponse.json({ error: "Only a workspace owner or admin can close out, reconcile, record a closure for, or reopen an award." }, { status: 403 });
+    }
+
+    const linkRefusal = await refuseLinkedRecord(supabase, access.project, parsed.data);
+    if (linkRefusal) {
+      audit.warn("funding_award_linked_record_refused", {
+        projectId: access.project.id,
+        opportunityId: parsed.data.opportunityId ?? null,
+        programId: parsed.data.programId ?? null,
+        userId: user.id,
+        reason: linkRefusal.cause ?? linkRefusal.error,
+      });
+      return NextResponse.json({ error: linkRefusal.error }, { status: linkRefusal.status });
     }
 
     const importedClosure = parsed.data.recordClosedOnImport ?? null;

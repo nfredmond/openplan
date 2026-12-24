@@ -330,3 +330,31 @@ export async function listWorkspaceGisLayerReferences(
   if (error) return { references: [], error: error.message };
   return { references: (data ?? []).map((row) => mapReferenceRow(row as Row)), error: null };
 }
+
+/**
+ * Why a layer may not be filed under this project, or null when it may. The
+ * column is a plain foreign key, so the database does not check the workspace.
+ * A missing project and one in another workspace get the same answer.
+ */
+export async function refuseLayerProject(
+  supabase: SupabaseClient,
+  workspaceId: string,
+  projectId: string | null | undefined
+): Promise<{ status: 400 | 503; error: string; cause?: string } | null> {
+  if (!projectId) return null;
+  const { data, error } = await supabase
+    .from("projects")
+    .select("id, workspace_id")
+    .eq("id", projectId)
+    .maybeSingle();
+  if (error) {
+    return {
+      status: 503,
+      error: "The project could not be checked, so the map layer was not saved. Try again.",
+      cause: error.message,
+    };
+  }
+  return data?.workspace_id === workspaceId
+    ? null
+    : { status: 400, error: "That project is not in this workspace." };
+}

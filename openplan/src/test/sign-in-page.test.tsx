@@ -165,7 +165,8 @@ describe("SignInPage", () => {
 
     render(<SignInPage />);
 
-    expect(await screen.findByText(/Workspace invitation link detected/i)).toBeInTheDocument();
+    expect(await screen.findByText("You were invited to a workspace.")).toBeInTheDocument();
+    expect(screen.queryByText(/link detected/i)).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Create an account/i })).toHaveAttribute(
       "href",
       "/sign-up?redirect=%2Fdashboard&invite=invite-token-123",
@@ -250,5 +251,82 @@ describe("SignInPage link error copy", () => {
     searchParamsValue.set("auth_error", "other-browser");
     render(<SignInPage />);
     expect(await screen.findByRole("alert")).toHaveTextContent(/browser where you asked for it/);
+  });
+});
+
+/**
+ * A REFUSED SIGN-IN SAYS WHAT TO DO NEXT, IN OPENPLAN'S OWN WORDS.
+ *
+ * The page printed the provider's message. A planner who never opened the
+ * confirmation email read the bare words "Email not confirmed" with nothing to
+ * press, although the resend action sat in the same component, drawn only when
+ * the URL carried `auth_error`.
+ */
+describe("SignInPage refused sign-in", () => {
+  beforeEach(() => {
+    pushMock.mockReset();
+    signInWithPasswordMock.mockReset();
+    resendMock.mockReset();
+    resendMock.mockResolvedValue({ error: null });
+    for (const key of [...searchParamsValue.keys()]) searchParamsValue.delete(key);
+  });
+
+  async function submit(email = "planner@example.com") {
+    render(<SignInPage />);
+    fireEvent.change(await screen.findByLabelText(/Work email/i), { target: { value: email } });
+    fireEvent.change(screen.getByLabelText(/^Password$/i), { target: { value: "OpenPlan!2026" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Sign in$/i }));
+    return screen.findByRole("alert");
+  }
+
+  it("offers a new confirmation email, sent to the typed address, when the email is unconfirmed", async () => {
+    signInWithPasswordMock.mockResolvedValue({
+      error: { message: "Email not confirmed", code: "email_not_confirmed", status: 400 },
+    });
+    searchParamsValue.set("redirect", "/reports");
+
+    const notice = await submit();
+    expect(notice).toHaveTextContent("Confirm your email first.");
+    expect(notice).not.toHaveTextContent("Email not confirmed");
+
+    fireEvent.click(screen.getByRole("button", { name: "Send a new confirmation email" }));
+    await waitFor(() => {
+      expect(resendMock).toHaveBeenCalledWith({
+        type: "signup",
+        email: "planner@example.com",
+        options: {
+          emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent("/reports")}`,
+        },
+      });
+    });
+    expect(await screen.findByText(/a new link is on its way/i)).toBeInTheDocument();
+    // The typed address is still there to sign in with once confirmed.
+    expect(screen.getByLabelText(/Work email/i)).toHaveValue("planner@example.com");
+    expect(pushMock).not.toHaveBeenCalled();
+  });
+
+  it("answers a wrong email or password with one sentence and the reset link", async () => {
+    signInWithPasswordMock.mockResolvedValue({
+      error: { message: "Invalid login credentials", code: "invalid_credentials", status: 400 },
+    });
+
+    const notice = await submit();
+    expect(notice).toHaveTextContent("That email and password do not match. Try again, or reset your password.");
+    expect(notice).not.toHaveTextContent(/invalid login credentials/i);
+    expect(screen.getByRole("link", { name: "reset your password" })).toHaveAttribute("href", "/forgot-password");
+    // A wrong password is not an unconfirmed address: no resend is offered.
+    expect(screen.queryByRole("button", { name: /confirmation email/i })).not.toBeInTheDocument();
+  });
+
+  it("never prints provider text for a failure it does not recognise", async () => {
+    signInWithPasswordMock.mockResolvedValue({
+      error: { message: "Database error querying schema: relation auth.users", code: "unexpected_failure", status: 500 },
+    });
+
+    const notice = await submit();
+    expect(notice).toHaveTextContent("Could not sign in. Try again.");
+    expect(notice).not.toHaveTextContent(/database|schema|auth\.users/i);
+    expect(screen.queryByRole("button", { name: /confirmation email/i })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Sign in$/i })).toBeEnabled();
   });
 });

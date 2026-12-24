@@ -7,6 +7,7 @@ const getUserMock = vi.fn();
 const membershipMaybeSingleMock = vi.fn();
 const invitationsSelectMock = vi.fn();
 const revokeMaybeSingleMock = vi.fn();
+const invitationColumnsMock = vi.fn();
 
 vi.mock("@/lib/observability/audit", () => ({
   createApiAuditLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }),
@@ -35,9 +36,10 @@ vi.mock("@/lib/supabase/server", () => ({
         };
       }
       return {
-        select: () => ({
-          eq: () => ({ order: () => ({ limit: invitationsSelectMock }) }),
-        }),
+        select: (columns: string) => {
+          invitationColumnsMock(columns);
+          return { eq: () => ({ order: () => ({ limit: invitationsSelectMock }) }) };
+        },
       };
     },
   }),
@@ -114,6 +116,14 @@ describe("workspace invitation management", () => {
     const body = await res.json();
     expect(body.invitations).toHaveLength(1);
     expect(body.memberCount).toBe(2);
+  });
+
+  it("reads when each invitation was answered, so the team panel can say what happened", async () => {
+    await GET(listRequest());
+    const columns = String(invitationColumnsMock.mock.calls[0]?.[0]).split(", ");
+    expect(columns).toEqual(
+      expect.arrayContaining(["status", "expires_at", "accepted_at", "declined_at", "revoked_at"])
+    );
   });
 
   it("never returns the token hash", async () => {

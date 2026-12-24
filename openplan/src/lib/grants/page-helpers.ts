@@ -10,6 +10,7 @@ import {
 import type { buildProjectFundingStackSummary } from "@/lib/projects/funding";
 import { buildInvoiceTriageHref } from "@/lib/invoicing/triage-links";
 import { formatMoney } from "@/lib/money/format";
+import { isAwardedFundingOpportunity } from "@/lib/operations/funding-decision-status";
 import { isDeadlinePast } from "@/lib/work/deadlines";
 
 export type GrantsPageSearchParams = Promise<{
@@ -435,9 +436,16 @@ export function getOpportunityPriority(opportunity: {
   if (isClosingSoon(opportunity.closes_at)) return 0;
   if (opportunity.opportunity_status === "open" && opportunity.decision_state === "pursue") return 1;
   if (isDecisionSoon(opportunity.decision_due_at) && opportunity.decision_state !== "skip") return 2;
+  // Before the status: an awarded call's status may still say open or upcoming.
+  if (
+    isAwardedFundingOpportunity({
+      opportunityStatus: opportunity.opportunity_status,
+      decisionState: opportunity.decision_state,
+      has_source_backed_issuance: opportunity.has_source_backed_issuance,
+    })
+  ) return 5;
   if (opportunity.opportunity_status === "open") return 3;
   if (opportunity.opportunity_status === "upcoming") return 4;
-  if (opportunity.has_source_backed_issuance || opportunity.opportunity_status === "awarded") return 5;
   return 6;
 }
 
@@ -544,6 +552,17 @@ export function buildFocusedGrantsAwardConversionHref(opportunityId: string | nu
 
   const params = new URLSearchParams({ focusOpportunityId: opportunityId });
   return `/grants?${params.toString()}#grants-award-conversion-composer`;
+}
+
+/**
+ * Where to record the award for a call decided as awarded: the award form, or,
+ * with no linked project, the opportunity's row in the Awards tab, which offers
+ * the project link first.
+ */
+export function buildRecordAwardHref(opportunityId: string, projectId: string | null) {
+  if (projectId) return buildFocusedGrantsAwardConversionHref(opportunityId);
+  const params = new URLSearchParams({ tab: "awards", focusOpportunityId: opportunityId });
+  return `/grants?${params.toString()}#award-opportunity-${opportunityId}`;
 }
 
 export function resolveGrantsQueueHref(

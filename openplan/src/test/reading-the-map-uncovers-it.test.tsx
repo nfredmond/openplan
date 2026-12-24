@@ -745,16 +745,16 @@ describe("the map-reading rules in the shell stylesheet", () => {
   });
 
   it("drops the movement for planners who asked for reduced motion", () => {
-    const reducedMotion = css.match(
-      /@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{([\s\S]*?)\n\}/
-    );
+    // The file has one block per feature. Read the map mode's own.
+    const blocks = [
+      ...css.matchAll(/@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{([\s\S]*?)\n\}/g),
+    ].map((match) => match[1]);
+    const block = blocks.find((body) => body.includes("data-map-reading")) ?? "";
     expect(
-      reducedMotion,
-      "cartographic.css has no prefers-reduced-motion block, so the page slides away regardless " +
-        "of the planner's setting."
-    ).toBeTruthy();
-    const block = reducedMotion?.[1] ?? "";
-    expect(block).toContain("data-map-reading");
+      block,
+      "cartographic.css has no prefers-reduced-motion block for the map mode, so the page slides " +
+        "away regardless of the planner's setting."
+    ).not.toBe("");
     expect(block).toMatch(/transition:\s*none/);
   });
 });
