@@ -28,7 +28,6 @@ vi.mock("@/components/cartographic/cartographic-selection-link", () => ({
 }));
 vi.mock("@/components/projects/project-workspace-creator", () => ({ ProjectWorkspaceCreator: () => null }));
 vi.mock("@/components/projects/project-portfolio-importer", () => ({ ProjectPortfolioImporter: () => null }));
-vi.mock("@/components/projects/project-portfolio-table", () => ({ ProjectPortfolioTable: () => null }));
 vi.mock("@/components/projects/work-plan-template-applier", () => ({ WorkPlanTemplateApplier: () => null }));
 import ProjectsPage from "@/app/(app)/projects/page";
 import ReportsPage from "@/app/(app)/reports/page";
@@ -148,7 +147,7 @@ describe("Project list uses the shared packet decision", () => {
     createClientMock.mockResolvedValue({ auth: { getUser: async () => ({ data: { user: { id: "user-1" } } }) }, from: fake.client.from });
     const view = render(await ProjectsPage({ searchParams: Promise.resolve({}) }));
     expect(view.container.textContent).toContain("Need attention1");
-    expect(view.container.textContent).toContain("First action: review Older planning packet");
+    expect(view.container.textContent).toContain("Review Older planning packet");
     expect(view.container.textContent).not.toContain("run release review on the current packet");
     view.unmount();
   });
@@ -164,7 +163,7 @@ describe("Project list uses the shared packet decision", () => {
     const fake = createFakeSupabase(db);
     createClientMock.mockResolvedValue({ auth: { getUser: async () => ({ data: { user: { id: "user-1" } } }) }, from: fake.client.from });
     const view = render(await ProjectsPage({ searchParams: Promise.resolve({}) }));
-    expect(view.container.textContent).toContain("First action: refresh Edited corridor packet");
+    expect(view.container.textContent).toContain("Refresh Edited corridor packet");
     const reportPages = fake.queries.filter((query) => query.table === "reports").flatMap((query) => query.ops.filter((op) => op.verb === "range"));
     expect(reportPages).toContainEqual({ verb: "range", args: [1000, 1499] });
     view.unmount();
@@ -182,12 +181,12 @@ describe("Project list uses the shared packet decision", () => {
     createClientMock.mockResolvedValue({ auth: { getUser: async () => ({ data: { user: { id: "user-1" } } }) }, from: fake.client.from });
     const entry = (await loadReportPacketFreshness(createFakeSupabase(db, failures).client, { workspaceId: FRESH_WS })).entries[0];
     const view = render(await ProjectsPage({ searchParams: Promise.resolve({}) }));
-    // A card carries one next-action line. The reason is printed only where it
+    // A row carries one next-action line. The reason is printed only where it
     // is a warning: in the review queue when the packet needs work, and on the
-    // card when a read failed. A current packet's reason is on the project page.
+    // row when a read failed. A current packet's reason is on the project page.
     if (change === "jurisdiction" || change === "failed") expect(view.container.textContent).toContain(entry.freshness.detail);
     else expect(view.container.textContent).not.toContain(entry.freshness.detail);
-    expect(view.container.textContent).toContain(change === "jurisdiction" ? "First action: refresh Current corridor packet" : "First action: review Current corridor packet");
+    expect(view.container.textContent).toContain(change === "jurisdiction" ? "Refresh Current corridor packet" : "Review Current corridor packet");
     expect(fake.selects.reports).toContain("report_artifacts!report_id(id, generated_at, metadata_json)");
     view.unmount();
   });

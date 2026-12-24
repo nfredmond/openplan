@@ -151,7 +151,7 @@ const SENTENCE_CASE_FILES = [
   "src/components/projects/project-funding-profile-editor.tsx",
   "src/components/projects/project-map-presence.tsx",
   "src/components/projects/project-portfolio-importer.tsx",
-  "src/components/projects/project-portfolio-table.tsx",
+  "src/components/projects/project-list-table.tsx",
   "src/components/projects/project-spend-entry-form.tsx",
   "src/components/projects/project-stage-gate-board.tsx",
   "src/components/projects/rtp-priority-score-editor.tsx",

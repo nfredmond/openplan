@@ -3,7 +3,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
- * THE PORTFOLIO TABLE AND THE WORK-PLAN APPLIER, ON THE REAL /projects PAGE.
+ * THE PROJECT LIST AND THE WORK-PLAN APPLIER, ON THE REAL /projects PAGE.
  *
  * This repository's most expensive recurring defect is a capability that is
  * complete, tested, gated and reviewed — and that no person can reach, because
@@ -15,7 +15,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  * NOTHING BELOW STUBS THE LOADER OR THE SHAPING. The Supabase client is faked at
  * the transport (a chainable stub answering rows per table), so
  * `loadProjectPortfolioInputs`, `buildProjectPortfolioSummary`,
- * `ProjectPortfolioTable` and `WorkPlanTemplateApplier` all run for real. A test
+ * `ProjectListTable` and `WorkPlanTemplateApplier` all run for real. A test
  * that doubled the loader would prove the renderer and leave the wiring — the
  * part that keeps breaking — unexercised.
  *
@@ -170,11 +170,11 @@ beforeEach(() => {
   };
 });
 
-describe("a planner reaches the portfolio table on /projects", () => {
-  it("renders the table above the cards, with each project's next deadline", async () => {
+describe("a planner reaches deadlines and budgets on /projects", () => {
+  it("renders one list, with each project's next deadline", async () => {
     await renderPage();
 
-    expect(screen.getByRole("heading", { name: /project priorities and deadlines/i })).toBeTruthy();
+    expect(screen.getByRole("table", { name: "Projects" })).toBeTruthy();
     expect(reportColumns).toHaveBeenCalledTimes(1);
     expect(String(reportColumns.mock.calls[0]?.[0]).split(",").map((field) => field.trim()).sort()).toEqual(
       ["generated_at", "id", "latest_artifact_kind", "project_id", "status", "title", "updated_at"]
@@ -184,25 +184,34 @@ describe("a planner reaches the portfolio table on /projects", () => {
     expect(screen.getAllByText("Existing conditions memo").length).toBeGreaterThan(0);
     expect(screen.getAllByText(/1 overdue/).length).toBeGreaterThan(0);
 
-    // ABOVE the cards: the table's heading precedes the card list's heading in
-    // document order. This is the whole placement decision, so it is asserted
-    // rather than assumed.
-    const table = screen.getByRole("heading", { name: /project priorities and deadlines/i });
-    const cards = screen.getByRole("heading", { name: /^Project list$/i });
-    expect(table.compareDocumentPosition(cards) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // One row per project, once: no second list repeats them in another order.
+    expect(screen.getAllByRole("link", { name: "Corridor Rehabilitation" })).toHaveLength(1);
+    expect(screen.getAllByRole("row")).toHaveLength(3);
+    // The search box comes before the rows it changes.
+    expect(
+      screen.getByRole("searchbox", { name: "Search projects" })
+        .compareDocumentPosition(screen.getByRole("table")) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+  });
+
+  it("writes status, phase and the kind of deadline as words, not stored values", async () => {
+    await renderPage();
+    const row = screen.getByRole("link", { name: "Corridor Rehabilitation" }).closest("tr");
+    expect(row).toHaveTextContent("Active · Delivery · Corridor Plan");
+    expect(row).toHaveTextContent("Deliverable · Aug 1, 2026");
   });
 
   it("shows the burn percentage where a budget supports one", async () => {
     await renderPage();
     // $25,000 direct spend against a $100,000 stated project budget.
     expect(screen.getByText("25%")).toBeTruthy();
-    expect(screen.getByText(/of the project budget/)).toBeTruthy();
+    expect(screen.getByText("$25,000 of the $100,000 project budget")).toBeTruthy();
   });
 
-  it("shows “—” WITH ITS REASON where the budget basis is incomplete", async () => {
+  it("says why where the budget basis is incomplete", async () => {
     await renderPage();
     // P2 has one deliverable carrying no budget and no project budget.
-    expect(screen.getByText(/nothing to measure against/i)).toBeTruthy();
+    expect(screen.getByText("No budget entered")).toBeTruthy();
   });
 
   it("says a lane could not be read instead of rendering zeros over it", async () => {
@@ -211,7 +220,7 @@ describe("a planner reaches the portfolio table on /projects", () => {
     // The table is still on screen — a failed lane must not remove it — and it
     // shows no overdue chip, because "0 overdue" over an unreadable lane is the
     // false sentence this whole design exists to refuse.
-    expect(screen.getByRole("heading", { name: /project priorities and deadlines/i })).toBeTruthy();
+    expect(screen.getByRole("table", { name: "Projects" })).toBeTruthy();
     expect(screen.getByText(/could not read/i)).toBeTruthy();
     expect(screen.getByText(/project submittals/i)).toBeTruthy();
     expect(screen.queryByText(/1 overdue/)).toBeNull();
