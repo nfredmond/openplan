@@ -94,6 +94,9 @@
   color: var(--muted);
   border: 1px solid var(--line);
   padding: 1px 5px;
+  /* "Ctrl K" is two words and must stay one chip. */
+  white-space: nowrap;
+  flex-shrink: 0;
   border-radius: calc(3px * var(--corner-scale));
 }
 
@@ -377,7 +380,7 @@ html.dark .op-cart-rail__btn.is-active:hover {
   color: var(--muted);
   min-width: 0;
   text-align: left;
-  /* One line, always. With nothing stopping it, "Jump to a module…" wrapped to
+  /* One line, always. With nothing stopping it, the search label wrapped to
      two lines inside a pill sized for one as soon as the header got tight —
      which is what made the top row look broken at half a widescreen. */
   white-space: nowrap;
@@ -1062,8 +1065,8 @@ body[data-map-fills-surface="true"] .op-cart-surface__body {
    behavior is applied where its own stated condition holds.
 
    Every module therefore stays one click from the full-screen map, permanently
-   on screen, in the same place as on every other page — plus the header's
-   "Jump to a module" palette (⌘K), which also stays.
+   on screen, in the same place as on every other page — plus the header
+   search (Ctrl K or ⌘K), which also stays.
 
    The hover/focus offsets are neutralised too: without that, hovering the rail
    would slide the whole map 272px sideways and force Mapbox to re-render. */
