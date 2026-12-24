@@ -459,17 +459,17 @@ export default async function ReportsPage({
         hasBlockedGovernance: Boolean(report.evidenceChainDigest?.blockedGateDetail),
       })
   );
-  const reportQueueItems = reports
-    .filter(
-      (report) =>
-        report.packetFreshness.label !== PACKET_FRESHNESS_LABELS.CURRENT ||
-        Boolean(report.grantsFollowThrough) ||
-        Boolean(report.storedRtpFundingReview?.needsAttention) ||
-        report.rtpReleaseReviewSummary?.state === "review-loop-open" ||
-        report.rtpReleaseReviewSummary?.state === "comment-basis-forming" ||
-        Boolean(report.evidenceChainDigest?.blockedGateDetail) ||
-        (report.comparisonSnapshotAggregate?.comparisonSnapshotCount ?? 0) > 0
-    )
+  const queuedReports = reports.filter(
+    (report) =>
+      report.packetFreshness.label !== PACKET_FRESHNESS_LABELS.CURRENT ||
+      Boolean(report.grantsFollowThrough) ||
+      Boolean(report.storedRtpFundingReview?.needsAttention) ||
+      report.rtpReleaseReviewSummary?.state === "review-loop-open" ||
+      report.rtpReleaseReviewSummary?.state === "comment-basis-forming" ||
+      Boolean(report.evidenceChainDigest?.blockedGateDetail) ||
+      (report.comparisonSnapshotAggregate?.comparisonSnapshotCount ?? 0) > 0
+  );
+  const reportQueueItems = queuedReports
     .slice(0, 5)
     .map((report) => {
       const packetWorkStatus = getReportPacketWorkStatus(report.packetFreshness.label);
@@ -823,6 +823,7 @@ export default async function ReportsPage({
           <ReportPacketCommandQueue
             title="Report packet queue"
             description="These reports need review or updated files."
+            total={queuedReports.length}
             items={reportQueueItems}
             emptyLabel={reportsReadFailed ? "Report queue unavailable." : "No queued report packet work right now."}
           />

@@ -442,6 +442,20 @@ describe("ProgramDetailPage", () => {
     expect(engagementItemsPaging.calls).toContainEqual(["in", "campaign_id", ["campaign-1"]]);
   });
 
+  it("counts every linked report in the queue, not only the four it shows", async () => {
+    reportsProjectOrderMock.mockResolvedValue({
+      data: Array.from({ length: 6 }, (_, index) => ({
+        id: `report-${index}`, project_id: "project-1", title: `Packet ${index}`, report_type: "board_packet", status: "draft",
+        summary: null, generated_at: null, latest_artifact_kind: null, updated_at: "2026-03-28T21:10:00.000Z",
+      })),
+      error: null,
+    });
+    await renderPage("linked");
+
+    expect(screen.getByText("Queued").parentElement).toHaveTextContent("Queued6");
+    expect(screen.getByText("Showing the first 4")).toBeInTheDocument();
+  });
+
   it("keeps artifact-backed linked reports in refresh posture when report generated_at is null", async () => {
     await renderPage("linked");
 

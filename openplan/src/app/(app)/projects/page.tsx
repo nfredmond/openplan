@@ -783,6 +783,7 @@ export default async function ProjectsPage({
       {projectsReadFailed || projects.length === 0 ? null : (
         <ReportPacketCommandQueue
           title="Pending report reviews"
+          headingLevel="h2"
           description="Review these reports before generating or sharing updated packets."
           total={packetQueueProjects.length}
           items={packetQueueProjects.slice(0, 5).map((project) => {

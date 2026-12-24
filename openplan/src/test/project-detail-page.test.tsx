@@ -2045,6 +2045,7 @@ describe("ProjectDetailPage", () => {
       }
       expect(within(reporting).getByText("The recent packets are current")).toBeInTheDocument();
       expect(within(reporting).getByText("Showing 4 most recent of 12")).toBeInTheDocument();
+      expect(within(reporting).getByText("Queued").parentElement).toHaveTextContent("Queued12");
       expect(within(reporting).getByRole("link", { name: "Open reports" })).toHaveAttribute(
         "href", "/reports?projectId=70000000-0000-4000-8000-000000000001"
       );

@@ -330,6 +330,20 @@ describe("a workspace with 1,250 projects", () => {
     }));
     await renderPage({}, db);
     expect(screen.getByText("Queued").parentElement).toHaveTextContent("Queued7");
+    expect(screen.getByText("Showing the first 5")).toBeInTheDocument();
+    // Its own section of the page, not a part of "Project list".
+    expect(screen.getByRole("heading", { name: "Pending report reviews", level: 2 })).toBeInTheDocument();
+  });
+
+  it("does not say it shows only the first few when it shows them all", async () => {
+    const db = buildLargeDb();
+    db.reports = [{
+      id: "report-1", workspace_id: WS, project_id: projectId(700), title: "Status report", report_type: "project_status",
+      status: "draft", updated_at: "2026-05-01T00:00:00.000Z", generated_at: null, latest_artifact_kind: null, metadata_json: {},
+    }];
+    await renderPage({}, db);
+    expect(screen.getByText("Queued").parentElement).toHaveTextContent("Queued1");
+    expect(screen.queryByText(/Showing the first/)).toBeNull();
   });
 
   it("pages through to the last project and links back", async () => {
