@@ -158,7 +158,7 @@ describe("a claim above the award ceiling needs a note (KI-2026-11-16-131)", () 
     expect(body.overCeiling).toEqual({ ceiling: 100000, claimedBefore: 90000, claimedAfter: 105000, excess: 5000 });
     expect(updateMock).not.toHaveBeenCalled();
     expect(awardRead).toHaveBeenCalledWith("id, awarded_amount, latest_handoff_revision_id");
-    expect(invoiceRead).toHaveBeenCalledWith("id, workspace_id, project_id, funding_award_id, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, status, amount, invoice_date");
+    expect(invoiceRead).toHaveBeenCalledWith("id, workspace_id, project_id, funding_award_id, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, status, amount, retention_percent, period_start, period_end, invoice_date, updated_at");
     expect(awardInvoicesSelectMock).toHaveBeenCalledWith("id, status, amount", { count: "exact" }, "funding_award_id");
   });
 

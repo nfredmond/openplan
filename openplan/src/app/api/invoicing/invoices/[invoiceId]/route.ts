@@ -11,11 +11,13 @@ import {
   verifyAssistantActionApproval,
 } from "@/lib/assistant/action-approval-server";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
-import { isWriteFailure, noRowsMatchedResponse, writeMatchedNoRows } from "@/lib/http/write-outcome";
+import { isNoRowsMatchedError, isWriteFailure, noRowsMatchedResponse, writeMatchedNoRows } from "@/lib/http/write-outcome";
+import { exactInvoiceAmounts } from "@/lib/grants/award-handoff";
 import { type AwardCeilingReview, checkClaimAgainstAwardCeiling } from "@/lib/invoicing/award-ceiling";
 import { fixedAwardLinkMessage, invoiceAwardLinkIsFixed, isActiveInvoiceStatus, isClaimedInvoiceStatus } from "@/lib/invoicing/invoice-records";
 import { loadWorkspaceCalendar, todayIn } from "@/lib/time/workspace-calendar";
-import { requestDate } from "@/lib/invoicing/request-date-schema";
+import { optionalRequestDate, requestDate } from "@/lib/invoicing/request-date-schema";
+import { type RequestDateWarning, requestCostsBeforeObligation } from "@/lib/invoicing/request-dates";
 import { formatMoney } from "@/lib/money/format";
 
 const paramsSchema = z.object({
@@ -30,12 +32,39 @@ const INVOICE_SELECT_LEGACY =
 const INVOICE_SELECT =
   "id, workspace_id, project_id, funding_award_id, invoice_number, consultant_name, billing_basis, status, period_start, period_end, invoice_date, due_date, amount, retention_percent, retention_amount, net_amount, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, supporting_docs_status, submitted_to, caltrans_posture, notes, created_at, reimbursement_profile_id, reimbursement_posture, reimbursement_profile_selection, rejection_reason, resubmits_invoice_id, paid_date, over_ceiling_note";
 
+// Read before a change, and read again when the change matched nothing.
+const INVOICE_REVIEW_SELECT =
+  "id, workspace_id, project_id, funding_award_id, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, status, amount, retention_percent, period_start, period_end, invoice_date, updated_at";
+
+const REQUEST_CHANGED = "This request changed. Reload and try again.";
+
 /** PostgREST's shapes for "this deployment has not applied the profile-columns migration yet". */
 function looksLikePendingProfileSchema(message: string | null | undefined): boolean {
   return /could not find the .* column|column .* does not exist|schema cache/i.test(message ?? "");
 }
 
 const misplacedPaymentDate = "Enter a payment date only when marking a request paid.";
+
+const EDIT_DATE_FIELDS = ["periodStart", "periodEnd", "invoiceDate", "dueDate"];
+const editMoney = z.union([z.number(), z.string().trim()]);
+
+/** The fields a draft may correct. Only the ones sent change; "" clears an optional one. */
+const draftEditSchema = z
+  .object({
+    invoiceNumber: z.string().trim().min(1).max(120).optional(),
+    consultantName: z.string().trim().max(160).optional(),
+    billingBasis: z.enum(["lump_sum", "time_and_materials", "cost_plus", "milestone", "progress_payment"]).optional(),
+    amount: editMoney.optional(),
+    retentionPercent: editMoney.optional(),
+    periodStart: optionalRequestDate,
+    periodEnd: optionalRequestDate,
+    invoiceDate: optionalRequestDate,
+    dueDate: optionalRequestDate,
+    submittedTo: z.string().trim().max(160).optional(),
+    notes: z.string().trim().max(4000).optional(),
+  })
+  .strict()
+  .refine((value) => Object.values(value).some((field) => field !== undefined), { message: "An edit changes at least one field" });
 
 const patchBillingInvoiceSchema = z
   .object({
@@ -66,10 +95,24 @@ const patchBillingInvoiceSchema = z
       ceiling: z.number().positive(),
       claimedAfter: z.number().positive(),
     }).strict().optional(),
+    /** Corrections to a draft. Sent on their own, never with a status or award change. */
+    edit: draftEditSchema.optional(),
+    /** Required with `edit`: the request's `updated_at` when the planner opened the form. */
+    editedFrom: z.string().datetime({ offset: true }).optional(),
+    /** Sent on its own, on any request that is not paid or rejected. */
+    supportingDocsStatus: z.enum(["pending", "partial", "complete", "accepted"]).optional(),
   })
-  .refine((value) => value.fundingAwardId !== undefined || value.status !== undefined, {
-    message: "At least one invoice patch field is required",
+  .refine((value) => [
+    value.fundingAwardId !== undefined || value.status !== undefined,
+    value.edit !== undefined,
+    value.supportingDocsStatus !== undefined,
+  ].filter(Boolean).length === 1, {
+    message: "Send one kind of invoice change",
     path: ["fundingAwardId"],
+  })
+  .refine((value) => (value.edit === undefined) === (value.editedFrom === undefined), {
+    message: "An edit names the version it was made from",
+    path: ["editedFrom"],
   })
   .refine((value) => value.reviewedLink === undefined || value.fundingAwardId !== undefined, {
     message: "A reviewed link requires an award link or unlink",
@@ -154,6 +197,9 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
           : "Use a valid payment date.";
         return NextResponse.json({ error }, { status: 400 });
       }
+      if (parsed.error.issues.some(({ path }) => path[0] === "edit" && EDIT_DATE_FIELDS.includes(String(path[1])))) {
+        return NextResponse.json({ error: "Use a valid calendar date for each invoice and billing period date." }, { status: 400 });
+      }
       return NextResponse.json({ error: "Invalid invoice patch payload" }, { status: 400 });
     }
     if (parsed.data.status === "rejected" && !parsed.data.rejectionReason) {
@@ -204,7 +250,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 
     const { data: invoice, error: invoiceError } = await supabase
       .from("billing_invoice_records")
-      .select("id, workspace_id, project_id, funding_award_id, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, status, amount, invoice_date")
+      .select(INVOICE_REVIEW_SELECT)
       .eq("id", parsedParams.data.invoiceId)
       .single();
 
@@ -215,6 +261,80 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         message: invoiceError?.message ?? null,
       });
       return NextResponse.json({ error: "Invoice is not available in the requested workspace" }, { status: 404 });
+    }
+
+    const { edit, editedFrom, supportingDocsStatus } = parsed.data;
+    if (supportingDocsStatus && ["paid", "rejected"].includes(invoice.status)) {
+      return NextResponse.json({ error: `The document status of a ${invoice.status} request cannot change.` }, { status: 409 });
+    }
+
+    // The database fixes the money once a request leaves draft (20261117000100).
+    // The other fields print on what the funder was sent, so they wait for the
+    // same correction: reject and resubmit.
+    let draftEdit: Record<string, unknown> | undefined;
+    let editWarnings: RequestDateWarning[] = [];
+    if (edit) {
+      if (invoice.status !== "draft") {
+        return NextResponse.json(
+          { error: "Only a draft can be edited. A submitted request is corrected by marking it rejected and resubmitting it." },
+          { status: 409 }
+        );
+      }
+      if (invoice.updated_at !== editedFrom) return NextResponse.json({ error: REQUEST_CHANGED }, { status: 409 });
+
+      const periodStart = edit.periodStart === undefined ? invoice.period_start : edit.periodStart || null;
+      const periodEnd = edit.periodEnd === undefined ? invoice.period_end : edit.periodEnd || null;
+      if (periodStart && periodEnd && periodEnd < periodStart) {
+        return NextResponse.json({ error: "The billing period cannot end before it starts." }, { status: 422 });
+      }
+
+      let money: Record<string, unknown> = {};
+      if (edit.amount !== undefined || edit.retentionPercent !== undefined) {
+        const retentionPercent = edit.retentionPercent ?? invoice.retention_percent;
+        try {
+          const exact = exactInvoiceAmounts(edit.amount ?? invoice.amount, retentionPercent);
+          money = {
+            amount: exact.amount,
+            retention_percent: retentionPercent,
+            retention_amount: exact.retentionAmount,
+            net_amount: exact.netAmount,
+          };
+        } catch (moneyError) {
+          return NextResponse.json({ error: moneyError instanceof Error ? moneyError.message : "Check the amount and retention." }, { status: 422 });
+        }
+        if (Number(money.amount) <= 0) return NextResponse.json({ error: "Give a gross amount above zero." }, { status: 400 });
+      }
+
+      if (invoice.funding_award_id) {
+        const { data: award, error: awardError } = await supabase
+          .from("funding_awards")
+          .select("id, obligated_on")
+          .eq("id", invoice.funding_award_id)
+          .single();
+        if (awardError || !award) {
+          audit.warn("edit_award_read_failed", { invoiceId: invoice.id, message: awardError?.message ?? null });
+          return NextResponse.json({ error: "The award could not be read, so nothing was saved. Try again." }, { status: 503 });
+        }
+        editWarnings = requestCostsBeforeObligation({
+          obligatedOn: award.obligated_on,
+          periodStart,
+          invoiceDate: edit.invoiceDate === undefined ? invoice.invoice_date : edit.invoiceDate || null,
+        });
+      }
+
+      const cleared = (value: string | undefined) => (value === undefined ? undefined : value || null);
+      draftEdit = {
+        ...money,
+        invoice_number: edit.invoiceNumber,
+        consultant_name: cleared(edit.consultantName),
+        billing_basis: edit.billingBasis,
+        period_start: cleared(edit.periodStart),
+        period_end: cleared(edit.periodEnd),
+        invoice_date: cleared(edit.invoiceDate),
+        due_date: cleared(edit.dueDate),
+        submitted_to: cleared(edit.submittedTo),
+        notes: cleared(edit.notes),
+      };
     }
 
     // KI-2026-11-17-011: unlinking or moving an approved or paid request would
@@ -401,7 +521,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     }
 
     const runUpdate = async () => {
-      const updatePayload = {
+      const updatePayload = draftEdit ?? (supportingDocsStatus ? { supporting_docs_status: supportingDocsStatus } : {
         ...exception,
         ...handoffBinding,
         project_id: effectiveProjectId,
@@ -409,18 +529,19 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         status: parsed.data.status ?? undefined,
         rejection_reason: parsed.data.rejectionReason ?? undefined,
         paid_date: parsed.data.paidDate ?? undefined,
-      };
+      });
       // Both projections must compare the same invoice fields and confirm a
       // single changed row. A concurrent date edit also invalidates the review.
       const guardedUpdate = async (columns: typeof INVOICE_SELECT | typeof INVOICE_SELECT_LEGACY) => {
-        const result = await supabase.from("billing_invoice_records").update(updatePayload)
+        const update = supabase.from("billing_invoice_records").update(updatePayload)
           .eq("id", invoice.id)
           .filter("project_id", invoice.project_id == null ? "is" : "eq", invoice.project_id ?? null)
           .filter("funding_award_id", invoice.funding_award_id == null ? "is" : "eq", invoice.funding_award_id ?? null)
           .filter("status", invoice.status == null ? "is" : "eq", invoice.status ?? null)
           .filter("workspace_id", invoice.workspace_id == null ? "is" : "eq", invoice.workspace_id ?? null)
           .filter("amount", invoice.amount == null ? "is" : "eq", invoice.amount ?? null)
-          .filter("invoice_date", invoice.invoice_date == null ? "is" : "eq", invoice.invoice_date ?? null)
+          .filter("invoice_date", invoice.invoice_date == null ? "is" : "eq", invoice.invoice_date ?? null);
+        const result = await (editedFrom ? update.filter("updated_at", "eq", editedFrom) : update)
           .select(columns)
           .single();
         if (writeMatchedNoRows(result)) {
@@ -429,6 +550,14 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
               "The reviewed request no longer matches or cannot be updated. Reload the request and check the award before trying again.",
               409
             );
+          }
+          // KI-2026-12-24-001: someone else's change is a conflict to reload,
+          // not a server fault. An unchanged row means the database refused it.
+          const now = await supabase.from("billing_invoice_records").select(INVOICE_REVIEW_SELECT).eq("id", invoice.id).single();
+          const before: Record<string, unknown> = invoice;
+          const after: Record<string, unknown> | null = now.data;
+          if (isNoRowsMatchedError(now.error) || (after && Object.keys(before).some((key) => before[key] !== after[key]))) {
+            throw new InvoiceUpdateRefusedError(REQUEST_CHANGED, 409);
           }
           throw new InvoiceUpdateMatchedNoRowsError();
         }
@@ -531,10 +660,12 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       invoiceId: invoice.id,
       workspaceId: parsed.data.workspaceId,
       userId: user.id,
+      ...(edit ? { editedFields: Object.keys(edit) } : {}),
+      ...(supportingDocsStatus ? { supportingDocsStatus } : {}),
       durationMs: Date.now() - startedAt,
     });
 
-    return NextResponse.json({ invoice: updatedInvoice });
+    return NextResponse.json({ invoice: updatedInvoice, ...(editWarnings.length ? { warnings: editWarnings } : {}) });
   } catch (error) {
     audit.error("billing_invoice_patch_unhandled_error", {
       error,

@@ -14,6 +14,7 @@ import {
   useGuidedFlow,
   type GuidedFlowStep,
 } from "@/components/ui/guided-flow";
+import { BILLING_BASIS_OPTIONS, SUPPORTING_DOCS_OPTIONS } from "@/lib/invoicing/invoice-records";
 import type { ReimbursementProfileBinding } from "@/lib/invoicing/reimbursement-profile-binding";
 import { formatMoney } from "@/lib/money/format";
 import { todayIn, timeZoneInputLabel, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
@@ -87,21 +88,6 @@ type InvoiceValues = {
 };
 
 const selectClassName = "module-select";
-
-const BILLING_BASIS_OPTIONS = [
-  { value: "time_and_materials", label: "Time and materials" },
-  { value: "lump_sum", label: "Lump sum" },
-  { value: "cost_plus", label: "Cost plus" },
-  { value: "milestone", label: "Milestone" },
-  { value: "progress_payment", label: "Progress payment" },
-];
-
-const SUPPORTING_DOCS_OPTIONS = [
-  { value: "pending", label: "Pending" },
-  { value: "partial", label: "Partial" },
-  { value: "complete", label: "Complete" },
-  { value: "accepted", label: "Accepted" },
-];
 
 type TermsRead = {key:string;status:"ready";data:InvoiceAwardTerms}|{key:string;status:"error";message:string};
 

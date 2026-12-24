@@ -565,7 +565,7 @@ describe("PATCH /api/invoicing/invoices/[invoiceId]", () => {
     const otherId = "33333333-3333-4333-8333-333333333333";
     const revisionId = "55555555-5555-4555-8555-555555555555";
     const reviewedLink = { projectId: null, fundingAwardId: null, awardProjectId: projectId };
-    const invoiceReadColumns = "id, workspace_id, project_id, funding_award_id, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, status, amount, invoice_date";
+    const invoiceReadColumns = "id, workspace_id, project_id, funding_award_id, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, status, amount, retention_percent, period_start, period_end, invoice_date, updated_at";
     const awardReadColumns = "id, workspace_id, project_id, latest_handoff_revision_id, current_handoff_revision_id, currency_code, spending_status";
 
     // Reads honor the real select. Writes evaluate real filters after the race.
@@ -767,14 +767,14 @@ describe("PATCH /api/invoicing/invoices/[invoiceId]", () => {
         reviewedLink: { ...reviewedLink, awardProjectId: operation === "unlink" ? null : projectId },
       };
       const response = await patchInvoice(jsonRequest({ ...workspace, ...body }), invoiceParams);
-      expect(response.status).toBe(operation === "status" ? 500 : 409);
+      expect(response.status).toBe(409);
       expect(state.invoice[column]).toBe(changed); expect(state.saved).toEqual([]);
       expect(billingInvoicesUpdateMock).toHaveBeenCalledTimes(legacy ? 2 : 1);
       if (legacy) {
         expect(state.conditions[1]).toEqual(state.conditions[0]);
         expect(billingInvoicesUpdateSelectMock.mock.calls[1][0]).not.toContain("reimbursement_profile_id");
       }
-      if (operation === "status") expect((await response.json()).error).toBe("The invoice was not saved");
+      if (operation === "status") expect((await response.json()).error).toBe("This request changed. Reload and try again.");
     });
     it.each([false, true])("refuses a concurrent managed link with legacy=%s", async legacy => {
       const state = arrange(); state.pendingProfile = legacy;
@@ -833,6 +833,132 @@ describe("PATCH /api/invoicing/invoices/[invoiceId]", () => {
       const response = await patchInvoice(jsonRequest({ ...workspace, fundingAwardId: awardId, reviewedLink }), invoiceParams);
       expect(response.status).toBe(500); expect((await response.json()).error).toBe("Failed to update invoice record");
       expect(billingInvoicesUpdateMock).toHaveBeenCalledTimes(1); expect(state.saved).toEqual([]);
+    });
+
+    describe("draft corrections and document status", () => {
+      const openedAt = "2026-12-20T18:00:00.123456+00:00";
+      function draft(overrides: Record<string, unknown> = {}) {
+        const state = arrange();
+        Object.assign(state.invoice, {
+          project_id: projectId, funding_award_id: awardId, amount: 10500, retention_percent: 5, retention_amount: 525,
+          net_amount: 9975, period_start: "2026-10-01", period_end: "2026-10-31", updated_at: openedAt, ...overrides,
+        });
+        return state;
+      }
+      const send = (body: Record<string, unknown>) => patchInvoice(jsonRequest({ ...workspace, ...body }), invoiceParams);
+      const edit = (changes: Record<string, unknown>, editedFrom: unknown = openedAt) => send({ edit: changes, editedFrom });
+
+      it("corrects the amount and works out retention and net to the cent", async () => {
+        const state = draft();
+        expect((await edit({ amount: "1050.00" })).status).toBe(200);
+        expect(state.saved).toEqual([{ amount: 1050, retention_percent: 5, retention_amount: 52.5, net_amount: 997.5 }]);
+        // The award, project and status are never part of an edit.
+        expect(state.invoice).toMatchObject({ status: "draft", funding_award_id: awardId, project_id: projectId });
+      });
+
+      it("changes only the other fields sent, and clears one sent empty", async () => {
+        const state = draft();
+        expect((await edit({ invoiceNumber: " 2A ", dueDate: "", notes: "Revised" })).status).toBe(200);
+        expect(state.saved).toEqual([{ invoice_number: "2A", due_date: null, notes: "Revised" }]);
+      });
+
+      it.each(["internal_review", "submitted", "approved_for_payment", "paid", "rejected"])("refuses an edit of a request that is %s", async (status) => {
+        const state = draft({ status });
+        const response = await edit({ amount: "1050.00" });
+        expect(response.status).toBe(409);
+        expect((await response.json()).error).toContain("Only a draft can be edited.");
+        expect(state.saved).toEqual([]);
+        expect(billingInvoicesUpdateMock).not.toHaveBeenCalled();
+      });
+
+      it("refuses an edit made from an older version, before or during the save", async () => {
+        const state = draft();
+        const stale = await edit({ amount: "1050.00" }, "2026-12-19T18:00:00.000000+00:00");
+        expect(stale.status).toBe(409);
+        expect(billingInvoicesUpdateMock).not.toHaveBeenCalled();
+        // Another session changes only the retention, which no other filter compares.
+        state.beforeWrite = () => { Object.assign(state.invoice, { retention_percent: 10, updated_at: "2026-12-20T18:05:00+00:00" }); };
+        const raced = await edit({ amount: "1050.00" });
+        expect(raced.status).toBe(409);
+        expect(await raced.json()).toEqual({ error: "This request changed. Reload and try again." });
+        expect(state.saved).toEqual([]);
+      });
+
+      it.each([
+        [{ amount: "0" }, 400, "above zero"],
+        [{ amount: "1,050.00" }, 422, "two decimal places"],
+        [{ amount: "10.005" }, 422, "two decimal places"],
+        [{ retentionPercent: "101" }, 422, "retention"],
+        [{ periodEnd: "2026-09-30" }, 422, "cannot end before it starts"],
+        [{ dueDate: "2026-02-30" }, 400, "valid calendar date"],
+        [{ invoiceNumber: "  " }, 400, "Invalid"],
+        [{ status: "submitted" }, 400, "Invalid"],
+        [{}, 400, "Invalid"],
+      ])("refuses %j and saves nothing", async (changes, status, message) => {
+        const state = draft();
+        const response = await edit(changes);
+        expect(response.status).toBe(status);
+        expect((await response.json()).error).toContain(message);
+        expect(state.saved).toEqual([]);
+      });
+
+      it("keeps an edit apart from a status move, an award change and an unnamed version", async () => {
+        const state = draft();
+        for (const body of [
+          { edit: { amount: "1" }, editedFrom: openedAt, status: "submitted" },
+          { edit: { amount: "1" }, editedFrom: openedAt, fundingAwardId: null },
+          { edit: { amount: "1" } },
+          { supportingDocsStatus: "complete", status: "submitted" },
+        ]) expect((await send(body)).status).toBe(400);
+        expect(state.saved).toEqual([]);
+      });
+
+      it("warns when the corrected period starts before the award was obligated", async () => {
+        const state = draft();
+        state.award.obligated_on = "2026-09-15";
+        expect(await (await edit({ notes: "Same period" })).json()).not.toHaveProperty("warnings");
+        const body = await (await edit({ periodStart: "2026-09-01" })).json();
+        expect(body.warnings).toEqual([expect.objectContaining({ code: "costs_before_obligation" })]);
+        state.awardError = { message: "not available" };
+        expect((await edit({ notes: "Again" })).status).toBe(503);
+      });
+
+      it("answers a number already used on the award as a conflict", async () => {
+        const state = draft();
+        state.writeError = { code: "23505", message: "duplicate key value" };
+        const response = await edit({ invoiceNumber: "1" });
+        expect(response.status).toBe(409);
+        expect((await response.json()).error).toContain("already uses this number");
+      });
+
+      it("saves the document status on an open request and refuses it on a settled one", async () => {
+        for (const status of ["draft", "submitted", "approved_for_payment"]) {
+          const state = draft({ status });
+          expect((await send({ supportingDocsStatus: "complete" })).status).toBe(200);
+          expect(state.saved).toEqual([{ supporting_docs_status: "complete" }]);
+        }
+        for (const status of ["paid", "rejected"]) {
+          const state = draft({ status });
+          expect((await send({ supportingDocsStatus: "complete" })).status).toBe(409);
+          expect(state.saved).toEqual([]);
+        }
+      });
+
+      it("keeps both changes with owners and administrators, and away from the Planner Agent", async () => {
+        const changes = [{ edit: { amount: "1" }, editedFrom: openedAt }, { supportingDocsStatus: "complete" }];
+        const state = draft();
+        for (const body of changes) {
+          workspaceMembersMaybeSingleMock.mockResolvedValueOnce({ data: { workspace_id: workspace.workspaceId, role: "member" }, error: null });
+          expect((await send(body)).status).toBe(403);
+          const agent = new NextRequest("http://localhost/api/invoicing/invoices/invoice-1", {
+            method: "PATCH",
+            headers: { "content-type": "application/json", "x-openplan-assistant-execution-source": "planner_agent_quick_link" },
+            body: JSON.stringify({ ...workspace, ...body }),
+          });
+          expect((await patchInvoice(agent, invoiceParams)).status).toBe(400);
+        }
+        expect(state.saved).toEqual([]);
+      });
     });
   });
 });

@@ -194,6 +194,8 @@ export type InvoiceRegisterRow = import("@/lib/grants/award-handoff").ManagedInv
   consultant_name: string | null;
   billing_basis: string;
   status: string;
+  period_start?: string | null;
+  period_end?: string | null;
   invoice_date: string | null;
   due_date: string | null;
   amount: number | string | null;
@@ -219,6 +221,8 @@ export type InvoiceRegisterRow = import("@/lib/grants/award-handoff").ManagedInv
   over_ceiling_note?: string | null;
   notes: string | null;
   created_at: string | null;
+  /** The version an edit is made from. */
+  updated_at?: string | null;
   funding_awards:
     | {
         id: string;

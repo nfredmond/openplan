@@ -6,6 +6,7 @@ import { FileSpreadsheet } from "lucide-react";
 import { InvoiceTriageLinkCopy } from "@/components/invoicing/invoice-triage-link-copy";
 import { InvoiceFundingAwardLinker } from "@/components/invoicing/invoice-funding-award-linker";
 import { InvoiceRecordComposer } from "@/components/invoicing/invoice-record-composer";
+import { InvoiceRequestEditor } from "@/components/invoicing/invoice-request-editor";
 import { InvoiceStatusAdvanceButton } from "@/components/invoicing/invoice-status-advance-button";
 import { WorkspaceRuntimeCue } from "@/components/operations/workspace-runtime-cue";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -138,7 +139,7 @@ export async function ReimbursementLane({
   // caltrans_posture stays selected as the legacy read fallback for rows that
   // predate the reimbursement-profile backfill (20260727000009).
   const invoiceRegisterSelectLegacy =
-    "id, project_id, funding_award_id, invoice_number, consultant_name, billing_basis, status, invoice_date, due_date, amount, retention_percent, retention_amount, net_amount, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, supporting_docs_status, submitted_to, caltrans_posture, notes, over_ceiling_note, created_at, funding_awards(id, title)";
+    "id, project_id, funding_award_id, invoice_number, consultant_name, billing_basis, status, period_start, period_end, invoice_date, due_date, amount, retention_percent, retention_amount, net_amount, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, supporting_docs_status, submitted_to, caltrans_posture, notes, over_ceiling_note, created_at, updated_at, funding_awards(id, title)";
   const invoiceRegisterSelect = invoiceRegisterSelectLegacy.replace(
     "caltrans_posture,",
     "caltrans_posture, reimbursement_profile_id, reimbursement_posture, reimbursement_profile_selection, paid_date, rejection_reason, resubmits_invoice_id,"
@@ -873,6 +874,9 @@ export async function ReimbursementLane({
                     {invoice.notes || rowProcessSummary}
                   </p>
                   <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 border-t border-border/50 pt-3 text-xs text-muted-foreground">
+                    {invoice.period_start || invoice.period_end ? (
+                      <span>Period {invoice.period_start ?? "start not recorded"} to {invoice.period_end ?? "end not recorded"}</span>
+                    ) : null}
                     {invoice.invoice_date ? <span>Invoice date {invoice.invoice_date}</span> : null}
                     {invoice.due_date ? <span>Due {invoice.due_date}</span> : null}
                     {invoice.status === "paid" ? <span>Paid {invoice.paid_date ?? "date not recorded"}</span> : null}
@@ -922,7 +926,7 @@ export async function ReimbursementLane({
                     fixed but allows a manual status move, as Grants' queue
                     already offers.
                   */}
-                  <div className="mt-3">
+                  <div className="mt-3 flex flex-wrap items-start gap-2">
                     <InvoiceStatusAdvanceButton
                       invoiceId={invoice.id}
                       workspaceId={workspaceId}
@@ -931,6 +935,7 @@ export async function ReimbursementLane({
                       canWrite={canWriteInvoices}
                       canResubmit={Boolean(invoice.funding_award_id) && !resubmittedIds.has(invoice.id)}
                     />
+                    <InvoiceRequestEditor workspaceId={workspaceId} request={invoice} canWrite={canWriteInvoices} />
                   </div>
 
                   <InvoiceFundingAwardLinker

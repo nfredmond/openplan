@@ -185,6 +185,18 @@ describe("actual reimbursement register row",()=>{
     expect(sources.composerCalendars).toEqual([{timeZone:timeZone??"UTC",source}]);
     expect(sources.selects).toContainEqual({table:"workspaces",columns:"time_zone, home_country_code"});
   });
+  it("lets a writer correct a draft and update its documents from the row, with the version it read", async () => {
+    sources.rows = [invoice({ status: "draft", updated_at: "2026-12-20T18:00:00+00:00", period_start: "2026-10-01", period_end: null })];
+    render(await ReimbursementLane({ workspaceId: "w1", canWriteInvoices: true, resolvedParams: {} }));
+    const item = within(document.getElementById("invoice-record-i1")!);
+    expect(item.getByText("Period 2026-10-01 to end not recorded")).toBeInTheDocument();
+    expect(item.getByRole("button", { name: "Update document status" })).toBeInTheDocument();
+    fireEvent.click(item.getByRole("button", { name: "Edit Synthetic invoice" }));
+    expect(item.getByLabelText("Gross amount")).toHaveValue("100.01");
+    expect(item.getByLabelText("Period start")).toHaveValue("2026-10-01");
+    const columns = sources.selects.find((read) => read.table === "billing_invoice_records")!.columns.split(",").map((part) => part.trim());
+    for (const field of ["updated_at", "period_start", "period_end", "retention_percent", "consultant_name"]) expect(columns).toContain(field);
+  });
   it.each(["error","missing","invalid"])("blocks payment for an unavailable %s calendar",async(kind)=>{
     sources.calendarRow=kind==="missing"?null:kind==="invalid"?{time_zone:"Invalid/Unknown",home_country_code:"US"}:{};
     sources.calendarError=kind==="error"?{message:"Private calendar failure"}:null;
