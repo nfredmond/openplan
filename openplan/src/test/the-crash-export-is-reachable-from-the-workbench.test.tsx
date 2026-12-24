@@ -235,6 +235,7 @@ describe("the crash history table from a live read", () => {
     yearsCovered: [2023], collection: { type: "FeatureCollection", features: [crash] }, retrievedAt: "2026-12-24T20:00:00.000Z",
   };
   const saved: Blob[] = [];
+  const filters = {};
 
   function open(over: Partial<SafetyLiveCrashRead> = {}) {
     saved.length = 0;
@@ -242,13 +243,15 @@ describe("the crash history table from a live read", () => {
     URL.createObjectURL = (blob) => { saved.push(blob as Blob); return "blob:table"; };
     URL.revokeObjectURL = () => undefined;
     vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
-    render(
+    const button = (props: Partial<Parameters<typeof CrashExportButton>[0]> = {}) => (
       <CrashExportButton
-        workspaceId="ws-1" projectId={null} bbox={{ minLon: -101, minLat: 39, maxLon: -99, maxLat: 41 }} filters={{}}
-        studyAreaLabel={null} liveFeatures={[crash]} liveRead={{ ...read, ...over }} disabledReason={null}
+        workspaceId="ws-1" projectId={null} bbox={{ minLon: -101, minLat: 39, maxLon: -99, maxLat: 41 }} filters={filters}
+        studyAreaLabel={null} liveFeatures={[crash]} liveRead={{ ...read, ...over }} disabledReason={null} {...props}
       />
     );
+    const { rerender } = render(button());
     fireEvent.click(screen.getByRole("button", { name: "Crash history table (CSV)" }));
+    return (props: Parameters<typeof button>[0]) => rerender(button(props));
   }
 
   afterEach(() => {
@@ -257,11 +260,13 @@ describe("the crash history table from a live read", () => {
   });
 
   it("is built in the browser from the crashes held", async () => {
-    open();
+    open({ publishedThrough: "2023-12-31" });
     await waitFor(() => expect(saved).toHaveLength(1));
     const csv = await saved[0].text();
     expect(csv).toContain("2023,1,1,Not in this source");
-    expect(csv).toContain("2 of the 3 reported crashes");
+    expect(csv).toContain("2 of the 3 reported crashes in this retrieval have no coordinates and are not counted in this table.");
+    expect(csv).not.toContain("counted in the totals");
+    expect(csv).toContain("runs through 2023-12-31.");
     expect(csv).toContain("Years with no matching crashes,2022.");
     expect(fetch).not.toHaveBeenCalled();
   });
@@ -270,5 +275,19 @@ describe("the crash history table from a live read", () => {
     open({ truncated: true });
     expect(await screen.findByRole("alert")).toHaveTextContent(/record cap/);
     expect(saved).toHaveLength(0);
+  });
+
+  it.each([
+    ["area", { bbox: { minLon: -100.5, minLat: 39, maxLon: -99, maxLat: 41 } }],
+    ["acquisition", { ingestId: "ingest-2" }],
+    ["live read", { liveRead: { ...read, retrievedAt: "2026-12-24T21:00:00.000Z" } }],
+    ["filters", { filters: { yearFrom: 2023 } }],
+  ])("clears the reason when the %s changes, and keeps it otherwise", async (_what, change) => {
+    const update = open({ truncated: true });
+    await screen.findByRole("alert");
+    update({});
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    update(change);
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });

@@ -178,7 +178,7 @@ export function describeCrashExportFilters(selection: CrashFilterSelection): str
   if (from !== undefined || to !== undefined) {
     lines.push(
       from !== undefined && to !== undefined
-        ? `Collision year: ${from}–${to}`
+        ? `Collision year: ${from} to ${to}`
         : from !== undefined
           ? `Collision year: ${from} onward`
           : `Collision year: up to ${to}`

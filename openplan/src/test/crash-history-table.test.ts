@@ -13,6 +13,7 @@ const INGEST_ID = "22222222-2222-4222-8222-222222222222";
 
 const state = vi.hoisted(() => ({
   matched: 12 as number | null,
+  reported: 12,
   truncated: false,
   hasIngest: true,
   rows: [] as Array<Record<string, unknown>>,
@@ -36,8 +37,8 @@ vi.mock("@/lib/supabase/server", () => ({
           if (table === "safety_crash_ingests") {
             const ingest = {
               id: INGEST_ID, project_id: null, status: "ready", source_id: "odot-or", severity_completeness: "kabco_full",
-              crash_count: 12, geocoded_count: 12, stored_count: 12, truncated: state.truncated, years_requested: [2021, 2022, 2023],
-              dimension_coverage: null, involvement_basis: null,
+              crash_count: state.reported, geocoded_count: 12, stored_count: 12, truncated: state.truncated, years_requested: [2021, 2022, 2023],
+              dimension_coverage: null, involvement_basis: null, published_through: "2023-06-30", published_through_provenance: null,
             };
             return { data: state.hasIngest ? [ingest] : [], error: null };
           }
@@ -114,6 +115,10 @@ function input(over: Partial<Input> = {}): Input {
     studyArea: readCrashStudyAreaCoverage(null),
     yearsRequested: [2021, 2022, 2023],
     involvementBasis: "party_rows",
+    reportedCount: features.length,
+    geocodedCount: features.length,
+    publishedThrough: null,
+    publishedThroughProvenance: null,
     ...over,
   };
 }
@@ -143,11 +148,12 @@ describe("the table", () => {
     });
   });
 
-  it("names a missing serious-injury split instead of printing 0", () => {
-    const rows = table(buildCrashHistoryCsv(input({ sourceId: null, severityCompleteness: "fatal_injury_only" })));
-    for (const year of ["2021", "2022", "2023", "Year not reported", "Total"]) {
-      expect(rows[year][2]).toBe("Not separated by this source");
-    }
+  it.each([
+    ["the source's person records were not joined", "ccrs-ca", "Not separated (injured-person records not joined)"],
+    ["the source is not named", null, "Not available; severity coverage not recorded"],
+  ])("names a missing serious-injury split instead of printing 0 when %s", (_case, sourceId, words) => {
+    const rows = table(buildCrashHistoryCsv(input({ sourceId, severityCompleteness: "fatal_injury_only" })));
+    for (const year of ["2021", "2022", "2023", "Year not reported", "Total"]) expect(rows[year][2]).toBe(words);
     expect(rows.Total[1]).toBe("2");
   });
 
@@ -170,7 +176,7 @@ describe("the table", () => {
 
   it("reports motorcyclists only from person records", () => {
     const rows = table(buildCrashHistoryCsv(input({ involvementBasis: "crash_flags" })));
-    expect(rows.Total[9]).toBe("Not reported by this source");
+    expect(rows.Total[9]).toBe("No person records joined");
     expect(rows.Total[7]).toBe("3");
   });
 
@@ -182,10 +188,31 @@ describe("the table", () => {
     expect(csv).toContain("Years with no matching crashes,2020.");
     expect(csv).not.toContain("An empty people-killed");
   });
+
+  it("says crashes without coordinates are left out of its totals", () => {
+    expect(buildCrashHistoryCsv(input({ reportedCount: 1034 }))).toContain(
+      'Not in this table,"1,022 of the 1,034 reported crashes in this retrieval have no coordinates and are not counted in this table."'
+    );
+    expect(buildCrashHistoryCsv(input({ reportedCount: 13 }))).toContain("1 of the 13 reported crashes in this retrieval has no coordinates and is not");
+    expect(buildCrashHistoryCsv(input())).not.toContain("coordinates");
+  });
+
+  it("says how far the source's data runs", () => {
+    expect(buildCrashHistoryCsv(input({ publishedThrough: "2023-06-30" }))).toContain(
+      "Published data,The source states that its published data runs through 2023-06-30."
+    );
+    expect(buildCrashHistoryCsv(input())).toContain("The source supplied no exact publication cutoff");
+  });
+
+  it("writes a year range with no dash a spreadsheet can garble", () => {
+    const csv = buildCrashHistoryCsv(input({ selection: { yearFrom: 2021, yearTo: 2023 } }));
+    expect(csv).toContain("Filter,Collision year: 2021 to 2023");
+    expect(csv).not.toMatch(/[^\x00-\x7f]/);
+  });
 });
 
 describe("the refusal", () => {
-  const whole = { truncated: false, matchedCount: 12, readCount: 12, limit: 20 };
+  const whole = { truncated: false, matchedCount: 12, readCount: 12, unusableCount: 0, limit: 20 };
   it("passes a whole read, with or without a limit", () => {
     expect(crashHistoryRefusal(whole)).toBeNull();
     expect(crashHistoryRefusal({ ...whole, limit: null })).toBeNull();
@@ -196,7 +223,8 @@ describe("the refusal", () => {
     [{ matchedCount: null }, /could not be counted/],
     [{ matchedCount: 0, readCount: 0 }, /No crashes match/],
     [{ matchedCount: 21, readCount: null }, /21 crashes match and this table can count 20/],
-    [{ readCount: 11 }, /Only 11 of 12/],
+    [{ readCount: 11 }, /Only 11 of 12 .* Try again/],
+    [{ readCount: 11, unusableCount: 1 }, /1 of 12 matching crashes cannot be used, so there is no table\. Retrieve the crashes again\.$/],
   ])("withholds the table for %o", (over, reason) => {
     expect(crashHistoryRefusal({ ...whole, ...over })).toMatch(reason);
   });
@@ -209,6 +237,7 @@ describe("the route", () => {
 
   beforeEach(() => {
     state.matched = 12;
+    state.reported = 12;
     state.truncated = false;
     state.hasIngest = true;
     state.pageReads = 0;
@@ -227,7 +256,18 @@ describe("the route", () => {
     expect(response.headers.get("content-disposition")).toMatch(/openplan-crash-history-\d{4}-\d{2}-\d{2}\.csv/);
     const rows = table(await response.text());
     expect(rows.Total.slice(0, 6)).toEqual(["12", "2", "3", "3", "3", "1"]);
-    expect(rows.Total[9]).toBe("Not reported by this source");
+    expect(rows.Total[9]).toBe("No person records joined");
+  });
+
+  it("does not claim the crashes without coordinates, and says how far the data runs", async () => {
+    const whole = await (await get()).text();
+    expect(whole).not.toMatch(/counted in the totals|coordinates/);
+    expect(whole).toContain("runs through 2023-06-30.");
+    state.reported = 15;
+    const short = await (await get()).text();
+    expect(short).not.toContain("counted in the totals");
+    expect(short).toContain("3 of the 15 reported crashes in this retrieval have no coordinates and are not counted in this table.");
+    expect(table(short).Total[0]).toBe("12");
   });
 
   async function expectRefusal(reason: RegExp) {
@@ -246,8 +286,10 @@ describe("the route", () => {
   });
 
   it("refuses when rows are missing, unusable or uncounted", async () => {
-    state.rows[3].severity = "not a band";
+    const row = state.rows.pop()!;
     await expectRefusal(/Only 11 of 12/);
+    state.rows.push({ ...row, severity: "not a band" });
+    await expectRefusal(/1 of 12 matching crashes cannot be used/);
     state.matched = null;
     await expectRefusal(/could not be counted/);
   });

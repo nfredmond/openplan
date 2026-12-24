@@ -13,7 +13,6 @@ import { readCrashStudyAreaCoverage } from "@/lib/safety/crash-study-area";
 import { downloadText } from "@/lib/export/download";
 import { crashFilterSearchParams, type CrashFilterSelection } from "@/lib/safety/crash-filters";
 import {
-  describeGeocodingShortfall,
   SAFETY_CRASH_DATA_CAVEAT,
   SAFETY_LIVE_READ_CAVEAT,
   SAFETY_SCREENING_CAVEAT,
@@ -82,9 +81,10 @@ export function CrashExportButton({
   disabledReason: string | null;
 }) {
   const [downloading, setDownloading] = useState<CrashExportFormat | null>(null);
-  // Kept with the filters it was about, so changing them clears it.
-  const [failure, setFailure] = useState<{ message: string; filters: CrashFilterSelection } | null>(null);
-  const fail = (message: string) => setFailure({ message, filters });
+  // Kept with the request it was about, so changing the filters, area or data clears it.
+  const request = JSON.stringify([filters, bbox, projectId, ingestId ?? null, liveRead?.retrievedAt ?? null]);
+  const [failure, setFailure] = useState<{ message: string; request: string } | null>(null);
+  const fail = (message: string) => setFailure({ message, request });
 
   function downloadLive(format: CrashExportFormat) {
     if (!liveFeatures) return;
@@ -121,22 +121,25 @@ export function CrashExportButton({
         truncated: liveRead.truncated,
         matchedCount: liveFeatures.length,
         readCount: liveFeatures.length,
+        unusableCount: 0,
         limit: null,
       });
       if (refusal) {
         fail(refusal);
         return;
       }
-      const geocodingShortfall = describeGeocodingShortfall(liveRead.crashCount, liveRead.geocodedCount);
       const table = buildCrashHistoryCsv({
         ...input,
-        caveats: geocodingShortfall ? [geocodingShortfall, ...input.caveats] : input.caveats,
         sourceId: liveRead.sourceId ?? null,
         severityCompleteness: liveRead.severityCompleteness,
         studyArea: liveRead.studyArea ?? readCrashStudyAreaCoverage(null),
         yearsRequested: liveRead.yearsRequested,
         // A live read joins no person records.
         involvementBasis: null,
+        reportedCount: liveRead.crashCount,
+        geocodedCount: liveRead.geocodedCount,
+        publishedThrough: liveRead.publishedThrough ?? null,
+        publishedThroughProvenance: liveRead.publishedThroughProvenance ?? null,
       });
       downloadText(table, crashExportFilename(format, generatedAt), "text/csv;charset=utf-8");
       return;
@@ -225,7 +228,7 @@ export function CrashExportButton({
           {FORMAT_LABELS[format]}
         </button>
       ))}
-      {failure && failure.filters === filters ? (
+      {failure && failure.request === request ? (
         <p role="alert" className="w-full text-xs text-destructive">{failure.message}</p>
       ) : null}
       <p className="text-xs text-muted-foreground">

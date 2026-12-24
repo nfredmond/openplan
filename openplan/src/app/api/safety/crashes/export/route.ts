@@ -24,7 +24,6 @@ import {
 import { buildCrashHistoryCsv, crashHistoryRefusal } from "@/lib/safety/crash-history-table";
 import { readCrashStudyAreaCoverage } from "@/lib/safety/crash-study-area";
 import {
-  describeGeocodingShortfall,
   SAFETY_CRASH_DATA_CAVEAT,
   SAFETY_GEOCODING_CAVEAT,
   SAFETY_PDO_COMPARABILITY_CAVEAT,
@@ -265,7 +264,7 @@ export async function GET(request: NextRequest) {
     const matchedCount = countResult.error ? null : countResult.count ?? null;
     const historyCoverage = { truncated: acquisition.truncated, matchedCount, limit: EXPORT_MAX_ROWS };
     if (query.format === "history") {
-      const refusal = crashHistoryRefusal({ ...historyCoverage, readCount: null });
+      const refusal = crashHistoryRefusal({ ...historyCoverage, readCount: null, unusableCount: 0 });
       if (refusal) return refuseHistory(refusal);
     }
 
@@ -322,17 +321,16 @@ export async function GET(request: NextRequest) {
     }
 
     if (query.format === "history") {
-      const refusal = crashHistoryRefusal({ ...historyCoverage, readCount: features.length });
+      const refusal = crashHistoryRefusal({ ...historyCoverage, readCount: features.length, unusableCount: undrawableCount });
       if (refusal) return refuseHistory(refusal);
     }
 
     const sourceIds = Array.from(new Set(features.map((feature) => feature.properties.sourceId)));
     const adapters = sourceIds.map((id) => getCrashSourceById(id)).filter((adapter) => adapter !== null);
 
-    const geocodingShortfall = query.format === "history"
-      ? describeGeocodingShortfall(acquisition.crashCount, acquisition.geocodedCount)
-      : null;
-    const caveats: string[] = [SAFETY_CRASH_DATA_CAVEAT, geocodingShortfall ?? SAFETY_GEOCODING_CAVEAT];
+    const caveats: string[] = [SAFETY_CRASH_DATA_CAVEAT];
+    // That sentence is about the map. The history table states its own shortfall.
+    if (query.format !== "history") caveats.push(SAFETY_GEOCODING_CAVEAT);
     if (features.some((feature) => feature.properties.severity === "unknown")) {
       caveats.push(SAFETY_UNCLASSIFIED_SEVERITY_CAVEAT);
     }
@@ -385,6 +383,10 @@ export async function GET(request: NextRequest) {
           studyArea: readCrashStudyAreaCoverage(acquisition.dimensionCoverage),
           yearsRequested: acquisition.yearsRequested,
           involvementBasis: acquisition.involvementBasis,
+          reportedCount: acquisition.crashCount,
+          geocodedCount: acquisition.geocodedCount,
+          publishedThrough: acquisition.publishedThrough ?? null,
+          publishedThroughProvenance: acquisition.publishedThroughProvenance ?? null,
         })
       : format === "csv" ? buildCrashExportCsv(input) : buildCrashExportGeoJson(input);
 
