@@ -63,7 +63,7 @@ export type ReportEngagementItemRecord = {
 /** The most approved comments one report prints. The count of all of them is always printed. */
 export const REPORT_APPROVED_COMMENT_LIMIT = 100;
 
-export type ReportApprovedComments = {
+type ReportApprovedComments = {
   /** Every approved comment that has words. */
   total: number;
   /** How many of them are in `groups`: the newest, up to the limit. */
@@ -344,7 +344,7 @@ const UNCATEGORIZED_COMMENTS_LABEL = "No category";
  * Undefined when any approved comment came without its text: the caller did
  * not read it, and a partial list would pass as everything that was said.
  */
-export function buildReportApprovedComments(
+function buildReportApprovedComments(
   categories: ReadonlyArray<Pick<ReportEngagementCategoryRecord, "id" | "label">>,
   items: ReadonlyArray<ReportEngagementItemRecord>
 ): ReportApprovedComments | undefined {

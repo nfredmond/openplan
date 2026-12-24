@@ -25,10 +25,11 @@ import {
 } from "@/lib/reports/catalog";
 import { formatEvidenceTimestamp } from "@/lib/grants/evidence-timestamp";
 import { calendarDayOf, UTC_TIME_ZONE, wallClockTimeOf } from "@/lib/time/workspace-calendar";
+import { calendarDateInTimeZone } from "@/lib/work/deadlines";
 
 /**
  * Every date and time a report prints, in the agency's time zone with the zone
- * named: "Nov 14, 2026, 9:33 AM PST". A stored date prints as the date alone
+ * named: "Nov 14, 2026, 09:33 PST". A stored date prints as the date alone
  * and is never moved into a zone. With no zone it prints UTC, "Nov 14, 2026,
  * 17:33 UTC". The cover used to print "11/14/2026, 5:33:55 PM" in the server's
  * zone with no zone named (KI-2026-11-14-304), and then every time in UTC,
@@ -481,11 +482,20 @@ function jurisdictionReadinessMarkup(payload: ReportGenerationData["jurisdiction
         ${entry.administrativeGuidance ? `<h4>Separate administrative state-level guidance, identity unverified</h4>${jurisdictionReadinessMarkup(entry.administrativeGuidance)}` : ""}</article>`).join("") : "<p>Jurisdiction explicitly unresolved. No study-place fallback applies.</p>"}
       </section>`;
   }
-  const reports = payload.reports
-    .map((report) => `<article class="run-card">
+  // Jobs with the same answer share one card. A place OpenPlan has not
+  // assessed gave the same card once per job, five times over two pages.
+  const grouped = new Map<string, { report: (typeof payload.reports)[number]; labels: string[] }>();
+  for (const report of payload.reports) {
+    const key = JSON.stringify([report.statusLabel, report.applicability, report.limitations, report.authorities, report.sources]);
+    const group = grouped.get(key);
+    if (group) group.labels.push(report.job.label);
+    else grouped.set(key, { report, labels: [report.job.label] });
+  }
+  const reports = [...grouped.values()]
+    .map(({ report, labels }) => `<article class="run-card">
       <div class="run-head">
         <div>
-          <h3>${esc(report.job.label)}</h3>
+          <h3>${esc(labels.join(", "))}</h3>
           <p class="meta">${esc(report.statusLabel)}</p>
         </div>
       </div>
@@ -514,6 +524,17 @@ function jurisdictionReadinessMarkup(payload: ReportGenerationData["jurisdiction
   </section>`;
 }
 
+/** Whether a record's date is later than the moment (or, for a stored date, the agency's day) the report was generated. */
+function isAfterGeneration(at: string | null | undefined, generatedAt: string | undefined): boolean {
+  if (!at) return false;
+  const generated = generatedAt ? new Date(generatedAt) : new Date();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(at.trim())) {
+    return at.trim() > calendarDateInTimeZone(generated, reportTimeZone ?? UTC_TIME_ZONE);
+  }
+  const time = new Date(at).getTime();
+  return Number.isFinite(time) && time > generated.getTime();
+}
+
 function timelineMarkup(data: ReportGenerationData): string {
   const items = [
     ...data.deliverables.map((item) => ({ ...item, kind: "Deliverable" })),
@@ -522,6 +543,9 @@ function timelineMarkup(data: ReportGenerationData): string {
     ...data.decisions.map((item) => ({ ...item, kind: "Decision" })),
     ...data.meetings.map((item) => ({ ...item, kind: "Meeting" })),
   ]
+    // Activity is what has happened. A deliverable due next month or a meeting
+    // not yet held is listed in its own section, not here.
+    .filter((item) => !isAfterGeneration(item.at, data.generatedAt))
     .sort((left, right) => {
       const leftTime = left.at ? new Date(left.at).getTime() : 0;
       const rightTime = right.at ? new Date(right.at).getTime() : 0;
@@ -1123,7 +1147,19 @@ function estimatedProjectCostMarkup(project: ProjectRecord): string {
   const priceYear = project.estimated_cost_basis_year
     ? ` Price year ${esc(String(project.estimated_cost_basis_year))}.`
     : " Price year not entered.";
-  return `<p><strong>Planning-level estimated project cost:</strong> ${esc(formatProjectEstimate(project.estimated_cost_amount, project.estimated_cost_currency))}.${priceYear}${source} This is separate from the project-management budget, funding need, and awards.</p>`;
+  // Written like every other amount in the report ("$1,840,000"), cents only
+  // when the estimate has them. `formatProjectEstimate` still decides whether
+  // the stored value is a usable estimate at all.
+  const checked = formatProjectEstimate(project.estimated_cost_amount, project.estimated_cost_currency);
+  const wholeAmount = /^\d+(?:\.0+)?$/.test(String(project.estimated_cost_amount).trim());
+  const amount = /\d/.test(checked)
+    ? formatMoney(project.estimated_cost_amount, {
+        precision: wholeAmount ? "whole" : "hundredths",
+        currency: project.estimated_cost_currency,
+        absent: checked,
+      })
+    : checked;
+  return `<p><strong>Planning-level estimated project cost:</strong> ${esc(amount)}.${priceYear}${source} This is separate from the project-management budget, funding need, and awards.</p>`;
 }
 
 function projectRecordsProvenanceMarkup(data: ReportGenerationData): string {
@@ -1263,6 +1299,9 @@ function packetGeographyBodyMarkup(data: ReportGenerationData): string {
     </div>`;
   }
 
+  // The first caveat is printed under the drawing, so the list holds the rest.
+  const furtherCaveats = figure.caveats.slice(1);
+
   return `<figure class="geo-figure">
       ${packetGeographySvg(figure)}
       <figcaption>
@@ -1284,10 +1323,14 @@ function packetGeographyBodyMarkup(data: ReportGenerationData): string {
         </ul>
       </div>
       <div>
-        <h3>Read it with these in mind</h3>
+        ${
+          furtherCaveats.length > 0
+            ? `<h3>Read it with these in mind</h3>
         <ul class="record-list">
-          ${figure.caveats.map((caveat) => `<li>${esc(caveat)}</li>`).join("")}
-        </ul>
+          ${furtherCaveats.map((caveat) => `<li>${esc(caveat)}</li>`).join("")}
+        </ul>`
+            : ""
+        }
         ${projectLink}
       </div>
     </div>`;
@@ -2001,7 +2044,7 @@ function sectionMarkup(sectionKey: string, data: ReportGenerationData): string {
       <div><span class="metric-label">Project status</span><strong>${esc(titleize(data.project.status))}</strong></div>
       <div><span class="metric-label">Plan type</span><strong>${esc(titleize(data.project.plan_type))}</strong></div>
       <div><span class="metric-label">Delivery phase</span><strong>${esc(titleize(data.project.delivery_phase))}</strong></div>
-      <div><span class="metric-label">Linked runs</span><strong>${data.runs.length}</strong></div>
+      ${data.runs.length > 0 ? `<div><span class="metric-label">Linked runs</span><strong>${data.runs.length}</strong></div>` : ""}
     </div>
     ${data.projectFundingSnapshot ? `<div class="metrics-grid" style="margin-top: 14px;">
       <div><span class="metric-label">Funding posture</span><strong>${esc(data.projectFundingSnapshot.label)}</strong></div>
@@ -2009,7 +2052,7 @@ function sectionMarkup(sectionKey: string, data: ReportGenerationData): string {
       <div><span class="metric-label">Pipeline posture</span><strong>${esc(data.projectFundingSnapshot.pipelineLabel)}</strong></div>
       <div><span class="metric-label">Reimbursement</span><strong>${esc(data.projectFundingSnapshot.reimbursementLabel)}</strong></div>
     </div>` : ""}
-    <p>${esc(data.report.summary || data.project.summary || "No executive summary has been authored yet. This packet reflects current structured records and linked run evidence only.")}</p>
+    ${data.report.summary ? "" : `<p>${esc(data.project.summary || "No executive summary has been authored yet. This packet reflects current structured records and linked run evidence only.")}</p>`}
     ${engagementHandoffMarkup(data)}`;
   }
 
@@ -2369,7 +2412,7 @@ function reportDocument(
           <div><dt>Report Type</dt><dd>${esc(formatReportTypeLabel(report.report_type))}</dd></div>
           <div><dt>Created</dt><dd>${esc(formatDateTime(report.created_at))}</dd></div>
           <div><dt>Generated</dt><dd>${esc(formatDateTime(generatedAt))}</dd></div>
-          <div><dt>${isProject ? "Linked Runs" : "Cited Runs"}</dt><dd>${target.runs}</dd></div>
+          ${target.runs > 0 ? `<div><dt>${isProject ? "Linked Runs" : "Cited Runs"}</dt><dd>${target.runs}</dd></div>` : ""}
         </dl>
         ${isProject ? estimatedProjectCostMarkup(target.project) : ""}
       </header>
@@ -2495,7 +2538,7 @@ function campaignSectionMarkup(sectionKey: string, data: CampaignReportGeneratio
       <div><span class="metric-label">Total items</span><strong>${counts.totalItems}</strong></div>
       <div><span class="metric-label">Handoff-ready</span><strong>${counts.moderationQueue.readyForHandoffCount}</strong></div>
     </div>
-    <p>${esc(data.report.summary || campaign.summary || "No executive summary has been authored yet. This packet reflects current engagement records and cited run evidence only.")}</p>
+    ${data.report.summary ? "" : `<p>${esc(campaign.summary || "No executive summary has been authored yet. This packet reflects current engagement records and cited run evidence only.")}</p>`}
     ${engagementHandoffMarkup(data)}`;
   }
 
@@ -2547,7 +2590,7 @@ function campaignSectionMarkup(sectionKey: string, data: CampaignReportGeneratio
  * before campaigns had their own section list holds a project's sections and
  * no engagement section, and printed nothing anyone said.
  */
-export function campaignReportSections(
+function campaignReportSections(
   sections: CampaignReportGenerationData["sections"]
 ): CampaignReportGenerationData["sections"] {
   const printed = sections
