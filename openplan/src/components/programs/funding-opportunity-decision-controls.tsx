@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Loader2, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -56,6 +57,7 @@ export function FundingOpportunityDecisionControls({
   initialReadinessNotes,
   initialDecisionRationale,
   modelingSupport,
+  awardHref = null,
 }: {
   opportunityId: string;
   initialDecisionState: (typeof FUNDING_OPPORTUNITY_DECISION_OPTIONS)[number]["value"];
@@ -64,9 +66,12 @@ export function FundingOpportunityDecisionControls({
   initialReadinessNotes?: string | null;
   initialDecisionRationale?: string | null;
   modelingSupport?: FundingOpportunityDecisionModelingSupport | null;
+  /** Where to record the award once the decision is Awarded; null when an award record exists. */
+  awardHref?: string | null;
 }) {
   const router = useRouter();
   const [decisionState, setDecisionState] = useState(initialDecisionState);
+  const [savedDecisionState, setSavedDecisionState] = useState(initialDecisionState);
   const [expectedAwardAmount, setExpectedAwardAmount] = useState(initialExpectedAwardAmount?.toString() ?? "");
   const [fitNotes, setFitNotes] = useState(initialFitNotes ?? "");
   const [readinessNotes, setReadinessNotes] = useState(initialReadinessNotes ?? "");
@@ -91,6 +96,9 @@ export function FundingOpportunityDecisionControls({
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           decisionState,
+          // Newly awarded: the call's own status follows. Saving notes later
+          // must not undo a status the planner has since changed.
+          ...(decisionState === "awarded" && savedDecisionState !== "awarded" ? { status: "awarded" } : {}),
           expectedAwardAmount: toOptionalNumber(expectedAwardAmount),
           fitNotes: fitNotes || null,
           readinessNotes: readinessNotes || null,
@@ -98,12 +106,20 @@ export function FundingOpportunityDecisionControls({
         }),
       });
 
-      const payload = (await response.json()) as { error?: string };
+      const payload = (await response.json()) as {
+        error?: string;
+        opportunity?: { opportunity_status?: string };
+      };
       if (!response.ok) {
         throw new Error(payload.error || "Failed to save funding decision");
       }
 
-      setMessage("Funding decision saved.");
+      setSavedDecisionState(decisionState);
+      setMessage(
+        decisionState !== "awarded" && payload.opportunity?.opportunity_status === "awarded"
+          ? "Funding decision saved. The status is still Awarded. Change it under Edit details in Grants."
+          : "Funding decision saved."
+      );
       router.refresh();
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : "Failed to save funding decision");
@@ -273,6 +289,11 @@ export function FundingOpportunityDecisionControls({
         </Button>
         {message ? <p role="status" className="text-sm text-emerald-700 dark:text-emerald-300">{message}</p> : null}
         {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
+        {awardHref && savedDecisionState === "awarded" ? (
+          <Link href={awardHref} className="text-sm font-semibold underline">
+            Record the award
+          </Link>
+        ) : null}
       </div>
     </div>
   );
