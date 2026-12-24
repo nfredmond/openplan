@@ -38,6 +38,13 @@ export type FundingOpportunityDecisionModelingSupport = {
   recommendedDecisionState: FundingOpportunityDecision;
 };
 
+/**
+ * The modeling advice helps make the pursue-or-skip call. Once an application
+ * is under review, awarded or denied that call is behind it: an awarded grant
+ * was still told to "keep monitoring" and offered "Set decision to Monitor".
+ */
+const PAST_THE_PURSUIT_CALL: readonly FundingOpportunityDecision[] = ["under_review", "awarded", "denied"];
+
 function getDecisionLabel(value: FundingOpportunityDecision) {
   return (
     FUNDING_OPPORTUNITY_DECISION_OPTIONS.find((option) => option.value === value)?.label ?? value
@@ -81,6 +88,8 @@ export function FundingOpportunityDecisionControls({
     : null;
   const recommendationAlreadyApplied =
     modelingSupport?.recommendedDecisionState === decisionState;
+  // Read from the form, so the advice returns if the planner moves the decision back.
+  const adviceApplies = !PAST_THE_PURSUIT_CALL.includes(decisionState);
 
   async function handleSave() {
     setMessage(null);
@@ -177,7 +186,7 @@ export function FundingOpportunityDecisionControls({
           </div>
         </div>
 
-        {modelingSupport ? (
+        {modelingSupport && adviceApplies ? (
           <div className="border-l-2 border-sky-400/60 pl-4 text-sm">
             <div className="space-y-3">
               <div className="flex flex-wrap items-start justify-between gap-3">
