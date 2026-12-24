@@ -119,7 +119,7 @@ export function AerialEvidencePackageCreator({
       {
         id: "state",
         title: "Package status",
-        hint: "Both can change as the package moves through QA.",
+        hint: "You cannot change these after you log the package.",
         fields: [
           { name: "status", label: "a status" },
           { name: "verificationReadiness", label: "a verification readiness" },
