@@ -239,21 +239,6 @@ export function getRtpPacketActionButtonLabel(args: {
   return "Refresh packet artifact";
 }
 
-export function getRtpRegistryDominantActionLabel(actionKey: RtpRegistryDominantActionKey) {
-  switch (actionKey) {
-    case "createPacket":
-      return "Create first RTP packets";
-    case "resetAndRegenerate":
-      return "Reset and regenerate RTP packets";
-    case "generateFirstArtifact":
-      return "Generate first packet artifacts";
-    case "refreshArtifact":
-      return "Refresh stale RTP packets";
-    default:
-      return null;
-  }
-}
-
 export function resolveReportPacketSourceUpdatedAt(
   values: Array<string | null | undefined>
 ): string | null {
