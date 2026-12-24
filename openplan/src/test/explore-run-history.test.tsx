@@ -207,7 +207,7 @@ describe("useExploreRunHistory", () => {
     await act(async () => Promise.resolve());
     expect(navigationMocks.replace).not.toHaveBeenCalled();
 
-    releaseFetch({ ok: true, json: async () => ({ runs: [buildRun()] }) });
+    releaseFetch({ ok: true, json: async () => ({ run: buildRun() }) });
     await waitFor(() => expect(props.setAnalysisResult).toHaveBeenCalled());
     vi.unstubAllGlobals();
   });
@@ -216,7 +216,7 @@ describe("useExploreRunHistory", () => {
     navigationMocks.searchParams = new URLSearchParams("runId=run-baseline");
     vi.stubGlobal("fetch", vi.fn(async () => ({
       ok: true,
-      json: async () => ({ runs: [buildRun({ project_id: "project-saved" })] }),
+      json: async () => ({ run: buildRun({ project_id: "project-saved" }) }),
     })));
     const setSelectedProjectId = vi.fn();
     const props = buildHookProps({ analysisResult: null, setSelectedProjectId });
@@ -235,6 +235,61 @@ describe("useExploreRunHistory", () => {
         { scroll: false },
       ),
     );
+    vi.unstubAllGlobals();
+  });
+
+  /** Answers each by-id read from `stored`; any other request fails the test. */
+  function stubStoredRuns(stored: Record<string, Run>) {
+    const fetchMock = vi.fn(async (url: string) => {
+      const params = new URL(url, "http://localhost").searchParams;
+      const id = params.get("id");
+      if (!id) throw new Error(`Unexpected list read: ${url}`);
+      return stored[id]
+        ? { ok: true, status: 200, json: async () => ({ run: stored[id] }) }
+        : { ok: false, status: 404, json: async () => ({ error: "Run not found" }) };
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    return fetchMock;
+  }
+
+  it("opens a linked pair by reading only those two runs", async () => {
+    navigationMocks.searchParams = new URLSearchParams("runId=run-old&baselineRunId=run-baseline");
+    const fetchMock = stubStoredRuns({ "run-old": buildRun({ id: "run-old" }), "run-baseline": buildRun() });
+    const props = buildHookProps({ analysisResult: null });
+    const { result } = renderHook(() => useExploreRunHistory(props));
+
+    await waitFor(() => expect(result.current.comparisonRun?.id).toBe("run-baseline"));
+    expect(props.setAnalysisResult).toHaveBeenCalledWith(expect.objectContaining({ runId: "run-old" }));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    vi.unstubAllGlobals();
+  });
+
+  it("opens the run and says so when the linked baseline is missing", async () => {
+    navigationMocks.searchParams = new URLSearchParams("runId=run-old&baselineRunId=run-gone");
+    stubStoredRuns({ "run-old": buildRun({ id: "run-old" }) });
+    const props = buildHookProps({ analysisResult: null });
+    const { result } = renderHook(() => useExploreRunHistory(props));
+
+    await waitFor(() =>
+      expect(props.setError).toHaveBeenLastCalledWith(
+        "The baseline run in this link was not found. Choose another from the run history."
+      )
+    );
+    expect(props.setAnalysisResult).toHaveBeenCalledWith(expect.objectContaining({ runId: "run-old" }));
+    expect(result.current.comparisonRun).toBeNull();
+    vi.unstubAllGlobals();
+  });
+
+  it("says a linked run was not found", async () => {
+    navigationMocks.searchParams = new URLSearchParams("runId=run-gone");
+    stubStoredRuns({});
+    const props = buildHookProps({ analysisResult: null });
+    renderHook(() => useExploreRunHistory(props));
+
+    await waitFor(() =>
+      expect(props.setError).toHaveBeenCalledWith("The run in this link was not found in this workspace.")
+    );
+    expect(props.setAnalysisResult).not.toHaveBeenCalled();
     vi.unstubAllGlobals();
   });
 });
