@@ -17,6 +17,21 @@ describe("project funding stack summary", () => {
     expect(Number.isNaN(summary.committedFundingAmount)).toBe(true);
   });
 
+  it("counts a call as awarded by its status, its decision or its notice, once each", () => {
+    const snapshot = buildProjectFundingSnapshot({
+      profile: null,
+      awards: [],
+      opportunities: [
+        { opportunity_status: "awarded", decision_state: "awarded" },
+        { opportunity_status: "open", decision_state: "awarded" },
+        { opportunity_status: "open", decision_state: "monitor", has_source_backed_issuance: true },
+        { opportunity_status: "open", decision_state: "pursue" },
+        { opportunity_status: "closed", decision_state: "denied" },
+      ],
+    });
+    expect(snapshot.awardedOpportunityCount).toBe(3);
+  });
+
   it("does not call an unrelated project edit a funding-source update", () => {
     const snapshot = buildProjectFundingSnapshot({
       profile: null,
