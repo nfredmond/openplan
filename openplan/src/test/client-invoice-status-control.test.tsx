@@ -120,6 +120,30 @@ describe("ClientInvoiceStatusControl", () => {
     expect(sentBody(fetchMock)).toEqual({ workspaceId: WORKSPACE_ID, status: "sent", sentDate: "2026-12-01" });
   });
 
+  it("lets a draft dated after today be marked sent, with no earliest day", async () => {
+    const fetchMock = vi.fn(async () => ({ ok: true, json: async () => ({}) }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderControl("draft", true, { invoiceDate: "2027-01-01" });
+    fireEvent.click(screen.getByRole("button", { name: "Mark sent" }));
+
+    // A min after the max would leave no valid day and block every submit.
+    const date = screen.getByLabelText("Sent date") as HTMLInputElement;
+    expect(date).not.toHaveAttribute("min");
+    expect(date).toHaveAttribute("max", "2026-12-24");
+    expect(date.validity.valid).toBe(true);
+
+    fireEvent.click(screen.getByRole("button", { name: "Mark sent" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(sentBody(fetchMock)).toEqual({ workspaceId: WORKSPACE_ID, status: "sent", sentDate: "2026-12-24" });
+  });
+
+  it("keeps an invoice dated today as the earliest sent day", () => {
+    renderControl("draft", true, { invoiceDate: "2026-12-24" });
+    fireEvent.click(screen.getByRole("button", { name: "Mark sent" }));
+    expect(screen.getByLabelText("Sent date")).toHaveAttribute("min", "2026-12-24");
+  });
+
   it("sends the paid date the planner entered, no earlier than the sent date", async () => {
     const fetchMock = vi.fn(async () => ({ ok: true, json: async () => ({}) }));
     vi.stubGlobal("fetch", fetchMock);

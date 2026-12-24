@@ -101,7 +101,9 @@ export function ClientInvoiceStatusControl({
   }
 
   const nextStep = status === "draft" ? "sent" : status === "sent" ? "paid" : null;
-  const earliestDay = dating === "sent" ? invoiceDate : sentDate ?? invoiceDate;
+  // An invoice dated ahead of today sets no lower limit, or no day would be valid.
+  const invoiceDayLimit = invoiceDate && today && invoiceDate > today ? null : invoiceDate;
+  const earliestDay = dating === "sent" ? invoiceDayLimit : sentDate ?? invoiceDayLimit;
   const dateInputId = `client-invoice-date-${invoiceId}`;
   const calendarNoteId = `client-invoice-calendar-${invoiceId}`;
 

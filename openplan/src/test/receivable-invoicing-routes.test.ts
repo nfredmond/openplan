@@ -1442,6 +1442,35 @@ describe("PATCH /api/invoicing/client-invoices/[invoiceId]: an entered sent or p
     expect(await response.json()).toEqual({ error: "The paid date cannot be before the invoice date." });
   });
 
+  it("lets a draft dated after today be marked sent today, and still refuses a future sent date", async () => {
+    invoiceIs({ status: "draft", invoice_date: "2026-10-20" });
+    const response = await patch({ status: "sent", sentDate: "2026-10-12" });
+    expect(response.status).toBe(200);
+    expect(invoiceUpdateMock).toHaveBeenCalledWith({ status: "sent", sent_date: "2026-10-12" });
+
+    invoiceUpdateMock.mockClear();
+    invoiceIs({ status: "draft", invoice_date: "2026-10-20" });
+    const ahead = await patch({ status: "sent", sentDate: "2026-10-20" });
+    expect(ahead.status).toBe(422);
+    expect(await ahead.json()).toEqual({ error: "The sent date is in the future on the workspace calendar." });
+    expect(invoiceUpdateMock).not.toHaveBeenCalled();
+  });
+
+  it("holds a sent date to an invoice dated today", async () => {
+    invoiceIs({ status: "draft", invoice_date: "2026-10-12" });
+    const response = await patch({ status: "sent", sentDate: "2026-10-11" });
+    expect(response.status).toBe(422);
+    expect(await response.json()).toEqual({ error: "The sent date cannot be before the invoice date." });
+    expect(invoiceUpdateMock).not.toHaveBeenCalled();
+  });
+
+  it("lets a sent invoice dated after today, with no sent date on record, be marked paid", async () => {
+    invoiceIs({ status: "sent", invoice_date: "2026-10-20", sent_date: null });
+    const response = await patch({ status: "paid", paidDate: "2026-10-12" });
+    expect(response.status).toBe(200);
+    expect(invoiceUpdateMock).toHaveBeenCalledWith({ status: "paid", paid_date: "2026-10-12" });
+  });
+
   it("answers 503 and writes nothing when the calendar cannot be read for an entered date", async () => {
     workspaceCalendarMaybeSingleMock.mockResolvedValueOnce({ data: null, error: { message: "connection reset" } });
     invoiceIs({ status: "draft", invoice_date: "2026-09-30" });

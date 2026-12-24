@@ -219,7 +219,8 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         audit.warn("workspace_calendar_unreadable", { workspaceId: invoice.workspace_id, message: calendar.readError });
         return NextResponse.json({ error: "Could not verify the workspace calendar. Check the time zone and try again." }, { status: 503 });
       }
-      if (enteredDay > todayIn(calendar.timeZone)) {
+      const today = todayIn(calendar.timeZone);
+      if (enteredDay > today) {
         return NextResponse.json(
           { error: `The ${sending ? "sent" : "paid"} date is in the future on the workspace calendar.` },
           { status: 422 }
@@ -235,7 +236,10 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
           { status: 422 }
         );
       }
-      if (earliest && enteredDay < earliest) {
+      // An invoice dated ahead of today cannot hold back a date that may not
+      // be in the future, or the invoice could not be marked at all.
+      const datedAhead = after === "invoice" && earliest != null && earliest > today;
+      if (earliest && !datedAhead && enteredDay < earliest) {
         return NextResponse.json(
           { error: `The ${sending ? "sent" : "paid"} date cannot be before the ${after} date.` },
           { status: 422 }
