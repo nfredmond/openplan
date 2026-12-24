@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { createClient as createRealAuthClient } from "@supabase/supabase-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
@@ -28,9 +29,10 @@ vi.mock("next/navigation", () => ({
 
 const getUserMock = vi.fn();
 const signOutMock = vi.fn();
+const getSessionMock = vi.fn();
 
 vi.mock("@/lib/supabase/client", () => ({
-  createClient: () => ({ auth: { signOut: signOutMock } }),
+  createClient: () => ({ auth: { signOut: signOutMock, getSession: getSessionMock } }),
 }));
 const loadInvitationByTokenMock = vi.fn();
 const getUserByIdMock = vi.fn();
@@ -80,6 +82,7 @@ describe("an invitation can be refused", () => {
     getUserByIdMock.mockResolvedValue({ data: { user: { email: "director@city.example" } } });
     workspaceMaybeSingleMock.mockResolvedValue({ data: { name: "City of Example" }, error: null });
     signOutMock.mockResolvedValue({ error: null });
+    getSessionMock.mockResolvedValue({ data: { session: null }, error: null });
     vi.stubGlobal("fetch", vi.fn());
   });
 
@@ -197,18 +200,102 @@ describe("an invitation can be refused", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it("stays put and says so when signing out fails", async () => {
+  const pressSwitchAccount = async () => {
     getUserMock.mockResolvedValue({ data: { user: { id: "user-2", email: "personal@example.com" } } });
-    signOutMock.mockResolvedValue({ error: { message: "network" } });
     await renderPage();
-
     await act(async () =>
       fireEvent.click(screen.getByRole("button", { name: "Sign out and use the invited address" }))
     );
+  };
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(/still signed in/i);
+  it("goes on to sign-in when signing out reports an error but the session is gone", async () => {
+    // The auth library removes this browser's session before it reports a
+    // network or server failure, so the person is already signed out.
+    signOutMock.mockResolvedValue({ error: { message: "network" } });
+    getSessionMock.mockResolvedValue({ data: { session: null }, error: null });
+
+    await pressSwitchAccount();
+
+    expect(getSessionMock).toHaveBeenCalledTimes(1);
+    expect(routerPush).toHaveBeenCalledTimes(1);
+    expect(new URL(String(routerPush.mock.calls[0][0]), "http://localhost").pathname).toBe("/sign-in");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("stays put and says still signed in only when the session was read back", async () => {
+    signOutMock.mockResolvedValue({ error: { message: "lock" } });
+    getSessionMock.mockResolvedValue({ data: { session: { access_token: "still-here" } }, error: null });
+
+    await pressSwitchAccount();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Could not sign you out. You are still signed in. Try again."
+    );
     expect(routerPush).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Sign out and use the invited address" })).toBeEnabled();
+  });
+
+  it("does not claim either state when the session cannot be read after a failed sign-out", async () => {
+    signOutMock.mockRejectedValue(new Error("storage"));
+    getSessionMock.mockResolvedValue({ data: { session: null }, error: { message: "storage" } });
+
+    await pressSwitchAccount();
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Could not sign you out. Try again.");
+    expect(alert).not.toHaveTextContent(/still signed in/i);
+    expect(routerPush).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Sign out and use the invited address" })).toBeEnabled();
+  });
+
+  it("matches what the installed auth library does when the sign-out request fails", async () => {
+    // The mocks above are only as good as this: the real client, a stored
+    // session, and a sign-out request the server answers with a 500.
+    const stored = new Map<string, string>();
+    stored.set(
+      "invitation-test-auth",
+      JSON.stringify({
+        access_token: "a.b.c",
+        refresh_token: "r",
+        token_type: "bearer",
+        expires_in: 3600,
+        expires_at: Math.floor(Date.now() / 1000) + 3600,
+        user: { id: "user-2", email: "personal@example.com" },
+      })
+    );
+    const requests: string[] = [];
+    const real = createRealAuthClient("http://auth.invalid", "anon", {
+      auth: {
+        storage: {
+          getItem: (key: string) => stored.get(key) ?? null,
+          setItem: (key: string, value: string) => void stored.set(key, value),
+          removeItem: (key: string) => void stored.delete(key),
+        },
+        storageKey: "invitation-test-auth",
+        autoRefreshToken: false,
+        detectSessionInUrl: false,
+      },
+      global: {
+        fetch: async (url: RequestInfo | URL) => {
+          requests.push(String(url));
+          return new Response(JSON.stringify({ message: "down" }), {
+            status: 500,
+            headers: { "content-type": "application/json" },
+          });
+        },
+      },
+    });
+    expect((await real.auth.getSession()).data.session).not.toBeNull();
+    signOutMock.mockImplementation((options: { scope: "local" }) => real.auth.signOut(options));
+    getSessionMock.mockImplementation(() => real.auth.getSession());
+
+    await pressSwitchAccount();
+
+    expect(requests).toEqual(["http://auth.invalid/auth/v1/logout?scope=local"]);
+    expect(await signOutMock.mock.results[0].value).toMatchObject({ error: { status: 500 } });
+    expect(stored.has("invitation-test-auth")).toBe(false);
+    expect(routerPush).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("offers no account switch to the invited account itself", async () => {

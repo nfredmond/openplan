@@ -17,21 +17,37 @@ import { invitationPath } from "@/lib/workspaces/invitation-path";
 export function InvitationSwitchAccount({ token }: { token: string }) {
   const router = useRouter();
   const [pending, setPending] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failure, setFailure] = useState<"still-signed-in" | "unknown" | null>(null);
 
   async function switchAccount() {
     setPending(true);
-    setFailed(false);
+    setFailure(null);
 
+    const auth = createClient().auth;
     let signedOut = false;
     try {
-      const { error } = await createClient().auth.signOut({ scope: "local" });
+      const { error } = await auth.signOut({ scope: "local" });
       signedOut = !error;
     } catch {
       signedOut = false;
     }
+
+    // An error does not mean the session survived. The auth library removes
+    // this browser's session before it reports a network or server failure, so
+    // what is stored now decides, and "still signed in" is said only when it
+    // was read back.
+    let problem: "still-signed-in" | "unknown" | null = null;
     if (!signedOut) {
-      setFailed(true);
+      try {
+        const { data, error } = await auth.getSession();
+        if (error) problem = "unknown";
+        else if (data.session) problem = "still-signed-in";
+      } catch {
+        problem = "unknown";
+      }
+    }
+    if (problem) {
+      setFailure(problem);
       setPending(false);
       return;
     }
@@ -51,9 +67,11 @@ export function InvitationSwitchAccount({ token }: { token: string }) {
       >
         {pending ? "Signing out…" : "Sign out and use the invited address"}
       </button>
-      {failed ? (
+      {failure ? (
         <p role="alert" className="mt-3 text-sm text-destructive">
-          Could not sign you out. You are still signed in. Try again.
+          {failure === "still-signed-in"
+            ? "Could not sign you out. You are still signed in. Try again."
+            : "Could not sign you out. Try again."}
         </p>
       ) : null}
     </div>
