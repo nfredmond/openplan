@@ -14,7 +14,15 @@ import { evaluateReportArtifactGate } from "@/lib/stage-gates/report-artifacts";
 import { type ProjectStageGateSnapshot } from "@/lib/stage-gates/summary";
 import { listStageGateTemplates } from "@/lib/stage-gates/template-loader";
 import { stageGateTemplateRegistry } from "@/lib/stage-gates/template-registry";
-import { formatReportTypeLabel, titleize } from "@/lib/reports/catalog";
+import {
+  CAMPAIGN_HEARD_SECTION_KEY,
+  CAMPAIGN_HEARD_SECTION_TITLE,
+  CAMPAIGN_NOT_APPLICABLE_SECTION_KEYS,
+  CAMPAIGN_OVERVIEW_SECTION_TITLE,
+  campaignHeardSectionIndex,
+  formatReportTypeLabel,
+  titleize,
+} from "@/lib/reports/catalog";
 import { formatEvidenceTimestamp } from "@/lib/grants/evidence-timestamp";
 
 /**
@@ -349,9 +357,8 @@ type EngagementMarkupContext = Pick<ReportGenerationData, "engagement" | "sectio
 
 /**
  * A campaign-targeted report (reports.engagement_campaign_id) renders from
- * engagement records and cited typed runs only — there is no project row, so
- * the packet never fabricates project content. Project-scoped sections render
- * a disclosed not-applicable block instead.
+ * engagement records and cited typed runs only. There is no project row, so
+ * sections that read one are left out (`campaignReportSections`).
  */
 export type CampaignReportGenerationData = {
   report: {
@@ -2096,6 +2103,39 @@ function sectionMarkup(sectionKey: string, data: ReportGenerationData): string {
 }
 
 /**
+ * What people said, in their own words: the comments staff approved, under
+ * their categories. Nothing when the comment text was not read.
+ */
+function engagementApprovedCommentsMarkup(data: EngagementMarkupContext): string {
+  const approved = data.engagement?.approvedComments;
+  if (!approved) return "";
+  if (approved.total === 0) {
+    return `<h3 class="block-title">Approved comments</h3>
+    <p class="empty">No comments have been approved yet.</p>`;
+  }
+
+  const count =
+    approved.printed < approved.total
+      ? `The newest ${approved.printed} of ${approved.total} approved comments. Open the campaign to read the rest.`
+      : `${plural(approved.total, "approved comment", "approved comments")}.`;
+  return `<h3 class="block-title">Approved comments</h3>
+    <p class="meta">${esc(count)}</p>
+    ${approved.groups
+      .map(
+        (group) => `<h4>${esc(group.label)} (${group.comments.length})</h4>
+      <ul class="record-list">${group.comments
+        .map(
+          (comment) => `<li>
+          ${comment.title ? `<strong>${esc(comment.title)}</strong>` : ""}
+          <p class="comment-body">${esc(comment.body)}</p>
+        </li>`
+        )
+        .join("")}</ul>`
+      )
+      .join("")}`;
+}
+
+/**
  * The full engagement-summary section body. Shared verbatim between the
  * project packet (its `engagement_summary` section) and the campaign packet,
  * where the campaign is the report's target rather than an attachment.
@@ -2146,6 +2186,7 @@ function engagementSummaryMarkup(data: EngagementMarkupContext): string {
         }</p>
       </div>
     </div>
+    ${engagementApprovedCommentsMarkup(data)}
     ${engagementTraceMarkup(data)}
     ${engagementSynthesisMarkup(data)}
     ${engagementHotspotsMarkup(data)}
@@ -2252,6 +2293,9 @@ const REPORT_DOCUMENT_STYLES = `
       table.wrap-cells th, table.wrap-cells td { overflow-wrap: anywhere; }
       .list-status { display: block; margin: 2px 0; font-size: 14px; color: #3b4952; }
       .source-url, .source-line { overflow-wrap: anywhere; }
+      .block-title { margin-top: 18px; }
+      h4 { margin: 16px 0 8px; font-size: 16px; }
+      .comment-body { margin: 4px 0 0; white-space: pre-line; }
       .records-appendix { break-before: page; }
       @media (max-width: 700px) {
         main { padding: 20px 14px 56px; }
@@ -2380,43 +2424,8 @@ function recordsAppendixMarkup(blocks: readonly string[]): string {
   </section>${blocks.join("")}`;
 }
 
-/**
- * Section keys whose content lives on a project record, mapped to the subject
- * named in the disclosure. A campaign packet renders these as disclosed
- * not-applicable blocks; the generate route records the same keys in artifact
- * metadata so the record can answer "why is this section a notice".
- */
-const CAMPAIGN_PROJECT_SCOPED_SECTION_SUBJECTS: Record<string, string> = {
-  // A campaign has no project row and therefore no study area, no corridors and
-  // no site point. Drawing the campaign's own comment pins here would answer a
-  // different question than the one the section asks.
-  [PROJECT_GEOGRAPHY_SECTION_KEY]: "A project's study area, corridors and map point",
-  [PROJECT_SAFETY_SECTION_KEY]:
-    "Reported collisions attached to this project, with the caveats that qualify them",
-  deliverables: "Deliverables",
-  risks_issues: "Project risks and issues",
-  decisions_meetings: "Project decisions and meetings",
-  project_records_digest: "Project decisions and meetings",
-  activity_timeline: "Project activity records",
-};
-
-export const CAMPAIGN_NOT_APPLICABLE_SECTION_KEYS: ReadonlySet<string> = new Set(
-  Object.keys(CAMPAIGN_PROJECT_SCOPED_SECTION_SUBJECTS)
-);
-
-/**
- * A disclosed gap for a campaign packet: project-scoped content that a
- * campaign-targeted report genuinely cannot carry is stated as not applicable
- * — never a fabricated stand-in, never a silent omission, never a 500.
- */
-function campaignNotApplicableMarkup(subject: string): string {
-  return `<div class="warning-box">
-      <strong>Not applicable to a campaign-scoped report</strong>
-      <p>${esc(subject)} live on a project record. This packet targets an engagement campaign directly and has no linked project, so this section is disclosed as empty rather than filled with placeholder content.</p>
-    </div>`;
-}
-
-function campaignSectionMarkup(sectionKey: string, data: CampaignReportGenerationData): string {
+/** One section of a campaign report, or null when it has nothing to print. */
+function campaignSectionMarkup(sectionKey: string, data: CampaignReportGenerationData): string | null {
   const { campaign, counts } = data.engagement;
   const citedModelRuns = data.citedModelRuns ?? [];
   const citedCountyRuns = data.citedCountyRuns ?? [];
@@ -2426,7 +2435,6 @@ function campaignSectionMarkup(sectionKey: string, data: CampaignReportGeneratio
       <div>
         <h3>${esc(campaign.title)}</h3>
         <p>${esc(campaign.summary || "No campaign summary recorded yet.")}</p>
-        <p class="meta">This packet targets the engagement campaign directly; no project is attached.</p>
       </div>
       <dl class="facts">
         <div><dt>Report type</dt><dd>${esc(formatReportTypeLabel(data.report.report_type))}</dd></div>
@@ -2453,25 +2461,15 @@ function campaignSectionMarkup(sectionKey: string, data: CampaignReportGeneratio
     return engagementSummaryMarkup(data);
   }
 
-  const projectScopedSubject = CAMPAIGN_PROJECT_SCOPED_SECTION_SUBJECTS[sectionKey];
-  if (projectScopedSubject) {
-    return campaignNotApplicableMarkup(projectScopedSubject);
-  }
-
+  // The run sections print only what was cited. With nothing cited they
+  // answer null and the section is left out of the report.
   if (sectionKey === "run_summaries" || sectionKey === "analysis_summaries") {
     const runCards = [
       ...citedModelRuns.map((run) => citedModelRunMarkup(run)),
       ...citedCountyRuns.map((run) => citedCountyRunMarkup(run)),
     ];
 
-    return runCards.length > 0
-      ? runCards.join("")
-      : `<p class="empty">No run citations are attached to this report. Legacy Analysis Studio runs are project-scoped and cannot attach to a campaign-scoped report.</p>`;
-  }
-
-  // A campaign report cites model runs, which save no map view.
-  if (sectionKey === "artifacts_context") {
-    return runMapContextMarkup([]);
+    return runCards.length > 0 ? runCards.join("") : null;
   }
 
   if (sectionKey === "key_metrics") {
@@ -2487,9 +2485,7 @@ function campaignSectionMarkup(sectionKey: string, data: CampaignReportGeneratio
       })
       .filter((card): card is string => Boolean(card));
 
-    return kpiCards.length > 0
-      ? `<div class="metrics-stack">${kpiCards.join("")}</div>`
-      : `<p class="empty">No cited model-run metrics are available on this campaign-scoped report.</p>`;
+    return kpiCards.length > 0 ? `<div class="metrics-stack">${kpiCards.join("")}</div>` : null;
   }
 
   if (sectionKey === "methods_assumptions" || sectionKey === "assumptions_provenance" || sectionKey === "appendix_references") {
@@ -2504,27 +2500,55 @@ function campaignSectionMarkup(sectionKey: string, data: CampaignReportGeneratio
 }
 
 /**
- * The packet for a campaign-targeted report. Mirrors `buildReportHtml`'s
- * document shell and styling, but everything it renders is engagement-scoped:
- * campaign records, moderation counts, screening syntheses, and cited typed
- * runs. Sections that require a project render a disclosed not-applicable
- * block via `campaignSectionMarkup`.
+ * The sections a campaign report prints, in order. Sections that read a
+ * project record are left out, and what was heard is always in: a report made
+ * before campaigns had their own section list holds a project's sections and
+ * no engagement section, and printed nothing anyone said.
+ */
+export function campaignReportSections(
+  sections: CampaignReportGenerationData["sections"]
+): CampaignReportGenerationData["sections"] {
+  const printed = sections
+    .filter((section) => section.enabled && !CAMPAIGN_NOT_APPLICABLE_SECTION_KEYS.has(section.section_key))
+    .sort((left, right) => left.sort_order - right.sort_order)
+    .map((section) =>
+      section.section_key === "project_overview" && section.title === "Project overview"
+        ? { ...section, title: CAMPAIGN_OVERVIEW_SECTION_TITLE }
+        : section
+    );
+  if (printed.some((section) => section.section_key === CAMPAIGN_HEARD_SECTION_KEY)) return printed;
+
+  const heardAt = campaignHeardSectionIndex(printed.map((section) => section.section_key));
+  const heard: CampaignReportGenerationData["sections"][number] = {
+    id: CAMPAIGN_HEARD_SECTION_KEY,
+    section_key: CAMPAIGN_HEARD_SECTION_KEY,
+    title: CAMPAIGN_HEARD_SECTION_TITLE,
+    enabled: true,
+    sort_order: heardAt,
+    config_json: null,
+  };
+  return [...printed.slice(0, heardAt), heard, ...printed.slice(heardAt)];
+}
+
+/**
+ * The report for an engagement campaign. Same document shell and styles as
+ * `buildReportHtml`, printing campaign records, what was heard and cited runs.
  */
 export function buildCampaignReportHtml(input: CampaignReportGenerationData): string {
   const generatedAt = input.generatedAt ?? new Date().toISOString();
   const data = { ...input, generatedAt };
-  const enabledSections = data.sections
-    .filter((section) => section.enabled)
-    .sort((left, right) => left.sort_order - right.sort_order);
   const citedRunCount = (data.citedModelRuns?.length ?? 0) + (data.citedCountyRuns?.length ?? 0);
 
-  const body = enabledSections
-    .map(
-      (section) => `<section id="${esc(section.section_key)}">
+  const body = campaignReportSections(data.sections)
+    .map((section) => {
+      const markup = campaignSectionMarkup(section.section_key, data);
+      return markup === null
+        ? ""
+        : `<section id="${esc(section.section_key)}">
         <h2 class="section-title">${esc(section.title)}</h2>
-        ${campaignSectionMarkup(section.section_key, data)}
-      </section>`
-    )
+        ${markup}
+      </section>`;
+    })
     .join("");
   return reportDocument(data.report, generatedAt, { campaign: data.engagement.campaign.title, runs: citedRunCount }, body);
 }

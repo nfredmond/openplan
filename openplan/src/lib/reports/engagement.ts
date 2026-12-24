@@ -49,6 +49,8 @@ export type ReportEngagementItemRecord = {
   category_id: string | null;
   /** Read so the comment-to-decision trace can name an approved contribution a response answers. */
   title?: string | null;
+  /** The comment's words. Only an approved comment's are ever carried into a report. */
+  body?: string | null;
   status: string | null;
   source_type: string | null;
   latitude: number | null;
@@ -58,10 +60,28 @@ export type ReportEngagementItemRecord = {
   updated_at: string | null;
 };
 
+/** The most approved comments one report prints. The count of all of them is always printed. */
+export const REPORT_APPROVED_COMMENT_LIMIT = 100;
+
+export type ReportApprovedComments = {
+  /** Every approved comment that has words. */
+  total: number;
+  /** How many of them are in `groups`: the newest, up to the limit. */
+  printed: number;
+  /** In category order, uncategorized last. Newest first inside a group. */
+  groups: Array<{ label: string; comments: Array<{ id: string; title: string | null; body: string }> }>;
+};
+
 export type ReportEngagementSummary = {
   campaign: ReportEngagementCampaignRecord;
   counts: ReturnType<typeof summarizeEngagementItems>;
   categories: ReportEngagementCategoryRecord[];
+  /**
+   * What people said, in their words: approved comments only. Absent when the
+   * caller did not read comment text, so a report prints nothing rather than
+   * "no approved comments".
+   */
+  approvedComments?: ReportApprovedComments;
   /** Screening-grade spatial hotspots (E3), when computed by the caller. */
   hotspots: HotspotAnalysis | null;
   /** Cached spatial representativeness screening (E5b), when present. */
@@ -316,6 +336,43 @@ export function extractEngagementHandoffProvenance(
   };
 }
 
+const UNCATEGORIZED_COMMENTS_LABEL = "No category";
+
+/**
+ * The approved comments a report prints. Pending, flagged and rejected
+ * comments never leave this function, so no later step can print their words.
+ * Undefined when any approved comment came without its text: the caller did
+ * not read it, and a partial list would pass as everything that was said.
+ */
+export function buildReportApprovedComments(
+  categories: ReadonlyArray<Pick<ReportEngagementCategoryRecord, "id" | "label">>,
+  items: ReadonlyArray<ReportEngagementItemRecord>
+): ReportApprovedComments | undefined {
+  const approved = items.filter((item) => item.status === "approved");
+  if (approved.some((item) => typeof item.body !== "string")) return undefined;
+
+  const withWords = approved
+    .filter((item) => (item.body as string).trim())
+    .sort(
+      (left, right) =>
+        (right.created_at ?? "").localeCompare(left.created_at ?? "") || left.id.localeCompare(right.id)
+    );
+  const newest = withWords.slice(0, REPORT_APPROVED_COMMENT_LIMIT);
+  const known = new Set(categories.map((category) => category.id));
+  const groupOf = (item: ReportEngagementItemRecord) =>
+    item.category_id && known.has(item.category_id) ? item.category_id : null;
+  const groups = [...categories.map((category) => ({ id: category.id as string | null, label: category.label })), { id: null, label: UNCATEGORIZED_COMMENTS_LABEL }]
+    .map((group) => ({
+      label: group.label,
+      comments: newest
+        .filter((item) => groupOf(item) === group.id)
+        .map((item) => ({ id: item.id, title: item.title?.trim() || null, body: (item.body as string).trim() })),
+    }))
+    .filter((group) => group.comments.length > 0);
+
+  return { total: withWords.length, printed: newest.length, groups };
+}
+
 export function buildReportEngagementSummary({
   campaign,
   categories,
@@ -356,6 +413,7 @@ export function buildReportEngagementSummary({
     campaign,
     counts: summarizeEngagementItems(categories, items),
     categories,
+    approvedComments: buildReportApprovedComments(categories, items),
     hotspots,
     representativeness,
     selfReported: buildReportEngagementSelfReported(selfReported),

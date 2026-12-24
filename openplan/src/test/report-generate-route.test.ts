@@ -4319,7 +4319,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
     const CAMPAIGN_ID = "99999999-9999-4999-8999-999999999999";
     // `title` names an approved contribution in the comment-to-decision trace.
     const ITEM_COLUMNS =
-      "id, campaign_id, category_id, title, status, source_type, latitude, longitude, moderation_notes, created_at, updated_at";
+      "id, campaign_id, category_id, title, body, status, source_type, latitude, longitude, moderation_notes, created_at, updated_at";
 
     // 1,234 comments: past PostgREST's 1,000-row cap, so a read that stops
     // after one request counts 1,000 and reports no error.
@@ -4477,9 +4477,9 @@ describe("POST /api/reports/[reportId]/generate", () => {
     const CROSSING = "d90d2cdc-483f-45c7-83d1-d403c5ba75c6";
     const BILLING = "c0fa4477-9d37-4d75-bccc-1630e2b28ab8";
     const traceItems = [
-      { id: CROSSING, campaign_id: traceAddress.campaignId, category_id: "category-1", title: "Near misses crossing Fifth at Cedar", status: "approved",
+      { id: CROSSING, campaign_id: traceAddress.campaignId, category_id: "category-1", title: "Near misses crossing Fifth at Cedar", body: "SYNTHETIC approved words", status: "approved",
         source_type: "public", latitude: null, longitude: null, moderation_notes: null, created_at: "2026-11-02T07:01:00Z", updated_at: "2026-11-02T07:10:00Z" },
-      { id: BILLING, campaign_id: traceAddress.campaignId, category_id: null, title: "Utility billing question", status: "rejected",
+      { id: BILLING, campaign_id: traceAddress.campaignId, category_id: null, title: "Utility billing question", body: "SYNTHETIC rejected words", status: "rejected",
         source_type: "public", latitude: null, longitude: null, moderation_notes: "SYNTHETIC off-topic reason", created_at: "2026-11-02T07:05:00Z", updated_at: "2026-11-02T07:12:00Z" },
     ];
     const published = {
@@ -4559,7 +4559,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
       expect(rpcMock).toHaveBeenCalledWith("read_engagement_response_snapshot", { p_campaign: traceAddress.campaignId, p_published_only: false });
       expect(rpcMock).toHaveBeenCalledWith("read_engagement_decision_links", { p_campaign: traceAddress.campaignId });
       expect(engagementItemsSelectMock).toHaveBeenCalledWith(
-        "id, campaign_id, category_id, title, status, source_type, latitude, longitude, moderation_notes, created_at, updated_at"
+        "id, campaign_id, category_id, title, body, status, source_type, latitude, longitude, moderation_notes, created_at, updated_at"
       );
       expect(text).toContain("2 contributions: 1 approved, 1 withheld, 0 pending, 0 flagged. 1 published staff response. 1 decision-link action");
       expect(text).toContain(`Walking safety on Fifth Avenue Response ${traceAddress.responseId}`);
@@ -4568,6 +4568,10 @@ describe("POST /api/reports/[reportId]/generate", () => {
       expect(text).toContain(`Link record ${saved.id} · link`);
       expect(text).not.toContain("Utility billing question");
       expect(text).not.toContain("SYNTHETIC off-topic reason");
+      // What was said: the approved comment's words, never the rejected one's.
+      expect(text).toContain("1 approved comment.");
+      expect(text).toContain("Near misses crossing Fifth at Cedar SYNTHETIC approved words");
+      expect(text).not.toContain("SYNTHETIC rejected words");
     });
 
     it("prints the same trace in a packet that targets the campaign itself", async () => {
@@ -4597,6 +4601,8 @@ describe("POST /api/reports/[reportId]/generate", () => {
       expect(rpcMock).toHaveBeenCalledWith("read_engagement_decision_links", { p_campaign: traceAddress.campaignId });
       expect(text).toContain(`Answers 1 contribution Near misses crossing Fifth at Cedar (${CROSSING})`);
       expect(text).toContain(`Link record ${traceDecisionRow().id} · link`);
+      expect(text).toContain("SYNTHETIC approved words");
+      expect(text).not.toContain("SYNTHETIC rejected words");
     });
 
     it("still generates, and says the responses are unknown, when the response read fails", async () => {
@@ -4611,7 +4617,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
     });
   });
 
-  it("renders disclosed not-applicable blocks for project-scoped sections on a campaign packet", async () => {
+  it("leaves project-scoped sections out of a campaign packet and records which", async () => {
     reportMaybeSingleMock.mockResolvedValueOnce({
       data: {
         id: "11111111-1111-4111-8111-111111111111",
@@ -4627,8 +4633,8 @@ describe("POST /api/reports/[reportId]/generate", () => {
       },
       error: null,
     });
-    // The generic create path seeds the standard project_status templates on
-    // a campaign target; every enabled key must render, never 500.
+    // A campaign report made before campaigns had their own section list
+    // holds a project's sections. It must still generate, never 500.
     sectionsOrderMock.mockResolvedValueOnce({
       data: [
         { id: "section-1", section_key: "project_overview", title: "Project overview", enabled: true, sort_order: 0, config_json: {} },
@@ -4654,10 +4660,12 @@ describe("POST /api/reports/[reportId]/generate", () => {
     expect(response.status).toBe(200);
     const generatedArtifact = artifactsInsertMock.mock.calls.at(-1)?.[0];
     const generatedHtml = String(generatedArtifact?.metadata_json?.htmlContent ?? "");
-    // The overview renders the campaign as the packet subject, disclosed.
-    expect(generatedHtml).toContain("This packet targets the engagement campaign directly; no project is attached.");
-    // Project-scoped sections are disclosed gaps, not fabricated content.
-    expect(generatedHtml).toContain("Not applicable to a campaign-scoped report");
+    // The overview is the campaign's, and what was heard is printed.
+    expect(generatedHtml).toContain("Campaign overview");
+    expect(generatedHtml).toContain("What we heard");
+    // Project-scoped sections are left out, not printed empty or made up.
+    expect(generatedHtml).not.toContain("Not applicable");
+    expect(generatedHtml).not.toContain("Recent activity timeline");
     expect(generatedHtml).not.toContain("No project activity is attached yet.");
     const sourceContext = generatedArtifact?.metadata_json?.sourceContext as Record<string, unknown>;
     expect(sourceContext).toMatchObject({

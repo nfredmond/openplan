@@ -201,9 +201,11 @@ describe("the project packet carries the comment-to-decision trace", () => {
 
     expect(text).toContain(`A contribution not approved for release (${BILLING}, rejected). Its words are left out of this packet.`);
     expect(text).toContain("A contribution no longer in this campaign's records (1b9c3f1e-0000-4000-8000-0000000000ff)");
-    for (const secret of ["Utility billing question", "SYNTHETIC words for", "SYNTHETIC Resident Name", "SYNTHETIC off-topic reason", refresh.actor_id, "SYNTHETIC private rationale"]) {
+    for (const secret of ["Utility billing question", "SYNTHETIC words for Utility", "SYNTHETIC Resident Name", "SYNTHETIC off-topic reason", refresh.actor_id, "SYNTHETIC private rationale"]) {
       expect(html).not.toContain(secret);
     }
+    // The approved comment's own words are what the packet is for.
+    expect(html).toContain("SYNTHETIC words for Near misses crossing Fifth at Cedar");
   });
 
   it("prints nothing when the packet path never read the trace", () => {

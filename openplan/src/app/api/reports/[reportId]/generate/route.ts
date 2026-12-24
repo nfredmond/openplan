@@ -75,7 +75,7 @@ import {
   buildProjectFundingSnapshot,
   buildProjectFundingStackSummary,
 } from "@/lib/projects/funding";
-import { getRtpPacketPresetAlignment } from "@/lib/reports/catalog";
+import { CAMPAIGN_NOT_APPLICABLE_SECTION_KEYS, getRtpPacketPresetAlignment } from "@/lib/reports/catalog";
 import {
   looksLikePendingStageGateProjectScope,
   readProjectStageGateDecisions,
@@ -96,11 +96,7 @@ import {
 } from "@/lib/reports/engagement";
 import { loadReportEngagementTrace } from "@/lib/reports/engagement-trace";
 import { readEveryPage } from "@/lib/supabase/paged-read";
-import {
-  buildCampaignReportHtml,
-  buildReportHtml,
-  CAMPAIGN_NOT_APPLICABLE_SECTION_KEYS,
-} from "@/lib/reports/html";
+import { buildCampaignReportHtml, buildReportHtml } from "@/lib/reports/html";
 import { renderReportPdf, type ReportPdfEngine } from "@/lib/reports/pdf";
 import { buildEvidenceChainSummary } from "@/lib/reports/evidence-chain";
 import { loadSentimentHotspots, negativeItemIdsFromSyntheses } from "@/lib/engagement/hotspots";
@@ -283,7 +279,7 @@ async function readEveryReportEngagementItem(
       supabase
         .from("engagement_items")
         .select(
-          "id, campaign_id, category_id, title, status, source_type, latitude, longitude, moderation_notes, created_at, updated_at"
+          "id, campaign_id, category_id, title, body, status, source_type, latitude, longitude, moderation_notes, created_at, updated_at"
         )
         .eq("campaign_id", campaignId)
         .order("updated_at", { ascending: false })
@@ -1353,8 +1349,8 @@ export async function POST(request: NextRequest, context: RouteContext) {
           })),
           enabledSectionCount: enabledSectionKeys.length,
           enabledSectionKeys,
-          // Sections the campaign packet disclosed as not applicable, so the
-          // record can answer "why is this section a notice" later.
+          // Sections the campaign report left out because they read a
+          // project record, so the record can answer "where did it go" later.
           notApplicableSectionKeys: enabledSectionKeys.filter((key) =>
             CAMPAIGN_NOT_APPLICABLE_SECTION_KEYS.has(key)
           ),
