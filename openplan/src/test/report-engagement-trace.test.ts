@@ -115,10 +115,10 @@ describe("the project packet carries the comment-to-decision trace", () => {
     const doc = new DOMParser().parseFromString(packetHtml(await loadedTrace()), "text/html");
     const facts = doc.querySelectorAll("header dl > div");
     expect(Array.from(facts, (item) => item.querySelector("dt")?.textContent)).toEqual([
-      "Engagement Campaign", "Report Type", "Created", "Cited Runs",
+      "Engagement Campaign", "Report Type", "Created", "Generated", "Cited Runs",
     ]);
     expect(facts[0].querySelector("dd")?.textContent).toBe("Fifth Avenue listening");
-    expect(facts[3].querySelector("dd")?.textContent).toBe("0");
+    expect(facts[4].querySelector("dd")?.textContent).toBe("0");
   });
 
   it("names the response, the contributions it answers, the staff review theme and the decision link", async () => {

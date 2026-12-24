@@ -4,6 +4,7 @@ import { assessedFundingNumber, sumAssessedFunding, comparableAwardFunding, type
 import { summarizeAwardBalances, type AwardClosureFacts } from "@/lib/grants/reimbursement-summary";
 import { roundCurrencyAmount, type BillingInvoiceRecordLike } from "@/lib/invoicing/invoice-records";
 import { formatMoney } from "@/lib/money/format";
+import { isAwardedFundingOpportunity } from "@/lib/operations/funding-decision-status";
 
 export type ProjectFundingProfileLike = {
   funding_need_amount?: number | string | null;
@@ -821,8 +822,12 @@ export function buildProjectFundingSnapshot(input: {
   const pursuedOpportunityCount = opportunities.filter(
     (opportunity) => !opportunity.has_source_backed_issuance && opportunity.decision_state === "pursue"
   ).length;
-  const awardedOpportunityCount = opportunities.filter(
-    (opportunity) => opportunity.has_source_backed_issuance || opportunity.opportunity_status === "awarded"
+  const awardedOpportunityCount = opportunities.filter((opportunity) =>
+    isAwardedFundingOpportunity({
+      opportunityStatus: opportunity.opportunity_status,
+      decisionState: opportunity.decision_state,
+      has_source_backed_issuance: opportunity.has_source_backed_issuance,
+    })
   ).length;
   const closingSoonOpportunityCount = opportunities.filter((opportunity) =>
     isClosingSoon(opportunity.closes_at)

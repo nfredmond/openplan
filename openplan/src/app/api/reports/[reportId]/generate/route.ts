@@ -1265,8 +1265,10 @@ export async function POST(request: NextRequest, context: RouteContext) {
         .filter((section) => section.enabled)
         .map((section) => section.section_key);
 
+      const generatedAt = new Date().toISOString();
       const html = buildCampaignReportHtml({
         report,
+        generatedAt,
         workspace: workspaceResult.data,
         engagement,
         sections,
@@ -1275,7 +1277,6 @@ export async function POST(request: NextRequest, context: RouteContext) {
       });
 
       const format = parsed.data.format;
-      const generatedAt = new Date().toISOString();
       const artifactId = crypto.randomUUID();
       let campaignPdfStoragePath: string | null = null;
       let pdfEngine: ReportPdfEngine | null = null;
@@ -2602,6 +2603,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
     const reportHtmlInput = {
       report,
+      generatedAt,
       // Cast: the projection is a template literal (binding columns
       // interpolated from STAGE_GATE_BINDING_WORKSPACE_COLUMNS), which the
       // client's string-parser cannot type.
