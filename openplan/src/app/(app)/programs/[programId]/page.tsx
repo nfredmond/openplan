@@ -54,6 +54,8 @@ import {
 } from "@/lib/reports/catalog";
 import { PACKET_FRESHNESS_LABELS } from "@/lib/reports/packet-labels";
 import { formatMoney } from "@/lib/money/format";
+import { readLinkedRecords } from "@/lib/programs/links";
+import { readEveryPageAsResult } from "@/lib/supabase/paged-read";
 import { CAMPAIGN_ITEM_STATUS_COLUMNS, readEveryCampaignItem } from "@/lib/engagement/campaign-item-reads";
 import { isUuid } from "@/lib/uuid";
 import { loadProgramRowForRequest } from "./_components/program-row-for-request";
@@ -259,11 +261,18 @@ export default async function ProgramDetailPage({
 
   const [projectsResult, primaryProjectResult, linksResult, projectPlansResult, projectReportsResult, projectCampaignsResult, fundingOpportunitiesResult] =
     await Promise.all([
-      supabase
-        .from("projects")
-        .select("id, name, status, delivery_phase, updated_at")
-        .eq("workspace_id", program.workspace_id)
-        .order("updated_at", { ascending: false }),
+      // Paged: a single read stops at PostgREST's 1,000-row cap with no error.
+      readEveryPageAsResult<{ id: string; name: string }>(
+        (from, to) =>
+          supabase
+            .from("projects")
+            .select("id, name")
+            .eq("workspace_id", program.workspace_id)
+            .order("updated_at", { ascending: false })
+            .order("id", { ascending: true })
+            .range(from, to),
+        "The project list read stopped before its last page."
+      ),
       program.project_id
         ? supabase
             .from("projects")
@@ -340,30 +349,30 @@ export default async function ProgramDetailPage({
         .select("id, title")
         .eq("workspace_id", program.workspace_id)
         .order("updated_at", { ascending: false }),
-      planLinkIds.length
-        ? supabase
-            .from("plans")
-            .select("id, project_id, title, plan_type, status, summary, geography_label, horizon_year, updated_at")
-            .in("id", planLinkIds)
-        : Promise.resolve({ data: [], error: null }),
-      reportLinkIds.length
-        ? supabase
-            .from("reports")
-            .select("id, project_id, title, report_type, status, summary, generated_at, latest_artifact_kind, updated_at")
-            .in("id", reportLinkIds)
-        : Promise.resolve({ data: [], error: null }),
-      campaignLinkIds.length
-        ? supabase
-            .from("engagement_campaigns")
-            .select("id, project_id, title, summary, status, engagement_type, updated_at")
-            .in("id", campaignLinkIds)
-        : Promise.resolve({ data: [], error: null }),
-      projectLinkIds.length
-        ? supabase
-            .from("projects")
-            .select("id, workspace_id, name, summary, status, plan_type, delivery_phase, updated_at")
-            .in("id", projectLinkIds)
-        : Promise.resolve({ data: [], error: null }),
+      readLinkedRecords(planLinkIds, (ids) =>
+        supabase
+          .from("plans")
+          .select("id, project_id, title, plan_type, status, summary, geography_label, horizon_year, updated_at")
+          .in("id", ids)
+      ),
+      readLinkedRecords(reportLinkIds, (ids) =>
+        supabase
+          .from("reports")
+          .select("id, project_id, title, report_type, status, summary, generated_at, latest_artifact_kind, updated_at")
+          .in("id", ids)
+      ),
+      readLinkedRecords(campaignLinkIds, (ids) =>
+        supabase
+          .from("engagement_campaigns")
+          .select("id, project_id, title, summary, status, engagement_type, updated_at")
+          .in("id", ids)
+      ),
+      readLinkedRecords(projectLinkIds, (ids) =>
+        supabase
+          .from("projects")
+          .select("id, workspace_id, name, summary, status, plan_type, delivery_phase, updated_at")
+          .in("id", ids)
+      ),
     ]);
 
   const selectablePlansUnreadable = reads.check("selectable plans", allPlansResult);
@@ -777,7 +786,9 @@ export default async function ProgramDetailPage({
     {
       key: "edit",
       label: "Edit program",
+      anchors: ["program-projects"],
       unreadable: unreadableLanes([
+        ["linked records", linksUnreadable],
         ["project choices", selectableProjectsUnreadable],
         ["plan choices", selectablePlansUnreadable],
         ["report choices", selectableReportsUnreadable],
@@ -1277,8 +1288,11 @@ export default async function ProgramDetailPage({
 
       <PageTabPanel tabKey="edit" active={activeTab === "edit"}>
         <ProgramDetailControls
+          // The form keeps its choices between reloads, so choices left empty by a failed read must not survive it.
+          key={linksUnreadable ? "links-unreadable" : "links-read"}
           program={program}
-          projects={(projectsResult.data ?? []) as Array<{ id: string; name: string }>}
+          projects={projectsResult.data ?? []}
+          projectsUnreadable={selectableProjectsUnreadable}
           plans={(allPlansResult.data ?? []) as Array<{ id: string; title: string }>}
           reports={(allReportsResult.data ?? []) as Array<{ id: string; title: string }>}
           engagementCampaigns={(allCampaignsResult.data ?? []) as Array<{ id: string; title: string }>}
@@ -1288,6 +1302,7 @@ export default async function ProgramDetailPage({
             engagementCampaigns: campaignLinkIds,
             relatedProjects: projectLinkIds,
           }}
+          linksUnreadable={linksUnreadable}
         />
       </PageTabPanel>
     </section>

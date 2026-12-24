@@ -29,7 +29,9 @@ const membershipEqUserMock = vi.fn(() => ({ maybeSingle: membershipMaybeSingleMo
 const membershipSelectMock = vi.fn(() => ({ eq: vi.fn((column: string) => (column === "workspace_id" ? { eq: membershipEqUserMock } : { limit: membershipLimitMock, maybeSingle: membershipMaybeSingleMock })) }));
 
 const programLinksInMock = vi.fn();
-const programLinksSelectMock = vi.fn(() => ({ in: programLinksInMock }));
+// Paged, through a fake that slices like PostgREST and holds its 1,000-row cap.
+const programLinksPaging = pagingFake(() => programLinksInMock(), { serverCap: 1000 });
+const programLinksSelectMock = vi.fn(() => programLinksPaging.chain);
 const programLinksInsertMock = vi.fn();
 
 const plansProjectInMock = vi.fn();
@@ -164,6 +166,7 @@ function jsonRequest(payload: unknown) {
 describe("/api/programs", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    programLinksPaging.reset();
     engagementItemsPaging.reset();
 
     createApiAuditLoggerMock.mockReturnValue(mockAudit);
@@ -317,6 +320,24 @@ describe("/api/programs", () => {
         byType: { rtip: 1 },
       },
     });
+  });
+
+  it("GET counts every linked project past the 1,000-row cap, and the primary project once", async () => {
+    programLinksInMock.mockResolvedValue({
+      data: [PROJECT_ID, ...Array.from({ length: 1100 }, (_, index) => `project-${index}`)].map((linked_id, index) => ({
+        id: `link-${index}`,
+        program_id: PROGRAM_ID,
+        link_type: "project_record",
+        linked_id,
+        label: null,
+      })),
+      error: null,
+    });
+
+    const response = await getPrograms(new NextRequest("http://localhost/api/programs"));
+
+    const body = await response.json();
+    expect(body.programs[0].linkageCounts.relatedProjects).toBe(1101);
   });
 
   /*

@@ -13,6 +13,7 @@ import {
   PROGRAM_TYPE_OPTIONS,
   type ProgramLinkType,
 } from "@/lib/programs/catalog";
+import { PROGRAM_LINKS_MAX, readLinkedRecords } from "@/lib/programs/links";
 import { CAMPAIGN_ITEM_STATUS_COLUMNS, readEveryCampaignItem } from "@/lib/engagement/campaign-item-reads";
 
 const PROGRAM_TYPES = PROGRAM_TYPE_OPTIONS.map((option) => option.value) as [string, ...string[]];
@@ -42,7 +43,7 @@ const patchProgramSchema = z
     nominationDueAt: z.union([z.string().datetime(), z.null()]).optional(),
     adoptionTargetAt: z.union([z.string().datetime(), z.null()]).optional(),
     summary: z.union([z.string().trim().max(4000), z.null()]).optional(),
-    links: z.array(programLinkInputSchema).max(40).optional(),
+    links: z.array(programLinkInputSchema).max(PROGRAM_LINKS_MAX).optional(),
   })
   .refine((value) => Object.values(value).some((item) => item !== undefined), {
     message: "At least one field must be updated",
@@ -136,11 +137,9 @@ async function validateProgramLinks(
 
     const config = LINK_TARGET_CONFIG[linkType as ProgramLinkType];
     const ids = linksForType.map((link) => link.linkedId);
-    const { data, error } = await supabase
-      .from(config.table)
-      .select(config.select)
-      .eq("workspace_id", workspaceId)
-      .in("id", ids);
+    const { data, error } = await readLinkedRecords(ids, (batch) =>
+      supabase.from(config.table).select(config.select).eq("workspace_id", workspaceId).in("id", batch)
+    );
 
     if (error) {
       return { error, preparedLinks: null };
@@ -292,30 +291,30 @@ export async function GET(request: NextRequest, context: RouteContext) {
     const projectLinkIds = links.filter((link) => link.link_type === "project_record").map((link) => link.linked_id);
 
     const [explicitPlansResult, explicitReportsResult, explicitCampaignsResult, explicitProjectsResult] = await Promise.all([
-      planLinkIds.length
-        ? detailSupabase
-            .from("plans")
-            .select("id, project_id, title, plan_type, status, summary, geography_label, horizon_year, updated_at")
-            .in("id", planLinkIds)
-        : Promise.resolve({ data: [], error: null }),
-      reportLinkIds.length
-        ? detailSupabase
-            .from("reports")
-            .select("id, project_id, title, report_type, status, summary, generated_at, latest_artifact_kind, updated_at")
-            .in("id", reportLinkIds)
-        : Promise.resolve({ data: [], error: null }),
-      campaignLinkIds.length
-        ? detailSupabase
-            .from("engagement_campaigns")
-            .select("id, project_id, title, summary, status, engagement_type, updated_at")
-            .in("id", campaignLinkIds)
-        : Promise.resolve({ data: [], error: null }),
-      projectLinkIds.length
-        ? detailSupabase
-            .from("projects")
-            .select("id, workspace_id, name, summary, status, plan_type, delivery_phase, updated_at")
-            .in("id", projectLinkIds)
-        : Promise.resolve({ data: [], error: null }),
+      readLinkedRecords(planLinkIds, (ids) =>
+        detailSupabase
+          .from("plans")
+          .select("id, project_id, title, plan_type, status, summary, geography_label, horizon_year, updated_at")
+          .in("id", ids)
+      ),
+      readLinkedRecords(reportLinkIds, (ids) =>
+        detailSupabase
+          .from("reports")
+          .select("id, project_id, title, report_type, status, summary, generated_at, latest_artifact_kind, updated_at")
+          .in("id", ids)
+      ),
+      readLinkedRecords(campaignLinkIds, (ids) =>
+        detailSupabase
+          .from("engagement_campaigns")
+          .select("id, project_id, title, summary, status, engagement_type, updated_at")
+          .in("id", ids)
+      ),
+      readLinkedRecords(projectLinkIds, (ids) =>
+        detailSupabase
+          .from("projects")
+          .select("id, workspace_id, name, summary, status, plan_type, delivery_phase, updated_at")
+          .in("id", ids)
+      ),
     ]);
 
     for (const [name, result] of [

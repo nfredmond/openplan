@@ -36,6 +36,7 @@ import {
 import { PACKET_FRESHNESS_LABELS } from "@/lib/reports/packet-labels";
 import { moduleMetadata } from "@/lib/ui/page-title";
 import { formatMoney, ROUNDED_MONEY_NOTE } from "@/lib/money/format";
+import { readEveryPageAsResult } from "@/lib/supabase/paged-read";
 
 export const metadata = moduleMetadata("Programming cycles");
 
@@ -239,7 +240,17 @@ export default async function ProgramsPage({
 
   const [linksResult, plansResult, projectReportsResult, campaignsResult, workProgramsResult, workProgramAdoptionResult] = await Promise.all([
     programIds.length
-      ? supabase.from("program_links").select("program_id, link_type, linked_id").in("program_id", programIds)
+      ? // Paged: a single read stops at PostgREST's 1,000-row cap with no error.
+        readEveryPageAsResult<{ program_id: string; link_type: string; linked_id: string }>(
+          (from, to) =>
+            supabase
+              .from("program_links")
+              .select("program_id, link_type, linked_id")
+              .in("program_id", programIds)
+              .order("id", { ascending: true })
+              .range(from, to),
+          "The program link read stopped before its last page."
+        )
       : Promise.resolve({ data: [], error: null }),
     projectIds.length ? supabase.from("plans").select("id, project_id").in("project_id", projectIds) : Promise.resolve({ data: [], error: null }),
     projectIds.length
@@ -447,7 +458,7 @@ export default async function ProgramsPage({
       const explicitPlanCount = links.filter((link) => link.link_type === "plan").length;
       const explicitReportCount = links.filter((link) => link.link_type === "report").length;
       const explicitCampaignCount = links.filter((link) => link.link_type === "engagement_campaign").length;
-      const explicitProjectCount = links.filter((link) => link.link_type === "project_record").length;
+      const explicitProjectCount = links.filter((link) => link.link_type === "project_record" && link.linked_id !== program.project_id).length;
       const planCount = explicitPlanCount + (program.project_id ? planCountsByProject.get(program.project_id) ?? 0 : 0);
       const reportCount = explicitReportCount + (program.project_id ? reportCountsByProject.get(program.project_id) ?? 0 : 0);
       const engagementCampaignCount =

@@ -31,10 +31,12 @@ const programSelectMock = vi.fn(() => ({ eq: programEqMock }));
 
 const projectsMaybeSingleMock = vi.fn();
 const projectsOrderMock = vi.fn();
+// Paged, through a fake that slices like PostgREST and holds its 1,000-row cap.
+const projectChoicesPaging = pagingFake(() => projectsOrderMock(), { serverCap: 1000 });
 const projectsInMock = vi.fn();
 const projectsEqMock = vi.fn((column: string) => {
   if (column === "workspace_id") {
-    return { order: projectsOrderMock };
+    return projectChoicesPaging.chain;
   }
 
   if (column === "id") {
@@ -253,7 +255,11 @@ vi.mock("@/lib/operations/workspace-summary", async () => {
 });
 
 vi.mock("@/components/programs/program-detail-controls", () => ({
-  ProgramDetailControls: () => <div data-testid="program-detail-controls" />,
+  ProgramDetailControls: ({ projects, linksUnreadable }: { projects: unknown[]; linksUnreadable: boolean }) => (
+    <div data-testid="program-detail-controls" data-links-unreadable={linksUnreadable}>
+      {projects.length} project choices
+    </div>
+  ),
 }));
 
 vi.mock("@/components/programs/funding-opportunity-creator", () => ({
@@ -289,6 +295,7 @@ describe("ProgramDetailPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     engagementItemsPaging.reset();
+    projectChoicesPaging.reset();
     engagementItemsFixtureMock.mockResolvedValue({ data: [], error: null });
 
     authGetUserMock.mockResolvedValue({
@@ -622,6 +629,26 @@ describe("ProgramDetailPage", () => {
       expect(screen.queryByText(/linkage counts unavailable/)).not.toBeInTheDocument();
       expect(screen.queryByText(/No readiness verdict is shown for this model/)).not.toBeInTheDocument();
     });
+  });
+
+  it("offers every project in the workspace past the 1,000-row cap", async () => {
+    projectsOrderMock.mockResolvedValue({
+      data: Array.from({ length: 1234 }, (_, index) => ({ id: `project-${index}`, name: `Project ${index}` })),
+      error: null,
+    });
+
+    await renderPage("edit");
+
+    expect(screen.getByText("1234 project choices")).toBeInTheDocument();
+    expect(screen.getByTestId("program-detail-controls")).toHaveAttribute("data-links-unreadable", "false");
+  });
+
+  it("tells the edit form when the program's links could not be read", async () => {
+    programLinksEqMock.mockResolvedValue({ data: null, error: { message: "statement timeout" } });
+
+    await renderPage("edit");
+
+    expect(screen.getByTestId("program-detail-controls")).toHaveAttribute("data-links-unreadable", "true");
   });
 
   /**
