@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { dedupeRecords, ingestCrashesForStudyArea, toCrashRows } from "@/lib/safety/ingest";
+import { describeCrashRetrievalFailure } from "@/lib/safety/client-types";
 import type { CrashRecord } from "@/lib/safety/sources/types";
 import { findUncoveredStudyArea } from "./helpers/crash-coverage-probe";
 import { __clearFetchJsonResponseCacheForTests } from "@/lib/data-sources/http";
@@ -199,6 +200,34 @@ describe("ingestCrashesForStudyArea", () => {
       expect(result.status).toBe("failed");
       expect(result.error).toContain("custody receipt write failed");
     } finally { spy.mockRestore(); }
+  });
+  it("records a failed save as a failed save, not as a source that did not answer", async () => {
+    const updates: Record<string, unknown>[] = [];
+    const service = fakeService({ finalizeError: true, updates });
+    const { ccrsAdapter } = await import("@/lib/safety/sources/ccrs");
+    const spy = vi.spyOn(ccrsAdapter, "fetch").mockResolvedValue({ records: [record()],
+      matchedTotal: 1, geocodedTotal: 1, yearsCovered: [2025], truncated: false });
+    try {
+      const result = await ingestCrashesForStudyArea({ service: service as never, workspaceId: "ws-1",
+        bbox: CA_BBOX, stateFips: CA_STATE_FIPS, years: [2025], enrichSeriousInjury: false, includeParties: false });
+      const stored = updates.at(-1) as { status: string; fetch_error: string };
+      expect(stored.status).toBe("failed");
+      expect(stored.fetch_error).toBe(result.error);
+      expect(describeCrashRetrievalFailure(stored.fetch_error)).toEqual({
+        kind: "not_saved",
+        title: "The source answered, but the crashes could not be saved.",
+        reason: "custody receipt write failed",
+      });
+    } finally { spy.mockRestore(); }
+    // A source that did not answer keeps its own wording, as do rows stored
+    // before the save prefix existed.
+    expect(describeCrashRetrievalFailure("data.ca.gov unreachable")).toEqual({
+      kind: "not_retrieved",
+      title: "Crash data could not be retrieved.",
+      reason: "data.ca.gov unreachable",
+    });
+    expect(describeCrashRetrievalFailure("Failed to persist crashes: disk full").kind).toBe("not_saved");
+    expect(describeCrashRetrievalFailure(null)).toMatchObject({ kind: "not_retrieved", reason: null });
   });
   it("records no_coverage instead of returning an unexplained empty result", async () => {
     // A GENUINE gap — nothing registered covers it, storable or not.

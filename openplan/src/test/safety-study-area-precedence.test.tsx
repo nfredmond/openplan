@@ -190,6 +190,8 @@ function mountSupabase({
   ingestsResult = null as Result | null,
   currentIngestError = null as string | null,
   historyIngestError = null as string | null,
+  /** Fails only the read of this area's newest successful retrieval. */
+  lastGoodIngestError = null as string | null,
   reports = [] as Array<Record<string, unknown>>,
 }: {
   workspace?: Result;
@@ -199,6 +201,7 @@ function mountSupabase({
   ingestsResult?: Result | null;
   currentIngestError?: string | null;
   historyIngestError?: string | null;
+  lastGoodIngestError?: string | null;
   reports?: Array<Record<string, unknown>>;
 } = {}) {
   createClientMock.mockResolvedValue({
@@ -224,6 +227,9 @@ function mountSupabase({
             return builder;
           };
           const result = () => {
+            if (lastGoodIngestError && query.filters.some(({ column }) => column === "status")) {
+              return { data: null, error: { message: lastGoodIngestError } };
+            }
             if (currentIngestError && query.limit === 1) return { data: ingests, error: { message: currentIngestError } };
             if (historyIngestError && query.limit === 8) return { data: null, error: { message: historyIngestError } };
             if (ingestsResult) return ingestsResult;
@@ -613,6 +619,128 @@ describe("Safety opens on the right study area", () => {
     expect(screen.getByText("Retained corridor source")).toBeInTheDocument();
     expect(within(coverage).queryByText(/No crash data has been retrieved/i)).toBeNull();
     expect(fetchMock.mock.calls.some(([url]) => String(url).startsWith("/api/safety/crashes?"))).toBe(false);
+  });
+
+  const failedRetry = (overrides: Record<string, unknown> = {}) => retainedAcquisition({
+    id: "failed-retry",
+    status: "failed",
+    coverage_state: "source_unavailable",
+    crash_count: 0,
+    geocoded_count: 0,
+    fetch_error: "source timed out",
+    created_at: "2026-08-01T00:00:00.000Z",
+    ...overrides,
+  });
+
+  it("keeps this area's earlier crashes on screen when the newest attempt failed", async () => {
+    mountSupabase({ projectPlace: { data: projectPlaceRow(), error: null }, ingests: [retainedAcquisition(), failedRetry()] });
+    await renderSafety({ projectId: PROJECT_ID });
+    const coverage = screen.getByLabelText("Crash data coverage");
+    expect(within(coverage).getByText("Retained corridor source")).toBeInTheDocument();
+    expect(within(coverage).getByText(/12 reported/)).toBeInTheDocument();
+    expect(coverage).toHaveTextContent("source timed out");
+    expect(coverage).toHaveTextContent(
+      "Still showing the crashes retrieved July 1, 2026 at 00:00 (UTC, no workspace time zone set)."
+    );
+    expect(coverage).not.toHaveTextContent(/\b0 reported/);
+    await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => String(url).includes("ingestId=retained-corridor-acquisition"))).toBe(true));
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes("ingestId=failed-retry"))).toBe(false);
+  });
+
+  it("never fills a failed attempt with another area's or project's crashes", async () => {
+    mountSupabase({
+      projectPlace: { data: projectPlaceRow(), error: null },
+      ingests: [
+        retainedAcquisition({ id: "neighbouring-area", min_lon: -120, max_lon: -119 }),
+        retainedAcquisition({ id: "other-project", project_id: "33333333-3333-4333-8333-333333333333" }),
+        failedRetry(),
+      ],
+    });
+    await renderSafety({ projectId: PROJECT_ID });
+    const coverage = screen.getByLabelText("Crash data coverage");
+    expect(coverage).toHaveTextContent("Crash data could not be retrieved.");
+    expect(coverage).toHaveTextContent("source timed out");
+    expect(within(coverage).queryByText("Retained corridor source")).toBeNull();
+    expect(coverage).not.toHaveTextContent(/reported ·/);
+    expect(coverage).not.toHaveTextContent(/Still showing/);
+    expect(fetchMock.mock.calls.some(([url]) => String(url).startsWith("/api/safety/crashes?"))).toBe(false);
+  });
+
+  // The host stops a retrieval at its time limit without marking the row, and
+  // a colleague's running retrieval looks the same.
+  const unfinishedRetry = (overrides: Record<string, unknown> = {}) =>
+    failedRetry({ id: "unfinished-retry", status: "fetching", coverage_state: "fars_fatal_only", fetch_error: null, ...overrides });
+
+  it("keeps this area's earlier crashes on screen when the newest attempt never finished", async () => {
+    mountSupabase({ projectPlace: { data: projectPlaceRow(), error: null }, ingests: [retainedAcquisition(), unfinishedRetry()] });
+    await renderSafety({ projectId: PROJECT_ID });
+    const coverage = screen.getByLabelText("Crash data coverage");
+    expect(within(coverage).getByText("Retained corridor source")).toBeInTheDocument();
+    expect(within(coverage).getByText(/12 reported/)).toBeInTheDocument();
+    expect(coverage).toHaveTextContent(
+      "A retrieval started August 1, 2026 at 00:00 (UTC, no workspace time zone set) and has not finished."
+    );
+    expect(coverage).toHaveTextContent(
+      "Still showing the crashes retrieved July 1, 2026 at 00:00 (UTC, no workspace time zone set)."
+    );
+    expect(coverage).not.toHaveTextContent(/\b0 reported/);
+    expect(within(coverage).queryByTestId("safety-retrieval-failed")).toBeNull();
+    await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => String(url).includes("ingestId=retained-corridor-acquisition"))).toBe(true));
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes("ingestId=unfinished-retry"))).toBe(false);
+  });
+
+  it("shows no zero counts when the only attempt for this area never finished", async () => {
+    mountSupabase({ projectPlace: { data: projectPlaceRow(), error: null }, ingests: [unfinishedRetry()] });
+    await renderSafety({ projectId: PROJECT_ID });
+    const coverage = screen.getByLabelText("Crash data coverage");
+    expect(coverage).toHaveTextContent(/A retrieval started .* and has not finished\./);
+    expect(coverage).not.toHaveTextContent(/reported ·/);
+    expect(coverage).not.toHaveTextContent(/Still showing/);
+    expect(await within(coverage).findByRole("button", { name: "Try again" })).toBeInTheDocument();
+    expect(fetchMock.mock.calls.some(([url]) => String(url).startsWith("/api/safety/crashes?"))).toBe(false);
+  });
+
+  it("says after a reload that a year's file was never read", async () => {
+    mountSupabase({
+      projectPlace: { data: projectPlaceRow(), error: null },
+      ingests: [retainedAcquisition({
+        years_requested: [2021, 2022, 2023, 2024, 2025],
+        published_through_provenance: {
+          sourceFiles: [
+            { year: 2021, sourceUrl: "https://example.test/2021.zip", status: "failed", failure: "the file was not delivered within 40 s" },
+            { year: 2022, sourceUrl: "https://example.test/2022.zip", status: "read", failure: null },
+          ],
+        },
+      })],
+    });
+    await renderSafety({ projectId: PROJECT_ID });
+    const coverage = screen.getByLabelText("Crash data coverage");
+    expect(within(coverage).getByText(/12 reported/)).toBeInTheDocument();
+    expect(coverage).toHaveTextContent("Years requested: 2021, 2022, 2023, 2024, 2025.");
+    const notRead = within(coverage).getByTestId("safety-years-not-read");
+    expect(notRead).toHaveTextContent("The file for 2021 could not be read, so 2021 is not in these counts.");
+    expect(notRead).toHaveTextContent("Reason: the file was not delivered within 40 s.");
+  });
+
+  it("does not withhold a readable acquisition because the earlier-crashes read failed", async () => {
+    mountSupabase({ projectPlace: { data: projectPlaceRow(), error: null }, ingests: [retainedAcquisition()], lastGoodIngestError: "earlier crashes unavailable" });
+    await renderSafety({ projectId: PROJECT_ID });
+    const coverage = screen.getByLabelText("Crash data coverage");
+    expect(within(coverage).getByText("Retained corridor source")).toBeInTheDocument();
+    expect(within(coverage).getByText(/12 reported/)).toBeInTheDocument();
+    expect(within(coverage).queryByText(/could not be read/i)).toBeNull();
+    expect(screen.queryByText(/last retrieved crashes/i)).toBeNull();
+    await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => String(url).includes("ingestId=retained-corridor-acquisition"))).toBe(true));
+  });
+
+  it("discloses the failed earlier-crashes read when the newest attempt holds nothing", async () => {
+    mountSupabase({ projectPlace: { data: projectPlaceRow(), error: null }, ingests: [retainedAcquisition(), failedRetry()], lastGoodIngestError: "earlier crashes unavailable" });
+    await renderSafety({ projectId: PROJECT_ID });
+    const coverage = screen.getByLabelText("Crash data coverage");
+    expect(within(coverage).getByText(/current crash acquisition could not be read/i)).toBeInTheDocument();
+    expect(within(coverage).queryByText("Retained corridor source")).toBeNull();
+    expect(coverage).not.toHaveTextContent(/reported ·/);
+    expect(screen.getAllByText(/last retrieved crashes/i).length).toBeGreaterThan(0);
   });
 
   it("keeps verified current coverage readable when only the recent-history list fails", async () => {
