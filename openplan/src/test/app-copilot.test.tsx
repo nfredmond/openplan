@@ -116,6 +116,9 @@ describe("AppCopilot", () => {
       if (url.startsWith("/api/assistant/actions/approvals")) {
         return jsonResponse({ approvalId: "approval-1", inputHash: "hash-1" });
       }
+      if (url.startsWith("/api/assistant/providers/chat")) {
+        return jsonResponse({ options: [], turns: [] });
+      }
       if (url.startsWith("/api/assistant")) {
         return jsonResponse({ response: deterministicResponse });
       }
@@ -496,6 +499,30 @@ describe("AppCopilot", () => {
     expect(shown).not.toContain("workspace-advance-funding-opportunity");
   });
 
+  it("describes a running and finished action in plain words", async () => {
+    let finishApproval!: (response: Response) => void;
+    const baseFetch = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) =>
+      String(input).startsWith("/api/assistant/actions/approvals")
+        ? new Promise<Response>((resolve) => { finishApproval = resolve; })
+        : baseFetch(input, init)
+    );
+    await openPanel();
+    fireEvent.click(screen.getByRole("button", { name: "Run now: Create the SS4A opportunity record" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Approve action" }));
+
+    expect(await screen.findByText("Latest action")).toBeInTheDocument();
+    expect(screen.getByText("Recent actions")).toBeInTheDocument();
+    expect(screen.getAllByText("Working on this now.")).toHaveLength(2);
+    expect(screen.getByText("Preparing a reply…")).toBeInTheDocument();
+    const internalWords = /in-panel|in panel|traceability|grounded (?:workflow|response|context|assistant|Planner)/i;
+    expect(document.body.textContent).not.toMatch(internalWords);
+
+    await act(async () => finishApproval(jsonResponse({ approvalId: "approval-1", inputHash: "hash-1" })));
+    await waitFor(() => expect(screen.queryByText("Working on this now.")).not.toBeInTheDocument());
+    expect(document.body.textContent).not.toMatch(internalWords);
+  });
+
   it("opens the in-panel approval sheet with the action description and cancels on Escape", async () => {
     await openPanel();
 
@@ -507,6 +534,9 @@ describe("AppCopilot", () => {
     const sheet = within(screen.getByRole("dialog", { name: "Approve Planner Agent action" }));
     expect(sheet.getByText("Create the SS4A opportunity record")).toBeInTheDocument();
     expect(sheet.getByText("Creates a new funding opportunity record in this workspace.")).toBeInTheDocument();
+    // The planner is told it is a real, logged change, without the audit code.
+    expect(sheet.getByText(/makes a real change in OpenPlan and is logged/)).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Approve Planner Agent action" }).textContent).not.toContain("planner_agent.");
 
     fireEvent.keyDown(window, { key: "Escape" });
 
@@ -559,8 +589,8 @@ describe("AppCopilot", () => {
     await openPanel();
     const parent = screen.getByRole("dialog");
     expect(parent.tagName).toBe("DIALOG");
-    fireEvent.click(screen.getByRole("button", { name: /Saved API chat · shared context/ }));
-    const turns = await screen.findByLabelText("Retained chat turns");
+    fireEvent.click(await screen.findByRole("button", { name: "Ask with a saved API" }));
+    const turns = await screen.findByLabelText("Saved chats");
     fireEvent.change(turns, { target: { value: turnId } });
     const reviewButton = await screen.findByRole("button", { name: "Review exact draft submittal" });
     reviewButton.focus();

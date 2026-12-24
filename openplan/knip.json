@@ -21,8 +21,7 @@
       "nsTypes",
       "enumMembers",
       "duplicates"
-    ],
-    "src/lib/api/county-geographies.ts": ["files"]
+    ]
   },
   "ignoreDependencies": ["axe-core", "next-themes", "sonner", "supabase"],
   "ignoreBinaries": ["sha256sum", "jq", "ogrinfo", "mkfifo"],

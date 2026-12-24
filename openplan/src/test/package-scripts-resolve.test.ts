@@ -201,7 +201,7 @@ describe("package.json scripts: every path they name resolves", () => {
       "        env:",
       "          OPENPLAN_CHAT_NATIVE_FIXTURE: '1'",
       "          OPENPLAN_SUPABASE_WORKDIR: '${{ github.workspace }}/openplan'",
-      "        run: npm run test:rls-live",
+      "        run: npm run test:rls-live -- --shard=${{ matrix.part }}/6",
     ]);
     const script = scriptsOf(APP_ROOT)["test:rls-live"];
     expect(script).toMatch(/^OPENPLAN_RLS_LIVE_TEST=1 node /);

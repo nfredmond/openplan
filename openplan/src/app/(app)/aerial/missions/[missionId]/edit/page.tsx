@@ -7,7 +7,7 @@ import { StateBlock } from "@/components/ui/state-block";
 import { Worksurface, WorksurfaceSection } from "@/components/ui/worksurface";
 import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-membership-required";
 import { buildMissionAoiSeedSources, type AoiSeedSource } from "@/lib/aerial/aoi-seed";
-import { isAoiPolygonGeoJson } from "@/lib/aerial/dji-export";
+import { isAoiPolygonGeoJson } from "@/lib/aerial/aoi-polygon";
 import { createClient } from "@/lib/supabase/server";
 import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
 import { PlanningContextStrip } from "@/components/projects/planning-context-strip";
