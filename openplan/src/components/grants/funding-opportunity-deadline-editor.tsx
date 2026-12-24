@@ -6,14 +6,21 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { canAccessWorkspaceAction, normalizeWorkspaceRole } from "@/lib/auth/role-matrix";
 import {
+  DECISION_AFTER_CLOSING_NOTE,
   GRANT_DEADLINE_FIELDS,
   browserDeadlineTimeZone,
+  decisionFallsAfterClosing,
   grantDeadlineDraft,
   grantDeadlinePatch,
   type RecordedGrantDeadlines,
 } from "@/lib/grants/deadline-edit";
 
-type Props = RecordedGrantDeadlines & { opportunityId: string; workspaceId: string };
+type Props = RecordedGrantDeadlines & {
+  opportunityId: string;
+  workspaceId: string;
+  /** The saved decision. Once an application is in, the decision date is the funder's and may follow closing. */
+  decisionState?: string | null;
+};
 
 /** One record at one saved pair of dates. */
 function sessionOf(record: Pick<Props, "opportunityId" | "workspaceId">, dates: RecordedGrantDeadlines) {
@@ -45,7 +52,12 @@ export function FundingOpportunityDeadlineEditor(props: Props) {
         }}>Edit recorded dates</summary>
         {open ? <DeadlineForm key={session} {...props} {...recorded} onBusy={setBusy} onCancel={() => setOpen(false)} onSaved={(values) => {
           setRecorded(values); setBusy(false); setOpen(false);
-          setSaved({ sessions: [session, sessionOf(props, values)], message: "Recorded dates saved." });
+          setSaved({
+            sessions: [session, sessionOf(props, values)],
+            message: decisionFallsAfterClosing(values, props.decisionState)
+              ? `Recorded dates saved. ${DECISION_AFTER_CLOSING_NOTE}`
+              : "Recorded dates saved.",
+          });
         }} /> : null}
       </details>
       {saved?.sessions.includes(session) ? <p role="status" className="mt-3 text-sm text-emerald-700 dark:text-emerald-300">{saved.message}</p> : null}
@@ -53,7 +65,7 @@ export function FundingOpportunityDeadlineEditor(props: Props) {
   );
 }
 
-function DeadlineForm({ opportunityId, workspaceId, closesAt, decisionDueAt, onBusy, onCancel, onSaved }: Props & {
+function DeadlineForm({ opportunityId, workspaceId, closesAt, decisionDueAt, decisionState, onBusy, onCancel, onSaved }: Props & {
   onBusy: (busy: boolean) => void;
   onCancel: () => void;
   onSaved: (recorded: RecordedGrantDeadlines) => void;
@@ -151,6 +163,7 @@ function DeadlineForm({ opportunityId, workspaceId, closesAt, decisionDueAt, onB
           </div>
         ))}
       </div>
+      {decisionFallsAfterClosing(draft, decisionState) ? <p role="status" className="text-sm font-semibold text-amber-800 dark:text-amber-200">{DECISION_AFTER_CLOSING_NOTE}</p> : null}
       {error ? <p role="alert" className="break-words text-sm text-destructive">{error}</p> : null}
       <div className="flex flex-wrap gap-2">
         <Button type="button" disabled={access !== "write" || saving || !changed} onClick={() => void save()}>{saving ? "Saving dates…" : "Save dates"}</Button>

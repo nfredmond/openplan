@@ -411,6 +411,7 @@ export function GrantsOpportunityRegistryCard({
           workspaceId={opportunity.workspace_id}
           closesAt={opportunity.closes_at}
           decisionDueAt={opportunity.decision_due_at}
+          decisionState={opportunity.decision_state}
         />
 
         <details className="mt-4" open={isFocused || undefined}>

@@ -147,6 +147,32 @@ describe("GrantsOpportunityRegistryCard", () => {
     ).toBeInTheDocument();
   });
 
+  it("tells the dates form the saved decision, so only a pursue-or-skip date is warned about", () => {
+    const note = "The decision deadline is after applications close.";
+    const dated = { ...baseOpportunity, closes_at: "2027-01-04T17:00:00+00:00", decision_due_at: "2027-01-20T17:00:00+00:00" };
+    const monitored = render(
+      <GrantsOpportunityRegistryCard
+        opportunity={{ ...dated, decision_state: "monitor" }}
+        activeFocusedOpportunityId={null}
+        projectGrantModelingEvidence={null}
+      />
+    );
+    fireEvent.click(screen.getByText("Edit recorded dates"));
+    expect(screen.getByText(note)).toBeInTheDocument();
+    monitored.unmount();
+
+    render(
+      <GrantsOpportunityRegistryCard
+        opportunity={{ ...dated, decision_state: "under_review" }}
+        activeFocusedOpportunityId={null}
+        projectGrantModelingEvidence={null}
+      />
+    );
+    fireEvent.click(screen.getByText("Edit recorded dates"));
+    expect(screen.getByText(/Browser time zone/)).toBeInTheDocument();
+    expect(screen.queryByText(note)).toBeNull();
+  });
+
   it("labels a grant pursuit as a grant application (rows without pursuit_kind included)", () => {
     render(
       <GrantsOpportunityRegistryCard

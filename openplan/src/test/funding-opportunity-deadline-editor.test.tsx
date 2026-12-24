@@ -86,6 +86,35 @@ describe("normal-user recorded deadline editor", () => {
     expect((screen.getByLabelText(closing) as HTMLInputElement).value).toBe("2026-10-21T11:45");
   });
 
+  // January 20 was saved as the pursue-or-skip date of a call closing January 4, without a word.
+  it("warns, without refusing, when the decision deadline falls after applications close", async () => {
+    const note = "The decision deadline is after applications close.";
+    const view = render(<FundingOpportunityDeadlineEditor {...props} />); await open();
+    // The fixture's own dates are already in that order: closing the 19th, decision the 20th.
+    expect(screen.getByText(note)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(decision), { target: { value: "2026-10-19T09:00" } });
+    expect(screen.queryByText(note)).toBeNull();
+    fireEvent.change(screen.getByLabelText(decision), { target: { value: "2026-10-25T09:00" } });
+    expect(screen.getByText(note)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(closing), { target: { value: "" } });
+    expect(screen.queryByText(note)).toBeNull();
+    fireEvent.change(screen.getByLabelText(closing), { target: { value: "2026-10-21T11:45" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Save dates" }));
+    await screen.findByText(`Recorded dates saved. ${note}`);
+    expect(JSON.parse(String(patches()[0][1]?.body))).toEqual({ closesAt: "2026-10-21T06:15:00.000Z", decisionDueAt: "2026-10-25T03:30:00.000Z" });
+    view.unmount();
+
+    // Once the application is in, the date is the funder's decision, which does follow closing.
+    for (const decisionState of ["under_review", "awarded", "denied"]) {
+      const later = render(<FundingOpportunityDeadlineEditor {...props} decisionState={decisionState} />); await open();
+      expect(screen.queryByText(note)).toBeNull();
+      later.unmount();
+    }
+    render(<FundingOpportunityDeadlineEditor {...props} decisionState="monitor" />); await open();
+    expect(screen.getByText(note)).toBeInTheDocument();
+  });
+
   it("clears only the selected date and preserves the untouched microsecond timestamp", async () => {
     render(<FundingOpportunityDeadlineEditor {...props} />); await open();
     fireEvent.change(screen.getByLabelText(decision), { target: { value: "" } });
