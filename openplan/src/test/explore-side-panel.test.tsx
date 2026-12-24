@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { CartographicProvider } from "@/components/cartographic/cartographic-context";
@@ -19,18 +19,26 @@ vi.mock("next/navigation", () => ({
 vi.mock("mapbox-gl", () => ({ default: { Map: vi.fn(), accessToken: "" } }));
 
 const WORKSPACE_ID = "11111111-1111-4111-8111-111111111111";
+const PROJECT_ID = "33333333-3333-4333-8333-333333333333";
+const PROJECT = { id: PROJECT_ID, name: "Main Street safety", workspace_id: WORKSPACE_ID };
+const NO_DATASETS = /No datasets are linked to this project yet/;
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 }
 
-function renderExplore() {
+function renderExplore(projects: Response = json({ projects: [PROJECT] })) {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.startsWith("/api/workspaces/current")) {
         return json({ workspaceId: WORKSPACE_ID, name: "Test agency", role: "member" });
+      }
+      if (url === "/api/projects") return projects;
+      if (url.startsWith("/api/analysis/context")) {
+        const chosen = new URL(url, "http://localhost").searchParams.get("projectId");
+        return json({ project: chosen ? PROJECT : null, linkedDatasets: [], migrationPending: false });
       }
       return json({}, 404);
     })
@@ -63,5 +71,29 @@ describe("Explore side panel", () => {
     expect(rail).toHaveClass("overflow-y-auto");
     const canShrink = [...rail.children].filter((child) => !child.classList.contains("shrink-0"));
     expect(rail.classList.contains("flex") ? canShrink : []).toEqual([]);
+  });
+
+  it("says nothing about a project's datasets until a project is chosen", async () => {
+    renderExplore();
+    expect(await screen.findByText("Pick a project to attribute your runs to it.")).toBeInTheDocument();
+    const menu = screen.getByRole("combobox", { name: "Attribute analysis to project" });
+    expect(menu).toHaveDisplayValue("No project selected");
+    expect(screen.queryByText(NO_DATASETS)).not.toBeInTheDocument();
+
+    fireEvent.change(menu, { target: { value: PROJECT_ID } });
+    expect(await screen.findByText(NO_DATASETS)).toBeInTheDocument();
+    expect(screen.getByText("Runs you save will be attributed to this project.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open Project" })).toHaveAttribute("href", `/projects/${PROJECT_ID}`);
+  });
+
+  it("says the workspace has no projects only after the list was read", async () => {
+    renderExplore(json({ projects: [] }));
+    expect(await screen.findByText("This workspace has no projects yet.")).toBeInTheDocument();
+  });
+
+  it("does not claim there are no projects when the list could not be read", async () => {
+    renderExplore(json({ error: "down" }, 500));
+    expect(await screen.findByText("No project selected.")).toBeInTheDocument();
+    expect(screen.queryByText("This workspace has no projects yet.")).not.toBeInTheDocument();
   });
 });

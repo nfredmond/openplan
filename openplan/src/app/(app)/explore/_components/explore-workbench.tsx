@@ -130,6 +130,7 @@ export function ExploreWorkbench({
   // was updated most recently would be a quieter version of the same defect.
   const [selectedProjectId, setSelectedProjectId] = useState(openedForProject?.id ?? "");
   const [workspaceProjects, setWorkspaceProjects] = useState<Array<{ id: string; name: string }>>([]);
+  const [workspaceProjectsLoaded, setWorkspaceProjectsLoaded] = useState(false);
   const [activeDatasetOverlayId, setActiveDatasetOverlayId] = useState<string | null>(null);
   const [showPolygonFill, setShowPolygonFill] = useState(true);
   const [showPoints, _setShowPoints] = useState(true);
@@ -313,6 +314,7 @@ export function ExploreWorkbench({
             .filter((project) => project.workspace_id === workspaceId)
             .map((project) => ({ id: project.id, name: project.name })),
         );
+        setWorkspaceProjectsLoaded(true);
       } catch {
         // The picker is an attribution convenience; analysis works without it.
       }
@@ -918,12 +920,14 @@ export function ExploreWorkbench({
                     {analysisContextLoadState === "loading"
                       ? "Loading project and dataset context…"
                       : analysisContext?.project
-                        ? analysisContext.projectSelection === "explicit"
-                          ? "Runs you save will be attributed to this project."
-                          : "Showing the most recently updated project. Pick one to attribute your runs."
+                        ? "Runs you save will be attributed to this project."
                         : analysisContextLoadState === "error"
                           ? "Project context is temporarily unavailable."
-                          : "No project is attached to this workspace yet."}
+                          : workspaceProjects.length > 0
+                            ? "Pick a project to attribute your runs to it."
+                            : workspaceProjectsLoaded
+                              ? "This workspace has no projects yet."
+                              : "No project selected."}
                   </p>
                 </div>
                 <div className="module-record-actions min-w-0 max-w-full">
@@ -942,7 +946,7 @@ export function ExploreWorkbench({
                       ))}
                     </select>
                   ) : null}
-                  {analysisContext?.project && analysisContext.projectSelection === "explicit" ? (
+                  {analysisContext?.project ? (
                     <Button asChild size="sm" variant="outline">
                       <Link href={`/projects/${analysisContext.project.id}`}>Open Project</Link>
                     </Button>
