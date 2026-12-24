@@ -76,8 +76,6 @@ const EXTERNAL_CALLERS: Record<string, string> = {
     "Uptime monitoring and container orchestration probe this; it exists to be called from outside.",
   "api/health/deep":
     "scripts/ops/check-deep-health.mjs calls it from the Production Health workflow with the operator's OPENPLAN_HEALTH_TOKEN; deep-health-check-script.test.ts drives that caller.",
-  "api/geographies/equity-designation/ingest":
-    "Operator/CI data load, authenticated by a shared secret with timingSafeEqual — cross-tenant public reference data, deliberately not driven from a workspace UI.",
   "api/county-runs/[countyRunId]/validate/refresh":
     "County worker callback, authenticated by isAuthenticatedCountyWorkerCallback — the Python worker posts its validation summary back here.",
   "api/csp-report":
@@ -99,7 +97,7 @@ const EXTERNAL_CALLERS: Record<string, string> = {
   "api/engage/[shareToken]/subscribe/confirm":
     "The double-opt-in confirmation link, clicked from a participant's email client. Its URL is minted inside api/engage/[shareToken]/subscribe/route.ts — an API route, which this scan excludes on purpose so one route cannot vouch for another — and it answers HTML, not JSON, because the browser opening it came from an inbox and not from OpenPlan. A caller inside the product would be a way to confirm a subscription the person never confirmed.",
   "api/aerial/missions/[missionId]/export":
-    "410 Gone tombstone for the superseded perimeter export (see src/lib/aerial/dji-export.ts) — its only callers are pre-supersession bookmarks and scripts OUTSIDE this codebase, which the 410 body redirects to the flight-plan export lane. Under the old word-bag matcher this entry excused nothing: the bare word `export` appears in every TS module, so five aerial components matched it spuriously. The whole-path matcher no longer accepts that, so the entry is now load-bearing on its own — and the named tombstone assertion below keeps it deliberate.",
+    "410 Gone tombstone for the superseded perimeter export (replaced by src/lib/aerial/flight-exports.ts) — its only callers are pre-supersession bookmarks and scripts OUTSIDE this codebase, which the 410 body redirects to the flight-plan export lane. Under the old word-bag matcher this entry excused nothing: the bare word `export` appears in every TS module, so five aerial components matched it spuriously. The whole-path matcher no longer accepts that, so the entry is now load-bearing on its own — and the named tombstone assertion below keeps it deliberate.",
 };
 
 /**

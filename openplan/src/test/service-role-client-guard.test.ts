@@ -262,7 +262,7 @@ const SERVICE_ROLE_USERS: Record<string, Category> = {
   "src/lib/land-use-plans/public-map.ts": "PUBLIC_SHARE_TOKEN",
   "src/lib/land-use-plans/public.ts": "PUBLIC_SHARE_TOKEN",
 
-  // WORKER_CALLBACK (17)
+  // WORKER_CALLBACK (16)
   "src/app/api/aerial/processing-callback/custody/route.ts": "WORKER_CALLBACK",
   "src/app/api/aerial/processing-callback/route.ts": "WORKER_CALLBACK",
   "src/app/api/assistant/providers/native/route.ts": "WORKER_CALLBACK",
@@ -272,7 +272,6 @@ const SERVICE_ROLE_USERS: Record<string, Category> = {
   "src/app/api/cron/sweep-deadlines/route.ts": "WORKER_CALLBACK",
   "src/app/api/cron/sweep-engagement-photos/route.ts": "WORKER_CALLBACK",
   "src/app/api/cron/sweep-staged-uploads/route.ts": "WORKER_CALLBACK",
-  "src/app/api/geographies/equity-designation/ingest/route.ts": "WORKER_CALLBACK",
   "src/app/api/knowledge-base/ocr-callback/route.ts": "WORKER_CALLBACK",
   "src/app/api/map-packages/connector/route.ts": "WORKER_CALLBACK",
   "src/lib/engagement/review-export-worker.ts": "WORKER_CALLBACK",
