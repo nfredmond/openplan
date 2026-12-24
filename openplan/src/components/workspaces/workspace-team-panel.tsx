@@ -98,9 +98,10 @@ function byLatestOutcome(a: { outcome: InvitationOutcome }, b: { outcome: Invita
  * Opens the planner's own mail program with the link already written out.
  * OpenPlan still sends nothing.
  */
-function invitationMailto(address: string, url: string): string {
-  const subject = "Invitation to our OpenPlan workspace";
-  const body = `I invited you to our OpenPlan workspace. Open this link, sign in or create an account with this email address, then choose Accept and join.\n\n${url}`;
+function invitationMailto(address: string, url: string, workspaceName: string | null): string {
+  const workspace = `${workspaceName?.trim() || "our workspace"} on OpenPlan`;
+  const subject = `Invitation to ${workspace}`;
+  const body = `I invited you to ${workspace}. Open this link, sign in or create an account with this email address, then choose Accept and join.\n\n${url}`;
   return `mailto:${encodeURIComponent(address).replace(/%40/g, "@")}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 }
 
@@ -118,6 +119,8 @@ type InviteRole = "member" | "admin" | "viewer";
 
 type WorkspaceTeamPanelProps = {
   workspaceId: string;
+  /** Named in the ready-written email. */
+  workspaceName: string | null;
   /** Only owners and admins may manage members; the API enforces this too. */
   canManage: boolean;
 };
@@ -127,7 +130,7 @@ function isManagerRole(role: string): boolean {
   return role === "owner" || role === "admin";
 }
 
-export function WorkspaceTeamPanel({ workspaceId, canManage }: WorkspaceTeamPanelProps) {
+export function WorkspaceTeamPanel({ workspaceId, workspaceName, canManage }: WorkspaceTeamPanelProps) {
   const router = useRouter();
   const { confirm, confirmDialog } = useConfirmDialog();
   const [invitations, setInvitations] = useState<Invitation[]>([]);
@@ -431,7 +434,7 @@ export function WorkspaceTeamPanel({ workspaceId, canManage }: WorkspaceTeamPane
               {copied ? "Copied" : "Copy"}
             </Button>
             <Button asChild variant="outline">
-              <a href={invitationMailto(readyInvite.email, readyInvite.url)}>Email the link</a>
+              <a href={invitationMailto(readyInvite.email, readyInvite.url, workspaceName)}>Email the link</a>
             </Button>
           </div>
         </div>

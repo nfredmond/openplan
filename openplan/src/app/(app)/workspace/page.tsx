@@ -169,7 +169,7 @@ export default async function WorkspacePage() {
       />
 
       <div id="workspace-team">
-        <WorkspaceTeamPanel workspaceId={workspaceId} canManage={canManage} />
+        <WorkspaceTeamPanel workspaceId={workspaceId} workspaceName={workspace.name ?? null} canManage={canManage} />
       </div>
 
       <div id="workspace-integrations">

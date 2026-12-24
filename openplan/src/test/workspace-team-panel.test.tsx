@@ -65,13 +65,13 @@ afterEach(() => {
 
 describe("WorkspaceTeamPanel members management", () => {
   it("renders nothing for non-managers", () => {
-    const { container } = render(<WorkspaceTeamPanel workspaceId={WORKSPACE_ID} canManage={false} />);
+    const { container } = render(<WorkspaceTeamPanel workspaceId={WORKSPACE_ID} workspaceName="Foothill COG & Transit" canManage={false} />);
     expect(container).toBeEmptyDOMElement();
     expect(fetchCalls).toHaveLength(0);
   });
 
   it("lists members with email, role, and a role select", async () => {
-    render(<WorkspaceTeamPanel workspaceId={WORKSPACE_ID} canManage />);
+    render(<WorkspaceTeamPanel workspaceId={WORKSPACE_ID} workspaceName="Foothill COG & Transit" canManage />);
     expect(await screen.findByText("owner@agency.gov")).toBeInTheDocument();
     expect(screen.getByText("planner@agency.gov")).toBeInTheDocument();
     expect(screen.getByText("(you)")).toBeInTheDocument();
@@ -79,7 +79,7 @@ describe("WorkspaceTeamPanel members management", () => {
   });
 
   it("offers Viewer in the invite role select with its one-line description", async () => {
-    render(<WorkspaceTeamPanel workspaceId={WORKSPACE_ID} canManage />);
+    render(<WorkspaceTeamPanel workspaceId={WORKSPACE_ID} workspaceName="Foothill COG & Transit" canManage />);
     const select = screen.getByLabelText("Role");
     fireEvent.change(select, { target: { value: "viewer" } });
     expect(select).toHaveValue("viewer");
@@ -87,7 +87,7 @@ describe("WorkspaceTeamPanel members management", () => {
   });
 
   it("PATCHes the members API when a role is changed", async () => {
-    render(<WorkspaceTeamPanel workspaceId={WORKSPACE_ID} canManage />);
+    render(<WorkspaceTeamPanel workspaceId={WORKSPACE_ID} workspaceName="Foothill COG & Transit" canManage />);
     const select = await screen.findByLabelText("Role for planner@agency.gov");
     fireEvent.change(select, { target: { value: "viewer" } });
 
@@ -104,7 +104,7 @@ describe("WorkspaceTeamPanel members management", () => {
   });
 
   it("confirms before removing, naming the loss of access", async () => {
-    render(<WorkspaceTeamPanel workspaceId={WORKSPACE_ID} canManage />);
+    render(<WorkspaceTeamPanel workspaceId={WORKSPACE_ID} workspaceName="Foothill COG & Transit" canManage />);
     const removeButton = await screen.findByRole("button", { name: "Remove" });
     fireEvent.click(removeButton);
 
@@ -115,7 +115,7 @@ describe("WorkspaceTeamPanel members management", () => {
   });
 
   it("labels self-removal as leaving and DELETEs on confirm", async () => {
-    render(<WorkspaceTeamPanel workspaceId={WORKSPACE_ID} canManage />);
+    render(<WorkspaceTeamPanel workspaceId={WORKSPACE_ID} workspaceName="Foothill COG & Transit" canManage />);
     const leaveButton = await screen.findByRole("button", { name: "Leave" });
     fireEvent.click(leaveButton);
     await confirmDestructiveAction("Leave this workspace");
@@ -135,7 +135,7 @@ describe("WorkspaceTeamPanel members management", () => {
       { error: "This workspace's last owner cannot be demoted or removed. Promote another owner first." },
       409
     );
-    render(<WorkspaceTeamPanel workspaceId={WORKSPACE_ID} canManage />);
+    render(<WorkspaceTeamPanel workspaceId={WORKSPACE_ID} workspaceName="Foothill COG & Transit" canManage />);
     const leaveButton = await screen.findByRole("button", { name: "Leave" });
     fireEvent.click(leaveButton);
     await confirmDestructiveAction("Leave this workspace");
@@ -159,7 +159,7 @@ describe("WorkspaceTeamPanel members management", () => {
     }
 
     it("refreshes the page after leaving, and does not re-list a workspace it just left", async () => {
-      render(<WorkspaceTeamPanel workspaceId={WORKSPACE_ID} canManage />);
+      render(<WorkspaceTeamPanel workspaceId={WORKSPACE_ID} workspaceName="Foothill COG & Transit" canManage />);
       const leaveButton = await screen.findByRole("button", { name: "Leave" });
       const listsBefore = memberListCalls();
 
@@ -180,7 +180,7 @@ describe("WorkspaceTeamPanel members management", () => {
           { userId: MEMBER_ID, email: "second-owner@agency.gov", role: "owner", joinedAt: "2026-07-02T00:00:00Z" },
         ],
       };
-      render(<WorkspaceTeamPanel workspaceId={WORKSPACE_ID} canManage />);
+      render(<WorkspaceTeamPanel workspaceId={WORKSPACE_ID} workspaceName="Foothill COG & Transit" canManage />);
       const select = await screen.findByLabelText("Role for owner@agency.gov");
       const listsBefore = memberListCalls();
 
@@ -207,7 +207,7 @@ describe("WorkspaceTeamPanel members management", () => {
           { userId: MEMBER_ID, email: "second-owner@agency.gov", role: "owner", joinedAt: "2026-07-02T00:00:00Z" },
         ],
       };
-      render(<WorkspaceTeamPanel workspaceId={WORKSPACE_ID} canManage />);
+      render(<WorkspaceTeamPanel workspaceId={WORKSPACE_ID} workspaceName="Foothill COG & Transit" canManage />);
       const select = await screen.findByLabelText("Role for owner@agency.gov");
       const listsBefore = memberListCalls();
 
@@ -219,7 +219,7 @@ describe("WorkspaceTeamPanel members management", () => {
     });
 
     it("leaves the roster alone when someone ELSE is changed", async () => {
-      render(<WorkspaceTeamPanel workspaceId={WORKSPACE_ID} canManage />);
+      render(<WorkspaceTeamPanel workspaceId={WORKSPACE_ID} workspaceName="Foothill COG & Transit" canManage />);
       const select = await screen.findByLabelText("Role for planner@agency.gov");
       const listsBefore = memberListCalls();
 
@@ -238,7 +238,7 @@ describe("WorkspaceTeamPanel members management", () => {
         { userId: MEMBER_ID, email: "admin@agency.gov", role: "admin", joinedAt: "2026-07-02T00:00:00Z" },
       ],
     };
-    render(<WorkspaceTeamPanel workspaceId={WORKSPACE_ID} canManage />);
+    render(<WorkspaceTeamPanel workspaceId={WORKSPACE_ID} workspaceName="Foothill COG & Transit" canManage />);
     expect(await screen.findByText("owner@agency.gov")).toBeInTheDocument();
     expect(screen.queryByLabelText("Role for owner@agency.gov")).toBeNull();
     // The admin can still act on their own row.
@@ -281,7 +281,7 @@ describe("WorkspaceTeamPanel invitation outcomes", () => {
 
   it("says what became of each invitation and keeps a lapsed one out of pending", async () => {
     invitationsBody = { invitations: FOUR_OUTCOMES };
-    render(<WorkspaceTeamPanel workspaceId={WORKSPACE_ID} canManage />);
+    render(<WorkspaceTeamPanel workspaceId={WORKSPACE_ID} workspaceName="Foothill COG & Transit" canManage />);
 
     const recent = within(await screen.findByRole("list", { name: "Recent invitations" }));
     expect(recent.getByText(/Declined Dec 24, 2026/)).toBeInTheDocument();
@@ -297,7 +297,7 @@ describe("WorkspaceTeamPanel invitation outcomes", () => {
 
   it("refills the form from a declined invitation without sending anything", async () => {
     invitationsBody = { invitations: FOUR_OUTCOMES };
-    render(<WorkspaceTeamPanel workspaceId={WORKSPACE_ID} canManage />);
+    render(<WorkspaceTeamPanel workspaceId={WORKSPACE_ID} workspaceName="Foothill COG & Transit" canManage />);
 
     const recent = within(await screen.findByRole("list", { name: "Recent invitations" }));
     // Declined and expired can be asked again; someone who joined cannot.
@@ -317,7 +317,7 @@ describe("WorkspaceTeamPanel invitation outcomes", () => {
         FOUR_OUTCOMES[1],
       ],
     };
-    render(<WorkspaceTeamPanel workspaceId={WORKSPACE_ID} canManage />);
+    render(<WorkspaceTeamPanel workspaceId={WORKSPACE_ID} workspaceName="Foothill COG & Transit" canManage />);
 
     expect(await screen.findByRole("list", { name: "Pending invitations" })).toBeInTheDocument();
     expect(screen.queryByRole("list", { name: "Recent invitations" })).toBeNull();
@@ -335,7 +335,7 @@ describe("WorkspaceTeamPanel invitation outcomes", () => {
         })
       ),
     };
-    render(<WorkspaceTeamPanel workspaceId={WORKSPACE_ID} canManage />);
+    render(<WorkspaceTeamPanel workspaceId={WORKSPACE_ID} workspaceName="Foothill COG & Transit" canManage />);
 
     const recent = within(await screen.findByRole("list", { name: "Recent invitations" }));
     expect(recent.getAllByRole("listitem")).toHaveLength(5);
@@ -368,7 +368,7 @@ describe("WorkspaceTeamPanel invitation outcomes", () => {
         }),
       ],
     };
-    render(<WorkspaceTeamPanel workspaceId={WORKSPACE_ID} canManage />);
+    render(<WorkspaceTeamPanel workspaceId={WORKSPACE_ID} workspaceName="Foothill COG & Transit" canManage />);
 
     const rows = within(await screen.findByRole("list", { name: "Recent invitations" })).getAllByRole("listitem");
     expect(rows.map((row) => row.textContent?.match(/^\S+@agency\.gov/)?.[0])).toEqual([
@@ -385,7 +385,7 @@ describe("WorkspaceTeamPanel invitation outcomes", () => {
   it("offers the new link as a ready-written email in the planner's own mail program", async () => {
     const url = "https://openplan.example/invitations/tok_en-123?a=1&b=2";
     mutationResponse = jsonResponse({ invitationUrl: url, email: "new.person+gis@agency.gov" }, 201);
-    render(<WorkspaceTeamPanel workspaceId={WORKSPACE_ID} canManage />);
+    render(<WorkspaceTeamPanel workspaceId={WORKSPACE_ID} workspaceName="Foothill COG & Transit" canManage />);
     await screen.findByText("owner@agency.gov");
 
     fireEvent.change(screen.getByLabelText("Work email"), { target: { value: "new.person+gis@agency.gov" } });
@@ -396,8 +396,12 @@ describe("WorkspaceTeamPanel invitation outcomes", () => {
     expect(href.startsWith("mailto:new.person%2Bgis@agency.gov?subject=")).toBe(true);
     expect(href).toContain(encodeURIComponent(url));
     // The link's own ? and & must not end the body early.
-    const body = new URLSearchParams(href.slice(href.indexOf("?"))).get("body");
+    const written = new URLSearchParams(href.slice(href.indexOf("?")));
+    const body = written.get("body");
     expect(body).toContain(url);
+    // The agency is named, or the email reads like a stranger's link.
+    expect(written.get("subject")).toBe("Invitation to Foothill COG & Transit on OpenPlan");
+    expect(body).toContain("I invited you to Foothill COG & Transit on OpenPlan.");
     // A signed-out visitor lands on sign-up, and many invited people have no account yet.
     expect(body).toContain("sign in or create an account with this email address");
     // The whole link is readable on a phone: its own line, wrapped, above the buttons.
@@ -407,7 +411,7 @@ describe("WorkspaceTeamPanel invitation outcomes", () => {
   });
 
   it("no longer says that signing in is enough to join", async () => {
-    render(<WorkspaceTeamPanel workspaceId={WORKSPACE_ID} canManage />);
+    render(<WorkspaceTeamPanel workspaceId={WORKSPACE_ID} workspaceName="Foothill COG & Transit" canManage />);
     expect(
       await screen.findByText("No pending invitations. People join after they open your link and accept.")
     ).toBeInTheDocument();
