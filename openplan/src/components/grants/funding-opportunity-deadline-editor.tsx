@@ -15,28 +15,40 @@ import {
 
 type Props = RecordedGrantDeadlines & { opportunityId: string; workspaceId: string };
 
-/** A changed record or refreshed date snapshot starts a separate editing session. */
-export function FundingOpportunityDeadlineEditor(props: Props) {
-  return <DeadlineRecord key={JSON.stringify([props.opportunityId, props.workspaceId, props.closesAt, props.decisionDueAt])} {...props} />;
+/** One record at one saved pair of dates. */
+function sessionOf(record: Pick<Props, "opportunityId" | "workspaceId">, dates: RecordedGrantDeadlines) {
+  return JSON.stringify([record.opportunityId, record.workspaceId, dates.closesAt, dates.decisionDueAt]);
 }
 
-function DeadlineRecord(props: Props) {
+export function FundingOpportunityDeadlineEditor(props: Props) {
+  const session = sessionOf(props, props);
+  const [current, setCurrent] = useState(session);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [recorded, setRecorded] = useState<RecordedGrantDeadlines>({ closesAt: props.closesAt, decisionDueAt: props.decisionDueAt });
-  const [message, setMessage] = useState<string | null>(null);
+  const [recorded, setRecorded] = useState<RecordedGrantDeadlines | null>(null);
+  // The page refresh that follows a save brings the saved dates back as a new
+  // session. The confirmation belongs to both, so it does not vanish with the old one.
+  const [saved, setSaved] = useState<{ sessions: string[]; message: string } | null>(null);
+  // A changed record or refreshed date snapshot starts a separate editing session.
+  if (current !== session) {
+    setCurrent(session);
+    setOpen(false);
+    setBusy(false);
+    setRecorded(null);
+  }
   return (
     <>
       <details className="mt-4" open={open}>
         <summary className="cursor-pointer text-sm font-semibold text-foreground" onClick={(event) => {
           event.preventDefault();
-          if (!busy) { setMessage(null); setOpen(!open); }
+          if (!busy) { setSaved(null); setOpen(!open); }
         }}>Edit recorded dates</summary>
-        {open ? <DeadlineForm {...props} {...recorded} onBusy={setBusy} onCancel={() => setOpen(false)} onSaved={(values) => {
-          setRecorded(values); setBusy(false); setOpen(false); setMessage("Recorded dates saved.");
+        {open ? <DeadlineForm key={session} {...props} {...recorded} onBusy={setBusy} onCancel={() => setOpen(false)} onSaved={(values) => {
+          setRecorded(values); setBusy(false); setOpen(false);
+          setSaved({ sessions: [session, sessionOf(props, values)], message: "Recorded dates saved." });
         }} /> : null}
       </details>
-      {message ? <p role="status" className="mt-3 text-sm text-emerald-700 dark:text-emerald-300">{message}</p> : null}
+      {saved?.sessions.includes(session) ? <p role="status" className="mt-3 text-sm text-emerald-700 dark:text-emerald-300">{saved.message}</p> : null}
     </>
   );
 }
