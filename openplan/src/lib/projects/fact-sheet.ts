@@ -19,6 +19,7 @@
  * made and the workspace calendar.
  */
 
+import { DRAWN_PLACE_SOURCE, UPLOADED_PLACE_SOURCE, placeHasResolvableIdentity } from "@/lib/geographies/place-of-record";
 import { esc } from "@/lib/invoicing/html-escape";
 import { formatProjectEstimate } from "@/lib/projects/estimated-cost";
 import {
@@ -46,13 +47,15 @@ export type ProjectFactSheetInput = {
     estimated_cost_amount: number | string | null;
     estimated_cost_currency: string | null;
     estimated_cost_basis_year: number | null;
+    /** Set when a source document is linked to the estimate, whether or not its title could be read. */
+    estimated_cost_source_document_id: string | null;
     estimated_cost_source_title: string | null;
   };
   /** The project's own geometry, read in full. The sheet draws it or says there is none. */
   geography: PacketGeographyInput;
   /** Deliverables not complete and due today or later, soonest first. */
   upcomingDeliverables: Array<{ title: string; dueDate: string }>;
-  /** How many such deliverables the project has in all. */
+  /** How many such deliverables the project has in all. Overdue and finished ones are not counted. */
   upcomingDeliverableCount: number;
   /** When the sheet was made, as an instant with its offset. */
   generatedAt: string;
@@ -77,6 +80,9 @@ const MAP_MAX_INCHES = 3.3;
 const MAP_MIN_INCHES = 1.2;
 const LEGEND_CORRIDOR_LIMIT = 6;
 
+// A word longer than a line breaks where the line ends (`overflow-wrap` on the
+// sheet), so it takes its length in lines like any other text. The short
+// counts above cover the part line it may leave behind.
 const wrapped = (text: string, perLine: number) => Math.max(1, Math.ceil(text.length / perLine));
 
 function label<T extends string>(labels: Record<T, string>, value: string): string {
@@ -106,24 +112,47 @@ export function buildProjectFactSheet(input: ProjectFactSheetInput): ProjectFact
   const figure = buildPacketGeographyFigure(input.geography);
   if (!figure.hasDrawing) notRecorded.push("a location");
   const corridorLabels = figure.legend.filter((entry) => entry.kind === "corridor").map((entry) => entry.label);
-  const legend =
+  const corridorNames =
     corridorLabels.length > LEGEND_CORRIDOR_LIMIT
       ? `${corridorLabels.slice(0, LEGEND_CORRIDOR_LIMIT).join("; ")}; and ${corridorLabels.length - LEGEND_CORRIDOR_LIMIT} more.`
-      : corridorLabels.length > 0
-        ? `${corridorLabels.join("; ")}.`
-        : "";
-  const captionParts = figure.hasDrawing
+      : `${corridorLabels.join("; ")}.`;
+  // The sheet writes its own caption. The figure's caveats are written for the
+  // long report: they speak of "this packet", place identity and coordinates,
+  // and would run to several hundred characters under a small map.
+  const studyArea = input.geography.studyArea;
+  const drew = (kind: string) => figure.shapes.some((shape) => shape.kind === kind);
+  const areaDrawn = drew("area") || drew("extent-box");
+  const unnamedArea = areaDrawn && !placeHasResolvableIdentity(studyArea);
+  // What only the picture can show. It is set by the stylesheet, so a PDF made
+  // without the picture does not describe a map that is not on the page. The
+  // drawing letters its own scale, but at about 4 pt beside the facts.
+  const drawingNote = figure.hasDrawing
     ? [
-        "Project map, drawn from the coordinates on the project record. North is up. No streets or place names are shown.",
-        ...figure.contents,
-        legend,
+        "North is up.",
+        "Streets are not shown.",
         figure.scaleBar ? `Scale bar: ${figure.scaleBar.label}.` : "",
-        // The first caveat is the packet's long form of the sentence above.
-        ...figure.caveats.slice(1),
-      ].filter(Boolean)
-    : [];
-  const caption = captionParts.join(" ");
-  const captionLines = caption ? wrapped(caption, CAPTION_CHARS_PER_LINE) * CAPTION_LINE_RATIO + 0.4 : 0;
+        drew("extent-box") ? "The dashed box is the extent, not the boundary." : "",
+        drew("marker") ? "The dot marks the project site." : "",
+      ]
+        .filter(Boolean)
+        .join(" ")
+    : "";
+  // What the record holds, true with or without the picture.
+  const caption = figure.hasDrawing
+    ? [
+        unnamedArea && studyArea?.source === DRAWN_PLACE_SOURCE ? "Study area drawn by hand." : "",
+        unnamedArea && studyArea?.source === UPLOADED_PLACE_SOURCE ? "Study area from an uploaded file." : "",
+        corridorLabels.length > 0 ? `${corridorLabels.length === 1 ? "Corridor" : "Corridors"}: ${corridorNames}` : "",
+        input.geography.corridorLimitReached || input.geography.corridors.length > corridorLabels.length
+          ? "Not every corridor is shown."
+          : "",
+      ]
+        .filter(Boolean)
+        .join(" ")
+    : "";
+  const captionLines = figure.hasDrawing
+    ? wrapped(`${drawingNote} ${caption}`, CAPTION_CHARS_PER_LINE) * CAPTION_LINE_RATIO + 0.4
+    : 0;
 
   // ---- Cost: exact as recorded, or said to be unreadable -------------------
   let costMarkup = "";
@@ -135,12 +164,16 @@ export function buildProjectFactSheet(input: ProjectFactSheetInput): ProjectFact
     const priceYear = project.estimated_cost_basis_year
       ? `Price year ${project.estimated_cost_basis_year}.`
       : "Price year not entered.";
-    const source = project.estimated_cost_source_title?.trim()
-      ? ` Source: ${project.estimated_cost_source_title.trim()}.`
-      : "";
+    // An amount never prints as if its source were simply left off.
+    const sourceTitle = project.estimated_cost_source_title?.trim();
+    const source = sourceTitle
+      ? `Source: ${sourceTitle}.`
+      : project.estimated_cost_source_document_id
+        ? "Source document could not be read."
+        : "Source not recorded.";
     const detail = amount === "Invalid recorded estimate"
       ? "The estimate on the project record could not be read, so no amount is printed."
-      : `Planning-level estimate. ${priceYear}${source}`;
+      : `Planning-level estimate. ${priceYear} ${source}`;
     costMarkup = `<section class="fact"><h2>Estimated cost</h2>${
       amount === "Invalid recorded estimate" ? "" : `<p class="amount">${esc(amount)}</p>`
     }<p>${esc(detail)}</p></section>`;
@@ -182,7 +215,7 @@ export function buildProjectFactSheet(input: ProjectFactSheetInput): ProjectFact
         .map((item) => `<li><strong>${esc(item.due)}:</strong> ${esc(item.title)}</li>`)
         .join("")}</ul>${
         more > 0
-          ? `<p class="more">${more} more dated deliverable${more === 1 ? " is" : "s are"} on the project record.</p>`
+          ? `<p class="more">${more} more ${more === 1 ? "is" : "are"} due later.</p>`
           : ""
       }</section>`
     : "";
@@ -194,7 +227,7 @@ export function buildProjectFactSheet(input: ProjectFactSheetInput): ProjectFact
     const naturalInches = ((hasFacts ? MAP_COLUMN_INCHES : 7.5) * figure.heightUnits) / figure.widthUnits;
     const roomInches = ((PAGE_LINES - fixedLines - captionLines) * LINE_POINTS) / 72;
     const heightInches = Math.max(MAP_MIN_INCHES, Math.min(MAP_MAX_INCHES, naturalInches, roomInches));
-    mapMarkup = `<figure class="map"><div class="drawing" style="height: ${heightInches.toFixed(2)}in">${packetGeographySvg(figure)}</div><figcaption>${esc(caption)}</figcaption></figure>`;
+    mapMarkup = `<figure class="map"><div class="drawing" style="height: ${heightInches.toFixed(2)}in">${packetGeographySvg(figure)}</div><figcaption data-drawing-note="${esc(drawingNote)}">${esc(caption)}</figcaption></figure>`;
   }
 
   const title = `${project.name} fact sheet`;
@@ -209,7 +242,7 @@ export function buildProjectFactSheet(input: ProjectFactSheetInput): ProjectFact
       :root { color-scheme: light; }
       * { box-sizing: border-box; }
       body { margin: 0; background: #ffffff; color: #13222b; font: 11pt/1.45 Arial, Helvetica, sans-serif; }
-      .sheet { max-width: 7.5in; margin: 0 auto; padding: 16px; }
+      .sheet { max-width: 7.5in; margin: 0 auto; padding: 16px; overflow-wrap: anywhere; }
       .masthead { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; font-size: 9.5pt; letter-spacing: 0.04em; text-transform: uppercase; color: #3b4952; border-bottom: 2px solid #15653a; padding-bottom: 6px; }
       h1 { margin: 12px 0 0; font-size: 24pt; line-height: 1.15; }
       .place { margin: 4px 0 0; font-size: 12pt; color: #3b4952; }
@@ -221,6 +254,7 @@ export function buildProjectFactSheet(input: ProjectFactSheetInput): ProjectFact
       .drawing svg { display: block; width: 100%; height: 100%; }
 ${PACKET_GEOGRAPHY_SVG_STYLES}
       .map figcaption { margin-top: 6px; font-size: 9.5pt; line-height: 1.42; color: #3b4952; }
+      .map figcaption::before { content: attr(data-drawing-note) " "; }
       .fact + .fact { margin-top: 14px; }
       h2 { margin: 0; font-size: 9.5pt; letter-spacing: 0.06em; text-transform: uppercase; color: #15653a; }
       .fact p { margin: 2px 0 0; }

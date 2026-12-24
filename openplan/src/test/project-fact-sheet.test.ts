@@ -52,6 +52,7 @@ const bareInput: ProjectFactSheetInput = {
     estimated_cost_amount: null,
     estimated_cost_currency: null,
     estimated_cost_basis_year: null,
+    estimated_cost_source_document_id: null,
     estimated_cost_source_title: null,
   },
   geography: emptyGeography,
@@ -70,6 +71,7 @@ const fullInput: ProjectFactSheetInput = {
     estimated_cost_amount: "1250000.00",
     estimated_cost_currency: "USD",
     estimated_cost_basis_year: 2025,
+    estimated_cost_source_document_id: SOURCE_ID,
     estimated_cost_source_title: "2025 capital program",
   },
   geography: {
@@ -93,6 +95,27 @@ const fullInput: ProjectFactSheetInput = {
 };
 
 const count = (text: string, needle: string) => text.split(needle).length - 1;
+
+/** The words under the map: those the stylesheet sets beside the picture, then those in the page itself. */
+const captionOf = (html: string) => {
+  const found = /<figcaption data-drawing-note="([^"]*)">([^<]*)<\/figcaption>/.exec(html);
+  return { note: found?.[1] ?? null, text: found?.[2] ?? null };
+};
+
+const rectangle = {
+  type: "Polygon",
+  coordinates: [[[-100.02, 40.0], [-100.0, 40.0], [-100.0, 40.01], [-100.02, 40.01], [-100.02, 40.0]]],
+};
+const studyArea = (source: string, shape: "boundary" | "extent") => ({
+  source,
+  kind: null,
+  ref: null,
+  label: "Main Street study area",
+  countryCode: null,
+  subdivisionCode: null,
+  bbox: shape === "extent" ? { minLon: -100.02, minLat: 40.0, maxLon: -100.0, maxLat: 40.01 } : null,
+  geometry: shape === "boundary" ? rectangle : null,
+});
 
 describe("buildProjectFactSheet", () => {
   it("leaves out every block the record cannot fill and names the gaps in one line", () => {
@@ -121,8 +144,11 @@ describe("buildProjectFactSheet", () => {
     expect(html).toContain("<li><strong>January 15, 2027:</strong> Draft concept plan</li>");
     expect(html).toContain("<li><strong>June 30, 2027:</strong> Final design</li>");
     expect(count(html, "<svg")).toBe(1);
-    expect(html).toContain("No streets or place names are shown.");
-    expect(html).toContain("1. Main Street.");
+    expect(captionOf(html)).toEqual({
+      note: "North is up. Streets are not shown. Scale bar: 200 m (660 ft). The dot marks the project site.",
+      text: "Corridor: 1. Main Street.",
+    });
+    expect(html).toContain('.map figcaption::before { content: attr(data-drawing-note) " "; }');
     expect(html).toContain('<p class="place">Example City</p>');
     expect(html).toContain("Example Transportation Agency");
     expect(count(html, '<section class="summary">')).toBe(1);
@@ -137,11 +163,120 @@ describe("buildProjectFactSheet", () => {
   it("says the price year is missing instead of leaving the amount undated", () => {
     const { html } = buildProjectFactSheet({
       ...fullInput,
-      project: { ...fullInput.project, estimated_cost_basis_year: null, estimated_cost_source_title: null },
+      project: { ...fullInput.project, estimated_cost_basis_year: null },
     });
 
-    expect(html).toContain("Planning-level estimate. Price year not entered.</p>");
-    expect(html).not.toContain("Source:");
+    expect(html).toContain("Planning-level estimate. Price year not entered. Source: 2025 capital program.</p>");
+  });
+
+  it("never prints an amount as if its source were only left off", () => {
+    const sheet = (project: Partial<ProjectFactSheetInput["project"]>) =>
+      buildProjectFactSheet({ ...fullInput, project: { ...fullInput.project, ...project } }).html;
+
+    expect(sheet({ estimated_cost_source_document_id: null, estimated_cost_source_title: null })).toContain(
+      "Planning-level estimate. Price year 2025. Source not recorded.</p>"
+    );
+    // A source is linked, but its title did not come back.
+    for (const title of [null, "  "]) {
+      expect(sheet({ estimated_cost_source_title: title })).toContain(
+        "Planning-level estimate. Price year 2025. Source document could not be read.</p>"
+      );
+    }
+  });
+
+  describe("map caption", () => {
+    const withGeography = (geography: Partial<ProjectFactSheetInput["geography"]>) =>
+      buildProjectFactSheet({ ...fullInput, geography: { ...emptyGeography, ...geography } }).html;
+    const unreadableCorridor = { id: "c9", name: "Oak Avenue", corridorType: null, geometry: null };
+
+    it("says a study area was drawn by hand in four words, not in the report's caveats", () => {
+      const html = withGeography({ studyArea: studyArea("drawn", "boundary") });
+
+      expect(captionOf(html)).toEqual({
+        note: "North is up. Streets are not shown. Scale bar: 200 m (660 ft).",
+        text: "Study area drawn by hand.",
+      });
+    });
+
+    it("says a study area came from an uploaded file", () => {
+      expect(captionOf(withGeography({ studyArea: studyArea("uploaded_file", "boundary") })).text).toBe(
+        "Study area from an uploaded file."
+      );
+    });
+
+    it("adds nothing for a searched place, whose name already prints under the title", () => {
+      const searched = { ...studyArea("tigerweb", "boundary"), ref: "0600000" };
+
+      expect(captionOf(withGeography({ studyArea: searched })).text).toBe("");
+    });
+
+    it("explains the dashed box and the missing corridors of an extent-only area", () => {
+      const html = withGeography({
+        studyArea: studyArea("drawn", "extent"),
+        corridors: [unreadableCorridor, { ...unreadableCorridor, id: "c10" }],
+        corridorLimitReached: true,
+      });
+
+      expect(captionOf(html)).toEqual({
+        note: "North is up. Streets are not shown. Scale bar: 200 m (660 ft). The dashed box is the extent, not the boundary.",
+        text: "Study area drawn by hand. Not every corridor is shown.",
+      });
+    });
+
+    it("says so when the project has more corridors than the map draws", () => {
+      const corridors = fullInput.geography.corridors;
+
+      expect(captionOf(withGeography({ corridors, corridorLimitReached: true })).text).toBe(
+        "Corridor: 1. Main Street. Not every corridor is shown."
+      );
+      expect(captionOf(withGeography({ corridors })).text).toBe("Corridor: 1. Main Street.");
+      expect(captionOf(withGeography({ corridors: [...corridors, unreadableCorridor] })).text).toBe(
+        "Corridor: 1. Main Street. Not every corridor is shown."
+      );
+    });
+
+    it("never prints the report's own words or a coordinate under the map", () => {
+      const sheets = [
+        buildProjectFactSheet(fullInput).html,
+        withGeography({ studyArea: studyArea("drawn", "boundary") }),
+        withGeography({ studyArea: studyArea("uploaded_file", "boundary") }),
+        withGeography({ studyArea: studyArea("drawn", "extent"), corridors: [unreadableCorridor], corridorLimitReached: true }),
+        withGeography({ studyArea: { ...studyArea("other", "boundary"), label: null }, marker: fullInput.geography.marker }),
+      ];
+
+      for (const html of sheets) {
+        const { note, text } = captionOf(html);
+        expect(html).not.toMatch(/packet/i);
+        expect(`${note} ${text}`).not.toMatch(/°|identity|resolved|coordinates/);
+        expect(`${note} ${text}`.length).toBeLessThan(200);
+      }
+    });
+
+    it("leaves the words about the picture out of a PDF made without the picture", () => {
+      const words = htmlToPdfBlocks(
+        withGeography({ ...fullInput.geography, studyArea: studyArea("drawn", "extent") })
+      )
+        .map((block) => ("text" in block ? block.text : ""))
+        .join(" ");
+
+      expect(words).toContain("Study area drawn by hand. Corridor: 1. Main Street.");
+      expect(words).not.toMatch(/North is up|Streets|Scale bar|dashed box|The dot/);
+    });
+  });
+
+  it("breaks a long unspaced word, such as a file name, inside its column", () => {
+    const { html } = buildProjectFactSheet({
+      ...fullInput,
+      project: {
+        ...fullInput.project,
+        estimated_cost_source_title: "2026_Regional_Transportation_Improvement_Program_Final.xlsx",
+      },
+    });
+
+    expect(html).toContain("Source: 2026_Regional_Transportation_Improvement_Program_Final.xlsx.");
+    expect(html).toMatch(/\.sheet \{[^}]*overflow-wrap: anywhere;[^}]*\}/);
+    // The facts column may shrink to the page instead of to its longest word.
+    expect(html).toContain("grid-template-columns: 3.5in minmax(0, 1fr);");
   });
 
   it("prints no amount when the recorded estimate cannot be read exactly", () => {
@@ -189,16 +324,20 @@ describe("buildProjectFactSheet", () => {
       expect(longSummary.length).toBe(1988);
       expect(long).toContain(`<p>${longSummary}</p>`);
       expect(count(short, "<li>")).toBe(3);
-      expect(short).toContain("2 more dated deliverables are on the project record.");
+      expect(short).toContain('<p class="more">2 more are due later.</p>');
       expect(count(long, "<li>")).toBe(2);
       expect(long).toContain("<li><strong>January 15, 2027:</strong> Draft concept plan</li>");
-      expect(long).toContain("3 more dated deliverables are on the project record.");
+      expect(long).toContain('<p class="more">3 more are due later.</p>');
+      expect(buildProjectFactSheet({ ...fullInput, upcomingDeliverableCount: 4 }).html).toContain(
+        '<p class="more">1 more is due later.</p>'
+      );
+      for (const html of [short, long]) expect(html).not.toContain("on the project record.<");
       expect(mapHeight(long)).toBeLessThan(mapHeight(short));
       expect(mapHeight(long)).toBeGreaterThanOrEqual(1.2);
       for (const html of [short, long]) expect(html).toContain("font: 11pt/1.45");
     });
 
-    it("stays on one page in the built-in writer until the summary nears its limit", () => {
+    it("stays on one page in the built-in writer with a summary at its limit", () => {
       const pages = (input: ProjectFactSheetInput) => {
         const { html, title } = buildProjectFactSheet(input);
         return writeTextPdf(
@@ -206,21 +345,32 @@ describe("buildProjectFactSheet", () => {
           { pageSize: "letter" }
         ).pageCount;
       };
-      const summary = longSummary.slice(0, 1800);
 
       expect(pages(fullInput)).toBe(1);
-      expect(pages({ ...longInput, project: { ...longInput.project, summary } })).toBe(1);
-      // Known limit: this writer sets larger type and opens with its own
-      // notice, so a summary at the 2,000 character limit runs onto a second
-      // page. Nothing is dropped to hide that.
-      expect(pages(longInput)).toBe(2);
+      // This writer sets larger type and opens with its own notice. It has room
+      // because the words about the picture are not set where there is none.
+      expect(pages(longInput)).toBe(1);
+      expect(
+        pages({
+          ...longInput,
+          geography: { ...longInput.geography, studyArea: studyArea("drawn", "boundary"), corridorLimitReached: true },
+        })
+      ).toBe(1);
     });
   });
 });
 
 type Call = [string, ...unknown[]];
 
-function fakeClient(options: { user?: boolean; failTable?: string; timeZone?: string | null } = {}) {
+function fakeClient(
+  options: {
+    user?: boolean;
+    failTable?: string;
+    timeZone?: string | null;
+    project?: Record<string, unknown>;
+    rows?: Record<string, unknown>;
+  } = {}
+) {
   const calls: Record<string, Call[]> = {};
   const rows: Record<string, unknown> = {
     projects: {
@@ -237,11 +387,13 @@ function fakeClient(options: { user?: boolean; failTable?: string; timeZone?: st
       estimated_cost_basis_year: 2025,
       estimated_cost_source_document_id: SOURCE_ID,
       place_label: "Example City",
+      ...options.project,
     },
     workspaces: { id: WORKSPACE_ID, name: "Example Transportation Agency", time_zone: options.timeZone ?? null, home_country_code: null },
     kb_documents: { id: SOURCE_ID, title: "2025 capital program" },
     project_corridors: [],
     project_deliverables: [{ id: "d1", title: "Draft concept plan", due_date: "2027-01-15" }],
+    ...options.rows,
   };
   return {
     calls,
@@ -367,6 +519,58 @@ describe("GET /api/projects/[projectId]/fact-sheet", () => {
 
     expect(fake.calls.project_deliverables).toContainEqual(["gte", "due_date", "2026-12-24"]);
     expect(await response.text()).toContain("generated December 24, 2026 at 19:00 (America/Los_Angeles).");
+  });
+
+  it("says more corridors exist only when the project has more than the map draws", async () => {
+    const corridorRows = (total: number) =>
+      Array.from({ length: total }, (_, index) => ({
+        id: `c${index}`,
+        name: `Corridor ${index + 1}`,
+        corridor_type: null,
+        geometry_geojson: { type: "LineString", coordinates: [[-100.02, 40 + index / 10000], [-100.0, 40 + index / 10000]] },
+      }));
+    const caption = async (total: number) => {
+      const fake = fakeClient({ rows: { project_corridors: corridorRows(total) } });
+      createClientMock.mockResolvedValue(fake.client);
+      const html = await (await GET(request("?format=html"), params)).text();
+      expect(fake.calls.project_corridors).toContainEqual(["limit", 61]);
+      return captionOf(html).text;
+    };
+
+    // Exactly the limit is all of them. One more is the first that is left out.
+    expect(await caption(60)).toBe(
+      "Corridors: Corridor 1; Corridor 2; Corridor 3; Corridor 4; Corridor 5; Corridor 6; and 54 more."
+    );
+    expect(await caption(61)).toBe(
+      "Corridors: Corridor 1; Corridor 2; Corridor 3; Corridor 4; Corridor 5; Corridor 6; and 54 more. Not every corridor is shown."
+    );
+  });
+
+  it("prints the sheet and says so when the linked cost source has no row or no title", async () => {
+    for (const kb_documents of [null, { id: SOURCE_ID, title: " " }]) {
+      vi.clearAllMocks();
+      createClientMock.mockResolvedValue(fakeClient({ rows: { kb_documents } }).client);
+
+      const response = await GET(request("?format=html"), params);
+
+      expect(response.status).toBe(200);
+      expect(await response.text()).toContain("Planning-level estimate. Price year 2025. Source document could not be read.</p>");
+      expect(audit.warn).toHaveBeenCalledWith(
+        "project_fact_sheet_source_title_missing",
+        { projectId: PROJECT_ID, workspaceId: WORKSPACE_ID }
+      );
+    }
+  });
+
+  it("says the source is not recorded when no document is linked", async () => {
+    const unlinked = fakeClient({ project: { estimated_cost_source_document_id: null } });
+    createClientMock.mockResolvedValue(unlinked.client);
+
+    const html = await (await GET(request("?format=html"), params)).text();
+
+    expect(html).toContain("Planning-level estimate. Price year 2025. Source not recorded.</p>");
+    expect(unlinked.calls.kb_documents).toBeUndefined();
+    expect(audit.warn).not.toHaveBeenCalled();
   });
 
   it("serves the web page sandboxed and never calls the PDF renderer", async () => {

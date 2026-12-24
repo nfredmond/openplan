@@ -127,14 +127,16 @@ export async function GET(request: NextRequest, context: { params: Promise<{ pro
       .eq("project_id", scope.projectId)
       .eq("workspace_id", scope.workspaceId)
       .order("created_at", { ascending: true })
-      .limit(CORRIDOR_LIMIT);
+      // One row past the limit, so a project with exactly the limit is not told it has more.
+      .limit(CORRIDOR_LIMIT + 1);
     if (corridorRead.error) return unreadable("project corridors", corridorRead.error.message);
-    const corridors = (corridorRead.data ?? []) as Array<{
+    const corridorRows = (corridorRead.data ?? []) as Array<{
       id: string;
       name: string;
       corridor_type: string | null;
       geometry_geojson: unknown;
     }>;
+    const corridors = corridorRows.slice(0, CORRIDOR_LIMIT);
 
     // Due today or later on the workspace calendar, and not finished.
     const deliverableRead = await supabase
@@ -160,7 +162,9 @@ export async function GET(request: NextRequest, context: { params: Promise<{ pro
         .eq("workspace_id", scope.workspaceId)
         .maybeSingle();
       if (sourceRead.error) return unreadable("cost source document", sourceRead.error.message);
-      sourceTitle = (sourceRead.data as { title?: string | null } | null)?.title ?? null;
+      sourceTitle = (sourceRead.data as { title?: string | null } | null)?.title?.trim() || null;
+      // The sheet still prints, and says the linked source could not be read.
+      if (!sourceTitle) audit.warn("project_fact_sheet_source_title_missing", scope);
     }
 
     const latitude = coordinate(project.latitude, 90);
@@ -180,7 +184,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{ pro
           })
         ),
         corridorReadState: "ok",
-        corridorLimitReached: corridors.length >= CORRIDOR_LIMIT,
+        corridorLimitReached: corridorRows.length > CORRIDOR_LIMIT,
         marker: latitude !== null && longitude !== null ? { latitude, longitude } : null,
         workspaceFallbackLabel: null,
       },
