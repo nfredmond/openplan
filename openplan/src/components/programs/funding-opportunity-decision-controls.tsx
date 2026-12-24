@@ -1,22 +1,17 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Loader2, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { readTypedAmount } from "@/lib/money/typed-amount";
 import {
   FUNDING_OPPORTUNITY_DECISION_OPTIONS,
   type FundingOpportunityDecision,
 } from "@/lib/programs/catalog";
-
-function toOptionalNumber(value: string): number | null {
-  if (!value.trim()) return null;
-  const parsed = Number.parseFloat(value);
-  return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
-}
 
 function appendSuggestedText(existing: string, suggestion: string) {
   const normalizedExisting = existing.trim();
@@ -79,6 +74,8 @@ export function FundingOpportunityDecisionControls({
   const [isSaving, setIsSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [amountRefused, setAmountRefused] = useState(false);
+  const amountInput = useRef<HTMLInputElement>(null);
   const recommendedDecisionLabel = modelingSupport
     ? getDecisionLabel(modelingSupport.recommendedDecisionState)
     : null;
@@ -86,9 +83,18 @@ export function FundingOpportunityDecisionControls({
     modelingSupport?.recommendedDecisionState === decisionState;
 
   async function handleSave() {
-    setIsSaving(true);
     setMessage(null);
     setError(null);
+
+    // A wrong amount is refused here. Sent as null it would erase the saved one.
+    const amount = readTypedAmount(expectedAwardAmount, "likely award amount");
+    if (!amount.ok) {
+      setError(amount.message);
+      setAmountRefused(true);
+      amountInput.current?.focus();
+      return;
+    }
+    setIsSaving(true);
 
     try {
       const response = await fetch(`/api/funding-opportunities/${opportunityId}`, {
@@ -99,7 +105,7 @@ export function FundingOpportunityDecisionControls({
           // Newly awarded: the call's own status follows. Saving notes later
           // must not undo a status the planner has since changed.
           ...(decisionState === "awarded" && savedDecisionState !== "awarded" ? { status: "awarded" } : {}),
-          expectedAwardAmount: toOptionalNumber(expectedAwardAmount),
+          expectedAwardAmount: amount.value,
           fitNotes: fitNotes || null,
           readinessNotes: readinessNotes || null,
           decisionRationale: decisionRationale || null,
@@ -157,13 +163,16 @@ export function FundingOpportunityDecisionControls({
               Likely award amount
             </label>
             <Input
+              ref={amountInput}
               id={`funding-expected-award-${opportunityId}`}
-              type="number"
-              min="0"
-              step="0.01"
+              inputMode="decimal"
               placeholder="250000"
               value={expectedAwardAmount}
-              onChange={(event) => setExpectedAwardAmount(event.target.value)}
+              aria-invalid={amountRefused || undefined}
+              onChange={(event) => {
+                setExpectedAwardAmount(event.target.value);
+                setAmountRefused(false);
+              }}
             />
           </div>
         </div>
