@@ -253,7 +253,8 @@ describe("project status report", () => {
   it("keeps the project tables when the decisions fail to read, and says so", async () => {
     use(sixty(), { project_decisions: "permission denied" });
     await renderReport();
-    expect(screen.getByRole("alert")).toHaveTextContent("Decisions could not be read");
+    expect(screen.getByRole("alert")).toHaveTextContent("project decisions");
+    expect(screen.getByText("Decisions could not be read.")).toBeInTheDocument();
     expect(screen.queryByText("None", { selector: "article:last-child p" })).toBeNull();
     expect(bodyRows("All projects")).toHaveLength(60);
   });

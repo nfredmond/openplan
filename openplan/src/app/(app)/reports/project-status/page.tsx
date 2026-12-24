@@ -47,7 +47,7 @@ export default async function ProjectStatusReportPage({
     );
   }
 
-  const [report, decisions] = await Promise.all([
+  const [report, { decisions, error: decisionsError }] = await Promise.all([
     loadProjectStatusReport(supabase, membership.workspace_id),
     loadStatusReportDecisions(supabase, membership.workspace_id),
   ]);
@@ -67,6 +67,7 @@ export default async function ProjectStatusReportPage({
   }
 
   const { calendar, reads, rows } = report;
+  reads.check("project decisions", { error: decisionsError });
   const { overdue, all } = arrangeProjectStatus(rows);
   const since = decisionsSince((await searchParams).since, calendar.today);
   // A date on UTC can be a day off the workspace's own, so the page says so.

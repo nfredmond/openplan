@@ -99,12 +99,12 @@ type DecisionRow = {
   projects: { id: string; name: string } | Array<{ id: string; name: string }>;
 };
 
-/** Every project decision in the workspace, or null when they could not all be read. */
+/** Every project decision in the workspace, or the error when they could not all be read. */
 export async function loadStatusReportDecisions(
   supabase: Awaited<ReturnType<typeof createClient>>,
   workspaceId: string
-): Promise<StatusReportDecision[] | null> {
-  const { data } = await readEveryPageAsResult<DecisionRow>(
+): Promise<{ decisions: StatusReportDecision[] | null; error: { message: string } | null }> {
+  const { data, error } = await readEveryPageAsResult<DecisionRow>(
     (from, to) =>
       supabase
         .from("project_decisions")
@@ -114,7 +114,8 @@ export async function loadStatusReportDecisions(
         .range(from, to),
     "project decisions have more rows than could be read"
   );
-  return data?.map((row) => {
+  if (error || !data) return { decisions: null, error: error ?? { message: "no rows were returned" } };
+  const decisions = data.map((row) => {
     const project = Array.isArray(row.projects) ? row.projects[0] : row.projects;
     return {
       id: row.id,
@@ -124,5 +125,6 @@ export async function loadStatusReportDecisions(
       projectId: project.id,
       projectName: project.name,
     };
-  }) ?? null;
+  });
+  return { decisions, error: null };
 }

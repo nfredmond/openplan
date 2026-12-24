@@ -52,7 +52,7 @@ export function ProjectStatusDecisions({ since, decisions }: { since: string; de
           <DecisionList title={`Decided since ${formatWorkDeadlineDate(since)}`} rows={decisions.decided} decided />
         </>
       ) : (
-        <p role="alert" className="mt-3 text-sm">Decisions could not be read. Reload the page to try again.</p>
+        <p className="mt-3 text-sm">Decisions could not be read.</p>
       )}
     </article>
   );
