@@ -145,6 +145,7 @@ the work; adding to it needs a reason written here.**
 - **`next-themes`** — zero references in `src/` or `scripts/`. A genuine
   removal, held only because dropping a dependency also rewrites
   `package-lock.json`, which is not a change to make in passing.
+
 `src/components/ui/**` is exempted from file/export findings rather than removed
 from the project entirely, so a dependency imported only by a shadcn component
 still counts as used. Under the old blanket `ignore` it would have been reported
@@ -164,6 +165,8 @@ was read before the old code went.
 | `lib/engagement/translation.ts` | `translation-generation.ts` and its queue and worker. |
 | The perimeter exporter in `lib/aerial/dji-export.ts` | `lib/aerial/flight-exports.ts`. The live area check moved to `lib/aerial/aoi-polygon.ts`. |
 | `lib/api/county-geographies.ts` | `place-geographies.ts`. |
+| `reviewPortfolioImport` in `lib/projects/portfolio-import.ts` | `reviewPortfolioWorkbook` in the same file. It gained two checks only the old one had: a CSV row longer than its header, and a file with no project rows. |
+| The state equity designation loader and its route | Nothing. No analysis read the table it filled. |
 
 `lib/models/charts/road-class-bars.ts` and `published-vmt-shares.ts` look the
 same but are unfinished work. The modeling worker still records
