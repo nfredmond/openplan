@@ -380,7 +380,7 @@ async function main() {
     notes.push('The grants workspace command queue now retargets closing-window and funding-decision commands to the exact opportunity row it flagged.');
 
     await focusedOpportunityRow.locator('select[id^="funding-decision-"]').first().selectOption('pursue');
-    await focusedOpportunityRow.getByPlaceholder('Record why the team chose pursue, monitor, or skip.').first().fill('Smoke proof moved this grant into a real pursue posture from the shared registry.');
+    await focusedOpportunityRow.getByPlaceholder('Record why the team chose this decision state (monitor, pursue, under review, awarded, denied, or skip).').first().fill('Smoke proof moved this grant into a real pursue posture from the shared registry.');
     await focusedOpportunityRow.getByRole('button', { name: /save decision/i }).first().click();
     await page.getByText(/Funding decision saved\./i).waitFor({ timeout: 30000 });
     notes.push('Updated the opportunity decision to pursue directly from the grants registry row controls.');
