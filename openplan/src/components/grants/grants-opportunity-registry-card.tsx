@@ -73,6 +73,7 @@ export function GrantsOpportunityRegistryCard({
   draftUnavailable = false,
   projectLinkOptions = null,
   awardRecorded = false,
+  viewerId = null,
 }: {
   opportunity: NormalizedOpportunity;
   activeFocusedOpportunityId: string | null;
@@ -87,6 +88,8 @@ export function GrantsOpportunityRegistryCard({
   projectLinkOptions?: Array<{ id: string; name: string }> | null;
   /** An award record already names this opportunity. */
   awardRecorded?: boolean;
+  /** The signed-in person, so unsaved application text can be kept for them alone. */
+  viewerId?: string | null;
 }) {
   const projectHref = opportunity.project
     ? `/projects/${opportunity.project.id}#project-funding-opportunities`
@@ -324,6 +327,7 @@ export function GrantsOpportunityRegistryCard({
           linkedProjectId={opportunity.project?.id ?? null}
           // A proposal has no template picker and its set-up refuses a catalog key (review 76).
           trackedCatalogKey={trackedCatalogKey}
+          viewerId={viewerId}
         />
 
         {projectHref || programHref || projectGrantModelingEvidence || projectGrantDualDemandAgreementEvidence ? (

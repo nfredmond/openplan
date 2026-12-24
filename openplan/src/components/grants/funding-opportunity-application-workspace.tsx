@@ -18,6 +18,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { useConfirmDialog } from "@/components/ui/confirm-dialog";
+import { keptDraftStorageKey, useKeptDrafts, type KeptDraft } from "@/lib/ui/use-kept-draft";
 import { NarrativeGroundingSummaryLine } from "@/components/grants/narrative-grounding-line";
 import { renderChapterMarkdownToHtml } from "@/lib/markdown/render";
 import { stripFactCitationTokens } from "@/lib/grants/narrative-grounding";
@@ -178,6 +180,7 @@ export function FundingOpportunityApplicationWorkspace({
   pursuitKind = "grant",
   linkedProjectId = null,
   trackedCatalogKey = null,
+  viewerId = null,
 }: {
   opportunityId: string;
   /** Drives the per-kind copy; the server decides seeding independently. */
@@ -186,7 +189,15 @@ export function FundingOpportunityApplicationWorkspace({
   linkedProjectId?: string | null;
   /** The catalog program the opportunity was tracked from, if known. The template picker starts on it. */
   trackedCatalogKey?: string | null;
+  /** The signed-in person. Unsaved section text survives a reload only when this is known. */
+  viewerId?: string | null;
 }) {
+  // Typed section text lives here, not in the section, so opening another
+  // section or closing the box never loses it.
+  const keptText = useKeptDrafts(
+    viewerId ? keptDraftStorageKey(viewerId, "application-section", opportunityId) : null
+  );
+  const { confirm, confirmDialog } = useConfirmDialog();
   const [isOpen, setIsOpen] = useState(false);
   const [hasLoaded, setHasLoaded] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -433,7 +444,15 @@ export function FundingOpportunityApplicationWorkspace({
     }
   }
 
-  async function handleDeleteSection(sectionId: string) {
+  async function handleDeleteSection(section: ApplicationSectionRow) {
+    const sectionId = section.id;
+    const confirmed = await confirm({
+      headline: "Section removal",
+      prompt: `Remove “${section.title}” from this application?`,
+      consequence: "Its text is removed with it. This cannot be undone.",
+      confirmLabel: "Remove this section",
+    });
+    if (!confirmed) return;
     setActionError(null);
     try {
       const response = await fetch(
@@ -446,7 +465,8 @@ export function FundingOpportunityApplicationWorkspace({
           typeof payload.error === "string" ? payload.error : "Failed to remove section"
         );
       }
-      setSections((current) => current.filter((section) => section.id !== sectionId));
+      setSections((current) => current.filter((row) => row.id !== sectionId));
+      keptText.discard(sectionId);
     } catch (error) {
       setActionError(error instanceof Error ? error.message : "Failed to remove section");
     }
@@ -693,7 +713,11 @@ export function FundingOpportunityApplicationWorkspace({
                     }
                     onMove={(direction) => void handleMoveSection(section.id, direction)}
                     onPatch={(body) => patchSection(section.id, body)}
-                    onDelete={() => void handleDeleteSection(section.id)}
+                    onDelete={() => void handleDeleteSection(section)}
+                    keptText={keptText.drafts[section.id] ?? null}
+                    keptOnDevice={keptText.onDevice}
+                    onKeepText={(draft) => keptText.keep(section.id, draft)}
+                    onDiscardText={() => keptText.discard(section.id)}
                     onDraftStored={(draft) =>
                       setLatestDrafts((current) => ({ ...current, [section.id]: draft }))
                     }
@@ -900,6 +924,7 @@ export function FundingOpportunityApplicationWorkspace({
           ) : null}
         </div>
       ) : null}
+      {confirmDialog}
     </div>
   );
 }
@@ -914,6 +939,10 @@ function SectionRowView({
   onMove,
   onPatch,
   onDelete,
+  keptText,
+  keptOnDevice,
+  onKeepText,
+  onDiscardText,
   onDraftStored,
   opportunityId,
 }: {
@@ -928,6 +957,11 @@ function SectionRowView({
     body: Record<string, unknown>
   ) => Promise<{ ok: boolean; status: number; payload: Record<string, unknown> }>;
   onDelete: () => void;
+  /** Text typed for this section and not saved yet. */
+  keptText: KeptDraft | null;
+  keptOnDevice: boolean;
+  onKeepText: (draft: KeptDraft) => void;
+  onDiscardText: () => void;
   onDraftStored: (draft: ApplicationSectionDraftView) => void;
   opportunityId: string;
 }) {
@@ -956,6 +990,7 @@ function SectionRowView({
           {unverified && unverified.verify + unverified.placeholders > 0 ? (
             <StatusBadge tone="warning">{unverifiedItemsLabel(unverified)}</StatusBadge>
           ) : null}
+          {keptText ? <StatusBadge tone="warning">Unsaved text</StatusBadge> : null}
           {section.source === "custom" ? <StatusBadge tone="neutral">Custom</StatusBadge> : null}
           {!section.ai_drafting_enabled ? (
             <StatusBadge tone="warning">Never AI-drafted</StatusBadge>
@@ -988,6 +1023,10 @@ function SectionRowView({
           latestDraft={latestDraft}
           onPatch={onPatch}
           onDelete={onDelete}
+          keptText={keptText}
+          keptOnDevice={keptOnDevice}
+          onKeepText={onKeepText}
+          onDiscardText={onDiscardText}
           onDraftStored={onDraftStored}
           opportunityId={opportunityId}
         />
@@ -1001,6 +1040,10 @@ function SectionDetailView({
   latestDraft,
   onPatch,
   onDelete,
+  keptText,
+  keptOnDevice,
+  onKeepText,
+  onDiscardText,
   onDraftStored,
   opportunityId,
 }: {
@@ -1010,6 +1053,11 @@ function SectionDetailView({
     body: Record<string, unknown>
   ) => Promise<{ ok: boolean; status: number; payload: Record<string, unknown> }>;
   onDelete: () => void;
+  /** Text typed for this section and not saved yet. */
+  keptText: KeptDraft | null;
+  keptOnDevice: boolean;
+  onKeepText: (draft: KeptDraft) => void;
+  onDiscardText: () => void;
   onDraftStored: (draft: ApplicationSectionDraftView) => void;
   opportunityId: string;
 }) {
@@ -1022,8 +1070,23 @@ function SectionDetailView({
   const [finalizeFlagged, setFinalizeFlagged] = useState<FlaggedSentencePayload[]>([]);
   const [isFinalizing, setIsFinalizing] = useState(false);
 
-  const [showEditedFinal, setShowEditedFinal] = useState(false);
-  const [editedFinalText, setEditedFinalText] = useState("");
+  // The box opens on its own when unsaved text is waiting in it.
+  const [showEditedFinal, setShowEditedFinal] = useState(keptText !== null);
+  // Approved text comes before the stored draft: a reopened section starts
+  // from the words that were approved. Typed text comes before both.
+  const savedFinalText = section.final_markdown ?? null;
+  const editedFinalText = keptText?.text ?? savedFinalText ?? latestDraft?.draft_markdown ?? "";
+  const editedFromDraftId = keptText
+    ? keptText.fromDraftId
+    : savedFinalText === null
+      ? (latestDraft?.id ?? null)
+      : null;
+  const savedTextChanged = keptText !== null && keptText.basis !== savedFinalText;
+  const canUseLatestDraft =
+    keptText === null &&
+    savedFinalText !== null &&
+    latestDraft !== null &&
+    latestDraft.id !== section.finalized_from_draft_id;
 
   const [isEditingSection, setIsEditingSection] = useState(false);
   const [editTitle, setEditTitle] = useState(section.title);
@@ -1127,13 +1190,16 @@ function SectionDetailView({
     const result = await onPatch({
       status: "final",
       finalMarkdown: editedFinalText,
-      ...(latestDraft ? { finalizedFromDraftId: latestDraft.id } : {}),
+      // Text that started from the approved words keeps the provenance the
+      // server already holds; only text that started from a draft names it.
+      ...(editedFromDraftId ? { finalizedFromDraftId: editedFromDraftId } : {}),
     });
     if (!result.ok) {
       setFinalizeError(
         typeof result.payload.error === "string" ? result.payload.error : "Failed to finalize"
       );
     } else {
+      onDiscardText();
       setShowEditedFinal(false);
     }
     setIsFinalizing(false);
@@ -1295,10 +1361,8 @@ function SectionDetailView({
               type="button"
               variant="outline"
               size="sm"
-              onClick={() => {
-                setShowEditedFinal((current) => !current);
-                setEditedFinalText(latestDraft?.draft_markdown ?? section.final_markdown ?? "");
-              }}
+              aria-expanded={showEditedFinal}
+              onClick={() => setShowEditedFinal((current) => !current)}
             >
               Finalize edited text
             </Button>
@@ -1332,22 +1396,67 @@ function SectionDetailView({
           </div>
         ) : null}
 
-        {showEditedFinal ? (
+        {section.status === "final" && keptText ? (
+          <div className="flex flex-wrap items-center gap-2" role="status">
+            <p className="text-xs text-muted-foreground">Unsaved text is waiting. Reopen for review to keep working on it.</p>
+            <Button type="button" variant="ghost" size="sm" onClick={onDiscardText}>
+              Discard unsaved text
+            </Button>
+          </div>
+        ) : null}
+
+        {showEditedFinal && section.status !== "final" ? (
           <div className="space-y-2">
             <Textarea
               aria-label={`Final text for ${section.title}`}
               rows={6}
               value={editedFinalText}
-              onChange={(event) => setEditedFinalText(event.target.value)}
+              onChange={(event) =>
+                onKeepText({
+                  text: event.target.value,
+                  basis: keptText ? keptText.basis : savedFinalText,
+                  fromDraftId: editedFromDraftId,
+                })
+              }
             />
-            <Button
-              type="button"
-              size="sm"
-              disabled={isFinalizing || !editedFinalText.trim()}
-              onClick={() => void handleFinalizeEdited()}
-            >
-              Save as final
-            </Button>
+            {keptText ? (
+              <p className="text-xs text-muted-foreground" role="status">
+                {keptOnDevice ? "Unsaved text kept in this tab." : "Unsaved text. It will be lost if you leave this page."}
+                {savedTextChanged ? " The saved text changed after you typed this. Check it above before you save." : null}
+              </p>
+            ) : null}
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                disabled={isFinalizing || !editedFinalText.trim()}
+                onClick={() => void handleFinalizeEdited()}
+              >
+                {isFinalizing ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                Save as final
+              </Button>
+              {canUseLatestDraft && latestDraft ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() =>
+                    onKeepText({
+                      text: latestDraft.draft_markdown,
+                      basis: savedFinalText,
+                      fromDraftId: latestDraft.id,
+                    })
+                  }
+                >
+                  Use the latest draft
+                </Button>
+              ) : null}
+              {keptText ? (
+                <Button type="button" variant="ghost" size="sm" disabled={isFinalizing} onClick={onDiscardText}>
+                  Discard unsaved text
+                </Button>
+              ) : null}
+            </div>
             <p className="text-xs text-muted-foreground">
               Edited text is your reviewed work product. You, not a stored validation verdict, are
               the authority for it.

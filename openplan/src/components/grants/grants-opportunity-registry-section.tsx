@@ -46,6 +46,7 @@ export function GrantsOpportunityRegistrySection({
   focusedDraftUnavailable = false,
   projectLinkOptions = null,
   recordedAwardOpportunityIds,
+  viewerId = null,
 }: {
   filteredOpportunities: NormalizedOpportunity[];
   opportunitiesCount: number;
@@ -66,6 +67,8 @@ export function GrantsOpportunityRegistrySection({
   projectLinkOptions?: Array<{ id: string; name: string }> | null;
   /** Opportunities that already have an award record. */
   recordedAwardOpportunityIds?: ReadonlySet<string>;
+  /** The signed-in person, passed to each card's application workspace. */
+  viewerId?: string | null;
 }) {
   return (
     <article className="module-section-surface">
@@ -208,6 +211,7 @@ export function GrantsOpportunityRegistrySection({
               }
               projectLinkOptions={projectLinkOptions}
               awardRecorded={recordedAwardOpportunityIds?.has(opportunity.id) ?? false}
+              viewerId={viewerId}
             />
           ))}
         </div>
