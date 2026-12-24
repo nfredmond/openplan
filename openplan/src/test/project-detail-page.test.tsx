@@ -8,6 +8,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { isValidElement, type ComponentPropsWithoutRef, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { REPORT_EVIDENCE_CASES } from "./helpers/report-evidence-cases";
+import { stubBrowserTimeZone } from "./helpers/browser-time-zone";
 
 const packetEvidencePatch = vi.fn<(db: Db) => Record<string, string> | void>();
 const packetProjectionMock = vi.fn();
@@ -4035,5 +4036,46 @@ describe("ProjectDetailPage", () => {
     await renderPage("delivery");
 
     expect(document.getElementById("project-submittal-submittal-sent")).toHaveTextContent(label);
+  });
+
+  // A US workspace has several zones, so until someone saves one its calendar
+  // is UTC, marked as a fallback. At 6 p.m. Pacific on December 24 that is
+  // already December 25. The page has to say the zone is a fallback, or the
+  // "Date sent" prompt offers tomorrow.
+  it("prefills the planner's own day, not UTC's, while the workspace has saved no time zone", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-25T02:00:00Z"));
+    const browserZone = stubBrowserTimeZone("America/Los_Angeles");
+    try {
+      workspaceCalendarMock.mockResolvedValueOnce({ data: { time_zone: null, home_country_code: "US" }, error: null });
+      submittalsLimitMock.mockResolvedValue({
+        data: [
+          {
+            id: "submittal-ready",
+            title: "Authorization packet",
+            submittal_type: "authorization_packet",
+            status: "internal_review",
+            agency_label: null,
+            assignee_user_id: null,
+            reference_number: null,
+            due_date: "2026-12-31",
+            submitted_at: null,
+            review_cycle: 1,
+            notes: null,
+            created_at: "2026-12-01T00:00:00.000Z",
+          },
+        ],
+        error: null,
+      });
+
+      await renderPage("delivery");
+
+      const row = document.getElementById("project-submittal-submittal-ready") as HTMLElement;
+      fireEvent.click(within(row).getByRole("button", { name: "Mark submitted" }));
+      expect(within(row).getByLabelText("Date sent")).toHaveValue("2026-12-24");
+    } finally {
+      browserZone.mockRestore();
+      vi.useRealTimers();
+    }
   });
 });

@@ -18,7 +18,7 @@ import {
   type DeliverableBudgetSummary,
 } from "@/lib/projects/budget";
 import type { ProjectControlsSummary } from "@/lib/projects/controls";
-import { UTC_TIME_ZONE, todayIn } from "@/lib/time/workspace-calendar";
+import { UTC_TIME_ZONE, calendarDayOf, todayIn, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 import {
   buildProjectControlHref,
@@ -79,8 +79,11 @@ type ProjectDeliveryBoardProps = {
   prioritizedSubmittals: SubmittalRow[];
   /** Lanes holding more rows than were read: their counts print as "At least". */
   truncated?: { milestones: boolean; submittals: boolean };
-  /** The workspace's time zone: the day a submittal was sent is read on its calendar. */
-  timeZone?: string;
+  /**
+   * The workspace's calendar: the day a submittal was sent is read on it, and
+   * its source says whether "today" there can be trusted to prefill a date.
+   */
+  calendar?: WorkspaceCalendar;
   deliverables: DeliverableRow[] | null;
   /** Per-deliverable budget/burn summaries keyed by deliverable id (may be empty pre-migration). */
   budgetSummaryByDeliverableId: Map<string, DeliverableBudgetSummary>;
@@ -127,7 +130,7 @@ export function ProjectDeliveryBoard({
   invoiceTotalsWithheldReason = null,
   prioritizedSubmittals,
   truncated,
-  timeZone = UTC_TIME_ZONE,
+  calendar = { timeZone: UTC_TIME_ZONE, source: "utc_fallback" },
   deliverables,
   budgetSummaryByDeliverableId,
   assigneeRoster,
@@ -140,14 +143,26 @@ export function ProjectDeliveryBoard({
     (left, right) => Number(left.status === "complete") - Number(right.status === "complete")
   );
 
-  const today = todayIn(timeZone);
+  const timeZone = calendar.timeZone;
+  // A workspace with no zone of its own falls back to UTC, whose day is already
+  // tomorrow on an American evening. The date prompts then use the browser's day.
+  const today = calendar.source === "utc_fallback" ? undefined : todayIn(timeZone);
   /** A submittal past draft and review has gone out, whether or not its date was kept. */
+  const wasSent = (submittal: SubmittalRow) =>
+    Boolean(submittal.submitted_at) || ["submitted", "accepted", "revise_and_resubmit"].includes(submittal.status);
   const sentLabel = (submittal: SubmittalRow) =>
     submittal.submitted_at
       ? ` · Sent ${formatWorkDeadlineDate(submittal.submitted_at, timeZone)}`
-      : ["submitted", "accepted", "revise_and_resubmit"].includes(submittal.status)
+      : wasSent(submittal)
         ? " · No sent date"
         : "";
+  /**
+   * A finished milestone can have its completion date added or corrected in the
+   * Edit form. Not an obligation milestone: its date also fills the award's
+   * obligation date, which is kept on the Funding tab.
+   */
+  const completionDateEditable = (milestone: MilestoneRow) =>
+    milestone.milestone_type !== "obligation" && (milestone.status === "complete" || Boolean(milestone.actual_date));
 
   return (
     <>
@@ -539,7 +554,13 @@ export function ProjectDeliveryBoard({
                       projectId={project.id}
                       recordId={milestone.id}
                       recordType="milestone"
-                      values={{ title: milestone.title, summary: milestone.summary, targetDate: milestone.target_date, ownerLabel: milestone.owner_label }}
+                      values={{
+                        title: milestone.title,
+                        summary: milestone.summary,
+                        targetDate: milestone.target_date,
+                        ownerLabel: milestone.owner_label,
+                        ...(completionDateEditable(milestone) ? { actualDate: milestone.actual_date } : {}),
+                      }}
                       canWrite={canWrite}
                       awardManaged={Boolean(milestone.handoff_origin_revision_id)}
                     />
@@ -607,6 +628,7 @@ export function ProjectDeliveryBoard({
                         recordType="submittal"
                         currentStatus={submittal.status}
                         reviewCycle={submittal.review_cycle}
+                        sentOn={calendarDayOf(submittal.submitted_at, timeZone)}
                         today={today}
                       />
                     </div>
@@ -623,7 +645,13 @@ export function ProjectDeliveryBoard({
                       projectId={project.id}
                       recordId={submittal.id}
                       recordType="submittal"
-                      values={{ title: submittal.title, dueDate: submittal.due_date, agencyLabel: submittal.agency_label, referenceNumber: submittal.reference_number }}
+                      values={{
+                        title: submittal.title,
+                        dueDate: submittal.due_date,
+                        agencyLabel: submittal.agency_label,
+                        referenceNumber: submittal.reference_number,
+                        ...(wasSent(submittal) ? { submittedOn: calendarDayOf(submittal.submitted_at, timeZone) } : {}),
+                      }}
                       canWrite={canWrite}
                       awardManaged={Boolean(submittal.handoff_origin_revision_id)}
                     />

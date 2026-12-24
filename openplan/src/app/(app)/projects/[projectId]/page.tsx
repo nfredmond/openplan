@@ -1297,7 +1297,7 @@ export default async function ProjectDetailPage({
             submittalsReadFailed={projectSubmittalsReadFailed}
             prioritizedSubmittals={prioritizedSubmittals}
             truncated={scheduleTruncated}
-            timeZone={(await loadWorkspaceCalendar(supabase, project.workspace_id)).timeZone}
+            calendar={await loadWorkspaceCalendar(supabase, project.workspace_id)}
             invoicesReadFailed={projectInvoicesReadFailed}
             deliverables={deliverables}
             deliverableReadState={deliverableReadState}

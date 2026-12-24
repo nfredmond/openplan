@@ -46,6 +46,7 @@ export function RecordStatusAdvanceButton({
   completeNeedsDate = false,
   completionDateRecorded = false,
   reviewCycle,
+  sentOn = null,
   today,
 }: {
   projectId: string;
@@ -61,7 +62,17 @@ export function RecordStatusAdvanceButton({
   completionDateRecorded?: boolean;
   /** A submittal's current review cycle. Sending it back after revisions adds one. */
   reviewCycle?: number;
-  /** Today on the workspace's calendar, to prefill the date. The browser's day when absent. */
+  /**
+   * The day a submittal's recorded sent date falls on. Setting an accepted
+   * packet back to Submitted is a correction, so that day is shown and kept.
+   */
+  sentOn?: string | null;
+  /**
+   * Today on the workspace's calendar, when the workspace has one of its own.
+   * Left out while the calendar is the UTC fallback: UTC turns over in the
+   * afternoon across the Americas, and the prefilled day would be tomorrow.
+   * The browser's day stands in then.
+   */
   today?: string;
 }) {
   const router = useRouter();
@@ -97,12 +108,19 @@ export function RecordStatusAdvanceButton({
     return recordType === "submittal" && currentStatus === "revise_and_resubmit" && status === "submitted";
   }
 
+  /** The sent day already on record. Sending a returned packet again is a new sending, so it starts from today. */
+  function recordedSentDay(status: string): string | null {
+    return recordType === "submittal" && status === "submitted" && !resubmitting(status) ? sentOn : null;
+  }
+
   const datePrompt = askingFor ? datePromptFor(askingFor) : null;
+  /** One day for the prefill and for the latest date the obligation prompt accepts, so the prefill is always valid. */
+  const promptDay = today ?? browserToday();
 
   async function applyStatus(status: string, date?: string, dateAnswered = false) {
     if (status === currentStatus) return;
     if (datePromptFor(status) && !dateAnswered) {
-      setActualDate(today ?? browserToday());
+      setActualDate(recordedSentDay(status) ?? promptDay);
       setError(null);
       setAskingFor(status);
       return;
@@ -123,7 +141,8 @@ export function RecordStatusAdvanceButton({
           recordType,
           status,
           ...(date && recordType === "milestone" ? { actualDate: date } : {}),
-          ...(date && recordType === "submittal" ? { submittedOn: date } : {}),
+          // An unchanged recorded day is not sent, so the stored time stays as it was.
+          ...(date && recordType === "submittal" && date !== recordedSentDay(status) ? { submittedOn: date } : {}),
           ...(nextReviewCycle ? { reviewCycle: nextReviewCycle } : {}),
         }),
       });
@@ -190,7 +209,7 @@ export function RecordStatusAdvanceButton({
               type="date"
               required={datePrompt.required}
               value={actualDate}
-              max={completeNeedsDate ? browserToday() : undefined}
+              max={completeNeedsDate ? promptDay : undefined}
               disabled={isSaving}
               onChange={(event) => setActualDate(event.target.value)}
             />

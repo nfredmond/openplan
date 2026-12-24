@@ -13,8 +13,11 @@ import { Textarea } from "@/components/ui/textarea";
  * A record could be created, moved through its statuses and reassigned, and
  * nothing else: a slipped date or a typo in a title stayed until someone added
  * a second record beside it. This opens inline on the row, prefilled, and sends
- * ONLY the fields that differ from what the page rendered, so two people
- * editing different fields of one record do not undo each other.
+ * ONLY the fields that differ from what the form showed WHEN IT OPENED, so two
+ * people editing different fields of one record do not undo each other. The
+ * starting values are kept in state for that reason: the page refreshes under
+ * an open form after any save on it, and comparing the draft with the fresh
+ * props would send the other person's field back as it used to be.
  *
  * Every field is a literal key inside the `JSON.stringify` below on purpose:
  * `every-record-patch-field-is-sent-by-a-caller.test.ts` reads the payload
@@ -33,9 +36,22 @@ type FieldKey =
   | "agencyLabel"
   | "referenceNumber"
   | "targetDate"
-  | "dueDate";
+  | "dueDate"
+  | "actualDate"
+  | "submittedOn";
 
-type Field = { key: FieldKey; label: string; kind: "text" | "area" | "date" | "severity"; maxLength?: number };
+type Field = {
+  key: FieldKey;
+  label: string;
+  kind: "text" | "area" | "date" | "severity";
+  maxLength?: number;
+  /**
+   * The day it was completed or sent. Offered only when the row passes a value
+   * for it (null for "none recorded"), which it does once the record has got
+   * that far. The award's terms do not own it, so an award-made row offers it.
+   */
+  outcome?: true;
+};
 
 const TITLE: Field = { key: "title", label: "Title", kind: "text", maxLength: 160 };
 const OWNER: Field = { key: "ownerLabel", label: "Owner", kind: "text", maxLength: 120 };
@@ -45,12 +61,14 @@ const FIELDS: Record<EditableRecordType, Field[]> = {
   milestone: [
     TITLE,
     { key: "targetDate", label: "Target date", kind: "date" },
+    { key: "actualDate", label: "Date completed", kind: "date", outcome: true },
     OWNER,
     { key: "summary", label: "Summary", kind: "area", maxLength: 2000 },
   ],
   submittal: [
     TITLE,
     { key: "dueDate", label: "Due date", kind: "date" },
+    { key: "submittedOn", label: "Date sent", kind: "date", outcome: true },
     { key: "agencyLabel", label: "Agency", kind: "text", maxLength: 160 },
     { key: "referenceNumber", label: "Reference number", kind: "text", maxLength: 160 },
   ],
@@ -107,46 +125,56 @@ export function RecordEditControl({
   awardManaged?: boolean;
 }) {
   const router = useRouter();
-  const fields = FIELDS[recordType];
+  const fields = FIELDS[recordType].filter((field) => (field.outcome ? values[field.key] !== undefined : !awardManaged));
   const start = () => draftFrom(fields, values);
   const [open, setOpen] = useState(false);
-  const [draft, setDraft] = useState(start);
+  /** What the form showed when it opened. Never the live props: see the header. */
+  const [initial, setInitial] = useState(start);
+  const [draft, setDraft] = useState(initial);
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
   if (!canWrite) return null;
-  if (awardManaged) {
-    return <p className="mt-3 text-xs text-muted-foreground">Title and dates come from the award terms.</p>;
-  }
+  const awardNote = awardManaged ? (
+    <p className="mt-3 text-xs text-muted-foreground">Title and dates come from the award terms.</p>
+  ) : null;
+  if (fields.length === 0) return awardNote;
+  /** On an award-made row the only field is the day it was sent or completed, so the button names it. */
+  const editLabel = awardManaged ? `Edit ${fields[0].label.toLowerCase()}` : "Edit";
 
   if (!open) {
     return (
-      <div className="mt-3">
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          aria-label={`Edit ${values.title ?? recordType}`}
-          onClick={() => {
-            setDraft(start());
-            setError(null);
-            setOpen(true);
-          }}
-        >
-          Edit
-        </Button>
-      </div>
+      <>
+        {awardNote}
+        <div className="mt-3">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            aria-label={`${editLabel} ${values.title ?? recordType}`}
+            onClick={() => {
+              const opened = start();
+              setInitial(opened);
+              setDraft(opened);
+              setError(null);
+              setOpen(true);
+            }}
+          >
+            {editLabel}
+          </Button>
+        </div>
+      </>
     );
   }
 
-  const initial = start();
+  const offers = (key: FieldKey) => fields.some((field) => field.key === key);
   const text = (key: FieldKey) => (draft[key] ?? "").trim();
-  const changed = (key: FieldKey) => fields.some((field) => field.key === key) && text(key) !== (initial[key] ?? "").trim();
+  const changed = (key: FieldKey) => offers(key) && text(key) !== (initial[key] ?? "").trim();
 
   async function save(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
-    if (!text("title")) return setError("Enter a title.");
+    if (offers("title") && !text("title")) return setError("Enter a title.");
     if (!fields.some((field) => changed(field.key))) return setOpen(false);
 
     setIsSaving(true);
@@ -167,6 +195,9 @@ export function RecordEditControl({
           // A cleared date is an instruction, so it is sent as null.
           ...(changed("targetDate") ? { targetDate: text("targetDate") || null } : {}),
           ...(changed("dueDate") ? { dueDate: text("dueDate") || null } : {}),
+          ...(changed("actualDate") ? { actualDate: text("actualDate") || null } : {}),
+          // The route takes a sent day as `submittedOn` and clears one through `submittedAt`.
+          ...(changed("submittedOn") ? (text("submittedOn") ? { submittedOn: text("submittedOn") } : { submittedAt: null }) : {}),
         }),
       });
 
@@ -185,58 +216,61 @@ export function RecordEditControl({
   }
 
   return (
-    <form onSubmit={save} className="mt-3 grid gap-3 rounded-[0.5rem] border border-border/70 bg-background/80 p-3 sm:grid-cols-2">
-      {fields.map((field) => {
-        const id = `record-edit-${recordId}-${field.key}`;
-        const set = (value: string) => setDraft((current) => ({ ...current, [field.key]: value }));
-        return (
-          <div key={field.key} className={field.kind === "area" || field.key === "title" ? "space-y-1 sm:col-span-2" : "space-y-1"}>
-            <label htmlFor={id} className="text-label font-medium text-muted-foreground">
-              {field.label}
-            </label>
-            {field.kind === "area" ? (
-              <Textarea id={id} rows={3} maxLength={field.maxLength} value={draft[field.key] ?? ""} disabled={isSaving} onChange={(event) => set(event.target.value)} />
-            ) : field.kind === "severity" ? (
-              <select id={id} className="module-select" value={draft[field.key] ?? ""} disabled={isSaving} onChange={(event) => set(event.target.value)}>
-                {SEVERITIES.map((severity) => (
-                  <option key={severity} value={severity}>
-                    {severity[0].toUpperCase() + severity.slice(1)}
-                  </option>
-                ))}
-              </select>
+    <>
+      {awardNote}
+      <form onSubmit={save} className="mt-3 grid gap-3 rounded-[0.5rem] border border-border/70 bg-background/80 p-3 sm:grid-cols-2">
+        {fields.map((field) => {
+          const id = `record-edit-${recordId}-${field.key}`;
+          const set = (value: string) => setDraft((current) => ({ ...current, [field.key]: value }));
+          return (
+            <div key={field.key} className={field.kind === "area" || field.key === "title" ? "space-y-1 sm:col-span-2" : "space-y-1"}>
+              <label htmlFor={id} className="text-label font-medium text-muted-foreground">
+                {field.label}
+              </label>
+              {field.kind === "area" ? (
+                <Textarea id={id} rows={3} maxLength={field.maxLength} value={draft[field.key] ?? ""} disabled={isSaving} onChange={(event) => set(event.target.value)} />
+              ) : field.kind === "severity" ? (
+                <select id={id} className="module-select" value={draft[field.key] ?? ""} disabled={isSaving} onChange={(event) => set(event.target.value)}>
+                  {SEVERITIES.map((severity) => (
+                    <option key={severity} value={severity}>
+                      {severity[0].toUpperCase() + severity.slice(1)}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <Input
+                  id={id}
+                  type={field.kind === "date" ? "date" : "text"}
+                  maxLength={field.maxLength}
+                  value={draft[field.key] ?? ""}
+                  disabled={isSaving}
+                  onChange={(event) => set(event.target.value)}
+                />
+              )}
+            </div>
+          );
+        })}
+        <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
+          <Button type="submit" size="sm" disabled={isSaving}>
+            {isSaving ? (
+              <span className="inline-flex items-center gap-2">
+                <Loader2 className="h-4 w-4 animate-spin" />
+                Saving…
+              </span>
             ) : (
-              <Input
-                id={id}
-                type={field.kind === "date" ? "date" : "text"}
-                maxLength={field.maxLength}
-                value={draft[field.key] ?? ""}
-                disabled={isSaving}
-                onChange={(event) => set(event.target.value)}
-              />
+              "Save changes"
             )}
-          </div>
-        );
-      })}
-      <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
-        <Button type="submit" size="sm" disabled={isSaving}>
-          {isSaving ? (
-            <span className="inline-flex items-center gap-2">
-              <Loader2 className="h-4 w-4 animate-spin" />
-              Saving…
-            </span>
-          ) : (
-            "Save changes"
-          )}
-        </Button>
-        <Button type="button" variant="ghost" size="sm" disabled={isSaving} onClick={() => setOpen(false)}>
-          Cancel
-        </Button>
-      </div>
-      {error ? (
-        <p role="alert" className="text-xs text-destructive sm:col-span-2">
-          {error}
-        </p>
-      ) : null}
-    </form>
+          </Button>
+          <Button type="button" variant="ghost" size="sm" disabled={isSaving} onClick={() => setOpen(false)}>
+            Cancel
+          </Button>
+        </div>
+        {error ? (
+          <p role="alert" className="text-xs text-destructive sm:col-span-2">
+            {error}
+          </p>
+        ) : null}
+      </form>
+    </>
   );
 }

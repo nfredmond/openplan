@@ -183,6 +183,25 @@ describe("PATCH a project record's wording and dates", () => {
     expect(written()).toEqual([{ table: "project_milestones", values: { owner_label: "Finance" } }]);
   });
 
+  // The Edit form on a row that has gone out or finished sends these on their
+  // own, with no status. The award's terms do not own either date.
+  it("adds, corrects and clears a completion date and a sent date, on an award-made row too", async () => {
+    managedOrigin = "99999999-9999-4999-8999-999999999999";
+
+    expect((await patch({ recordType: "milestone", actualDate: "2026-12-18" })).status).toBe(200);
+    expect((await patch({ recordType: "milestone", actualDate: null })).status).toBe(200);
+    expect((await patch({ recordType: "submittal", submittedOn: "2026-12-18" })).status).toBe(200);
+    expect((await patch({ recordType: "submittal", submittedAt: null })).status).toBe(200);
+
+    expect(written()).toEqual([
+      { table: "project_milestones", values: { actual_date: "2026-12-18" } },
+      { table: "project_milestones", values: { actual_date: null } },
+      // Noon on December 18 in Los Angeles.
+      { table: "project_submittals", values: { submitted_at: "2026-12-18T20:00:00.000Z" } },
+      { table: "project_submittals", values: { submitted_at: null } },
+    ]);
+  });
+
   it("still refuses a risk update that names nothing", async () => {
     expect((await patch({ recordType: "risk" })).status).toBe(400);
     expect(updates).toEqual([]);

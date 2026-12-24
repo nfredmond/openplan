@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const refreshMock = vi.fn();
 
@@ -11,6 +11,8 @@ import { buildProjectControlsSummary } from "@/lib/projects/controls";
 import { RecordEditControl } from "@/components/projects/record-edit-control";
 import { ProjectDeliveryBoard } from "@/app/(app)/projects/[projectId]/_components/project-delivery-board";
 import { ProjectRiskAndDecisionLog } from "@/app/(app)/projects/[projectId]/_components/project-risk-decision-log";
+import type { WorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { stubBrowserTimeZone } from "./helpers/browser-time-zone";
 import type {
   DeliverableRow,
   IssueRow,
@@ -44,6 +46,11 @@ beforeEach(() => {
   fetchMock.mockReset();
   fetchMock.mockResolvedValue({ ok: true, json: async () => ({}) });
   vi.stubGlobal("fetch", fetchMock);
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 describe("RecordEditControl", () => {
@@ -122,6 +129,114 @@ describe("RecordEditControl", () => {
     expect(refreshMock).not.toHaveBeenCalled();
   });
 
+  // The page refreshes under an open form whenever anything on it is saved. The
+  // form used to compare its draft with the refreshed values, so a date someone
+  // else had just moved counted as "changed" and was sent back as it used to be.
+  it("sends only what was typed when someone else's change arrives while the form is open", async () => {
+    const { rerender } = renderMilestone();
+    fireEvent.click(screen.getByRole("button", { name: "Edit Final design" }));
+
+    rerender(
+      <RecordEditControl
+        projectId={PROJECT_ID}
+        recordId="m-1"
+        recordType="milestone"
+        values={{ ...milestoneValues, targetDate: "2027-03-01" }}
+        canWrite
+      />
+    );
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Design 2" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(lastRequest().body).toEqual({ recordType: "milestone", title: "Design 2" });
+  });
+
+  it("starts from the latest values each time it is opened", () => {
+    const { rerender } = renderMilestone();
+    fireEvent.click(screen.getByRole("button", { name: "Edit Final design" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+    rerender(
+      <RecordEditControl
+        projectId={PROJECT_ID}
+        recordId="m-1"
+        recordType="milestone"
+        values={{ ...milestoneValues, targetDate: "2027-03-01" }}
+        canWrite
+      />
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Edit Final design" }));
+    expect(screen.getByLabelText("Target date")).toHaveValue("2027-03-01");
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  // "No completion date" and "No sent date" print on the row. These are the
+  // fields that answer them, offered only when the row passes a value.
+  it("offers no completion date until the row passes one", () => {
+    renderMilestone();
+    fireEvent.click(screen.getByRole("button", { name: "Edit Final design" }));
+
+    expect(screen.queryByLabelText("Date completed")).toBeNull();
+  });
+
+  it("adds a completion date to a finished milestone and clears one with null", async () => {
+    const { unmount } = renderMilestone({ values: { ...milestoneValues, actualDate: null } });
+    fireEvent.click(screen.getByRole("button", { name: "Edit Final design" }));
+    expect(screen.getByLabelText("Date completed")).toHaveValue("");
+    fireEvent.change(screen.getByLabelText("Date completed"), { target: { value: "2026-12-18" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(lastRequest().body).toEqual({ recordType: "milestone", actualDate: "2026-12-18" });
+    unmount();
+
+    renderMilestone({ values: { ...milestoneValues, actualDate: "2026-12-18" } });
+    fireEvent.click(screen.getByRole("button", { name: "Edit Final design" }));
+    expect(screen.getByLabelText("Date completed")).toHaveValue("2026-12-18");
+    fireEvent.change(screen.getByLabelText("Date completed"), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(lastRequest().body).toEqual({ recordType: "milestone", actualDate: null });
+  });
+
+  it("sends a submittal's sent day as a day, and a cleared one as no sent time", async () => {
+    const values = { title: "Authorization packet", dueDate: null, agencyLabel: null, referenceNumber: null, submittedOn: "2026-11-03" };
+    render(<RecordEditControl projectId={PROJECT_ID} recordId="s-1" recordType="submittal" values={values} canWrite />);
+    fireEvent.click(screen.getByRole("button", { name: "Edit Authorization packet" }));
+    fireEvent.change(screen.getByLabelText("Date sent"), { target: { value: "2026-11-04" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(lastRequest().body).toEqual({ recordType: "submittal", submittedOn: "2026-11-04" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit Authorization packet" }));
+    fireEvent.change(screen.getByLabelText("Date sent"), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(lastRequest().body).toEqual({ recordType: "submittal", submittedAt: null });
+  });
+
+  // The award's terms own the title and the due date, never the day it went out.
+  it("offers only the sent date on a sent submittal made from award terms", async () => {
+    const values = { title: "Quarterly report", dueDate: "2026-12-01", agencyLabel: null, referenceNumber: null, submittedOn: null };
+    render(<RecordEditControl projectId={PROJECT_ID} recordId="s-9" recordType="submittal" values={values} canWrite awardManaged />);
+
+    expect(screen.getByText("Title and dates come from the award terms.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Edit date sent Quarterly report" }));
+    expect(screen.queryByLabelText("Title")).toBeNull();
+    expect(screen.queryByLabelText("Due date")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Date sent"), { target: { value: "2026-11-30" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(lastRequest().body).toEqual({ recordType: "submittal", submittedOn: "2026-11-30" });
+  });
+
   it("offers a viewer nothing", () => {
     const { container } = renderMilestone({ canWrite: false });
     expect(container).toBeEmptyDOMElement();
@@ -161,6 +276,8 @@ describe("the edit control on the project page's five lists", () => {
     timeZone?: string,
     milestones: MilestoneRow[] = [MILESTONE, MANAGED_MILESTONE]
   ) {
+    // No zone here is a workspace that never saved one: the page hands the board UTC, marked as the fallback.
+    const calendar: WorkspaceCalendar | undefined = timeZone ? { timeZone, source: "workspace_setting" } : undefined;
     const summary = buildProjectControlsSummary(milestones, submittals, [], null, "2026-10-01T00:00:00.000Z");
     return render(
       <>
@@ -179,7 +296,7 @@ describe("the edit control on the project page's five lists", () => {
           projectSubmittalsPending={false}
           submittals={submittals}
           prioritizedSubmittals={submittals}
-          timeZone={timeZone}
+          calendar={calendar}
           deliverables={[DELIVERABLE]}
           budgetSummaryByDeliverableId={new Map()}
           assigneeRoster={{ ok: true, members: [] }}
@@ -280,6 +397,103 @@ describe("the edit control on the project page's five lists", () => {
 
     expect(document.getElementById("project-milestone-m-3")).toHaveTextContent("No completion date");
     expect(document.getElementById("project-milestone-m-1")).not.toHaveTextContent("No completion date");
+  });
+
+  /**
+   * 6 p.m. on December 24 in Los Angeles is already December 25 in UTC. A
+   * workspace that has saved no zone runs on UTC, and the board used to prefill
+   * "today" from it: the planner who accepted the prefill recorded tomorrow.
+   */
+  function onAPacificEvening() {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-25T02:00:00Z"));
+    stubBrowserTimeZone("America/Los_Angeles");
+  }
+  const IN_REVIEW: SubmittalRow = { ...SUBMITTAL, status: "internal_review" };
+  const OBLIGATION: MilestoneRow = { ...MILESTONE, id: "m-4", title: "Obligate funds", milestone_type: "obligation", status: "in_progress" };
+
+  it("prefills the planner's own day, not tomorrow, when the workspace has saved no time zone", () => {
+    onAPacificEvening();
+    renderPage(true, [IN_REVIEW], undefined, [MILESTONE]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Mark submitted" }));
+    expect(screen.getByLabelText("Date sent")).toHaveValue("2026-12-24");
+
+    const milestone = document.getElementById("project-milestone-m-1") as HTMLElement;
+    fireEvent.change(within(milestone).getByLabelText("Set milestone status"), { target: { value: "complete" } });
+    expect(within(milestone).getByLabelText("Date completed (optional)")).toHaveValue("2026-12-24");
+  });
+
+  it("prefills the workspace's day when it has saved a time zone", () => {
+    onAPacificEvening();
+    renderPage(true, [IN_REVIEW], "Asia/Tokyo", [MILESTONE]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Mark submitted" }));
+    expect(screen.getByLabelText("Date sent")).toHaveValue("2026-12-25");
+  });
+
+  it.each([
+    ["Asia/Tokyo", "2026-12-25"],
+    [undefined, "2026-12-24"],
+  ] as const)("completes an obligation milestone with the prefilled date (workspace zone: %s)", async (zone, day) => {
+    onAPacificEvening();
+    renderPage(true, [SUBMITTAL], zone, [OBLIGATION]);
+
+    const row = document.getElementById("project-milestone-m-4") as HTMLElement;
+    fireEvent.change(within(row).getByLabelText("Set milestone status"), { target: { value: "complete" } });
+    expect(within(row).getByLabelText("Date obligated")).toHaveValue(day);
+    fireEvent.click(within(row).getByRole("button", { name: "Save date and complete" }));
+
+    await waitFor(() => expect(lastRequest().url).toBe(`/api/projects/${PROJECT_ID}/records/m-4`));
+    expect(lastRequest().body).toEqual({ recordType: "milestone", status: "complete", actualDate: day });
+  });
+
+  // 03:00 UTC on December 24 is December 23 in New York. Set back to Submitted,
+  // the packet shows that day and keeps the time it was stored with.
+  it("keeps a packet's recorded sent date when it is set back to submitted", async () => {
+    const accepted: SubmittalRow = { ...SUBMITTAL, status: "accepted", submitted_at: "2026-12-24T03:00:00.000Z" };
+    renderPage(true, [accepted], "America/New_York");
+
+    const row = document.getElementById("project-submittal-s-1") as HTMLElement;
+    fireEvent.change(within(row).getByLabelText("Set submittal status"), { target: { value: "submitted" } });
+    expect(within(row).getByLabelText("Date sent")).toHaveValue("2026-12-23");
+    fireEvent.click(within(row).getByRole("button", { name: "Mark submitted" }));
+
+    await waitFor(() => expect(lastRequest().url).toBe(`/api/projects/${PROJECT_ID}/records/s-1`));
+    expect(lastRequest().body).toEqual({ recordType: "submittal", status: "submitted" });
+  });
+
+  it("lets a sent packet's date be corrected from its Edit form, on the workspace's calendar", async () => {
+    const sent: SubmittalRow = { ...SUBMITTAL, status: "submitted", submitted_at: "2026-12-24T03:00:00.000Z" };
+    renderPage(true, [sent], "America/New_York");
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit Authorization packet" }));
+    const form = screen.getByRole("button", { name: "Save changes" }).closest("form") as HTMLFormElement;
+    expect(within(form).getByLabelText("Date sent")).toHaveValue("2026-12-23");
+    fireEvent.change(within(form).getByLabelText("Date sent"), { target: { value: "2026-12-22" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Save changes" }));
+
+    await waitFor(() => expect(lastRequest().url).toBe(`/api/projects/${PROJECT_ID}/records/s-1`));
+    expect(lastRequest().body).toEqual({ recordType: "submittal", submittedOn: "2026-12-22" });
+  });
+
+  it("offers a date field only to the rows that have got that far", () => {
+    const finished: MilestoneRow = { ...MILESTONE, id: "m-3", title: "Kickoff", status: "complete", actual_date: null };
+    // An obligation milestone's date also fills the award's, so it is not edited here.
+    const obligated: MilestoneRow = { ...OBLIGATION, status: "complete", actual_date: "2026-12-01" };
+    renderPage(true, [SUBMITTAL], undefined, [MILESTONE, finished, obligated]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit Final design" }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit Kickoff" }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit Obligate funds" }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit Authorization packet" }));
+
+    const dateFields = (id: string, label: string) => within(document.getElementById(id) as HTMLElement).queryAllByLabelText(label);
+    expect(dateFields("project-milestone-m-1", "Date completed")).toHaveLength(0);
+    expect(dateFields("project-milestone-m-3", "Date completed")).toHaveLength(1);
+    expect(dateFields("project-milestone-m-4", "Date completed")).toHaveLength(0);
+    // A draft has not gone out.
+    expect(dateFields("project-submittal-s-1", "Date sent")).toHaveLength(0);
   });
 
   it("sends a returned packet back out on the row's own next cycle", async () => {

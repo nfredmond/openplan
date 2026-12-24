@@ -4,6 +4,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }) }));
 
 import { RecordStatusAdvanceButton } from "@/components/projects/record-status-advance-button";
+import { stubBrowserTimeZone } from "./helpers/browser-time-zone";
+
+/** 6 p.m. on December 24 in Los Angeles, where the planner sits. Already December 25 in UTC and in Tokyo. */
+function onAPacificEvening() {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-25T02:00:00Z"));
+  stubBrowserTimeZone("America/Los_Angeles");
+}
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
 /** KI-2026-11-16-140: completing an obligation milestone asks for the date it was obligated. */
 describe("the obligation milestone status control", () => {
@@ -56,6 +68,34 @@ describe("the obligation milestone status control", () => {
     expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ recordType: "milestone", status: "complete" });
   });
 
+  // The prompt refused its own prefill: the prefill was the workspace's day and
+  // the latest date allowed was the browser's, so a workspace a day ahead of
+  // the planner could not complete an obligation milestone at all.
+  it("accepts its own prefilled date when the workspace's day is ahead of the browser's", async () => {
+    onAPacificEvening();
+    render(<RecordStatusAdvanceButton projectId="p" recordId="m" recordType="milestone" currentStatus="in_progress" completeNeedsDate today="2026-12-25" />);
+
+    fireEvent.change(screen.getByLabelText("Set milestone status"), { target: { value: "complete" } });
+    const date = screen.getByLabelText("Date obligated") as HTMLInputElement;
+    expect(date).toHaveValue("2026-12-25");
+    expect(date.max).toBe("2026-12-25");
+    expect(date.checkValidity()).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Save date and complete" }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ recordType: "milestone", status: "complete", actualDate: "2026-12-25" });
+  });
+
+  it("uses the browser's day, for the prefill and the latest date, when no workspace day is given", () => {
+    onAPacificEvening();
+    render(<RecordStatusAdvanceButton projectId="p" recordId="m" recordType="milestone" currentStatus="in_progress" completeNeedsDate />);
+
+    fireEvent.change(screen.getByLabelText("Set milestone status"), { target: { value: "complete" } });
+    const date = screen.getByLabelText("Date obligated") as HTMLInputElement;
+    expect(date).toHaveValue("2026-12-24");
+    expect(date.max).toBe("2026-12-24");
+  });
+
   it("does not ask again when the milestone already carries its date", async () => {
     render(<RecordStatusAdvanceButton projectId="p" recordId="m" recordType="milestone" currentStatus="in_progress" completionDateRecorded />);
 
@@ -103,6 +143,45 @@ describe("the submittal status control", () => {
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     expect(body()).toEqual({ recordType: "submittal", status: "submitted", submittedOn: "2026-12-24", reviewCycle: next });
+  });
+
+  // A packet marked accepted by mistake is set back to Submitted. That used to
+  // replace the day it really went out with today.
+  it("shows the recorded sent day on a move back to submitted and leaves it alone", async () => {
+    render(<RecordStatusAdvanceButton projectId="p" recordId="s" recordType="submittal" currentStatus="accepted" reviewCycle={2} sentOn="2026-11-03" today="2026-12-24" />);
+
+    fireEvent.change(screen.getByLabelText("Set submittal status"), { target: { value: "submitted" } });
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Date sent")).toHaveValue("2026-11-03");
+    fireEvent.click(screen.getByRole("button", { name: "Mark submitted" }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(body()).toEqual({ recordType: "submittal", status: "submitted" });
+  });
+
+  it("sends a corrected sent day on a move back to submitted", async () => {
+    render(<RecordStatusAdvanceButton projectId="p" recordId="s" recordType="submittal" currentStatus="accepted" reviewCycle={2} sentOn="2026-11-03" today="2026-12-24" />);
+
+    fireEvent.change(screen.getByLabelText("Set submittal status"), { target: { value: "submitted" } });
+    fireEvent.change(screen.getByLabelText("Date sent"), { target: { value: "2026-11-04" } });
+    fireEvent.click(screen.getByRole("button", { name: "Mark submitted" }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(body()).toEqual({ recordType: "submittal", status: "submitted", submittedOn: "2026-11-04" });
+  });
+
+  // Sending a returned packet again is a new sending: today, not the first day it went out.
+  it("starts a resubmission from today even when an earlier sent day is on record", async () => {
+    render(<RecordStatusAdvanceButton projectId="p" recordId="s" recordType="submittal" currentStatus="revise_and_resubmit" reviewCycle={1} sentOn="2026-11-03" today="2026-12-24" />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Mark resubmitted" }));
+    expect(screen.getByLabelText("Date sent")).toHaveValue("2026-12-24");
+    fireEvent.change(screen.getByLabelText("Date sent"), { target: { value: "2026-11-03" } });
+    fireEvent.click(screen.getByRole("button", { name: "Mark resubmitted" }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    // Even the same day as before is sent: it is the day of this sending.
+    expect(body()).toEqual({ recordType: "submittal", status: "submitted", submittedOn: "2026-11-03", reviewCycle: 2 });
   });
 
   it("will not send a submission with no date", async () => {
