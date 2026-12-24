@@ -46,8 +46,8 @@ export function resolveEquityDesignation(
   bbox: StudyAreaBbox,
   extraAdapters: readonly EquityDesignationAdapter[] = []
 ): EquityDesignationResolution {
-  // Extra (e.g. DB-backed, richer/regional) adapters are checked FIRST so an
-  // ingested California SB 535 / CalEnviroScreen source outranks the national
+  // Extra (richer or regional) adapters are checked FIRST so a future
+  // California SB 535 / CalEnviroScreen source outranks the national
   // CEJST layer inside CA. Static registry adapters follow.
   const adapters = [...extraAdapters, ...EQUITY_DESIGNATION_ADAPTERS];
   for (const adapter of adapters) {

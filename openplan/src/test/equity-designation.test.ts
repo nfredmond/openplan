@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
 import { describe, expect, it } from "vitest";
 
 import { screenEquity } from "@/lib/data-sources/equity";
@@ -9,7 +12,7 @@ import {
 } from "@/lib/data-sources/equity-designation/registry";
 import { cejstNationalAdapter } from "@/lib/data-sources/equity-designation/cejst-national";
 import { federalJustice40NarrativeLine } from "@/lib/data-sources/equity-designation/disclosure";
-import { notDeterminedJustice40 } from "@/lib/data-sources/equity-designation/types";
+import { notDeterminedJustice40, type EquityDesignationAdapter } from "@/lib/data-sources/equity-designation/types";
 import cejstAsset from "@/lib/data-sources/equity-designation/data/cejst-v1.0-communities.json";
 import crosswalkAsset from "@/lib/data-sources/equity-designation/data/tract-2020-to-2010-crosswalk.json";
 
@@ -217,6 +220,37 @@ describe("resolveJustice40ForTracts", () => {
     expect(det.status).toBe("not_determined");
     expect(det.source).toBeNull();
     expect(resolveEquityDesignation(OCEAN_BBOX).kind).toBe("out_of_coverage");
+  });
+
+  // `retrievedAt ?? new Date()` would date a civil-rights designation by the
+  // moment somebody opened the page.
+  it.each(["2026-07-24T00:00:00.000Z", null])("passes a source's capture date %s through unchanged", async (retrievedAt) => {
+    const stateList: EquityDesignationAdapter = {
+      ...cejstNationalAdapter,
+      id: "state-list",
+      vintage: "2020",
+      lookup: async () => ({
+        byGeoid: new Map([[DISADVANTAGED_GEOID, true]]),
+        determinedTotal: 1,
+        disadvantagedTotal: 1,
+        retrievedAt,
+      }),
+    };
+    const determination = await resolveJustice40ForTracts(AL_BBOX, [DISADVANTAGED_GEOID], [stateList]);
+    expect(determination).toMatchObject({ status: "disadvantaged", source: "state-list", vintage: "2020", retrievedAt });
+  });
+
+  // Nothing reads or writes this table since 2026-12-24. It stays in the
+  // database, so its access rules stay pinned.
+  it("leaves the unused designation table readable by all and writable only by the service role", () => {
+    const sql = readFileSync(
+      path.join(process.cwd(), "supabase/migrations/20260724000001_equity_tract_designations.sql"),
+      "utf8"
+    );
+    expect(sql).toMatch(/ENABLE ROW LEVEL SECURITY/);
+    expect(sql).toMatch(/FOR SELECT\s+TO anon, authenticated\s+USING \(true\)/);
+    expect(sql).toMatch(/REVOKE EXECUTE ON FUNCTION upsert_equity_designations[\s\S]*FROM PUBLIC, anon, authenticated/);
+    expect(sql).toMatch(/GRANT EXECUTE ON FUNCTION upsert_equity_designations[\s\S]*TO service_role/);
   });
 
   it("keeps the persistable/DB allowlist empty until a migration opens it", () => {
