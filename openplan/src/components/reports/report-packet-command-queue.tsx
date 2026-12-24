@@ -16,11 +16,14 @@ export function ReportPacketCommandQueue({
   title,
   description,
   items,
+  total = items.length,
   emptyLabel = "No queued packet work.",
 }: {
   title: string;
   description: string;
   items: ReportPacketCommandQueueItem[];
+  /** How many are waiting in all, when `items` is only the first few. */
+  total?: number;
   emptyLabel?: string;
 }) {
   return (
@@ -32,7 +35,7 @@ export function ReportPacketCommandQueue({
         </div>
         <span className="module-record-chip">
           <span>Queued</span>
-          <strong>{items.length}</strong>
+          <strong>{total}</strong>
         </span>
       </div>
 

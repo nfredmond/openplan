@@ -772,6 +772,7 @@ export default async function ProgramsPage({
             <ReportPacketCommandQueue
               title="Report preparation priorities"
               description="The most pressing report work across your programming cycles, ahead of the full list below."
+              total={packetQueuePrograms.length}
               items={packetQueuePrograms.slice(0, 5).map((program) => ({
                 key: program.id,
                 href: program.packetSummary.recommendedReport
