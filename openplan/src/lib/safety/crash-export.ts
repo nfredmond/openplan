@@ -340,10 +340,12 @@ export function buildCrashExportGeoJson(input: CrashExportInput): string {
   );
 }
 
-export type CrashExportFormat = "csv" | "geojson";
+/** `history` is the year-by-severity table in `crash-history-table.ts`. */
+export type CrashExportFormat = "csv" | "geojson" | "history";
 
 /** A filename that says what the file is without the planner renaming it. */
 export function crashExportFilename(format: CrashExportFormat, generatedAt: string): string {
   const stamp = generatedAt.slice(0, 10);
-  return `openplan-crashes-${stamp}.${format === "csv" ? "csv" : "geojson"}`;
+  if (format === "history") return `openplan-crash-history-${stamp}.csv`;
+  return `openplan-crashes-${stamp}.${format}`;
 }

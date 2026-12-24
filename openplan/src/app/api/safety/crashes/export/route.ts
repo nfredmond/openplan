@@ -21,7 +21,10 @@ import {
   crashExportFilename,
   type CrashExportFormat,
 } from "@/lib/safety/crash-export";
+import { buildCrashHistoryCsv, crashHistoryRefusal } from "@/lib/safety/crash-history-table";
+import { readCrashStudyAreaCoverage } from "@/lib/safety/crash-study-area";
 import {
+  describeGeocodingShortfall,
   SAFETY_CRASH_DATA_CAVEAT,
   SAFETY_GEOCODING_CAVEAT,
   SAFETY_PDO_COMPARABILITY_CAVEAT,
@@ -30,7 +33,7 @@ import {
 } from "@/lib/safety/caveats";
 import { getCrashSourceById } from "@/lib/safety/sources/registry";
 import type { SafetyCrashFeature } from "@/lib/safety/client-types";
-import { hasCompleteCrashCustody, readSafetyCrashEvidenceIngest,
+import { hasCompleteCrashCustody, readSafetyCrashEvidenceIngest, type SafetyCrashEvidenceIngest,
   SAFETY_CRASH_EVIDENCE_INGEST_PROJECTION, SAFETY_ACQUISITION_CUSTODY_UNAVAILABLE,
 } from "@/lib/safety/crash-evidence";
 
@@ -78,7 +81,7 @@ const querySchema = z.object({
   maxLat: z.coerce.number().min(-90).max(90),
   yearFrom: z.coerce.number().int().min(1900).max(2100).optional(),
   yearTo: z.coerce.number().int().min(1900).max(2100).optional(),
-  format: z.enum(["csv", "geojson"]).default("csv"),
+  format: z.enum(["csv", "geojson", "history"]).default("csv"),
   /**
    * The planner's own label for the area, echoed into the file header so the
    * download is self-describing. Bounded and escaped like every other cell —
@@ -96,7 +99,7 @@ const querySchema = z.object({
  * module exists to stop the product making.
  */
 function emptyProjectExport(
-  format: CrashExportFormat,
+  format: Exclude<CrashExportFormat, "history">,
   selection: CrashFilterSelection,
   studyAreaLabel: string | null,
   boundingBox: { minLon: number; minLat: number; maxLon: number; maxLat: number }
@@ -188,7 +191,13 @@ export async function GET(request: NextRequest) {
     const membership = await checkWorkspaceMembership(supabase, user.id, query.workspaceId);
     if (!membership.ok) return membershipErrorResponse(membership);
 
+    const refuseHistory = (reason: string) => {
+      audit.warn("safety_crash_history_refused", { workspaceId: query.workspaceId, reason });
+      return NextResponse.json({ error: reason }, { status: 409 });
+    };
+
     let projectIngestIds: string[] = [];
+    let acquisition: SafetyCrashEvidenceIngest | null = null;
     {
       let lookup = supabase
         .from("safety_crash_ingests")
@@ -204,9 +213,10 @@ export async function GET(request: NextRequest) {
         );
       }
       const acquisitionRow = (ingestRows as unknown as Record<string, unknown>[] | null)?.[0];
-      const acquisition = acquisitionRow ? readSafetyCrashEvidenceIngest(acquisitionRow) : null;
+      acquisition = acquisitionRow ? readSafetyCrashEvidenceIngest(acquisitionRow) : null;
       projectIngestIds = acquisition ? [acquisition.id] : [];
       if (projectIngestIds.length === 0) {
+        if (query.format === "history") return refuseHistory("No crashes have been retrieved here, so there is no table.");
         // A project with no acquisitions exports an HONEST EMPTY FILE. Falling
         // through with no project predicate — which is what dropping the empty
         // list to null would do — would hand the planner the whole workspace's
@@ -252,6 +262,12 @@ export async function GET(request: NextRequest) {
     const countResult = await applyScopeAndFilters(
       supabase.from("safety_crashes").select("id", { count: "exact", head: true })
     );
+    const matchedCount = countResult.error ? null : countResult.count ?? null;
+    const historyCoverage = { truncated: acquisition.truncated, matchedCount, limit: EXPORT_MAX_ROWS };
+    if (query.format === "history") {
+      const refusal = crashHistoryRefusal({ ...historyCoverage, readCount: null });
+      if (refusal) return refuseHistory(refusal);
+    }
 
     const features: SafetyCrashFeature[] = [];
     let undrawableCount = 0;
@@ -305,10 +321,18 @@ export async function GET(request: NextRequest) {
       offset += rows.length;
     }
 
+    if (query.format === "history") {
+      const refusal = crashHistoryRefusal({ ...historyCoverage, readCount: features.length });
+      if (refusal) return refuseHistory(refusal);
+    }
+
     const sourceIds = Array.from(new Set(features.map((feature) => feature.properties.sourceId)));
     const adapters = sourceIds.map((id) => getCrashSourceById(id)).filter((adapter) => adapter !== null);
 
-    const caveats: string[] = [SAFETY_CRASH_DATA_CAVEAT, SAFETY_GEOCODING_CAVEAT];
+    const geocodingShortfall = query.format === "history"
+      ? describeGeocodingShortfall(acquisition.crashCount, acquisition.geocodedCount)
+      : null;
+    const caveats: string[] = [SAFETY_CRASH_DATA_CAVEAT, geocodingShortfall ?? SAFETY_GEOCODING_CAVEAT];
     if (features.some((feature) => feature.properties.severity === "unknown")) {
       caveats.push(SAFETY_UNCLASSIFIED_SEVERITY_CAVEAT);
     }
@@ -339,7 +363,7 @@ export async function GET(request: NextRequest) {
         attribution:
           adapters.length > 0 ? adapters.map((adapter) => adapter!.attribution).join(" ") : null,
         ingestId: projectIngestIds[0],
-        matchedCount: countResult.error ? null : countResult.count ?? null,
+        matchedCount,
         studyAreaLabel: query.studyArea ?? null,
         boundingBox: {
           minLon: query.minLon,
@@ -353,7 +377,16 @@ export async function GET(request: NextRequest) {
     };
 
     const format: CrashExportFormat = query.format;
-    const body = format === "csv" ? buildCrashExportCsv(input) : buildCrashExportGeoJson(input);
+    const body = format === "history"
+      ? buildCrashHistoryCsv({
+          ...input,
+          sourceId: acquisition.sourceId ?? null,
+          severityCompleteness: acquisition.severityCompleteness,
+          studyArea: readCrashStudyAreaCoverage(acquisition.dimensionCoverage),
+          yearsRequested: acquisition.yearsRequested,
+          involvementBasis: acquisition.involvementBasis,
+        })
+      : format === "csv" ? buildCrashExportCsv(input) : buildCrashExportGeoJson(input);
 
     audit.info("safety_crash_export_downloaded", {
       workspaceId: query.workspaceId,
@@ -368,7 +401,7 @@ export async function GET(request: NextRequest) {
       status: 200,
       headers: {
         "Content-Type":
-          format === "csv" ? "text/csv; charset=utf-8" : "application/geo+json; charset=utf-8",
+          format === "geojson" ? "application/geo+json; charset=utf-8" : "text/csv; charset=utf-8",
         "Content-Disposition": `attachment; filename="${crashExportFilename(format, generatedAt)}"`,
         // The file is a snapshot of a filtered query against live data; a cached
         // copy served to the next request would be a different planner's filter.

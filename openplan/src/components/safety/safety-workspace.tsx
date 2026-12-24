@@ -2000,10 +2000,10 @@ export function SafetyWorkspace({
               ingestId={ingest?.id ?? null}
               bbox={bbox}
               filters={filters}
-              studyAreaLabel={place?.label ?? (corridorText.trim() || null)}
+              // A drawn area has no name; its raw geometry is not a label.
+              studyAreaLabel={place?.label ?? null}
               liveFeatures={liveRead ? visibleFeatures : null}
-              liveSourceLabel={liveRead?.sourceLabel ?? null}
-              liveAttribution={liveRead?.attribution ?? null}
+              liveRead={liveRead}
               disabledReason={
                 !liveRead && response?.custodyWarning ? response.custodyWarning :
                 !liveRead && (response?.matchedCount ?? 0) === 0
