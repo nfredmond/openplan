@@ -800,7 +800,10 @@ export function ExploreWorkbench({
         ) : null}
       </div>
 
-      <div className="analysis-explore-rail flex min-h-0 flex-col overflow-y-auto">
+      {/* Plain block flow, not a flex column. Cards that clip their overflow
+          shrink inside a flex column with a fixed height, so the result board
+          and run history were 32px and 48px tall on a laptop. */}
+      <div className="analysis-explore-rail min-h-0 overflow-y-auto" data-testid="explore-rail">
         <div className="analysis-explore-rail-header">
           {/* One heading, not two. The eyebrow said "Corridor Analysis" and the
               heading under it said "Corridor analysis" again, and this page had
