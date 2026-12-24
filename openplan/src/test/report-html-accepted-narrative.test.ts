@@ -102,10 +102,10 @@ it("pairs each project cover label with a value and wraps long evidence identifi
   const doc = new DOMParser().parseFromString(html, "text/html");
   const facts = doc.querySelectorAll("header dl > div");
   expect(Array.from(facts, (item) => item.querySelector("dt")?.textContent)).toEqual([
-    "Project", "Report Type", "Created", "Linked Runs",
+    "Project", "Report Type", "Created", "Generated", "Linked Runs",
   ]);
   expect(facts[0].querySelector("dd")?.textContent).toBe(name);
-  expect(facts[3].querySelector("dd")?.textContent).toBe("0");
+  expect(facts[4].querySelector("dd")?.textContent).toBe("0");
   // jsdom can check the exported rule. The width itself needs a browser.
   const style = document.createElement("style");
   style.textContent = doc.querySelector("style")?.textContent ?? "";

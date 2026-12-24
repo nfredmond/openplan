@@ -1,5 +1,6 @@
 import { buildSafetySeedPreview } from "@/lib/grants/ss4a-safety-seed";
 import { guidedReportSelectionFixture } from "@/test/fixtures/guided-report-evidence";
+import { formatEvidenceTimestamp } from "@/lib/grants/evidence-timestamp";
 import { sortedSelectColumns } from "./helpers/sorted-select-columns";
 const verifyGuidedReportMock = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/reports/guided-comparison-server", async (importOriginal) => ({
@@ -22,7 +23,7 @@ import { actor as jurisdictionActor, exportProject } from "./project-jurisdictio
 import { buildProjectJurisdictionReadinessExportPayload } from "@/lib/jurisdiction-readiness/payload";
 import { readProjectJurisdiction } from "@/lib/projects/project-jurisdiction";
 import { jurisdictionReadinessRegistrySha256 } from "@/lib/jurisdiction-readiness/custody";
-import { assert, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, assert, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { expectProvenanceLanguageOnly } from "./provenance-language-guards";
 import { pagingFake } from "./helpers/paging-fake";
@@ -751,7 +752,9 @@ function reportNamesCountyRun(overrides: Record<string, unknown> = {}) {
 }
 
 describe("POST /api/reports/[reportId]/generate", () => {
+  afterEach(() => vi.unstubAllEnvs());
   beforeEach(() => {
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://plans.example.gov");
     vi.clearAllMocks();
     verifyGuidedReportMock.mockReset();
     safetyRoadReadMock.mockReset().mockResolvedValue({ data: [], error: null });
@@ -3008,8 +3011,10 @@ describe("POST /api/reports/[reportId]/generate", () => {
     expect(generatedHtml).toContain("Signal timing conflict");
     expect(generatedHtml).toContain("Advance quick-build crosswalk package");
     expect(generatedHtml).toContain("Operations review");
-    expect(generatedHtml).toContain('/projects/44444444-4444-4444-8444-444444444444#project-deliverables');
-    expect(generatedHtml).toContain('/projects/44444444-4444-4444-8444-444444444444#project-risks');
+    expect(generatedHtml).toContain('href="https://plans.example.gov/projects/44444444-4444-4444-8444-444444444444#project-deliverables');
+    expect(generatedHtml).toContain('href="https://plans.example.gov/projects/44444444-4444-4444-8444-444444444444#project-risks');
+    // The cover states the time stored on the artifact.
+    expect(generatedHtml).toContain(`<dt>Generated</dt><dd>${formatEvidenceTimestamp(generatedArtifact?.generated_at as string)}</dd>`);
   });
 
   /**
@@ -3883,7 +3888,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
     expect(generatedHtml).toContain("Missing artifacts: Civil rights/DBE/ADA/Title VI compliance plan.");
     expect(generatedHtml).toContain("Agreements, Procurement, and Civil Rights Setup");
     expect(generatedHtml).not.toContain("G02_AGREEMENTS_PROCUREMENT_CIVIL_RIGHTS");
-    expect(generatedHtml).toContain('/projects/44444444-4444-4444-8444-444444444444#project-governance');
+    expect(generatedHtml).toContain('href="https://plans.example.gov/projects/44444444-4444-4444-8444-444444444444#project-governance');
   });
 
   it("freezes the snapshot on the workspace's BOUND template and asks the workspaces read for the binding columns", async () => {
@@ -4129,7 +4134,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
     expect(generatedHtml).toContain("Downtown alternatives");
     expect(generatedHtml).toContain("Baseline: <strong>Existing conditions</strong> • Existing conditions baseline");
     expect(generatedHtml).toContain("Protected bike package");
-    expect(generatedHtml).toContain('/scenarios/scenario-set-1');
+    expect(generatedHtml).toContain('href="https://plans.example.gov/scenarios/scenario-set-1');
   });
 
   it("includes configured engagement handoff context when the section is enabled", async () => {
@@ -4224,8 +4229,8 @@ describe("POST /api/reports/[reportId]/generate", () => {
     );
     expect(generatedHtml).toContain("Handoff snapshot: 9 ready for handoff • 14 total items");
     expect(generatedHtml).toContain("Current live campaign counts: 1 ready for handoff • 1 total items.");
-    expect(generatedHtml).toContain('/engagement/99999999-9999-4999-8999-999999999999');
-    expect(generatedHtml).toContain('/engage/share-token-12345');
+    expect(generatedHtml).toContain('href="https://plans.example.gov/engagement/99999999-9999-4999-8999-999999999999');
+    expect(generatedHtml).toContain('href="https://plans.example.gov/engage/share-token-12345');
     expect(generatedHtml).not.toMatch(/public consensus|public approval|community endorsement/i);
     expectProvenanceLanguageOnly(generatedHtml);
   });
