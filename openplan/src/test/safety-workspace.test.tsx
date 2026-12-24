@@ -1,8 +1,8 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { SafetyWorkspace } from "@/components/safety/safety-workspace";
 import { ingestCrashesForStudyArea } from "@/lib/safety/ingest";
-import type { SafetyIngestSummary } from "@/lib/safety/client-types";
+import { CRASH_SAVE_FAILURE_PREFIX, type SafetyIngestSummary } from "@/lib/safety/client-types";
 import { CRASH_SEVERITY_BANDS } from "@/lib/safety/crash-filters";
 import type { CrashRecord } from "@/lib/safety/sources/types";
 import { findReadOnlyOnlyStudyArea } from "./helpers/crash-coverage-probe";
@@ -556,23 +556,154 @@ describe("SafetyWorkspace coverage disclosure", () => {
     expect(screen.getByText(/not evidence that no crashes occurred/i)).toBeInTheDocument();
   });
 
-  it("surfaces a source outage instead of silently showing nothing", async () => {
+  // KI-2026-11-02-023 and KI-2026-11-16-063: a failed retrieval used to print
+  // "0 reported", zero-count filters and the reason last.
+  it("shows one message and Try again for a failed retrieval, never its zeros", async () => {
+    const fetchMock = routedFetch();
+    vi.stubGlobal("fetch", fetchMock as unknown as typeof fetch);
+    render(
+      <SafetyWorkspace
+        workspaceId="ws-1"
+        studyArea={seededStudyArea()}
+        latestIngest={ingest({
+          id: "ingest-failed",
+          status: "failed",
+          coverageState: "source_unavailable",
+          fetchError: "data.ca.gov unreachable",
+          crashCount: 0,
+          geocodedCount: 0,
+          createdAt: "2026-12-20T18:30:00.000Z",
+        })}
+        calendar={{ timeZone: "America/Chicago", source: "workspace_setting" }}
+      />
+    );
+
+    const failure = await screen.findByTestId("safety-retrieval-failed");
+    expect(failure).toHaveTextContent("Crash data could not be retrieved.");
+    expect(failure).toHaveTextContent("data.ca.gov unreachable");
+    expect(failure).toHaveTextContent("Tried December 20, 2026 at 12:30 (America/Chicago).");
+    const sidebar = screen.getByTestId("safety-sidebar");
+    expect(sidebar).not.toHaveTextContent(/\b0 reported/);
+    expect(sidebar).not.toHaveTextContent(/Fatal \(0\)/);
+    expect(sidebar).not.toHaveTextContent(/Showing 0 of/);
+    expect(sidebar).not.toHaveTextContent(/No crashes loaded/);
+    expect(sidebar).not.toHaveTextContent(/could not be reached/);
+    expect(screen.queryByRole("button", { name: /export/i })).toBeNull();
+    // The failed attempt holds no crashes, so none are asked for.
+    expect(fetchMock.mock.calls.some(([url]) => String(url).startsWith("/api/safety/crashes?"))).toBe(false);
+
+    fireEvent.click(within(failure).getByRole("button", { name: "Try again" }));
+    await waitFor(() =>
+      expect(fetchMock.mock.calls.some(([url]) => String(url).includes("/ingest"))).toBe(true)
+    );
+    // The retry succeeded, so the failure is gone and the counts are real.
+    await waitFor(() => expect(screen.queryByTestId("safety-retrieval-failed")).toBeNull());
+    expect(screen.getByText(/1,180 reported ·/)).toBeInTheDocument();
+  });
+
+  it("keeps the earlier crashes for the same area when a newer attempt failed", async () => {
+    const fetchMock = routedFetch();
+    vi.stubGlobal("fetch", fetchMock as unknown as typeof fetch);
+    render(
+      <SafetyWorkspace
+        workspaceId="ws-1"
+        studyArea={seededStudyArea()}
+        latestIngest={ingest({
+          id: "ingest-failed",
+          status: "failed",
+          coverageState: "source_unavailable",
+          fetchError: "FARS 2023 did not arrive within 40 seconds",
+          crashCount: 0,
+          geocodedCount: 0,
+          createdAt: "2026-12-20T18:30:00.000Z",
+        })}
+        lastGoodIngest={ingest({ id: "ingest-good", createdAt: "2026-11-02T15:00:00.000Z" })}
+        calendar={{ timeZone: "America/Chicago", source: "workspace_setting" }}
+      />
+    );
+
+    const coverage = screen.getByLabelText("Crash data coverage");
+    expect(within(coverage).getByText(/1,180 reported ·/)).toBeInTheDocument();
+    const failure = within(coverage).getByTestId("safety-retrieval-failed");
+    expect(failure).toHaveTextContent("FARS 2023 did not arrive within 40 seconds");
+    expect(failure).toHaveTextContent(
+      "Still showing the crashes retrieved November 2, 2026 at 09:00 (America/Chicago)."
+    );
+    expect(coverage).not.toHaveTextContent(/\b0 reported/);
+    // The crashes on the map are the earlier acquisition's, by id.
+    await waitFor(() =>
+      expect(fetchMock.mock.calls.some(([url]) => String(url).includes("ingestId=ingest-good"))).toBe(true)
+    );
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes("ingestId=ingest-failed"))).toBe(false);
+  });
+
+  it("keeps the crashes on screen when a retry fails", async () => {
+    const fetchMock = routedFetch(
+      mockCrashResponse(),
+      mockIngestResponse({
+        ingestId: "ingest-failed",
+        status: "failed",
+        coverageState: "source_unavailable",
+        crashCount: 0,
+        geocodedCount: 0,
+        error: "data.ca.gov unreachable",
+      })
+    );
+    vi.stubGlobal("fetch", fetchMock as unknown as typeof fetch);
+    render(<SafetyWorkspace workspaceId="ws-1" studyArea={seededStudyArea()} latestIngest={ingest()} />);
+
+    fireEvent.click(screen.getByRole("button", { name: /Retrieve crash data/i }));
+    const failure = await screen.findByTestId("safety-retrieval-failed");
+    expect(failure).toHaveTextContent("data.ca.gov unreachable");
+    const coverage = screen.getByLabelText("Crash data coverage");
+    expect(within(coverage).getByText(/1,180 reported ·/)).toBeInTheDocument();
+    expect(coverage).not.toHaveTextContent(/\b0 reported/);
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes("ingestId=ingest-failed"))).toBe(false);
+  });
+
+  it("does not blame the source when the crashes could not be saved", async () => {
     render(
       <SafetyWorkspace
         workspaceId="ws-1"
         latestIngest={ingest({
           status: "failed",
           coverageState: "source_unavailable",
-          fetchError: "data.ca.gov unreachable",
+          fetchError: `${CRASH_SAVE_FAILURE_PREFIX}write refused`,
           crashCount: 0,
           geocodedCount: 0,
         })}
       />
     );
 
-    await waitFor(() => {
-      expect(screen.getByText(/data.ca.gov unreachable/)).toBeInTheDocument();
-    });
+    const failure = await screen.findByTestId("safety-retrieval-failed");
+    expect(failure).toHaveTextContent("The source answered, but the crashes could not be saved.");
+    expect(failure).toHaveTextContent("write refused");
+    expect(failure).not.toHaveTextContent(/could not be (retrieved|reached)/);
+    expect(screen.getByTestId("safety-sidebar")).not.toHaveTextContent(/could not be reached/);
+  });
+
+  it("lists a failed attempt in the history without zero counts", () => {
+    render(
+      <SafetyWorkspace
+        workspaceId="ws-1"
+        latestIngest={null}
+        ingestHistory={[{
+          id: "ingest-failed",
+          projectId: null,
+          sourceLabel: "Source A",
+          coverageState: "source_unavailable",
+          status: "failed",
+          crashCount: 0,
+          geocodedCount: 0,
+          yearsRequested: [2024],
+          scope: null,
+          createdAt: "2026-12-20T18:30:00.000Z",
+        }]}
+      />
+    );
+    const history = screen.getByLabelText("Import history");
+    expect(history).toHaveTextContent("failed");
+    expect(history).not.toHaveTextContent(/0 crashes ingested/);
   });
 
   it("says crash, not crashes, for one fatal or serious-injury crash", async () => {
@@ -653,9 +784,11 @@ describe("SafetyWorkspace coverage disclosure", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: /Retrieve crash data/i })).toBeInTheDocument());
     fireEvent.click(screen.getByRole("button", { name: /Retrieve crash data/i }));
 
-    await waitFor(() => {
-      expect(screen.getByText(/0 reported/)).toBeInTheDocument();
-    });
+    // A response with no status is a failed attempt, said once, with no
+    // zero counts standing in for a result.
+    const failure = await screen.findByTestId("safety-retrieval-failed");
+    expect(failure).toHaveTextContent("Crash data could not be retrieved.");
+    expect(screen.getByTestId("safety-sidebar")).not.toHaveTextContent(/\b0 reported/);
   });
 
   it("uses the severity completeness the ingest actually reported", async () => {

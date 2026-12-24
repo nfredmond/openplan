@@ -32,6 +32,7 @@ import type {
 
 import { moduleMetadata } from "@/lib/ui/page-title";
 import { readCrashStudyAreaCoverage } from "@/lib/safety/crash-study-area";
+import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 export const metadata = moduleMetadata("Safety");
 
@@ -202,26 +203,28 @@ export default async function SafetyPage({
   const currentStudyAreaBbox = summarizeCorridorText(studyArea.corridorText).bbox;
   // Select current coverage before limiting the display history. Unrelated
   // acquisitions must not push this area's retained source out of its banner.
-  let currentIngestQuery = supabase
-    .from("safety_crash_ingests")
-    .select(INGEST_SUMMARY_COLUMNS)
-    .eq("workspace_id", workspaceId);
-  currentIngestQuery = requestedProjectId
-    ? currentIngestQuery.eq("project_id", requestedProjectId)
-    : currentIngestQuery.is("project_id", null);
-  if (currentStudyAreaBbox) {
+  // Built fresh for each read: a query builder is changed by every filter.
+  const currentAreaIngests = (bbox: NonNullable<typeof currentStudyAreaBbox>) => {
+    let query = supabase
+      .from("safety_crash_ingests")
+      .select(INGEST_SUMMARY_COLUMNS)
+      .eq("workspace_id", workspaceId);
+    query = requestedProjectId
+      ? query.eq("project_id", requestedProjectId)
+      : query.is("project_id", null);
     for (const [column, bound] of [
-      ["min_lon", currentStudyAreaBbox.minLon],
-      ["min_lat", currentStudyAreaBbox.minLat],
-      ["max_lon", currentStudyAreaBbox.maxLon],
-      ["max_lat", currentStudyAreaBbox.maxLat],
+      ["min_lon", bbox.minLon],
+      ["min_lat", bbox.minLat],
+      ["max_lon", bbox.maxLon],
+      ["max_lat", bbox.maxLat],
     ] as const) {
-      currentIngestQuery = currentIngestQuery
+      query = query
         .gte(column, bound - STUDY_AREA_BBOX_TOLERANCE)
         .lte(column, bound + STUDY_AREA_BBOX_TOLERANCE);
     }
-  }
-  const [ingestsResult, currentIngestResult, projectsResult, reportsResult] = await Promise.all([
+    return query;
+  };
+  const [ingestsResult, currentIngestResult, lastGoodIngestResult, projectsResult, reportsResult, calendar] = await Promise.all([
     supabase
       .from("safety_crash_ingests")
       .select(INGEST_SUMMARY_COLUMNS)
@@ -229,7 +232,12 @@ export default async function SafetyPage({
       .order("created_at", { ascending: false })
       .limit(8),
     currentStudyAreaBbox
-      ? currentIngestQuery.order("created_at", { ascending: false }).limit(1)
+      ? currentAreaIngests(currentStudyAreaBbox).order("created_at", { ascending: false }).limit(1)
+      : Promise.resolve({ data: [], error: null }),
+    // The newest retrieval that succeeded for this same area. A failed retry
+    // must not hide it.
+    currentStudyAreaBbox
+      ? currentAreaIngests(currentStudyAreaBbox).eq("status", "ready").order("created_at", { ascending: false }).limit(1)
       : Promise.resolve({ data: [], error: null }),
     supabase
       .from("projects")
@@ -246,10 +254,13 @@ export default async function SafetyPage({
           .order("updated_at", { ascending: false })
           .limit(20)
       : Promise.resolve({ data: [], error: null }),
+    loadWorkspaceCalendar(supabase, workspaceId),
   ]);
 
   const historyReadFailed = reads.check("this workspace's crash imports", ingestsResult);
-  const currentIngestReadFailed = reads.check("this study area's crash acquisition", currentIngestResult);
+  const newestIngestReadFailed = reads.check("this study area's crash acquisition", currentIngestResult);
+  const lastGoodIngestReadFailed = reads.check("this study area's last retrieved crashes", lastGoodIngestResult);
+  const currentIngestReadFailed = newestIngestReadFailed || lastGoodIngestReadFailed;
   const ingestsReadFailed = historyReadFailed || currentIngestReadFailed;
   reads.check("this workspace's projects", projectsResult);
   reads.check("this project's reports", reportsResult);
@@ -272,13 +283,13 @@ export default async function SafetyPage({
   // is not enough: a project's area can change, and an unattached acquisition
   // can belong to an older workspace home. Only an acquisition whose recorded
   // extent matches the area currently on screen may become the banner.
-  const ingestRow = currentIngestReadFailed ? null : ((currentIngestResult.data ?? []) as Array<Record<string, unknown>>).find((row) => {
+  const currentAreaRow = (rows: unknown) => currentIngestReadFailed ? null : ((rows ?? []) as Array<Record<string, unknown>>).find((row) => {
     const contextMatches = requestedProjectId
       ? row.project_id === requestedProjectId
       : row.project_id === null;
     return contextMatches && studyAreaBboxesMatch(readIngestScope(row), currentStudyAreaBbox);
   }) ?? null;
-  const latestIngest: SafetyIngestSummary | null = ingestRow
+  const toIngestSummary = (ingestRow: Record<string, unknown> | null): SafetyIngestSummary | null => ingestRow
     ? {
         id: ingestRow.id as string,
         sourceId: typeof ingestRow.source_id === "string" ? ingestRow.source_id : null,
@@ -300,6 +311,12 @@ export default async function SafetyPage({
         createdAt: ingestRow.created_at as string,
         studyArea: readCrashStudyAreaCoverage(ingestRow.dimension_coverage),
       }
+    : null;
+  const latestIngest = toIngestSummary(currentAreaRow(currentIngestResult.data));
+  // Only when the newest attempt failed: the same area's earlier crashes stay
+  // on screen under a note about the failure.
+  const lastGoodIngest = latestIngest?.status === "failed"
+    ? toIngestSummary(currentAreaRow(lastGoodIngestResult.data))
     : null;
 
   const ingestHistory: SafetyIngestHistoryEntry[] = ((ingestRows ?? []) as Array<
@@ -392,6 +409,8 @@ export default async function SafetyPage({
       <SafetyWorkspace
         workspaceId={workspaceId}
         latestIngest={latestIngest}
+        lastGoodIngest={lastGoodIngest}
+        calendar={{ timeZone: calendar.timeZone, source: calendar.source }}
         ingestsReadFailed={ingestsReadFailed}
         currentIngestReadFailed={currentIngestReadFailed}
         studyArea={{

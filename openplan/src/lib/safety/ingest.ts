@@ -32,7 +32,7 @@ import {
   type CrashDimensionCapability,
   type CrashPartyRole,
 } from "./vocabulary";
-import type { SafetyCrashCollection, SafetyCrashFeature } from "./client-types";
+import { CRASH_SAVE_FAILURE_PREFIX, type SafetyCrashCollection, type SafetyCrashFeature } from "./client-types";
 import { readCrashesForStudyArea, type CrashSourceIdentity } from "./read-only-lane";
 import { enrichSeriousInjuries, seriousInjuryInputsForAdapter } from "./sources/serious-injury";
 import { keptSourceFileStore } from "./sources/kept-source-files";
@@ -816,7 +816,7 @@ export async function ingestCrashesForStudyArea(
         .from("safety_crashes")
 .upsert(batch, { onConflict: "workspace_id,ingest_id,source_id,external_id" })
         .select("id,external_id");
-      if (upsertError) throw new Error(`Failed to persist crashes: ${upsertError.message}`);
+      if (upsertError) throw new Error(`${CRASH_SAVE_FAILURE_PREFIX}${upsertError.message}`);
       for (const row of (written ?? []) as Array<{ id?: unknown; external_id?: unknown }>) {
         if (typeof row.id === "string" && row.external_id != null) {
           crashIdByExternalId.set(String(row.external_id), row.id);
@@ -878,7 +878,7 @@ export async function ingestCrashesForStudyArea(
       })
       .eq("id", ingestId);
 
-    if (finalizeError) throw new Error(`Failed to finalize crash acquisition: ${finalizeError.message}`);
+    if (finalizeError) throw new Error(`${CRASH_SAVE_FAILURE_PREFIX}${finalizeError.message}`);
 
     return {
       ingestId,
@@ -910,7 +910,9 @@ export async function ingestCrashesForStudyArea(
       error: null,
     };
   } catch (error) {
-    // A source outage is an honest state, not a reason to synthesize numbers.
+    // A failure is an honest state, not a reason to synthesize numbers. The
+    // row has one failure state for both causes, so the message says which:
+    // a failed save starts with CRASH_SAVE_FAILURE_PREFIX.
     const message = error instanceof Error ? error.message : "Unknown crash ingest failure";
     await params.service
       .from("safety_crash_ingests")

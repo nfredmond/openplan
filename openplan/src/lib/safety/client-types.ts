@@ -346,3 +346,30 @@ export const COVERAGE_STATE_COPY: Record<string, string> = {
   source_unavailable:
     "The crash source could not be reached, so no crashes were retrieved. This is not evidence that no crashes occurred.",
 };
+
+/**
+ * Leads `fetch_error` when the source answered and the crashes could not be
+ * saved. The acquisition row has one failure state, so the stored message is
+ * what tells a failed save from a source that did not answer.
+ */
+export const CRASH_SAVE_FAILURE_PREFIX = "Could not save crashes: ";
+
+// Messages stored before the prefix above existed.
+const EARLIER_SAVE_FAILURE = /^Failed to (?:persist crashes|finalize crash acquisition): /;
+
+/** What a failed retrieval may say: which step failed, and the recorded reason. */
+export function describeCrashRetrievalFailure(fetchError: string | null | undefined): {
+  kind: "not_saved" | "not_retrieved";
+  title: string;
+  reason: string | null;
+} {
+  const message = (fetchError ?? "").trim();
+  if (message.startsWith(CRASH_SAVE_FAILURE_PREFIX) || EARLIER_SAVE_FAILURE.test(message)) {
+    return {
+      kind: "not_saved",
+      title: "The source answered, but the crashes could not be saved.",
+      reason: message.replace(CRASH_SAVE_FAILURE_PREFIX, "").replace(EARLIER_SAVE_FAILURE, "") || null,
+    };
+  }
+  return { kind: "not_retrieved", title: "Crash data could not be retrieved.", reason: message || null };
+}

@@ -52,6 +52,7 @@ import { CrashExportButton } from "./crash-export-button";
 import { SeriousInjuryCaveat } from "./serious-injury-caveat";
 import {
   COVERAGE_STATE_COPY,
+  describeCrashRetrievalFailure,
   SEVERITY_LABELS,
   type SafetyCrashCollection,
   type SafetyCrashFeature,
@@ -61,6 +62,7 @@ import {
   type SafetyLiveCrashRead,
   type SafetyProjectOption,
 } from "@/lib/safety/client-types";
+import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import {
   describeGeocodingShortfall,
   describeUngeocodedCountyOption,
@@ -312,6 +314,10 @@ const EMPTY_STUDY_AREA_SEED: SafetyStudyAreaSeed = {
 type SafetyWorkspaceProps = {
   workspaceId: string;
   latestIngest: SafetyIngestSummary | null;
+  /** The same area's newest successful retrieval, sent when the newest attempt failed. */
+  lastGoodIngest?: SafetyIngestSummary | null;
+  /** The workspace clock, for the dates on a failed retrieval. */
+  calendar?: WorkspaceCalendar | null;
   /** Failed history or current-area reads withhold an unverified map fallback. */
   ingestsReadFailed?: boolean;
   /** Identify a failed current-area lookup without mislabeling readable history. */
@@ -373,6 +379,8 @@ function describeExtentKm2(scope: {
 export function SafetyWorkspace({
   workspaceId,
   latestIngest,
+  lastGoodIngest = null,
+  calendar = null,
   ingestsReadFailed = false,
   currentIngestReadFailed = false,
   studyArea = EMPTY_STUDY_AREA_SEED,
@@ -388,7 +396,16 @@ export function SafetyWorkspace({
   // area clears it fully.
   const [corridorText, setCorridorText] = useState(studyArea.corridorText);
   const [place, setPlace] = useState<PlaceBoundaryResponse | null>(studyArea.place);
-  const [ingest, setIngest] = useState<SafetyIngestSummary | null>(latestIngest);
+  // A failed attempt is never the acquisition on screen: its zero counts
+  // describe nothing. It is kept apart, and only its reason is shown.
+  const [ingest, setIngest] = useState<SafetyIngestSummary | null>(
+    latestIngest?.status === "failed" ? lastGoodIngest : latestIngest
+  );
+  const [failedAttempt, setFailedAttempt] = useState<SafetyIngestSummary | null>(
+    latestIngest?.status === "failed" ? latestIngest : null
+  );
+  // Nothing stored to read for this area: the only attempt failed.
+  const onlyAttemptFailed = Boolean(failedAttempt) && !ingest;
   const [history, setHistory] = useState<SafetyIngestHistoryEntry[]>(ingestHistory);
   // Optional project the NEXT acquisition is attached to. "" = unattached.
   // A project named in the URL is context; a prior acquisition is history and
@@ -620,7 +637,7 @@ export function SafetyWorkspace({
 
   const loadCrashes = useCallback(async (signal: AbortSignal) => {
     const params = buildCrashQueryParams();
-    if (!params || (ingestsReadFailed && !ingest?.id)) {
+    if (!params || (ingestsReadFailed && !ingest?.id) || onlyAttemptFailed) {
       setResponse(null);
       setLoading(false);
       return;
@@ -641,7 +658,7 @@ export function SafetyWorkspace({
     } finally {
       if (!signal.aborted) setLoading(false);
     }
-  }, [buildCrashQueryParams, ingest?.id, ingestsReadFailed]);
+  }, [buildCrashQueryParams, ingest?.id, ingestsReadFailed, onlyAttemptFailed]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -791,12 +808,9 @@ export function SafetyWorkspace({
           dimensionCoverage: body.dimensionCoverage,
           studyArea: readCrashStudyAreaCoverage(body.dimensionCoverage),
         });
+        setFailedAttempt(null);
         return;
       }
-
-      // Anything else is an acquisition attempt, so a stale live read from a
-      // previous study area must not survive alongside it.
-      setLiveRead(null);
 
       // Normalize at the boundary. The banner renders these directly, so a
       // malformed or unexpected response body must not be able to white-screen
@@ -840,7 +854,16 @@ export function SafetyWorkspace({
           typeof body.involvementBasis === "string" ? body.involvementBasis : null,
         studyArea: readCrashStudyAreaCoverage(body.dimensionCoverage),
       };
-      setIngest(summary);
+      if (summary.status === "failed") {
+        // The crashes already on screen for this area stay. Replacing them
+        // with this attempt would show its zeros as a result.
+        setFailedAttempt(summary);
+      } else {
+        // A live read must not survive alongside a stored acquisition.
+        setLiveRead(null);
+        setFailedAttempt(null);
+        setIngest(summary);
+      }
       setHistory((current) => [
         {
           id: summary.id,
@@ -891,6 +914,7 @@ export function SafetyWorkspace({
     previousCorridorTextRef.current = corridorText;
     setLiveRead(null);
     setIngest(null);
+    setFailedAttempt(null);
     setResponse(null);
   }, [corridorText]);
 
@@ -945,6 +969,12 @@ export function SafetyWorkspace({
   // Is there anything to filter? A planner in a state with no adapter must be
   // told that, not shown a panel of controls that can only return nothing.
   const sourceConfigured = Boolean(liveRead) || Boolean(ingest && ingest.status !== "no_coverage");
+
+  // A failed attempt with no earlier crashes for this area: one message, and
+  // no counts, filters, footer or export for an attempt that returned nothing.
+  const nothingRetrieved = onlyAttemptFailed && !liveRead;
+  const retrievalFailure = failedAttempt ? describeCrashRetrievalFailure(failedAttempt.fetchError) : null;
+  const shownDataRetrievedAt = liveRead?.retrievedAt ?? ingest?.createdAt ?? null;
 
   const selectedCrash = useMemo(
     () => visibleFeatures.find((feature) => feature.properties.id === selectedCrashId) ?? null,
@@ -1492,7 +1522,7 @@ export function SafetyWorkspace({
           `crash-filters.ts`, so a facet cannot be filterable in the API and
           unreachable here. Facets the active source has no field for render
           disabled with the reason rather than returning an empty list. */}
-      <CrashFilterPanel
+      {nothingRetrieved ? null : <CrashFilterPanel
         selection={filters}
         onChange={setFilters}
         counts={facetCounts}
@@ -1504,11 +1534,37 @@ export function SafetyWorkspace({
             ? "No crash source has answered for this study area yet, so there is nothing to filter. Use the retrieval button at the top of the page; if no source covers this area, OpenPlan will say so rather than showing an empty map."
             : "Filters appear once a study area is set and a source has answered for it. Controls over an empty record would return nothing, and nothing would read as a finding."
         }
-      />
+      />}
 
       {/* Coverage banner — source, attribution, and what the data does NOT establish. */}
       <section className="rounded-lg border p-4 text-sm" aria-label="Crash data coverage">
-        {liveRead ? (
+        {failedAttempt && retrievalFailure ? (
+          <div
+            role="alert"
+            data-testid="safety-retrieval-failed"
+            className={`flex flex-col items-start gap-2${nothingRetrieved ? "" : " mb-3 border-b pb-3"}`}
+          >
+            <p className="font-medium text-destructive">{retrievalFailure.title}</p>
+            {retrievalFailure.reason ? (
+              <p className="break-words text-muted-foreground">{retrievalFailure.reason}</p>
+            ) : null}
+            <p className="text-muted-foreground">
+              Tried {formatWorkspaceRecordTime(failedAttempt.createdAt, calendar)}.
+              {nothingRetrieved
+                ? ""
+                : ` Still showing the crashes retrieved ${formatWorkspaceRecordTime(shownDataRetrievedAt, calendar)}.`}
+            </p>
+            <button
+              type="button"
+              onClick={() => void runIngest()}
+              disabled={ingesting || !bbox}
+              className="rounded-md border px-3 py-1.5 text-xs font-semibold"
+            >
+              {ingesting ? "Trying again…" : "Try again"}
+            </button>
+          </div>
+        ) : null}
+        {nothingRetrieved ? null : liveRead ? (
           /* A LIVE READ. Deliberately its own branch rather than a variant of
              the acquisition banner: every number here describes data that is in
              this browser and nowhere else, and the sentence that says so has to
@@ -1828,9 +1884,6 @@ export function SafetyWorkspace({
               </p>
             )}
             <SeriousInjuryCaveat sourceId={ingest.sourceId} severityCompleteness={ingest.severityCompleteness} />
-            {ingest.status === "failed" && ingest.fetchError && (
-              <p className="text-destructive">Last retrieval failed: {ingest.fetchError}</p>
-            )}
             {ingest.truncated && (
               <p className="text-muted-foreground">
                 Retrieval stopped at the record cap, so this is a partial extract of the study area.
@@ -1883,7 +1936,7 @@ export function SafetyWorkspace({
       {response?.custodyWarning && <p role="alert" className="text-sm text-destructive">{response.custodyWarning}</p>}
 
 
-      <p className="text-xs text-muted-foreground">
+      {nothingRetrieved ? null : <p className="text-xs text-muted-foreground">
         {loading
           ? "Loading crashes…"
           : liveRead
@@ -1913,7 +1966,7 @@ export function SafetyWorkspace({
             } missing from the map rather than absent from the record. `
           : ""}
         {SAFETY_CRASH_DATA_CAVEAT}
-      </p>
+      </p>}
             </div>
 
       {history.length > 0 && (
@@ -1925,12 +1978,15 @@ export function SafetyWorkspace({
               <li key={entry.id} className="flex flex-wrap items-center gap-2">
                 <span className="text-muted-foreground">{entry.createdAt.slice(0, 10)}</span>
                 <span>{entry.sourceLabel ?? "No source"}</span>
+                {/* A failed attempt imported nothing; its zeros are not counts. */}
+                {entry.status === "failed" ? null : (
                 <span className="text-muted-foreground">
                   {/* Reported vs geocoded, always both — an ungeocoded crash is
                       a real crash that cannot be plotted. */}
                   {entry.crashCount.toLocaleString("en-US")} crashes ingested,{" "}
                   {entry.geocodedCount.toLocaleString("en-US")} geocoded
                 </span>
+                )}
                 <span className="text-muted-foreground">
                   {describeCrashPublicationEvidence(entry.publishedThrough, entry.publishedThroughProvenance)}
                   <CutoffProvenanceLink provenance={entry.publishedThroughProvenance} short />
@@ -1993,7 +2049,7 @@ export function SafetyWorkspace({
               pure builder both the stored route and this browser use, so an
               export can never describe a different query from the one that
               produced it. */}
-          <div className="shrink-0 border-t p-3">
+          {nothingRetrieved ? null : <div className="shrink-0 border-t p-3">
             <CrashExportButton
               workspaceId={workspaceId}
               projectId={projectId || null}
@@ -2011,7 +2067,7 @@ export function SafetyWorkspace({
                   : null
               }
             />
-          </div>
+          </div>}
         </aside>
       </div>
     </div>
