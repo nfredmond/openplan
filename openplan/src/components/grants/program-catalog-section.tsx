@@ -1,11 +1,13 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
+import Link from "next/link";
+import { useId, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { BookMarked, Check, ExternalLink, Loader2, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { projectLinkAnchorId } from "@/lib/grants/opportunity-project-link";
 import { filterGrantProgramCatalog } from "@/lib/grants/program-catalog-search";
 import {
   describeGrantProgramCoverage,
@@ -14,16 +16,26 @@ import {
   type GrantProgramJurisdictionQuery,
 } from "@/lib/grants/program-catalog";
 
+type ProjectChoice = { id: string; name: string };
+
+export type TrackedCatalogOpportunity = { id: string; title: string; project: ProjectChoice | null };
+
 export function GrantsProgramCatalogSection({
-  trackedTitles,
+  trackedOpportunities,
+  canTrack,
+  projectOptions = [],
   workspaceJurisdiction,
   focusedProjectId = null,
 }: {
-  trackedTitles: string[];
+  /** Every opportunity in the workspace, to show which projects already track a program. */
+  trackedOpportunities: TrackedCatalogOpportunity[];
+  /** May write grants (programs.write). A read-only member sees what is tracked and nothing to change it with. */
+  canTrack: boolean;
+  /** Projects a program can be tracked for. */
+  projectOptions?: ProjectChoice[];
   /**
    * The project Grants was opened for, if any. A program tracked from here is
-   * linked to it: an opportunity has no later control for adding a project,
-   * and the SS4A Safety seed refuses an opportunity without one.
+   * linked to it in one click; otherwise the card asks which project it is for.
    */
   focusedProjectId?: string | null;
   /**
@@ -38,14 +50,15 @@ export function GrantsProgramCatalogSection({
   const coverage = describeGrantProgramCoverage(workspaceJurisdiction);
   const router = useRouter();
   const [pendingKey, setPendingKey] = useState<string | null>(null);
-  const [locallyTrackedKeys, setLocallyTrackedKeys] = useState<readonly string[]>([]);
+  // Tracked in this visit, so a card is right before the page refreshes.
+  const [locallyTracked, setLocallyTracked] = useState<ReadonlyArray<{ key: string; projectId: string | null }>>([]);
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const searchId = useId();
   const searchInput = useRef<HTMLInputElement>(null);
   const visiblePrograms = filterGrantProgramCatalog(coverage.programs, searchQuery);
 
-  async function handleTrack(program: GrantProgramCatalogEntry) {
+  async function handleTrack(program: GrantProgramCatalogEntry, projectId: string | null): Promise<boolean> {
     setPendingKey(program.key);
     setError(null);
 
@@ -58,7 +71,7 @@ export function GrantsProgramCatalogSection({
           agencyName: program.administeringAgency,
           cadenceLabel: program.cycleNote,
           summary: program.summary,
-          ...(focusedProjectId ? { projectId: focusedProjectId } : {}),
+          ...(projectId ? { projectId } : {}),
         }),
       });
 
@@ -67,14 +80,16 @@ export function GrantsProgramCatalogSection({
         throw new Error(payload.error || "Failed to track this program as an opportunity");
       }
 
-      setLocallyTrackedKeys((previous) => [...previous, program.key]);
+      setLocallyTracked((previous) => [...previous, { key: program.key, projectId }]);
       router.refresh();
+      return true;
     } catch (trackError) {
       setError(
         trackError instanceof Error
           ? trackError.message
           : "Failed to track this program as an opportunity"
       );
+      return false;
     } finally {
       setPendingKey(null);
     }
@@ -160,10 +175,10 @@ export function GrantsProgramCatalogSection({
           </p>
         ) : null}
         {visiblePrograms.map(({ program, bundle }) => {
-          const isTracked =
-            isGrantProgramTracked(program, trackedTitles) ||
-            locallyTrackedKeys.includes(program.key);
-          const isPending = pendingKey === program.key;
+          const tracked = trackedOpportunities.filter((opportunity) =>
+            isGrantProgramTracked(program, [opportunity.title])
+          );
+          const justTracked = locallyTracked.filter((entry) => entry.key === program.key);
 
           return (
             <div key={program.key} className="flex flex-wrap items-start justify-between gap-3 px-4 py-3.5">
@@ -234,34 +249,145 @@ export function GrantsProgramCatalogSection({
                 </details>
               </div>
 
-              <div className="shrink-0 pt-0.5">
-                {isTracked ? (
-                  // Tracked in this visit gets a status line, so the click is
-                  // confirmed where it happened (rehearsal D19).
-                  <span
-                    role={locallyTrackedKeys.includes(program.key) ? "status" : undefined}
-                    className="inline-flex items-center gap-1.5 text-sm font-semibold text-[color:var(--pine)]"
-                  >
-                    <Check className="h-4 w-4" />
-                    {locallyTrackedKeys.includes(program.key) ? "Added to opportunities" : "Tracked"}
-                  </span>
-                ) : (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={isPending}
-                    onClick={() => handleTrack(program)}
-                  >
-                    {isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
-                    Track as opportunity
-                  </Button>
-                )}
-              </div>
+              <ProgramTrackControl
+                programName={program.name}
+                tracked={tracked}
+                justTracked={justTracked}
+                canTrack={canTrack}
+                projectOptions={projectOptions}
+                focusedProjectId={focusedProjectId}
+                isPending={pendingKey === program.key}
+                onTrack={(projectId) => handleTrack(program, projectId)}
+              />
             </div>
           );
         })}
       </div>
     </article>
+  );
+}
+
+/**
+ * What a catalog card offers: track the program, or, once tracked, show the
+ * projects it is tracked for and track it again for one that is not. The same
+ * project is never offered twice.
+ */
+function ProgramTrackControl({
+  programName,
+  tracked,
+  justTracked,
+  canTrack,
+  projectOptions,
+  focusedProjectId,
+  isPending,
+  onTrack,
+}: {
+  programName: string;
+  tracked: TrackedCatalogOpportunity[];
+  justTracked: ReadonlyArray<{ projectId: string | null }>;
+  canTrack: boolean;
+  projectOptions: ProjectChoice[];
+  focusedProjectId: string | null;
+  isPending: boolean;
+  onTrack: (projectId: string | null) => Promise<boolean>;
+}) {
+  const formId = useId();
+  const [open, setOpen] = useState(false);
+  const [choice, setChoice] = useState<string | null>(null);
+
+  const isTracked = tracked.length > 0 || justTracked.length > 0;
+  const trackedProjects = new Map<string, string>();
+  for (const { project } of tracked) if (project) trackedProjects.set(project.id, project.name);
+  for (const { projectId } of justTracked) {
+    const project = projectOptions.find((option) => option.id === projectId);
+    if (project) trackedProjects.set(project.id, project.name);
+  }
+  const available = projectOptions.filter((project) => !trackedProjects.has(project.id));
+  const unlinked = tracked.find((opportunity) => !opportunity.project) ?? null;
+  const defaultChoice = available.some((project) => project.id === focusedProjectId) ? focusedProjectId! : "";
+  const selected = choice !== null && (choice === "" || available.some((project) => project.id === choice)) ? choice : defaultChoice;
+
+  // A first track with a project already in focus, or no project to choose, is one click.
+  const oneClick = !isTracked && (Boolean(focusedProjectId) || projectOptions.length === 0);
+  const offersTrack = canTrack && (!isTracked || (trackedProjects.size > 0 && available.length > 0));
+
+  if (!canTrack && !isTracked) return null;
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (isPending || (isTracked && !selected)) return;
+    if (await onTrack(selected || null)) {
+      setOpen(false);
+      setChoice(null);
+    }
+  }
+
+  return (
+    <div className="min-w-0 max-w-full space-y-2 pt-0.5 text-sm sm:max-w-64">
+      {isTracked ? (
+        // Tracked in this visit gets a status line, so the click is
+        // confirmed where it happened (rehearsal D19).
+        <p
+          role={justTracked.length > 0 ? "status" : undefined}
+          className="flex items-center gap-1.5 font-semibold text-[color:var(--pine)]"
+        >
+          <Check className="h-4 w-4 shrink-0" />
+          {justTracked.length > 0 ? "Added to opportunities" : "Tracked"}
+        </p>
+      ) : null}
+      {trackedProjects.size > 0 ? (
+        <p className="break-words text-muted-foreground">For {[...trackedProjects.values()].join(", ")}</p>
+      ) : null}
+      {canTrack && unlinked && projectOptions.length > 0 ? (
+        <Link
+          href={`/grants?tab=opportunities&focusOpportunityId=${unlinked.id}#${projectLinkAnchorId(unlinked.id)}`}
+          className="inline-block font-semibold underline"
+        >
+          Link a project
+        </Link>
+      ) : null}
+      {offersTrack ? (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={isPending}
+          aria-expanded={oneClick ? undefined : open}
+          aria-controls={!oneClick && open ? formId : undefined}
+          onClick={() => {
+            if (oneClick) void onTrack(focusedProjectId);
+            else setOpen(!open);
+          }}
+        >
+          {isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
+          {isTracked ? "Track for another project" : "Track as opportunity"}
+        </Button>
+      ) : null}
+      {open && !oneClick && offersTrack ? (
+        <form id={formId} className="space-y-2" onSubmit={(event) => void submit(event)}>
+          <label htmlFor={`${formId}-project`} className="font-semibold text-foreground">
+            Project
+          </label>
+          <select
+            id={`${formId}-project`}
+            aria-label={`Project for ${programName}`}
+            className="module-select"
+            value={selected}
+            disabled={isPending}
+            onChange={(event) => setChoice(event.target.value)}
+          >
+            <option value="">{isTracked ? "Choose a project" : "No project yet"}</option>
+            {available.map((project) => (
+              <option key={project.id} value={project.id}>
+                {project.name}
+              </option>
+            ))}
+          </select>
+          <Button type="submit" size="sm" disabled={isPending || (isTracked && !selected)}>
+            {isPending ? "Tracking…" : "Track"}
+          </Button>
+        </form>
+      ) : null}
+    </div>
   );
 }

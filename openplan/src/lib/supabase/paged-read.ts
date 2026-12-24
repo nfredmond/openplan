@@ -140,3 +140,22 @@ export async function readEveryPageAsResult<Row, Err extends { message: string }
   if (read.complete) return { data: read.rows, error: null };
   return { data: null, error: read.error ?? { message: incompleteMessage } };
 }
+
+/**
+ * Ids in one `.in(...)` filter. A request has a length limit as well as a row
+ * limit: a uuid costs about 37 characters of URL, so a few hundred ids in one
+ * filter can be refused by a gateway before the database sees the read.
+ */
+export const ID_FILTER_BATCH_SIZE = 100;
+
+/** Split a list of ids so each `.in(...)` read stays within `ID_FILTER_BATCH_SIZE`. */
+export function inBatches<Value>(
+  values: readonly Value[],
+  size: number = ID_FILTER_BATCH_SIZE
+): Value[][] {
+  const batches: Value[][] = [];
+  for (let index = 0; index < values.length; index += size) {
+    batches.push(values.slice(index, index + size));
+  }
+  return batches;
+}
