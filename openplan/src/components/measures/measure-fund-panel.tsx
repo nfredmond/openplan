@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { MeasureField, MeasureSubmitFeedback, useMeasureSubmit } from "./measure-form-shell";
@@ -22,10 +23,13 @@ import { formatMoney } from "@/lib/money/format";
  * because "this fund has received $4.8M" beside a missing quarter is a number
  * the reader will treat as complete.
  *
- * A CLEARED AMOUNT IS NOT ZERO. The receipt input sends `null` when empty and
- * the number when filled, INCLUDING zero. "Nothing arrived this quarter" is a
- * fact somebody records; "nobody has told us yet" is the absence of one, and
- * this form is where the difference is either kept or lost.
+ * A CLEARED AMOUNT IS NOT ZERO, AND A BLANK BOX IS NOT A CLEARED AMOUNT. Every
+ * row once carried three empty inputs and a Save that sent them as they stood,
+ * so pressing Save beside a recorded receipt erased its amount, date and
+ * source and answered "Receipt recorded." Now a period is edited in one form
+ * that opens on the saved values and sends only what changed. A blank amount
+ * is never sent. Clearing a receipt is its own confirmed step, and zero is
+ * still an amount somebody recorded.
  *
  * ============================================================================
  * AND A BLANK VINTAGE IS NOT AN EMPTY DISTRIBUTION
@@ -49,7 +53,10 @@ export type MeasurePanelPeriod = {
   periodStart: string | null;
   periodEnd: string | null;
   receivedAmount: number | null;
+  receivedOn: string | null;
+  receiptSourceNote: string | null;
   forecastAmount: number | null;
+  forecastBasisNote: string | null;
   varianceAmount: number | null;
   allocationRowCount: number;
   allocation: { available: true; vintageDependentCategoryLabels: string[] } | { available: false; reason: string };
@@ -62,6 +69,71 @@ export type MeasurePanelPeriod = {
  */
 function formatLedgerMoney(value: number | null, currencyCode: string): string {
   return formatMoney(value, { precision: "cents", currency: currencyCode, absent: "Not reported" });
+}
+
+type PeriodDraft = { amount: string; on: string; note: string; forecast: string; forecastNote: string };
+
+function draftFromPeriod(period: MeasurePanelPeriod): PeriodDraft {
+  return {
+    amount: period.receivedAmount === null ? "" : String(period.receivedAmount),
+    on: period.receivedOn ?? "",
+    note: period.receiptSourceNote ?? "",
+    forecast: period.forecastAmount === null ? "" : String(period.forecastAmount),
+    forecastNote: period.forecastBasisNote ?? "",
+  };
+}
+
+/** The same figure however it was typed. A blank box matches only "none recorded". */
+function sameAmount(typed: string, saved: number | null): boolean {
+  const trimmed = typed.trim();
+  if (trimmed === "") return saved === null;
+  return saved !== null && Number(trimmed) === saved;
+}
+
+function isAmount(typed: string): boolean {
+  const parsed = Number(typed.trim());
+  return Number.isFinite(parsed) && parsed >= 0;
+}
+
+/**
+ * What an edit would send: only the fields that differ from the saved period.
+ *
+ * `receivedAmount` is set here from a non-blank box or not at all, so a blank
+ * draft cannot reach the route as a cleared amount. An unchanged receipt is
+ * left out too, which keeps its recorder when only the forecast is edited.
+ */
+export function measurePeriodEdit(
+  period: MeasurePanelPeriod,
+  draft: PeriodDraft
+): { changes: Record<string, string | null> | null; problem: string | null } {
+  const amount = draft.amount.trim();
+  const forecast = draft.forecast.trim();
+  if (amount === "" && period.receivedAmount !== null) {
+    return { changes: null, problem: "Enter the amount received. To remove the receipt, mark it as not reported." };
+  }
+  if (amount === "" && (draft.on || draft.note.trim())) {
+    return { changes: null, problem: "Enter the amount received." };
+  }
+  if ((amount !== "" && !isAmount(amount)) || (forecast !== "" && !isAmount(forecast))) {
+    return { changes: null, problem: "Enter amounts of zero or more." };
+  }
+
+  const changes: Record<string, string | null> = {};
+  if (!sameAmount(amount, period.receivedAmount)) changes.receivedAmount = amount;
+  if (draft.on !== (period.receivedOn ?? "")) changes.receivedOn = draft.on || null;
+  if (draft.note.trim() !== (period.receiptSourceNote ?? "").trim()) {
+    changes.receiptSourceNote = draft.note.trim() || null;
+  }
+  if (!sameAmount(forecast, period.forecastAmount)) changes.forecastAmount = forecast || null;
+  if (draft.forecastNote.trim() !== (period.forecastBasisNote ?? "").trim()) {
+    changes.forecastBasisNote = draft.forecastNote.trim() || null;
+  }
+  return { changes: Object.keys(changes).length > 0 ? changes : null, problem: null };
+}
+
+function forecastDifferenceText(variance: number, currencyCode: string): string {
+  if (variance === 0) return "Matches forecast";
+  return `${formatLedgerMoney(Math.abs(variance), currencyCode)} ${variance > 0 ? "over" : "under"} forecast`;
 }
 
 export function MeasureFundPanel({
@@ -83,42 +155,85 @@ export function MeasureFundPanel({
   const [fiscalYearLabel, setFiscalYearLabel] = useState("");
   const [periodStart, setPeriodStart] = useState("");
   const [periodEnd, setPeriodEnd] = useState("");
-  const [receiptDrafts, setReceiptDrafts] = useState<Record<string, { amount: string; on: string; note: string }>>({});
+  const [periodForecast, setPeriodForecast] = useState("");
+  const [periodForecastNote, setPeriodForecastNote] = useState("");
+  const [editing, setEditing] = useState<{ periodId: string; draft: PeriodDraft } | null>(null);
   const [vintages, setVintages] = useState<Record<string, string>>({});
+  const { confirm, confirmDialog } = useConfirmDialog();
+  const editAmountInput = useRef<HTMLInputElement | null>(null);
+  // Which button is working, so only that one says so.
+  const [working, setWorking] = useState<"open" | "save" | null>(null);
 
-  const draftFor = (periodId: string) => receiptDrafts[periodId] ?? { amount: "", on: "", note: "" };
+  const editingPeriod = editing ? periods.find((period) => period.id === editing.periodId) ?? null : null;
+  const edit = editing && editingPeriod ? measurePeriodEdit(editingPeriod, editing.draft) : null;
+  const editingPeriodId = editingPeriod?.id ?? null;
+
+  // The form opens above the table, so the keyboard goes to it.
+  useEffect(() => {
+    if (editingPeriodId) editAmountInput.current?.focus();
+  }, [editingPeriodId]);
+
+  const setDraft = (patch: Partial<PeriodDraft>) =>
+    setEditing((current) => (current ? { ...current, draft: { ...current.draft, ...patch } } : current));
+
+  const periodForecastInvalid = periodForecast.trim() !== "" && !isAmount(periodForecast);
 
   async function openPeriod() {
+    setWorking("open");
     const created = await submit({
       url: `/api/measures/${measureId}/periods`,
       method: "POST",
       successMessage: "Period opened. It has no receipt recorded yet.",
-      body: { periodLabel, fiscalYearLabel, periodStart, periodEnd },
+      body: {
+        periodLabel,
+        fiscalYearLabel,
+        periodStart,
+        periodEnd,
+        // Left out when blank: no forecast is "none adopted", never zero.
+        ...(periodForecast.trim() ? { forecastAmount: periodForecast.trim() } : {}),
+        ...(periodForecastNote.trim() ? { forecastBasisNote: periodForecastNote.trim() } : {}),
+      },
     });
     if (created) {
       setPeriodLabel("");
       setPeriodStart("");
       setPeriodEnd("");
+      setPeriodForecast("");
+      setPeriodForecastNote("");
       setOpeningPeriod(false);
     }
   }
 
-  async function recordReceipt(periodId: string) {
-    const draft = draftFor(periodId);
-    await submit({
+  async function savePeriodEdit() {
+    if (!editingPeriod || !edit?.changes) return;
+    setWorking("save");
+    const saved = await submit({
       url: `/api/measures/${measureId}/periods`,
       method: "PATCH",
-      successMessage: "Receipt recorded.",
-      body: {
-        periodId,
-        // "" reaches the route as null — unreported — and "0" reaches it as
-        // zero. The route keeps them apart; this line is where the browser
-        // would otherwise flatten both.
-        receivedAmount: draft.amount,
-        receivedOn: draft.on || null,
-        receiptSourceNote: draft.note || null,
-      },
+      successMessage: `${editingPeriod.periodLabel} saved.`,
+      body: { periodId: editingPeriod.id, ...edit.changes },
     });
+    if (saved) setEditing(null);
+  }
+
+  async function markNotReported(period: MeasurePanelPeriod) {
+    const confirmed = await confirm({
+      headline: "Receipt removal",
+      prompt: `Mark ${period.periodLabel} as not reported?`,
+      consequence: "Its amount, date and source are removed, and the fund total stops counting this period.",
+      confirmLabel: "Mark as not reported",
+      cancelLabel: "Keep the receipt",
+    });
+    if (!confirmed) return;
+    setWorking(null);
+    const cleared = await submit({
+      url: `/api/measures/${measureId}/periods`,
+      method: "PATCH",
+      successMessage: `${period.periodLabel} is marked as not reported.`,
+      // An explicit null is the route's "clear it". Nothing else sends one.
+      body: { periodId: period.id, receivedAmount: null, receiptSourceNote: null },
+    });
+    if (cleared) setEditing(null);
   }
 
   async function allocatePeriod(period: MeasurePanelPeriod) {
@@ -126,6 +241,7 @@ export function MeasureFundPanel({
     const needsFigures = period.allocation.vintageDependentCategoryLabels.length > 0;
     const vintage = needsFigures ? vintages[period.id]?.trim() : undefined;
     if (needsFigures && !vintage) return;
+    setWorking(null);
     await submit({
       url: `/api/measures/${measureId}/periods/${period.id}/allocate`,
       method: "POST",
@@ -167,7 +283,15 @@ export function MeasureFundPanel({
         </div>
 
         {canWrite ? (
-          <Button type="button" variant="outline" size="sm" onClick={() => setOpeningPeriod((open) => !open)}>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setEditing(null);
+              setOpeningPeriod((open) => !open);
+            }}
+          >
             {openingPeriod ? "Cancel" : "Open a period"}
           </Button>
         ) : null}
@@ -187,20 +311,134 @@ export function MeasureFundPanel({
           <MeasureField label="Ends" htmlFor="period-end">
             <Input id="period-end" type="date" value={periodEnd} onChange={(event) => setPeriodEnd(event.target.value)} />
           </MeasureField>
+          <MeasureField label="Adopted forecast" htmlFor="period-forecast" hint="Optional. The agency's own figure.">
+            <Input
+              id="period-forecast"
+              type="number"
+              min="0"
+              step="0.01"
+              value={periodForecast}
+              onChange={(event) => setPeriodForecast(event.target.value)}
+            />
+          </MeasureField>
+          <div className="md:col-span-3">
+            <MeasureField label="Forecast source" htmlFor="period-forecast-note">
+              <Input
+                id="period-forecast-note"
+                maxLength={2000}
+                value={periodForecastNote}
+                onChange={(event) => setPeriodForecastNote(event.target.value)}
+              />
+            </MeasureField>
+          </div>
           <div className="md:col-span-4">
             <Button
               type="button"
               onClick={openPeriod}
-              disabled={state.busy || !periodLabel.trim() || !fiscalYearLabel.trim() || !periodStart || !periodEnd}
+              disabled={
+                state.busy ||
+                !periodLabel.trim() ||
+                !fiscalYearLabel.trim() ||
+                !periodStart ||
+                !periodEnd ||
+                periodForecastInvalid
+              }
             >
-              Open the period
+              {state.busy && working === "open" ? "Opening…" : "Open the period"}
             </Button>
           </div>
         </div>
       ) : null}
 
+      {editing && editingPeriod && edit && canWrite ? (
+        <form
+          aria-label={`Edit ${editingPeriod.periodLabel}`}
+          className="mt-4 grid gap-3 rounded-[0.5rem] border border-border/70 p-4 md:grid-cols-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void savePeriodEdit();
+          }}
+        >
+          <h3 className="text-sm font-semibold md:col-span-3">{editingPeriod.periodLabel}</h3>
+          <MeasureField label="Amount received" htmlFor="edit-received-amount">
+            <Input
+              id="edit-received-amount"
+              ref={editAmountInput}
+              type="number"
+              min="0"
+              step="0.01"
+              value={editing.draft.amount}
+              onChange={(event) => setDraft({ amount: event.target.value })}
+            />
+          </MeasureField>
+          <MeasureField label="Date received" htmlFor="edit-received-on">
+            <Input
+              id="edit-received-on"
+              type="date"
+              value={editing.draft.on}
+              onChange={(event) => setDraft({ on: event.target.value })}
+            />
+          </MeasureField>
+          <MeasureField label="Receipt source" htmlFor="edit-receipt-source">
+            <Input
+              id="edit-receipt-source"
+              maxLength={2000}
+              value={editing.draft.note}
+              onChange={(event) => setDraft({ note: event.target.value })}
+            />
+          </MeasureField>
+          <MeasureField label="Adopted forecast" htmlFor="edit-forecast" hint="Optional. The agency's own figure.">
+            <Input
+              id="edit-forecast"
+              type="number"
+              min="0"
+              step="0.01"
+              value={editing.draft.forecast}
+              onChange={(event) => setDraft({ forecast: event.target.value })}
+            />
+          </MeasureField>
+          <div className="md:col-span-2">
+            <MeasureField label="Forecast source" htmlFor="edit-forecast-note">
+              <Input
+                id="edit-forecast-note"
+                maxLength={2000}
+                value={editing.draft.forecastNote}
+                onChange={(event) => setDraft({ forecastNote: event.target.value })}
+              />
+            </MeasureField>
+          </div>
+          {edit.problem ? (
+            <p role="status" className="text-sm text-foreground md:col-span-3">
+              {edit.problem}
+            </p>
+          ) : null}
+          <div className="flex flex-wrap gap-2 md:col-span-3">
+            <Button type="submit" size="sm" disabled={state.busy || edit.changes === null}>
+              {state.busy && working === "save" ? "Saving…" : "Save"}
+            </Button>
+            <Button type="button" size="sm" variant="ghost" disabled={state.busy} onClick={() => setEditing(null)}>
+              Cancel
+            </Button>
+            {editingPeriod.receivedAmount !== null ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={state.busy}
+                onClick={() => void markNotReported(editingPeriod)}
+              >
+                Mark as not reported
+              </Button>
+            ) : null}
+          </div>
+          <div className="md:col-span-3">
+            <MeasureSubmitFeedback state={state} />
+          </div>
+        </form>
+      ) : null}
+
       <div className="mt-4 overflow-x-auto" role="region" aria-labelledby="measure-receipts" tabIndex={0}>
-        <table className="w-full min-w-[52rem] text-sm">
+        <table className="w-full min-w-[44rem] text-sm">
           <thead>
             <tr className="border-b border-border/70 text-left text-label text-muted-foreground">
               <th className="py-2 pr-3">Period</th>
@@ -208,12 +446,15 @@ export function MeasureFundPanel({
               <th className="py-2 pr-3 text-right">Adopted forecast</th>
               <th className="py-2 pr-3 text-right">Received</th>
               <th className="py-2 pr-3">Allocation</th>
-              {canWrite ? <th className="py-2">Record a receipt</th> : null}
+              {canWrite ? (
+                <th className="py-2">
+                  <span className="sr-only">Edit</span>
+                </th>
+              ) : null}
             </tr>
           </thead>
           <tbody>
             {periods.map((period) => {
-              const draft = draftFor(period.id);
               const categories = period.allocation.available ? period.allocation.vintageDependentCategoryLabels : [];
               const vintage = vintages[period.id] ?? "";
               const vintageMissing = categories.length > 0 && !vintage.trim();
@@ -232,6 +473,9 @@ export function MeasureFundPanel({
                     ) : (
                       formatLedgerMoney(period.forecastAmount, currencyCode)
                     )}
+                    {period.forecastBasisNote ? (
+                      <div className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{period.forecastBasisNote}</div>
+                    ) : null}
                   </td>
                   <td className="py-3 pr-3 text-right tabular-nums">
                     {period.receivedAmount === null ? (
@@ -239,6 +483,17 @@ export function MeasureFundPanel({
                     ) : (
                       formatLedgerMoney(period.receivedAmount, currencyCode)
                     )}
+                    {period.receivedOn ? (
+                      <div className="text-xs text-muted-foreground">Received {period.receivedOn}</div>
+                    ) : null}
+                    {period.receiptSourceNote ? (
+                      <div className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{period.receiptSourceNote}</div>
+                    ) : null}
+                    {period.varianceAmount !== null ? (
+                      <div className="text-xs text-muted-foreground">
+                        {forecastDifferenceText(period.varianceAmount, currencyCode)}
+                      </div>
+                    ) : null}
                   </td>
                   <td className="py-3 pr-3">
                     {period.allocationRowCount > 0 ? (
@@ -285,49 +540,18 @@ export function MeasureFundPanel({
                   </td>
                   {canWrite ? (
                     <td className="py-3">
-                      <div className="flex flex-wrap items-end gap-2">
-                        <Input
-                          aria-label={`Amount received in ${period.periodLabel}`}
-                          className="w-32"
-                          type="number"
-                          min="0"
-                          step="0.01"
-                          value={draft.amount}
-                          onChange={(event) =>
-                            setReceiptDrafts((current) => ({
-                              ...current,
-                              [period.id]: { ...draftFor(period.id), amount: event.target.value },
-                            }))
-                          }
-                        />
-                        <Input
-                          aria-label={`Date received for ${period.periodLabel}`}
-                          className="w-40"
-                          type="date"
-                          value={draft.on}
-                          onChange={(event) =>
-                            setReceiptDrafts((current) => ({
-                              ...current,
-                              [period.id]: { ...draftFor(period.id), on: event.target.value },
-                            }))
-                          }
-                        />
-                        <Input
-                          aria-label={`Where the figure for ${period.periodLabel} came from`}
-                          className="w-48"
-                          placeholder="Remittance source"
-                          value={draft.note}
-                          onChange={(event) =>
-                            setReceiptDrafts((current) => ({
-                              ...current,
-                              [period.id]: { ...draftFor(period.id), note: event.target.value },
-                            }))
-                          }
-                        />
-                        <Button type="button" size="sm" disabled={state.busy} onClick={() => recordReceipt(period.id)}>
-                          Save
-                        </Button>
-                      </div>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        aria-label={`Edit ${period.periodLabel}`}
+                        onClick={() => {
+                          setOpeningPeriod(false);
+                          setEditing({ periodId: period.id, draft: draftFromPeriod(period) });
+                        }}
+                      >
+                        Edit
+                      </Button>
                     </td>
                   ) : null}
                 </tr>
@@ -345,9 +569,13 @@ export function MeasureFundPanel({
         </table>
       </div>
 
-      <div className="mt-3">
-        <MeasureSubmitFeedback state={state} />
-      </div>
+      {/* While a period is being edited the outcome is shown in that form. */}
+      {editing ? null : (
+        <div className="mt-3">
+          <MeasureSubmitFeedback state={state} />
+        </div>
+      )}
+      {confirmDialog}
     </section>
   );
 }

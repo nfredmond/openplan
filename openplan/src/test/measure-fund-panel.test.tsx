@@ -1,0 +1,338 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { MeasureFundPanel, measurePeriodEdit, type MeasurePanelPeriod } from "@/components/measures/measure-fund-panel";
+import { buildMeasureReceiptLedger } from "@/lib/measures/receipts";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+
+/**
+ * Pressing Save beside a recorded receipt, without typing, used to erase its
+ * amount, date and source and answer "Receipt recorded." The rows go through
+ * the real ledger builder, so the panel is drawn from what the product reads.
+ */
+const REPORTED = "11111111-1111-4111-8111-111111111111";
+const UNREPORTED = "22222222-2222-4222-8222-222222222222";
+
+type Row = {
+  id: string;
+  period_label: string;
+  fiscal_year_label: string;
+  period_start: string;
+  period_end: string;
+  received_amount: string | null;
+  received_on?: string | null;
+  receipt_source_note?: string | null;
+  forecast_amount?: string | null;
+  forecast_basis_note?: string | null;
+};
+
+const ROWS: Row[] = [
+  {
+    id: REPORTED,
+    period_label: "FY26 Q1",
+    fiscal_year_label: "FY26",
+    period_start: "2025-07-01",
+    period_end: "2025-09-30",
+    received_amount: "50000.00",
+    received_on: "2025-10-20",
+    receipt_source_note: "Treasurer's remittance advice",
+  },
+  {
+    id: UNREPORTED,
+    period_label: "FY26 Q2",
+    fiscal_year_label: "FY26",
+    period_start: "2025-10-01",
+    period_end: "2025-12-31",
+    received_amount: null,
+  },
+];
+
+function panelProps(rows: Row[]) {
+  const result = buildMeasureReceiptLedger({ periodRead: { ok: true, periods: rows } });
+  if (!result.ok) throw new Error("fixture ledger failed");
+  const periods: MeasurePanelPeriod[] = result.ledger.lines.map((line) => {
+    const row = rows.find((candidate) => candidate.id === line.periodId);
+    return {
+      id: line.periodId ?? "",
+      periodLabel: line.periodLabel,
+      fiscalYearLabel: line.fiscalYearLabel,
+      periodStart: line.periodStart,
+      periodEnd: line.periodEnd,
+      receivedAmount: line.receivedAmount,
+      receivedOn: line.receivedOn,
+      receiptSourceNote: row?.receipt_source_note ?? null,
+      forecastAmount: line.forecastAmount,
+      forecastBasisNote: row?.forecast_basis_note ?? null,
+      varianceAmount: line.varianceAmount,
+      allocationRowCount: 0,
+      allocation: { available: true, vintageDependentCategoryLabels: [] },
+    };
+  });
+  return { ledger: result.ledger, periods };
+}
+
+function renderPanel(rows: Row[] = ROWS, canWrite = true) {
+  const send = vi.fn(async () => new Response(JSON.stringify({ period: {} }), { status: 200 }));
+  vi.stubGlobal("fetch", send);
+  const view = render(<MeasureFundPanel measureId="m" currencyCode="USD" canWrite={canWrite} {...panelProps(rows)} />);
+  return { send, view };
+}
+
+function sentBody(send: ReturnType<typeof vi.fn>) {
+  expect(send).toHaveBeenCalledTimes(1);
+  const [url, init] = send.mock.calls[0] as [string, RequestInit];
+  expect(url).toBe("/api/measures/m/periods");
+  return { method: init.method, body: JSON.parse(String(init.body)) as Record<string, unknown> };
+}
+
+function openEdit(label: string) {
+  fireEvent.click(screen.getByRole("button", { name: `Edit ${label}` }));
+  return within(screen.getByRole("form", { name: `Edit ${label}` }));
+}
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+describe("a recorded receipt cannot be erased by an empty Save", () => {
+  it("shows the recorded amount, date and source as text, with no inputs in the rows", () => {
+    renderPanel();
+
+    const row = screen.getByText("FY26 Q1").closest("tr") as HTMLElement;
+    expect(within(row).getByText("$50,000.00")).toBeInTheDocument();
+    expect(within(row).getByText("Received 2025-10-20")).toBeInTheDocument();
+    expect(within(row).getByText("Treasurer's remittance advice")).toBeInTheDocument();
+    expect(screen.queryAllByRole("textbox")).toHaveLength(0);
+    expect(screen.queryAllByRole("spinbutton")).toHaveLength(0);
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+  });
+
+  it("opens on the saved values and will not save until something changes", () => {
+    const { send } = renderPanel();
+    const form = openEdit("FY26 Q1");
+
+    expect(form.getByLabelText("Amount received")).toHaveValue(50000);
+    expect(form.getByLabelText("Date received")).toHaveValue("2025-10-20");
+    expect(form.getByLabelText("Receipt source")).toHaveValue("Treasurer's remittance advice");
+
+    const save = form.getByRole("button", { name: "Save" });
+    expect(save).toBeDisabled();
+    fireEvent.submit(screen.getByRole("form", { name: "Edit FY26 Q1" }));
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("will not send a blanked amount, and says how to remove the receipt instead", () => {
+    const { send } = renderPanel();
+    const form = openEdit("FY26 Q1");
+
+    fireEvent.change(form.getByLabelText("Amount received"), { target: { value: "" } });
+
+    expect(form.getByRole("button", { name: "Save" })).toBeDisabled();
+    expect(form.getByRole("status").textContent).toContain("mark it as not reported");
+    fireEvent.submit(screen.getByRole("form", { name: "Edit FY26 Q1" }));
+    expect(send).not.toHaveBeenCalled();
+    // The typed state is kept: the other fields still hold the saved values.
+    expect(form.getByLabelText("Date received")).toHaveValue("2025-10-20");
+  });
+
+  it("sends only the date when only the date changed, so the amount and source survive", async () => {
+    const { send } = renderPanel();
+    const form = openEdit("FY26 Q1");
+
+    fireEvent.change(form.getByLabelText("Date received"), { target: { value: "2025-10-27" } });
+    fireEvent.click(form.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(send).toHaveBeenCalled());
+    expect(sentBody(send)).toEqual({ method: "PATCH", body: { periodId: REPORTED, receivedOn: "2025-10-27" } });
+  });
+
+  it("treats the same figure typed another way as unchanged", () => {
+    renderPanel();
+    const form = openEdit("FY26 Q1");
+
+    fireEvent.change(form.getByLabelText("Amount received"), { target: { value: "50000.00" } });
+    expect(form.getByRole("button", { name: "Save" })).toBeDisabled();
+  });
+
+  it("records zero as an amount, and shows a recorded zero as zero", async () => {
+    const { send } = renderPanel();
+    const form = openEdit("FY26 Q2");
+
+    fireEvent.change(form.getByLabelText("Amount received"), { target: { value: "0" } });
+    fireEvent.click(form.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(send).toHaveBeenCalled());
+    expect(sentBody(send).body).toEqual({ periodId: UNREPORTED, receivedAmount: "0" });
+
+    cleanup();
+    renderPanel([ROWS[0], { ...ROWS[1], received_amount: "0.00" }], false);
+    const row = screen.getByText("FY26 Q2").closest("tr") as HTMLElement;
+    expect(within(row).getByText("$0.00")).toBeInTheDocument();
+    expect(within(row).queryByText("Not reported")).toBeNull();
+  });
+
+  it("asks for an amount before it will save a date on an unreported period", () => {
+    const { send } = renderPanel();
+    const form = openEdit("FY26 Q2");
+
+    fireEvent.change(form.getByLabelText("Date received"), { target: { value: "2026-01-20" } });
+
+    expect(form.getByRole("button", { name: "Save" })).toBeDisabled();
+    expect(form.getByRole("status")).toHaveTextContent("Enter the amount received.");
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("keeps the typed values and shows the refusal when the save is refused", async () => {
+    const send = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({ error: "Recorded deductions fix the start date and fiscal year. Review the allocation before changing either." }),
+          { status: 409 }
+        )
+    );
+    renderPanel();
+    vi.stubGlobal("fetch", send);
+    const form = openEdit("FY26 Q1");
+
+    fireEvent.change(form.getByLabelText("Amount received"), { target: { value: "51000" } });
+    fireEvent.click(form.getByRole("button", { name: "Save" }));
+
+    expect(await form.findByRole("alert")).toHaveTextContent("Recorded deductions fix the start date");
+    expect(form.getByLabelText("Amount received")).toHaveValue(51000);
+  });
+});
+
+describe("removing a receipt is its own confirmed step", () => {
+  it("offers it only where a receipt is recorded", () => {
+    renderPanel();
+    expect(openEdit("FY26 Q2").queryByRole("button", { name: "Mark as not reported" })).toBeNull();
+    expect(openEdit("FY26 Q1").getByRole("button", { name: "Mark as not reported" })).toBeInTheDocument();
+  });
+
+  it("sends nothing when the planner keeps the receipt", async () => {
+    const { send } = renderPanel();
+    fireEvent.click(openEdit("FY26 Q1").getByRole("button", { name: "Mark as not reported" }));
+
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toHaveTextContent("Mark FY26 Q1 as not reported?");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Keep the receipt" }));
+
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("clears the amount only after the planner confirms", async () => {
+    const { send } = renderPanel();
+    fireEvent.click(openEdit("FY26 Q1").getByRole("button", { name: "Mark as not reported" }));
+
+    const dialog = await screen.findByRole("alertdialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Mark as not reported" }));
+
+    await waitFor(() => expect(send).toHaveBeenCalled());
+    expect(sentBody(send).body).toEqual({ periodId: REPORTED, receivedAmount: null, receiptSourceNote: null });
+  });
+});
+
+describe("the agency can enter its own adopted forecast", () => {
+  it("saves a forecast without touching the receipt", async () => {
+    const { send } = renderPanel();
+    const form = openEdit("FY26 Q1");
+
+    fireEvent.change(form.getByLabelText("Adopted forecast"), { target: { value: "60000" } });
+    fireEvent.change(form.getByLabelText("Forecast source"), { target: { value: "Adopted budget, June 2025" } });
+    fireEvent.click(form.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(send).toHaveBeenCalled());
+    expect(sentBody(send).body).toEqual({
+      periodId: REPORTED,
+      forecastAmount: "60000",
+      forecastBasisNote: "Adopted budget, June 2025",
+    });
+  });
+
+  it("shows the difference once both figures are recorded", () => {
+    renderPanel([{ ...ROWS[0], forecast_amount: "60000.00", forecast_basis_note: "Adopted budget, June 2025" }, ROWS[1]]);
+
+    const row = screen.getByText("FY26 Q1").closest("tr") as HTMLElement;
+    expect(within(row).getByText("$60,000.00")).toBeInTheDocument();
+    expect(within(row).getByText("Adopted budget, June 2025")).toBeInTheDocument();
+    expect(within(row).getByText("$10,000.00 under forecast")).toBeInTheDocument();
+    expect(screen.getByText(/Against the agency.s own adopted forecast: -\$10,000\.00 across 1 of 2 periods/)).toBeInTheDocument();
+  });
+
+  it("never offers a figure of its own", () => {
+    renderPanel();
+    const forecast = openEdit("FY26 Q2").getByLabelText("Adopted forecast");
+    expect(forecast).toHaveValue(null);
+    expect(forecast).not.toHaveAttribute("placeholder");
+  });
+
+  it("sends a forecast with a new period, and leaves it out when blank", async () => {
+    const { send } = renderPanel();
+    fireEvent.click(screen.getByRole("button", { name: "Open a period" }));
+    fireEvent.change(screen.getByLabelText("Period name"), { target: { value: "FY26 Q3" } });
+    fireEvent.change(screen.getByLabelText("Fiscal year"), { target: { value: "FY26" } });
+    fireEvent.change(screen.getByLabelText("Starts"), { target: { value: "2026-01-01" } });
+    fireEvent.change(screen.getByLabelText("Ends"), { target: { value: "2026-03-31" } });
+    fireEvent.change(screen.getByLabelText("Adopted forecast"), { target: { value: "61000" } });
+    fireEvent.click(screen.getByRole("button", { name: "Open the period" }));
+
+    await waitFor(() => expect(send).toHaveBeenCalled());
+    expect(sentBody(send)).toEqual({
+      method: "POST",
+      body: {
+        periodLabel: "FY26 Q3",
+        fiscalYearLabel: "FY26",
+        periodStart: "2026-01-01",
+        periodEnd: "2026-03-31",
+        forecastAmount: "61000",
+      },
+    });
+  });
+});
+
+describe("what an edit sends", () => {
+  const period = panelProps(ROWS).periods[0];
+  const saved = { amount: "50000", on: "2025-10-20", note: "Treasurer's remittance advice", forecast: "", forecastNote: "" };
+
+  it("is nothing when nothing changed", () => {
+    expect(measurePeriodEdit(period, saved)).toEqual({ changes: null, problem: null });
+  });
+
+  it("never carries a blank amount, whatever else was typed", () => {
+    const unreported = panelProps(ROWS).periods[1];
+    for (const amount of ["", "   "]) {
+      for (const target of [period, unreported]) {
+        for (const rest of [{}, { on: "", note: "" }, { note: "A new source" }, { forecast: "60000" }]) {
+          const edit = measurePeriodEdit(target, { ...saved, ...rest, amount });
+          expect(edit.changes?.receivedAmount, JSON.stringify({ amount, rest })).toBeUndefined();
+        }
+      }
+    }
+    expect(measurePeriodEdit(period, { ...saved, amount: "", on: "", note: "" }).problem).toMatch(/mark it as not reported/);
+  });
+
+  it("refuses an amount below zero", () => {
+    expect(measurePeriodEdit(period, { ...saved, amount: "-1" }).problem).toBe("Enter amounts of zero or more.");
+  });
+
+  it("clears the forecast when its box is emptied, since no forecast is a real state", () => {
+    const withForecast = { ...period, forecastAmount: 60000 };
+    expect(measurePeriodEdit(withForecast, { ...saved, forecast: "" }).changes).toEqual({ forecastAmount: null });
+  });
+});
+
+describe("the measure page hands the panel the saved words", () => {
+  it("passes the receipt date, its source and the forecast source", () => {
+    const page = readFileSync(
+      path.join(process.cwd(), "src/app/(app)/programs/[programId]/measure/page.tsx"),
+      "utf8"
+    );
+    expect(page).toContain("receivedOn: line.receivedOn");
+    expect(page).toContain("receiptSourceNote: row?.receipt_source_note");
+    expect(page).toContain("forecastBasisNote: row?.forecast_basis_note");
+  });
+});
