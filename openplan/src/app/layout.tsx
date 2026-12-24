@@ -44,7 +44,7 @@ export const metadata: Metadata = {
     template: "%s · OpenPlan",
   },
   description:
-    "Free, open-source Apache-2.0 planning software for agencies, tribes, RTPAs, counties, cities, non-profits, and consultants.",
+    "Free, open-source Apache-2.0 planning software for cities, counties, regional agencies, tribes, non-profits and consultants.",
   creator: OPENPLAN_SITE_NAME,
   publisher: OPENPLAN_SITE_NAME,
   category: "civic planning software",
