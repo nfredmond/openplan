@@ -78,6 +78,7 @@ import { formatMoney } from "@/lib/money/format";
 import { keepLinksInsideWorkspace } from "@/lib/rtp/link-workspace-scope";
 import {
   loadPublicCommentLinks,
+  type PublicCommentLink,
   type PublicCommentLinkSupabaseLike,
 } from "@/lib/engagement/public-comment-link";
 
@@ -411,6 +412,7 @@ const SECTION_HEADING = "min-w-0 break-words [overflow-wrap:anywhere] text-[1.5r
 const ITEM_HEADING = "min-w-0 break-words [overflow-wrap:anywhere] text-[1.25rem] font-semibold leading-snug tracking-tight text-foreground";
 const NOTICE_HEADING = "min-w-0 break-words [overflow-wrap:anywhere] text-reading font-semibold leading-snug";
 const COMMENT_LINK = "font-semibold text-foreground underline underline-offset-4";
+const COMMENT_SCOPE = "block text-[0.95rem] text-muted-foreground";
 
 function Notice({
   tone,
@@ -780,6 +782,21 @@ export default async function PublicRtpDocumentPage({
     : false;
   const commentLinks = commentLinksRead?.links ?? [];
 
+  /*
+    WHAT A COMMENT WILL BE FILED AGAINST. Staff may aim a campaign at one
+    chapter, and its comments are then recorded against that chapter, so such a
+    campaign is never offered as the place to comment on the whole plan. The
+    chapter is named from the chapters this page already read for this plan. A
+    chapter that is not among them, or a chapter read that failed, leaves the
+    scope stated without a name.
+  */
+  const chapterTitles = new Map(chapters.map((chapter) => [chapter.id, chapter.title?.trim() ?? ""]));
+  const commentChapterTitle = (link: PublicCommentLink) =>
+    (link.chapterId ? chapterTitles.get(link.chapterId) : null) || null;
+  const anyChapterComment = commentLinks.some((link) => link.chapterId);
+  const soleCommentLink = commentLinks.length === 1 ? commentLinks[0] : null;
+  const soleChapterTitle = soleCommentLink ? commentChapterTitle(soleCommentLink) : null;
+
   const reviewClosedLabel =
     planStatus.settled && reviewWindow.state === "closed"
       ? formatInstant(cycle.public_review_close_at)
@@ -864,23 +881,35 @@ export default async function PublicRtpDocumentPage({
             <h2 className={`${NOTICE_HEADING} text-foreground`}>Public review period</h2>
             <p className={`mt-2 ${PROSE} text-foreground`}>{reviewWindow.headline}</p>
             <p className={`mt-2 ${PROSE} text-muted-foreground`}>{reviewWindow.detail}</p>
-            {commentLinks.length === 1 ? (
-              <p className={`mt-3 ${PROSE}`}>
-                <Link href={commentLinks[0].path} className={COMMENT_LINK}>
-                  Send a comment
+            {soleCommentLink && (!soleCommentLink.chapterId || soleChapterTitle) ? (
+              <p className={`mt-3 min-w-0 break-words [overflow-wrap:anywhere] ${PROSE}`}>
+                <Link href={soleCommentLink.path} className={COMMENT_LINK}>
+                  {soleChapterTitle ? `Comment on ${soleChapterTitle}` : "Send a comment"}
                 </Link>
+                {soleChapterTitle ? <span className={COMMENT_SCOPE}>About one chapter</span> : null}
               </p>
-            ) : commentLinks.length > 1 ? (
+            ) : commentLinks.length > 0 ? (
               <div className={`mt-3 ${PROSE}`}>
                 <p className="font-semibold text-foreground">Send a comment</p>
                 <ul className="mt-1 space-y-1">
-                  {commentLinks.map((link) => (
-                    <li key={link.path} className="min-w-0 break-words [overflow-wrap:anywhere]">
-                      <Link href={link.path} className={COMMENT_LINK}>
-                        {link.title}
-                      </Link>
-                    </li>
-                  ))}
+                  {commentLinks.map((link) => {
+                    const chapterTitle = commentChapterTitle(link);
+                    const scope = link.chapterId
+                      ? chapterTitle
+                        ? `About one chapter: ${chapterTitle}`
+                        : "About one chapter"
+                      : anyChapterComment
+                        ? "About the whole plan"
+                        : null;
+                    return (
+                      <li key={link.path} className="min-w-0 break-words [overflow-wrap:anywhere]">
+                        <Link href={link.path} className={COMMENT_LINK}>
+                          {link.title}
+                        </Link>
+                        {scope ? <span className={COMMENT_SCOPE}>{scope}</span> : null}
+                      </li>
+                    );
+                  })}
                 </ul>
               </div>
             ) : commentLinksFailed ? (

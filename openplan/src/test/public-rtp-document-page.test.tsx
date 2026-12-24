@@ -933,12 +933,14 @@ describe("public RTP document page: it names the plan by its recorded status", (
  */
 describe("public RTP document page: a resident can send a comment while review is open", () => {
   const LIVE_TOKEN = "livecampaigntoken1";
+  const SCOPE_NOTE = /About one chapter|About the whole plan/;
 
   function campaign(overrides: Record<string, unknown> = {}) {
     return {
       title: "Tell us about the plan",
       workspace_id: WORKSPACE_ID,
       rtp_cycle_id: PLAN_ID,
+      rtp_cycle_chapter_id: null,
       status: "active",
       share_token: LIVE_TOKEN,
       allow_public_submissions: true,
@@ -961,6 +963,72 @@ describe("public RTP document page: a resident can send a comment while review i
     const link = screen.getByRole("link", { name: "Send a comment" });
     expect(link.getAttribute("href")).toBe(`/engage/${LIVE_TOKEN}`);
     expect(screen.queryByText(/Partial plan data unavailable/)).toBeNull();
+    // A campaign about the whole plan needs no scope note.
+    expect(screen.queryByText(SCOPE_NOTE)).toBeNull();
+  });
+
+  /*
+    Staff may aim a campaign at one chapter, and its comments are then filed
+    against that chapter. Offering it as the place to comment on the whole plan
+    would misreport what a resident was asked.
+  */
+  it("names the chapter when the only live campaign is aimed at one chapter", async () => {
+    tableData.engagement_campaigns = [campaign({ rtp_cycle_chapter_id: "chapter-1" })];
+
+    await renderPage();
+
+    const link = screen.getByRole("link", { name: "Comment on Vision, goals, and policy framework" });
+    expect(link.getAttribute("href")).toBe(`/engage/${LIVE_TOKEN}`);
+    expect(screen.getByText("About one chapter")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Send a comment" })).toBeNull();
+  });
+
+  it("says a campaign is about one chapter when that chapter is not one of this plan's", async () => {
+    tableData.engagement_campaigns = [campaign({ rtp_cycle_chapter_id: "chapter-of-another-plan" })];
+
+    await renderPage();
+
+    const link = screen.getByRole("link", { name: "Tell us about the plan" });
+    expect(link.getAttribute("href")).toBe(`/engage/${LIVE_TOKEN}`);
+    expect(screen.getByText("About one chapter")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Send a comment" })).toBeNull();
+    expect(screen.queryByText(/Comment on /)).toBeNull();
+  });
+
+  it("says a campaign is about one chapter when the chapters could not be read", async () => {
+    tableData.engagement_campaigns = [campaign({ rtp_cycle_chapter_id: "chapter-1" })];
+    tableErrors.rtp_cycle_chapters = { message: "permission denied for table" };
+
+    await renderPage();
+
+    expect(screen.getByRole("link", { name: "Tell us about the plan" }).getAttribute("href")).toBe(
+      `/engage/${LIVE_TOKEN}`
+    );
+    expect(screen.getByText("About one chapter")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Send a comment" })).toBeNull();
+  });
+
+  it("marks which campaign is about the whole plan and which is about one chapter", async () => {
+    tableData.engagement_campaigns = [
+      campaign({ title: "Plan comments", share_token: "wholeplantoken123" }),
+      campaign({
+        title: "Funding questions",
+        share_token: "chaptertoken12345",
+        rtp_cycle_chapter_id: "chapter-2",
+      }),
+    ];
+
+    await renderPage();
+
+    const whole = screen.getByRole("link", { name: "Plan comments" });
+    const chapter = screen.getByRole("link", { name: "Funding questions" });
+    expect(whole.getAttribute("href")).toBe("/engage/wholeplantoken123");
+    expect(chapter.getAttribute("href")).toBe("/engage/chaptertoken12345");
+    // Each note sits in the same list item as its own link.
+    expect(whole.closest("li")?.textContent).toBe("Plan commentsAbout the whole plan");
+    expect(chapter.closest("li")?.textContent).toBe(
+      "Funding questionsAbout one chapter: Financial element and fiscal constraint"
+    );
   });
 
   it("lists every live campaign by title when the plan has more than one", async () => {
@@ -978,6 +1046,8 @@ describe("public RTP document page: a resident can send a comment while review i
     expect(screen.getByRole("link", { name: "Online survey" }).getAttribute("href")).toBe(
       "/engage/surveytoken123456"
     );
+    // Both are about the whole plan, so neither needs a scope note.
+    expect(screen.queryByText(SCOPE_NOTE)).toBeNull();
   });
 
   it.each([

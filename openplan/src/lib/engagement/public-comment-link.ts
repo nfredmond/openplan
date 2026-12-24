@@ -11,9 +11,15 @@
  *  - a campaign is returned only when `getPublicPortalState` says its page is
  *    reachable and taking comments right now, which is the same rule the
  *    `/engage` page and the submit routes apply;
- *  - only a title and a path leave this module.
+ *  - only a title, a path and the chapter the campaign is aimed at leave this
+ *    module.
  *
  * A private, staged, closed or view-only campaign's address is never returned.
+ *
+ * `rtp_cycle_chapter_id` is read because staff may aim a campaign at one
+ * chapter, and its comments are then filed against that chapter. A page that
+ * offered such a campaign as the place to comment on the whole plan would
+ * misreport the scope of what a resident was asked.
  *
  * No workspace time zone is read. The zone changes only the wording of a staff
  * sentence in `getPublicPortalState`; whether comments are open is decided by
@@ -23,13 +29,14 @@ import { getPublicPortalState } from "@/lib/engagement/public-portal";
 
 /** The projection, named so a test can assert on the string itself. */
 export const PUBLIC_COMMENT_CAMPAIGN_COLUMNS =
-  "title, workspace_id, rtp_cycle_id, status, share_token, allow_public_submissions, " +
-  "submissions_closed_at, participation_starts_at, participation_ends_at";
+  "title, workspace_id, rtp_cycle_id, rtp_cycle_chapter_id, status, share_token, " +
+  "allow_public_submissions, submissions_closed_at, participation_starts_at, participation_ends_at";
 
 type CampaignRow = {
   title: string | null;
   workspace_id: string | null;
   rtp_cycle_id: string | null;
+  rtp_cycle_chapter_id: string | null;
   status: string | null;
   share_token: string | null;
   allow_public_submissions: boolean | null;
@@ -49,7 +56,12 @@ export interface PublicCommentLinkSupabaseLike {
   from(table: string): { select(columns: string): CampaignQuery };
 }
 
-export type PublicCommentLink = { title: string; path: string };
+export type PublicCommentLink = {
+  title: string;
+  path: string;
+  /** The chapter this campaign files comments against. Null means the whole plan. */
+  chapterId: string | null;
+};
 
 export type PublicCommentLinks = {
   /** Empty when the read failed. Check `result.error` before reading that as "none". */
@@ -78,7 +90,11 @@ export async function loadPublicCommentLinks(
     if (row.rtp_cycle_id !== cycleId || row.workspace_id !== workspaceId) continue;
     const portal = getPublicPortalState(row, { now });
     if (!portal.isPubliclyReachable || !portal.isAcceptingSubmissions || !portal.portalPath) continue;
-    links.push({ title: row.title?.trim() || "Public comment page", path: portal.portalPath });
+    links.push({
+      title: row.title?.trim() || "Public comment page",
+      path: portal.portalPath,
+      chapterId: row.rtp_cycle_chapter_id || null,
+    });
   }
 
   return { links, result };

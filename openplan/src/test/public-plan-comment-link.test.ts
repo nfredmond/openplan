@@ -61,6 +61,7 @@ function campaign(overrides: Record<string, unknown> = {}) {
     title: "Tell us about the plan",
     workspace_id: WORKSPACE_ID,
     rtp_cycle_id: PLAN_ID,
+    rtp_cycle_chapter_id: null,
     status: "active",
     share_token: "livecampaigntoken1",
     allow_public_submissions: true,
@@ -102,6 +103,7 @@ describe("public plan comment link: the filters are the access control", () => {
       "title",
       "workspace_id",
       "rtp_cycle_id",
+      "rtp_cycle_chapter_id",
       "status",
       "share_token",
       "allow_public_submissions",
@@ -136,7 +138,21 @@ describe("public plan comment link: only a page that takes comments right now", 
   it("returns the title and the /engage path of a live campaign, and nothing else", async () => {
     const { links } = await load();
 
-    expect(links).toEqual([{ title: "Tell us about the plan", path: "/engage/livecampaigntoken1" }]);
+    expect(links).toEqual([
+      { title: "Tell us about the plan", path: "/engage/livecampaigntoken1", chapterId: null },
+    ]);
+  });
+
+  it("says which chapter a campaign is aimed at, and null for the whole plan", async () => {
+    rows = [
+      campaign({ title: "Whole plan", share_token: "wholeplantoken123" }),
+      campaign({ title: "One chapter", share_token: "chaptertoken12345", rtp_cycle_chapter_id: "chapter-1" }),
+    ];
+
+    expect((await load()).links).toEqual([
+      { title: "Whole plan", path: "/engage/wholeplantoken123", chapterId: null },
+      { title: "One chapter", path: "/engage/chaptertoken12345", chapterId: "chapter-1" },
+    ]);
   });
 
   it.each([
@@ -173,8 +189,8 @@ describe("public plan comment link: only a page that takes comments right now", 
     ];
 
     expect((await load()).links).toEqual([
-      { title: "Workshop comments", path: "/engage/workshoptoken1234" },
-      { title: "Public comment page", path: "/engage/untitledtoken1234" },
+      { title: "Workshop comments", path: "/engage/workshoptoken1234", chapterId: null },
+      { title: "Public comment page", path: "/engage/untitledtoken1234", chapterId: null },
     ]);
   });
 });
