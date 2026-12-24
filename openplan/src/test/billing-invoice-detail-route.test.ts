@@ -468,7 +468,9 @@ describe("PATCH /api/invoicing/invoices/[invoiceId]", () => {
       invoiceParams
     );
     expect(response.status).toBe(409);
-    expect((await response.json()).error).toContain("already uses this number");
+    const body = await response.json();
+    expect(body.error).toContain("already uses this number");
+    expect(body.code).toBe("duplicate_invoice_number");
   });
 
   describe("invoice link review and concurrent changes", () => {

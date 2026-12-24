@@ -337,7 +337,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
       const match = exactAmountSchema.safeParse(award.match_amount);
       if (current.error || !revision.success || !ceiling.success || !match.success) return unavailableTerms();
       const terms = revision.data.terms;
-      if (!terms.effective || terms.issuanceDisposition.state === "rescinded" ||
+      if (!terms.effective ||
           terms.currency.code !== award.currency_code ||
           moneyCents(terms.ceiling) !== moneyCents(ceiling.data) ||
           moneyCents(terms.match) !== moneyCents(match.data)) return unavailableTerms();
@@ -354,6 +354,14 @@ export async function GET(request: NextRequest, context: RouteContext) {
       if (sources.error || !retained.success || sources.count !== retained.data.length ||
           retained.data.length !== terms.sources.length ||
           !terms.sources.every((source) => retained.data.some((row) => row.family === source.family && row.source_id === source.id))) return unavailableTerms();
+
+      // Costs from before a rescission may still need a final request, so the
+      // worksheet prints and says the award was rescinded.
+      if (terms.issuanceDisposition.state === "rescinded") {
+        assemblyNotices.push(
+          "The funder rescinded this award, according to its current recorded terms. This worksheet does not establish that any cost can still be reimbursed. Ask the funder which earlier costs remain eligible."
+        );
+      }
 
       const authorization = terms.authorization;
       const authorizationState = {

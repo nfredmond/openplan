@@ -92,7 +92,7 @@ const patchBillingInvoiceSchema = z
 
 /** A refusal from the database's request rules (20261117000100), answered as the planner's mistake. */
 class InvoiceUpdateRefusedError extends Error {
-  constructor(message: string, readonly status: 409 | 422, readonly code?: "over_award_ceiling") {
+  constructor(message: string, readonly status: 409 | 422, readonly code?: "over_award_ceiling" | "duplicate_invoice_number") {
     super(message);
     this.name = "InvoiceUpdateRefusedError";
   }
@@ -432,7 +432,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       }
       if (error?.code === "23514") throw new InvoiceUpdateRefusedError(error.message, 422);
       if (error?.code === "23505") {
-        throw new InvoiceUpdateRefusedError("Another request on that award already uses this number.", 409);
+        throw new InvoiceUpdateRefusedError("Another request on that award already uses this number.", 409, "duplicate_invoice_number");
       }
       if (isWriteFailure(error)) {
         throw new Error(error?.message ?? "billing_invoice_update_failed");
