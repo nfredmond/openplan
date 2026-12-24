@@ -171,7 +171,7 @@ export function describeReportSourceReviewPosture({
       changedSourceText: null };
   }
 
-  if (!evidenceSummary && evidenceChainApplies) {
+  if (!evidenceSummary) {
     return driftSummary
       ? { state: "ready", label: "Current / ready", headline: "No source changes found",
           detail: "No tracked source has changed since this packet was generated. This report type keeps no project evidence chain.",
