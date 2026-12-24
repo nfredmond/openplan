@@ -42,6 +42,7 @@ function from(table: string) {
     select: () => query,
     update: (values: Row) => { changes = values; return query; },
     eq: (column: string, value: unknown) => { filters.push([column, value]); return query; },
+    match: (values: Row) => { filters.push(...Object.entries(values)); return query; },
     maybeSingle: async () => ({ data: run(), error: null }),
     single: async () => {
       const data = run();

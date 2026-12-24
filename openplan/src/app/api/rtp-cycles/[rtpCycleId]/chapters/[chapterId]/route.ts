@@ -109,10 +109,10 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     if (payload.data.contentMarkdown !== undefined) updates.content_markdown = payload.data.contentMarkdown;
 
     const { expectedUpdatedAt } = payload.data;
-    const update = supabase.from("rtp_cycle_chapters").update(updates).eq("id", chapter.id);
-    const { data: updatedChapter, error: updateError } = await (
-      expectedUpdatedAt === undefined ? update : update.eq("updated_at", expectedUpdatedAt)
-    )
+    const { data: updatedChapter, error: updateError } = await supabase
+      .from("rtp_cycle_chapters")
+      .update(updates)
+      .match(expectedUpdatedAt === undefined ? { id: chapter.id } : { id: chapter.id, updated_at: expectedUpdatedAt })
       .select(CHAPTER_COLUMNS)
       .single();
 
