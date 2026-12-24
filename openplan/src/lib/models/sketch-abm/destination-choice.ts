@@ -295,20 +295,6 @@ export function chooseDestination(inputs: DestinationChoiceInputs): {
 }
 
 /**
- * Sample destinations with replacement (for Monte Carlo simulation)
- */
-export function sampleDestinations(inputs: DestinationChoiceInputs, num_samples: number): Zone[] {
-  const samples: Zone[] = [];
-
-  for (let i = 0; i < num_samples; i++) {
-    const { chosen_zone } = chooseDestination(inputs);
-    samples.push(chosen_zone);
-  }
-
-  return samples;
-}
-
-/**
  * Calculate accessibility measure for a zone
  * Sum of size terms weighted by impedance
  */

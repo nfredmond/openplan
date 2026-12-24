@@ -194,29 +194,6 @@ export function generateToursForPerson(person: Person, home_taz: string, is_week
 }
 
 /**
- * Generate stop patterns for a tour
- * Determines number and types of intermediate stops
- */
-export function generateStopPattern(tour: Tour): {
-  outbound_stops: string[];
-  inbound_stops: string[];
-} {
-  const stop_purposes = ["dining", "shopping", "personal", "work-related"];
-
-  const outbound_stops: string[] = [];
-  for (let i = 0; i < tour.num_stops_outbound; i++) {
-    outbound_stops.push(stop_purposes[Math.floor(Math.random() * stop_purposes.length)]);
-  }
-
-  const inbound_stops: string[] = [];
-  for (let i = 0; i < tour.num_stops_inbound; i++) {
-    inbound_stops.push(stop_purposes[Math.floor(Math.random() * stop_purposes.length)]);
-  }
-
-  return { outbound_stops, inbound_stops };
-}
-
-/**
  * Constrain tour generation by coordinated daily activity pattern (CDAP)
  * This ensures household members' activities are coordinated
  */
