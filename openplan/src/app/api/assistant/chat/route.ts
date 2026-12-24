@@ -7,6 +7,7 @@ import { createClient } from "@/lib/supabase/server";
 import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { BODY_LIMITS, readJsonWithLimit } from "@/lib/http/body-limit";
+import { ASSISTANT_TARGET_KINDS } from "@/lib/assistant/catalog";
 import { loadAssistantContext } from "@/lib/assistant/context";
 import {
   ASSISTANT_CHAT_MAX_KB_EXCERPTS,
@@ -35,20 +36,7 @@ const historyEntrySchema = z.object({
 });
 
 const requestSchema = z.object({
-  kind: z.enum([
-    "workspace",
-    "analysis_studio",
-    "project",
-    "rtp_registry",
-    "rtp_cycle",
-    "plan",
-    "program",
-    "scenario_set",
-    "model",
-    "report",
-    "rtp_packet_report",
-    "run",
-  ]),
+  kind: z.enum(ASSISTANT_TARGET_KINDS),
   id: z.string().uuid().nullable().optional(),
   workspaceId: z.string().uuid().nullable().optional(),
   runId: z.string().uuid().nullable().optional(),
