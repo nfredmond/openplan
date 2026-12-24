@@ -165,6 +165,11 @@ export type SafetyIngestSummary = {
   geocodedCount: number;
   truncated: boolean;
   yearsRequested: number[];
+  /**
+   * Years the source returned crashes for. Known only on a fresh retrieval;
+   * the acquisition row does not store it.
+   */
+  yearsCovered?: number[];
   fetchError: string | null;
   createdAt: string;
   /**

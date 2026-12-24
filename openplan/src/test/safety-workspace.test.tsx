@@ -4,6 +4,7 @@ import { SafetyWorkspace } from "@/components/safety/safety-workspace";
 import { ingestCrashesForStudyArea } from "@/lib/safety/ingest";
 import { CRASH_SAVE_FAILURE_PREFIX, type SafetyIngestSummary } from "@/lib/safety/client-types";
 import { CRASH_SEVERITY_BANDS } from "@/lib/safety/crash-filters";
+import { recentCrashYears } from "@/lib/safety/crash-years";
 import type { CrashRecord } from "@/lib/safety/sources/types";
 import { findReadOnlyOnlyStudyArea } from "./helpers/crash-coverage-probe";
 import { farsAdapter } from "@/lib/safety/sources/fars";
@@ -704,6 +705,57 @@ describe("SafetyWorkspace coverage disclosure", () => {
     const history = screen.getByLabelText("Import history");
     expect(history).toHaveTextContent("failed");
     expect(history).not.toHaveTextContent(/0 crashes ingested/);
+  });
+
+  // KI-2026-11-02-025: the window was fixed at four years.
+  describe("how many years are retrieved", () => {
+    const postedYears = (fetchMock: ReturnType<typeof routedFetch>) => {
+      const post = fetchMock.mock.calls.find(([url]) => String(url).includes("/ingest"));
+      return post ? (JSON.parse(String((post[1] as RequestInit).body)).years as number[]) : null;
+    };
+
+    it("asks for the shared four years unless the planner chooses more", async () => {
+      const fetchMock = routedFetch();
+      vi.stubGlobal("fetch", fetchMock as unknown as typeof fetch);
+      render(<SafetyWorkspace workspaceId="ws-1" latestIngest={null} studyArea={seededStudyArea()} />);
+      expect(screen.getByLabelText("Years of crashes to retrieve")).toHaveValue("4");
+      fireEvent.click(screen.getByRole("button", { name: /Retrieve crash data/i }));
+      await waitFor(() => expect(postedYears(fetchMock)).toEqual(recentCrashYears()));
+    });
+
+    it("posts five years when five is chosen, and names them with the ones that came back empty", async () => {
+      const five = recentCrashYears(new Date(), 5);
+      const answered = [five[1], five[2]];
+      const fetchMock = routedFetch(mockCrashResponse(), mockIngestResponse({ yearsCovered: answered }));
+      vi.stubGlobal("fetch", fetchMock as unknown as typeof fetch);
+      render(<SafetyWorkspace workspaceId="ws-1" latestIngest={null} studyArea={seededStudyArea()} />);
+      fireEvent.change(screen.getByLabelText("Years of crashes to retrieve"), { target: { value: "5" } });
+      fireEvent.click(screen.getByRole("button", { name: /Retrieve crash data/i }));
+      await waitFor(() => expect(postedYears(fetchMock)).toEqual(five));
+
+      const coverage = screen.getByLabelText("Crash data coverage");
+      expect(await within(coverage).findByTestId("safety-years-requested")).toHaveTextContent(
+        `Years requested: ${[...five].sort((a, b) => a - b).join(", ")}.`
+      );
+      const silent = [five[0], five[3], five[4]];
+      expect(coverage).toHaveTextContent(`Records came back for ${answered.join(", ")}`);
+      expect(coverage).toHaveTextContent(`The source returned nothing for ${silent.join(", ")}.`);
+    });
+
+    it("says a retrieval ran out of time and what to change", async () => {
+      // The host's timeout page is not JSON.
+      const timedOut = { ok: false, status: 504, json: async () => { throw new SyntaxError("Unexpected token"); } } as unknown as Response;
+      vi.stubGlobal("fetch", routedFetch(mockCrashResponse(), timedOut) as unknown as typeof fetch);
+      render(<SafetyWorkspace workspaceId="ws-1" latestIngest={null} studyArea={seededStudyArea()} />);
+      fireEvent.change(screen.getByLabelText("Years of crashes to retrieve"), { target: { value: "5" } });
+      fireEvent.click(screen.getByRole("button", { name: /Retrieve crash data/i }));
+      expect(await screen.findByText("The retrieval ran out of time. Try fewer years.")).toBeInTheDocument();
+      // Four is the shortest choice, so there the advice is the area.
+      fireEvent.change(screen.getByLabelText("Years of crashes to retrieve"), { target: { value: "4" } });
+      fireEvent.click(screen.getByRole("button", { name: /Retrieve crash data/i }));
+      expect(await screen.findByText("The retrieval ran out of time. Try a smaller area.")).toBeInTheDocument();
+      expect(screen.queryByText(/Unexpected token/)).toBeNull();
+    });
   });
 
   it("says crash, not crashes, for one fatal or serious-injury crash", async () => {

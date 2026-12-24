@@ -28,7 +28,11 @@ import {
   readCrashStudyAreaCoverage,
 } from "@/lib/safety/crash-study-area";
 import { ccrsCountyCodeFromGeoid } from "@/lib/safety/county-code";
-import { recentCrashYears } from "@/lib/safety/crash-years";
+import {
+  CRASH_ANALYSIS_YEAR_WINDOW,
+  CRASH_YEAR_WINDOW_CHOICES,
+  recentCrashYears,
+} from "@/lib/safety/crash-years";
 import { describeCrashPublicationEvidence } from "@/lib/safety/publication-evidence";
 // The KSI composition and the "can this source express it" test, both from
 // their single declarations. Writing `fatal + severe_injury` here again is how a
@@ -185,6 +189,22 @@ export function splitLiveReadYears(
     answered: yearsRequested.filter((year) => covered.has(year)),
     silent: yearsRequested.filter((year) => !covered.has(year)),
   };
+}
+
+/**
+ * Which requested years came back empty, said beside the counts they qualify.
+ * One wording for a live read and a stored acquisition.
+ */
+function SilentYearsNote({ years }: { years: { answered: number[]; silent: number[] } }) {
+  if (years.silent.length === 0) return null;
+  return (
+    <p className="text-muted-foreground">
+      {years.answered.length > 0
+        ? `Records came back for ${years.answered.join(", ")}, and the counts above cover only ${years.answered.length === 1 ? "that year" : "those years"}. `
+        : "No records came back for any year requested. "}
+      {`The source returned nothing for ${years.silent.join(", ")}. That may mean no qualifying crashes were reported, that none could be mapped, or that the source has not published ${years.silent.length === 1 ? "that year" : "those years"} yet. It is not evidence that no crashes occurred.`}
+    </p>
+  );
 }
 
 /**
@@ -734,7 +754,8 @@ export function SafetyWorkspace({
   // when written, and silently wrong from each January onward — while the
   // corridor scorecard derived its window from the clock. The two lanes read the
   // same registry, so they must ask it the same question.
-  const years = useMemo(() => recentCrashYears(), []);
+  const [yearWindow, setYearWindow] = useState(CRASH_ANALYSIS_YEAR_WINDOW);
+  const years = useMemo(() => recentCrashYears(new Date(), yearWindow), [yearWindow]);
 
   // A drawn or uploaded area has no identity the server can re-read, so its
   // polygon travels with the request and the crashes are kept inside it. A
@@ -767,8 +788,16 @@ export function SafetyWorkspace({
           ...(drawnBoundary ? { boundary: drawnBoundary } : {}),
         }),
       });
-      const body = await res.json();
-      if (!res.ok) throw new Error(body.error ?? "Crash ingest failed");
+      // A request the host stopped for running too long answers with no JSON.
+      const body = await res.json().catch(() => null);
+      if (res.status === 504 || res.status === 408) {
+        throw new Error(
+          yearWindow > CRASH_ANALYSIS_YEAR_WINDOW
+            ? "The retrieval ran out of time. Try fewer years."
+            : "The retrieval ran out of time. Try a smaller area."
+        );
+      }
+      if (!res.ok || !body) throw new Error(body?.error ?? "Crash ingest failed");
 
       // A LIVE READ is a different outcome from an acquisition, and is kept as
       // one all the way to the screen. It writes no acquisition row, so it must
@@ -829,6 +858,7 @@ export function SafetyWorkspace({
         geocodedCount: count(body.geocodedCount),
         truncated: Boolean(body.truncated),
         yearsRequested: years,
+        yearsCovered: Array.isArray(body.yearsCovered) ? (body.yearsCovered as number[]) : undefined,
         publishedThrough: typeof body.publishedThrough === "string" ? body.publishedThrough : null,
         publishedThroughProvenance:
           body.publishedThroughProvenance && typeof body.publishedThroughProvenance === "object"
@@ -902,7 +932,7 @@ export function SafetyWorkspace({
     } finally {
       setIngesting(false);
     }
-  }, [workspaceId, bbox, countyCode, projectId, years, place, drawnBoundary]);
+  }, [workspaceId, bbox, countyCode, projectId, years, yearWindow, place, drawnBoundary]);
 
   // Every acquisition and response belongs to the area it was retrieved for
   // and to no other. Keep the matching server-provided acquisition on initial
@@ -933,6 +963,12 @@ export function SafetyWorkspace({
   const liveYears = useMemo(
     () => splitLiveReadYears(liveRead?.yearsRequested ?? [], liveRead?.yearsCovered ?? []),
     [liveRead]
+  );
+  // The same for a stored acquisition, when this visit retrieved it and so
+  // knows which years answered.
+  const storedYears = useMemo(
+    () => (ingest?.yearsCovered ? splitLiveReadYears(ingest.yearsRequested, ingest.yearsCovered) : null),
+    [ingest]
   );
 
   const facetCounts = useMemo(() => countFacetValues(visibleFeatures), [visibleFeatures]);
@@ -1378,6 +1414,22 @@ export function SafetyWorkspace({
                   </label>
                 </form>
               )}
+              <label className="flex flex-col gap-1 text-xs">
+                <span className="text-muted-foreground">Years</span>
+                <select
+                  value={yearWindow}
+                  onChange={(event) => setYearWindow(Number(event.target.value))}
+                  disabled={ingesting}
+                  className="rounded-md border px-2 py-2 text-sm"
+                  aria-label="Years of crashes to retrieve"
+                >
+                  {CRASH_YEAR_WINDOW_CHOICES.map((count) => (
+                    <option key={count} value={count}>
+                      Last {count}
+                    </option>
+                  ))}
+                </select>
+              </label>
               <button
                 type="button"
                 onClick={() => void runIngest()}
@@ -1598,14 +1650,7 @@ export function SafetyWorkspace({
                 and those are routinely different — see `splitLiveReadYears`. A
                 planner told "12 fatal crashes" for a four-year window has been
                 told something false if two of those years returned nothing. */}
-            {liveYears.silent.length > 0 && (
-              <p className="text-muted-foreground">
-                {liveYears.answered.length > 0
-                  ? `Records came back for ${liveYears.answered.join(", ")}, and the counts above cover only ${liveYears.answered.length === 1 ? "that year" : "those years"}. `
-                  : "No records came back for any year requested. "}
-                {`The source returned nothing for ${liveYears.silent.join(", ")}. That may mean no qualifying crashes were reported, that none could be mapped, or that the source has not published ${liveYears.silent.length === 1 ? "that year" : "those years"} yet. It is not evidence that no crashes occurred.`}
-              </p>
-            )}
+            <SilentYearsNote years={liveYears} />
             {liveRead.truncated && (
               <p className="text-muted-foreground">
                 Retrieval stopped at the record cap, so this is a partial extract of the study area.
@@ -1627,6 +1672,12 @@ export function SafetyWorkspace({
                 {describeCrashStudyArea(ingest.studyArea ?? readCrashStudyAreaCoverage(null))}
               </p>
             )}
+            {ingest.status === "ready" && ingest.yearsRequested.length > 0 && (
+              <p className="text-muted-foreground" data-testid="safety-years-requested">
+                Years requested: {[...new Set(ingest.yearsRequested)].sort((a, b) => a - b).join(", ")}.
+              </p>
+            )}
+            {ingest.status === "ready" && storedYears ? <SilentYearsNote years={storedYears} /> : null}
             <p className="text-muted-foreground">
               {COVERAGE_STATE_COPY[ingest.coverageState] ?? ingest.coverageState}
             </p>

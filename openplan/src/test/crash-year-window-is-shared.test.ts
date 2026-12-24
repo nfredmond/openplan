@@ -30,7 +30,11 @@ import { readFileSync } from "node:fs";
 import { stripSourceComments } from "./helpers/source-text";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { CRASH_ANALYSIS_YEAR_WINDOW, recentCrashYears } from "@/lib/safety/crash-years";
+import {
+  CRASH_ANALYSIS_YEAR_WINDOW,
+  CRASH_YEAR_WINDOW_CHOICES,
+  recentCrashYears,
+} from "@/lib/safety/crash-years";
 import { recentCrashYears as scorecardCrashYears } from "@/lib/data-sources/crashes";
 
 /** Dates chosen to cross a year boundary and a leap year, in UTC. */
@@ -50,6 +54,21 @@ describe("the crash analysis year window", () => {
     expect(recentCrashYears(new Date("2026-01-01T00:00:00Z"))).toHaveLength(
       CRASH_ANALYSIS_YEAR_WINDOW
     );
+  });
+
+  it("offers a longer window as a choice without moving the shared default", () => {
+    const now = new Date("2026-12-24T00:00:00Z");
+    // The default comes first, so a planner who touches nothing asks what
+    // every other crash lane asks.
+    expect(CRASH_YEAR_WINDOW_CHOICES[0]).toBe(CRASH_ANALYSIS_YEAR_WINDOW);
+    expect(recentCrashYears(now, CRASH_YEAR_WINDOW_CHOICES[0])).toEqual(recentCrashYears(now));
+    expect(CRASH_YEAR_WINDOW_CHOICES).toEqual([4, 5]);
+    expect(recentCrashYears(now, 5)).toEqual([2025, 2024, 2023, 2022, 2021]);
+    // Every choice fits the retrieval route's 1 to 20 year limit.
+    for (const count of CRASH_YEAR_WINDOW_CHOICES) {
+      expect(count).toBeGreaterThanOrEqual(1);
+      expect(count).toBeLessThanOrEqual(20);
+    }
   });
 
   it("is the SAME window in the Safety lane and the corridor scorecard", () => {
