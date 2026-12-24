@@ -543,7 +543,7 @@ function runMarkup(run: RunRecord): string {
     </div>
     ${
       gate.missingArtifacts.length > 0
-        ? `<div class="warning-box"><strong>Audit hold.</strong><p>Missing report artifacts: ${esc(gate.missingArtifacts.join(", "))}</p></div>`
+        ? `<div class="warning-box"><strong>On hold.</strong><p>Missing from this run: ${esc(gate.missingArtifacts.join(", "))}</p></div>`
         : ""
     }
     <p><strong>Question asked:</strong> ${esc(run.query_text)}</p>
@@ -1261,8 +1261,8 @@ function packetGeographyBodyMarkup(data: ReportGenerationData): string {
  * `report_sections`, written once when the report is created. Adding the
  * section to the templates therefore reaches NEW packets only — every report an
  * agency already has would regenerate without a map forever, which is the exact
- * defect this work was opened for. So the figure also rides the unconditional
- * band beside the evidence chain and the stage-gate snapshot, and stands down
+ * defect this work was opened for. So the figure also prints ahead of every
+ * section in a report whose list does not carry it, and stands down
  * the moment a real section carries it, so no packet prints it twice.
  */
 /**
@@ -1614,6 +1614,17 @@ function buildScenarioSpineAggregate(data: ReportGenerationData) {
   };
 }
 
+function scenarioRecordsText(records: ReturnType<typeof buildScenarioSpineAggregate>): string {
+  const count = (value: number, noun: string) => `${value} ${noun}${value === 1 ? "" : "s"}`;
+  return records.pendingCount > 0
+    ? `Not available for ${count(records.pendingCount, "set")}`
+    : [
+        count(records.assumptionSetCount, "assumption set"),
+        count(records.dataPackageCount, "data package"),
+        count(records.indicatorSnapshotCount, "indicator snapshot"),
+      ].join(" • ");
+}
+
 function evidenceChainMarkup(summary: EvidenceChainSummary): string {
   return `<section>
     <h2 class="section-title">Evidence chain summary</h2>
@@ -1938,9 +1949,9 @@ function sectionMarkup(sectionKey: string, data: ReportGenerationData): string {
       <dl class="facts">
         <div><dt>Report type</dt><dd>${esc(formatReportTypeLabel(data.report.report_type))}</dd></div>
         <div><dt>Workspace</dt><dd>${esc(data.workspace?.name ?? "Unknown")}</dd></div>
-        <div><dt>Generated basis</dt><dd>Project records + linked runs</dd></div>
-        <div><dt>Scenario basis</dt><dd>${data.scenarioSetLinks.length > 0 ? `${data.scenarioSetLinks.length} linked set${data.scenarioSetLinks.length === 1 ? "" : "s"}` : "Not linked"}</dd></div>
-        <div><dt>Scenario spine</dt><dd>${data.scenarioSetLinks.length > 0 ? (scenarioSpineAggregate.pendingCount > 0 ? `${scenarioSpineAggregate.pendingCount} pending` : `${scenarioSpineAggregate.assumptionSetCount} assumptions • ${scenarioSpineAggregate.dataPackageCount} packages • ${scenarioSpineAggregate.indicatorSnapshotCount} indicators`) : "No scenario spine captured"}</dd></div>
+        ${data.scenarioSetLinks.length > 0 ? `<div><dt>Based on</dt><dd>Project records and linked runs</dd></div>
+        <div><dt>Scenario sets</dt><dd>${data.scenarioSetLinks.length}</dd></div>
+        <div><dt>Scenario records</dt><dd>${scenarioRecordsText(scenarioSpineAggregate)}</dd></div>` : ""}
       </dl>
     </div>`;
   }
@@ -2019,7 +2030,9 @@ function sectionMarkup(sectionKey: string, data: ReportGenerationData): string {
 
     return runCards.length > 0
       ? runCards.join("")
-      : `<p class="empty">No analysis runs are attached to this report yet.</p>`;
+      : `<p class="empty">${guidedIds.size > 0
+        ? "The runs in this report are in the saved baseline and build comparison below."
+        : "No analysis runs are attached to this report yet."}</p>`;
   }
 
   if (sectionKey === "artifacts_context") {
@@ -2064,13 +2077,13 @@ function sectionMarkup(sectionKey: string, data: ReportGenerationData): string {
       data.stageGateSnapshot.passCount > 0 ||
       data.stageGateSnapshot.holdCount > 0;
     return `<div class="warning-box">
-      <strong>Auditability posture</strong>
+      <strong>How to read this report</strong>
       <p>${hasEvidence
         ? "This report is a structured packet assembled from current OpenPlan evidence. Reviewers should treat its cited records as evidence-backed output, not freeform narrative copy."
         : "This packet contains structured planning context, but no linked evidence is counted in its evidence chain. Use it as a briefing draft, not an evidence-backed recommendation or a release-ready decision packet."}</p>
       <p>Generated on ${esc(formatDateTime(data.generatedAt))}. Project last updated ${esc(formatDateTime(data.project.updated_at))}. Review run-level transparency notes before external release.</p>
-      ${data.scenarioSetLinks.length > 0 ? `<p>Scenario basis at generation: ${data.scenarioSetLinks.length} linked set${data.scenarioSetLinks.length === 1 ? "" : "s"} • ${scenarioSpineAggregate.pendingCount > 0 ? `${scenarioSpineAggregate.pendingCount} shared-spine pending` : `${scenarioSpineAggregate.assumptionSetCount} assumption set${scenarioSpineAggregate.assumptionSetCount === 1 ? "" : "s"} • ${scenarioSpineAggregate.dataPackageCount} data package${scenarioSpineAggregate.dataPackageCount === 1 ? "" : "s"} • ${scenarioSpineAggregate.indicatorSnapshotCount} indicator snapshot${scenarioSpineAggregate.indicatorSnapshotCount === 1 ? "" : "s"}`}</p>` : ""}
-      ${(scenarioSpineAggregate.latestAssumptionSetUpdatedAt || scenarioSpineAggregate.latestDataPackageUpdatedAt || scenarioSpineAggregate.latestIndicatorSnapshotAt) ? `<p>Latest scenario spine timing: ${scenarioSpineAggregate.latestAssumptionSetUpdatedAt ? `assumptions ${esc(formatDateTime(scenarioSpineAggregate.latestAssumptionSetUpdatedAt))}` : "assumptions unavailable"}${scenarioSpineAggregate.latestDataPackageUpdatedAt ? ` • packages ${esc(formatDateTime(scenarioSpineAggregate.latestDataPackageUpdatedAt))}` : ""}${scenarioSpineAggregate.latestIndicatorSnapshotAt ? ` • indicators ${esc(formatDateTime(scenarioSpineAggregate.latestIndicatorSnapshotAt))}` : ""}</p>` : ""}
+      ${data.scenarioSetLinks.length > 0 ? `<p>Scenario sets linked: ${data.scenarioSetLinks.length}. Scenario records: ${scenarioRecordsText(scenarioSpineAggregate)}.</p>` : ""}
+      ${(scenarioSpineAggregate.latestAssumptionSetUpdatedAt || scenarioSpineAggregate.latestDataPackageUpdatedAt || scenarioSpineAggregate.latestIndicatorSnapshotAt) ? `<p>Latest scenario records: ${scenarioSpineAggregate.latestAssumptionSetUpdatedAt ? `assumptions ${esc(formatDateTime(scenarioSpineAggregate.latestAssumptionSetUpdatedAt))}` : "assumptions unavailable"}${scenarioSpineAggregate.latestDataPackageUpdatedAt ? ` • packages ${esc(formatDateTime(scenarioSpineAggregate.latestDataPackageUpdatedAt))}` : ""}${scenarioSpineAggregate.latestIndicatorSnapshotAt ? ` • indicators ${esc(formatDateTime(scenarioSpineAggregate.latestIndicatorSnapshotAt))}` : ""}</p>` : ""}
       ${acceptedNarrativeProvenanceMarkup(data.acceptedNarratives ?? [])}
     </div>`;
   }
@@ -2079,7 +2092,7 @@ function sectionMarkup(sectionKey: string, data: ReportGenerationData): string {
     return engagementSummaryMarkup(data);
   }
 
-  return `<p class="empty">No renderer is available for section key ${esc(sectionKey)}.</p>`;
+  return `<p class="empty">OpenPlan cannot print this section.</p>`;
 }
 
 /**
@@ -2254,9 +2267,6 @@ function reportDocument(
   body: string,
 ): string {
   const isProject = "project" in target;
-  const fallback = isProject
-    ? "Structured report packet with explicit provenance and source transparency."
-    : "Structured engagement packet with explicit provenance and source transparency.";
   return `<!doctype html>
 <html lang="en">
   <head>
@@ -2271,7 +2281,7 @@ function reportDocument(
       <header class="hero">
         <span class="eyebrow">OpenPlan Reports</span>
         <h1>${esc(report.title)}</h1>
-        <p>${esc(report.summary || fallback)}</p>
+        ${report.summary ? `<p>${esc(report.summary)}</p>` : ""}
         <dl class="facts" style="margin: 18px 0 0;">
           <div><dt>${isProject ? "Project" : "Engagement Campaign"}</dt><dd>${esc(isProject ? target.project.name : target.campaign)}</dd></div>
           <div><dt>Report Type</dt><dd>${esc(formatReportTypeLabel(report.report_type))}</dd></div>
@@ -2320,34 +2330,19 @@ export function buildReportHtml(input: ReportGenerationData): string {
   });
 
   /**
-   * A report that carries a saved safety action plan is read as a safety
-   * action plan: its safety content comes first, then the project's own
-   * sections, and the OpenPlan records behind it (evidence chain, readiness
-   * registry, stage-gate and project-record snapshots, scenario basis) move
-   * to an appendix at the back under a heading that says what they are. The
-   * first proven job's plans opened with about eight pages of that material
-   * (KI-2026-11-14-304). Nothing is dropped. Every other report keeps the
-   * order it had: for a project status packet the records are the subject.
+   * Every project report opens with what a reader came for: the saved safety
+   * action plan when there is one, then the project's own sections, then the
+   * analysis evidence attached to the report. The OpenPlan records behind it
+   * (evidence chain, readiness registry, stage-gate and project-record
+   * snapshots, scenario basis) go in an appendix at the back. Safety action
+   * plans moved first (KI-2026-11-14-304); on December 24, 2026 the same order
+   * replaced the older one, which put those records ahead of every section, for
+   * all project reports. Nothing is dropped.
    */
-  const safetyPlanFirst = Boolean(data.safetyActionPlan);
   const projectGeography = projectGeographyMarkup(
     data,
     data.sections.some((section) => section.section_key === PROJECT_GEOGRAPHY_SECTION_KEY)
   );
-  const recordsMaterial = [
-    evidenceChainMarkup(evidenceChainSummary),
-    jurisdictionReadinessMarkup(data.jurisdictionReadiness),
-    ...(safetyPlanFirst ? [] : [
-      guidedComparisonReportMarkup(data.guidedComparison),
-      modelingEvidenceMarkup(data.modelingEvidence),
-      reportEvidenceDescriptorMarkup(data),
-      dualDemandAgreementMarkup(data.dualDemandAgreementSnapshotsV1 ?? []),
-      aerialOrthoMarkup(data.aerialOrthoPreview),
-    ]),
-    stageGateProvenanceMarkup(data),
-    projectRecordsProvenanceMarkup(data),
-    scenarioBasisMarkup(data),
-  ];
   const sectionsMarkup = enabledSections
     .map(
       (section) => `<section id="${esc(section.section_key)}">
@@ -2357,27 +2352,32 @@ export function buildReportHtml(input: ReportGenerationData): string {
           </section>`
     )
     .join("");
-  // In the safety plan order the project's analysis evidence follows the plan
-  // with its own sections; in the other order it keeps its place between the
-  // readiness records and the governance snapshot.
-  const projectContent = safetyPlanFirst
-    ? `${guidedComparisonReportMarkup(data.guidedComparison)}${projectGeography}${modelingEvidenceMarkup(data.modelingEvidence)}${reportEvidenceDescriptorMarkup(data)}${dualDemandAgreementMarkup(data.dualDemandAgreementSnapshotsV1 ?? [])}${aerialOrthoMarkup(data.aerialOrthoPreview)}${sectionsMarkup}`
-    : `${recordsMaterial.slice(2).join("")}${sectionsMarkup}${safetyActionPlanMarkup(data.safetyActionPlan, data.safetyActionPlanSupport ?? null)}`;
-
-  const body = safetyPlanFirst
-    ? `${safetyActionPlanMarkup(data.safetyActionPlan, data.safetyActionPlanSupport ?? null)}${projectContent}${recordsAppendixMarkup(recordsMaterial)}`
-    : `${projectGeography}${recordsMaterial.slice(0, 2).join("")}${projectContent}`;
+  const body = [
+    safetyActionPlanMarkup(data.safetyActionPlan, data.safetyActionPlanSupport ?? null),
+    projectGeography,
+    sectionsMarkup,
+    guidedComparisonReportMarkup(data.guidedComparison),
+    modelingEvidenceMarkup(data.modelingEvidence),
+    reportEvidenceDescriptorMarkup(data),
+    dualDemandAgreementMarkup(data.dualDemandAgreementSnapshotsV1 ?? []),
+    aerialOrthoMarkup(data.aerialOrthoPreview),
+    recordsAppendixMarkup([
+      evidenceChainMarkup(evidenceChainSummary),
+      jurisdictionReadinessMarkup(data.jurisdictionReadiness),
+      stageGateProvenanceMarkup(data),
+      projectRecordsProvenanceMarkup(data),
+      scenarioBasisMarkup(data),
+    ]),
+  ].join("");
   return reportDocument(data.report, generatedAt, { project: data.project, runs: data.runs.length }, body);
 }
 
-/** The back appendix of a safety action plan report: a heading that says what follows, then the records. */
+/** The back appendix of a project report: a heading that says what follows, then the records. */
 function recordsAppendixMarkup(blocks: readonly string[]): string {
-  const body = blocks.join("");
-  if (!body.trim()) return "";
   return `<section id="records-appendix" class="records-appendix">
     <h2 class="section-title">Appendix: OpenPlan records behind this report</h2>
-    <p>The evidence chain, what OpenPlan's readiness registry says for this place, and the stage-gate, project-record and scenario snapshots, as recorded when this report was generated. They describe the product and the project record, not the safety findings above.</p>
-  </section>${body}`;
+    <p>The evidence chain, what OpenPlan's readiness registry says for this place, and the stage-gate, project-record and scenario snapshots, as recorded when this report was generated. They describe OpenPlan and the project record, not the findings above.</p>
+  </section>${blocks.join("")}`;
 }
 
 /**
@@ -2433,7 +2433,7 @@ function campaignSectionMarkup(sectionKey: string, data: CampaignReportGeneratio
         <div><dt>Workspace</dt><dd>${esc(data.workspace?.name ?? "Unknown")}</dd></div>
         <div><dt>Campaign status</dt><dd>${esc(titleize(campaign.status))}</dd></div>
         <div><dt>Engagement type</dt><dd>${esc(titleize(campaign.engagement_type))}</dd></div>
-        <div><dt>Generated basis</dt><dd>Engagement records + cited runs</dd></div>
+        <div><dt>Based on</dt><dd>Engagement records and cited runs</dd></div>
       </dl>
     </div>`;
   }
@@ -2494,13 +2494,13 @@ function campaignSectionMarkup(sectionKey: string, data: CampaignReportGeneratio
 
   if (sectionKey === "methods_assumptions" || sectionKey === "assumptions_provenance" || sectionKey === "appendix_references") {
     return `<div class="warning-box">
-      <strong>Auditability posture</strong>
+      <strong>How to read this report</strong>
       <p>This report is a structured packet assembled from a single engagement campaign's current OpenPlan records and cited run evidence. Reviewers should treat it as evidence-backed output, not freeform narrative copy.</p>
       <p>Generated on ${esc(formatDateTime(data.generatedAt))}. Campaign last updated ${esc(formatDateTime(campaign.updated_at))}. Review the moderation and synthesis caveats before external release.</p>
     </div>`;
   }
 
-  return `<p class="empty">No renderer is available for section key ${esc(sectionKey)}.</p>`;
+  return `<p class="empty">OpenPlan cannot print this section.</p>`;
 }
 
 /**

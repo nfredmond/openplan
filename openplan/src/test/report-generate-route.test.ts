@@ -4311,7 +4311,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
     const generatedHtml = String(generatedArtifact?.metadata_json?.htmlContent ?? "");
     expect(generatedHtml).toContain("Downtown listening campaign");
     expect(generatedHtml).toContain("Engagement Campaign");
-    expect(generatedHtml).toContain("Auditability posture");
+    expect(generatedHtml).toContain("How to read this report");
     expectProvenanceLanguageOnly(generatedHtml);
   });
 
