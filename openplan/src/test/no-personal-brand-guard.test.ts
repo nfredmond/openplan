@@ -35,15 +35,12 @@ const BRAND_PATTERN = /nat\s*ford|natfordplanning/i;
  * When the contract next revs, v2 must take a neutral name and this list
  * shrinks to empty.
  *
- * natford-dji-1 is the schemaVersion stamped into exported DJI waypoint files
- * (dji-export.ts) and natford-odm-stub-1 marks the unconfigured-worker stub
- * payload (odm-processing.ts) — both are machine identifiers a downstream
- * consumer may key on, so they rename at their next schema rev, not in a copy
- * sweep.
+ * natford-odm-stub-1 marks the unconfigured-worker stub payload
+ * (odm-processing.ts). It is a machine identifier a downstream consumer may key
+ * on, so it renames at its next schema rev, not in a copy sweep.
  */
 const WIRE_CONTRACT_TOKENS = [
   "natford-aerial-processing.v1",
-  "natford-dji-1",
   "natford-odm-stub-1",
 ] as const;
 

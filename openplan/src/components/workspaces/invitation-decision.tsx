@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { WorkspaceRole } from "@/lib/auth/role-matrix";
 
@@ -90,6 +91,11 @@ export function InvitationDecision({
         <p className="mt-2 text-sm leading-6 text-muted-foreground">
           You have not joined {workspaceName ?? "this workspace"}, and nothing was shared with it. Whoever
           invited you can see that it was declined and can send a new invitation if this was a mistake.
+        </p>
+        <p className="mt-4 text-sm">
+          <Link href="/dashboard" className="font-semibold text-foreground underline underline-offset-4">
+            Go to your dashboard
+          </Link>
         </p>
       </section>
     );

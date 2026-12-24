@@ -81,11 +81,6 @@ function blockedLead(kind: InsightBlockedKind | null): { lead: string; warn: boo
       return { lead: "Could not be read", warn: true };
     case "truncated":
       return { lead: "Too much to count here", warn: true };
-    // A number arrived that cannot exist. It is a warning rather than an
-    // information note because the reader has to know the figure is FAULTY, not
-    // merely unavailable — the sentence names the lane and the impossible value.
-    case "impossible":
-      return { lead: "Something is counted wrong", warn: true };
     case "pending":
       return { lead: "Not switched on yet", warn: false };
     case "insufficient":

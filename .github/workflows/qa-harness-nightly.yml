@@ -11,6 +11,10 @@ name: QA Harness Nightly
 # workflow's first live runs are its own verification; wire it into `on:
 # pull_request` only after it has a green nightly history.
 #
+# A red night opens one GitHub issue, later red nights comment on it, and the
+# next green night closes it. A renamed heading kept this run red from December
+# 18 to 24, 2026 and nothing outside the Actions tab said so.
+#
 # Excluded on purpose, with reasons:
 #   local-workspace-url-isolation-smoke  needs an operator-authored fixture file
 #                                        (OPENPLAN_WORKSPACE_ISOLATION_FIXTURE)
@@ -150,3 +154,33 @@ jobs:
         if: always()
         working-directory: ./openplan
         run: npm exec -- supabase stop
+
+  failure-issue:
+    name: nightly failure issue
+    needs: local-smokes
+    # always(), so a run that times out is reported too. A manual run is watched
+    # by whoever started it and files nothing.
+    if: ${{ always() && github.event_name == 'schedule' }}
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - name: Open, update or close the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RESULT: ${{ needs.local-smokes.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          TITLE: Nightly browser check is failing
+        run: |
+          set -eu
+          open_issue=$(gh issue list --state open --limit 200 --json number,title,author \
+            --jq 'map(select(.title == env.TITLE and .author.is_bot)) | .[0].number // empty')
+          if [ "$RESULT" = "success" ]; then
+            [ -z "$open_issue" ] || gh issue close "$open_issue" --comment "Passed again: $RUN_URL"
+          elif [ -n "$open_issue" ]; then
+            gh issue comment "$open_issue" --body "Still failing ($RESULT): $RUN_URL"
+          else
+            gh issue create --title "$TITLE" \
+              --body "The nightly browser check did not pass ($RESULT). The smoke summary in the run log names what failed: $RUN_URL"
+          fi

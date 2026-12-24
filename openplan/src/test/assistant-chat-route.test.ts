@@ -73,6 +73,7 @@ vi.mock("@/lib/runtime/ai-rate-limit", () => ({
 }));
 
 import { POST as postAssistantChat } from "@/app/api/assistant/chat/route";
+import { ASSISTANT_TARGET_KINDS } from "@/lib/assistant/catalog";
 
 function jsonRequest(payload: unknown) {
   return new NextRequest("http://localhost/api/assistant/chat", {
@@ -197,6 +198,29 @@ describe("/api/assistant/chat", () => {
 
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual({ error: "Invalid assistant chat request" });
+    expect(streamTextMock).not.toHaveBeenCalled();
+  });
+
+  it.each(ASSISTANT_TARGET_KINDS)("answers a typed question asked from a %s page", async (kind) => {
+    const response = await postAssistantChat(
+      jsonRequest({ kind, workspaceId: WORKSPACE_ID, question: "What needs attention?" })
+    );
+
+    expect(response.status).toBe(200);
+    expect(loadAssistantContextMock).toHaveBeenCalledWith(
+      expect.anything(),
+      USER_ID,
+      expect.objectContaining({ kind, workspaceId: WORKSPACE_ID })
+    );
+    expect(streamTextMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("returns 400 for a page kind that does not exist", async () => {
+    const response = await postAssistantChat(
+      jsonRequest({ kind: "not-real", workspaceId: WORKSPACE_ID, question: "What needs attention?" })
+    );
+
+    expect(response.status).toBe(400);
     expect(streamTextMock).not.toHaveBeenCalled();
   });
 

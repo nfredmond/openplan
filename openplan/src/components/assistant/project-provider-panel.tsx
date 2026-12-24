@@ -50,8 +50,8 @@ function matchesRequest(turn: Turn, body: RequestBody) {
 }
 export type ProviderProposalReview = { id: string; question: string; answer: string; proposal: AssistantChatProposal };
 const authLabels: Record<string, string> = { connection_api_key: "Saved API key", connection_no_key: "No API key sent", chatgpt: "Native ChatGPT account", claude_subscription: "Native Claude subscription", opencode_api: "OpenCode OpenAI API key (provider charges)", apiKey: "Native API key (provider charges)", workspace_api_key: "Workspace API key (provider charges)", deployment_api_key: "Deployment API key (provider charges)" };
-const inputClass = "mt-1 w-full min-w-0 rounded border border-white/20 bg-slate-900 px-3 py-2 text-sm text-white";
-const outlineButtonClass = "h-auto min-h-10 min-w-0 max-w-full whitespace-normal [overflow-wrap:anywhere] border-white/30 bg-slate-900 text-slate-100 hover:border-sky-300 hover:bg-slate-800 hover:text-white";
+const inputClass = "mt-1 w-full min-w-0 rounded border border-border bg-background px-3 py-2 text-sm text-foreground";
+const outlineButtonClass = "h-auto min-h-10 min-w-0 max-w-full whitespace-normal [overflow-wrap:anywhere]";
 
 function readableError(code: unknown): string {
   switch (code) {
@@ -239,19 +239,19 @@ export function ProjectProviderPanel({ workspaceId, projectId, busy, onReview }:
       ...(provider === "anthropic" || ["apiKey", "opencode_api"].includes(selected?.expected_auth_mode ?? "") ? { acceptApiCharges: true } : {}) });
   }
 
-  return <section className="rounded-lg border border-sky-300/25 bg-sky-950/25 p-3 text-slate-100" aria-label="Project provider task">
+  return <section className="rounded-lg border border-border bg-background p-3 text-foreground" aria-label="Project provider task">
     <Button type="button" variant="outline" className={`${outlineButtonClass} w-full`} aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>Project task · choose provider</Button>
     {expanded && <div className="mt-3 space-y-4">
       <p className="text-sm">Ask about this project&apos;s stored name, summary and status, or draft a submittal. Only that project record and your question go to the selected provider. Documents and other project records are outside this task.</p>
-      {error && <p role="alert" className="rounded border border-rose-300/30 p-2 text-sm text-rose-100">{error}</p>}
-      {notice && <p role="status" className="text-sm text-sky-100">{notice}</p>}
+      {error && <p role="alert" className="rounded border border-[color:color-mix(in_srgb,var(--status-urgent)_35%,transparent)] p-2 text-sm text-[color:var(--status-urgent)]">{error}</p>}
+      {notice && <p role="status" className="text-sm text-[color:var(--status-info)]">{notice}</p>}
       <label className="block text-sm">Provider<select className={inputClass} value={provider} disabled={saving || Boolean(pending)} onChange={event => { setProvider(event.target.value as Provider); setApiSelection(null); setModel(plannerAgentDefaultModelId(event.target.value)); setCharges(false); setConnectionId(""); setSetup(null); }}>
         <option value="codex">Installed Codex</option><option value="claude">Installed Claude Code</option><option value="opencode">Installed OpenCode</option><option value="anthropic">Anthropic API</option><option value="api_connection">Saved API</option>
       </select></label>
       {provider === "api_connection" ? <div className="space-y-3">
         <p className="text-xs">Choose a saved OpenAI-compatible Chat Completions destination. Requests wait for your OpenPlan API worker; provider availability and account access are checked only when it runs.</p>
         <a className="text-xs underline" href="/workspace">Manage saved APIs in settings</a>
-        {apiReadError && <p role="alert" className="text-sm text-rose-100">{apiReadError}</p>}
+        {apiReadError && <p role="alert" className="text-sm text-[color:var(--status-urgent)]">{apiReadError}</p>}
         <label className="block text-sm">Saved API connection<select className={inputClass} value={apiSelectionCurrent ? apiSelection?.id : ""} disabled={saving || Boolean(pending) || apiLoading} onChange={event => {
           setApiSelection(apiConnections.find(row => row.id === event.target.value) ?? null); setModel(""); setCharges(false);
         }}><option value="">Choose a saved API</option>{apiConnections.filter(row => !row.revoked_at && row.current_revision).map(row =>
@@ -268,7 +268,7 @@ export function ProjectProviderPanel({ workspaceId, projectId, busy, onReview }:
           <option value="">Choose a connection</option>{active.map(connection => <option key={connection.id} value={connection.id}>{connection.device_label} · {connection.last_status.replaceAll("_", " ")}</option>)}
         </select></label>
         {selected && <p className="text-xs">{authLabels[selected.expected_auth_mode]} · Expires {new Date(selected.expires_at).toLocaleDateString("en-US")}. Native account limits still apply.</p>}
-        <details className="rounded border border-white/15 p-2"><summary className="cursor-pointer text-sm font-semibold">Computer connections</summary><div className="mt-3 space-y-3">
+        <details className="rounded border border-border p-2"><summary className="cursor-pointer text-sm font-semibold">Computer connections</summary><div className="mt-3 space-y-3">
           <p className="text-xs">Use {provider === "opencode" ? "OpenCode 1.18.30" : provider === "claude" ? "Claude Code 2.1.263" : "Codex 0.154.0"} on Linux. Sign in through that application itself. The connector uses your existing native account and does not switch billing modes.</p>
           <label className="block text-sm">Computer label<input className={inputClass} maxLength={120} value={label} onChange={event => setLabel(event.target.value)} /></label>
           {provider === "opencode" ? <p className="text-xs">Expected account: OpenAI API key configured in OpenCode. Provider charges apply. OpenCode subscription sign-in and other providers are not supported by this connector yet.</p> : provider === "claude" ? <p className="text-xs">Expected account: Claude subscription. Subscription limits apply. Disable paid extra usage in Claude to prevent additional charges. OpenPlan cannot inspect that setting.</p> : <label className="block text-sm">Expected native account<select className={inputClass} value={nativeMode} onChange={event => setNativeMode(event.target.value as "chatgpt" | "apiKey")}><option value="chatgpt">ChatGPT account</option><option value="apiKey">Native API key (provider charges)</option></select></label>}
@@ -279,7 +279,7 @@ export function ProjectProviderPanel({ workspaceId, projectId, busy, onReview }:
           }}>Download connection file</Button>}
           <p className="text-xs">Keep the connection file private. From your OpenPlan checkout, use the connector README to configure this file, check native sign-in and start receiving requests.</p>
           <a className="text-xs underline" href="https://github.com/nfredmond/openplan/blob/main/workers/planner_agent_connector/README.md" target="_blank" rel="noreferrer">Local connector instructions</a>
-          {providerConnections.map(connection => <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-2" key={connection.id}>
+          {providerConnections.map(connection => <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2" key={connection.id}>
             <span className="min-w-0 max-w-full [overflow-wrap:anywhere] text-xs">{connection.device_label} · {connection.last_status.replaceAll("_", " ")}</span>
             {!connection.revoked_at && <Button type="button" variant="outline" className={outlineButtonClass} size="sm" disabled={saving} onClick={() => void mutate("/api/assistant/providers/connections", { connectionId: connection.id })}>Revoke {connection.device_label}</Button>}
           </div>)}
@@ -304,12 +304,12 @@ export function ProjectProviderPanel({ workspaceId, projectId, busy, onReview }:
           else setNotice("No saved request is visible yet. Retry the same request to avoid creating a different one.");
         }).catch(failure => setError(failure.message)); }}>Check saved request</Button>
       </div>}
-      <div className="space-y-3 border-t border-white/15 pt-3"><h3 className="text-sm font-semibold">Saved project requests</h3>
+      <div className="space-y-3 border-t border-border pt-3"><h3 className="text-sm font-semibold">Saved project requests</h3>
         <p className="text-xs">The latest 20 requests stay here after reloading. Failed or interrupted attempts never restart automatically.</p>
         {turns.length === 0 && <p className="text-sm">No saved requests for this project.</p>}
         {turns.map(turn => {
           const usageLimit = checkedNativeUsageLimit(turn);
-          return <article className="space-y-2 rounded border border-white/15 p-3" key={turn.id} aria-label={`Provider request: ${turn.question}`}>
+          return <article className="space-y-2 rounded border border-border p-3" key={turn.id} aria-label={`Provider request: ${turn.question}`}>
           <p className="whitespace-pre-wrap break-words text-sm font-semibold">{turn.question}</p>
           <p className="break-words text-xs">{turn.provider === "codex" ? "Installed Codex" : turn.provider === "claude" ? "Installed Claude Code" : turn.provider === "opencode" ? "Installed OpenCode" : turn.provider === "api_connection" ? "Saved API" : "Anthropic API"} · {turn.model_id} · {authLabels[turn.auth_mode] ?? turn.auth_mode}</p>
           {turn.provider === "api_connection" && <p className="text-xs [overflow-wrap:anywhere]">Original destination: {providerApiRevisionMetadata.shape.configuration.parse(JSON.parse(turn.api_configuration_canonical)).endpoint}</p>}

@@ -65,7 +65,7 @@ describe("program catalog text search", () => {
   });
 
   it("filters rendered cards, reports the count, and clears without hiding coverage disclosures", () => {
-    render(<GrantsProgramCatalogSection trackedTitles={[]} workspaceJurisdiction={null} />);
+    render(<GrantsProgramCatalogSection trackedOpportunities={[]} workspaceJurisdiction={null} canTrack />);
     const search = screen.getByRole("searchbox", { name: "Search program catalog" });
     const count = screen.getByRole("status");
     const clear = screen.getByRole("button", { name: "Clear search" });
@@ -102,7 +102,8 @@ describe("program catalog text search", () => {
   it("keeps an unsupported jurisdiction disclosure when search has no results", () => {
     render(
       <GrantsProgramCatalogSection
-        trackedTitles={[]}
+        trackedOpportunities={[]}
+        canTrack
         workspaceJurisdiction={{ country: "NZ", subdivision: "WGN" }}
       />
     );
@@ -120,7 +121,7 @@ describe("program catalog text search", () => {
     let finish!: (response: Response) => void;
     const fetchMock = vi.fn(() => new Promise<Response>((resolve) => { finish = resolve; }));
     vi.stubGlobal("fetch", fetchMock);
-    render(<GrantsProgramCatalogSection trackedTitles={[]} workspaceJurisdiction={null} />);
+    render(<GrantsProgramCatalogSection trackedOpportunities={[]} workspaceJurisdiction={null} canTrack />);
     const search = screen.getByRole("searchbox");
     fireEvent.change(search, { target: { value: "hsip" } });
     const card = screen.getByText(program.name).closest("div.flex.flex-wrap.items-start")! as HTMLElement;
@@ -153,7 +154,7 @@ describe("program catalog text search", () => {
   it("keeps tracking errors visible outside filtered results and respects already tracked titles", async () => {
     const tracked = GRANT_PROGRAM_CATALOG.find((program) => program.key === "atp")!;
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: "Tracking refused" }), { status: 403 })));
-    render(<GrantsProgramCatalogSection trackedTitles={[tracked.name]} workspaceJurisdiction={null} />);
+    render(<GrantsProgramCatalogSection trackedOpportunities={[{ id: "op-1", title: tracked.name, project: null }]} workspaceJurisdiction={null} canTrack />);
     const search = screen.getByRole("searchbox");
     const trackedCard = screen.getByText(tracked.name).closest("div.flex.flex-wrap.items-start")! as HTMLElement;
     expect(within(trackedCard).queryByRole("button")).toBeNull();
