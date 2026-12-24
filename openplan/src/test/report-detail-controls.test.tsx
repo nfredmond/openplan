@@ -12,6 +12,7 @@ import {
   describeReportSourceReviewPosture,
   ReportDetailControls,
 } from "@/components/reports/report-detail-controls";
+import { reportRecordsProjectEvidence } from "@/lib/reports/source-review-posture";
 
 const generatedReport = {
   id: "report-1", title: "Saved guided comparison", summary: null,
@@ -302,6 +303,36 @@ describe("ReportDetailControls", () => {
       label: "Missing evidence",
       headline: "No evidence chain captured",
     });
+  });
+
+  it("does not ask a regional plan or campaign packet for a project evidence chain", () => {
+    expect(reportRecordsProjectEvidence({ project_id: "project-1", rtp_cycle_id: null })).toBe(true);
+    expect(reportRecordsProjectEvidence({ project_id: null, rtp_cycle_id: "cycle-1" })).toBe(false);
+    expect(reportRecordsProjectEvidence({ project_id: null })).toBe(false);
+    const packet = { hasGeneratedArtifact: true, evidenceSummary: null, evidenceChainApplies: false };
+    expect(describeReportSourceReviewPosture({ ...packet, driftSummary: { changedCount: 0, totalCount: 0, labels: [] } }))
+      .toMatchObject({ state: "ready", headline: "No source changes found" });
+    // A real change is still reported.
+    expect(describeReportSourceReviewPosture({ ...packet, driftSummary: { changedCount: 1, totalCount: 1, labels: ["RTP cycle"] } }))
+      .toMatchObject({ state: "needs-review", changedSourceText: "RTP cycle" });
+    expect(describeReportSourceReviewPosture({ ...packet, driftSummary: { changedCount: 0, totalCount: 1, labels: [], unassessedLabels: ["Linked RTP cycle unavailable"] } }))
+      .toMatchObject({ state: "unassessed", headline: "Source comparison is incomplete" });
+    // Nothing compared is not a finding that nothing changed.
+    expect(describeReportSourceReviewPosture(packet).state).toBe("unassessed");
+    // No packet at all still says so.
+    expect(describeReportSourceReviewPosture({ ...packet, hasGeneratedArtifact: false }).headline).toBe("No generated packet yet");
+  });
+
+  it("leaves the packet update box off a regional plan packet, which shows its own comparison", () => {
+    const report = { id: "report-1", title: "Board packet", summary: null, status: "generated", hasGeneratedArtifact: true };
+    const { unmount } = render(<ReportDetailControls report={report} evidenceChainApplies={false} />);
+    expect(screen.queryByText("Packet update status")).not.toBeInTheDocument();
+    expect(screen.queryByText(/No evidence chain captured|Regenerate it before citing/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Generate PDF packet/i })).toBeInTheDocument();
+    unmount();
+    render(<ReportDetailControls report={report} />);
+    expect(screen.getByText("Packet update status")).toBeInTheDocument();
+    expect(screen.getByText("No evidence chain captured")).toBeInTheDocument();
   });
 
   it("shows compact evidence posture alongside regeneration guidance", () => {

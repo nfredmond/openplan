@@ -596,6 +596,25 @@ describe("ReportsPage", () => {
     expect(screen.getByText("Governance holds").closest(".figure-row-item")?.querySelector("[data-figure]")).toHaveTextContent(/^0$/);
   });
 
+  it("does not tell a new campaign packet to regenerate or call it historical", async () => {
+    const at = "2026-03-28T20:00:00Z";
+    reportsOrderMock.mockResolvedValueOnce({ data: [{
+      id: "report-1", workspace_id: "workspace-1", project_id: null, rtp_cycle_id: null, engagement_campaign_id: "campaign-1",
+      title: "What we heard", report_type: "analysis_summary", status: "generated", summary: null, generated_at: at,
+      latest_artifact_kind: "pdf", updated_at: at, created_at: at, projects: null, rtp_cycles: null,
+      engagement_campaigns: { id: "campaign-1", title: "Safer crossings" },
+    }], error: null });
+    reportArtifactsOrderMock.mockResolvedValueOnce({ data: [{ report_id: "report-1", generated_at: at, metadata_json: {
+      sourceContext: { engagementCampaignId: "campaign-1", engagementItemCount: 4 },
+      generationWriteback: { schema: "openplan.report-generation-writeback.v1", reportUpdatedAt: at },
+    } }], error: null });
+    await renderPage();
+    expect(screen.getByRole("heading", { name: "What we heard" })).toBeInTheDocument();
+    expect(screen.getByText("No source changes found")).toBeInTheDocument();
+    expect(screen.queryByText("No evidence chain captured")).toBeNull();
+    expect(screen.queryByText(/Regenerate it before citing|historical packet did not track/)).toBeNull();
+  });
+
   it("does not treat an unselected acquisition as selected-source drift", async () => {
     reportsOrderMock.mockResolvedValueOnce({
       data: [

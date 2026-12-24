@@ -85,6 +85,7 @@ export function ReportDetailControls({
   metadataOnly = false,
   driftSummary,
   evidenceSummary,
+  evidenceChainApplies = true,
   fundingSummary,
   reviewSummary,
   modelRunOptions = [],
@@ -118,6 +119,8 @@ export function ReportDetailControls({
     blockedGateDetail?: string | null;
     hasEvidence?: boolean;
   } | null;
+  /** False for a regional plan packet, which records its own sources and shows them on its page. */
+  evidenceChainApplies?: boolean;
   fundingSummary?: {
     headline: string;
     detail: string;
@@ -203,9 +206,12 @@ export function ReportDetailControls({
   const sourceReviewPosture = describeReportSourceReviewPosture({
     hasGeneratedArtifact: report.hasGeneratedArtifact,
     evidenceSummary,
+    evidenceChainApplies,
     driftSummary,
     guidedComparison,
   });
+  // A packet with no evidence chain and no comparison passed in has nothing to state here.
+  const showSourceReview = evidenceChainApplies || Boolean(driftSummary);
 
   async function handleSave(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -621,7 +627,7 @@ export function ReportDetailControls({
           </div>
         ) : null}
 
-        <div
+        {showSourceReview ? <div
           className={`rounded-xl border px-4 py-3 text-sm ${sourceReviewPostureClassName(
             sourceReviewPosture.state
           )}`}
@@ -645,7 +651,7 @@ export function ReportDetailControls({
               Changed sources: {sourceReviewPosture.changedSourceText}.
             </p>
           ) : null}
-        </div>
+        </div> : null}
 
         {evidenceSummary ? (
           <div className="rounded-xl border border-border/70 bg-background/80 px-4 py-3 text-sm text-foreground">

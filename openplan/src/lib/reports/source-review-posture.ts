@@ -38,6 +38,15 @@ export function completeReportSourceReviewSummary(
     jurisdictionState: input.jurisdictionState };
 }
 
+/**
+ * Only a project packet records an evidence chain and a jurisdiction baseline.
+ * A regional plan or campaign packet records its own sources instead, so a
+ * missing chain there is not a packet that needs regenerating.
+ */
+export function reportRecordsProjectEvidence(report: { project_id: string | null; rtp_cycle_id?: string | null }) {
+  return Boolean(report.project_id) && !report.rtp_cycle_id;
+}
+
 export type ReportEvidenceSummary = {
   headline: string;
   detail: string;
@@ -57,12 +66,15 @@ export function describeReportSourceReviewPosture({
   hasGeneratedArtifact,
   packetMetadataUnavailable = false,
   evidenceSummary,
+  evidenceChainApplies = true,
   driftSummary,
   guidedComparison,
 }: {
   hasGeneratedArtifact: boolean;
   packetMetadataUnavailable?: boolean;
   evidenceSummary?: ReportEvidenceSummary;
+  /** False for a report type that records no project evidence chain. */
+  evidenceChainApplies?: boolean;
   driftSummary?: ReportDriftSummary;
   guidedComparison?: { liveEvidenceStatus?: "unassessed"; problem: string | null };
 }): ReportSourceReviewPosture {
@@ -90,7 +102,7 @@ export function describeReportSourceReviewPosture({
     };
   }
 
-  if (!evidenceSummary) {
+  if (!evidenceSummary && evidenceChainApplies) {
     return {
       state: "missing",
       label: "Missing evidence",
@@ -101,7 +113,7 @@ export function describeReportSourceReviewPosture({
     };
   }
 
-  if (evidenceSummary.hasEvidence === false) {
+  if (evidenceSummary?.hasEvidence === false) {
     return {
       state: "missing",
       label: "Empty evidence chain",
@@ -157,6 +169,16 @@ export function describeReportSourceReviewPosture({
       headline: "Source comparison is incomplete",
       detail: `${formatDriftLabelList(driftSummary.unassessedLabels)} cannot be fully compared with the retained packet. Review the unavailable inputs or historical baselines before release use. Missing evidence does not establish zero, a change or unchanged evidence.`,
       changedSourceText: null };
+  }
+
+  if (!evidenceSummary && evidenceChainApplies) {
+    return driftSummary
+      ? { state: "ready", label: "Current / ready", headline: "No source changes found",
+          detail: "No tracked source has changed since this packet was generated. This report type keeps no project evidence chain.",
+          changedSourceText: null }
+      : { state: "unassessed", label: "Source evidence unassessed", headline: "Sources not compared here",
+          detail: "This report type keeps no project evidence chain, and its sources were not compared on this page.",
+          changedSourceText: null };
   }
 
   return {

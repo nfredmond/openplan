@@ -1191,7 +1191,7 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
   const driftedItems = driftItems.filter((item) => item.status !== "unchanged" && item.status !== "unassessed");
   // A failed live read leaves that source unassessed. It does not establish
   // a source change or justify calling the packet current.
-  const jurisdictionState = artifactsUnreadable ? "unavailable" : reportJurisdictionState(latestArtifact?.metadata_json, project);
+  const jurisdictionState = artifactsUnreadable ? "unavailable" : !report.project_id ? "not-applicable" : reportJurisdictionState(latestArtifact?.metadata_json, project);
   const generationWritebackCurrent = artifactGenerationWritebackIsCurrent(latestArtifact?.metadata_json, report.updated_at);
   const sourceReviewSummary = completeReportSourceReviewSummary({ changedCount: driftedItems.length, totalCount: driftItems.length,
     labels: driftedItems.map((item) => item.label), unassessedLabels: unassessedItems.map((item) => item.label),

@@ -81,7 +81,8 @@ export function evaluateRegistryPacketFreshness(input: {
   );
   const jurisdictionState: ReportJurisdictionState = input.artifactsReadFailed
     ? "unavailable"
-    : cycleOnly ? "not-applicable" : reportJurisdictionState(latestArtifact?.metadata_json, input.project);
+    // A campaign packet has no project either, so it has no baseline to have lost.
+    : !report.project_id ? "not-applicable" : reportJurisdictionState(latestArtifact?.metadata_json, input.project);
   const computedPacketFreshness = getReportPacketFreshness({
     latestArtifactKind: report.latest_artifact_kind,
     jurisdictionState,
