@@ -98,6 +98,7 @@ function evidenceFor(over: Partial<SafetyCrashEvidenceIngest> = {}): RtpSafetyEv
 function renderEditor(safetyEvidence: RtpSafetyEvidence | null) {
   const rendered = render(
     <RtpPriorityScoreEditor
+      canWrite
       projectId="p1"
       linkId="link-1"
       initialScores={{}}
@@ -236,11 +237,11 @@ describe("the RTP safety criterion cites observed crashes", () => {
 
   it("says a missing acquisition is a gap in retrieval, never that no collisions occurred", () => {
     renderEditor(null);
-    const line = screen.getByText(/No crash acquisition is linked to this project/);
-    expect(line.textContent).toMatch(/not a finding that no collisions occurred/i);
+    const line = screen.getByText(/No crash records are linked to this project/);
+    expect(line.textContent).toMatch(/number of crashes is unknown/i);
     // And the planner is sent somewhere they can fix it.
-    expect(screen.getByRole("link", { name: /Retrieve crash data/ }).getAttribute("href")).toBe(
-      "/safety"
+    expect(screen.getByRole("link", { name: "Open Safety" }).getAttribute("href")).toBe(
+      "/safety?projectId=p1"
     );
   });
 

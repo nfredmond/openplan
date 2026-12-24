@@ -8,7 +8,8 @@ import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Textarea } from "@/components/ui/textarea";
 import { FundingAwardClosureHistory } from "@/components/grants/funding-award-closure-history";
-import { formatCurrency, formatDateTime } from "@/lib/grants/page-helpers";
+import { formatCurrency } from "@/lib/grants/page-helpers";
+import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import {
   FUNDING_AWARD_CLOSED_SPENDING_STATUS,
   FUNDING_AWARD_OPEN_SPENDING_STATUS_OPTIONS,
@@ -241,7 +242,13 @@ function CloseoutCoverageBreakdown({ breakdown }: { breakdown: CloseoutInvoiceBr
  * and an award closed to the dollar against paid invoices produced the identical
  * line, which is how an assertion becomes indistinguishable from a finding.
  */
-function FundingAwardClosureProvenance({ award }: { award: FundingAwardCloseoutAward }) {
+function FundingAwardClosureProvenance({
+  award,
+  workspaceCalendar,
+}: {
+  award: FundingAwardCloseoutAward;
+  workspaceCalendar: WorkspaceCalendar | null;
+}) {
   const basisWasLoaded = award.closureBasis !== undefined;
 
   return (
@@ -251,10 +258,10 @@ function FundingAwardClosureProvenance({ award }: { award: FundingAwardCloseoutA
           {basisWasLoaded ? formatFundingAwardClosureBasisLabel(award.closureBasis) : "Closure basis not loaded"}
         </StatusBadge>
         {award.closedAt ? (
-          <span className="text-xs text-muted-foreground">Closed {formatDateTime(award.closedAt)}</span>
+          <span className="min-w-0 break-words text-xs text-muted-foreground">Closed {formatWorkspaceRecordTime(award.closedAt, workspaceCalendar)}</span>
         ) : null}
         {award.reopenedAt ? (
-          <StatusBadge className="max-w-full whitespace-normal" tone="warning">Re-opened {formatDateTime(award.reopenedAt)}</StatusBadge>
+          <StatusBadge className="max-w-full whitespace-normal" tone="warning">Re-opened {formatWorkspaceRecordTime(award.reopenedAt, workspaceCalendar)}</StatusBadge>
         ) : null}
       </div>
       <p className="mt-1.5 text-xs text-muted-foreground">
@@ -272,10 +279,12 @@ function FundingAwardClosureProvenance({ award }: { award: FundingAwardCloseoutA
 }
 
 function FundingAwardCloseoutRow({
+  workspaceCalendar,
   award,
   projectName,
   canClose,
 }: {
+  workspaceCalendar: WorkspaceCalendar | null;
   award: FundingAwardCloseoutAward;
   projectName: string;
   canClose: boolean;
@@ -505,9 +514,10 @@ function FundingAwardCloseoutRow({
         </div>
       </div>
 
-      {isClosed ? <FundingAwardClosureProvenance award={award} /> : null}
+      {isClosed ? <FundingAwardClosureProvenance award={award} workspaceCalendar={workspaceCalendar} /> : null}
 
       <FundingAwardClosureHistory
+        workspaceCalendar={workspaceCalendar}
         key={award.id}
         awardId={award.id}
         refreshKey={JSON.stringify([award.currentRevisionId, award.spendingStatus, award.closedAt, award.reopenedAt, historyRefresh])}
@@ -708,7 +718,7 @@ function FundingAwardCloseoutRow({
               {formatCurrency(outcome.coverage.awardedAmount)} awarded.
             </p>
           ) : null}
-          {outcome.closedAt ? <p className="mt-1">Recorded {formatDateTime(outcome.closedAt)}.</p> : null}
+          {outcome.closedAt ? <p className="mt-1 break-words">Recorded {formatWorkspaceRecordTime(outcome.closedAt, workspaceCalendar)}.</p> : null}
           {outcome.releasedAmount !== null ? (
             <p className="mt-1">{formatCurrency(outcome.releasedAmount)} recorded as released.</p>
           ) : null}
@@ -781,12 +791,14 @@ function FundingAwardCloseoutRow({
 }
 
 export function FundingAwardCloseoutPanel({
+  workspaceCalendar = null,
   projectName,
   awards,
   canClose,
 }: {
   projectName: string;
   awards: FundingAwardCloseoutAward[];
+  workspaceCalendar?: WorkspaceCalendar | null;
   canClose: boolean;
 }) {
   if (awards.length === 0) {
@@ -813,6 +825,7 @@ export function FundingAwardCloseoutPanel({
       <ul className="mt-3 space-y-3">
         {awards.map((award) => (
           <FundingAwardCloseoutRow
+            workspaceCalendar={workspaceCalendar}
             key={`award-closeout-${award.id}`}
             award={award}
             projectName={projectName}

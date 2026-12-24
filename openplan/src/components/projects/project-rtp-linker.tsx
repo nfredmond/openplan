@@ -69,6 +69,7 @@ export function ProjectRtpLinker({
   existingLinks,
   availableRuns,
   safetyEvidence,
+  safetyNotice,
   criteria,
   canWrite,
 }: {
@@ -82,6 +83,7 @@ export function ProjectRtpLinker({
    * crash record does not change because it appears in a second plan cycle.
    */
   safetyEvidence: RtpSafetyEvidence | null;
+  safetyNotice?: string | null;
   /**
    * Criteria with the policy bases this workspace's jurisdiction may cite,
    * resolved on the server. Threaded rather than imported so the editor cannot
@@ -104,7 +106,7 @@ export function ProjectRtpLinker({
 
   async function handleAttach(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!selectedCycleId) return;
+    if (!canWrite || !selectedCycleId) return;
     setError(null);
     setIsSubmitting(true);
 
@@ -136,6 +138,7 @@ export function ProjectRtpLinker({
   }
 
   async function handleRemove(linkId: string) {
+    if (!canWrite) return;
     setError(null);
     setRemovingId(linkId);
 
@@ -169,7 +172,7 @@ export function ProjectRtpLinker({
           <div className="module-section-heading">
             <h2 className="module-section-title">RTP cycle assignments</h2>
             <p className="module-section-description">
-              Link this project to one or more regional transportation plan cycles. Assign a constrained, illustrative or candidate role in each cycle.
+              Each regional plan lists this project as constrained, illustrative or a candidate.
             </p>
           </div>
         </div>
@@ -193,18 +196,20 @@ export function ProjectRtpLinker({
                     <div className="space-y-1.5">
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <h3 className="module-record-title text-[1.02rem]">{link.title}</h3>
-                        <button
-                          type="button"
-                          onClick={() => handleRemove(link.id)}
-                          disabled={removingId === link.id}
-                          className="openplan-text-action openplan-text-action-muted"
-                        >
-                          {removingId === link.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
-                          Remove
-                        </button>
+                        {canWrite ? (
+                          <button
+                            type="button"
+                            onClick={() => handleRemove(link.id)}
+                            disabled={removingId === link.id}
+                            className="openplan-text-action openplan-text-action-muted"
+                          >
+                            {removingId === link.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+                            Remove
+                          </button>
+                        ) : null}
                       </div>
-                      <p className="module-record-summary line-clamp-3">
-                        {link.priorityRationale?.trim() || "No prioritization rationale recorded yet for this RTP linkage."}
+                      <p className="module-record-summary [overflow-wrap:anywhere]">
+                        {link.priorityRationale?.trim() || "No reason is given for this priority."}
                       </p>
                     </div>
                   </div>
@@ -229,10 +234,14 @@ export function ProjectRtpLinker({
                     modelingEvidence={link.modelingEvidence}
                     evidenceRunDisclosure={link.evidenceRunDisclosure}
                     safetyEvidence={safetyEvidence}
+                    safetyNotice={safetyNotice}
                     criteria={criteria}
+                    canWrite={canWrite}
                   />
                   <div className="mt-3">
+                    {/* Close the cost form when plan editing access changes. */}
                     <RtpLinkCostEditor
+                      key={canWrite ? "write" : "read"}
                       projectId={projectId}
                       linkId={link.id}
                       bands={link.horizonBands}
@@ -248,100 +257,108 @@ export function ProjectRtpLinker({
           </div>
         )}
 
-        <form className="space-y-4 rounded-[0.5rem] border border-border/70 bg-muted/20 p-4" onSubmit={handleAttach}>
-          <div className="grid gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(12rem,0.75fr)]">
-            <div className="space-y-1.5">
-              <label htmlFor="project-rtp-cycle" className="text-compact font-semibold">
-                RTP cycle
-              </label>
-              <select
-                id="project-rtp-cycle"
-                className="flex h-11 w-full rounded-xl border border-input bg-background px-3.5 text-sm shadow-xs transition-[color,box-shadow,border-color] outline-none focus-visible:border-[color:var(--focus-ring-light)] focus-visible:ring-3 focus-visible:ring-[color:var(--focus-ring-light)]/35"
-                value={selectedCycleId}
-                onChange={(event) => setSelectedCycleId(event.target.value)}
-                disabled={attachableCycles.length === 0 || isSubmitting}
-                required
-              >
-                <option value="">Select an RTP cycle</option>
-                {attachableCycles.map((cycle) => (
-                  <option key={cycle.id} value={cycle.id}>
-                    {cycle.title}
-                  </option>
-                ))}
-              </select>
+        {canWrite ? (
+          <form className="space-y-4 rounded-[0.5rem] border border-border/70 bg-muted/20 p-4" onSubmit={handleAttach}>
+            <div className="grid gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(12rem,0.75fr)]">
+              <div className="space-y-1.5">
+                <label htmlFor="project-rtp-cycle" className="text-compact font-semibold">
+                  RTP cycle
+                </label>
+                <select
+                  id="project-rtp-cycle"
+                  className="flex h-11 w-full rounded-xl border border-input bg-background px-3.5 text-sm shadow-xs transition-[color,box-shadow,border-color] outline-none focus-visible:border-[color:var(--focus-ring-light)] focus-visible:ring-3 focus-visible:ring-[color:var(--focus-ring-light)]/35"
+                  value={selectedCycleId}
+                  onChange={(event) => setSelectedCycleId(event.target.value)}
+                  disabled={attachableCycles.length === 0 || isSubmitting}
+                  required
+                >
+                  <option value="">Select an RTP cycle</option>
+                  {attachableCycles.map((cycle) => (
+                    <option key={cycle.id} value={cycle.id}>
+                      {cycle.title}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="space-y-1.5">
+                <label htmlFor="project-rtp-role" className="text-compact font-semibold">
+                  Portfolio role
+                </label>
+                <select
+                  id="project-rtp-role"
+                  className="flex h-11 w-full rounded-xl border border-input bg-background px-3.5 text-sm shadow-xs transition-[color,box-shadow,border-color] outline-none focus-visible:border-[color:var(--focus-ring-light)] focus-visible:ring-3 focus-visible:ring-[color:var(--focus-ring-light)]/35"
+                  value={portfolioRole}
+                  onChange={(event) => setPortfolioRole(event.target.value as (typeof RTP_PORTFOLIO_ROLE_OPTIONS)[number]["value"])}
+                  disabled={isSubmitting}
+                >
+                  {RTP_PORTFOLIO_ROLE_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
 
             <div className="space-y-1.5">
-              <label htmlFor="project-rtp-role" className="text-compact font-semibold">
-                Portfolio role
+              <label htmlFor="project-rtp-rationale" className="text-compact font-semibold">
+                Prioritization rationale
+                <span className="ml-1.5 text-label font-normal text-muted-foreground">optional</span>
               </label>
-              <select
-                id="project-rtp-role"
-                className="flex h-11 w-full rounded-xl border border-input bg-background px-3.5 text-sm shadow-xs transition-[color,box-shadow,border-color] outline-none focus-visible:border-[color:var(--focus-ring-light)] focus-visible:ring-3 focus-visible:ring-[color:var(--focus-ring-light)]/35"
-                value={portfolioRole}
-                onChange={(event) => setPortfolioRole(event.target.value as (typeof RTP_PORTFOLIO_ROLE_OPTIONS)[number]["value"])}
+              <Textarea
+                id="project-rtp-rationale"
+                rows={3}
+                placeholder="Why is this project constrained, illustrative, or still a candidate in this cycle?"
+                value={priorityRationale}
+                onChange={(event) => setPriorityRationale(event.target.value)}
                 disabled={isSubmitting}
-              >
-                {RTP_PORTFOLIO_ROLE_OPTIONS.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
+              />
             </div>
-          </div>
 
-          <div className="space-y-1.5">
-            <label htmlFor="project-rtp-rationale" className="text-compact font-semibold">
-              Prioritization rationale
-              <span className="ml-1.5 text-label font-normal text-muted-foreground">optional</span>
-            </label>
-            <Textarea
-              id="project-rtp-rationale"
-              rows={3}
-              placeholder="Why is this project constrained, illustrative, or still a candidate in this cycle?"
-              value={priorityRationale}
-              onChange={(event) => setPriorityRationale(event.target.value)}
-              disabled={isSubmitting}
-            />
-          </div>
+            {error ? (
+              <p role="alert" className="rounded-[0.5rem] border border-red-300/80 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300">
+                {error}
+              </p>
+            ) : null}
 
-          {error ? (
-            <p role="alert" className="rounded-[0.5rem] border border-red-300/80 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300">
-              {error}
-            </p>
-          ) : null}
+            <Button type="submit" disabled={isSubmitting || attachableCycles.length === 0 || !selectedCycleId}>
+              {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+              Attach RTP cycle
+            </Button>
 
-          <Button type="submit" disabled={isSubmitting || attachableCycles.length === 0 || !selectedCycleId}>
-            {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-            Attach RTP cycle
-          </Button>
+            {/*
+              "None exist" and "all are already linked" both empty this list, and
+              they are opposite situations for the planner reading it.
 
-          {/*
-            "None exist" and "all are already linked" both empty this list, and
-            they are opposite situations for the planner reading it.
-
-            A new workspace has no cycles at all, and the vacuous reading of an
-            empty set told them "Every available RTP cycle is already linked to
-            this project" — directly under "No RTP cycles linked yet". Two
-            sentences contradicting each other, with the one that sounds like
-            completion arriving last, and no mention of the only action that
-            actually unblocks the form: creating a cycle.
-          */}
-          {availableCycles.length === 0 ? (
-            <p className="text-xs text-muted-foreground">
-              This workspace has no RTP cycles yet, so there is nothing to attach this project to. Create one in{" "}
-              <Link href="/rtp" className="font-semibold underline underline-offset-4">
-                RTP cycles
-              </Link>{" "}
-              first.
-            </p>
-          ) : attachableCycles.length === 0 ? (
-            <p className="text-xs text-muted-foreground">
-              Every RTP cycle in this workspace is already linked to this project.
-            </p>
-          ) : null}
-        </form>
+              A new workspace has no cycles at all, and the vacuous reading of an
+              empty set told them "Every available RTP cycle is already linked to
+              this project" — directly under "No RTP cycles linked yet". Two
+              sentences contradicting each other, with the one that sounds like
+              completion arriving last, and no mention of the only action that
+              actually unblocks the form: creating a cycle.
+            */}
+            {availableCycles.length === 0 ? (
+              <p className="text-xs text-muted-foreground">
+                This workspace has no RTP cycles yet, so there is nothing to attach this project to. Create one in{" "}
+                <Link href="/rtp" className="font-semibold underline underline-offset-4">
+                  RTP cycles
+                </Link>{" "}
+                first.
+              </p>
+            ) : attachableCycles.length === 0 ? (
+              <p className="text-xs text-muted-foreground">
+                Every RTP cycle is already linked to this project.
+              </p>
+            ) : null}
+          </form>
+        ) : (
+          <p className="text-xs text-muted-foreground">
+            {availableCycles.length === 0 ? "This workspace has no RTP cycles yet. " : null}
+            You can view RTP links. Changing them requires plan editing access. Browse{" "}
+            <Link href="/rtp" className="font-semibold underline underline-offset-4">RTP cycles</Link>.
+          </p>
+        )}
       </div>
     </div>
   );

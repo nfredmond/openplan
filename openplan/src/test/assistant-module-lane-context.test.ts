@@ -54,6 +54,7 @@ type RecordedQuery = {
   table: string;
   select: string | null;
   head: boolean;
+  count: string | undefined;
   filters: Array<[string, unknown]>;
   limitValue: number | null;
 };
@@ -92,13 +93,14 @@ function createRecordingSupabase(params: { workspaceId: string; responses?: Reco
   return {
     queries,
     from(table: string) {
-      const query: RecordedQuery = { table, select: null, head: false, filters: [], limitValue: null };
+      const query: RecordedQuery = { table, select: null, head: false, count: undefined, filters: [], limitValue: null };
       queries.push(query);
       const chain: Record<string, unknown> = {};
       const self = () => chain;
-      chain.select = (columns: string, options?: { head?: boolean }) => {
+      chain.select = (columns: string, options?: { head?: boolean; count?: string }) => {
         query.select = columns;
         query.head = Boolean(options?.head);
+        query.count = options?.count;
         return chain;
       };
       chain.eq = (column: string, value: unknown) => {
@@ -162,13 +164,14 @@ describe("module lane loaders", () => {
       workspaceId: "ws-grants-1",
       responses: {
         funding_opportunities: {
+          count: 3,
           data: [
             // decision_state is NOT NULL DEFAULT 'monitor' (migration
             // 20260410000042) — a null decision_state is a row the schema
             // cannot produce, and fixtures here must stay representable.
-            { id: "opp-1", title: "Closing soon", opportunity_status: "open", decision_state: "monitor", closes_at: iso(5), decision_due_at: null, updated_at: iso(-1) },
-            { id: "opp-2", title: "Pursued", opportunity_status: "open", decision_state: "pursue", closes_at: iso(90), decision_due_at: null, updated_at: iso(-2) },
-            { id: "opp-3", title: "Overdue decision", opportunity_status: "open", decision_state: "monitor", closes_at: iso(60), decision_due_at: iso(-3), updated_at: iso(-3) },
+            { id: "opp-1", title: "Closing soon", opportunity_status: "open", has_source_backed_issuance: false, decision_state: "monitor", closes_at: iso(5), decision_due_at: null, updated_at: iso(-1) },
+            { id: "opp-2", title: "Pursued", opportunity_status: "open", has_source_backed_issuance: false, decision_state: "pursue", closes_at: iso(90), decision_due_at: null, updated_at: iso(-2) },
+            { id: "opp-3", title: "Overdue decision", opportunity_status: "open", has_source_backed_issuance: false, decision_state: "monitor", closes_at: iso(60), decision_due_at: iso(-3), updated_at: iso(-3) },
           ],
           error: null,
         },
@@ -196,6 +199,10 @@ describe("module lane loaders", () => {
 
     const opportunityQuery = findQuery(supabase, "funding_opportunities");
     expect(opportunityQuery.select).toBe(MODULE_LANE_FUNDING_OPPORTUNITY_COLUMNS);
+    expect(opportunityQuery.select?.split(", ")).toEqual([
+      "id", "title", "opportunity_status", "decision_state", "closes_at", "decision_due_at", "updated_at", "has_source_backed_issuance",
+    ]);
+    expect(opportunityQuery.count).toBe("exact");
     expect(opportunityQuery.filters).toContainEqual(["workspace_id", "ws-grants-1"]);
     const awardQuery = findQuery(supabase, "funding_awards");
     expect(awardQuery.select).toBe(MODULE_LANE_FUNDING_AWARD_COLUMNS);
@@ -215,19 +222,22 @@ describe("module lane loaders", () => {
      * outside the shared 14-day one, so a drifted horizon fails here.
      */
     const sharedRows = [
-      { id: "opp-1", title: "Closing inside the window", opportunity_status: "open", decision_state: "monitor", closes_at: iso(5), decision_due_at: null, program_id: null, updated_at: iso(-1) },
-      { id: "opp-2", title: "Closing outside the window", opportunity_status: "open", decision_state: "pursue", closes_at: iso(20), decision_due_at: null, program_id: null, updated_at: iso(-2) },
-      { id: "opp-3", title: "Overdue monitored decision", opportunity_status: "open", decision_state: "monitor", closes_at: iso(60), decision_due_at: iso(-3), program_id: null, updated_at: iso(-3) },
-      { id: "opp-4", title: "Archived skip", opportunity_status: "archived", decision_state: "skip", closes_at: iso(2), decision_due_at: iso(-30), program_id: null, updated_at: iso(-4) },
+      { id: "opp-1", title: "Closing inside the window", opportunity_status: "open", has_source_backed_issuance: false, decision_state: "monitor", closes_at: iso(5), decision_due_at: null, program_id: null, updated_at: iso(-1) },
+      { id: "opp-2", title: "Closing outside the window", opportunity_status: "open", has_source_backed_issuance: false, decision_state: "pursue", closes_at: iso(20), decision_due_at: null, program_id: null, updated_at: iso(-2) },
+      { id: "opp-3", title: "Overdue monitored decision", opportunity_status: "open", has_source_backed_issuance: false, decision_state: "monitor", closes_at: iso(60), decision_due_at: iso(-3), program_id: null, updated_at: iso(-3) },
+      { id: "opp-4", title: "Archived skip", opportunity_status: "archived", has_source_backed_issuance: false, decision_state: "skip", closes_at: iso(2), decision_due_at: iso(-30), program_id: null, updated_at: iso(-4) },
       // Closed eleven days ago with the status never updated: not closing soon
       // on either surface (a live agent test on 2026-10-11 caught both
-      // counting it). It is still a monitored, undecided opportunity.
-      { id: "opp-5", title: "Close date passed, status still open", opportunity_status: "open", decision_state: "monitor", closes_at: iso(-11), decision_due_at: null, program_id: null, updated_at: iso(-5) },
+      // counting it). Keep the saved status without prompting a decision.
+      { id: "opp-5", title: "Close date passed, status still open", opportunity_status: "open", has_source_backed_issuance: false, decision_state: "monitor", closes_at: iso(-11), decision_due_at: null, program_id: null, updated_at: iso(-5) },
+      { id: "opp-6", title: "Issued", opportunity_status: "open", has_source_backed_issuance: true, decision_state: "monitor", closes_at: iso(1), decision_due_at: iso(-8), program_id: null, updated_at: iso(-1) },
+      { id: "opp-7", title: "Skipped", opportunity_status: "open", has_source_backed_issuance: false, decision_state: "skip", closes_at: iso(1), decision_due_at: null, program_id: null, updated_at: iso(-1) },
+      { id: "opp-8", title: "Lapsed", opportunity_status: "open", has_source_backed_issuance: false, decision_state: "monitor", closes_at: iso(-1), decision_due_at: iso(-4), program_id: null, updated_at: iso(-1) },
     ];
 
     const supabase = createRecordingSupabase({
       workspaceId: "ws-grants-agree",
-      responses: { funding_opportunities: { data: sharedRows, error: null } },
+      responses: { funding_opportunities: { data: sharedRows, count: 8, error: null } },
     });
     const context = await loadLane("grants", supabase, "ws-grants-agree");
     if (context.moduleLane?.module !== "grants") throw new Error("wrong lane");
@@ -251,7 +261,33 @@ describe("module lane loaders", () => {
     // And both surfaces see the real pressure — agreement on zero proves nothing.
     expect(lane?.overdueDecision).toBe(1);
     expect(lane?.closingSoon).toBe(1);
-    expect(lane?.awaitingDecision).toBe(2);
+    expect(lane?.awaitingDecision).toBe(1);
+    expect(lane).toMatchObject({ total: 8, monitor: 5, pursue: 1, skip: 2, lead: { id: "opp-1" } });
+    expect(summary.fullCommandQueue.find((row) => row.key === "funding-windows-closing")?.targetOpportunityId).toBe("opp-1");
+    expect(summary.fullCommandQueue.find((row) => row.key === "resolve-overdue-funding-decisions")?.targetOpportunityId).toBe("opp-3");
+  });
+
+  it.each([
+    { reason: "missing count", count: null, issued: false },
+    { reason: "truncated list", count: 2, issued: false },
+    { reason: "missing issuance", count: 1, issued: undefined },
+    { reason: "malformed issuance", count: 1, issued: "false" },
+  ])("grants: withholds decisions for $reason and retains award counts", async ({ count, issued }) => {
+    const supabase = createRecordingSupabase({
+      workspaceId: "ws-grants-partial",
+      responses: {
+        funding_opportunities: { count, error: null, data: [{
+          id: "opp", title: "Call", opportunity_status: "open", decision_state: "monitor",
+          has_source_backed_issuance: issued, closes_at: iso(2), decision_due_at: iso(-2), updated_at: iso(-1),
+        }] },
+        funding_awards: { data: [{ id: "award", title: "Saved", awarded_amount: 500, spending_status: "active" }], error: null },
+      },
+    });
+    const context = await loadLane("grants", supabase, "ws-grants-partial");
+    if (context.moduleLane?.module !== "grants") throw new Error("wrong lane");
+    expect(context.moduleLane.opportunities).toBeNull();
+    expect(context.moduleLane.awards).toMatchObject({ total: 1, awardedAmount: 500 });
+    expect(context.unreadable?.map((entry) => entry.label)).toContain("funding opportunities");
   });
 
   it("invoicing: separates funder reimbursements from client receivables", async () => {
@@ -783,6 +819,24 @@ describe("module lane chat serialization", () => {
     expect(lines).toContain("submission text is not loaded into this context");
   });
 
+  it("labels an internal grant decision on the workspace calendar without claiming a funder close", () => {
+    const grants = baseContext("grants");
+    grants.moduleLane = {
+      module: "grants",
+      opportunities: {
+        total: 1, awaitingDecision: 1, monitor: 1, pursue: 0, skip: 0, closingSoon: 1, decisionOnlySoon: 1, overdueDecision: 0,
+        lead: { id: "opp-1", title: "County routes", status: "open", decisionState: "monitor", closesAt: null,
+          deadlineKind: "decision", decisionDueAt: "2026-10-01T06:59:00.000Z" },
+      },
+      awards: { total: 0, awardedAmount: 0, activeSpending: 0, riskFlagged: 0 },
+    };
+    const lines = buildAssistantChatContextLines(grants, { timeZone: "America/Los_Angeles" }).join("\n");
+    expect(lines).toContain("1 internal decision is due within 14 days");
+    expect(lines).toContain("decision due 2026-09-30");
+    expect(lines).not.toContain("Next closing opportunity");
+    expect(lines).not.toContain("1 closing within");
+  });
+
   it("states a close date on the same calendar as the prompt's TODAY line", () => {
     // 06:59 UTC Oct 1 is 11:59 p.m. Sep 30 in Los Angeles. With TODAY dated in
     // that zone, a UTC day here would put the close a day after the planner's.
@@ -812,7 +866,7 @@ describe("module lane chat serialization", () => {
     const grantsText = buildAssistantChatContextLines(grants).join("\n");
     expect(grantsText).toContain("Funding opportunities: 3 total");
     expect(grantsText).toContain("1 awaiting a decision");
-    expect(grantsText).toContain("1 closing within 14 days · 1 overdue decisions");
+    expect(grantsText).toContain("1 window closes within 14 days. 1 decision is overdue.");
     expect(grantsText).toContain('"Closing soon"');
     expect(grantsText).toContain("$350,000 awarded");
 

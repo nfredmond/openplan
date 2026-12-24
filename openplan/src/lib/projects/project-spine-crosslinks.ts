@@ -1,3 +1,4 @@
+import { reportReviewCountLabel, reportReviewScope, reportReviewSuffix } from "@/lib/projects/report-review-scope";
 import {
   DRAWN_PLACE_SOURCE,
   UPLOADED_PLACE_SOURCE,
@@ -117,6 +118,8 @@ export type ProjectSpineCrosslinkInput = {
     comparisonBackedReportCount: number;
   };
   safety: {
+    /** A request in progress or without usable coverage cannot establish a zero. */
+    latestIssue?: string | null;
     /** Crash acquisitions linked to this project. */
     ingestCount: number;
     /** Reported crashes on the LATEST linked acquisition — including ungeocoded ones. */
@@ -225,14 +228,14 @@ function byPriority(row: ProjectSpineCrosslinkRow): number {
 }
 
 const schemaSetupNextAction: Record<ProjectSpineCrosslinkRowId, string> = {
-  geography: "Apply the project place-of-record columns and reload; until then this project's study area cannot be read, which is not the same as it being unset.",
-  rtp_packets: "Apply or verify the RTP link/report packet schema, then reload this project before treating portfolio placement as missing.",
-  scenario_sets: "Apply the scenario spine tables and reload; then create the baseline-versus-alternative set this project is allowed to cite.",
-  funding_profile: "Apply the funding profile, award, opportunity, and invoice tables before deciding whether this project lacks a funding target.",
-  engagement_evidence: "Restore campaign coverage and report evidence reads, then confirm which reviewed contributions belong in the report.",
-  analysis_modeling: "Restore run/report artifact reads, then bind the usable model run or comparison-backed packet to this project.",
-  safety_evidence: "Apply the safety crash tables, then attach the crash acquisition this project's safety evidence should cite.",
-  aerial_evidence: "Apply the aerial mission and evidence package tables, then attach only material aerial context to the project spine.",
+  geography: "Ask an administrator to finish study-area setup, then reload. Until then, this project's study area cannot be read. This does not mean it is unset.",
+  rtp_packets: "Ask an administrator to check RTP link and report packet setup, then reload before treating portfolio placement as missing.",
+  scenario_sets: "Ask an administrator to finish scenario setup, then reload and create the baseline-versus-alternative set this project is allowed to cite.",
+  funding_profile: "Ask an administrator to finish funding profile, award, opportunity, and invoice setup before deciding whether this project lacks a funding target.",
+  engagement_evidence: "Ask an administrator to restore access to campaign coverage and report evidence, then confirm which reviewed contributions belong in the report.",
+  analysis_modeling: "Ask an administrator to restore access to model runs and report evidence, then link the usable model run or comparison-backed packet to this project.",
+  safety_evidence: "Ask an administrator to finish crash record setup, then attach the crash acquisition this project's safety evidence should cite.",
+  aerial_evidence: "Ask an administrator to finish aerial mission and evidence package setup, then attach only aerial context that is material to this project.",
 };
 
 /**
@@ -260,8 +263,8 @@ const unreadableNextAction =
  * first.
  */
 const NO_COUNTS_DETAIL = {
-  unreadable: "Counts unavailable: this lane's read failed",
-  schemaPending: "Counts unavailable: schema setup pending",
+  unreadable: "Counts unavailable: records could not be read",
+  schemaPending: "Counts unavailable: setup pending",
 } as const;
 
 function withSourceState(
@@ -280,15 +283,15 @@ function withSourceState(
       readiness: "attention",
       sourceState: "unreadable",
       sourceLabel: "Read failed",
-      sourceDetail: "The database returned an error for this lane, so nothing shown here is a count of what exists.",
+      sourceDetail: "These records could not be read, so nothing shown here is a count of what exists.",
       statusLabel: "Could not be read",
-      headline: `${row.lane} could not be read, so this board cannot say what evidence this project has in it.`,
+      headline: `${row.lane} could not be read, so the evidence available for this project is unknown.`,
       detail: NO_COUNTS_DETAIL.unreadable,
       evidence:
-        "OpenPlan did not treat this as missing evidence; the read failed, and what this lane holds stays unknown until it succeeds.",
+        "OpenPlan did not treat this as missing evidence. The read failed, and the available records remain unknown until it succeeds.",
       nextAction: unreadableNextAction,
       caveat:
-        "Do not cite this lane in any packet until it can be read. An unreadable lane is not an empty one.",
+        "Do not cite these records in any packet until they can be read. Unreadable records are not evidence of an empty result.",
     };
   }
 
@@ -297,16 +300,16 @@ function withSourceState(
       ...row,
       readiness: "attention",
       sourceState: "schema_pending",
-      sourceLabel: "Schema setup",
-      sourceDetail: "This source table or evidence read is unavailable in the current environment.",
-      statusLabel: "Schema setup pending",
-      headline: `${row.lane} is waiting on schema setup before records can be trusted.`,
+      sourceLabel: "Setup needed",
+      sourceDetail: "These records are unavailable until setup or access is restored.",
+      statusLabel: "Setup pending",
+      headline: `${row.lane} setup is pending. Records cannot be checked yet.`,
       detail: NO_COUNTS_DETAIL.schemaPending,
       evidence:
-        "OpenPlan did not treat this as missing evidence; the lane is unavailable until the schema or source read is restored.",
+        "OpenPlan did not treat this as missing evidence. Records are unavailable until setup is complete or access is restored.",
       nextAction: schemaSetupNextAction[row.id],
       caveat:
-        "Do not cite this lane as empty or complete until the migration/read path is available and an operator reloads the project spine.",
+        "Do not describe these records as empty or complete until setup or access is restored and someone reloads the project.",
     };
   }
 
@@ -337,15 +340,15 @@ function buildBoardState(rows: ProjectSpineCrosslinkRow[]): Pick<
     // because that promise is what stops an empty lane reading as an answer.
     const alsoPending =
       schemaPendingLanes.length > 0
-        ? ` ${schemaPendingLanes.join(", ")} ${schemaPendingLanes.length === 1 ? "is" : "are"} separately waiting on schema setup.`
+        ? ` ${schemaPendingLanes.join(", ")} ${schemaPendingLanes.length === 1 ? "is" : "are"} separately waiting for setup.`
         : "";
 
     return {
       boardState: "unreadable",
-      stateHeadline: "Some spine lanes could not be read",
-      stateDetail: `${unreadableLanes.join(", ")} ${unreadableLanes.length === 1 ? "is" : "are"} unavailable because the read failed.${alsoPending} Anything that depends on them is shown as unavailable rather than as empty. An empty lane here would not mean the records are absent.`,
+      stateHeadline: "Some project records could not be read",
+      stateDetail: `${unreadableLanes.join(", ")} ${unreadableLanes.length === 1 ? "is" : "are"} unavailable because the read failed.${alsoPending} Anything that depends on them is shown as unavailable rather than as empty. An empty result here would not mean the records are absent.`,
       stateNextAction:
-        "Work the read failure named at the top of this page, reload, and only then decide which evidence is genuinely absent.",
+        "Resolve the read failure named at the top of this page, then reload before deciding which evidence is genuinely absent.",
       schemaPendingLanes,
       unreadableLanes,
     };
@@ -354,10 +357,10 @@ function buildBoardState(rows: ProjectSpineCrosslinkRow[]): Pick<
   if (schemaPendingLanes.length > 0) {
     return {
       boardState: "schema_pending",
-      stateHeadline: "Some spine lanes are waiting on schema setup",
-      stateDetail: `${schemaPendingLanes.join(", ")} ${schemaPendingLanes.length === 1 ? "is" : "are"} unavailable right now, so the board is showing setup actions instead of pretending those lanes are empty.`,
+      stateHeadline: "Some project records need setup",
+      stateDetail: `${schemaPendingLanes.join(", ")} ${schemaPendingLanes.length === 1 ? "is" : "are"} unavailable right now. Setup is needed before these records can be described as empty.`,
       stateNextAction:
-        "Apply or verify the missing migration/read path, reload the project, then decide which evidence is genuinely absent.",
+        "Ask an administrator to check setup and access, then reload the project before deciding which evidence is genuinely absent.",
       schemaPendingLanes,
       unreadableLanes,
     };
@@ -366,12 +369,12 @@ function buildBoardState(rows: ProjectSpineCrosslinkRow[]): Pick<
   if (rows.every((row) => row.readiness === "missing")) {
     return {
       boardState: "empty",
-      stateHeadline: "No downstream outputs are linked yet",
+      stateHeadline: "No project outputs are linked yet",
       stateDetail:
-        "This is a clean setup queue, not a broken board. Each row names the first operator move needed to turn the project record into reusable packet, funding, scenario, engagement, analysis, or aerial evidence.",
+        "No outputs are linked yet. Each row names the first step to prepare packet, funding, scenario, engagement, analysis, or aerial evidence for reuse.",
       stateNextAction: rows[0]
         ? `${rows[0].nextAction}`
-        : "Attach the first project-linked output, then reload the spine.",
+        : "Attach the first project output, then reload the project.",
       schemaPendingLanes,
       unreadableLanes,
     };
@@ -379,10 +382,10 @@ function buildBoardState(rows: ProjectSpineCrosslinkRow[]): Pick<
 
   return {
     boardState: "active",
-    stateHeadline: "Crosslink queue is live",
+    stateHeadline: "Review project evidence",
     stateDetail:
-      "Visible rows distinguish ready evidence, review items, and setup gaps so downstream packet work stays source-cited and supervised.",
-    stateNextAction: "Work the first operator move in the inspector before reusing this project downstream.",
+      "Each row shows ready evidence, items to review, or setup gaps. Cite sources and retain human review when preparing packets.",
+    stateNextAction: "Complete the first recommended action before reusing this project's evidence.",
     schemaPendingLanes,
     unreadableLanes,
   };
@@ -391,8 +394,9 @@ function buildBoardState(rows: ProjectSpineCrosslinkRow[]): Pick<
 export function buildProjectSpineCrosslinkSummary(
   input: ProjectSpineCrosslinkInput
 ): ProjectSpineCrosslinkSummary {
-  const reportScope = input.reviewedReportCount === undefined ? "" : `Among the ${input.reviewedReportCount} most recent reports, `;
-  const reportReviewNeeded = input.reportAttentionCount > 0;
+  const reportScope = reportReviewScope(input.reviewedReportCount);
+  const missedReview = input.reportRecordCount > 0 && input.reviewedReportCount === 0;
+  const reportReviewNeeded = input.reportAttentionCount > 0 || missedReview;
   const rtpReadiness: ProjectSpineCrosslinkReadiness =
     reportReviewNeeded
       ? "attention"
@@ -430,7 +434,7 @@ export function buildProjectSpineCrosslinkSummary(
   const safetyReadiness: ProjectSpineCrosslinkReadiness =
     input.safety.ingestCount === 0
       ? "missing"
-      : input.safety.crashCount === 0
+      : input.safety.latestIssue || input.safety.crashCount === 0
         ? "attention"
         : "ready";
 
@@ -487,22 +491,22 @@ export function buildProjectSpineCrosslinkSummary(
               : "No study area is set, and the workspace has no home geography either, so every module will ask for a place each time.",
       detail:
         geographyReadiness === "ready"
-          ? "Resolved place: downstream lanes can re-derive the boundary, the county filter and the jurisdiction from it."
+          ? "Resolved place: other project tools can retrieve its boundary, county filter and jurisdiction."
           : geographyReadiness === "attention"
             ? input.geography.isUploaded
               ? "Uploaded shape. Its geometry can scope work, but does not establish a county filter, jurisdiction or adopting authority."
-              : "Drawn shape: no boundary to re-resolve, so no county filter or jurisdiction rule can be derived downstream."
+              : "Drawn shape: no boundary to re-resolve, so other project tools cannot derive a county filter or jurisdiction rule."
             : "Unset: each module will ask for a place separately, and two of them may be answered differently.",
       evidence:
-        "A study area states WHERE this project is, not what is true there. It scopes what other lanes fetch; it is not itself a finding about the place.",
+        "A study area identifies the project's location and scopes the data retrieved by other project tools. It does not establish findings about the place.",
       nextAction:
         geographyReadiness === "ready"
           ? "The area itself needs nothing. Change it only if the project's scope moves. Open model validation from this row to check a model of this study area against real traffic counts."
           : geographyReadiness === "attention"
-            ? "Re-pick the area from search if a county or place identity is needed downstream; keep the drawn shape if the extent is the point."
-            : "Set the study area on the project record so every other lane inherits it instead of asking.",
+            ? "Choose the area from search if other project tools need a county or place identity. You can keep the drawn shape if the extent is the point."
+            : "Set the study area on the project record so other project tools can use it.",
       caveat:
-        "Do not cite this lane as empty or complete without opening the project record; a study area that cannot be read is not a study area that is unset.",
+        "Open the project record before describing its study area as unset or complete. A study area that cannot be read is not a study area that is unset.",
       // Once an area of record exists, the useful move from this row is no
       // longer the identity editor (which sits on this same page) but the one
       // destination that starts from the area and had no row of its own:
@@ -528,18 +532,22 @@ export function buildProjectSpineCrosslinkSummary(
         (input.unassessedReportCount ?? 0) > 0
           ? `${reportScope}${pluralize(input.unassessedReportCount ?? 0, "report")} ${input.unassessedReportCount === 1 ? "has" : "have"} unassessed evidence. Review it before deciding whether to regenerate or reuse packets.`
           : input.reportAttentionCount > 0
-          ? `${reportScope}${pluralize(input.reportAttentionCount, "packet")} need refresh, generation, or governance review before reuse.`
-          : input.reportRecordCount > 0
-            ? "Project-linked report packets are visible from this project spine."
+          ? `${reportScope}${pluralize(input.reportAttentionCount, "packet")} ${input.reportAttentionCount === 1 ? "needs" : "need"} refresh, generation, or governance review before reuse.`
+          : missedReview
+            ? "Review the linked reports before relying on their packets."
+            : input.reportRecordCount > 0
+              ? "Report packets linked to this project are available."
             : input.linkedRtpCycleCount > 0
               ? "RTP placement exists, but no project-linked report packet is visible yet."
               : "Create or link the first RTP cycle and packet before board-ready reuse.",
-      detail: `${pluralize(input.linkedRtpCycleCount, "RTP cycle")} · ${pluralize(input.reportRecordCount, "project report")}${input.reviewedReportCount === undefined ? "" : ` linked; ${input.reviewedReportCount} most recent reviewed`} · roles ${input.rtpLinks.constrainedCount} constrained / ${input.rtpLinks.illustrativeCount} illustrative / ${input.rtpLinks.candidateCount} candidate`,
+      detail: `${pluralize(input.linkedRtpCycleCount, "RTP cycle")} · ${pluralize(input.reportRecordCount, "project report")}${input.reviewedReportCount === undefined ? "" : ` linked; ${reportReviewCountLabel(input.reviewedReportCount)}`} · roles ${input.rtpLinks.constrainedCount} constrained / ${input.rtpLinks.illustrativeCount} illustrative / ${input.rtpLinks.candidateCount} candidate`,
       evidence:
-        input.comparisonBackedReportCount > 0
+        input.reviewedReportCount === 0
+          ? "No recent reports were checked for sources or comparisons."
+          : input.comparisonBackedReportCount > 0
           ? `${reportScope}${pluralize(input.comparisonBackedReportCount, "comparison-backed report")} can inform packet review.`
           : input.evidenceBackedReportCount > 0
-            ? `${reportScope}${pluralize(input.evidenceBackedReportCount, "evidence-backed packet")} carry source context, but no saved scenario comparison is visible yet.`
+            ? `${reportScope}${pluralize(input.evidenceBackedReportCount, "evidence-backed packet")} ${input.evidenceBackedReportCount === 1 ? "carries" : "carry"} source context, but no saved scenario comparison is visible yet.`
             : `${reportScope}no evidence-backed or comparison-backed report packet is visible yet.`,
       nextAction:
         (input.unassessedReportCount ?? 0) > 0
@@ -547,7 +555,7 @@ export function buildProjectSpineCrosslinkSummary(
           : input.reportAttentionCount > 0
           ? "Refresh, generate, or clear the governance hold on the lead project report before citing it in board, RTP, or public materials."
           : input.reportRecordCount > 0
-            ? "Open the lead report and confirm packet freshness, source context, and release-review posture."
+            ? "Open the lead report and confirm packet freshness, source context, and release review status."
             : input.linkedRtpCycleCount > 0
               ? "Create the first project-linked RTP packet from the visible RTP cycle anchor."
               : "Attach this project to the right RTP cycle, then create the first packet record.",
@@ -580,8 +588,8 @@ export function buildProjectSpineCrosslinkSummary(
         input.scenarios.scenarioSetCount === 0
           ? "Create the scenario set that defines the baseline-versus-alternative question for this project."
           : scenarioReadiness === "attention"
-            ? "Add or mark the baseline and at least one alternative as ready before using scenario language downstream."
-            : "Review the scenario set, then confirm downstream report packets reference the same comparison basis.",
+            ? "Add or mark the baseline and at least one alternative as ready before citing the scenario comparison."
+            : "Review the scenario set, then confirm report packets reference the same comparison basis.",
       caveat: "Scenario evidence is planning-support context only; do not treat it as a validated forecast, legal finding, or autonomous prioritization decision.",
       href: laneHrefForProject("/scenarios", input.projectId),
       actionLabel: "Review scenarios",
@@ -603,14 +611,14 @@ export function buildProjectSpineCrosslinkSummary(
       evidence:
         fundingReadiness === "attention"
           ? `${formatBoardMoney(input.funding.unfundedAfterLikelyAmount)} remains after likely funding, with ${pluralize(input.funding.awardRiskCount, "award risk")}.`
-          : "Funding posture remains an operator-reviewed scan, not proof of award likelihood.",
+          : "Funding information still requires staff review and does not establish the likelihood of an award.",
       nextAction:
         !input.funding.hasTargetNeed
           ? "Set the funding need and local match target before using this project in RTP or grant tables."
           : fundingReadiness === "attention"
             ? "Resolve the funding gap, award risk, or reimbursement follow-through before reusing the packet funding language."
             : "Confirm source documents and award status before moving funding language into external packets.",
-      caveat: "Funding evidence shows current source-context posture only; it is not an award commitment, eligibility opinion, or reimbursement approval.",
+      caveat: "Funding evidence provides current source context only. It is not an award commitment, eligibility opinion, or reimbursement approval.",
       href: laneHrefForProject("/grants", input.projectId, "focusProjectId"),
       actionLabel: "Open Grants",
     },
@@ -641,7 +649,7 @@ export function buildProjectSpineCrosslinkSummary(
             ? "Review the linked campaigns and prepare a report with the contributions appropriate for its audience."
             : engagementReadiness === "attention"
               ? "Review contribution status and report scope before preparing a new handoff."
-              : "Confirm the retained engagement excerpts remain appropriate for the downstream report.",
+              : "Confirm the retained engagement excerpts remain appropriate for the report that will use them.",
       caveat: "Linked campaigns and retained contributions do not establish representative participation and are not a substitute for adopted outreach findings or public agency response records.",
       href: laneHrefForProject("/engagement", input.projectId),
       actionLabel: "Open engagement",
@@ -657,13 +665,17 @@ export function buildProjectSpineCrosslinkSummary(
             ? "Runs need packet linkage"
             : "No analysis link",
       headline:
-        input.analysis.comparisonBackedReportCount > 0
+        missedReview
+          ? "Check the linked reports for a scenario comparison."
+          : input.analysis.comparisonBackedReportCount > 0
           ? "Scenario comparison evidence is visible through linked report packets."
           : input.analysis.recentRunCount > 0
             ? "Runs exist, but no comparison-backed packet is visible yet."
             : "Add a model run or scenario comparison before citing analysis outputs.",
-      detail: `${pluralize(input.analysis.recentRunCount, "recent run")} · ${pluralize(input.analysis.comparisonBackedReportCount, "comparison-backed packet")}${input.reviewedReportCount === undefined ? "" : ` among the ${input.reviewedReportCount} most recent reports`}`,
-      evidence: "Screening/source-context posture only; no validated behavioral forecast or autonomous model decision is implied.",
+      detail: input.reviewedReportCount === 0
+        ? `${pluralize(input.analysis.recentRunCount, "recent run")} · ${missedReview ? "no reports checked for comparisons" : "no linked reports"}`
+        : `${pluralize(input.analysis.recentRunCount, "recent run")} · ${pluralize(input.analysis.comparisonBackedReportCount, "comparison-backed packet")}${reportReviewSuffix(input.reviewedReportCount)}`,
+      evidence: "Screening and source context only. No validated behavioral forecast or autonomous model decision is implied.",
       nextAction:
         analysisReadiness === "missing"
           ? "Create the first run in Corridor Analysis (it opens scoped to this project's study area), or attach the model run and scenario comparison this project is allowed to cite."
@@ -692,21 +704,23 @@ export function buildProjectSpineCrosslinkSummary(
           : safetyReadiness === "attention"
             ? "Acquisition needs review"
             : "No crash acquisition",
-      headline:
+      headline: input.safety.latestIssue ?? (
         safetyReadiness === "ready"
           ? `${input.safety.crashCount.toLocaleString("en-US")} crashes ingested, ${input.safety.geocodedCount.toLocaleString("en-US")} geocoded on the latest linked acquisition.`
           : safetyReadiness === "attention"
             ? "The latest linked acquisition returned no crash records. Check its coverage state before reading that as zero crashes."
-            : "No crash acquisition is linked to this project yet.",
-      detail: `${pluralize(input.safety.ingestCount, "acquisition")}${
+            : "No crash acquisition is linked to this project yet."),
+      detail: input.safety.latestIssue
+        ? pluralize(input.safety.ingestCount, "crash data request")
+        : `${pluralize(input.safety.ingestCount, "acquisition")}${
         input.safety.sourceLabel ? ` · ${input.safety.sourceLabel}` : ""
       } · latest: ${input.safety.crashCount.toLocaleString("en-US")} ingested / ${input.safety.geocodedCount.toLocaleString("en-US")} geocoded`,
-      evidence:
+      evidence: input.safety.latestIssue ? "This request cannot establish how many crashes occurred." :
         input.safety.ingestCount === 0
-          ? "No linked acquisition is visible; an empty lane is not evidence that no crashes occurred in the study area."
+          ? "No linked acquisition is visible. An empty result is not evidence that no crashes occurred in the study area."
           : input.safety.coverageLabel ??
             "Coverage details for the latest acquisition are not available; open Safety to review the source before citing counts.",
-      nextAction:
+      nextAction: input.safety.latestIssue ? "Open Safety to check request status and coverage before citing crash counts." :
         safetyReadiness === "missing"
           ? "Run a crash acquisition for this project's study area from the Safety module and attach it to this project."
           : safetyReadiness === "attention"
@@ -732,12 +746,12 @@ export function buildProjectSpineCrosslinkSummary(
           ? `${pluralize(input.aerial.missionCount, "mission")} tied to this project; ${pluralize(input.aerial.readyPackageCount, "package")} ready/shared.`
           : "No aerial mission or package is attached to this project yet.",
       detail: `${pluralize(input.aerial.activeMissionCount, "active mission")} · verification ${input.aerial.verificationReadiness}`,
-      evidence: "Aerial outputs remain operator-assisted evidence; attach source context and human review before grant/report/public use.",
+      evidence: "Aerial outputs require staff assistance. Attach source context and human review before grant, report, or public use.",
       nextAction:
         aerialReadiness === "missing"
           ? "Attach a mission or evidence package only if aerial context is material to this project."
           : aerialReadiness === "attention"
-            ? "Finish package QA and verification before citing aerial evidence downstream."
+            ? "Finish package QA and verification before citing aerial evidence."
             : "Confirm the ready package is linked to the report or grant evidence trail that needs it.",
       caveat: "Aerial evidence supports documentation and measurement review; it is not a stamped survey, final engineering record, or autonomous verification.",
       href: laneHrefForProject("/aerial", input.projectId),

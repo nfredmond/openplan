@@ -468,6 +468,36 @@ describe("POST /api/invoicing/invoices", () => {
     amount: 700,
   };
 
+  it("rejects impossible dates on every draft date field before writing", async () => {
+    for (const field of ["periodStart", "periodEnd", "invoiceDate", "dueDate"]) {
+      for (const value of ["2026-02-29", "0000-01-01", "infinity", "2026-12-15T00:00:00Z"]) {
+        const response = await postInvoice(jsonRequest({ ...base, [field]: value }));
+        expect(response.status).toBe(400);
+        expect((await response.json()).error).toContain("valid calendar date");
+      }
+    }
+    expect(billingInvoicesInsertMock).not.toHaveBeenCalled();
+  });
+
+  it("refuses a reversed billing period before writing", async () => {
+    const response = await postInvoice(jsonRequest({ ...base, periodStart: "2026-12-15", periodEnd: "2026-12-14" }));
+    expect(response.status).toBe(422);
+    expect((await response.json()).error).toContain("cannot end before it starts");
+    expect(billingInvoicesInsertMock).not.toHaveBeenCalled();
+  });
+
+  it("allows one-day and partial periods, a future due date and a blank optional date", async () => {
+    for (const end of ["2028-02-29", ""]) {
+      const response = await postInvoice(jsonRequest({
+        ...base, periodStart: "2028-02-29", periodEnd: end, invoiceDate: " ", dueDate: "2099-06-30",
+      }));
+      expect(response.status).toBe(201);
+      expect(billingInvoicesInsertMock).toHaveBeenLastCalledWith(expect.objectContaining({
+        period_start: "2028-02-29", period_end: end || null, invoice_date: null, due_date: "2099-06-30",
+      }));
+    }
+  });
+
   it("refuses a request created in any status but draft, before any write", async () => {
     for (const status of ["submitted", "approved_for_payment", "paid"]) {
       const response = await postInvoice(jsonRequest({ ...base, status }));

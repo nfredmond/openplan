@@ -50,6 +50,7 @@ import {
 import {
   buildPortfolioPriorityNarrative,
   buildRtpPriorityRationale,
+  compareRtpPriorityAssessments,
 } from "@/lib/rtp/priority-scoring";
 import { describeRtpPriorityFrameworkBinding } from "@/lib/rtp/priority-framework-binding";
 import {
@@ -551,8 +552,8 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
       ),
       priority: buildRtpPriorityRationale(link.priority_scores ?? {}, priorityFramework.binding.criteria),
     }))
-    // Prioritized portfolio: highest composite priority first (unscored fall last).
-    .sort((a, b) => b.priority.summary.composite - a.priority.summary.composite);
+    // Only complete assessments are ranked. Incomplete entries retain their source order.
+    .sort((a, b) => compareRtpPriorityAssessments(a.priority.summary, b.priority.summary));
 
   const portfolioPriority = buildPortfolioPriorityNarrative(
     projectLinks.map((link) => link.priority_scores ?? {}),
@@ -845,10 +846,10 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
             />
           ) : (
             <div className="space-y-3">
-              {portfolioPriority.scoredCount > 0 ? (
-                <div className="rounded-[0.5rem] border border-emerald-300/50 bg-emerald-50/50 px-4 py-3 text-sm dark:border-emerald-900/40 dark:bg-emerald-950/20">
-                  <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
-                    Why this portfolio
+              {portfolioPriority.projectCount > 0 ? (
+                <div className="rounded-[0.5rem] border border-border/60 bg-muted/25 px-4 py-3 text-sm">
+                  <p className="text-xs font-semibold text-muted-foreground">
+                    Portfolio assessment coverage
                   </p>
                   <p className="mt-1 text-muted-foreground">{portfolioPriority.narrative}</p>
                 </div>

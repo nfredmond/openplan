@@ -120,6 +120,7 @@ function buildProjectContext(): ProjectAssistantContext {
       openCount: 3,
       closingSoonCount: 1,
       overdueDecisionCount: 1,
+      activePursueCount: 1,
       pursueCount: 2,
       awardCount: 1,
       awardRecordCount: 1,
@@ -251,13 +252,47 @@ describe("buildAssistantChatContextLines", () => {
     expect(joined).toContain('Project: "Elm Corridor Study", status active, type corridor_plan, phase analysis');
     expect(joined).toContain("Project counts: 4 deliverables · 2 risks · 1 issues · 3 decisions · 5 meetings");
     expect(joined).toContain(
-      "Funding posture: 5 opportunities (3 open, 1 closing soon, 1 overdue decisions, 2 marked pursue) · 1 award records"
+      "Funding opportunities: 5 total · 3 open or upcoming · 1 closing soon · 1 overdue decision · 2 marked pursue · 1 active pursuit"
     );
+    expect(joined).toContain("Award records needed: 1");
+    expect(joined).not.toContain("1 award records");
     expect(joined).toContain("need $2,400,000");
     expect(joined).toContain("gap $800,000");
     expect(joined).toContain('Lead funding opportunity: "SS4A Implementation Grant" (status open, decision pursue, closes 2026-08-15)');
     expect(joined).toContain('Overdue decision: "ATP Cycle 7"');
     expect(joined).toContain("Report posture: 3 linked reports (2 evidence-backed, 1 without packets, 1 refresh recommended)");
+  });
+
+  it.each(["opportunityCount", "openCount", "closingSoonCount", "overdueDecisionCount", "pursueCount", "activePursueCount", "opportunitiesUnavailable"] as const)(
+    "withholds an incomplete funding summary and stale leads for %s", field => {
+      const context = buildProjectContext();
+      if (field === "opportunitiesUnavailable") context.fundingSummary[field] = true;
+      else context.fundingSummary[field] = null;
+      const lines = buildAssistantChatContextLines(context);
+      expect(lines).toContain("Funding opportunities are unassessed. Review the register before recommending a decision.");
+      expect(lines).toContain("The number of award records needed is unassessed.");
+      expect(lines.join("\n")).toContain("need $2,400,000");
+      expect(lines.join("\n")).not.toMatch(/Lead funding opportunity:|Overdue decision:|gap \$800,000|Award records needed:|null (?:total|open|closing|overdue|marked)/);
+    }
+  );
+
+  it.each([0, null])("keeps a missing award record count of %s distinct from the opportunity count", count => {
+    const context = buildProjectContext();
+    context.fundingSummary.awardRecordCount = count;
+    const lines = buildAssistantChatContextLines(context);
+    expect(lines.join("\n")).toContain("Funding opportunities: 5 total");
+    expect(lines).toContain(count === null ? "The number of award records needed is unassessed." : "Award records needed: 0");
+    expect(lines.join("\n").includes("gap $800,000")).toBe(count !== null);
+  });
+
+  it.each(["issued", "awarded"])("does not promote an %s opportunity to a new decision in chat", kind => {
+    const context = buildProjectContext();
+    const indication = kind === "issued" ? { hasSourceBackedIssuance: true } : { status: "awarded" };
+    Object.assign(context.fundingSummary.leadOpportunity!, indication);
+    Object.assign(context.fundingSummary.leadOverdueOpportunity!, indication);
+    const lines = buildAssistantChatContextLines(context);
+    expect(lines.join("\n")).not.toMatch(/Lead funding opportunity:|Overdue decision:/);
+    expect(lines).toContain("Award records needed: 1");
   });
 
   it("carries exact jurisdiction status, limits, registry hash, and evidence into assistant grounding", () => {

@@ -1,6 +1,6 @@
 export { ProjectContracts } from "@/components/invoicing/contracts/project-contracts";
 import type { ComponentProps, ReactNode } from "react";
-import { PilotWorkflowHandoff } from "@/components/operations/pilot-workflow-handoff";
+import Link from "next/link";
 import { ProjectIdentityEditor } from "@/components/projects/project-identity-editor";
 import { ProjectStageGateBoard } from "@/components/projects/project-stage-gate-board";
 import { ProjectPostureHeader } from "./project-posture-header";
@@ -31,6 +31,7 @@ export function ProjectOverviewTab({
   spineSummary,
   spineRollup,
   stageGateSummary,
+  reviewUnavailableReason,
   stageGateRunOptions,
   canRecordDecision,
   identity,
@@ -43,7 +44,8 @@ export function ProjectOverviewTab({
   aerialCachedPostureUpdatedAt: string | null;
   spineSummary: ComponentProps<typeof ProjectSpineBoard>["summary"];
   spineRollup: ComponentProps<typeof ProjectSpineBoard>["rollup"];
-  stageGateSummary: ComponentProps<typeof ProjectStageGateBoard>["stageGateSummary"];
+  stageGateSummary: ComponentProps<typeof ProjectStageGateBoard>["stageGateSummary"] | null;
+  reviewUnavailableReason: string | null;
   stageGateRunOptions: ComponentProps<typeof ProjectStageGateBoard>["runOptions"];
   canRecordDecision: boolean;
   identity: ComponentProps<typeof ProjectIdentityEditor>["project"];
@@ -54,6 +56,17 @@ export function ProjectOverviewTab({
 
   return (
     <>
+      <nav aria-label="On this overview" className="flex flex-wrap gap-x-5 gap-y-1 text-sm font-medium">
+        {[
+          ["project-governance", "Review decisions"],
+          ["project-reporting", "Reports"],
+          ["project-spine-crosslinks", "Linked work"],
+          ["project-spine-readiness", "Changes since the last packet"],
+          ["project-identity", "Project details"],
+        ].map(([id, label]) => (
+          <a key={id} href={`#${id}`} className="inline-flex min-h-10 items-center underline underline-offset-4">{label}</a>
+        ))}
+      </nav>
       <ProjectPostureHeader {...postureHeader} />
       {contractSection}
 
@@ -66,20 +79,30 @@ export function ProjectOverviewTab({
 
       <ProjectSpineBoard summary={spineSummary} rollup={spineRollup} />
 
-      <PilotWorkflowHandoff
-        currentStep="context"
-        projectId={project.id}
-        title="Project workflow"
-        description={`${project.name} links the study area, analysis, public comments and report packet.`}
-      />
+      <nav aria-label="Related work" className="flex flex-wrap gap-x-5 gap-y-2 text-sm font-medium underline underline-offset-4">
+        <Link href={`/projects/${project.id}`}>Project overview</Link>
+        <Link href={`/explore?projectId=${project.id}`}>Explore this project</Link>
+        <Link href={`/engagement?projectId=${project.id}`}>Public engagement</Link>
+        <Link href={`/reports?projectId=${project.id}`}>Reports for this project</Link>
+      </nav>
 
-      <ProjectStageGateBoard
-        stageGateSummary={stageGateSummary}
-        workspaceId={project.workspace_id}
-        projectId={project.id}
-        canRecordDecision={canRecordDecision}
-        runOptions={stageGateRunOptions}
-      />
+      {stageGateSummary ? (
+        <ProjectStageGateBoard
+          stageGateSummary={stageGateSummary}
+          workspaceId={project.workspace_id}
+          projectId={project.id}
+          canRecordDecision={canRecordDecision}
+          runOptions={stageGateRunOptions}
+        />
+      ) : (
+        <section id="project-governance" tabIndex={-1} aria-labelledby="project-review-heading" className="module-section-surface scroll-mt-24">
+          <h2 id="project-review-heading" className="module-section-title">Project review unavailable</h2>
+          <p className="mt-2 text-sm">
+            OpenPlan cannot show or record decisions because {reviewUnavailableReason ?? "the review template is unavailable"}.
+            {" "}Check the workspace settings or try again later.
+          </p>
+        </section>
+      )}
 
       <ProjectIdentityEditor
         project={identity}

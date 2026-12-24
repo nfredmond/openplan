@@ -1,8 +1,10 @@
+import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { comparableAwardFunding, comparableFundingText } from "@/lib/grants/award-handoff";
 import { AwardFundingFacts } from "@/components/grants/award-funding-facts";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { InvoiceTriageLinkCopy } from "@/components/invoicing/invoice-triage-link-copy";
+import { invoiceAwardOption } from "@/lib/invoicing/invoice-records";
 import { InvoiceRecordComposer } from "@/components/invoicing/invoice-record-composer";
 import { FundingAwardCloseoutPanel } from "@/components/grants/funding-award-closeout-control";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -20,7 +22,6 @@ import type { BillingInvoiceRow, FundingAwardRow } from "@/lib/grants/page-helpe
 import { summarizeGrantsReimbursement } from "@/lib/grants/reimbursement-summary";
 import {
   formatCurrency,
-  formatDateTime,
   getReimbursementActionLabel,
   isDecisionSoon,
   isInvoiceOverdue,
@@ -55,18 +56,21 @@ type ProjectFundingStack = {
 
 export type ReimbursementComposerStack = {
   project: { id: string; name: string };
-  awards: { id: string; title: string }[];
+  awards: FundingAwardRow[];
   summary: { uninvoicedAwardAmount: number };
   nextObligationAward: { id: string } | null;
 };
 
-function obligationLabel({ awards, summary, nextObligationAward, obligationDatesUnavailable }: ProjectFundingStack) {
+function obligationLabel(
+  { awards, summary, nextObligationAward, obligationDatesUnavailable }: ProjectFundingStack,
+  workspaceCalendar: WorkspaceCalendar | null
+) {
   if (obligationDatesUnavailable) return "Obligation dates unavailable";
   if (awards.some((award) => award.latest_handoff_revision_id || award.current_handoff_revision_id)) {
     return "Check obligation dates in the award conditions";
   }
   if (nextObligationAward && summary.nextObligationAt) {
-    return `Next obligation ${nextObligationAward.title} · ${formatDateTime(summary.nextObligationAt)}`;
+    return `Next obligation ${nextObligationAward.title} · ${formatWorkspaceRecordTime(summary.nextObligationAt, workspaceCalendar)}`;
   }
   if (summary.obligationMetCount === awards.length && summary.latestObligationMetOn) {
     return `${awards.length === 1 ? "Obligated" : "All obligated, latest"} on ${summary.latestObligationMetOn}`;
@@ -88,6 +92,7 @@ export function GrantsAwardsReimbursementSection({
   reimbursementProfile,
   activeFocusedProjectId,
   workspaceId,
+  workspaceCalendar,
   canWriteInvoices,
   canCloseOutAwards,
 }: {
@@ -124,22 +129,12 @@ export function GrantsAwardsReimbursementSection({
   reimbursementProfile: ReimbursementProfileBinding | null;
   activeFocusedProjectId: string | null;
   workspaceId: string;
+  workspaceCalendar: WorkspaceCalendar | null;
   canWriteInvoices: boolean;
-  /**
-   * Whether this reader may record an award close-out — a different permission
-   * from `canWriteInvoices`, not a shade of it. The close-out route authorizes
-   * on `programs.write` (owner/admin/member); invoice writing is `invoices.write`
-   * (owner/admin).
-   *
-   * Required — not optional with a fallback to `canWriteInvoices` — because that
-   * fallback is exactly how this shipped broken: the only caller omitted the
-   * prop, the narrower invoice permission quietly stood in, and no member ever
-   * saw the control for an action the server would have accepted from them. A
-   * silent narrowing reads as caution and behaves as a defect; a required prop
-   * makes a caller that has not thought about it fail to compile.
-   */
+  /** The route checks awards.close separately from invoices.write. Both require an owner or administrator. */
   canCloseOutAwards: boolean;
 }) {
+  const awardProjectsUnavailable = fundingProjectStacks.length === 0 && fundingAwardsCount > 0;
   const awards = fundingProjectStacks.flatMap((stack)=>stack.awards);
   const managed = awards.some((award)=>award.latest_handoff_revision_id || award.current_handoff_revision_id);
   const comparable = managed ? comparableAwardFunding(awards) : null;
@@ -177,7 +172,9 @@ export function GrantsAwardsReimbursementSection({
           </p>
         </div>
         <StatusBadge tone={fundingProjectStacks.length > 0 ? "info" : "neutral"}>
-          {fundingProjectStacks.length > 0 ? `${fundingProjectStacks.length} ${fundingProjectStacks.length === 1 ? "project" : "projects"} with awards` : "No project awards"}
+          {awardProjectsUnavailable
+            ? "Projects unavailable"
+            : `${fundingProjectStacks.length} project${fundingProjectStacks.length === 1 ? "" : "s"}`}
         </StatusBadge>
       </div>
 
@@ -248,8 +245,10 @@ export function GrantsAwardsReimbursementSection({
       {fundingProjectStacks.length === 0 ? (
         <div className="mt-5">
           <EmptyState
-            title="No committed project awards"
-            description="Once award records exist, this list will show which projects still need a reimbursement started, an invoice followed up, or attention to obligation deadlines."
+            title={awardProjectsUnavailable ? "Project award summaries unavailable" : "No recorded awards yet"}
+            description={awardProjectsUnavailable
+              ? "Award records exist, but their project summaries are unavailable in this view."
+              : "Record an award to track its project's reimbursement requests, invoices and obligation dates here."}
           />
         </div>
       ) : (
@@ -276,13 +275,10 @@ export function GrantsAwardsReimbursementSection({
                 </div>
               ) : null}
               <InvoiceRecordComposer
+                workspaceCalendar={workspaceCalendar}
                 workspaceId={workspaceId}
                 projects={[composerStack.project]}
-                fundingAwards={composerStack.awards.map((award) => ({
-                  id: award.id,
-                  title: award.title,
-                  projectId: composerStack.project.id,
-                }))}
+                fundingAwards={composerStack.awards.map(invoiceAwardOption)}
                 canWrite={canWriteInvoices}
                 defaultProjectId={composerStack.project.id}
                 defaultFundingAwardId={composerStack.nextObligationAward?.id ?? composerStack.awards[0]?.id ?? null}
@@ -342,7 +338,7 @@ export function GrantsAwardsReimbursementSection({
                     <div className="space-y-1.5">
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <h3 className="module-record-title">{item.project.name}</h3>
-                        <p className="module-record-stamp">Updated {formatDateTime(item.latestAwardUpdatedAt)}</p>
+                        <p className="module-record-stamp min-w-0 max-w-full shrink whitespace-normal [overflow-wrap:anywhere]">Updated {formatWorkspaceRecordTime(item.latestAwardUpdatedAt, workspaceCalendar)}</p>
                       </div>
                       <p className="module-record-summary">{presentation.reimbursementReason}</p>
                     </div>
@@ -359,7 +355,7 @@ export function GrantsAwardsReimbursementSection({
                       {presentation.retentionHeld ? <span className="module-record-chip">Held from paid requests {formatCurrency(presentation.retentionHeld)}</span> : null}
                       {presentation.overClaimedAmount ? <span className="module-record-chip">Above individual ceilings {formatCurrency(presentation.overClaimedAmount)}</span> : null}
                       {presentation.hasReleasedBalance ? <span className="module-record-chip">Released balance {presentation.releasedAmount === null ? "Unassessed" : formatCurrency(presentation.releasedAmount)}</span> : null}
-                      <span className="module-record-chip">{obligationLabel(item)}</span>
+                      <span className="module-record-chip">{obligationLabel(item, workspaceCalendar)}</span>
                     </div>
 
                     <div className="mt-4 flex flex-wrap gap-3 text-sm font-semibold">
@@ -386,6 +382,7 @@ export function GrantsAwardsReimbursementSection({
                       close-out route had no caller anywhere in the app.
                     */}
                     <FundingAwardCloseoutPanel
+                      workspaceCalendar={workspaceCalendar}
                       projectName={item.project.name}
                       awards={item.awards.map((award) => ({
                         id: award.id,

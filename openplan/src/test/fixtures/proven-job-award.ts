@@ -17,6 +17,7 @@
  *
  * Nothing here is evidence, and no place, run or file is real.
  */
+import { createHash } from "node:crypto";
 import { buildAwardDrawdownLedger, type DrawdownInvoiceLike } from "@/lib/invoicing/drawdown-ledger";
 import {
   INTERIM_DEFAULT_RATIONALE,
@@ -26,7 +27,7 @@ import {
 import {
   buildReimbursementWorksheetHtml,
   summarizeWorksheetCostEntries,
-  WORKSHEET_FOOTER_NOTE,
+  buildWorksheetFooterLabel,
   WORKSHEET_PREPARED_NOTE,
 } from "@/lib/invoicing/reimbursement-worksheet";
 import { awardDrawdownTotals } from "@/lib/dashboard/chart-series";
@@ -95,7 +96,7 @@ export function worksheetHtmlAt(journey: Json, at: string): string {
             basis: journey.closeOut.basis,
             closedOn: journey.closeOut.closedOn,
             note: journey.closeOut.note,
-            releasedAmount: journey.closeOut.releasedAmount === null ? null : Number(journey.closeOut.releasedAmount),
+            releasedAmount: journey.closeOut.releasedAmount ?? null,
           }
         : null,
     },
@@ -118,6 +119,15 @@ function cellLines(html: string): string[] {
     .filter(Boolean);
 }
 
+/** Mirror the download options using this journey's synthetic award, never a real record. */
+export function worksheetFooterAt(journey: Json, at: string): string {
+  const reference = createHash("sha256")
+    .update(`openplan:reimbursement-worksheet:award:v1\0${journey.award.awardId.toLowerCase()}`)
+    .digest("hex").slice(0, 12).toUpperCase();
+  const status = Date.parse(journey.closeOut.closedAt) <= Date.parse(at) ? "fully_spent" : "active";
+  return buildWorksheetFooterLabel({ title: journey.award.title, spending_status: status }, reference);
+}
+
 const RIGHT = 120;
 const FOOTER_INDENT = " ".repeat(90);
 /** Marks a line this file laid out itself, whose spacing is kept; every other line is trimmed. */
@@ -127,7 +137,7 @@ const KEEP = "\u0001";
  * The worksheet HTML laid out as `pdftotext -layout` text, one string per page.
  * Page 1 ends after the award position; the rest is page 2.
  */
-export function worksheetPagesFromHtml(html: string): string[] {
+export function worksheetPagesFromHtml(html: string, footerLabel: string): string[] {
   let body = html.slice(html.indexOf("<body>") + "<body>".length, html.indexOf("</body>"));
   body = body.replace(/<div class="page-footer">[\s\S]*?<\/div>/, "");
   // Figure rows: the label, the amount on its own line at the right, then the note.
@@ -181,7 +191,7 @@ export function worksheetPagesFromHtml(html: string): string[] {
   const parts = [text.slice(0, split), text.slice(split + 2)];
   return parts.map(
     (part, index) =>
-      `${part}\n\n\n${WORKSHEET_PREPARED_NOTE}\n\n${FOOTER_INDENT}${WORKSHEET_FOOTER_NOTE} · Page ${index + 1} of ${parts.length}\n`,
+      `${part}\n\n\n${WORKSHEET_PREPARED_NOTE}\n\n${FOOTER_INDENT}${footerLabel} · Page ${index + 1} of ${parts.length}\n`,
   );
 }
 
@@ -224,7 +234,7 @@ export function screenFiguresAt(journey: Json, at: string, names: readonly strin
 export function syntheticWorksheetPdfText(journey: Json, kind: string): string {
   const download = journey.downloads.find((entry: Json) => entry.pdf === kind);
   if (!download) throw new Error(`the journey has no ${kind} download`);
-  return [SYNTHETIC_PDF_HEADER, worksheetPagesFromHtml(worksheetHtmlAt(journey, download.at)).join("\f")].join("\n");
+  return [SYNTHETIC_PDF_HEADER, worksheetPagesFromHtml(worksheetHtmlAt(journey, download.at), worksheetFooterAt(journey, download.at)).join("\f")].join("\n");
 }
 
 /** The pages of a synthetic "PDF" file: everything after its first line, split at form feeds. */

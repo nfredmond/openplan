@@ -36,7 +36,7 @@ export function GrantsAwardConversionSection({
         <div className="module-section-heading">
           <h2 className="module-section-title">Awarded opportunities without award records</h2>
           <p className="module-section-description">
-            Close the gap between an opportunity marked awarded and the committed award record that reimbursement and invoicing build on.
+            Check the latest notice before recording a commitment. This list includes opportunities marked awarded or with an award notice on file.
           </p>
         </div>
         <StatusBadge tone={awardedOpportunitiesMissingRecords.length > 0 ? "warning" : "success"}>
@@ -98,7 +98,7 @@ export function GrantsAwardConversionSection({
                     </div>
                     <h3 className="mt-3 text-base font-semibold text-foreground [overflow-wrap:anywhere]">{opportunity.title}</h3>
                     <p className="mt-1 text-sm text-muted-foreground">
-                      {opportunity.summary || "This opportunity is marked awarded, but the committed award record has not been logged yet."}
+                      {opportunity.summary || "No award record is linked to this opportunity."}
                     </p>
                   </div>
                   <div className="text-right text-sm">

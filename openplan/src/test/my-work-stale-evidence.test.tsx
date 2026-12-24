@@ -142,7 +142,9 @@ describe("My Work stale evidence", () => {
     );
     const waiting = within(view.getByTestId("my-work-needs-review"));
     expect(waiting.getByRole("link", { name: /Edited corridor packet/ }).getAttribute("href")).toBe("/reports/r-edited#drift-since-generation");
-    expect(waiting.getByTestId("my-work-needs-review-unreadable").textContent).toContain("seeded SS4A applications could not be read");
+    expect(waiting.getByTestId("my-work-needs-review-unreadable").textContent).toBe(
+      "SS4A applications with linked safety evidence could not be read, so this list is incomplete."
+    );
     expect(waiting.queryByText("SS4A planning grant")).toBeNull();
   });
 });

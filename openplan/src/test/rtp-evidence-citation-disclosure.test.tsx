@@ -267,6 +267,7 @@ describe("RTP evidence-run picker — every offered and cited run is disclosed, 
   function renderEditor(overrides?: Partial<Parameters<typeof RtpPriorityScoreEditor>[0]>) {
     const rendered = render(
       <RtpPriorityScoreEditor
+        canWrite
         projectId="p1"
         linkId="link-1"
         initialScores={{}}

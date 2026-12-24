@@ -15,7 +15,7 @@ import {
 import type { ResolvedRtpPriorityCriterion } from "./priority-frameworks";
 
 export type RtpPriorityScores = Record<string, number>;
-export type RtpPriorityTier = "high" | "medium" | "low" | "unscored";
+export type RtpPriorityTier = "high" | "medium" | "low" | "partial" | "unscored";
 
 /**
  * Safe as a module constant BECAUSE the criteria taxonomy is jurisdiction-
@@ -54,6 +54,7 @@ export interface RtpPriorityScoreSummary {
 
 export function tierForComposite(composite: number, scoredCriteria: number): RtpPriorityTier {
   if (scoredCriteria === 0) return "unscored";
+  if (scoredCriteria < RTP_PRIORITY_CRITERIA.length) return "partial";
   if (composite >= 60) return "high";
   if (composite >= 30) return "medium";
   return "low";
@@ -136,45 +137,55 @@ const TIER_PHRASE: Record<RtpPriorityTier, string> = {
   high: "a high-priority project",
   medium: "a moderate-priority project",
   low: "a lower-priority project",
+  partial: "a partial assessment with no priority tier",
   unscored: "not yet scored against the RTP priority criteria",
 };
 
 function buildNarrative(summary: RtpPriorityScoreSummary, drivers: RtpPriorityDriver[]): string {
+  const coverage = `Recorded ratings cover ${summary.scoredCriteria} of ${RTP_PRIORITY_CRITERIA.length} criteria. The score includes the weight of every criterion.`;
+  const unrated = summary.scoredCriteria < RTP_PRIORITY_CRITERIA.length
+    ? " Unrated criteria remain unassessed and contribute no points."
+    : "";
   if (summary.scoredCriteria === 0) {
-    return "This project has not yet been scored against the RTP priority criteria (VMT, GHG, safety, equity, and local/state/federal alignment).";
+    return `This project has not yet been scored against the RTP priority criteria (VMT, GHG, safety, equity, and local/state/federal alignment). ${coverage}${unrated}`;
   }
 
   const top = drivers.slice(0, 3);
-  const topPhrase = top
-    .map((driver) => `${driver.label.toLowerCase()} (${driver.ratingLabel.toLowerCase()})`)
-    .join(", ");
+  const topPhrase = new Intl.ListFormat("en-US").format(
+    top.map((driver) => `"${driver.label}" (${driver.ratingLabel.toLowerCase()})`)
+  );
+  const ratingPhrase = top.length === 1 ? "The largest contribution comes from" : "The largest contributions come from";
 
   const levels = Array.from(new Set(top.map((driver) => RTP_PRIORITY_LEVEL_LABEL[driver.level].toLowerCase())));
-  const levelPhrase = levels.length > 0 ? ` It advances ${levels.join(", ")} priorities` : "";
-  // Uncited drivers contribute no parenthetical. When nothing is cited the
-  // clause disappears entirely rather than degrading to an empty "()" — or,
-  // as it did before this registry existed, to another jurisdiction's law.
+  const levelNames = new Intl.ListFormat("en-US").format(levels);
+  const levelPhrase = top.length === 1
+    ? ` This criterion addresses ${levelNames} priorities`
+    : ` These criteria address ${levelNames} priorities`;
+  // Cite only the supplied framework's bases for the leading rated criteria.
+  // With no basis, keep the sentence ending at the priority levels.
   const bases = Array.from(
     new Set(top.map((driver) => driver.policyBasis).filter((basis): basis is string => Boolean(basis)))
   );
-  const basisPhrase = bases.length > 0 ? ` (${bases.join("; ")})` : "";
+  const basisPhrase = bases.length > 0 ? ` (${bases.join(", ")})` : "";
 
-  return `Scores ${summary.composite}/100: ${TIER_PHRASE[summary.tier]}. Its strongest contributions are ${topPhrase}.${levelPhrase}${basisPhrase}.`;
+  const description = unrated ? "partial score, no priority tier" : TIER_PHRASE[summary.tier];
+  return `Scores ${summary.composite}/100 (${description}). ${coverage}${unrated} ${ratingPhrase} ${topPhrase}.${levelPhrase}${basisPhrase}.`;
 }
 
 export interface RtpPortfolioPrioritySummary {
   projectCount: number;
-  scoredCount: number;
+  scoredCount: number; // projects with at least one recorded rating, including partial assessments
+  completeCount: number;
+  partialCount: number;
   tierCounts: Record<RtpPriorityTier, number>;
-  averageComposite: number; // average composite of the scored projects
+  averageComposite: number | null; // complete assessments only; null when none are complete
   topCriteria: Array<{ key: string; label: string; policyBasis: string | null; totalContribution: number }>;
   narrative: string;
 }
 
 /**
- * Synthesize a plan-level "why" across a cycle's scored project links: the tier
- * mix, average score, and the portfolio's strongest collective priorities. This
- * is the board/community-ready statement of what the plan prioritizes and why.
+ * Describe assessment coverage, complete-only tiers and average, and weighted
+ * contributions across all recorded ratings without ranking incomplete projects.
  */
 export function buildPortfolioPriorityNarrative(
   scoresList: unknown[],
@@ -182,13 +193,14 @@ export function buildPortfolioPriorityNarrative(
 ): RtpPortfolioPrioritySummary {
   const basisByKey = new Map(criteria.map((criterion) => [criterion.key, criterion.policyBasis]));
   const summaries = scoresList.map((scores) => computeRtpPriorityScore(scores));
-  const tierCounts: Record<RtpPriorityTier, number> = { high: 0, medium: 0, low: 0, unscored: 0 };
+  const tierCounts: Record<RtpPriorityTier, number> = { high: 0, medium: 0, low: 0, partial: 0, unscored: 0 };
   for (const summary of summaries) tierCounts[summary.tier] += 1;
 
   const scored = summaries.filter((summary) => summary.scoredCriteria > 0);
-  const averageComposite = scored.length
-    ? Math.round(scored.reduce((sum, summary) => sum + summary.composite, 0) / scored.length)
-    : 0;
+  const complete = summaries.filter((summary) => summary.scoredCriteria === RTP_PRIORITY_CRITERIA.length);
+  const averageComposite = complete.length
+    ? Math.round(complete.reduce((sum, summary) => sum + summary.composite, 0) / complete.length)
+    : null;
 
   const contributionByKey = new Map<string, number>();
   for (const raw of scoresList) {
@@ -212,6 +224,8 @@ export function buildPortfolioPriorityNarrative(
   return {
     projectCount: scoresList.length,
     scoredCount: scored.length,
+    completeCount: complete.length,
+    partialCount: tierCounts.partial,
     tierCounts,
     averageComposite,
     topCriteria,
@@ -223,24 +237,57 @@ function buildPortfolioNarrative(
   projectCount: number,
   scoredCount: number,
   tierCounts: Record<RtpPriorityTier, number>,
-  averageComposite: number,
+  averageComposite: number | null,
   topCriteria: RtpPortfolioPrioritySummary["topCriteria"],
 ): string {
   if (projectCount === 0) return "No projects are linked to this cycle yet.";
+  const completeCount = tierCounts.high + tierCounts.medium + tierCounts.low;
+  const projects = projectCount === 1 ? "1 linked project" : `${projectCount} linked projects`;
+  const coverage = `${projects} (${completeCount} complete, ${tierCounts.partial} partial and ${tierCounts.unscored} unrated).`;
+  const rule = `Priority tiers and averages require ratings on all ${RTP_PRIORITY_CRITERIA.length} criteria.`;
   if (scoredCount === 0) {
-    return `${projectCount} project${projectCount === 1 ? "" : "s"} linked; none scored against the RTP priority criteria yet.`;
+    return `${coverage} ${rule} No priority tiers or average are available.`;
   }
 
-  const mix = `${tierCounts.high} high · ${tierCounts.medium} moderate · ${tierCounts.low} lower priority`;
-  const focus = topCriteria.map((criterion) => criterion.label.toLowerCase()).join(", ");
+  const mix = completeCount > 0
+    ? ` Complete assessments include ${tierCounts.high} high, ${tierCounts.medium} moderate and ${tierCounts.low} lower priority.`
+    : " No complete assessments are available.";
+  const average = averageComposite === null
+    ? ""
+    : ` The average score for complete assessments (${completeCount} of ${projectCount}) is ${averageComposite}/100.`;
+  const focus = new Intl.ListFormat("en-US").format(topCriteria.map((criterion) => `"${criterion.label}"`));
   const bases = Array.from(
     new Set(
       topCriteria.map((criterion) => criterion.policyBasis).filter((basis): basis is string => Boolean(basis))
     )
   );
-  const basisPhrase = bases.length > 0 ? ` (${bases.join("; ")})` : "";
+  const basisPhrase = bases.length > 0 ? ` (${bases.join(", ")})` : "";
+  const scope = projectCount === 1 ? "For this project" : `Across all recorded ratings (${scoredCount} of ${projectCount} projects)`;
+  const limits = tierCounts.partial > 0 ? " Partial scores carry no rank." : "";
+  return `${coverage} ${rule}${mix}${average}${limits} ${scope}, ${focus} contributed the most weighted points${basisPhrase}.`;
+}
 
-  return `Across ${projectCount} linked project${projectCount === 1 ? "" : "s"} (${mix}), this portfolio's strongest collective focus is ${focus}, advancing those priorities${basisPhrase}. Average priority score of scored projects: ${averageComposite}/100.`;
+/** Rank complete assessments by score; leave incomplete assessments in their source order. */
+export function compareRtpPriorityAssessments(
+  a: Pick<RtpPriorityScoreSummary, "composite" | "scoredCriteria">,
+  b: Pick<RtpPriorityScoreSummary, "composite" | "scoredCriteria">,
+): number {
+  const aComplete = a.scoredCriteria === RTP_PRIORITY_CRITERIA.length;
+  const bComplete = b.scoredCriteria === RTP_PRIORITY_CRITERIA.length;
+  if (aComplete && bComplete) return b.composite - a.composite;
+  return Number(bComplete) - Number(aComplete);
+}
+
+/** Keep score coverage beside the label on each reading surface. */
+export function priorityAssessmentLabel(
+  summary: Pick<RtpPriorityScoreSummary, "composite" | "scoredCriteria" | "tier">,
+): string {
+  const coverage = `${summary.scoredCriteria} of ${RTP_PRIORITY_CRITERIA.length} criteria rated`;
+  if (summary.scoredCriteria === 0) return `Unscored · ${coverage}`;
+  const label = summary.scoredCriteria < RTP_PRIORITY_CRITERIA.length
+    ? `Partial score ${summary.composite}/100`
+    : `Priority ${summary.composite}/100 (${priorityTierLabel(summary.tier)})`;
+  return `${label} · ${coverage}`;
 }
 
 export function priorityTierTone(tier: RtpPriorityTier): "success" | "info" | "warning" | "neutral" {
@@ -254,5 +301,6 @@ export function priorityTierLabel(tier: RtpPriorityTier): string {
   if (tier === "high") return "High priority";
   if (tier === "medium") return "Moderate priority";
   if (tier === "low") return "Lower priority";
+  if (tier === "partial") return "Partial score";
   return "Unscored";
 }

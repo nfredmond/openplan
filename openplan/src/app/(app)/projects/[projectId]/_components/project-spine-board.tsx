@@ -10,6 +10,9 @@ import { fmtDateTime } from "./_helpers";
 
 // Links and freshness answer different questions. Keep both existing section anchors for saved links.
 
+// Keep the status column aligned with its heading. Longer labels wrap within it.
+const outputColumns = "md:grid-cols-[minmax(0,0.75fr)_8.5rem_minmax(0,1.25fr)]";
+
 function readinessClass(readiness: string) {
   switch (readiness) {
     case "ready":
@@ -39,21 +42,14 @@ export function ProjectSpineBoard({
   summary: ProjectSpineCrosslinkSummary;
   rollup: ProjectSpineReadinessRollup;
 }) {
-  // Written out as literal class names, never assembled from a number: Tailwind
-  // scans source text for the classes it emits, so `grid-cols-${n}` compiles to
-  // no CSS at all and the tiles silently stack.
-  const optionalTileCount = (summary.schemaPendingCount > 0 ? 1 : 0) + (summary.unreadableCount > 0 ? 1 : 0);
-  const statGridClass =
-    optionalTileCount === 2 ? "grid-cols-5" : optionalTileCount === 1 ? "grid-cols-4" : "grid-cols-3";
-
-  const firstOperatorCheck =
+  const firstCheck =
     rollup.lanes.find((lane) => lane.status === "stale_needs_review") ??
-    rollup.lanes.find((lane) => lane.status === "missing_not_linked") ??
-    rollup.lanes[0] ??
-    null;
+    rollup.lanes.find((lane) => lane.status === "unreadable") ??
+    rollup.lanes.find((lane) => lane.status === "schema_pending") ??
+    rollup.lanes.find((lane) => lane.status === "missing_not_linked");
 
   return (
-    <article id="project-spine-crosslinks" className="module-section-surface scroll-mt-24">
+    <article id="project-spine-crosslinks" tabIndex={-1} className="module-section-surface scroll-mt-24">
       <div className="module-section-header">
         <div className="flex items-center gap-3">
           <span className="flex h-11 w-11 items-center justify-center rounded-[0.5rem] bg-[color:var(--pine)]/10 text-[color:var(--pine)]">
@@ -88,7 +84,6 @@ export function ProjectSpineBoard({
             </p>
           </div>
           <p className="text-sm leading-relaxed text-muted-foreground">
-            <span className="font-semibold text-foreground">Next:</span>{" "}
             {summary.stateNextAction}
           </p>
         </div>
@@ -97,115 +92,68 @@ export function ProjectSpineBoard({
       <div className="mt-5 grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(17rem,20rem)]">
         <div className="module-record-list">
           {summary.rows.map((row) => (
-            <Link
-              key={row.id}
-              href={row.href}
-              className={`module-record-row is-interactive overflow-hidden ${readinessClass(row.readiness)}`}
-            >
-              <span
-                aria-hidden="true"
-                className={`absolute inset-y-0 left-0 w-1 ${readinessRailClass(row.readiness)}`}
-              />
-              <div className="module-record-head pl-2">
-                <div className="module-record-main">
-                  <h3 className="module-record-title">{row.lane}</h3>
-                  <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                    <p className="module-record-stamp">{row.statusLabel}</p>
-                    <span className="text-label font-semibold text-muted-foreground">
-                      {row.sourceState === "unreadable"
-                        ? "Unavailable"
-                        : row.sourceState === "schema_pending"
-                          ? "Setup needed"
-                          : row.readiness === "ready"
-                            ? "Ready"
-                            : row.readiness === "attention"
-                              ? "Needs review"
-                              : "Not linked"}
+            <article key={row.id} className={`module-record-row min-w-0 ${readinessClass(row.readiness)}`}>
+              <span aria-hidden="true" className={`absolute inset-y-0 left-0 w-1 ${readinessRailClass(row.readiness)}`} />
+              <div className="space-y-2 pl-2">
+                <Link
+                  href={row.href}
+                  className="block rounded-sm underline-offset-4 hover:underline"
+                >
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                    <h3 className="module-record-title">{row.lane}</h3>
+                    <span className="inline-flex items-center gap-1 text-sm font-medium underline">
+                      {row.actionLabel}<ArrowRight aria-hidden="true" className="h-3.5 w-3.5" />
                     </span>
                   </div>
-                  <p className="module-record-summary">{row.headline}</p>
-                </div>
-                <span className="inline-flex items-center gap-1 text-xs font-semibold text-foreground/80">
-                  {row.actionLabel}
-                  <ArrowRight className="h-3.5 w-3.5" />
-                </span>
+                  <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                    <p className="module-record-stamp">{row.statusLabel}</p>
+                    <span className="text-xs font-medium">
+                      {row.sourceState === "unreadable" ? "Unavailable"
+                        : row.sourceState === "schema_pending" ? "Setup needed"
+                          : row.readiness === "ready" ? "Ready" : row.readiness === "attention" ? "Needs review" : "Not linked"}
+                    </span>
+                  </div>
+                </Link>
+                <p className="text-sm leading-relaxed">{row.headline}</p>
+                <p className="text-xs leading-relaxed text-muted-foreground">{row.detail}</p>
+                <p className="text-sm leading-relaxed">{row.nextAction}</p>
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  <span className="font-semibold">Limits. </span>{row.caveat}
+                </p>
+                <details className="text-sm">
+                  <summary className="cursor-pointer py-1 font-medium">
+                    {row.sourceLabel}<span className="sr-only"> for {row.lane}</span>
+                  </summary>
+                  <div className="space-y-2 text-sm text-muted-foreground">
+                    <p>{row.sourceDetail}</p>
+                    <p>{row.evidence}</p>
+                  </div>
+                </details>
               </div>
-              <div className="grid gap-3 pl-2 md:grid-cols-[0.74fr_1.26fr]">
-                <div className="space-y-2">
-                  <p className="text-xs font-medium text-muted-foreground">
-                    {row.detail}
-                  </p>
-                  <p className="text-label font-semibold text-foreground/70">
-                    {row.sourceLabel}
-                  </p>
-                  <p className="text-xs leading-relaxed text-muted-foreground">{row.sourceDetail}</p>
-                </div>
-                <div className="space-y-2 text-xs leading-relaxed text-muted-foreground">
-                  <p>{row.evidence}</p>
-                  <p>
-                    <span className="font-semibold text-foreground/80">Next:</span> {row.nextAction}
-                  </p>
-                  <p>
-                    <span className="font-semibold text-foreground/80">Caveat:</span> {row.caveat}
-                  </p>
-                </div>
-              </div>
-            </Link>
+            </article>
           ))}
         </div>
 
-        <section aria-labelledby="project-record-status" className="rounded-[0.5rem] border border-border/70 bg-background/75 p-4">
-          <h3 id="project-record-status" className="text-sm font-semibold text-foreground">Record status</h3>
-          <div className={`mt-4 grid ${statGridClass} gap-3 text-center`}>
-            <div>
-              <p className="text-xl font-semibold text-foreground">{summary.readyCount}</p>
-              <p className="text-label text-muted-foreground">ready</p>
-            </div>
-            <div>
-              <p className="text-xl font-semibold text-foreground">{summary.attentionCount}</p>
-              <p className="text-label text-muted-foreground">review</p>
-            </div>
-            <div>
-              <p className="text-xl font-semibold text-foreground">{summary.missingCount}</p>
-              <p className="text-label text-muted-foreground">missing</p>
-            </div>
-            {summary.schemaPendingCount > 0 ? (
-              <div>
-                <p className="text-xl font-semibold text-foreground">{summary.schemaPendingCount}</p>
-                <p className="text-label text-muted-foreground">setup</p>
-              </div>
-            ) : null}
-            {summary.unreadableCount > 0 ? (
-              <div>
-                <p className="text-xl font-semibold text-foreground">{summary.unreadableCount}</p>
-                <p className="text-label text-muted-foreground">failed</p>
-              </div>
-            ) : null}
-          </div>
-          <div className="mt-5 border-t border-border/70 pt-4">
-            <h3 className="text-sm font-semibold text-foreground">Priority action</h3>
-            <p className="mt-2 text-label font-semibold text-muted-foreground">{summary.leadAction.lane}</p>
-            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-              {summary.leadAction.headline}
-            </p>
-            <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
-              <span className="font-semibold text-foreground">Next:</span> {summary.leadAction.nextAction}
-            </p>
-            <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
-              <span className="font-semibold text-foreground/80">Caveat:</span> {summary.leadAction.caveat}
-            </p>
-            <Link
-              href={summary.leadAction.href}
-              className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-primary transition hover:text-primary/80"
-            >
-              {summary.leadAction.actionLabel}
-              <ArrowRight className="h-4 w-4" />
-            </Link>
-          </div>
-        </section>
+        <aside className="rounded-[0.5rem] border border-border/70 bg-background/75 p-4">
+          <h3 className="text-sm font-semibold text-foreground">Record status</h3>
+          <dl className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm">
+            <div><dt>Ready</dt><dd>{summary.readyCount}</dd></div>
+            <div><dt>Review</dt><dd>{summary.attentionCount}</dd></div>
+            <div><dt>Missing</dt><dd>{summary.missingCount}</dd></div>
+            {summary.schemaPendingCount > 0 ? <div><dt>Pending setup</dt><dd>{summary.schemaPendingCount}</dd></div> : null}
+            {summary.unreadableCount > 0 ? <div><dt>Unreadable</dt><dd>{summary.unreadableCount}</dd></div> : null}
+          </dl>
+          <Link
+            href={summary.leadAction.href}
+            className="mt-4 inline-flex items-center gap-2 text-sm font-semibold underline underline-offset-4"
+          >
+            {summary.leadAction.actionLabel}
+            <ArrowRight aria-hidden="true" className="h-4 w-4" />
+          </Link>
+        </aside>
       </div>
 
-      <div id="project-spine-readiness" className="mt-6 scroll-mt-24 border-t border-border/70 pt-6">
+      <div id="project-spine-readiness" tabIndex={-1} className="mt-6 scroll-mt-24 border-t border-border/70 pt-6">
         <div className="grid gap-4 lg:grid-cols-[0.86fr_1.14fr]">
           <div className="rounded-[0.75rem] border border-border/70 bg-background/80 p-5">
             <div className="flex items-start gap-3">
@@ -238,38 +186,43 @@ export function ProjectSpineBoard({
               Latest source change: {rollup.latestSourceUpdatedAt ? fmtDateTime(rollup.latestSourceUpdatedAt) : "Not available"}
               {rollup.reviewedAgainstAt ? ` · Reviewed against packet ${fmtDateTime(rollup.reviewedAgainstAt)}` : " · No generated packet baseline yet"}
             </p>
-            {firstOperatorCheck ? (
+            {firstCheck ? (
               <div className="mt-4 rounded-[0.55rem] border border-border/70 bg-card/70 p-3 text-sm leading-relaxed">
                 <p className="text-label font-semibold text-muted-foreground">
                   First review
                 </p>
-                <p className="mt-1 font-semibold text-foreground">{firstOperatorCheck.label}</p>
-                <p className="mt-1 text-muted-foreground">{firstOperatorCheck.detail}</p>
+                <p className="mt-1 font-semibold text-foreground">{firstCheck.label}</p>
+                <p className="mt-1 text-muted-foreground">{firstCheck.detail}</p>
               </div>
             ) : null}
           </div>
 
           <div className="overflow-hidden rounded-[0.75rem] border border-border/70 bg-card/70">
-            <div className="grid grid-cols-[1fr_auto] gap-3 border-b border-border/70 px-4 py-3 text-label font-semibold text-muted-foreground md:grid-cols-[0.62fr_0.4fr_1.1fr]">
+            <div className={`hidden gap-3 border-b border-border/70 px-4 py-3 text-label font-semibold text-muted-foreground md:grid ${outputColumns}`}>
               <span>Output</span>
               <span>Status</span>
-              <span className="hidden md:block">Operator note</span>
+              <span className="hidden md:block">What changed</span>
             </div>
             <div className="divide-y divide-border/70">
               {rollup.lanes.map((lane) => (
-                <div key={lane.key} className="grid gap-3 px-4 py-3 md:grid-cols-[0.62fr_0.4fr_1.1fr]">
+                <div key={lane.key} className={`grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2 px-4 py-3 md:gap-3 ${outputColumns}`}>
                   <div className="min-w-0">
                     <p className="text-sm font-semibold text-foreground">{lane.label}</p>
                     <p className="mt-0.5 text-xs text-muted-foreground">{lane.countLabel}</p>
                   </div>
                   <div>
-                    <StatusBadge tone={lane.tone} className="min-h-7">
+                    <StatusBadge tone={lane.tone} className="min-h-7 max-w-full whitespace-normal [overflow-wrap:anywhere]">
                       {formatProjectSpineReadinessStatus(lane.status)}
                     </StatusBadge>
                   </div>
-                  <div className="text-sm leading-relaxed">
+                  <div className="col-span-2 min-w-0 text-sm leading-relaxed [overflow-wrap:anywhere] md:col-span-1">
                     <p className="font-medium text-foreground/90">{lane.headline}</p>
-                    <p className="mt-1 text-muted-foreground">{lane.detail}</p>
+                    <details className="mt-1">
+                      <summary className="cursor-pointer py-1 text-xs font-medium">
+                        Details<span className="sr-only"> for {lane.label}</span>
+                      </summary>
+                      <p className="text-muted-foreground">{lane.detail}</p>
+                    </details>
                     <p className="mt-1 text-label text-muted-foreground">
                       Source {lane.latestSourceUpdatedAt ? fmtDateTime(lane.latestSourceUpdatedAt) : "not recorded"}
                       {lane.reviewedAgainstAt ? ` · Baseline ${fmtDateTime(lane.reviewedAgainstAt)}` : " · No packet baseline"}

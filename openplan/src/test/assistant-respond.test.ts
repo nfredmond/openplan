@@ -39,6 +39,7 @@ function buildProjectContextWithOverdue(overdueDecisionCount: number): ProjectAs
       openCount: 2,
       closingSoonCount: 1,
       overdueDecisionCount,
+      activePursueCount: 0,
       pursueCount: 0,
       awardCount: 0,
       awardRecordCount: 0,
@@ -50,6 +51,7 @@ function buildProjectContextWithOverdue(overdueDecisionCount: number): ProjectAs
       reimbursementPacketCount: 0,
       exactInvoiceAwardRelink: null,
       leadOpportunity: {
+        hasSourceBackedIssuance: false,
         id: "opp-overdue",
         title: "ATP Cycle 8",
         status: "open",
@@ -148,6 +150,7 @@ function buildProgramContextWithOverdue(overdueDecisionCount: number): ProgramAs
       openCount: 2,
       closingSoonCount: 1,
       overdueDecisionCount,
+      activePursueCount: 0,
       pursueCount: 0,
       awardCount: 0,
       awardRecordCount: 0,
@@ -156,9 +159,12 @@ function buildProgramContextWithOverdue(overdueDecisionCount: number): ProgramAs
       requestedReimbursementAmount: null,
       uninvoicedAwardAmount: null,
       reimbursementStatus: null,
+      awardsOnPrimaryProject: true,
+      projectNeedReadable: true,
       reimbursementPacketCount: 0,
       exactInvoiceAwardRelink: null,
       leadOpportunity: {
+        hasSourceBackedIssuance: false,
         id: "opp-program-overdue",
         title: "RAISE 2026",
         status: "open",
@@ -262,6 +268,7 @@ describe("assistant response builders", () => {
         openCount: 0,
         closingSoonCount: 0,
         overdueDecisionCount: 0,
+        activePursueCount: 0,
         pursueCount: 0,
         awardCount: 0,
         awardRecordCount: 0,
@@ -714,7 +721,11 @@ describe("assistant response builders", () => {
     context.fundingSummary.uninvoicedAwardAmount = 0;
     const assessed = buildAssistantResponse(context, `${kind}-funding`);
     expect(assessed.evidence).toContain("Uninvoiced awards: $0");
-    expect(assessed.findings.join(" ")).not.toContain("unassessed");
+    expect(assessed.findings).toContain("No uninvoiced balance remains on the linked awards.");
+    expect(assessed.findings.join(" ")).not.toContain("Reimbursement availability is unassessed");
+    if (kind === "program") {
+      expect(assessed.findings).toContain("The gap against the primary project's funding need is unassessed.");
+    }
   });
 
   it("leads the project funding response summary with overdue decisions ahead of closing-soon count", () => {
@@ -845,7 +856,7 @@ describe("assistant response builders", () => {
     );
   });
 
-  it("names the specific lead award opportunity in project preview and project funding narration", () => {
+  it.each(["awarded", "open"])("names the specific lead award opportunity in project preview and project funding narration, status %s", (status) => {
     const baseContext = buildProjectContextWithOverdue(0);
     const context: ProjectAssistantContext = {
       ...baseContext,
@@ -860,7 +871,7 @@ describe("assistant response builders", () => {
         leadAwardOpportunity: {
           id: "opp-awarded",
           title: "HSIP Cycle 11",
-          status: "awarded",
+          status,
           decisionState: "pursue",
           closesAt: null,
           decisionDueAt: null,
@@ -870,6 +881,10 @@ describe("assistant response builders", () => {
 
     const preview = buildAssistantPreview(context);
     const response = buildAssistantResponse(context, "project-funding");
+    expect(preview.operatorCue?.detail).toContain("marked awarded or has documented issuance");
+    expect(preview.operatorCue?.detail).not.toContain("already marked awarded");
+    const conversion = response.quickLinks?.find((link) => link.id === "project-record-awarded-funding");
+    expect(conversion?.reason).toContain("marked awarded or has documented issuance");
 
     expect(preview.facts.join(" ")).toContain("Award record still needed for HSIP Cycle 11.");
     expect(preview.operatorCue?.title).toContain("awarded opportunity needs a record");
@@ -882,7 +897,7 @@ describe("assistant response builders", () => {
     );
   });
 
-  it("names the specific lead award opportunity in program preview and program funding narration", () => {
+  it.each(["awarded", "open"])("names the specific lead award opportunity in program preview and program funding narration, status %s", (status) => {
     const baseContext = buildProgramContextWithOverdue(0);
     const context: ProgramAssistantContext = {
       ...baseContext,
@@ -897,7 +912,7 @@ describe("assistant response builders", () => {
         leadAwardOpportunity: {
           id: "opp-program-awarded",
           title: "Caltrans SCCP",
-          status: "awarded",
+          status,
           decisionState: "pursue",
           closesAt: null,
           decisionDueAt: null,
@@ -907,6 +922,10 @@ describe("assistant response builders", () => {
 
     const preview = buildAssistantPreview(context);
     const response = buildAssistantResponse(context, "program-funding");
+    expect(preview.operatorCue?.detail).toContain("marked awarded or has documented issuance");
+    expect(preview.operatorCue?.detail).not.toContain("already marked awarded");
+    const conversion = response.quickLinks?.find((link) => link.id === "program-record-awarded-funding");
+    expect(conversion?.reason).toContain("marked awarded or has documented issuance");
 
     expect(preview.facts.join(" ")).toContain("Award record still needed for Caltrans SCCP.");
     expect(preview.operatorCue?.detail).toContain(
@@ -1071,13 +1090,13 @@ describe("the workspace funding answers count projects in plain words", () => {
       key: "relink-project-invoice-awards",
       moduleKey: "grants",
       moduleLabel: "Grants",
-      title: "Relink invoice reimbursement records",
-      detail: "Link the invoice to its award.",
+      title: "Review possible invoice award links",
+      detail: "Review the possible invoice award link and confirm eligibility, award terms and responsible approval.",
       href: "/projects/project-relink#project-invoices",
       targetProjectId: "project-relink",
       tone: "warning",
       priority: 4,
-      badges: [{ label: "Exact relinks", value: projectCount }],
+      badges: [{ label: "Possible links", value: projectCount }],
     };
   }
 
@@ -1136,19 +1155,26 @@ describe("the workspace funding answers count projects in plain words", () => {
     );
   });
 
-  it("says which projects have an invoice to link to their award", () => {
+  it("keeps possible workspace invoice award links subject to review", () => {
     const one = fundingWorkspace({}, [relinkCommand(1)]);
     const two = fundingWorkspace({}, [relinkCommand(2)]);
 
     expect(buildAssistantResponse(one, "workspace-funding").summary).toMatch(
-      /^1 project has an invoice that can be linked to its funding award, so /
+      /^1 project has a possible invoice award link to review\. Confirm eligibility, award terms and responsible approval before linking\./
     );
     expect(buildAssistantResponse(two, "workspace-funding").summary).toMatch(
-      /^2 projects have an invoice that can be linked to their funding award, so /
+      /^2 projects have possible invoice award links to review\. Confirm eligibility, award terms and responsible approval before linking\./
     );
     expect(buildAssistantResponse(two, "workspace-overview").findings).toContain(
-      "2 projects have an invoice that can be linked to their funding award."
+      "2 projects have possible invoice award links to review."
     );
+    for (const context of [one, two]) {
+      const response = buildAssistantResponse(context, "workspace-funding");
+      expect(response.summary).toContain("This suggestion does not authorize a link.");
+      expect(response.nextSteps.join(" ")).toContain("responsible approval before linking");
+      expect(buildAssistantPreview(context).summary).toContain("possible invoice award link");
+      expect(everythingShown(context)).not.toMatch(/exact and ready|relinks ready|can be linked|safely relinked/i);
+    }
   });
 
   it("never shows a planner a funding lane or an anchor", () => {
@@ -1165,6 +1191,123 @@ describe("the workspace funding answers count projects in plain words", () => {
       expect(shown).not.toMatch(/\blanes?\b/i);
       expect(shown).not.toMatch(/\banchors?\b/i);
       expect(shown).not.toMatch(/missing a funding targets/);
+    }
+  });
+});
+
+
+describe("project and program invoice award suggestion wording", () => {
+  it.each(["project", "program"] as const)("keeps %s proposed links subject to review and human approval", (kind) => {
+    const context = kind === "project" ? buildProjectContextWithOverdue(0) : buildProgramContextWithOverdue(0);
+    Object.assign(context.fundingSummary, {
+      closingSoonCount: 0, activePursueCount: 1, pursueCount: 1, leadOpportunity: null, awardCount: 1,
+      exactInvoiceAwardRelink: { invoiceId: "invoice-suggested", fundingAwardId: "award-suggested" },
+    });
+    const preview = buildAssistantPreview(context);
+    const response = buildAssistantResponse(context, `${kind}-funding`);
+    const surfaces = [
+      preview.facts.join(" "), preview.operatorCue?.detail ?? "", response.summary,
+      response.findings.join(" "), ...response.nextSteps,
+    ];
+    expect(preview.operatorCue?.title).toBe("Review proposed invoice award link");
+    expect(response.summary).toContain("suggested invoice award link");
+    expect(response.nextSteps.join(" ")).toContain("suggested invoice award link");
+    for (const surface of surfaces.filter((text) => /suggested invoice award link/.test(text))) {
+      expect(surface).toContain("human approval before linking");
+    }
+    expect(preview.facts.join(" ")).toContain("Verify eligibility and award terms");
+    expect(preview.operatorCue?.detail).toContain("Verify eligibility and award terms");
+    expect(response.findings.join(" ")).toContain("Verify eligibility and award terms");
+    expect(response.nextSteps.join(" ")).toContain("Verify eligibility and award terms");
+    expect(response.evidence).toContain("Suggested invoice award link: Review and human approval required");
+    const shown = JSON.stringify([preview, response]);
+    expect(shown).not.toMatch(/exact (?:invoice|match|relink)|relink is ready|repaired directly|safe enough to auto-execute|eligible invoice/i);
+  });
+
+  it("does not attach another project's award or packet to the primary project in program advice", () => {
+    const context = buildProgramContextWithOverdue(0);
+    Object.assign(context.fundingSummary, {
+      awardCount: 1, awardsOnPrimaryProject: false, reimbursementPacketCount: 9, uninvoicedAwardAmount: 400,
+      exactInvoiceAwardRelink: { invoiceId: "old", fundingAwardId: "elsewhere" }, closingSoonCount: 0,
+    });
+    const preview = buildAssistantPreview(context);
+    const response = buildAssistantResponse(context, "program-funding");
+    expect(preview.facts.join(" ")).toContain("1 committed award is recorded for this program, with $400 not yet invoiced.");
+    expect(preview.operatorCue?.title).toBe("$400 remains uninvoiced");
+    expect(preview.operatorCue?.detail).toContain("each program award and its invoices in Grants");
+    expect(response.summary).toContain("$400 of committed awards is still uninvoiced");
+    expect(response.evidence).toContain("Primary project reimbursement packets: Unassessed");
+    expect(response.evidence).toContain("Suggested invoice award link: None from this context");
+    expect(response.findings.join(" ")).toContain("The primary project alone cannot establish an invoice link.");
+    expect(response.nextSteps.join(" ")).toContain("/grants#grants-awards-reimbursement");
+    expect(JSON.stringify([preview, response])).not.toMatch(/#project-invoices|9 reimbursement packets|suggested invoice award link|No uncovered linked-project/);
+  });
+
+  it.each(["project", "program"] as const)("describes absent %s suggestions without claiming execution eligibility", (kind) => {
+    const context = kind === "project" ? buildProjectContextWithOverdue(0) : buildProgramContextWithOverdue(0);
+    const response = buildAssistantResponse(context, `${kind}-funding`);
+    expect(response.findings.join(" ")).toContain("Review the project register without preselecting a pair");
+    expect(response.evidence).toContain("Suggested invoice award link: None from this context");
+    expect(JSON.stringify(response)).not.toMatch(/exact invoice relink ready|safe enough to auto-execute/i);
+  });
+});
+
+describe("issuance guidance and unknown opportunity counts", () => {
+  it.each(["project", "program"] as const)("does not advise a new %s decision when every issued opportunity already has an award", (kind) => {
+    const context = kind === "project" ? buildProjectContextWithOverdue(0) : buildProgramContextWithOverdue(0);
+    Object.assign(context.fundingSummary, {
+      opportunityCount: 1, openCount: 1, closingSoonCount: 0, overdueDecisionCount: 0, pursueCount: 0,
+      awardRecordCount: 0, awardCount: 1, leadOpportunity: null, leadAwardOpportunity: null,
+      leadClosingOpportunity: null, leadOverdueOpportunity: null, exactInvoiceAwardRelink: null,
+      uninvoicedAwardAmount: 0, gapAmount: null,
+    });
+    const preview = buildAssistantPreview(context);
+    const response = buildAssistantResponse(context, `${kind}-funding`);
+    expect(response.findings).toContain("No open or upcoming opportunity is awaiting a decision.");
+    expect(response.nextSteps[0]).toContain("review issuance and linked award records");
+    expect(JSON.stringify([preview.facts, response])).not.toMatch(/Lead decision to advance|lead grant decision to advance|confirm pursue, monitor, or skip|At least one linked.*already marked pursue/);
+    expect(response.evidence).toContain("Pursue decisions: 0");
+    expect(response.findings.join(" ")).toContain("1 open or upcoming");
+  });
+
+  it.each(["project", "program"] as const)("uses a short %s fallback for unknown counts in previews and funding responses", (kind) => {
+    const context = kind === "project" ? buildProjectContextWithOverdue(0) : buildProgramContextWithOverdue(0);
+    Object.assign(context.fundingSummary, {
+      opportunityCount: null, openCount: null, closingSoonCount: null, overdueDecisionCount: null,
+      activePursueCount: null,
+      pursueCount: null, awardRecordCount: null, gapAmount: null, opportunitiesUnavailable: true,
+      leadOpportunity: null, leadClosingOpportunity: null, leadOverdueOpportunity: null, leadAwardOpportunity: null,
+    });
+    const preview = buildAssistantPreview(context);
+    const response = buildAssistantResponse(context, `${kind}-funding`);
+    expect(preview.stats.find((stat) => stat.label === "Funding")?.value).toBe("Unknown");
+    expect(preview.operatorCue?.title).toBe("Review funding register");
+    expect(preview.operatorCue?.detail).toBe("Funding opportunities are unassessed. Review the full register and issuance records before choosing the next decision.");
+    expect(response.summary).toBe(preview.operatorCue?.detail);
+    expect(response.evidence).toContain("Funding opportunities: Unknown");
+    expect(response.evidence).toContain("Award records needed: Unassessed");
+    expect(response.evidence).toContain("Gap after likely dollars: Unknown");
+    expect(JSON.stringify([preview.facts, response])).not.toMatch(/null opportunit|No funding opportunities|No open or upcoming|No awarded opportunity|At least one linked/);
+  });
+});
+
+describe("supplied issued leads remain administrative facts", () => {
+  it.each(["project", "program"] as const)("does not narrate a supplied issued or awarded %s lead as a new decision", (kind) => {
+    for (const change of [
+      { hasSourceBackedIssuance: true }, { hasSourceBackedIssuance: undefined },
+      { status: "awarded" }, { status: "closed" }, { status: "archived" },
+      { closesAt: "2000-01-01" }, { decisionState: "skip" }, { decisionState: null },
+    ]) {
+      const context = kind === "project" ? buildProjectContextWithOverdue(0) : buildProgramContextWithOverdue(0);
+      context.fundingSummary.leadOpportunity = {
+        ...context.fundingSummary.leadOpportunity!, ...change,
+      };
+      context.fundingSummary.closingSoonCount = 0;
+      const preview = buildAssistantPreview(context);
+      const response = buildAssistantResponse(context, `${kind}-funding`);
+      expect(preview.facts.join(" ")).not.toContain("lead grant decision to advance");
+      expect(response.findings.join(" ")).not.toContain("Lead decision to advance");
+      expect(response.nextSteps[0]).toContain("review issuance and linked award records");
     }
   });
 });

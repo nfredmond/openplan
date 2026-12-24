@@ -4,7 +4,7 @@ import { buildProjectJurisdictionReadinessExportPayload } from "@/lib/jurisdicti
 import { jurisdictionReadinessRegistrySha256 } from "@/lib/jurisdiction-readiness/custody";
 import { exactCountResult } from "./helpers/exact-count-result";
 import * as grantModeling from "@/lib/grants/modeling-evidence";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import type { ComponentPropsWithoutRef } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -40,7 +40,7 @@ const fundingOpportunityDecisionControlsMock = vi.fn();
 
 const fundingOpportunitiesOrderMock = vi.fn();
 const fundingOpportunitiesEqMock = vi.fn(() => ({ order: (...args: unknown[]) => fundingOpportunitiesOrderMock(...args).then(exactCountResult) }));
-const fundingOpportunitiesSelectMock = vi.fn(() => ({ eq: fundingOpportunitiesEqMock }));
+const fundingOpportunitiesSelectMock = vi.fn((_columns: string) => ({ eq: fundingOpportunitiesEqMock }));
 
 const projectsOrderMock = vi.fn();
 const projectsEqMock = vi.fn(() => ({ order: projectsOrderMock }));
@@ -174,8 +174,12 @@ vi.mock("@/components/invoicing/invoice-triage-link-copy", () => ({
   InvoiceTriageLinkCopy: () => <div data-testid="billing-triage-link-copy" />,
 }));
 
+const invoiceAwardLinkerMock = vi.fn();
 vi.mock("@/components/invoicing/invoice-funding-award-linker", () => ({
-  InvoiceFundingAwardLinker: () => <div data-testid="invoice-funding-award-linker" />,
+  InvoiceFundingAwardLinker: (props: Record<string, unknown>) => {
+    invoiceAwardLinkerMock(props);
+    return <div data-testid="invoice-funding-award-linker" />;
+  },
 }));
 
 const invoiceRecordComposerMock = vi.fn();
@@ -186,8 +190,12 @@ vi.mock("@/components/invoicing/invoice-record-composer", () => ({
   },
 }));
 
+const invoiceStatusAdvanceMock = vi.fn();
 vi.mock("@/components/invoicing/invoice-status-advance-button", () => ({
-  InvoiceStatusAdvanceButton: () => <div data-testid="invoice-status-advance-button" />,
+  InvoiceStatusAdvanceButton: (props: Record<string, unknown>) => {
+    invoiceStatusAdvanceMock(props);
+    return <div data-testid="invoice-status-advance-button" />;
+  },
 }));
 
 vi.mock("@/components/programs/funding-opportunity-creator", () => ({
@@ -312,6 +320,16 @@ function seedComposerStackAward() {
     ],
     error: null,
   });
+}
+
+/** An untouched second project keeps the composer visible beside a payable request. */
+async function seedCalendarCallers() {
+  seedComposerStackAward();
+  const initial = await fundingAwardsOrderMock();
+  fundingAwardsOrderMock.mockResolvedValue({ data: [...initial.data, {
+    ...initial.data[0], id: "calendar-empty-award", project_id: "project-2", title: "Untouched calendar award",
+    projects: { id: "project-2", name: "River Trail" },
+  }], error: null });
 }
 
 describe("GrantsPage", () => {
@@ -596,6 +614,79 @@ describe("GrantsPage", () => {
     });
   });
 
+  it.each([
+    // Status, notice on file, award records, distinct qualifying opportunities.
+    [0, 0, 1, 0], [1, 0, 0, 1], [1, 0, 1, 1], [0, 0, 0, 0],
+    [0, 1, 1, 1], [1, 1, 1, 1],
+  ])("distinguishes award status %i and notice %i from %i recorded awards (%i opportunities)", async (markedAwarded, notice, recordedAwards, expected) => {
+    const opportunities = await fundingOpportunitiesOrderMock();
+    fundingOpportunitiesOrderMock.mockResolvedValue({ data: [{
+      ...opportunities.data[0], opportunity_status: markedAwarded ? "awarded" : "open",
+      decision_state: "monitor", has_source_backed_issuance: Boolean(notice), summary: null,
+    }], error: null });
+    if (recordedAwards) {
+      seedComposerStackAward();
+      const awards = await fundingAwardsOrderMock();
+      fundingAwardsOrderMock.mockResolvedValue({ data: [{
+        ...awards.data[0], funding_opportunity_id: "opp-1", awarded_amount: 200000,
+        has_source_backed_issuance: Boolean(notice),
+      }], error: null });
+    }
+    await renderPage({ tab: "awards" });
+    const figures = document.querySelector<HTMLDListElement>('dl[aria-label="Grant figures"]')!;
+    expect(figures).not.toBeNull();
+    const figure = within(figures).getByText("Opportunities with award status or notice", { selector: "dt" }).parentElement!;
+    expect(within(figure).getByText(String(expected), { selector: "dd[data-figure]" })).toBeInTheDocument();
+    expect(within(figure).getByText(`${recordedAwards} recorded award${recordedAwards === 1 ? "" : "s"}`, { selector: "dd.figure-row-note" })).toBeInTheDocument();
+    const missing = document.getElementById("grants-award-conversion-lane")!;
+    expect(within(missing).getByText("Check the latest notice before recording a commitment. This list includes opportunities marked awarded or with an award notice on file.")).toBeInTheDocument();
+    const unlinked = within(missing).queryByText("No award record is linked to this opportunity.");
+    if (expected && !recordedAwards) expect(unlinked).toBeInTheDocument();
+    else expect(unlinked).toBeNull();
+    const opportunityColumns = fundingOpportunitiesSelectMock.mock.calls[0][0];
+    const awardColumns = fundingAwardsSelectMock.mock.calls[0][0];
+    for (const field of ["opportunity_status", "has_source_backed_issuance"]) expect(opportunityColumns.split(/,\s*/)).toContain(field);
+    for (const field of ["id", "funding_opportunity_id", "project_id"]) expect(awardColumns.split(/,\s*/)).toContain(field);
+    if (recordedAwards) {
+      const register = document.getElementById("grants-awards-reimbursement")!;
+      expect(within(register).getByText("Award records").parentElement!.querySelector(".module-summary-value")).toHaveTextContent("1");
+      expect(within(register).getByText("Committed dollars").parentElement!.querySelector(".module-summary-value")).toHaveTextContent("$200,000.00");
+    }
+  });
+
+  it.each([1, 2])("keeps recorded awards visible beside %i projects missing an award record", async (missingProjects) => {
+    seedComposerStackAward();
+    const summary = await loadWorkspaceOperationsSummaryForWorkspaceMock();
+    loadWorkspaceOperationsSummaryForWorkspaceMock.mockResolvedValue({ ...summary, counts: {
+      ...summary.counts, projectFundingAwardRecordProjects: missingProjects,
+    } });
+    await renderPage();
+    const figure = screen.getByText("Opportunities with award status or notice", { selector: "dt" }).parentElement!;
+    expect(within(figure).getByText("0", { selector: "dd[data-figure]" })).toBeInTheDocument();
+    expect(within(figure).getByText(`1 recorded award. ${missingProjects} project${missingProjects === 1 ? "" : "s"} missing an award record`)).toBeInTheDocument();
+  });
+
+  it.each(["opportunities", "awards"])("shows unavailable rather than zero when the %s read fails", async (source) => {
+    const query = source === "opportunities" ? fundingOpportunitiesOrderMock : fundingAwardsOrderMock;
+    query.mockResolvedValue({ data: null, count: null, error: { message: "read denied" } });
+    await renderPage({ tab: "awards" });
+    expect(screen.getByRole("status")).toHaveTextContent("Complete grant funding details are unavailable. Totals remain unassessed.");
+    expect(screen.queryByText("Opportunities with award status or notice", { selector: "dt" })).toBeNull();
+    expect(document.getElementById("grants-awards-reimbursement")).toBeNull();
+  });
+
+  it("keeps recorded awards distinct from unavailable project summaries", async () => {
+    seedComposerStackAward();
+    projectsOrderMock.mockResolvedValue({ data: null, error: { message: "read denied" } });
+    await renderPage({ tab: "awards" });
+    const register = document.getElementById("grants-awards-reimbursement")!;
+    expect(within(register).getByText("Projects unavailable")).toBeInTheDocument();
+    expect(within(register).getByText("Project award summaries unavailable")).toBeInTheDocument();
+    expect(within(register).queryByText("No recorded awards yet")).toBeNull();
+    const figure = screen.getByText("Opportunities with award status or notice", { selector: "dt" }).parentElement!;
+    expect(within(figure).getByText("1 recorded award")).toBeInTheDocument();
+  });
+
   it("shows dedicated ceiling explanations without exposing general notes in the grants register", async () => {
     invoiceRecordsOrderMock.mockResolvedValue({ data: [{ id: "ceiling-request", project_id: "project-1", funding_award_id: "award-1", invoice_number: "CEILING-1", status: "submitted", due_date: "2020-01-01", amount: 100, retention_percent: 0, retention_amount: 0, net_amount: 100, notes: "Prior grants note", over_ceiling_note: "Dedicated grants basis" }], error: null });
     await renderPage({ tab: "awards" });
@@ -608,21 +699,59 @@ describe("GrantsPage", () => {
     }
   });
 
-  it("fills all five follow-ups with active claims before applying the queue limit", async () => {
-    seedComposerStackAward();
-    const rows = ["paid", "rejected", "paid", "rejected", "paid", "draft", "internal_review", "submitted", "approved_for_payment", "submitted"].map((status, index) => ({
-      id: `follow-up-${index}`, project_id: "project-1", funding_award_id: index < 5 ? null : "award-1",
-      invoice_number: `FOLLOW-${index}`, status, amount: index < 5 ? 90000 : 100,
-      due_date: index === 9 ? "2020-01-01" : null, retention_percent: 0, retention_amount: 0,
-    }));
-    invoiceRecordsOrderMock.mockResolvedValue({ data: rows, error: null });
-    await renderPage({ tab: "awards" });
-    expect(screen.getByText("5 active follow-ups")).toBeInTheDocument();
-    for (const index of [0, 1, 2, 3, 4]) expect(document.querySelector(`#invoice-record-follow-up-${index}`)).toBeNull();
-    for (const index of [5, 6, 7, 8, 9]) expect(document.querySelector(`#invoice-record-follow-up-${index}`)).toHaveTextContent(`FOLLOW-${index}`);
-    expect(invoiceRecordsEqMock.mock.calls).toEqual([["workspace_id", "workspace-1"]]);
-    const columns = invoiceRecordsSelectMock.mock.calls[0][0].split(", ");
-    for (const column of ["id", "project_id", "funding_award_id", "status", "due_date", "amount", "retention_amount", "retention_percent"]) expect(columns).toContain(column);
+  it("fills all five follow-ups with active records before applying the queue limit", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-15T12:00:00.000Z"));
+    try {
+      seedComposerStackAward();
+      const rows = ["paid", "rejected", "paid", "rejected", "paid", "draft", "internal_review", "submitted", "approved_for_payment", "submitted", "draft"].map((status, index) => ({
+        id: `follow-up-${index}`, project_id: "project-1", funding_award_id: index < 5 ? null : "award-1",
+        invoice_number: `FOLLOW-${index}`, status, amount: index < 5 ? 90000 : index === 10 ? 50 : (index - 4) * 100,
+        due_date: index === 9 ? "2020-01-01" : null, retention_percent: 0, retention_amount: 0,
+      }));
+      invoiceRecordsOrderMock.mockResolvedValue({ data: rows, error: null });
+      await renderPage({ tab: "awards" });
+      const queue = screen.getByRole("heading", { name: "Reimbursement follow-up" }).closest("article");
+      if (!queue) throw new Error("Missing grants follow-up queue");
+      expect(within(queue).getByText("5 follow-ups shown")).toBeInTheDocument();
+      const shownRows = Array.from(queue.querySelectorAll<HTMLElement>('[id^="invoice-record-follow-up-"]'));
+      // The overdue $500 request leads, then $400/$300/$200 in flight, then the $100 draft.
+      // The sixth active record is a $50 draft. It counts below but falls outside the five shown.
+      expect(shownRows.map((row) => row.id)).toEqual([9, 8, 7, 6, 5].map((index) => `invoice-record-follow-up-${index}`));
+      for (const [position, invoiceNumber, status, amount] of [
+        [0, "FOLLOW-9", "Submitted", "$500.00"],
+        [1, "FOLLOW-8", "Approved For Payment", "$400.00"],
+        [2, "FOLLOW-7", "Submitted", "$300.00"],
+        [3, "FOLLOW-6", "Internal Review", "$200.00"],
+        [4, "FOLLOW-5", "Draft", "$100.00"],
+      ] as const) {
+        const row = shownRows[position];
+        expect(within(row).getByRole("heading", { name: invoiceNumber })).toBeInTheDocument();
+        expect(within(row).getByText(status)).toBeInTheDocument();
+        expect(within(row).getByText(amount)).toBeInTheDocument();
+        expect(row).toHaveTextContent("Award Safety corridor construction award");
+        expect(row).toHaveTextContent("Project Main Street Safety");
+        expect(within(row).getByRole("link", { name: "Open billing triage" })).toHaveAttribute(
+          "href",
+          `/invoicing?workspaceId=workspace-1&linkage=linked${position === 0 ? "&overdue=overdue" : ""}&projectId=project-1&focusInvoiceId=${row.id.slice("invoice-record-".length)}#${row.id}`
+        );
+      }
+      expect(within(shownRows[0]).getByText("Overdue")).toBeInTheDocument();
+      for (const row of shownRows.slice(1)) expect(within(row).queryByText("Overdue")).toBeNull();
+      // Counts describe the full six linked records, including the unshown draft.
+      for (const [label, count] of [["Award-linked invoices", "6"], ["Overdue", "1"], ["Drafting", "2"], ["Awaiting review or payment", "4"], ["Possible award links", "0"]] as const) {
+        const card = within(queue).getByText(label, { selector: ".module-summary-label" }).parentElement;
+        expect(card?.querySelector(".module-summary-value")).toHaveTextContent(new RegExp(`^${count}$`));
+      }
+      expect(invoiceStatusAdvanceMock).toHaveBeenCalledWith(expect.objectContaining({
+        invoiceId: "follow-up-9", workspaceId: "workspace-1", currentStatus: "submitted", canWrite: true,
+      }));
+      expect(invoiceRecordsEqMock.mock.calls).toEqual([["workspace_id", "workspace-1"]]);
+      const columns = invoiceRecordsSelectMock.mock.calls[0][0].split(", ");
+      for (const column of ["id", "project_id", "funding_award_id", "invoice_number", "status", "due_date", "amount", "net_amount", "retention_amount", "retention_percent"]) expect(columns).toContain(column);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it.each(["denied", "saved", "empty"] as const)("handles the %s narrative read on the focused opportunity", async (state) => {
@@ -824,6 +953,40 @@ describe("GrantsPage", () => {
       "CMAQ 2027",
       "RAISE 2027",
     ]);
+  });
+
+  it.each([
+    ["America/Los_Angeles", "workspace_setting"],
+    ["Asia/Tokyo", "workspace_setting"],
+    [null, "utc_fallback"],
+  ])("passes the resolved workspace calendar %s through both Grants callers", async (timeZone, source) => {
+    await seedCalendarCallers();
+    workspacesMaybeSingleMock.mockResolvedValue({ data: { time_zone: timeZone, home_country_code: "US" }, error: null });
+    invoiceRecordsOrderMock.mockResolvedValue({ data: [{
+      id: "calendar-invoice", project_id: "project-1", funding_award_id: "award-1", invoice_number: "Calendar invoice",
+      status: "approved_for_payment", due_date: null, amount: 100, retention_percent: 0, retention_amount: 0, net_amount: 100,
+    }], error: null });
+    await renderPage({ tab: "awards" });
+    const expected = { timeZone: timeZone ?? "UTC", source };
+    expect(invoiceRecordComposerMock).toHaveBeenCalledWith(expect.objectContaining({ workspaceCalendar: expected }));
+    expect(invoiceStatusAdvanceMock).toHaveBeenCalledWith(expect.objectContaining({ workspaceCalendar: expected }));
+    expect(workspacesSelectMock).toHaveBeenCalledWith("time_zone, home_country_code");
+    expect(workspacesEqMock).toHaveBeenCalledWith("id", "workspace-1");
+  });
+
+  it.each(["error", "missing", "invalid"])("passes an unavailable %s calendar to both Grants callers", async (kind) => {
+    await seedCalendarCallers();
+    workspacesMaybeSingleMock.mockResolvedValue(kind === "error"
+      ? { data: null, error: { message: "Private calendar failure" } }
+      : { data: kind === "invalid" ? { time_zone: "Invalid/Unknown", home_country_code: "US" } : null, error: null });
+    invoiceRecordsOrderMock.mockResolvedValue({ data: [{
+      id: "calendar-invoice", project_id: "project-1", funding_award_id: "award-1", invoice_number: "Calendar invoice",
+      status: "approved_for_payment", due_date: null, amount: 100, retention_percent: 0, retention_amount: 0, net_amount: 100,
+    }], error: null });
+    await renderPage({ tab: "awards" });
+    expect(invoiceRecordComposerMock).toHaveBeenCalledWith(expect.objectContaining({ workspaceCalendar: null }));
+    expect(invoiceStatusAdvanceMock).toHaveBeenCalledWith(expect.objectContaining({ workspaceCalendar: null }));
+    expect(screen.queryByText("Private calendar failure")).toBeNull();
   });
 
   it("threads the workspace-resolved reimbursement profile into the composer, disclosing the interim default", async () => {
@@ -1109,6 +1272,51 @@ describe("GrantsPage", () => {
 
     expect(screen.getAllByText(/this is the lead step/)).toHaveLength(1);
   });
+  it.each([
+    ["active", true], ["delayed", true], ["not_started", true], ["fully_spent", false], [null, false],
+  ] as const)("uses the recorded spending status %s for a suggestion on Grants", async (status, suggested) => {
+    seedComposerStackAward();
+    const sample = (await fundingAwardsOrderMock()).data[0];
+    fundingAwardsOrderMock.mockResolvedValue({ data: [{
+      ...sample, spending_status: status, closure_basis: status === "fully_spent" ? "reconciled_with_balance" : null,
+      latest_handoff_revision_id: "pending", current_handoff_revision_id: null,
+    }], error: null });
+    invoiceRecordsOrderMock.mockResolvedValue({ data: [{
+      id: "unlinked", project_id: "project-1", funding_award_id: null, invoice_number: "Unlinked example",
+      status: "draft", due_date: null, amount: 120, retention_percent: 0, retention_amount: 0, net_amount: 120,
+    }], error: null });
+    await renderPage({ tab: "awards" });
+    const queue = document.getElementById("grants-reimbursement-triage")!;
+    const row = document.getElementById("invoice-record-unlinked")!;
+    expect(row).toHaveTextContent("Award Not linked");
+    expect(row).not.toHaveTextContent(/only eligible|relink ready|safe funding/i);
+    expect(row.textContent?.includes("Review a possible award link")).toBe(suggested);
+    expect(row.textContent?.includes("Possible award match Safety corridor construction award")).toBe(suggested);
+    expect(queue.querySelectorAll(".module-summary-value")[4]).toHaveTextContent(suggested ? /^1$/ : /^0$/);
+    expect(invoiceAwardLinkerMock).toHaveBeenCalledWith(expect.objectContaining({
+      exactMatchFundingAwardId: suggested ? "award-1" : null,
+      fundingAwards: [expect.objectContaining({
+        id: "award-1", projectId: "project-1", spendingStatus: status, managed: true,
+        closureBasis: status === "fully_spent" ? "reconciled_with_balance" : null,
+      })],
+    }));
+    const columns = fundingAwardsSelectMock.mock.calls[0][0].split(",").map((field) => field.trim());
+    for (const field of ["project_id", "spending_status", "closure_basis", "latest_handoff_revision_id", "current_handoff_revision_id"]) expect(columns).toContain(field);
+    expect(invoiceRecordsSelectMock).toHaveBeenCalledWith(expect.stringContaining("project_id, funding_award_id, invoice_number, status, due_date"), { count: "exact" });
+  });
+
+  it("keeps the Grants composer closed when a current reference leaves reimbursement unassessed", async () => {
+    seedComposerStackAward();
+    const sample = (await fundingAwardsOrderMock()).data[0];
+    fundingAwardsOrderMock.mockResolvedValue({ data: [{ ...sample, current_handoff_revision_id: "current" }], error: null });
+    await renderPage({ tab: "awards" });
+    expect(invoiceRecordComposerMock).not.toHaveBeenCalled();
+    const register = document.getElementById("grants-awards-reimbursement")!;
+    const uninvoiced = within(register).getByText("Uninvoiced", { selector: "p.module-summary-label" });
+    expect(uninvoiced.parentElement!.querySelector(".module-summary-value")).toHaveTextContent(/^Unassessed$/);
+    expect(register.querySelector("#grants-reimbursement-composer")).toBeNull();
+  });
+
   it("requests complete version-bound funding sources and refuses a truncated successful read", async () => {
     fundingAwardsOrderMock.mockResolvedValueOnce({ data: [], count: 1, error: null });
     await renderPage();

@@ -13,7 +13,8 @@ import {
 import {
   buildPortfolioPriorityNarrative,
   buildRtpPriorityRationale,
-  priorityTierLabel,
+  compareRtpPriorityAssessments,
+  priorityAssessmentLabel,
 } from "@/lib/rtp/priority-scoring";
 import { describeRtpPriorityFrameworkBinding } from "@/lib/rtp/priority-framework-binding";
 import {
@@ -278,7 +279,7 @@ export default async function PublicRtpWhyPage({ params }: { params: Promise<{ s
       const disclosure = link.evidence_model_run_id ? evidenceDisclosures.disclosureFor(link.evidence_model_run_id) : null;
       return { id: link.id, project, portfolioRole: link.portfolio_role, priorityRationale: link.priority_rationale, priority, evidence, disclosure, awards };
     })
-    .sort((a, b) => b.priority.summary.composite - a.priority.summary.composite);
+    .sort((a, b) => compareRtpPriorityAssessments(a.priority.summary, b.priority.summary));
 
   const horizon =
     typeof cycle.horizon_start_year === "number" && typeof cycle.horizon_end_year === "number"
@@ -329,9 +330,9 @@ export default async function PublicRtpWhyPage({ params }: { params: Promise<{ s
         the policy basis stays with it, in the same breath as the claim it
         qualifies.
       */}
-      {portfolio.scoredCount > 0 ? (
+      {portfolio.projectCount > 0 ? (
         <section className="mt-10">
-          <h2 className={SECTION_HEADING}>Project priority framework</h2>
+          <h2 className={SECTION_HEADING}>Portfolio assessment coverage</h2>
           <p className={`mt-3 ${PROSE} text-foreground/90`}>{portfolio.narrative}</p>
           <p className={`mt-3 ${PROSE} text-muted-foreground`}>
             {priorityFrameworkDisclosure.isUncited
@@ -374,7 +375,10 @@ export default async function PublicRtpWhyPage({ params }: { params: Promise<{ s
       ) : null}
 
       <section className="mt-14">
-        <h2 className={SECTION_HEADING}>Ranked projects</h2>
+        <h2 className={SECTION_HEADING}>Projects and assessment coverage</h2>
+        <p className={`mt-3 ${PROSE} text-muted-foreground`}>
+          Complete assessments appear first, ranked by score. Partial and unrated assessments follow without a priority ranking.
+        </p>
         {rankedProjects.length === 0 ? (
           linksFailed ? (
             // "No projects have been published" is a claim about the plan. A
@@ -400,9 +404,7 @@ export default async function PublicRtpWhyPage({ params }: { params: Promise<{ s
                 <h3 className={ITEM_HEADING}>{entry.project?.name ?? "Project"}</h3>
                 <p className="mt-2 text-[0.95rem] text-muted-foreground">
                   {formatRtpPortfolioRoleLabel(entry.portfolioRole)}
-                  {entry.priority.summary.scoredCriteria > 0
-                    ? ` · ${priorityTierLabel(entry.priority.summary.tier)}`
-                    : ""}
+                  {` · ${priorityAssessmentLabel(entry.priority.summary)}`}
                 </p>
                 <p className={`mt-3 ${PROSE} text-foreground/90`}>
                   {entry.priority.summary.scoredCriteria > 0

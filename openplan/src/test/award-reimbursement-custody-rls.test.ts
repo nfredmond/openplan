@@ -113,7 +113,7 @@ liveDescribe("award and request custody, live", () => {
     }
   };
 
-  const command = (awardId: string, event: string, note: string | null, actor = ids.member, reopen: string | null = null) =>
+  const command = (awardId: string, event: string, note: string | null, actor = ids.owner, reopen: string | null = null) =>
     service.rpc("funding_award_closeout_command", {
       p_actor: actor,
       p_award: awardId,
@@ -231,7 +231,7 @@ liveDescribe("award and request custody, live", () => {
     expect(closed.error).toBeNull();
     expect(closed.data).toMatchObject({ status: "closed", closureBasis: "earned_coverage", paid: "1000.00", milestoneFiled: true });
     const row = await readAward(earned);
-    expect([row.spending_status, row.closure_basis, row.closed_by]).toEqual(["fully_spent", "earned_coverage", ids.member]);
+    expect([row.spending_status, row.closure_basis, row.closed_by]).toEqual(["fully_spent", "earned_coverage", ids.owner]);
     const milestones = await service.from("project_milestones").select("milestone_type, actual_date").eq("funding_award_id", earned).eq("milestone_type", "closeout");
     expect(milestones.data).toEqual([{ milestone_type: "closeout", actual_date: today }]);
     expect(closed.data).toMatchObject({ basis: { paid: "1000.00", ceiling: "1000.00", openRequests: 0 } });

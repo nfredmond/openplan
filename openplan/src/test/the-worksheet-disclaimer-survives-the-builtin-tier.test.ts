@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { measureText } from "@/lib/reports/pdf-writer";
 import { renderReportPdf } from "@/lib/reports/pdf";
 import { buildAwardDrawdownLedger, type DrawdownInvoiceLike } from "@/lib/invoicing/drawdown-ledger";
 import {
   buildReimbursementWorksheetHtml,
+  buildWorksheetFooterLabel,
   summarizeWorksheetCostEntries,
   WORKSHEET_DOCUMENT_TITLE,
   WORKSHEET_FOOTER_NOTE,
@@ -103,13 +105,17 @@ describe("the reimbursement worksheet's disclaimer in the built-in PDF tier", ()
     else process.env.CHROME_EXECUTABLE_PATH = ORIGINAL;
   });
 
+  const footerLabel = buildWorksheetFooterLabel(
+    { title: "Ridge Corridor Safety Improvements", spending_status: "active" }, "B3537BBB273E"
+  );
+
   async function renderWorksheetPdf() {
     const html = worksheetHtml();
     const rendered = await renderReportPdf(html, {
       // Exactly what the worksheet route passes.
-      title: `${WORKSHEET_DOCUMENT_TITLE} — Ridge Corridor Safety Improvements`,
+      title: WORKSHEET_DOCUMENT_TITLE,
       generatedAt: null,
-      footerLabel: WORKSHEET_FOOTER_NOTE,
+      footerLabel,
     });
     return { rendered, pages: pdfPageTexts(rendered.bytes) };
   }
@@ -143,7 +149,10 @@ describe("the reimbursement worksheet's disclaimer in the built-in PDF tier", ()
   it("keeps the page numbering it always had, alongside the note", async () => {
     const { rendered, pages } = await renderWorksheetPdf();
 
-    expect(pages[0]).toContain(`Page 1 of ${rendered.pageCount}`);
+    for (const [index, page] of pages.entries()) {
+      expect(page).toContain(`Page ${index + 1} of ${rendered.pageCount}`);
+      expect(page).toContain("[B3537BBB273E] Open");
+    }
     expect(pages[pages.length - 1]).toContain(`Page ${rendered.pageCount} of ${rendered.pageCount}`);
   });
 
@@ -159,7 +168,9 @@ describe("the reimbursement worksheet's disclaimer in the built-in PDF tier", ()
     // The built-in writer transliterates or drops what WinAnsi cannot encode.
     // A footer is the last place to spend that budget, so it stays ASCII.
     expect(WORKSHEET_FOOTER_NOTE).toMatch(/^[\x20-\x7e]+$/);
-    // `Page N of M · ` plus the label, right-aligned inside a 512pt column.
+    expect(footerLabel).toMatch(/^[\x20-\x7e]+$/);
+    expect(measureText(`Page ${rendered.pageCount} of ${rendered.pageCount} · ${footerLabel}`, "F1", 8)).toBeLessThanOrEqual(490);
+    // Keep the disclaimer itself short enough to leave room for the award.
     expect(`Page 1 of ${rendered.pageCount} · ${WORKSHEET_FOOTER_NOTE}`.length).toBeLessThan(100);
   });
 

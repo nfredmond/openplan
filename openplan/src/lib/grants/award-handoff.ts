@@ -113,6 +113,8 @@ export function exactInvoiceAmounts(amount: ExactMoneyAmount, percent: ExactMone
 }
 
 export type ManagedInvoice = {
+  invoice_number?: string | null; invoice_date?: string | null; due_date?: string | null; paid_date?: string | null;
+  rejection_reason?: string | null; resubmits_invoice_id?: string | null;
   id?: string | null; funding_award_id?: string | null; award_handoff_revision_id?: string | null;
   handoff_applicable_revision_id?: string | null; currency_code?: string | null;
   status?: string | null; amount?: ExactMoneyAmount | null; retention_amount?: ExactMoneyAmount | null; net_amount?: ExactMoneyAmount | null;
@@ -121,6 +123,9 @@ export type ManagedInvoiceTotals = { state: "exact" | "unassessed"; currency: st
 export function managedInvoiceTotals(rows: ManagedInvoice[], award?: ComparableAward): ManagedInvoiceTotals {
   const currencies = new Set<string>(); const reasons: string[] = [];
   let claimed = BigInt(0), paid = BigInt(0), outstanding = BigInt(0), draft = BigInt(0), rejected = BigInt(0), held = BigInt(0), pending = BigInt(0);
+  if (award && (!award.id || !award.current_handoff_revision_id)) {
+    reasons.push("Current award terms are unavailable. Invoice totals are unassessed.");
+  }
   for (const row of rows) {
     if (!row.currency_code || !row.award_handoff_revision_id) reasons.push("Unbound or unknown-currency invoice coverage remains unassessed");
     else currencies.add(row.currency_code);
@@ -129,6 +134,9 @@ export function managedInvoiceTotals(rows: ManagedInvoice[], award?: ComparableA
       const gross = moneyCents(storageMoney(row.amount!, "invoice")); const retention = moneyCents(storageMoney(row.retention_amount!, "invoice")); const net = moneyCents(storageMoney(row.net_amount!, "invoice"));
       if (gross - retention !== net) throw new Error("Invoice gross/retention/net disagree");
       const isClaimed = ['internal_review','submitted','approved_for_payment','paid'].includes(row.status ?? '');
+      if (!isClaimed && row.status !== "draft" && row.status !== "rejected") {
+        reasons.push("An invoice status is missing or unrecognized. Check the register before using totals.");
+      }
       if (isClaimed) claimed += gross;
       if (row.status === 'paid') { paid += net; held += retention; }
       else if (isClaimed) { outstanding += net; pending += retention; }

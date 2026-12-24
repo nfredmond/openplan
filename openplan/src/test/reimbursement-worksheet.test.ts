@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { htmlToPdfBlocks } from "@/lib/reports/pdf-text";
-import { writeTextPdf } from "@/lib/reports/pdf-writer";
+import { measureText, writeTextPdf } from "@/lib/reports/pdf-writer";
 import {
   buildAwardDrawdownLedger,
   type AwardDrawdownLedger,
@@ -8,6 +8,8 @@ import {
 } from "@/lib/invoicing/drawdown-ledger";
 import {
   buildReimbursementWorksheetHtml,
+  buildWorksheetFooterLabel,
+  WORKSHEET_FOOTER_NOTE,
   selectWorksheetInvoiceLines,
   summarizeWorksheetCostEntries,
   WORKSHEET_NO_FORM_PACK_NOTE,
@@ -164,7 +166,7 @@ function bindingFor(jurisdiction: { country: string; subdivision?: string | null
 //   D  rejected   gross  9,000.00      -> net 9,000.00
 //
 //   authorized              100,000.00
-//   claimed gross to date    65,000.00   (A + B; C and D are in no total)
+//   claimed gross to date    65,000.00   (A + B, excluding C and D)
 //   paid to date             38,000.00   (A, net)
 //   outstanding claimed      25,000.00   (B, net)
 //   retention held            2,000.00   (paid invoices only)
@@ -284,6 +286,20 @@ describe("summarizeWorksheetCostEntries — the one sum in this module", () => {
     // A null vendor stays null rather than becoming an empty string that would
     // render as a blank cell indistinguishable from a recorded blank.
     expect(section.lines[2].vendorLabel).toBeNull();
+  });
+
+  it("keeps cents across large cost ledgers and refuses missing or invalid costs", () => {
+    const entries = [...Array.from({ length: 100 }, () => ({ amount: "999999999999.99" })), { amount: "0.01" }];
+    const totals = summarizeWorksheetCostEntries({ ok: true, entries });
+    expect(totals.ok && totals.recordedTotal).toBe("99999999999999.01");
+    expect(renderFixture({ costs: totals, currencyCode: "USD" })).toContain("$99,999,999,999,999.01");
+    for (const amount of [null, undefined, "invalid", -1, Number.NaN]) {
+      const costs = summarizeWorksheetCostEntries({ ok: true, entries: [{ amount: "13.50" }, { amount }] });
+      expect(costs.ok).toBe(false);
+      const html = renderFixture({ costs });
+      expect(html).toContain("project cost ledger could not be read");
+      expect(html).not.toContain("No cost entries recorded for this period");
+    }
   });
 
   it("accumulates to the cent rather than to float residue", () => {
@@ -408,7 +424,7 @@ describe("the worksheet prints the ledger's figures and computes none of its own
       ["Claimed and not yet paid (net)", "$25,000.00"],
       ["Retention withheld on paid invoices", "$2,000.00"],
       ["Retention proposed on unpaid claims", "$0.00"],
-      ["Remaining against recorded award ceiling", "$35,000.00"],
+      ["Award ceiling minus gross claims", "$35,000.00"],
       ["Drafted, not yet claimed (net)", "$5,000.00"],
       ["Rejected by the funder (gross)", "$9,000.00"],
       ["Local match recorded on the award", "$12,500.00"],
@@ -420,8 +436,80 @@ describe("the worksheet prints the ledger's figures and computes none of its own
     }
 
     expect(positionRow(html, "Local match recorded on the award")).toContain(
-      "posture recorded as &quot;secured&quot;"
+      "Recorded as secured"
     );
+  });
+
+  it.each([
+    ["not_required", "Recorded as not required"],
+    ["partial", "Recorded as partial"],
+    ["unfunded", "Recorded as unfunded"],
+    [null, "Match status not recorded"],
+  ] as const)("prints the match status in plain words for %s", (matchPosture, expected) => {
+    const ledger = { ...fixtureLedger(), matchAmount: null, matchPosture };
+    const row = positionRow(renderFixture({ ledger }), "Local match recorded on the award");
+    expect(row).toContain(expected);
+    expect(row).toContain('<td class="num">Not recorded</td>');
+    expect(row).not.toMatch(/not_required|posture recorded as|\$0\.00/);
+  });
+
+  it("distinguishes gross claim coverage from funds released at closeout", () => {
+    const ledger = fixtureLedger({ invoices: [{ ...FIXTURE_INVOICES[0], retention_percent: 0 }] });
+    const closing = { basis: "reconciled_with_balance", closedOn: "2026-02-20", note: "Final bill", releasedAmount: 60000 };
+    const open = renderFixture({ ledger });
+    const closed = renderFixture({ ledger, award: { closure: closing } });
+
+    const comparison = "Award ceiling minus gross claims";
+    expect(positionRow(open, comparison)).toContain("Check the award terms for spending authority.");
+    expect(positionRow(open, comparison)).toContain("$60,000.00");
+    expect(open).not.toContain("Balance released at close-out");
+    expect(positionRow(closed, comparison)).toContain("Closed award. This difference is not available for new claims.");
+    expect(positionRow(closed, comparison)).toContain("$60,000.00");
+    const released = positionRow(closed, "Balance released at close-out");
+    expect(released).toContain("Award ceiling minus net payments at closeout.");
+    expect(released).toContain("$60,000.00");
+    expect(closed).not.toContain("Remaining against recorded award ceiling");
+    expect(closed).not.toContain("Check the award terms for spending authority.");
+    expect(open).toContain("OpenPlan does not record later retention payments or release dates.");
+    expect(open).not.toMatch(/inventing one|funder&#39;s promise/);
+  });
+
+  it("groups the closeout decision with the exact release and keeps checklist guidance together", () => {
+    const closure = { basis: "reconciled_with_balance", closedOn: "2026-12-10", note: "Confirmed by staff", releasedAmount: "99999999999999.01" };
+    const html = renderFixture({ award: { closure }, currencyCode: "X<Y" });
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    const group = doc.querySelector("table.figures tbody.closeout");
+    expect(group?.querySelectorAll("tr")).toHaveLength(2);
+    expect(group?.textContent).toContain("Closed with balance released");
+    expect(group?.textContent).toContain("Confirmed by staff");
+    expect(group?.textContent).toContain("99999999999999.01 X<Y");
+    expect(html).not.toContain("X<Y");
+    expect(html).toContain(".closeout, .checklist { break-inside: avoid; page-break-inside: avoid; }");
+    const zero = renderFixture({ award: { closure: { ...closure, releasedAmount: "0.00" } }, currencyCode: "USD" });
+    expect(positionRow(zero, "Balance released at close-out")).toContain("$0.00");
+  });
+
+  it("does not infer a release from an imported close or an unknown balance", () => {
+    const closure = { basis: "recorded_on_import", closedOn: null, note: null, releasedAmount: null };
+    const imported = renderFixture({ award: { closure } });
+    expect(positionRow(imported, "Award ceiling minus gross claims")).toContain("Closed award. This difference is not available for new claims.");
+    expect(positionRow(imported, "Award close-out")).toContain("Recorded as closed on import");
+    expect(imported).not.toContain("Balance released at close-out");
+    expect(imported).toContain("This closed award shows withheld retention. Check the payment records with the funder.");
+    expect(imported).not.toContain("Keep the award open");
+    const unknown = renderFixture({ award: { closure: { ...closure, basis: "reconciled_with_balance" } } });
+    expect(positionRow(unknown, "Balance released at close-out")).toContain("Not recorded");
+    expect(positionRow(unknown, "Balance released at close-out")).not.toContain("$");
+  });
+
+  it("keeps each recorded calendar day together and lets a missing date wrap", () => {
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    const cells = (selector: string) => Array.from(doc.querySelectorAll(selector), (el) => el.textContent);
+    expect(cells(".invoices tbody tr:first-child time")).toEqual(["2026-01-15", "2026-02-14", "2026-02-10"]);
+    expect(cells(".invoices tbody tr:nth-child(2) time")).toEqual(["2026-02-20", "2026-03-22"]);
+    expect(cells(".invoices tbody tr:nth-child(2) td:nth-child(5) .empty")).toEqual(["Not recorded"]);
+    expect(cells("table.lines time")).toContain("2026-01-08");
+    expect(doc.querySelector("style")?.textContent).toMatch(/table\.lines time\s*\{\s*white-space:\s*nowrap;/);
   });
 
   it("counts the records behind each figure, on the same row as the figure", () => {
@@ -430,11 +518,14 @@ describe("the worksheet prints the ledger's figures and computes none of its own
     expect(positionRow(html, "Claimed and not yet paid (net)")).toContain("1 invoice record<");
   });
 
-  it("says drafts and rejected records are in no total, ON those rows", () => {
-    expect(positionRow(html, "Drafted, not yet claimed (net)")).toContain("not included in any total above");
-    expect(positionRow(html, "Rejected by the funder (gross)")).toContain("not included in any total above");
-    // …and NOT on the rows that ARE totals, which would be the opposite lie.
-    expect(positionRow(html, "Claimed to date (gross)")).not.toContain("not included in any total");
+  it("explains why draft and rejected subtotals are outside claimed totals", () => {
+    expect(positionRow(html, "Drafted, not yet claimed (net)")).toContain("excluded from claimed totals");
+    expect(positionRow(html, "Rejected by the funder (gross)")).toContain("excluded from claimed totals");
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    expect(doc.querySelector(".disclosures")?.textContent).toContain("Drafts and rejected invoices are excluded from claimed totals.");
+    expect(doc.body.textContent).not.toContain("in no total");
+    // The claimed row includes the two qualifying invoices.
+    expect(positionRow(html, "Claimed to date (gross)")).not.toContain("excluded from claimed totals");
   });
 
   it("labels retention proposed-versus-held so the two can never trade places", () => {
@@ -527,14 +618,14 @@ describe("nothing unrecorded is rendered as a zero", () => {
 
     expect(positionRow(html, "Recorded award ceiling")).toContain("Not recorded");
     expect(positionRow(html, "Recorded award ceiling")).not.toContain("$");
-    expect(positionRow(html, "Remaining against recorded award ceiling")).toContain("Not recorded");
-    expect(positionRow(html, "Remaining against recorded award ceiling")).not.toContain("$");
+    expect(positionRow(html, "Award ceiling minus gross claims")).toContain("Not recorded");
+    expect(positionRow(html, "Award ceiling minus gross claims")).not.toContain("$");
     expect(html).toContain("No award ceiling is recorded on this award");
 
     // …and the same guard proves the rows DO carry figures when they exist.
     const recorded = renderFixture();
     expect(positionRow(recorded, "Recorded award ceiling")).toContain("$100,000.00");
-    expect(positionRow(recorded, "Remaining against recorded award ceiling")).toContain("$35,000.00");
+    expect(positionRow(recorded, "Award ceiling minus gross claims")).toContain("$35,000.00");
   });
 
   it("shows a negative remainder as an over-claim rather than clamping it to zero", () => {
@@ -553,7 +644,7 @@ describe("nothing unrecorded is rendered as a zero", () => {
     expect(undatedPayment.paidWithNoDateCount).toBe(1);
     const html = renderFixture({ ledger: undatedPayment });
     expect(html).toContain("1 invoice record is marked paid with no payment date recorded");
-    expect(html).toContain("has not been substituted");
+    expect(html).toContain("The payment date remains unknown.");
   });
 
   it("does not print the over-claim alert when the award is within its authorization", () => {
@@ -645,17 +736,17 @@ describe("the packet's honesty furniture", () => {
 
   it("renders every disclosure the ledger's partition needs", () => {
     const html = renderFixture();
-    expect(html).toContain("Approved for payment is a funder&#39;s promise, not a deposit");
-    expect(html).toContain("Retention is treated as withheld per invoice");
-    expect(html).toContain("Retention released at closeout is not tracked here");
-    expect(html).toContain("internal review, submitted, approved for payment, and paid");
+    expect(html).toContain("Only requests marked paid count toward payments. Approval alone does not confirm payment.");
+    expect(html).toContain("Retention on paid requests counts as withheld. On unpaid requests it is proposed.");
+    expect(html).toContain("OpenPlan does not record later retention payments or release dates.");
+    expect(html).toContain("Claimed totals include invoices under internal review and those submitted, approved for payment or paid.");
   });
 
   it("renders an assembly notice verbatim — a degradation nobody sees is the defect", () => {
     const html = renderFixture({
-      assemblyNotices: ["OpenPlan does not record a payment date on reimbursement invoice records, so no invoice shows one."],
+      assemblyNotices: ["Payment dates are unavailable on this installation. Paid status is shown without a payment date."],
     });
-    expect(html).toContain("OpenPlan does not record a payment date on reimbursement invoice records");
+    expect(html).toContain("Payment dates are unavailable on this installation.");
   });
 
   it("escapes user-entered text so markup arrives as characters", () => {
@@ -894,5 +985,73 @@ it("keeps managed terms and worksheet text unchanged by an ordinary dedicated ex
     expect(built.ledger.managed?.invoices.state).toBe("exact");
     return renderFixture({ ledger: built.ledger });
   };
-  expect(renderManaged("An ordinary note cannot change managed terms")).toBe(renderManaged(null));
+  const original = renderManaged(null);
+  expect(renderManaged("An ordinary note cannot change managed terms")).toBe(original);
+  expect(original).toContain("Keep the award open while the funder holds retention.");
+  expect(original).toContain("Award ceiling minus gross claims");
+  expect(original).toContain("Check the award terms for spending authority.");
+});
+
+// These checks cover the built-in streams and the formatter. Chrome layout,
+// text extraction and the route's identity input need their separate suites.
+describe("award identity on loose worksheet pages", () => {
+  const reference = "A1B2C3D4E5F6";
+
+  it("keeps the full disclaimer and a readable short award title", () => {
+    expect(buildWorksheetFooterLabel({ title: "Canal bank" }, reference)).toBe(
+      `${WORKSHEET_FOOTER_NOTE} | Canal bank [A1B2C3D4E5F6]`
+    );
+    expect(buildWorksheetFooterLabel({ title: null }, reference)).toContain("Untitled award");
+  });
+
+  it("bounds wide and huge repeated titles within the narrower A4 footer", () => {
+    for (const title of ["W".repeat(10000), "Long corridor safety improvements ".repeat(500)]) {
+      const footer = buildWorksheetFooterLabel({ title, spending_status: "fully_spent" }, "DDDDDDDDDDDD");
+      expect(footer).toContain(WORKSHEET_FOOTER_NOTE);
+      expect(footer).toContain("... [DDDDDDDDDDDD] Closed");
+      expect(footer.length).toBeLessThan(140);
+      expect(measureText(`Page 2001 of 2001 · ${footer}`, "F1", 8)).toBeLessThanOrEqual(490);
+    }
+  });
+
+  it("uses printable title text and preserves the full escaped original in the body", () => {
+    const title = "Café <script>alert('x')</script> & 漢字 \u0001 " + "Long name ".repeat(100);
+    const footer = buildWorksheetFooterLabel({ title }, reference);
+    expect(footer).toMatch(/^[\x20-\x7e]+$/);
+    expect(footer).toContain("Cafe");
+    expect(footer).not.toMatch(/[<>&]/);
+    expect(buildWorksheetFooterLabel({ title: "漢字" }, reference)).toContain(" | Award [");
+    const doc = new DOMParser().parseFromString(renderFixture({ award: { title } }), "text/html");
+    expect(doc.querySelector("script")).toBeNull();
+    expect(doc.querySelector(".header-meta span")?.textContent).toBe(`Award: ${title.trim()}`);
+  });
+
+  it("does not join digits across a combining mark when shortening a route name", () => {
+    const footer = buildWorksheetFooterLabel({ title: "Route 105000.\u030100" }, reference);
+    expect(footer).toContain("Route 105000. 00");
+    expect(footer).not.toContain("105000.00");
+    expect(buildWorksheetFooterLabel({ title: "Cafe\u0301 road" }, reference)).toContain("Cafe road");
+  });
+
+  it("refuses raw IDs and malformed filing references", () => {
+    for (const bad of ["", "11111111-1111-4111-8111-111111111111", "a1b2c3d4e5f6", "A".repeat(500), "<script>oops</script>"]) {
+      expect(() => buildWorksheetFooterLabel({ title: "Canal bank" }, bad)).toThrow("Invalid worksheet filing reference");
+    }
+  });
+
+  it("prints the filing reference and disclaimer on every built-in page with page numbers", () => {
+    const footerLabel = buildWorksheetFooterLabel({ title: "Canal bank" }, reference);
+    const blocks = htmlToPdfBlocks(renderFixture({ award: { title: "Canal bank" } }));
+    blocks.push(...Array.from({ length: 180 }, (_, index) => ({
+      kind: "paragraph" as const, text: `Continuation ${index}: recorded worksheet evidence.`,
+    })));
+    const pdf = writeTextPdf({ title: "Reimbursement worksheet", generatedAt: null, blocks }, { footerLabel, pageSize: "a4" });
+    expect(pdf.pageCount).toBeGreaterThan(2);
+    const streams = [...new TextDecoder().decode(pdf.bytes).matchAll(/stream\n([\s\S]*?)\nendstream/g)];
+    expect(streams).toHaveLength(pdf.pageCount);
+    for (const [index, stream] of streams.entries()) {
+      expect(stream[1]).toContain(`Page ${index + 1} of ${pdf.pageCount}`);
+      expect(stream[1]).toContain(`${WORKSHEET_FOOTER_NOTE} | Canal bank [A1B2C3D4E5F6]`);
+    }
+  });
 });

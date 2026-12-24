@@ -1,3 +1,4 @@
+import { PROJECT_STAGE_GATE_DECISIONS_UNAVAILABLE } from "@/lib/stage-gates/decision-queries";
 import type { ProjectStageGateSnapshot, ProjectStageGateSummary } from "@/lib/stage-gates/summary";
 import type { DriftItem } from "./_types";
 
@@ -8,11 +9,11 @@ export function describeStageGateReadFailure(
   bindingProblem: string | null,
   current: ProjectStageGateSummary | null,
 ): string | null {
-  return snapshot && projectId && bindingProblem
-    ? bindingProblem
-    : current && !current.decisionsRead.readable
-      ? current.decisionsRead.reason
-      : null;
+  if (!snapshot || !projectId) return null;
+  if (bindingProblem) return bindingProblem;
+  return !current || !current.decisionsRead.readable
+    ? PROJECT_STAGE_GATE_DECISIONS_UNAVAILABLE
+    : null;
 }
 
 /** Compare the retained gates with a readable live board. Unknown is not zero. */
@@ -21,7 +22,7 @@ export function buildStageGateDriftItem(
   current: ProjectStageGateSummary | null,
   readFailed: boolean,
 ): DriftItem | null {
-  if (!snapshot || !current || readFailed) return null;
+  if (!snapshot || !current || readFailed || !current.decisionsRead.readable) return null;
 
   const snapshotBlockedGateId = snapshot.blockedGate?.gateId ?? null;
   const currentBlockedGateId = current.blockedGate?.gateId ?? null;

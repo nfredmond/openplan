@@ -47,7 +47,7 @@ function next() {
 
 function openToLinks(canWrite = true) {
   render(
-    <InvoiceRecordComposer
+    <InvoiceRecordComposer workspaceCalendar={{ timeZone: "UTC", source: "utc_fallback" }}
       workspaceId={WORKSPACE}
       projects={PROJECTS}
       fundingAwards={AWARDS}
@@ -62,7 +62,7 @@ function openToLinks(canWrite = true) {
 describe("logging a consulting invoice record", () => {
   it("stays read-only for a member role, with no way in", () => {
     render(
-      <InvoiceRecordComposer
+      <InvoiceRecordComposer workspaceCalendar={{ timeZone: "UTC", source: "utc_fallback" }}
         workspaceId={WORKSPACE}
         projects={PROJECTS}
         fundingAwards={AWARDS}
@@ -76,7 +76,7 @@ describe("logging a consulting invoice record", () => {
 
   it("is behind a button when writing is allowed", () => {
     render(
-      <InvoiceRecordComposer
+      <InvoiceRecordComposer workspaceCalendar={{ timeZone: "UTC", source: "utc_fallback" }}
         workspaceId={WORKSPACE}
         projects={PROJECTS}
         fundingAwards={AWARDS}

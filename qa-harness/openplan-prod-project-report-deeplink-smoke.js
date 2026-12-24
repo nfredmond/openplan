@@ -183,24 +183,27 @@ async function main() {
     notes.push('Generated a real report artifact so the project card is a supported packet path, not a no-packet placeholder.');
 
     await page.goto(`${productionBaseUrl}/projects/${ids.projectId}#project-reporting`, { waitUntil: 'networkidle' });
-    await page.getByRole('heading', { name: /^Report status$/i }).waitFor({ timeout: 30000 });
-    await page.getByText(reportTitle, { exact: false }).first().waitFor({ timeout: 30000 });
-    await page.getByText(/Report review tasks/i).first().waitFor({ timeout: 30000 });
-    await page.getByText(/Recent reports/i).first().waitFor({ timeout: 30000 });
+    const reporting = page.locator('#project-reporting');
+    await reporting.getByRole('heading', { name: /^Report status$/i }).waitFor({ timeout: 30000 });
+    await reporting.getByText('Report review tasks', { exact: true }).waitFor({ timeout: 30000 });
+    await reporting.getByRole('heading', { name: /^Linked report$/i }).waitFor({ timeout: 30000 });
+    await reporting.getByText('Showing the most recent report', { exact: true }).waitFor({ timeout: 30000 });
 
     const supportedReportHrefPattern = new RegExp(`^/reports/${ids.reportId}#(packet-release-review|drift-since-generation|report-controls)$`);
 
-    const queueLink = page
-      .locator('a')
-      .filter({ has: page.getByText(new RegExp(reportTitle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i')) })
-      .first();
+    // The action and the recent report card must each link to this report.
+    const queueLink = reporting
+      .locator('a:not([id^="project-report-"])')
+      .filter({ has: page.getByText(reportTitle, { exact: true }) });
     await queueLink.waitFor({ timeout: 30000 });
     const queueHref = await queueLink.getAttribute('href');
     if (!queueHref || !supportedReportHrefPattern.test(queueHref)) {
       throw new Error(`Project packet queue did not target a supported report detail anchor for the seeded report. Received ${queueHref || 'empty'}`);
     }
 
-    const recentReportLink = page.locator(`a#project-report-${ids.reportId}`).first();
+    const recentReportLink = reporting
+      .locator(`a#project-report-${ids.reportId}`)
+      .filter({ has: page.getByRole('heading', { name: reportTitle, exact: true }) });
     await recentReportLink.waitFor({ timeout: 30000 });
     const recentReportHref = await recentReportLink.getAttribute('href');
     if (!recentReportHref || !supportedReportHrefPattern.test(recentReportHref)) {

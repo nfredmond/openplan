@@ -1,3 +1,6 @@
+import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
+import { isUuid } from "@/lib/uuid";
+import type { WorkspaceMembershipClient } from "@/lib/workspaces/current";
 import { readEveryPageAsResult } from "@/lib/supabase/paged-read";
 /**
  * Shared report access resolution.
@@ -88,6 +91,53 @@ const REPORT_REGISTRY_COLUMNS =
 
 const REPORT_REGISTRY_COLUMNS_WITH_CAMPAIGN = `${REPORT_REGISTRY_COLUMNS}, engagement_campaign_id, engagement_campaigns(id, title), land_use_plan_id, land_use_plans(id, title)`;
 
+/** Project links can come from another workspace the caller belongs to.
+ * Resolve its owner through the caller's client, then check that specific
+ * membership. This never writes the active workspace selection.
+ */
+export async function loadReportProjectScope(
+  supabase: WorkspaceMembershipClient,
+  userId: string,
+  projectId: string,
+) {
+  const rejected = { status: "rejected" } as const;
+  const unavailable = { status: "unavailable" } as const;
+  if (!isUuid(projectId)) return rejected;
+  try {
+    const project = await supabase.from("projects").select("id, workspace_id").eq("id", projectId).maybeSingle();
+    if (project.error) return unavailable;
+    if (!project.data) return rejected;
+    const workspaceId = project.data.workspace_id;
+    if (project.data.id !== projectId || !isUuid(workspaceId)) return unavailable;
+
+    const access = await supabase
+      .from("workspace_members")
+      .select("workspace_id, user_id, role, workspaces(id, name)")
+      .eq("workspace_id", workspaceId)
+      .eq("user_id", userId)
+      .maybeSingle();
+    if (access.error) return unavailable;
+    const member = access.data;
+    if (!member) return rejected;
+    if (member.workspace_id !== workspaceId || member.user_id !== userId) return unavailable;
+    if (typeof member.role !== "string" || !canAccessWorkspaceAction("reports.read", member.role)) return rejected;
+    const linked = member.workspaces;
+    if (Array.isArray(linked) && linked.length !== 1) return unavailable;
+    const workspace = Array.isArray(linked) ? linked[0] : linked;
+    if (workspace?.id !== workspaceId || typeof workspace.name !== "string" || !workspace.name.trim()) {
+      return unavailable;
+    }
+
+    return {
+      status: "ready",
+      membership: { workspace_id: workspaceId, role: member.role },
+      workspace: { name: workspace.name },
+    } as const;
+  } catch {
+    return unavailable;
+  }
+}
+
 type RegistryQuery = PromiseLike<{ data: unknown[] | null; error: QueryError }> & {
   eq(column: string, value: string): RegistryQuery;
   order(column: string, options: { ascending: boolean }): RegistryQuery;
@@ -105,12 +155,25 @@ export async function loadReportRegistryRows(
   supabase: unknown,
   // Required: RLS grants every workspace the user belongs to, so an
   // unscoped registry read merges workspaces (2026-08-03 review).
-  workspaceId: string
+  workspaceId: string,
+  projectId?: string | null,
 ): Promise<{ data: ReportRegistryRow[]; error: QueryError }> {
   const client = supabase as RegistryQueryClientLike;
   const read = (columns: string) => readEveryPageAsResult<ReportRegistryRow, NonNullable<QueryError>>(
-    (from, to) => client.from("reports").select(columns).eq("workspace_id", workspaceId)
-      .order("updated_at", { ascending: false }).order("id", { ascending: false }).range(from, to) as PromiseLike<{ data: ReportRegistryRow[] | null; error: QueryError }>,
+    async (from, to) => {
+      const registry = client.from("reports").select(columns).eq("workspace_id", workspaceId);
+      const scoped = projectId ? registry.eq("project_id", projectId) : registry;
+      const { data, error } = await scoped
+        .order("updated_at", { ascending: false }).order("id", { ascending: false }).range(from, to);
+      if (error) return { data: null, error };
+      const rows = data as ReportRegistryRow[] | null;
+      if (projectId && (!Array.isArray(rows) || rows.some((row) =>
+        row?.workspace_id !== workspaceId || row.project_id !== projectId || !row.id
+      ))) {
+        return { data: null, error: { message: "The reports for this project could not be verified." } };
+      }
+      return { data: rows, error: null };
+    },
     "The report registry read stopped before its last page.",
   );
   const primary = await read(REPORT_REGISTRY_COLUMNS_WITH_CAMPAIGN);

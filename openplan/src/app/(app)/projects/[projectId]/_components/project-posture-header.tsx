@@ -14,6 +14,7 @@ import {
   describeProjectGrantModelingReadiness,
 } from "@/lib/grants/modeling-evidence";
 import type { ProjectControlsSummary } from "@/lib/projects/controls";
+import { projectReviewLabels } from "@/lib/stage-gates/template-registry";
 import {
   describeStageGateBinding,
   type StageGateTemplateBinding,
@@ -37,7 +38,6 @@ import type {
   ProjectReportRow,
   ProjectRow,
   RtpCycleRow,
-  WorkspaceRow,
 } from "./_types";
 
 type ProjectReportEnriched = ProjectReportRow & {
@@ -62,20 +62,15 @@ type ProjectGrantModelingEvidence = {
 
 type ProjectPostureHeaderProps = {
   project: ProjectRow;
-  workspaceData: WorkspaceRow | null;
-  /**
-   * The workspace's stage-gate binding, already reconciled against its home
-   * geography by `resolveWorkspaceStageGateBinding`. `null` means the stored
-   * template id resolves to nothing this deployment registers — a state the
-   * header states outright rather than dressing up as a template.
-   */
+  workspaceName: string | null;
+  /** An unreadable workspace or an unsupported template leaves review unavailable. */
   stageGateBinding: StageGateTemplateBinding | null;
   projectControlsSummary: ProjectControlsSummary;
   linkedRtpCycleCount: number;
   constrainedRtpLinkCount: number;
   illustrativeRtpLinkCount: number;
   candidateRtpLinkCount: number;
-  projectRtpLinksPending: boolean;
+  rtpReadState: "pending" | "unreadable" | "readable";
   workspaceRtpCycles: RtpCycleRow[];
   existingRtpLinks: ExistingRtpLink[];
   availableModelRuns: AvailableModelRun[];
@@ -84,6 +79,7 @@ type ProjectPostureHeaderProps = {
    * null when none is linked. Rendered beside the safety priority criterion.
    */
   rtpSafetyEvidence: RtpSafetyEvidence | null;
+  rtpSafetyNotice: string | null;
   /** Priority criteria carrying this workspace's jurisdiction's policy bases. */
   rtpPriorityCriteria: readonly ResolvedRtpPriorityCriterion[];
   /** Whether this member may change the project. */
@@ -120,18 +116,19 @@ type ProjectPostureHeaderProps = {
 
 export function ProjectPostureHeader({
   project,
-  workspaceData,
+  workspaceName,
   stageGateBinding,
   projectControlsSummary,
   linkedRtpCycleCount,
   constrainedRtpLinkCount,
   illustrativeRtpLinkCount,
   candidateRtpLinkCount,
-  projectRtpLinksPending,
+  rtpReadState,
   workspaceRtpCycles,
   existingRtpLinks,
   availableModelRuns,
   rtpSafetyEvidence,
+  rtpSafetyNotice,
   rtpPriorityCriteria,
   canWriteProjects,
   deliverableCount,
@@ -156,8 +153,11 @@ export function ProjectPostureHeader({
 }: ProjectPostureHeaderProps) {
   // Rendered unconditionally when a binding exists, so the disclosure cannot be
   // lost by forgetting a branch; `isJurisdictionAssumed` decides how loudly.
-  const stageGateDisclosure = stageGateBinding ? describeStageGateBinding(stageGateBinding) : null;
+  const review = stageGateBinding ? { ...stageGateBinding, ...projectReviewLabels(stageGateBinding) } : null;
+  const stageGateDisclosure = review ? describeStageGateBinding(review) : null;
+  const rtpReadable = rtpReadState === "readable";
   const reportListReadable = reportListReadState === "readable";
+  const singleReport = reportListReadable && reportRecordCount === 1 && projectReports.length === 1;
   const recommendedReportUnassessed = recommendedReport && ![
     PACKET_FRESHNESS_LABELS.CURRENT, PACKET_FRESHNESS_LABELS.REFRESH_RECOMMENDED,
     PACKET_FRESHNESS_LABELS.NO_PACKET,
@@ -187,7 +187,7 @@ export function ProjectPostureHeader({
             <span className="module-record-chip"><span>Type</span><strong>{titleize(project.plan_type)}</strong></span>
           </div>
           <p className="text-label text-muted-foreground">
-            {titleize(project.delivery_phase)} · Delivery {titleize(projectControlsSummary.controlHealth)}{linkedRtpCycleCount > 0 ? ` · RTP ${linkedRtpCycleCount} linked` : ""} · {workspaceData?.name ?? "Unknown workspace"} · Updated {fmtDateTime(project.updated_at)}
+            {titleize(project.delivery_phase)} · Delivery {titleize(projectControlsSummary.controlHealth)}{rtpReadable && linkedRtpCycleCount > 0 ? ` · RTP ${linkedRtpCycleCount} linked` : ""} · {workspaceName ?? "Unknown workspace"} · Updated {fmtDateTime(project.updated_at)}
           </p>
           {/*
             No heading here. The project's name is the PAGE's `h1`, rendered
@@ -249,7 +249,7 @@ export function ProjectPostureHeader({
             </div>
             <div className="module-summary-card">
               <p className="module-summary-label">RTP cycles</p>
-              <p className="module-summary-value">{linkedRtpCycleCount}</p>
+              <p className="module-summary-value">{rtpReadable ? linkedRtpCycleCount : "Unavailable"}</p>
               <p className="module-summary-detail">Regional plan cycles this project is now attached to.</p>
             </div>
             <div className="module-summary-card">
@@ -279,44 +279,26 @@ export function ProjectPostureHeader({
               <FolderKanban className="h-5 w-5 text-emerald-200" />
             </span>
             <div>
-              <p className="module-operator-eyebrow">Delivery</p>
-              <h2 className="module-operator-title">Milestones, submittals and invoices</h2>
+              <p className="module-operator-eyebrow">Review process</p>
+              <h2 className="module-operator-title">{review?.templateName ?? "Template unavailable"}</h2>
             </div>
           </div>
-          <p className="module-operator-copy">
-            Review project deadlines, required submittals and outstanding payments.
-          </p>
-          <div className="module-operator-list">
-            <div className="module-operator-item">
-              Stage-gate template:{" "}
-              {stageGateBinding
-                ? `${stageGateBinding.templateName} (${stageGateBinding.templateId})`
-                : workspaceData?.stage_gate_template_id ?? "Not available"}
-            </div>
-            <div className="module-operator-item">
-              Template version: {stageGateBinding?.templateVersion ?? workspaceData?.stage_gate_template_version ?? "Not available"} · Workspace slug: {workspaceData?.slug ?? "Unknown"}
-            </div>
-            {stageGateDisclosure ? (
-              <div className="module-operator-item">
+          {stageGateDisclosure && stageGateBinding ? (
+            <>
+              <p className="module-operator-copy">
                 <strong>{stageGateDisclosure.headline}.</strong> {stageGateDisclosure.detail}
                 {stageGateDisclosure.action ? ` ${stageGateDisclosure.action}` : ""}
-              </div>
-            ) : (
-              <div className="module-operator-item">
-                This workspace is bound to stage-gate template
-                {" "}&ldquo;{workspaceData?.stage_gate_template_id ?? "unknown"}&rdquo;, which this deployment
-                does not register. No gate names, evidence requirements, or exhibit ids can be shown for it
-                here, and none should be inferred from the board below.
-              </div>
-            )}
-            {stageGateBinding?.lapmFormIdsStatus ? (
-              <div className="module-operator-item">
-                Gate domains map to invoice and submittal workflow, but the {stageGateBinding.jurisdictionLabel} pack
-                declares its own exhibit/form ids &ldquo;{stageGateBinding.lapmFormIdsStatus}&rdquo;. The ids shown
-                in this board are not the funder&apos;s.
-              </div>
-            ) : null}
-          </div>
+              </p>
+              <p className="module-operator-copy">Version {stageGateBinding.templateVersion}</p>
+              {stageGateBinding.lapmFormIdsStatus ? (
+                <p className="module-operator-copy">
+                  Check the funding agreement for the required forms. The review steps below use local references.
+                </p>
+              ) : null}
+            </>
+          ) : (
+            <p className="module-operator-copy">Review requirements and decisions are unavailable.</p>
+          )}
         </article>
       </header>
 
@@ -329,7 +311,7 @@ export function ProjectPostureHeader({
             <div className="module-section-heading">
               <h2 className="module-section-title">Regional plan links</h2>
               <p className="module-section-description">
-                Attach the project to an RTP cycle and say what role it plays and why. That is what turns a list of projects into a defensible priority order.
+                Each count covers regional transportation plan cycles for this project.
               </p>
             </div>
           </div>
@@ -338,31 +320,35 @@ export function ProjectPostureHeader({
         <div className="module-summary-grid cols-4 mt-5">
           <div className="module-summary-card">
             <p className="module-summary-label">Linked cycles</p>
-            <p className="module-summary-value">{linkedRtpCycleCount}</p>
-            <p className="module-summary-detail">Total RTP update cycles connected to this project.</p>
+            <p className="module-summary-value">{rtpReadable ? linkedRtpCycleCount : "Unavailable"}</p>
+            <p className="module-summary-detail">All cycles that include this project.</p>
           </div>
           <div className="module-summary-card">
             <p className="module-summary-label">Constrained</p>
-            <p className="module-summary-value">{constrainedRtpLinkCount}</p>
-            <p className="module-summary-detail">Projects positioned inside the fiscally constrained portfolio.</p>
+            <p className="module-summary-value">{rtpReadable ? constrainedRtpLinkCount : "Unavailable"}</p>
+            <p className="module-summary-detail">Cycles that include this project in the fiscally constrained plan.</p>
           </div>
           <div className="module-summary-card">
             <p className="module-summary-label">Illustrative</p>
-            <p className="module-summary-value">{illustrativeRtpLinkCount}</p>
-            <p className="module-summary-detail">Projects visible for aspiration or later advancement.</p>
+            <p className="module-summary-value">{rtpReadable ? illustrativeRtpLinkCount : "Unavailable"}</p>
+            <p className="module-summary-detail">Cycles that list this project for possible future funding.</p>
           </div>
           <div className="module-summary-card">
             <p className="module-summary-label">Candidate</p>
-            <p className="module-summary-value">{candidateRtpLinkCount}</p>
-            <p className="module-summary-detail">Projects still being framed, before their role is settled.</p>
+            <p className="module-summary-value">{rtpReadable ? candidateRtpLinkCount : "Unavailable"}</p>
+            <p className="module-summary-detail">Cycles that list this project for consideration.</p>
           </div>
         </div>
 
         <div className="mt-5">
-          {projectRtpLinksPending ? (
-            <SetupPendingNotice consequence="This project cannot be added to an RTP cycle yet.">
-              RTP linkage schema is not available in this environment. Run the latest migration.
+          {rtpReadState === "pending" ? (
+            <SetupPendingNotice consequence="Regional plan links and counts are unavailable until setup is complete.">
+              Check the regional plan cycle and project link tables.
             </SetupPendingNotice>
+          ) : !rtpReadable ? (
+            <p className="module-alert text-sm" role="status">
+              Regional plan links could not be read. Reload this project before changing links.
+            </p>
           ) : (
             <ProjectRtpLinker
               projectId={project.id}
@@ -377,6 +363,7 @@ export function ProjectPostureHeader({
               existingLinks={existingRtpLinks}
               availableRuns={availableModelRuns}
               safetyEvidence={rtpSafetyEvidence}
+              safetyNotice={rtpSafetyNotice}
               criteria={rtpPriorityCriteria}
               canWrite={canWriteProjects}
             />
@@ -384,7 +371,7 @@ export function ProjectPostureHeader({
         </div>
       </article>
 
-      <article id="project-reporting" className="module-section-surface scroll-mt-24">
+      <article id="project-reporting" tabIndex={-1} className="module-section-surface scroll-mt-24">
         <div className="module-section-header">
           <div className="flex items-center gap-3">
             <span className="flex h-11 w-11 items-center justify-center rounded-[0.5rem] bg-[color:var(--pine)]/10 text-[color:var(--pine)]">
@@ -393,8 +380,9 @@ export function ProjectPostureHeader({
             <div className="module-section-heading">
               <h2 className="module-section-title">Report status</h2>
               <p className="module-section-description">
-                Checks cover the four most recent reports. Review the full report list before
-                deciding whether the project’s other reports are ready to share.
+                {singleReport
+                  ? "This check covers the only report linked to this project."
+                  : "Checks cover up to four recent reports. Review the full list before sharing older reports."}
               </p>
             </div>
           </div>
@@ -404,27 +392,27 @@ export function ProjectPostureHeader({
           <div className="module-summary-card">
             <p className="module-summary-label">Report records</p>
             <p className="module-summary-value">{reportListReadable ? reportRecordCount : "Unavailable"}</p>
-            <p className="module-summary-detail">Report packets and drafts linked to this project.</p>
+            <p className="module-summary-detail">Includes drafts linked to this project.</p>
           </div>
           <div className="module-summary-card">
             <p className="module-summary-label">Needs attention</p>
             <p className="module-summary-value">{reportListReadable ? reportAttentionCount : "Unavailable"}</p>
-            <p className="module-summary-detail">Recent reports needing refresh, evidence review or a release check.</p>
+            <p className="module-summary-detail">{singleReport ? "Checks whether this report needs an update or review." : "Recent reports needing refresh, evidence review or a release check."}</p>
           </div>
           <div className="module-summary-card">
             <p className="module-summary-label">Evidence-backed</p>
             <p className="module-summary-value">{reportListReadable && !reportEvidenceReadUnavailable ? evidenceBackedReportCount : "Unavailable"}</p>
-            <p className="module-summary-detail">Recent reports with linked evidence in the saved source summary.</p>
+            <p className="module-summary-detail">{singleReport ? "Checks for evidence in the saved source summary." : "Recent reports with linked evidence in the saved source summary."}</p>
           </div>
           <div className="module-summary-card">
             <p className="module-summary-label">Refresh recommended</p>
             <p className="module-summary-value">{reportListReadable ? refreshRecommendedReportCount : "Unavailable"}</p>
-            <p className="module-summary-detail">Recent reports that need a new packet after a source change.</p>
+            <p className="module-summary-detail">Checks for source changes since the last review.</p>
           </div>
           <div className="module-summary-card">
             <p className="module-summary-label">Governance holds</p>
             <p className="module-summary-value">{reportListReadable && !reportEvidenceReadUnavailable ? governanceHoldReportCount : "Unavailable"}</p>
-            <p className="module-summary-detail">Recent reports held back by a review check that did not pass.</p>
+            <p className="module-summary-detail">{singleReport ? "Checks for a hold on this report." : "Recent reports held back by a review check that did not pass."}</p>
           </div>
         </div>
 
@@ -433,7 +421,7 @@ export function ProjectPostureHeader({
             <p>{reportListReadState === "pending"
               ? "The report list is unavailable while setup is pending. Report counts and reuse remain unassessed."
               : "The report list could not be read. Report counts and reuse remain unassessed. Reload the page to try again."}</p>
-            <Link href="/reports" className="underline">Open reports</Link>
+            <Link href={`/reports?projectId=${encodeURIComponent(project.id)}`} className="underline">Open reports</Link>
           </div>
         ) : projectReports.length === 0 ? (
           <div className="module-empty-state mt-5 text-sm">
@@ -443,9 +431,9 @@ export function ProjectPostureHeader({
           <div className="mt-5 space-y-4">
             <ReportPacketCommandQueue
               title="Report review tasks"
-              description="Review actions for the four most recent reports, listed below."
+              description={singleReport ? "Check the recommendation before sharing this report." : "Review actions for the reports listed below."}
               items={projectReportQueueItems}
-              emptyLabel="Nothing is waiting on this project’s reports right now."
+              emptyLabel={singleReport ? "No action is pending for this report." : "Nothing is waiting on this project’s reports right now."}
             />
 
             <div className="grid gap-4 md:grid-cols-[0.92fr_1.08fr]">
@@ -460,7 +448,9 @@ export function ProjectPostureHeader({
               <p className="mt-2 text-sm text-muted-foreground">
                 {reportAttentionCount > 0 && recommendedReport
                   ? `${recommendedReport.title} needs attention`
-                  : "The recent packets are current"}
+                  : projectReports.length === 1
+                    ? "The most recent packet is current"
+                    : "The recent packets are current"}
               </p>
               <p className="mt-2 text-sm text-muted-foreground">
                 {recommendedReportActionLabel}
@@ -529,7 +519,7 @@ export function ProjectPostureHeader({
                   </Link>
                 ) : null}
                 <Link
-                  href="/reports"
+                  href={`/reports?projectId=${encodeURIComponent(project.id)}`}
                   className="inline-flex items-center gap-1 rounded-full border border-border/70 bg-background px-3 py-1 text-xs font-medium text-foreground transition hover:border-primary/35 hover:text-primary"
                 >
                   Open reports
@@ -540,17 +530,19 @@ export function ProjectPostureHeader({
             <div className="rounded-[0.75rem] border border-border/70 bg-background/80 p-5">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h3 className="text-sm font-semibold text-foreground">Recent reports</h3>
+                  <h3 className="text-sm font-semibold text-foreground">{singleReport ? "Linked report" : "Recent reports"}</h3>
                   <p className="mt-1 text-sm text-muted-foreground">
                     {reportRecordCount > projectReports.length
                       ? `Showing ${projectReports.length} most recent of ${reportRecordCount}`
-                      : `Showing ${projectReports.length} most recent reports`}
+                      : projectReports.length === 1
+                        ? "Showing the most recent report"
+                        : `Showing ${projectReports.length} most recent reports`}
                   </p>
                 </div>
                 {reportAttentionCount > 0 ? (
-                  <StatusBadge tone="warning">{reportAttentionCount} need attention</StatusBadge>
+                  <StatusBadge tone="warning">{reportAttentionCount} {reportAttentionCount === 1 ? "needs" : "need"} attention</StatusBadge>
                 ) : (
-                  <StatusBadge tone="success">Recent packets current</StatusBadge>
+                  <StatusBadge tone="success">{projectReports.length === 1 ? "Most recent packet current" : "Recent packets current"}</StatusBadge>
                 )}
                 {comparisonBackedReportCount > 0 ? (
                   <StatusBadge tone="info">{comparisonBackedReportCount} comparison-backed</StatusBadge>
@@ -582,7 +574,7 @@ export function ProjectPostureHeader({
                         {formatReportTypeLabel(report.report_type)}
                       </StatusBadge>
                     </div>
-                    <p className="mt-1.5 text-label text-muted-foreground">{report.packetFreshness.label} · {report.packetFreshness.detail}</p>
+                    <p className="mt-1.5 text-label text-muted-foreground">{report.packetFreshness.label}</p>
                     <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
                       {report.packetFreshness.detail}
                     </p>

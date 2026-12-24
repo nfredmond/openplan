@@ -31,7 +31,7 @@ import {
   formatRtpPortfolioRoleLabel,
   rtpPortfolioRoleTone,
 } from "@/lib/rtp/catalog";
-import { priorityTierLabel, priorityTierTone } from "@/lib/rtp/priority-scoring";
+import { priorityAssessmentLabel, priorityTierTone, type RtpPriorityTier } from "@/lib/rtp/priority-scoring";
 import { projectFundingStackTone } from "@/lib/projects/funding";
 import { formatMoney } from "@/lib/money/format";
 
@@ -53,7 +53,7 @@ export type RtpProgrammeListEntry = {
   priorityRationale: string | null;
   project: { id: string; name: string; status: string | null; summary: string | null } | null;
   priority: {
-    summary: { composite: number; scoredCriteria: number; tier: "high" | "medium" | "low" | "unscored" };
+    summary: { composite: number; scoredCriteria: number; tier: RtpPriorityTier };
     narrative: string;
   };
   funding: {
@@ -160,7 +160,8 @@ export function RtpProgrammeLists({
           <h2 className="min-w-0 break-words [overflow-wrap:anywhere] module-section-title">Projects by planning period</h2>
           <p className="module-section-description">
             Grouped by the period that pays for them, then by whether they are in the fiscally
-            constrained programme or on the illustrative list.
+            constrained programme or on the illustrative list. Within each group, complete assessments
+            appear first by score. Incomplete assessments follow without a priority ranking.
           </p>
         </div>
         <span className="flex h-11 w-11 items-center justify-center rounded-[0.6rem] border border-border/70 bg-muted/40 text-muted-foreground">
@@ -238,12 +239,9 @@ export function RtpProgrammeLists({
                       </p>
 
                       <div className="mt-1.5 flex flex-wrap items-center gap-2">
-                        {entry.priority.summary.scoredCriteria > 0 ? (
-                          <StatusBadge tone={priorityTierTone(entry.priority.summary.tier)}>
-                            Priority {entry.priority.summary.composite}/100 ·{" "}
-                            {priorityTierLabel(entry.priority.summary.tier)}
-                          </StatusBadge>
-                        ) : null}
+                        <StatusBadge tone={priorityTierTone(entry.priority.summary.tier)}>
+                          {priorityAssessmentLabel(entry.priority.summary)}
+                        </StatusBadge>
                         {fundingReadFailed ? (
                           <span className="text-label text-muted-foreground">Project funding unavailable</span>
                         ) : (

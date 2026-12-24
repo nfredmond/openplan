@@ -252,3 +252,31 @@ describe("shared report advice controls", () => {
     expect(summary.recommendedNextAction.detail).toContain(readState === "unreadable" ? "could not be read" : "setup is pending");
   });
 });
+
+
+describe("report review scope wording", () => {
+  it.each([
+    { reviewedReportCount: undefined, prefix: "", attentionDetail: "review flagged evidence, freshness, missing packets and governance holds before delivery review." },
+    { reviewedReportCount: 0, prefix: "No recent reports were reviewed. ", attentionDetail: "No recent reports were reviewed for evidence, freshness, missing packets or governance holds before delivery review." },
+    { reviewedReportCount: 1, prefix: "In the most recent report, ", attentionDetail: "In the most recent report, review flagged evidence, freshness, missing packets and governance holds before delivery review." },
+    { reviewedReportCount: 4, prefix: "Among the 4 most recent reports, ", attentionDetail: "Among the 4 most recent reports, review flagged evidence, freshness, missing packets and governance holds before delivery review." },
+  ])("labels control report scope for $reviewedReportCount reviewed reports", ({ reviewedReportCount, prefix, attentionDetail }) => {
+    const summary = buildProjectControlsSummary([], [], [], { reviewedReportCount, unassessedCount: 1,
+      recommendedReportId: "unknown", comparisonBackedCount: 1 });
+    expect(summary.attentionSummary.reportPackets).toMatchObject({ count: 1, detail: attentionDetail });
+    expect(summary.recommendedNextAction.detail).toBe(`${prefix}1 report has unassessed evidence. Review unavailable sources or missing baselines before deciding whether to regenerate or reuse the packet.`);
+    expect(summary.recommendedNextAction).toMatchObject({ label: "Review report evidence", targetId: "project-reporting", targetRowId: "project-report-unknown" });
+    expect(summary.controlHealth).toBe("attention");
+  });
+
+  it.each([
+    { counts: { refreshRecommendedCount: 1 }, label: "Refresh report packet", sentence: "1 report packet needs regeneration." },
+    { counts: { noPacketCount: 1 }, label: "Generate first report packet", sentence: "1 report record is missing a packet artifact." },
+    { counts: { governanceHoldCount: 1 }, label: "Review report governance hold", sentence: "1 report packet has a blocked governance gate in the latest evidence snapshot." },
+    { counts: { comparisonBackedCount: 1 }, label: "Review comparison-backed packet", sentence: "1 report carries saved comparison context that can support grant planning language or prioritization framing." },
+  ])("keeps singular control advice scoped for $label", ({ counts, label, sentence }) => {
+    const summary = buildProjectControlsSummary([], [], [], { ...counts, reviewedReportCount: 1, recommendedReportId: "report-one" });
+    expect(summary.recommendedNextAction).toMatchObject({ label, targetId: "project-reporting", targetRowId: "project-report-report-one" });
+    expect(summary.recommendedNextAction.detail).toContain(`In the most recent report, ${sentence}`);
+  });
+});

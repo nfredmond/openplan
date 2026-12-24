@@ -54,7 +54,7 @@ export const ACTION_METADATA: ActionMetadataRegistry = {
   },
   link_billing_invoice_funding_award: {
     kind: "link_billing_invoice_funding_award",
-    description: "Links an existing reimbursement invoice to a funding award record.",
+    description: "Links an active, unlinked reimbursement request to an open award on the same project. Staff must review retained award terms or replace a saved link themselves.",
     approval: "approval_required",
     auditEvent: "planner_agent.link_billing_invoice_funding_award",
     regrounding: "none",
