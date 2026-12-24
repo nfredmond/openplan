@@ -1,6 +1,6 @@
 /**
  * The client-safe half of engagement translation: languages, labels, and the
- * caveat string. Split from `translation.ts` because the engine there reaches
+ * caveat string. Split from `translation-generation.ts` because the engine there reaches
  * the Anthropic access layer (node:crypto / node:async_hooks via the
  * workspace-integration context), which must never enter a browser bundle —
  * and the public portal only needs these constants.
