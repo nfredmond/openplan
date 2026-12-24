@@ -8,20 +8,24 @@ import { chatFixture, chatIds as id } from "./fixtures/provider-chat-fixture";
 const fetchMock = vi.fn(), reply = (body: unknown) => new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
 beforeEach(() => { vi.clearAllMocks(); vi.stubGlobal("fetch", fetchMock); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers(); });
-async function open(saved: unknown[] = [], progress: unknown = {}) {
+const otherProject = { id: "99999999-9999-4999-8999-999999999999", name: "Main Street sidewalks", workspace_id: id.workspace };
+const projectList = () => reply({ projects: [{ id: id.project, name: "This project", workspace_id: id.workspace }, otherProject,
+ { id: "77777777-7777-4777-8777-777777777777", name: "Another workspace's project", workspace_id: "66666666-6666-4666-8666-666666666666" }] });
+const savedApi = () => ({ id: id.capability, selection: chatFixture().selection });
+async function open(saved: unknown[] = [], progress: unknown = {}, options: unknown[] = [savedApi()]) {
  fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
   if (init?.method === "POST") throw new Error("Unexpected generation/approval POST during replay");
-  if (url.includes("operation=options")) return reply({ options: [] });
+  if (url.includes("operation=options")) return reply({ options });
   if (url.includes("operation=history")) return reply({ turns: saved });
+  if (url === "/api/projects") return projectList();
   return reply(progress);
  });
  const review = vi.fn(); render(<ProviderChatPanel workspaceId={id.workspace} projectId={id.project} onReview={review} />);
- fireEvent.click(screen.getByRole("button", { name: /Saved API chat · shared context/ }));
- await screen.findByText(/No saved API\/model has an admitted/);
+ fireEvent.click(await screen.findByRole("button", { name: "Ask with a saved API" }));
  // Options and history are separate requests. Under load the history can
  // resolve after the options, so wait for every saved turn to be selectable.
  for (const turn of saved as Array<{ id?: string }>) {
-  if (turn.id) await waitFor(() => expect(screen.getByLabelText("Retained chat turns").querySelector(`option[value="${turn.id}"]`)).not.toBeNull());
+  if (turn.id) await waitFor(() => expect(screen.getByLabelText("Saved chats").querySelector(`option[value="${turn.id}"]`)).not.toBeNull());
  }
  return review;
 }
@@ -34,7 +38,7 @@ describe("normal saved API chat panel", () => {
   expect(panel.tagName).toBe("SECTION");
   expect(panel).toHaveClass("bg-background", "text-foreground", "border-border");
   expect(panel).not.toHaveClass("text-slate-200");
-  for (const [name, tag] of [["Saved API and model", "SELECT"], ["Additional selected project IDs", "INPUT"], ["Saved API chat question", "TEXTAREA"], ["Retained chat turns", "SELECT"]]) {
+  for (const [name, tag] of [["Saved API and model", "SELECT"], ["Saved API chat question", "TEXTAREA"], ["Saved chats", "SELECT"]]) {
    const control = screen.getByLabelText(name);
    expect(control.tagName).toBe(tag);
    expect(panel).toContainElement(control);
@@ -44,30 +48,93 @@ describe("normal saved API chat panel", () => {
  });
  it("requires an explicit admitted selection and defaults the workspace index off", async () => {
   await open(); expect(screen.getByRole("button", { name: "Preview exact disclosure" })).toBeDisabled();
-  expect(screen.getByRole("checkbox", { name: /separate project list here/ })).not.toBeChecked();
+  expect(screen.getByRole("checkbox", { name: /Include the project list/ })).not.toBeChecked();
   expect(fetchMock.mock.calls.every(([, init]) => !init?.method || init.method === "GET")).toBe(true);
  });
  it("reopens retained progress using GET without new generation or approval", async () => {
   const review = await open([{ id: id.turn, state: "succeeded" }], { released: true, turnId: id.turn, state: "succeeded", cursor: 0, complete: true, events: [],
    texts: [{ stepId: id.step, text: "Original retained answer", terminal: "stop", receiptHash: "a".repeat(64) }],
    intents: [{ intentId: id.call, state: "reconciling", executionState: "uncertain", receiptState: "unavailable", originalApprovalId: id.accept, recoveryHref: "/assistant-activity" }] });
-  fireEvent.change(screen.getByLabelText("Retained chat turns"), { target: { value: id.turn } });
+  fireEvent.change(screen.getByLabelText("Saved chats"), { target: { value: id.turn } });
   await screen.findByText("Original retained answer");
   expect(screen.queryByRole("button", { name: "Review exact draft submittal" })).toBeNull(); expect(review).not.toHaveBeenCalled();
   expect(fetchMock.mock.calls.filter(([, init]) => init?.method === "POST")).toEqual([]);
  });
  it("removes source text and actionable proposals after access loss", async () => {
   await open([{ id: id.turn, state: "access_lost" }], { released: false, turnId: id.turn, state: "access_lost", cursor: 0, texts: [{ text: "Hidden source canary" }], intents: [{ intentId: id.call }] });
-  fireEvent.change(screen.getByLabelText("Retained chat turns"), { target: { value: id.turn } });
+  fireEvent.change(screen.getByLabelText("Saved chats"), { target: { value: id.turn } });
   await screen.findByText(/Source text, answers and draft bodies are withheld/);
   expect(screen.queryByText("Hidden source canary")).toBeNull(); expect(screen.queryByRole("button", { name: "Review exact draft submittal" })).toBeNull();
  });
  it("does not present text-bearing response loss as completion", async () => {
   await open([{ id: id.turn, state: "running" }]);
   fetchMock.mockImplementation(async () => new Response("{\"text\":\"Incomplete"));
-  fireEvent.change(screen.getByLabelText("Retained chat turns"), { target: { value: id.turn } });
+  fireEvent.change(screen.getByLabelText("Saved chats"), { target: { value: id.turn } });
   await waitFor(() => expect(screen.getByText(/No complete answer is confirmed/)).toBeInTheDocument());
   expect(screen.queryByText("Checked completion retained.")).toBeNull();
+ });
+});
+
+describe("when the saved API box appears", () => {
+ function mount({ options = [], turns = [], failing = "" }: { options?: unknown[]; turns?: unknown[]; failing?: string }) {
+  const state = { failing };
+  fetchMock.mockImplementation(async (url: string) => {
+   if (state.failing && url.includes(`operation=${state.failing}`)) return new Response(JSON.stringify({ error: "provider_storage_unavailable" }), { status: 503 });
+   if (url.includes("operation=options")) return reply({ options });
+   if (url.includes("operation=history")) return reply({ turns });
+   return projectList();
+  });
+  const view = render(<ProviderChatPanel workspaceId={id.workspace} projectId={id.project} onReview={vi.fn()} />);
+  return { ...view, state };
+ }
+ const settle = () => act(async () => { await new Promise(done => setTimeout(done, 0)); });
+ it("shows nothing when there is no saved API and no saved chat", async () => {
+  const { container } = mount({}); await settle();
+  expect(fetchMock.mock.calls.map(([url]) => String(url).match(/operation=(\w+)/)?.[1])).toEqual(["options", "history"]);
+  expect(container).toBeEmptyDOMElement();
+ });
+ it("shows saved chats, without a question form, when no saved API is ready", async () => {
+  mount({ turns: [{ id: id.turn, state: "succeeded" }] });
+  fireEvent.click(await screen.findByRole("button", { name: "Ask with a saved API" }));
+  expect(screen.getByLabelText("Saved chats")).toBeInTheDocument();
+  expect(screen.getByText("No saved API is ready for new questions.")).toBeInTheDocument();
+  expect(screen.queryByLabelText("Saved API chat question")).toBeNull();
+ });
+ it.each(["options", "history"])("says a failed %s read failed instead of showing nothing, and recovers", async failing => {
+  const { state, container } = mount({ failing });
+  expect(await screen.findByRole("alert")).toHaveTextContent("Saved API chats could not be loaded.");
+  state.failing = "";
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  expect(screen.getByRole("button", { name: "Loading…" })).toBeDisabled();
+  await waitFor(() => expect(container).toBeEmptyDOMElement());
+ });
+ it("keeps saved chats on screen when a later read fails", async () => {
+  const { state } = mount({ turns: [{ id: id.turn, state: "succeeded" }] });
+  const toggle = await screen.findByRole("button", { name: "Ask with a saved API" });
+  state.failing = "history"; fireEvent.click(toggle);
+  await screen.findByRole("alert");
+  expect(screen.getByLabelText("Saved chats").querySelector(`option[value="${id.turn}"]`)).not.toBeNull();
+ });
+ it("offers this workspace's other projects by name and sends the chosen one", async () => {
+  await open();
+  const project = await screen.findByRole("checkbox", { name: "Main Street sidewalks" });
+  expect(screen.queryByRole("checkbox", { name: "This project" })).toBeNull();
+  expect(screen.queryByRole("checkbox", { name: "Another workspace's project" })).toBeNull();
+  fireEvent.click(project);
+  fireEvent.change(screen.getByLabelText("Saved API and model"), { target: { value: id.capability } });
+  fireEvent.change(screen.getByLabelText("Saved API chat question"), { target: { value: "What changed?" } });
+  fetchMock.mockImplementation(async () => reply({}));
+  fireEvent.click(screen.getByRole("button", { name: "Preview exact disclosure" }));
+  await screen.findByRole("alert");
+  const sent = fetchMock.mock.calls.filter(([, init]) => init?.method === "POST").map(([, init]) => JSON.parse(String(init.body)));
+  expect(sent.map(body => body.input.scope.selectedProjectIds)).toEqual([[id.project, otherProject.id].sort()]);
+ });
+ it("says when the other projects could not be loaded", async () => {
+  mount({ options: [savedApi()] });
+  const prior = fetchMock.getMockImplementation()!;
+  fetchMock.mockImplementation(async (url: string) => url === "/api/projects" ? new Response("{}", { status: 500 }) : prior(url));
+  fireEvent.click(await screen.findByRole("button", { name: "Ask with a saved API" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Your other projects could not be loaded.");
  });
 });
 
@@ -91,6 +158,7 @@ describe("active retained history identity", () => {
   fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
    if (url.includes("operation=options")) return reply({ options: [{ id: id.capability, selection: grant.selection }] });
    if (url.includes("operation=history")) return reply({ turns: saved });
+   if (url === "/api/projects") return projectList();
    if (init?.method === "POST") {
     const body = JSON.parse(String(init.body));
     if (body.operation === lost) throw new Error(`Synthetic lost ${lost} reply`);
@@ -102,7 +170,7 @@ describe("active retained history identity", () => {
    return read(new URL(url, "http://localhost").searchParams.get("turnId")!);
   });
   render(<ProviderChatPanel workspaceId={id.workspace} projectId={id.project} onReview={onReview} />);
-  fireEvent.click(screen.getByRole("button", { name: /Saved API chat · shared context/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "Ask with a saved API" }));
   await screen.findByRole("option", { name: /synthetic-model/ });
   fireEvent.change(screen.getByLabelText("Saved API and model"), { target: { value: id.capability } });
   fireEvent.change(screen.getByLabelText("Saved API chat question"), { target: { value: grant.packet.question } });
@@ -113,7 +181,7 @@ describe("active retained history identity", () => {
   return onReview;
  }
  async function expectSelected(state: string) {
-  const turns = await screen.findByLabelText("Retained chat turns");
+  const turns = await screen.findByLabelText("Saved chats");
   await waitFor(() => {
    expect(turns, "the exact new retained ID stays visibly selected").toHaveValue(id.turn);
    expect(within(turns).getByRole("option", { name: `${id.turn} · ${state}`, selected: true })).toBeInTheDocument();
@@ -143,15 +211,15 @@ describe("active retained history identity", () => {
   const onReview = await start({ lost, read: async () => reply(retained(state)) });
   await expectSelected(state);
   expect(screen.getByRole("alert")).toHaveTextContent("Possible provider usage remains unknown");
-  fireEvent.click(screen.getByRole("button", { name: /Saved API chat · shared context/ }));
-  fireEvent.click(screen.getByRole("button", { name: /Saved API chat · shared context/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Ask with a saved API" }));
+  fireEvent.click(screen.getByRole("button", { name: "Ask with a saved API" }));
   await expectSelected(state);
   expectWrites(lost); expect(onReview).not.toHaveBeenCalled();
  });
  it("keeps the exact pending ID without claiming acceptance or completion before its retained read", async () => {
   const pending = deferred();
   await start({ saved: [], read: () => pending.promise });
-  await expectSelected("unassessed");
+  await expectSelected("not read yet");
   expect(screen.queryByText(/Checked completion retained/)).toBeNull();
   expect(screen.queryByRole("option", { name: `${id.turn} · accepted` })).toBeNull();
   await act(async () => pending.resolve(reply(retained("running"))));
@@ -166,8 +234,8 @@ describe("active retained history identity", () => {
     texts: [{ stepId: id.step, text: "Checked retained answer", terminal: "stop", receiptHash: "a".repeat(64) }] });
    return prior(url, init);
   });
-  fireEvent.click(screen.getByRole("button", { name: /Saved API chat · shared context/ }));
-  fireEvent.click(screen.getByRole("button", { name: /Saved API chat · shared context/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Ask with a saved API" }));
+  fireEvent.click(screen.getByRole("button", { name: "Ask with a saved API" }));
   await expectSelected("succeeded");
   await act(async () => pendingHistory.resolve(reply({ turns: [older] })));
   const turns = await expectSelected("succeeded");
@@ -186,7 +254,7 @@ describe("active retained history identity", () => {
   expect(screen.queryByText("Withheld history canary")).toBeNull();
   expect(screen.queryByLabelText("Exact API chat disclosure")).toBeNull();
   expect(screen.queryByRole("button", { name: "Review exact draft submittal" })).toBeNull();
-  expect(within(screen.getByLabelText("Retained chat turns")).getByRole("option", { name: `${olderId} · cancelled` })).toBeInTheDocument();
+  expect(within(screen.getByLabelText("Saved chats")).getByRole("option", { name: `${olderId} · cancelled` })).toBeInTheDocument();
   expectWrites();
  });
  it.each(["released", "failed"])("ignores a late %s read for the earlier selected turn", async outcome => {
@@ -222,6 +290,7 @@ describe("prepared disclosure release and same-intent recovery", () => {
   fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
    if (url.includes("operation=options")) return reply({ options: [{ id: id.capability, selection: grant.selection }] });
    if (url.includes("operation=history")) return reply({ turns: [] });
+   if (url === "/api/projects") return projectList();
    if (init?.method === "POST") {
     const body = JSON.parse(String(init.body));
     return reply(body.operation === "prepare" ? { canonical: canonicalChat(grant), digest: chatGrantDigest(grant), turnId: id.turn } : {});
@@ -229,7 +298,7 @@ describe("prepared disclosure release and same-intent recovery", () => {
    return reply(progress);
   });
   render(<ProviderChatPanel workspaceId={id.workspace} projectId={id.project} onReview={vi.fn()} />);
-  fireEvent.click(screen.getByRole("button", { name: /Saved API chat · shared context/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "Ask with a saved API" }));
   await screen.findByRole("option", { name: /synthetic-model/ });
   fireEvent.change(screen.getByLabelText("Saved API and model"), { target: { value: id.capability } });
   fireEvent.change(screen.getByLabelText("Saved API chat question"), { target: { value: "Synthetic request" } });
@@ -270,8 +339,8 @@ describe("prepared disclosure release and same-intent recovery", () => {
   });
   // Remount the polling effect by toggling its own visibility, without changing
   // turn selection or invalidating the prepared disclosure through navigation.
-  fireEvent.click(screen.getByRole("button", { name: /Saved API chat · shared context/ }));
-  fireEvent.click(screen.getByRole("button", { name: /Saved API chat · shared context/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Ask with a saved API" }));
+  fireEvent.click(screen.getByRole("button", { name: "Ask with a saved API" }));
   await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
   expect(screen.queryByLabelText("Exact API chat disclosure")).toBeNull();
   expect(screen.queryByText("Retained answer canary")).toBeNull();
@@ -289,9 +358,9 @@ describe("prepared disclosure release and same-intent recovery", () => {
    return reply(progress);
   });
   render(<ProviderChatPanel workspaceId={id.workspace} projectId={id.project} onReview={onReview} />);
-  fireEvent.click(screen.getByRole("button", { name: /Saved API chat · shared context/ }));
-  await screen.findByLabelText("Retained chat turns");
-  fireEvent.change(screen.getByLabelText("Retained chat turns"), { target: { value: id.turn } });
+  fireEvent.click(await screen.findByRole("button", { name: "Ask with a saved API" }));
+  await screen.findByLabelText("Saved chats");
+  fireEvent.change(screen.getByLabelText("Saved chats"), { target: { value: id.turn } });
   await screen.findByRole("button", { name: "Review exact draft submittal" });
  }
  it("reviews the same intent after deliberate cancellation without an approval POST", async () => {
@@ -357,9 +426,10 @@ describe("retained page polling", () => {
   const onReview = vi.fn();
   async function mount() {
    const mounted = render(<ProviderChatPanel workspaceId={id.workspace} projectId={id.project} onReview={onReview} />);
-   fireEvent.click(screen.getByRole("button", { name: /Saved API chat · shared context/ }));
-   await act(async () => { await Promise.resolve(); });
-   await act(async () => { fireEvent.change(screen.getByLabelText("Retained chat turns"), { target: { value: id.turn } }); });
+   await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+   fireEvent.click(screen.getByRole("button", { name: "Ask with a saved API" }));
+   await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+   await act(async () => { fireEvent.change(screen.getByLabelText("Saved chats"), { target: { value: id.turn } }); });
    return mounted;
   }
   vi.useFakeTimers();

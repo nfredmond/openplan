@@ -64,9 +64,9 @@ export interface CountySearchItem {
   /**
    * Total population, or null when unknown. Exposed so a caller that merges
    * counties with other geography kinds — the place resolver — can break ties
-   * on the same basis this module already uses internally. It is deliberately
-   * NOT part of `countyGeographySearchResponseSchema`: it is a ranking input,
-   * not something any client renders.
+   * on the same basis this module already uses internally. It is a
+   * ranking input only. The place search response (`placeSearchItemSchema`)
+   * leaves it out on purpose: no client renders it.
    */
   population: number | null;
 }

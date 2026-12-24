@@ -54,7 +54,7 @@ async function requireManagerMembership(
   return { ok: true };
 }
 
-/** Pending invitations and current members for the workspace team panel. */
+/** Invitations in every status, and the member count, for the workspace team panel. */
 export async function GET(request: NextRequest) {
   const audit = createApiAuditLogger("workspaces.invitations.list", request);
 
@@ -86,7 +86,7 @@ export async function GET(request: NextRequest) {
   const [invitationsResult, membersResult] = await Promise.all([
     supabase
       .from("workspace_invitations")
-      .select("id, email, role, status, expires_at, created_at, accepted_at, revoked_at")
+      .select("id, email, role, status, expires_at, created_at, accepted_at, declined_at, revoked_at")
       .eq("workspace_id", parsed.data.workspaceId)
       .order("created_at", { ascending: false })
       .limit(100),

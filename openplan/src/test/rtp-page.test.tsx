@@ -151,10 +151,6 @@ vi.mock("@/components/rtp/rtp-registry-packet-queue-command-board", () => ({
   RtpRegistryPacketQueueCommandBoard: () => <div data-testid="rtp-queue-command-board" />,
 }));
 
-vi.mock("@/components/rtp/rtp-registry-next-action-shortcut", () => ({
-  RtpRegistryNextActionShortcut: () => <div data-testid="rtp-next-action-shortcut" />,
-}));
-
 vi.mock("@/components/rtp/rtp-registry-packet-row-action", () => ({
   RtpRegistryPacketRowAction: () => <div data-testid="rtp-packet-row-action" />,
 }));
