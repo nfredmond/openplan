@@ -19,6 +19,7 @@ function row(overrides: Partial<RouteServiceDayRow>): RouteServiceDayRow {
     route_short_name: "10",
     route_long_name: "Main Street",
     service_day: "monday",
+    representative_date: "2026-10-05",
     trips_per_day: 1040,
     peak_headway_seconds: 900,
     peak_headway_is_lower_bound: false,
@@ -32,13 +33,14 @@ function row(overrides: Partial<RouteServiceDayRow>): RouteServiceDayRow {
 
 const TABLE = buildRouteFrequencyTable([
   row({}),
-  row({ service_day: "friday", trips_per_day: 1100 }),
+  row({ service_day: "friday", representative_date: "2026-10-09", trips_per_day: 1100 }),
   row({
     route_id: "mkt",
     direction_id: null,
     route_short_name: null,
     route_long_name: "Market shuttle",
     service_day: "saturday",
+    representative_date: null,
     trips_per_day: 1,
     peak_headway_seconds: 3600,
     peak_headway_is_lower_bound: true,
@@ -117,12 +119,15 @@ describe("GtfsRouteFrequency", () => {
 
     const [, main, shuttle] = within(table).getAllByRole("row");
     expect(within(main).getByText("Main Street")).toBeInTheDocument();
-    expect(within(main).getByText("1,070 trips")).toBeInTheDocument();
+    // 1,070 is the median of two days and the trip count of neither, so the cell names it.
+    expect(within(main).getByText("Median 1,070 trips")).toBeInTheDocument();
     expect(within(main).getByText("1,040 to 1,100 by day")).toBeInTheDocument();
     expect(within(main).getByText("Tuesday, Wednesday, Thursday: no service or not derived")).toBeInTheDocument();
-    expect(within(main).getByText("Peak headway 15 min")).toBeInTheDocument();
+    expect(within(main).getByText("Median peak headway 15 min")).toBeInTheDocument();
     expect(within(main).getByText("Busiest hour 07:00")).toBeInTheDocument();
-    expect(within(main).getByText("Trips in 16 of 18 hours")).toBeInTheDocument();
+    expect(within(main).getByText("Trips in 16 of 18 hours (median)")).toBeInTheDocument();
+    // Both days have the same headway, so there is no range to show.
+    expect(within(main).queryByText(/min.* by day$/)).toBeNull();
     // Saturday and Sunday have no stored row for this route.
     expect(within(main).getAllByText("No service or not derived")).toHaveLength(2);
 
@@ -130,9 +135,177 @@ describe("GtfsRouteFrequency", () => {
     expect(within(shuttle).getByText("1 trip")).toBeInTheDocument();
     expect(within(shuttle).getByText("Peak headway 60 min or more")).toBeInTheDocument();
     expect(within(shuttle).queryByText(/^0/)).toBeNull();
+    // One stored day is that day's own count, not a median.
+    expect(within(shuttle).queryByText(/median/i)).toBeNull();
+
+    // The date each day was counted on, which the notes say is reported.
+    expect(
+      screen.getByText("Busiest date counted for each day: Monday 2026-10-05; Friday 2026-10-09; Saturday not recorded")
+    ).toBeInTheDocument();
 
     expect(screen.getByText("Limits of these figures (1)")).toBeInTheDocument();
     expect(screen.getByText("Headways are hourly averages.")).toBeInTheDocument();
+  });
+
+  it("shows the headways a median hides", async () => {
+    const days = ["monday", "tuesday", "wednesday", "thursday", "friday"];
+    const table = buildRouteFrequencyTable(
+      days.map((name) =>
+        row({
+          service_day: name,
+          trips_per_day: 40,
+          ...(name === "friday" ? { peak_headway_seconds: 3600, peak_headway_is_lower_bound: true } : {}),
+        })
+      )
+    );
+    answer(ROUTES, { status: 200, body: { ...table, caveats: [] } });
+    renderRoutes();
+    await click(screen.getByRole("button", { name: "Show routes" }));
+    const [, main] = within(await screen.findByRole("table")).getAllByRole("row");
+
+    expect(within(main).getByText("Median 40 trips")).toBeInTheDocument();
+    expect(within(main).getByText("Median peak headway 15 min")).toBeInTheDocument();
+    expect(within(main).getByText("15 to 60 min or more by day")).toBeInTheDocument();
+  });
+
+  it("wraps at words inside a panel that breaks anywhere, and keeps the route name readable", async () => {
+    answer(ROUTES, { status: 200, body: { ...TABLE, caveats: [] } });
+    render(
+      <article className="[overflow-wrap:anywhere]">
+        <GtfsRouteFrequency workspaceId={WORKSPACE_ID} feedId="feed-1" feedName="Mountain Transit" />
+      </article>
+    );
+    await click(screen.getByRole("button", { name: "Show routes" }));
+    const table = await screen.findByRole("table");
+
+    // jsdom lays nothing out, so this pins the two rules the layout rests on.
+    expect(table.closest('[class~="[overflow-wrap:normal]"]')).not.toBeNull();
+    const name = within(table).getByText("Main Street").closest("div");
+    expect(name).toHaveClass("min-w-[8rem]", "break-words");
+    expect(table.contains(name)).toBe(true);
+  });
+
+  it("stays closed when the routes arrive after they were hidden", async () => {
+    let release: (value: Response) => void = () => undefined;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => new Promise<Response>((resolve) => (release = resolve)))
+    );
+    renderRoutes();
+    await click(screen.getByRole("button", { name: "Show routes" }));
+    expect(screen.getByRole("status")).toHaveTextContent("Reading routes");
+
+    await click(screen.getByRole("button", { name: "Hide routes" }));
+    await act(async () => {
+      release({ ok: true, status: 200, json: async () => ({ ...TABLE, caveats: [] }) } as unknown as Response);
+    });
+
+    expect(screen.getByRole("button", { name: "Show routes" })).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("stays closed when the read fails after the routes were hidden", async () => {
+    let refuse: (reason: Error) => void = () => undefined;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => new Promise<Response>((_, reject) => (refuse = reject)))
+    );
+    renderRoutes();
+    await click(screen.getByRole("button", { name: "Show routes" }));
+
+    await click(screen.getByRole("button", { name: "Hide routes" }));
+    await act(async () => {
+      refuse(new Error("offline"));
+    });
+
+    expect(screen.getByRole("button", { name: "Show routes" })).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("shows the table asked for last, not an answer to an earlier ask", async () => {
+    const releases: Array<(value: Response) => void> = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => new Promise<Response>((resolve) => releases.push(resolve)))
+    );
+    renderRoutes();
+    await click(screen.getByRole("button", { name: "Show routes" }));
+    await click(screen.getByRole("button", { name: "Hide routes" }));
+    await click(screen.getByRole("button", { name: "Show routes" }));
+    expect(releases).toHaveLength(2);
+
+    // The first ask is refused late. The second is still on its way.
+    await act(async () => {
+      releases[0]({ ok: false, status: 500, json: async () => ({ error: "Refused" }) } as unknown as Response);
+    });
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("status")).toHaveTextContent("Reading routes");
+
+    await act(async () => {
+      releases[1]({ ok: true, status: 200, json: async () => ({ ...TABLE, caveats: [] }) } as unknown as Response);
+    });
+    expect(await screen.findByRole("table")).toBeInTheDocument();
+  });
+
+  it("does not show an old file refusal when the routes are opened again", async () => {
+    let refuseFile: (value: Response) => void = () => undefined;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL) =>
+        String(input).endsWith("format=csv")
+          ? new Promise<Response>((resolve) => (refuseFile = resolve))
+          : Promise.resolve({ ok: true, status: 200, json: async () => ({ ...TABLE, caveats: [] }) } as unknown as Response)
+      )
+    );
+    renderRoutes();
+    await click(screen.getByRole("button", { name: "Show routes" }));
+    await click(await screen.findByRole("button", { name: "Download (CSV)" }));
+    expect(screen.getByRole("button", { name: "Preparing the file…" })).toBeDisabled();
+
+    await click(screen.getByRole("button", { name: "Hide routes" }));
+    await act(async () => {
+      refuseFile({
+        ok: false,
+        status: 500,
+        headers: new Headers(),
+        json: async () => ({ error: "The route table could not be read in full" }),
+      } as unknown as Response);
+    });
+    await click(screen.getByRole("button", { name: "Show routes" }));
+
+    expect(await screen.findByRole("button", { name: "Download (CSV)" })).toBeEnabled();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(downloadTextMock).not.toHaveBeenCalled();
+  });
+
+  it("still saves a file that was asked for before the routes were hidden", async () => {
+    let sendFile: (value: Response) => void = () => undefined;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL) =>
+        String(input).endsWith("format=csv")
+          ? new Promise<Response>((resolve) => (sendFile = resolve))
+          : Promise.resolve({ ok: true, status: 200, json: async () => ({ ...TABLE, caveats: [] }) } as unknown as Response)
+      )
+    );
+    renderRoutes();
+    await click(screen.getByRole("button", { name: "Show routes" }));
+    await click(await screen.findByRole("button", { name: "Download (CSV)" }));
+
+    await click(screen.getByRole("button", { name: "Hide routes" }));
+    await act(async () => {
+      sendFile({
+        ok: true,
+        status: 200,
+        headers: new Headers({ "Content-Disposition": 'attachment; filename="routes.csv"' }),
+        text: async () => "Route frequency,Mountain Transit\n",
+      } as unknown as Response);
+    });
+
+    await waitFor(() => expect(downloadTextMock).toHaveBeenCalledTimes(1));
+    expect(downloadTextMock).toHaveBeenCalledWith("Route frequency,Mountain Transit\n", "routes.csv", "text/csv;charset=utf-8");
+    expect(screen.getByRole("button", { name: "Show routes" })).toHaveAttribute("aria-expanded", "false");
   });
 
   it("says it is reading, then says what failed and offers another try", async () => {
