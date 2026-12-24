@@ -1294,12 +1294,26 @@ const AWARD_FULLY_SPENT_STATUS = "fully_spent";
 /**
  * The spend-by date as the queue should date it.
  *
- * The column holds two kinds of value. The award form stores the typed local
- * time as an instant, which belongs on the workspace's calendar. The lapse
- * date field on the project stores a calendar date as midnight UTC, which read
- * as an instant is the evening before anywhere west of Greenwich. A value at
- * exactly midnight UTC is therefore kept as that calendar date, the day the
- * project page and the reminder already show for it.
+ * The award form and the lapse date field on the project both store the day
+ * that was typed as midnight UTC, which read as an instant is the evening
+ * before anywhere west of Greenwich. A value at exactly midnight UTC is
+ * therefore kept as that calendar date, the day the project page and the
+ * reminder already show for it.
+ *
+ * Any other value is an instant on the workspace's calendar. Until December
+ * 24, 2026 the award form took a date and time and stored the instant, so an
+ * award recorded before then keeps the local day that was typed.
+ *
+ * Known limit: an older award whose typed time is exactly midnight UTC (5 p.m.
+ * Pacific daylight time, 4 p.m. Pacific standard time, 8 p.m. Eastern daylight
+ * time) cannot be told apart from a date, and reads as the next day here, as
+ * it already does on the project page and in the reminder. Setting its lapse
+ * date on the project corrects it.
+ *
+ * Second limit: a read bounded by days compares the stored instant, so a date
+ * stored as midnight UTC falls in the window of the evening before in a US
+ * workspace. The dashboard reads both sides of today, so the item still shows
+ * on its own day.
  */
 function awardSpendByDue(value: string | null): string | null {
   if (!value) return null;
