@@ -342,6 +342,7 @@ describe("GrantsPage", () => {
   beforeEach(() => {
     packetEvidencePatch.mockReset();
     vi.clearAllMocks();
+    draftResult.mockReset().mockResolvedValue({ data: null, error: null });
 
     authGetUserMock.mockResolvedValue({
       data: {
