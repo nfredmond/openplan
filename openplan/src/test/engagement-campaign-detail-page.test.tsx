@@ -430,13 +430,19 @@ vi.mock("@/lib/supabase/server", () => {
 // The real aggregation, watched: the page decides which saved definition is
 // "the survey as asked today", and only the call's arguments show that it did.
 const aggregateCampaignSurveySpy = vi.hoisted(() => vi.fn());
+// Set by a test to stand in for the aggregation's answer. The service-role
+// double answers every read with an empty page, so a failed survey read is a
+// state only this can reach.
+const surveyResultsStandIn = vi.hoisted(() => ({
+  value: null as null | { approvedResponseCount: number; questions: never[]; error: { message: string } | null },
+}));
 vi.mock("@/lib/engagement/survey-responses", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/engagement/survey-responses")>();
   return {
     ...actual,
     aggregateCampaignSurvey: (...args: Parameters<typeof actual.aggregateCampaignSurvey>) => {
       aggregateCampaignSurveySpy(...args);
-      return actual.aggregateCampaignSurvey(...args);
+      return surveyResultsStandIn.value ? Promise.resolve(surveyResultsStandIn.value) : actual.aggregateCampaignSurvey(...args);
     },
   };
 });
@@ -679,6 +685,7 @@ describe("EngagementCampaignDetailPage", () => {
     workspaceHomeRow = null;
     workspaceCalendarRow = null;
     surveyQuestionsReadError = null;
+    surveyResultsStandIn.value = null;
     closeLoopReadError = null;
     membershipMaybeSingleMock.mockResolvedValue({
       data: { workspace_id: "50000000-0000-4000-8000-000000000002", role: "admin" },
@@ -1428,6 +1435,42 @@ describe("EngagementCampaignDetailPage", () => {
       expect(screen.queryByText(/Moderation workload unavailable/i)).not.toBeInTheDocument();
       expect(screen.queryByText(/Partial campaign data unavailable/i)).not.toBeInTheDocument();
       expect(screen.queryByText(/Campaign comments unavailable/i)).not.toBeInTheDocument();
+    });
+
+    it("does not show a survey answer count that came back with a failed read", async () => {
+      // Sessions read, answers or saved definitions not: the panel used to say
+      // "3 approved responses" above "No active survey questions."
+      surveyResultsStandIn.value = { approvedResponseCount: 3, questions: [], error: { message: "statement timeout" } };
+
+      await renderPage({ tab: "responses" });
+
+      expect(screen.getByText("Survey results unavailable")).toBeInTheDocument();
+      expect(screen.queryByText(/3 approved responses/)).not.toBeInTheDocument();
+      expect(screen.queryByText("No active survey questions.")).not.toBeInTheDocument();
+      expect(screen.getByText(/Partial campaign data unavailable/i)).toBeInTheDocument();
+      expect(screen.getAllByText(/this campaign's survey results/i).length).toBeGreaterThan(0);
+    });
+
+    it("says the survey results could not be read instead of dropping the panel", async () => {
+      // The sessions read failed, so the count is 0 and the panel used to vanish.
+      surveyResultsStandIn.value = { approvedResponseCount: 0, questions: [], error: { message: "permission denied" } };
+
+      await renderPage({ tab: "responses" });
+
+      expect(screen.getByText("Survey results unavailable")).toBeInTheDocument();
+    });
+
+    it("still shows the count when the survey reads answered, and nothing when nobody has", async () => {
+      surveyResultsStandIn.value = { approvedResponseCount: 3, questions: [], error: null };
+      await renderPage({ tab: "responses" });
+      expect(screen.getByText(/3 approved responses/)).toBeInTheDocument();
+      expect(screen.queryByText("Survey results unavailable")).not.toBeInTheDocument();
+
+      await renderTabAfresh("responses", () => {
+        surveyResultsStandIn.value = { approvedResponseCount: 0, questions: [], error: null };
+      });
+      expect(screen.queryByText("Response summary")).not.toBeInTheDocument();
+      expect(screen.queryByText(/Partial campaign data unavailable/i)).not.toBeInTheDocument();
     });
 
     it("does not present an unread category list as a campaign with no categories", async () => {
