@@ -3,14 +3,12 @@
  * currently working in, persisted across requests and modules.
  *
  * A user can belong to more than one workspace: their own, plus any they were
- * invited to. "Current workspace" used to mean "newest-first, take the first"
- * (src/lib/workspaces/current.ts), which is arbitrary — an invited teammate
- * landed in their personal workspace instead of the team's, and a member of
- * several had no way to move between them. This cookie is the durable answer:
- * the workspace switcher writes it, invitation acceptance writes it, and
- * loadWorkspaceContext reads it. When it is unset or stale (points at a
- * workspace the user no longer belongs to), the caller falls back to the
- * newest-first default, so a bad cookie is never a dead end.
+ * invited to. This cookie is their choice: the workspace switcher writes it,
+ * invitation acceptance writes it, and loadWorkspaceContext
+ * (src/lib/workspaces/current.ts) reads it. It lives in one browser. When it is
+ * unset or stale (points at a workspace the user no longer belongs to), the
+ * caller falls back to the workspace they joined last, so a new browser or a
+ * bad cookie is never a dead end.
  *
  * The cookie is httpOnly: only server code needs it (page loaders read it to
  * resolve the workspace), and the switcher UI is handed its selection through
