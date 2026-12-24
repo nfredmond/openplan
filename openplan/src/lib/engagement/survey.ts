@@ -997,7 +997,7 @@ export function tallyChoice(
 export function summarizeLikert(
   answers: AnswerRow[],
   config: { scale: number; labels?: string[] }
-): SurveyAgg<{ mean: number | null; distribution: Record<number, number>; topBoxPct: number | null }> {
+): SurveyAgg<{ mean: number | null; distribution: Record<number, number>; topBoxPct: number | null; labels: string[] | null }> {
   const distribution: Record<number, number> = {};
   for (let i = 1; i <= config.scale; i++) distribution[i] = 0;
   let sum = 0;
@@ -1011,7 +1011,10 @@ export function summarizeLikert(
     }
   }
   const topBox = distribution[config.scale] ?? 0;
-  return meta(n, { mean: n > 0 ? sum / n : null, distribution, topBoxPct: n > 0 ? topBox / n : null });
+  // The names staff typed for the points, as residents saw them. Only a full
+  // set is passed on: a short one would name the wrong points.
+  const labels = config.labels?.length === config.scale ? config.labels : null;
+  return meta(n, { mean: n > 0 ? sum / n : null, distribution, topBoxPct: n > 0 ? topBox / n : null, labels });
 }
 
 export function summarizeRating(
@@ -1138,11 +1141,13 @@ export function summarizeMapPoints(
 
 export function summarizeFreeText(
   answers: AnswerRow[]
-): SurveyAgg<{ answered: number; sample: string[] }> {
+): SurveyAgg<{ answered: number; sample: string[]; texts: string[] }> {
   const texts = answers
     .map((r) => (typeof r.answer_text === "string" ? r.answer_text : (json(r).text as string)))
     .filter((t): t is string => typeof t === "string" && t.trim().length > 0);
-  return meta(texts.length, { answered: texts.length, sample: texts.slice(0, 10) });
+  // `texts` is every answer, in the order received; `sample` is the first ten,
+  // kept for readers that only preview.
+  return meta(texts.length, { answered: texts.length, sample: texts.slice(0, 10), texts });
 }
 
 // Re-export for callers building question context.

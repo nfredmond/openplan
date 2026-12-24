@@ -427,6 +427,26 @@ vi.mock("@/lib/supabase/server", () => {
   };
 });
 
+// The real aggregation, watched: the page decides which saved definition is
+// "the survey as asked today", and only the call's arguments show that it did.
+const aggregateCampaignSurveySpy = vi.hoisted(() => vi.fn());
+// Set by a test to stand in for the aggregation's answer. The service-role
+// double answers every read with an empty page, so a failed survey read is a
+// state only this can reach.
+const surveyResultsStandIn = vi.hoisted(() => ({
+  value: null as null | { approvedResponseCount: number; questions: never[]; error: { message: string } | null },
+}));
+vi.mock("@/lib/engagement/survey-responses", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/engagement/survey-responses")>();
+  return {
+    ...actual,
+    aggregateCampaignSurvey: (...args: Parameters<typeof actual.aggregateCampaignSurvey>) => {
+      aggregateCampaignSurveySpy(...args);
+      return surveyResultsStandIn.value ? Promise.resolve(surveyResultsStandIn.value) : actual.aggregateCampaignSurvey(...args);
+    },
+  };
+});
+
 vi.mock("@/components/engagement/engagement-campaign-controls", () => ({
   // The calendar is exposed so the participation inputs' zone wiring can be checked.
   EngagementCampaignControls: ({ calendar }: { calendar?: { timeZone: string; source: string } }) => (
@@ -665,6 +685,7 @@ describe("EngagementCampaignDetailPage", () => {
     workspaceHomeRow = null;
     workspaceCalendarRow = null;
     surveyQuestionsReadError = null;
+    surveyResultsStandIn.value = null;
     closeLoopReadError = null;
     membershipMaybeSingleMock.mockResolvedValue({
       data: { workspace_id: "50000000-0000-4000-8000-000000000002", role: "admin" },
@@ -1057,6 +1078,23 @@ describe("EngagementCampaignDetailPage", () => {
       expect(screen.getByText(/map layers but not change them/i)).toBeInTheDocument();
     });
 
+    it("offers a viewer no survey control the question routes would refuse", async () => {
+      // The same `engagement.write` answer the survey routes give. A viewer saw
+      // every button and each one ended in "Workspace access denied".
+      await renderPage({ tab: "setup" });
+      expect(screen.getByRole("button", { name: /add question/i })).toBeInTheDocument();
+
+      await renderTabAfresh("setup", () =>
+        membershipMaybeSingleMock.mockResolvedValue({
+          data: { workspace_id: "50000000-0000-4000-8000-000000000002", role: "viewer" },
+          error: null,
+        })
+      );
+      expect(screen.getByText("Survey and form questions")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /add question/i })).not.toBeInTheDocument();
+      expect(screen.getByText(/can view this survey but not change it/i)).toBeInTheDocument();
+    });
+
     it("says the layer list could not be read instead of showing a campaign with none", async () => {
       contextLayerReadError = { message: "connection reset" };
 
@@ -1399,6 +1437,42 @@ describe("EngagementCampaignDetailPage", () => {
       expect(screen.queryByText(/Campaign comments unavailable/i)).not.toBeInTheDocument();
     });
 
+    it("does not show a survey answer count that came back with a failed read", async () => {
+      // Sessions read, answers or saved definitions not: the panel used to say
+      // "3 approved responses" above "No active survey questions."
+      surveyResultsStandIn.value = { approvedResponseCount: 3, questions: [], error: { message: "statement timeout" } };
+
+      await renderPage({ tab: "responses" });
+
+      expect(screen.getByText("Survey results unavailable")).toBeInTheDocument();
+      expect(screen.queryByText(/3 approved responses/)).not.toBeInTheDocument();
+      expect(screen.queryByText("No active survey questions.")).not.toBeInTheDocument();
+      expect(screen.getByText(/Partial campaign data unavailable/i)).toBeInTheDocument();
+      expect(screen.getAllByText(/this campaign's survey results/i).length).toBeGreaterThan(0);
+    });
+
+    it("says the survey results could not be read instead of dropping the panel", async () => {
+      // The sessions read failed, so the count is 0 and the panel used to vanish.
+      surveyResultsStandIn.value = { approvedResponseCount: 0, questions: [], error: { message: "permission denied" } };
+
+      await renderPage({ tab: "responses" });
+
+      expect(screen.getByText("Survey results unavailable")).toBeInTheDocument();
+    });
+
+    it("still shows the count when the survey reads answered, and nothing when nobody has", async () => {
+      surveyResultsStandIn.value = { approvedResponseCount: 3, questions: [], error: null };
+      await renderPage({ tab: "responses" });
+      expect(screen.getByText(/3 approved responses/)).toBeInTheDocument();
+      expect(screen.queryByText("Survey results unavailable")).not.toBeInTheDocument();
+
+      await renderTabAfresh("responses", () => {
+        surveyResultsStandIn.value = { approvedResponseCount: 0, questions: [], error: null };
+      });
+      expect(screen.queryByText("Response summary")).not.toBeInTheDocument();
+      expect(screen.queryByText(/Partial campaign data unavailable/i)).not.toBeInTheDocument();
+    });
+
     it("does not present an unread category list as a campaign with no categories", async () => {
       categoriesOrderCreatedMock.mockResolvedValueOnce({
         data: null,
@@ -1617,6 +1691,23 @@ describe("EngagementCampaignDetailPage", () => {
       );
       // No setup steps on a live campaign.
       expect(screen.queryByTestId("publish-step-share_token")).not.toBeInTheDocument();
+    });
+
+    it("tells the survey results which saved definition is the one in use", async () => {
+      // Without it no result card can say it is an earlier form of a question,
+      // and cards fall back to the order answers arrived in.
+      campaignMaybeSingleMock.mockResolvedValueOnce({
+        data: campaignRow({ configuration_version_id: "50000000-0000-4000-8000-0000000000c1" }),
+        error: null,
+      });
+
+      await renderPage();
+
+      expect(aggregateCampaignSurveySpy).toHaveBeenLastCalledWith(
+        expect.anything(),
+        "50000000-0000-4000-8000-000000000001",
+        "50000000-0000-4000-8000-0000000000c1"
+      );
     });
 
     it("derives the setup steps from the campaign's real saved state", async () => {

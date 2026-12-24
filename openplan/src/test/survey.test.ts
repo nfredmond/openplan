@@ -216,6 +216,14 @@ describe("aggregation helpers — n = answered count, lowN label", () => {
     expect(agg.mean).toBe(3.5);
     expect(agg.distribution[5]).toBe(2);
     expect(agg.topBoxPct).toBe(0.5);
+    expect(agg.labels).toBeNull();
+  });
+  it("likert passes on the point names staff typed, and only a full set", () => {
+    const answers = [{ answer_json: { value: 2 } }];
+    const names = ["Strongly disagree", "Disagree", "Neutral", "Agree", "Strongly agree"];
+    expect(summarizeLikert(answers, { scale: 5, labels: names }).labels).toEqual(names);
+    // Three names against five points would name the wrong points.
+    expect(summarizeLikert(answers, { scale: 5, labels: names.slice(0, 3) }).labels).toBeNull();
   });
   it("rating min/max/mean", () => {
     const agg = summarizeRating([{ answer_json: { value: 2 } }, { answer_json: { value: 4 } }], { max: 5 });
@@ -267,6 +275,13 @@ describe("aggregation helpers — n = answered count, lowN label", () => {
     const agg = summarizeFreeText([{ answer_json: { text: "a" }, answer_text: "More trees please" }, { answer_json: {}, answer_text: "  " }]);
     expect(agg.answered).toBe(1);
     expect(agg.sample).toEqual(["More trees please"]);
+  });
+  it("free text keeps every answer beside the ten-answer preview", () => {
+    const answers = Array.from({ length: 14 }, (_, i) => ({ answer_json: {}, answer_text: `Answer ${i + 1}` }));
+    const agg = summarizeFreeText(answers);
+    expect(agg.sample).toHaveLength(10);
+    expect(agg.texts).toHaveLength(14);
+    expect(agg.texts[13]).toBe("Answer 14");
   });
   it("lowN flips false at the threshold", () => {
     const many = Array.from({ length: SURVEY_SMALL_SAMPLE_N }, () => ({ answer_json: { value: 3 } }));
