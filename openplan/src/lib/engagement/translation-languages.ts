@@ -1,9 +1,10 @@
 /**
- * The client-safe half of engagement translation: languages, labels, and the
- * caveat string. Kept apart from `translation-generation.ts` because the engine
- * there reaches the Anthropic access layer (node:crypto / node:async_hooks via
- * the workspace-integration context), which must never enter a browser bundle —
- * and the public portal only needs these constants.
+ * The client-safe half of engagement translation: languages, labels, and
+ * which of them a model may translate into. Kept apart from
+ * `translation-generation.ts` because the engine there reaches the Anthropic
+ * access layer (node:crypto / node:async_hooks via the workspace-integration
+ * context), which must never enter a browser bundle — and the public portal
+ * only needs these constants.
  */
 
 /**
@@ -202,6 +203,3 @@ export function machineTranslationUnavailableReason(
 export function supportsMachineTranslation(language: TranslationLanguage): boolean {
   return machineTranslationUnavailableReason(language) === null;
 }
-
-export const TRANSLATION_CAVEAT =
-  "Machine translation, provided for convenience. The original comment is the authoritative record of what was said.";
