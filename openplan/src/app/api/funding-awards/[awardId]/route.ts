@@ -530,6 +530,39 @@ async function applyFundingAwardPatch({
   return { outcome: "saved", award: updateResult.data };
 }
 
+/**
+ * Keeps the award's own obligation milestone with a date that is being changed
+ * or cleared. A milestone completed on the old date takes the new one, or
+ * reopens when the date is cleared. Left alone, it would go on saying the
+ * obligation was met. Milestones set by award conditions are entered by hand.
+ */
+async function followObligatedDate({
+  supabase,
+  award,
+  obligatedOn,
+}: {
+  supabase: HandlerInput["supabase"];
+  award: CloseableFundingAward;
+  obligatedOn: string | null;
+}): Promise<{ error: { message: string; code?: string } | null; milestoneIds: string[] }> {
+  if (!award.obligated_on || award.obligated_on === obligatedOn) return { error: null, milestoneIds: [] };
+  const { data, error } = await supabase
+    .from("project_milestones")
+    .update({
+      ...(obligatedOn ? {} : { status: "scheduled" }),
+      actual_date: obligatedOn,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("funding_award_id", award.id)
+    .eq("project_id", award.project_id)
+    .eq("milestone_type", "obligation")
+    .eq("status", "complete")
+    .eq("actual_date", award.obligated_on)
+    .is("handoff_origin_revision_id", null)
+    .select("id");
+  return { error, milestoneIds: (data ?? []).map((row) => String(row.id)) };
+}
+
 async function handleFieldEdit({
   supabase,
   audit,
@@ -552,6 +585,31 @@ async function handleFieldEdit({
       },
       { status: 400 }
     );
+  }
+
+  // Before the award, so a failure here leaves the old date on both records.
+  if (payload.obligatedOn !== undefined) {
+    const followed = await followObligatedDate({ supabase, award, obligatedOn: payload.obligatedOn });
+    if (followed.error) {
+      audit.error("funding_award_obligation_milestone_update_failed", {
+        awardId: award.id,
+        message: followed.error.message,
+        code: followed.error.code ?? null,
+      });
+      return NextResponse.json(
+        { error: "The obligation milestone could not be updated, so nothing was saved. Try again." },
+        { status: 500 }
+      );
+    }
+    if (followed.milestoneIds.length > 0) {
+      audit.info("funding_award_obligation_milestone_updated", {
+        awardId: award.id,
+        projectId: award.project_id,
+        userId: user.id,
+        milestoneIds: followed.milestoneIds,
+        obligatedOn: payload.obligatedOn,
+      });
+    }
   }
 
   const result = await applyFundingAwardPatch({
