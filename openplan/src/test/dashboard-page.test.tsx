@@ -491,6 +491,30 @@ describe("DashboardPage", () => {
     expect(upcomingCall.dueOnOrAfter).toBe(backlogCall.dueBefore);
   });
 
+  it("offers a viewer no reviews and no next steps, which only an editor can act on", async () => {
+    await renderPage();
+    expect(screen.getByRole("link", { name: "Run release review on current packets" })).toBeInTheDocument();
+    expect(loadMyWorkMock.mock.calls[0][1].readOnly).toBe(false);
+    cleanup();
+    loadMyWorkMock.mockClear();
+
+    loadCurrentWorkspaceMembershipMock.mockResolvedValue({
+      membership: { workspace_id: "workspace-1", role: "viewer" },
+      workspace: { id: "workspace-1", name: "OpenPlan QA", plan: "pilot", created_at: "2026-04-01T18:00:00.000Z" },
+    });
+    // Every read complete, so the panel may say it is empty while next steps exist.
+    loadWorkspaceOperationsSummaryForWorkspaceMock.mockResolvedValueOnce({
+      ...(await loadWorkspaceOperationsSummaryForWorkspaceMock()),
+      moduleObservations: { engagement: { campaigns: 0, moderationActionableItems: 0 }, unreadable: [], limited: [] },
+    });
+    await renderPage();
+    expect(loadMyWorkMock.mock.calls[0][1].readOnly).toBe(true);
+    const panel = screen.getByRole("region", { name: "Pending actions" });
+    expect(panel).not.toHaveTextContent("Run release review on current packets");
+    // It claims nothing about holds or other people's work, which the page can show elsewhere.
+    expect(within(panel).getByText("Nothing here needs you.")).toBeInTheDocument();
+  });
+
   it("reads only the caller's assigned work when the scope says so", async () => {
     await renderPage({ scope: "mine" });
 

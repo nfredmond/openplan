@@ -1,4 +1,5 @@
 import { fundingAwardObligationStanding } from "@/lib/programs/catalog";
+import { awardRowObligationMet, milestoneObligationMetOn } from "@/lib/projects/award-obligation";
 /**
  * THE DAILY DEADLINE SWEEP — the one place OpenPlan tells a planner that
  * something is due.
@@ -107,7 +108,7 @@ import {
   MEASURE_CLAIM_SWEEP_COLUMNS,
 } from "@/lib/measures/claims";
 import { parseWorkspaceHomeGeography, resolveJurisdiction } from "@/lib/workspaces/home-geography";
-import { isPendingFundingDecision } from "@/lib/operations/funding-decision-status";
+import { GRANT_DECISION_LABEL, isFundingDecisionOutstanding } from "@/lib/operations/funding-decision-status";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
 import {
   CLOSED_DELIVERABLE_STATUS,
@@ -121,18 +122,23 @@ import {
 import {
   isOnRoster,
   loadWorkspaceRoster,
+  WORKSPACE_ROSTER_LIMIT,
   type RosterMember,
   type RosterServiceClient,
+  type WorkspaceRosterResult,
 } from "@/lib/workspaces/roster";
 
 import { addDays } from "@/lib/dashboard/coming-up";
 import {
+  formatRecordedMoment,
   latestTodayAnywhere,
   resolveWorkspaceTimeZone,
   todayIn,
 } from "@/lib/time/workspace-calendar";
 
 import { enqueueEmail } from "./engagement";
+import { describeDeadlineChange, parseDeadlineChange, withReadableTimes } from "./deadline-change-notice";
+import { loadMetObligationSubjects, loadPastEntryReminderIds, wasPastWhenEntered } from "./reminder-facts";
 import { formatMoney } from "@/lib/money/format";
 import {
   DEFAULT_REMINDER_ADVANCE_DAYS,
@@ -346,6 +352,7 @@ export type WorkSweepResult = {
 type StaticFilter =
   | { kind: "eq"; column: string; value: string }
   | { kind: "neq"; column: string; value: string }
+  | { kind: "isNull"; column: string }
   | { kind: "notIn"; column: string; values: readonly string[] };
 
 /**
@@ -539,7 +546,7 @@ const deliverablesSource: SweepSource = {
 const milestonesSource: SweepSource = {
   kind: "milestone_due",
   table: "active_project_milestones",
-  select: "id, project_id, title, target_date, status, assignee_user_id, projects!inner(id, name, workspace_id)",
+  select: "id, project_id, title, target_date, status, milestone_type, assignee_user_id, funding_awards(obligated_on), projects!inner(id, name, workspace_id)",
   dateColumn: "target_date",
   dateColumnKind: "date",
   recipientColumn: "assignee_user_id",
@@ -549,7 +556,7 @@ const milestonesSource: SweepSource = {
       const { workspaceId, projectName } = projectContext(row);
       const dueOn = workDeadlineDueOn(asString(row.target_date));
       const recipient = asString(row.assignee_user_id);
-      if (!workspaceId || !dueOn || !recipient) return [];
+      if (!workspaceId || !dueOn || !recipient || milestoneObligationMetOn(row)) return [];
       const isOverdue = isDeadlinePast(asString(row.target_date), now);
       return [
         {
@@ -627,7 +634,7 @@ const grantDecisionsSource: SweepSource = {
   kind: "grant_decision_due",
   table: "funding_opportunities",
   select:
-    "id, workspace_id, project_id, title, agency_name, decision_due_at, opportunity_status, decision_state, created_by",
+    "id, workspace_id, project_id, title, agency_name, decision_due_at, opportunity_status, decision_state, created_by, created_at",
   dateColumn: "decision_due_at",
   dateColumnKind: "timestamptz",
   recipientColumn: "created_by",
@@ -638,7 +645,7 @@ const grantDecisionsSource: SweepSource = {
       // DEFAULT 'monitor', so "undecided" is `=== 'monitor'` and never a null
       // check — two surfaces had already got that wrong in opposite ways.
       if (
-        !isPendingFundingDecision({
+        !isFundingDecisionOutstanding({
           opportunityStatus: asString(row.opportunity_status),
           decisionState: asString(row.decision_state),
         })
@@ -649,6 +656,7 @@ const grantDecisionsSource: SweepSource = {
       const dueOn = workDeadlineDueOn(asString(row.decision_due_at));
       const recipient = asString(row.created_by);
       if (!workspaceId || !dueOn || !recipient) return [];
+      if (wasPastWhenEntered(asString(row.decision_due_at), asString(row.created_at))) return [];
       const isOverdue = isDeadlinePast(asString(row.decision_due_at), now);
       const agency = asString(row.agency_name);
       return [
@@ -662,7 +670,7 @@ const grantDecisionsSource: SweepSource = {
           due_on: dueOn,
           title: asString(row.title) ?? "(untitled opportunity)",
           body: `${deadlineSentence(
-            agency ? `Pursue-or-skip decision on the ${agency} opportunity` : "Pursue-or-skip decision",
+            agency ? `${GRANT_DECISION_LABEL} on the ${agency} opportunity` : GRANT_DECISION_LABEL,
             null,
             dueOn,
             isOverdue
@@ -677,7 +685,7 @@ const grantDecisionsSource: SweepSource = {
 const grantApplicationsSource: SweepSource = {
   kind: "grant_application_due",
   table: "funding_opportunities",
-  select: "id, workspace_id, project_id, title, opportunity_status, decision_state, closes_at, agency_name, created_by",
+  select: "id, workspace_id, project_id, title, opportunity_status, decision_state, closes_at, agency_name, created_by, created_at",
   dateColumn: "closes_at",
   dateColumnKind: "timestamptz",
   recipientColumn: "created_by",
@@ -691,8 +699,11 @@ const grantApplicationsSource: SweepSource = {
     const closesAt = asString(row.closes_at);
     const recipient = asString(row.created_by);
     if (!workspaceId || !closesAt || !recipient || !Number.isFinite(Date.parse(closesAt))) return [];
-    const dueOn = todayIn(timeZoneFor(workspaceId), new Date(closesAt));
+    if (wasPastWhenEntered(closesAt, asString(row.created_at))) return [];
+    const timeZone = timeZoneFor(workspaceId);
+    const dueOn = todayIn(timeZone, new Date(closesAt));
     const isOverdue = isDeadlinePast(closesAt, now);
+    const closes = formatRecordedMoment(closesAt, timeZone) ?? dueOn;
     return [{
       workspace_id: workspaceId,
       recipient_user_id: recipient,
@@ -702,7 +713,7 @@ const grantApplicationsSource: SweepSource = {
       project_id: asString(row.project_id),
       due_on: dueOn,
       title: asString(row.title) ?? "(untitled opportunity)",
-      body: `Application closing deadline recorded in OpenPlan: ${closesAt}. ${isOverdue ? "The call has closed. Set the decision to Under review if it went in, or Skip." : "Check the official notice before submitting."} You recorded this opportunity; grant deadlines carry no assignee.`,
+      body: `${isOverdue ? `The call closed ${closes}. Set the decision to Under review if it went in, or Skip.` : `Application closes ${closes}. Check the official notice before submitting.`} You recorded this opportunity; grant deadlines carry no assignee.`,
       isOverdue,
     }];
   }),
@@ -710,16 +721,22 @@ const grantApplicationsSource: SweepSource = {
 
 const awardObligationsSource: SweepSource = {
   kind: "award_obligation_due",
-  table: "legacy_calendar_funding_awards",
-  select: "id, workspace_id, project_id, title, obligation_due_at, spending_status, closure_basis, closed_at, created_by",
+  // The base table with the calendar view's own filter: the view predates
+  // `obligated_on` and does not carry it.
+  table: "funding_awards",
+  select: "id, workspace_id, project_id, title, obligation_due_at, spending_status, closure_basis, closed_at, created_by, project_milestones(milestone_type, status, actual_date)",
   dateColumn: "obligation_due_at",
   dateColumnKind: "timestamptz",
   recipientColumn: "created_by",
   // Closed awards are filtered by `fundingAwardObligationStanding`, the rule
   // My Work uses, after the read: the test compares two columns.
-  staticFilters: [],
+  staticFilters: [
+    { kind: "isNull", column: "current_handoff_revision_id" },
+    { kind: "isNull", column: "obligated_on" },
+  ],
   toCandidates: (rows, now) =>
     rows.flatMap((row) => {
+      if (awardRowObligationMet(row)) return [];
       const workspaceId = asString(row.workspace_id);
       const dueOn = workDeadlineDueOn(asString(row.obligation_due_at));
       const recipient = asString(row.created_by);
@@ -750,7 +767,7 @@ const awardObligationsSource: SweepSource = {
           due_on: dueOn,
           title: asString(row.title) ?? "(untitled award)",
           body: review
-            ? `Review recorded obligation deadline ${dueOn}${isOverdue ? ", which has passed" : ""}. ${review}`
+            ? `Review recorded obligation deadline ${formatWorkDeadlineDate(dueOn) ?? dueOn}${isOverdue ? ", which has passed" : ""}. ${review}`
             : `${deadlineSentence("Award funds must be obligated", null, dueOn, isOverdue)} You recorded this award; obligation deadlines carry no assignee.`,
           isOverdue,
           needsReview: Boolean(review),
@@ -1278,6 +1295,7 @@ type SweepReadResult = { data: unknown; error: { message?: string | null } | nul
 type SweepQuery = PromiseLike<SweepReadResult> & {
   eq(column: string, value: string): SweepQuery;
   neq(column: string, value: string): SweepQuery;
+  is(column: string, value: null): SweepQuery;
   not(column: string, operator: string, value: unknown): SweepQuery;
   lte(column: string, value: string): SweepQuery;
   in(column: string, values: readonly string[]): SweepQuery;
@@ -1346,7 +1364,9 @@ async function readSource(
           ? query.eq(filter.column, filter.value)
           : filter.kind === "neq"
             ? query.neq(filter.column, filter.value)
-            : query.not(filter.column, "in", `(${filter.values.join(",")})`);
+            : filter.kind === "isNull"
+              ? query.is(filter.column, null)
+              : query.not(filter.column, "in", `(${filter.values.join(",")})`);
     }
 
     const result = await query.order(source.dateColumn, { ascending: true }).limit(limit);
@@ -1754,6 +1774,9 @@ export const WORK_NOTIFICATION_INBOX_COLUMNS =
 
 export const WORK_NOTIFICATION_INBOX_LIMIT = 50;
 
+/** Reminders whose record has moved on are left out after the read, so it reaches past the listed number. */
+const INBOX_READ_FACTOR = 4;
+
 type InboxReadClient = {
   from(table: string): { select(columns: string): InboxQuery };
 };
@@ -1775,7 +1798,11 @@ type InboxQuery = PromiseLike<SweepReadResult> & {
 export async function loadWorkNotifications(
   supabase: unknown,
   recipientUserId: string,
-  options: { limit?: number } = {}
+  options: {
+    limit?: number;
+    /** Names the person behind a recorded change. Without it, a teammate is only "a teammate". */
+    loadRoster?: (workspaceId: string) => Promise<WorkspaceRosterResult>;
+  } = {}
 ): Promise<WorkNotificationInbox> {
   const client = supabase as InboxReadClient;
   const limit = options.limit ?? WORK_NOTIFICATION_INBOX_LIMIT;
@@ -1788,20 +1815,36 @@ export async function loadWorkNotifications(
       .eq("recipient_user_id", recipientUserId)
       .eq("is_read", false)
       .order("created_at", { ascending: false })
-      .limit(limit);
+      .limit(limit * INBOX_READ_FACTOR);
 
     if (result.error) {
       const message = result.error.message ?? "the database returned no reason";
       return { ok: false, pending: looksLikePendingSchema(message), message };
     }
 
-    const rows = ((result.data ?? []) as Array<Record<string, unknown>>).map((row): WorkNotificationInboxRow => {
+    const stored = (result.data ?? []) as Array<Record<string, unknown>>;
+    const { timeZoneFor } = await loadSweepCalendars(
+      supabase as WorkSweepClient,
+      [...new Set(stored.map(rowWorkspaceId).filter((id): id is string => !!id))],
+      new Date()
+    );
+    const [metObligations, pastEntries] = await Promise.all([
+      loadMetObligationSubjects(supabase, stored),
+      loadPastEntryReminderIds(supabase, stored, timeZoneFor),
+    ]);
+    const current = stored.filter(
+      (row) => !metObligations.has(`${row.kind}:${row.subject_id}`) && !pastEntries.has(String(row.id))
+    );
+    const listed = current.slice(0, limit);
+    const actorName = await loadActorNames(listed, recipientUserId, options.loadRoster);
+
+    const rows = listed.map((row): WorkNotificationInboxRow => {
       const kind = asString(row.kind);
       const dueOn = asString(row.due_on);
       const common = {
         id: String(row.id),
         title: asString(row.title) ?? "(untitled reminder)",
-        body: asString(row.body) ?? "",
+        body: reminderBody(row, timeZoneFor(rowWorkspaceId(row) ?? ""), actorName),
         ...(row.subject_table === "funding_opportunities" && asString(row.subject_id) && asString(row.workspace_id)
           ? { opportunity: { id: String(row.subject_id), workspaceId: String(row.workspace_id) } } : {}),
         projectId: asString(row.project_id),
@@ -1817,11 +1860,52 @@ export async function loadWorkNotifications(
       return { ...common, kind: reminderKind, dueOn };
     });
 
-    return { ok: true, rows, truncated: rows.length >= limit };
+    return { ok: true, rows, truncated: current.length > limit || stored.length >= limit * INBOX_READ_FACTOR };
   } catch (error) {
     const message = error instanceof Error ? error.message : "the reminder read threw";
     return { ok: false, pending: looksLikePendingSchema(message), message };
   }
+}
+
+type ActorName = (workspaceId: string | null, actorUserId: string) => string;
+
+/** Who made each recorded change: "you", a teammate's email address, or what is known without it. */
+async function loadActorNames(
+  rows: ReadonlyArray<Record<string, unknown>>,
+  recipientUserId: string,
+  loadRoster?: (workspaceId: string) => Promise<WorkspaceRosterResult>
+): Promise<ActorName> {
+  const workspaceIds = new Set<string>();
+  for (const row of rows) {
+    const actorId = parseDeadlineChange(asString(row.body) ?? "")?.actorUserId;
+    const workspaceId = asString(row.workspace_id);
+    if (workspaceId && actorId && actorId !== recipientUserId) workspaceIds.add(workspaceId);
+  }
+  const rosters = new Map<string, readonly RosterMember[]>();
+  await Promise.all([...workspaceIds].map(async (workspaceId) => {
+    const roster = await loadRoster?.(workspaceId).catch(() => null);
+    if (roster?.ok) rosters.set(workspaceId, roster.members);
+  }));
+  return (workspaceId, actorUserId) => {
+    if (actorUserId === recipientUserId) return "you";
+    const members = workspaceId ? rosters.get(workspaceId) : undefined;
+    const member = members?.find((candidate) => candidate.userId === actorUserId);
+    if (member?.email) return member.email;
+    // A full roster read that lacks the person means they have left.
+    return members && !member && members.length < WORKSPACE_ROSTER_LIMIT ? "a former member" : "a teammate";
+  };
+}
+
+/** A stored reminder's sentence, with dates on the workspace's calendar and people by name. */
+function reminderBody(row: Record<string, unknown>, timeZone: string, actorName: ActorName): string {
+  const body = asString(row.body) ?? "";
+  const change = row.kind === "grant_deadline_changed" ? parseDeadlineChange(body) : null;
+  if (!change) return withReadableTimes(body, timeZone);
+  return describeDeadlineChange(
+    change,
+    timeZone,
+    change.actorUserId ? actorName(asString(row.workspace_id), change.actorUserId) : null
+  );
 }
 
 /** The workspace a source row belongs to: its own column, or its project's. */

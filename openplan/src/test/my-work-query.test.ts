@@ -3,10 +3,12 @@ vi.mock("server-only", () => ({}));
 import { describe, expect, it, vi } from "vitest";
 
 import {
+  EDITOR_REVIEW_SOURCES,
   loadMyWork,
   loadOtherWorkspaceDecisionPackageWork,
   MY_WORK_DEFAULT_LIMIT_PER_SOURCE,
   MY_WORK_MAX_LIMIT_PER_SOURCE,
+  MY_WORK_SOURCES_BY_ID,
 } from "@/lib/my-work/query";
 import { FAILED_RUN_QUEUE_WINDOW_DAYS, MY_WORK_SOURCES } from "@/lib/my-work/sources";
 import { MY_WORK_SOURCE_IDS, groupMyWorkItemsByBlock } from "@/lib/my-work/types";
@@ -300,7 +302,7 @@ describe("my work — the union read", () => {
     expect(item.detail).not.toContain("Funds must be obligated");
     expect(item.dueOn).toBe(award.obligation_due_at);
     expect(idsOf(result.items)).toContain("m-obligation");
-    expect(selects.legacy_calendar_funding_awards.split(",").map(x => x.trim())).toContain("closure_basis");
+    expect(selects.funding_awards.split(",").map(x => x.trim())).toContain("closure_basis");
   });
 
   describe("a closed award's obligation date (KI-2026-10-12-015)", () => {
@@ -318,7 +320,7 @@ describe("my work — the union read", () => {
     it("is not work when the award was recorded closed before the date", async () => {
       const { item, selects } = await closedAward("2026-08-08T23:59:00Z");
       expect(item).toBeUndefined();
-      expect(selects.legacy_calendar_funding_awards.split(",").map(x => x.trim())).toContain("closed_at");
+      expect(selects.funding_awards.split(",").map(x => x.trim())).toContain("closed_at");
     });
 
     it("stays a past-due record when the award was recorded closed after the date", async () => {
@@ -469,6 +471,23 @@ describe("my work — the cross-module review queue", () => {
     expect(idsOf(all.needs_review)).toEqual(idsOf(assigned.needs_review));
     // And nothing here claims an owner.
     expect(assigned.needs_review.every((item) => item.assigneeUserId === undefined)).toBe(true);
+  });
+
+  it("reads none of the editor's reviews for someone who may only read", async () => {
+    const { result, selects } = await load({ scope: "all_projects", readOnly: true });
+    expect(groupMyWorkItemsByBlock(result.items).needs_review).toEqual([]);
+    expect(selects.engagement_items).toBeUndefined();
+    // Everything that is a fact rather than a task is still listed.
+    const rest = (items: typeof result.items) => items.filter((item) => item.block !== "needs_review").map((item) => item.id);
+    expect(rest(result.items)).toEqual(rest((await load({ scope: "all_projects" })).result.items));
+  });
+
+  it("decides for every review source whether a viewer can clear it", () => {
+    const reviews = Object.values(MY_WORK_SOURCES_BY_ID).filter((source) => source.block === "needs_review").map((source) => source.id);
+    // These views list only what the caller was named to decide.
+    expect(reviews.filter((id) => !EDITOR_REVIEW_SOURCES.has(id)).sort())
+      .toEqual(["contract_pending_reviews", "contract_work_reviews", "decision_package_reviews"]);
+    expect([...EDITOR_REVIEW_SOURCES].every((id) => reviews.includes(id))).toBe(true);
   });
 
   it("queues only the comments that still need a human, and links straight to each one", async () => {

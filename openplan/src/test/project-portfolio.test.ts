@@ -47,7 +47,10 @@ const RELATIONS: Record<
   Record<string, { parent: string; fk: string; toMany?: boolean; childFk?: string }>
 > = {
   project_deliverables: { projects: { parent: "projects", fk: "project_id" } },
-  project_milestones: { projects: { parent: "projects", fk: "project_id" } },
+  project_milestones: {
+    projects: { parent: "projects", fk: "project_id" },
+    funding_awards: { parent: "funding_awards", fk: "funding_award_id" },
+  },
   project_submittals: { projects: { parent: "projects", fk: "project_id" } },
   project_spend_entries: { projects: { parent: "projects", fk: "project_id" } },
   client_invoices: {

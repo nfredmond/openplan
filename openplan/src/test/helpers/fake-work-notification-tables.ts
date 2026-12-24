@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 /**
- * A fake Supabase surface for the deadline sweep — small, but with two
+ * A fake Supabase surface for the deadline sweep — small, but with three
  * properties that decide whether the tests above it prove anything.
  *
  * 1. IT APPLIES THE FILTERS. A recorder that returns its fixture whatever was
@@ -22,9 +22,13 @@ import path from "node:path";
  *    the index. Legacy targeted upserts still model 42P10 and non-target
  *    23505. The batch RPC instead models targetless insertion and explicitly
  *    classifies each request. This does not execute PostgreSQL or PostgREST.
+ *
+ * 3. IT RETURNS ONLY WHAT WAS SELECTED, embeds included. A column the fixture
+ *    has and the read never asked for is absent, as it is in production.
  */
 
 import { blankComments, migrationFiles, readMigration } from "../migrations/read-migrations";
+import { splitTopLevel } from "./split-top-level";
 
 export const WORK_NOTIFICATIONS_MIGRATION = "20260811000007_work_notifications.sql";
 
@@ -117,6 +121,7 @@ type Filter =
   | { kind: "eq"; column: string; value: unknown }
   | { kind: "neq"; column: string; value: unknown }
   | { kind: "notNull"; column: string }
+  | { kind: "isNull"; column: string }
   | { kind: "notIn"; column: string; values: string[] }
   | { kind: "lte"; column: string; value: string }
   | { kind: "in"; column: string; values: readonly string[] };
@@ -128,6 +133,22 @@ export type RecordedRead = {
   order: { column: string; ascending: boolean } | null;
   limit: number | null;
 };
+
+/** The selected columns of a stored value, an embedded record or a list of them. */
+function selected(value: unknown, columns: string): unknown {
+  if (Array.isArray(value)) return value.map((entry) => selected(entry, columns));
+  if (!value || typeof value !== "object") return value;
+  const out: Row = {};
+  for (const part of splitTopLevel(columns).map((entry) => entry.trim())) {
+    if (part === "*") Object.assign(out, value);
+    const open = part.indexOf("(");
+    const name = open === -1 ? part : part.slice(0, open).split("!")[0];
+    if (!(name in value)) continue;
+    const stored = (value as Row)[name];
+    out[name] = open === -1 ? stored : selected(stored, part.slice(open + 1, part.lastIndexOf(")")));
+  }
+  return out;
+}
 
 function compare(left: unknown, right: unknown): number {
   const leftTime = Date.parse(String(left));
@@ -145,6 +166,8 @@ function passes(row: Row, filter: Filter): boolean {
       return value !== filter.value;
     case "notNull":
       return value !== null && value !== undefined;
+    case "isNull":
+      return value === null || value === undefined;
     case "notIn":
       return !filter.values.includes(String(value));
     case "lte":
@@ -317,7 +340,10 @@ export class FakeWorkDb {
 
     const resolve = () => {
       if (this.errors[table]) return { data: null, error: this.errors[table] };
-      let rows = (this.tables[table] ?? []).filter((row) =>
+      // The calendar view is a filter over this table, so a fixture that lists
+      // only the view's rows has listed the base rows it needs.
+      const stored = this.tables[table] ?? (table === "funding_awards" ? this.tables.legacy_calendar_funding_awards : undefined);
+      let rows = (stored ?? []).filter((row) =>
         record.filters.every((filter) => passes(row, filter))
       );
       if (record.order) {
@@ -325,7 +351,7 @@ export class FakeWorkDb {
         rows = [...rows].sort((left, right) => compare(left[column], right[column]) * (ascending ? 1 : -1));
       }
       if (record.limit !== null) rows = rows.slice(0, record.limit);
-      return { data: rows, error: null };
+      return { data: rows.map((row) => selected(row, columns) as Row), error: null };
     };
 
     const chain = {
@@ -335,6 +361,10 @@ export class FakeWorkDb {
       },
       neq(column: string, value: unknown) {
         record.filters.push({ kind: "neq", column, value });
+        return chain;
+      },
+      is(column: string, _value: null) {
+        record.filters.push({ kind: "isNull", column });
         return chain;
       },
       not(column: string, operator: string, value: unknown) {

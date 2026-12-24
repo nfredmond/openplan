@@ -156,13 +156,13 @@ describe("recorded grant deadline notifications", () => {
     const reminders = db.notifications.filter((r) => r.kind === "grant_application_due");
     expect(reminders.map((r) => r.subject_id)).toEqual(["active", "missed"]);
     expect(reminders.every((r) => r.recipient_user_id === creator && r.due_on === "2026-10-18")).toBe(true);
-    expect(reminders[0].body).toContain("2026-10-19T01:30:00Z");
+    expect(reminders[0].body).toContain("Application closes October 18, 2026 at 15:30 (Pacific/Honolulu).");
     expect(reminders[0].body).toContain("no assignee");
     expect(loadRoster).toHaveBeenCalledWith(expect.anything(), creator, workspace);
     expect(result.emailDigestsDisabled).toBe(1);
     expect(db.outbox).toEqual([]);
     const sourceRead = db.reads.find((r) => r.table === "funding_opportunities" && r.select.includes("closes_at"));
-    expect(sourceRead?.select).toBe("id, workspace_id, project_id, title, opportunity_status, decision_state, closes_at, agency_name, created_by");
+    expect(sourceRead?.select).toBe("id, workspace_id, project_id, title, opportunity_status, decision_state, closes_at, agency_name, created_by, created_at");
     expect(sourceRead?.filters).toContainEqual({ kind: "notNull", column: "closes_at" });
     expect(sourceRead?.filters).toContainEqual({ kind: "eq", column: "decision_state", value: "pursue" });
   });
@@ -174,7 +174,18 @@ describe("recorded grant deadline notifications", () => {
       { ...opportunity("tomorrow-local"), closes_at: "2026-10-20T11:00:00Z" },
     ]);
     expect(db.notifications.map((r) => r.subject_id)).toEqual(["old", "same-day-passed"]);
-    expect(db.notifications[1].body).toContain("The call has closed");
+    expect(db.notifications[1].body).toContain("The call closed October 18, 2026 at 07:59 (Pacific/Honolulu).");
+  });
+
+  it("sends nothing about a date that had passed before the grant was entered", async () => {
+    const entered = { closes_at: "2026-10-18T17:00:00Z", decision_due_at: "2026-10-18T17:00:00Z" };
+    const { db } = await sweep([
+      { ...opportunity("missed"), ...entered, created_at: "2026-10-18T16:59:59Z" },
+      { ...opportunity("filed-later"), ...entered, created_at: "2026-10-18T17:00:01Z" },
+      { ...opportunity("undecided", "monitor"), ...entered, created_at: "2026-10-18T16:59:59Z" },
+      { ...opportunity("undecided-later", "monitor"), ...entered, created_at: "2026-10-18T17:00:01Z" },
+    ]);
+    expect(db.notifications.map((r) => r.subject_id).sort()).toEqual(["missed", "undecided"]);
   });
 
   it("filters pursuit before the source cap so monitors cannot hide a current application", async () => {
@@ -231,7 +242,7 @@ describe("recorded grant deadline notifications", () => {
       .toEqual(WORK_NOTIFICATION_WRITE_COLUMNS.split(", ").sort());
   });
 
-  it("keeps separate same-day notices, null due dates, exact change text and original opportunity links", async () => {
+  it("keeps separate same-day notices, null due dates, both recorded dates and original opportunity links", async () => {
     const bodies = [
       "Application closing deadline recorded in OpenPlan. Previous: 2026-10-18T18:00:00.123456Z. New: 2026-10-18T19:00:00.123456Z.",
       "Application closing deadline recorded in OpenPlan. Previous: 2026-10-18T19:00:00.123456Z. New: not recorded (cleared).",
@@ -246,7 +257,10 @@ describe("recorded grant deadline notifications", () => {
     if (!inbox.ok) return;
     expect(inbox.rows.map((r) => r.id)).toEqual(["notice-1", "notice-0"]);
     expect(inbox.rows.every((r) => r.dueOn === null)).toBe(true);
-    expect(inbox.rows.map((r) => r.body)).toEqual([...bodies].reverse());
+    expect(inbox.rows.map((r) => r.body)).toEqual([
+      "Application closing date removed. It was October 18, 2026 at 19:00 (UTC). Who made the change is not recorded. Check the official notice.",
+      "Application closes October 18, 2026 at 19:00 (UTC). It was October 18, 2026 at 18:00 (UTC). Who made the change is not recorded. Check the official notice.",
+    ]);
     expect(inbox.rows.map((r) => r.kind === "grant_deadline_changed" && r.eventId)).toEqual(["event-1", "event-0"]);
     expect(inbox.rows[0].opportunity).toEqual({ id: "opportunity-original", workspaceId: workspace });
     expect(db.reads[0].select).toBe("id, kind, title, body, due_on, project_id, created_at, subject_table, subject_id, workspace_id, deadline_change_id");
@@ -336,9 +350,10 @@ describe("rollout batch classification across existing award kinds", () => {
       kind: retainedKind, due_on: "2026-10-19", title: "Retained old title", body: "Retained old body", project_id: project };
     if (retainedKind) db.notifications.push({ ...retained });
     const result = await run();
-    expect(db.reads.filter((read) => read.table === "legacy_calendar_funding_awards").map((read) => read.select)).toEqual([
-      "id, workspace_id, project_id, title, obligation_due_at, spending_status, closure_basis, closed_at, created_by",
-      "id, workspace_id, project_id, title, expenditure_deadline_at, spending_status, awarded_amount, match_amount, match_posture, created_by",
+    // The view has no obligated date, so the obligation source reads the award table.
+    expect(db.reads.filter((read) => /funding_awards$/.test(read.table)).map((read) => `${read.table}: ${read.select}`)).toEqual([
+      "funding_awards: id, workspace_id, project_id, title, obligation_due_at, spending_status, closure_basis, closed_at, created_by, project_milestones(milestone_type, status, actual_date)",
+      "legacy_calendar_funding_awards: id, workspace_id, project_id, title, expenditure_deadline_at, spending_status, awarded_amount, match_amount, match_posture, created_by",
     ]);
     expect(result.writeError).toBeNull();
     expect(result.notificationsCreated).toBe(retainedKind ? 1 : 2);

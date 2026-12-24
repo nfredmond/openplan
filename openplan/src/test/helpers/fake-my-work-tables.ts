@@ -33,6 +33,7 @@
 import { loadMyWork } from "@/lib/my-work/query";
 import type { MyWorkItem, MyWorkResult, MyWorkScope } from "@/lib/my-work/types";
 import type { ProjectAssigneeRoster } from "@/lib/projects/assignee-roster";
+import { splitTopLevel } from "./split-top-level";
 
 // ── The fake ────────────────────────────────────────────────────────────────
 
@@ -48,10 +49,16 @@ const RELATIONS: Record<string, Record<string, { fk: string; parent: string }>> 
   },
   land_use_plan_versions: { land_use_plans: { fk: "plan_id", parent: "land_use_plans" } },
   project_deliverables: { projects: { fk: "project_id", parent: "projects" } },
-  active_project_milestones: { projects: { fk: "project_id", parent: "projects" } },
+  active_project_milestones: {
+    projects: { fk: "project_id", parent: "projects" },
+    funding_awards: { fk: "funding_award_id", parent: "funding_awards" },
+  },
   active_project_submittals: { projects: { fk: "project_id", parent: "projects" } },
   legacy_calendar_funding_awards: { projects: { fk: "project_id", parent: "projects" } },
-  project_milestones: { projects: { fk: "project_id", parent: "projects" } },
+  project_milestones: {
+    projects: { fk: "project_id", parent: "projects" },
+    funding_awards: { fk: "funding_award_id", parent: "funding_awards" },
+  },
   project_submittals: { projects: { fk: "project_id", parent: "projects" } },
   project_issues: { projects: { fk: "project_id", parent: "projects" } },
   stage_gate_decisions: { projects: { fk: "project_id", parent: "projects" } },
@@ -85,6 +92,7 @@ const RELATIONS: Record<string, Record<string, { fk: string; parent: string }>> 
  * the listed columns, ordered and limited per parent by `referencedTable`.
  */
 const CHILD_RELATIONS: Record<string, Record<string, { fk: string }>> = {
+  funding_awards: { project_milestones: { fk: "funding_award_id" } },
   model_runs: { model_run_stages: { fk: "run_id" } },
   reports: { report_artifacts: { fk: "report_id" } },
 };
@@ -119,24 +127,6 @@ function childRows(db: Db, table: string, name: string, row: Row, nodes: SelectN
 type SelectNode =
   | { kind: "column"; name: string }
   | { kind: "embed"; name: string; inner: boolean; children: SelectNode[] };
-
-function splitTopLevel(value: string): string[] {
-  const parts: string[] = [];
-  let depth = 0;
-  let current = "";
-  for (const ch of value) {
-    if (ch === "(") depth += 1;
-    if (ch === ")") depth -= 1;
-    if (ch === "," && depth === 0) {
-      parts.push(current);
-      current = "";
-    } else {
-      current += ch;
-    }
-  }
-  if (current.trim()) parts.push(current);
-  return parts;
-}
 
 function parseSelect(select: string): SelectNode[] {
   return splitTopLevel(select).map((rawPart) => {
@@ -1093,6 +1083,7 @@ export async function loadSeededMyWork(
     limitPerSource?: number;
     db?: Db;
     timeZone?: string;
+    readOnly?: boolean;
   } = {}
 ): Promise<{
   result: MyWorkResult;
@@ -1108,6 +1099,7 @@ export async function loadSeededMyWork(
     limitPerSource: options.limitPerSource,
     now: NOW,
     timeZone: options.timeZone ?? "UTC",
+    readOnly: options.readOnly,
   });
   return { result, selects, limits };
 }
