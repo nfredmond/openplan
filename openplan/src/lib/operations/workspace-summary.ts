@@ -1653,9 +1653,11 @@ export function buildWorkspaceOperationsSummary({
         awards.map((award) => ({
           ...award,
           awarded_amount: award.awardedAmount,
+          funding_opportunity_id: award.fundingOpportunityId,
         })),
         opportunities.map((opportunity) => ({
           has_source_backed_issuance:opportunity.has_source_backed_issuance,
+          id: opportunity.id,
           expected_award_amount: opportunity.expectedAwardAmount ?? null,
           decision_state: opportunity.decisionState ?? null,
           opportunity_status: opportunity.opportunityStatus ?? null,
@@ -1691,9 +1693,11 @@ export function buildWorkspaceOperationsSummary({
         awards.map((award) => ({
           ...award,
           awarded_amount: award.awardedAmount,
+          funding_opportunity_id: award.fundingOpportunityId,
         })),
         opportunities.map((opportunity) => ({
           has_source_backed_issuance:opportunity.has_source_backed_issuance,
+          id: opportunity.id,
           expected_award_amount: opportunity.expectedAwardAmount ?? null,
           decision_state: opportunity.decisionState ?? null,
           opportunity_status: opportunity.opportunityStatus ?? null,
@@ -1723,8 +1727,10 @@ export function buildWorkspaceOperationsSummary({
         awards.map((award) => ({
           ...award,
           awarded_amount: award.awardedAmount,
+          funding_opportunity_id: award.fundingOpportunityId,
         })),
         actionableOpportunities.map((opportunity) => ({
+          id: opportunity.id,
           expected_award_amount: opportunity.expectedAwardAmount ?? null,
           decision_state: opportunity.decisionState ?? null,
           opportunity_status: opportunity.opportunityStatus ?? null,
@@ -1810,9 +1816,11 @@ export function buildWorkspaceOperationsSummary({
         awards.map((award) => ({
           ...award,
           awarded_amount: award.awardedAmount,
+          funding_opportunity_id: award.fundingOpportunityId,
         })),
         opportunities.map((opportunity) => ({
           has_source_backed_issuance:opportunity.has_source_backed_issuance,
+          id: opportunity.id,
           expected_award_amount: opportunity.expectedAwardAmount ?? null,
           decision_state: opportunity.decisionState ?? null,
           opportunity_status: opportunity.opportunityStatus ?? null,
@@ -1867,9 +1875,11 @@ export function buildWorkspaceOperationsSummary({
         awards.map((award) => ({
           ...award,
           awarded_amount: award.awardedAmount,
+          funding_opportunity_id: award.fundingOpportunityId,
         })),
         opportunities.map((opportunity) => ({
           has_source_backed_issuance:opportunity.has_source_backed_issuance,
+          id: opportunity.id,
           expected_award_amount: opportunity.expectedAwardAmount ?? null,
           decision_state: opportunity.decisionState ?? null,
           opportunity_status: opportunity.opportunityStatus ?? null,

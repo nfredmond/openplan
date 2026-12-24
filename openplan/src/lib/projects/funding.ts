@@ -13,6 +13,8 @@ export type ProjectFundingProfileLike = {
 };
 
 export type FundingAwardLike = ComparableAward & AwardClosureFacts & {
+  /** The call this award was recorded for. A pursued call named here is no longer likely money. */
+  funding_opportunity_id?: string | null;
   awarded_amount?: number | string | null;
   match_amount?: number | string | null;
   risk_flag?: string | null;
@@ -46,6 +48,8 @@ export function awardForNextObligation<T extends FundingAwardLike>(awards: reado
 }
 
 export type FundingOpportunityLike = {
+  /** Lets a recorded award name this call, so its expected amount is not counted again. */
+  id?: string;
   has_source_backed_issuance?: boolean;
   expected_award_amount?: number | string | null;
   decision_state?: string | null;
@@ -198,6 +202,41 @@ function maxTimestamp(values: Array<string | null | undefined>): string | null {
   return new Date(Math.max(...timestamps)).toISOString();
 }
 
+/**
+ * The pursued calls whose expected amount still counts as likely money: decided
+ * "pursue", with no award notice on file, not awarded or archived, and not
+ * named by a recorded award. Once an award is recorded for a call, that grant
+ * is committed money, and its expected amount would count the same grant twice.
+ * A reader that does not load the call id or the award's link keeps the call.
+ */
+export function likelyFundingOpportunities<T extends FundingOpportunityLike>(
+  opportunities: readonly T[],
+  awards: ReadonlyArray<Pick<FundingAwardLike, "funding_opportunity_id">>
+): T[] {
+  const awardedOpportunityIds = new Set(
+    awards.map((award) => award.funding_opportunity_id).filter((id): id is string => Boolean(id))
+  );
+  return opportunities.filter(
+    (opportunity) =>
+      opportunity.decision_state === "pursue" &&
+      !opportunity.has_source_backed_issuance &&
+      opportunity.opportunity_status !== "awarded" &&
+      opportunity.opportunity_status !== "archived" &&
+      !(opportunity.id && awardedOpportunityIds.has(opportunity.id))
+  );
+}
+
+/** The sum of the expected amounts of `likelyFundingOpportunities`. */
+export function sumLikelyFunding(
+  opportunities: readonly FundingOpportunityLike[],
+  awards: ReadonlyArray<Pick<FundingAwardLike, "funding_opportunity_id">>
+): number {
+  return likelyFundingOpportunities(opportunities, awards).reduce(
+    (sum, opportunity) => sum + toNumber(opportunity.expected_award_amount),
+    0
+  );
+}
+
 export function buildProjectFundingStackSummary(
   profile: ProjectFundingProfileLike | null | undefined,
   awards: FundingAwardLike[],
@@ -232,17 +271,8 @@ export function buildProjectFundingStackSummary(
   const committedMatchAmount = awards.reduce((sum, award) => sum + toNumber(award.match_amount), 0);
   const remainingFundingGap = Math.max(fundingNeedAmount - committedFundingAmount, 0);
   const remainingMatchGap = Math.max(localMatchNeedAmount - committedMatchAmount, 0);
-  const pursuedOpportunities = opportunities.filter(
-    (opportunity) =>
-      opportunity.decision_state === "pursue" &&
-      !opportunity.has_source_backed_issuance &&
-      opportunity.opportunity_status !== "awarded" &&
-      opportunity.opportunity_status !== "archived"
-  );
-  const likelyFundingAmount = pursuedOpportunities.reduce(
-    (sum, opportunity) => sum + toNumber(opportunity.expected_award_amount),
-    0
-  );
+  const pursuedOpportunities = likelyFundingOpportunities(opportunities, awards);
+  const likelyFundingAmount = sumLikelyFunding(opportunities, awards);
   const totalPotentialFundingAmount = committedFundingAmount + likelyFundingAmount;
   const unfundedAfterLikelyAmount = Math.max(fundingNeedAmount - totalPotentialFundingAmount, 0);
   const awardRiskCount = awards.filter((award) => award.risk_flag === "watch" || award.risk_flag === "critical").length;
