@@ -94,6 +94,7 @@ const SENTENCE_CASE_FILES = [
   "src/components/aerial/aerial-mission-launcher.tsx",
   "src/components/aerial/aerial-processing-jobs-panel.tsx",
   "src/components/aerial/aerial-processing-request.tsx",
+  "src/components/assistant/app-copilot-panel.tsx",
   "src/components/assistant/app-copilot.tsx",
   "src/components/ceqa/ceqa-vmt-screen-body.tsx",
   "src/components/county-runs/county-run-detail-client.tsx",

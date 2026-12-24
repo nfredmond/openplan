@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ComponentPropsWithoutRef } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AssistantPreview, AssistantQuickLink, AssistantResponse } from "@/lib/assistant/catalog";
 const navigation = vi.hoisted(() => ({ pathname: "/" }));
@@ -19,7 +19,7 @@ vi.mock("next/link", () => ({
   ),
 }));
 
-import { AppCopilot } from "@/components/assistant/app-copilot";
+import { AppCopilot, preloadAppCopilotPanel } from "@/components/assistant/app-copilot";
 
 const WORKSPACE_ID = "22222222-2222-4222-8222-222222222222";
 
@@ -92,6 +92,14 @@ function textReplyResponse(text: string) {
 describe("AppCopilot", () => {
   const fetchMock = vi.fn();
   let chatRoute: FetchRoute;
+
+  // The drawer's code is fetched apart from the button. These tests press the
+  // button and read the drawer in the same tick, which is what a planner gets
+  // once hover or focus has warmed it. The cold press is covered in
+  // app-copilot-launcher.test.tsx.
+  beforeAll(async () => {
+    await preloadAppCopilotPanel();
+  });
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -209,6 +217,124 @@ describe("AppCopilot", () => {
     fireEvent.change(input, { target: { value: "New case question" } });
     await act(async () => resolveContext(jsonResponse({ preview: { ...previewFixture, title: "New case" } })));
     expect(input).toHaveValue("New case question");
+  });
+
+  describe("loading the page summary", () => {
+    const contextCalls = () => fetchMock.mock.calls.filter((call) => String(call[0]).startsWith("/api/assistant/context"));
+    const closeDrawer = () => fireEvent.click(screen.getByRole("button", { name: "Close Planner Agent" }));
+    // A new element each time: handing React the same one again skips the render, and the page change with it.
+    const copilot = () => <AppCopilot workspaceId={WORKSPACE_ID} workspaceName="Foothill COG" />;
+
+    function deferContext(when: (url: string) => boolean) {
+      let release!: (response: Response) => void;
+      const pending = new Promise<Response>((resolve) => { release = resolve; });
+      const baseFetch = fetchMock.getMockImplementation()!;
+      fetchMock.mockImplementation((input, init) => {
+        const url = String(input);
+        return url.startsWith("/api/assistant/context") && when(url) ? pending : baseFetch(input, init);
+      });
+      return release;
+    }
+
+    it("asks for nothing until the drawer is opened, then once, and keeps the conversation across a close", async () => {
+      const view = render(copilot());
+      for (const pathname of ["/rtp", "/plans/plan-1"]) {
+        navigation.pathname = pathname;
+        view.rerender(copilot());
+      }
+      await act(async () => { await Promise.resolve(); });
+      expect(fetchMock, "a closed drawer sends no request on any page").not.toHaveBeenCalled();
+
+      const launcher = screen.getByRole("button", { name: "Planner Agent" });
+      fireEvent.click(launcher);
+      await screen.findAllByText("Grounded workspace summary.");
+      expect(contextCalls()).toHaveLength(1);
+      expect(String(contextCalls()[0][0]), "the open drawer loads the page the planner is on").toContain("kind=plan&id=plan-1");
+
+      fireEvent.change(screen.getByPlaceholderText(/Ask about project status/), { target: { value: "Where should I focus?" } });
+      fireEvent.click(screen.getByRole("button", { name: /Send/ }));
+      await screen.findByText("Here is a grounded AI reply.");
+
+      closeDrawer();
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      fireEvent.click(launcher);
+      expect(screen.getByText("Here is a grounded AI reply.")).toBeInTheDocument();
+      expect(screen.getByText("Where should I focus?")).toBeInTheDocument();
+      expect(contextCalls(), "reopening on the same page asks again for nothing").toHaveLength(1);
+    });
+
+    it("never shows the last page's summary after the planner moves on with the drawer closed", async () => {
+      const releaseRtp = deferContext((url) => url.includes("kind=rtp_registry"));
+      const view = render(copilot());
+      const launcher = screen.getByRole("button", { name: "Planner Agent" });
+      fireEvent.click(launcher);
+      await screen.findAllByText("Grounded workspace summary.");
+      closeDrawer();
+
+      navigation.pathname = "/rtp";
+      view.rerender(copilot());
+      await act(async () => { await Promise.resolve(); });
+      expect(contextCalls(), "moving on with the drawer closed asks for nothing").toHaveLength(1);
+
+      fireEvent.click(launcher);
+      expect(screen.queryByText("Grounded workspace summary.")).not.toBeInTheDocument();
+      expect(screen.getByText(/Loading Planner Agent context/)).toBeInTheDocument();
+      expect(contextCalls()).toHaveLength(2);
+      await act(async () => releaseRtp(jsonResponse({ preview: { ...previewFixture, kind: "rtp_registry", summary: "Two plan cycles are open." } })));
+      expect(screen.getAllByText("Two plan cycles are open.").length).toBeGreaterThan(0);
+      expect(screen.queryByText("Grounded workspace summary.")).not.toBeInTheDocument();
+    });
+
+    it("drops a summary that arrives for a page the planner has already left", async () => {
+      const releaseHome = deferContext((url) => url.includes("kind=workspace"));
+      const view = render(copilot());
+      const launcher = screen.getByRole("button", { name: "Planner Agent" });
+      fireEvent.click(launcher);
+      closeDrawer();
+      navigation.pathname = "/rtp";
+      view.rerender(copilot());
+      await act(async () => releaseHome(jsonResponse({ preview: { ...previewFixture, summary: "Late summary of the page left behind." } })));
+
+      fireEvent.click(launcher);
+      expect(screen.queryByText("Late summary of the page left behind."), "not even while the new page loads").not.toBeInTheDocument();
+      await screen.findAllByText("Grounded workspace summary.");
+      expect(screen.queryByText("Late summary of the page left behind.")).not.toBeInTheDocument();
+    });
+
+    it("finishes a load the planner closed the drawer on", async () => {
+      const release = deferContext(() => true);
+      render(copilot());
+      const launcher = screen.getByRole("button", { name: "Planner Agent" });
+      fireEvent.click(launcher);
+      expect(screen.getByText(/Loading Planner Agent context/)).toBeInTheDocument();
+      closeDrawer();
+      await act(async () => release(jsonResponse({ preview: previewFixture })));
+
+      fireEvent.click(launcher);
+      expect(screen.getAllByText("Grounded workspace summary.").length).toBeGreaterThan(0);
+      expect(contextCalls()).toHaveLength(1);
+    });
+
+    it("tries again on the next open after a load fails", async () => {
+      const baseFetch = fetchMock.getMockImplementation()!;
+      let failed = false;
+      fetchMock.mockImplementation(async (input, init) => {
+        if (failed || !String(input).startsWith("/api/assistant/context")) return baseFetch(input, init);
+        failed = true;
+        return jsonResponse({ error: "The summary could not be read." }, 500);
+      });
+      render(copilot());
+      const launcher = screen.getByRole("button", { name: "Planner Agent" });
+      fireEvent.click(launcher);
+      expect(await screen.findByText("The summary could not be read.")).toBeInTheDocument();
+      expect(contextCalls()).toHaveLength(1);
+
+      closeDrawer();
+      fireEvent.click(launcher);
+      await screen.findAllByText("Grounded workspace summary.");
+      expect(screen.queryByText("The summary could not be read.")).not.toBeInTheDocument();
+      expect(contextCalls()).toHaveLength(2);
+    });
   });
 
   it("streams a free-text reply into the chat area", async () => {
