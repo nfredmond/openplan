@@ -73,7 +73,7 @@ describe("FirstRunChecklist", () => {
     ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Open workspace geography" })).toHaveAttribute(
       "href",
-      "/workspace",
+      "/workspace#workspace-geography",
     );
   });
 
@@ -165,8 +165,6 @@ describe("FirstRunChecklist", () => {
       }
       expect(step!.textContent).toMatch(/Everything else works\./);
       expect(step!.textContent).toMatch(/OpenPlan is free\./);
-      // The step is deep-linkable: the copilot's no-key notice points here.
-      expect(step!.id).toBe("workspace-ai-key");
     });
 
     it("comes after every required step", () => {

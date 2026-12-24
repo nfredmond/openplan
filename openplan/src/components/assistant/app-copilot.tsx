@@ -28,6 +28,7 @@ import {
   type AssistantLocalConsoleState,
   type AssistantLocalConsoleViewMode,
 } from "@/lib/assistant/local-console-state";
+import { navLabel } from "@/components/nav/nav-registry";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Textarea } from "@/components/ui/textarea";
@@ -2288,10 +2289,10 @@ export function AppCopilot({ workspaceId, workspaceName }: AppCopilotProps) {
                       </p>
                       <p className="mt-1">
                         <Link
-                          href="/dashboard#workspace-ai-key"
+                          href="/workspace#workspace-integrations"
                           className="font-semibold underline underline-offset-2 hover:text-foreground"
                         >
-                          Turn on your AI assistant from the dashboard checklist
+                          Add an AI key in {navLabel("/workspace")}
                         </Link>
                         . An owner or admin adds the key there. Suggested actions below
                         still work.

@@ -252,11 +252,12 @@ describe("AppCopilot", () => {
         screen.getByText(/The Planner Agent can't chat yet because no AI key is set up/)
       ).toBeInTheDocument();
     });
-    // The honest state links straight to the dashboard step where an
-    // owner/admin adds the key — not to a dead end.
+    // The honest state links straight to the panel where an owner or admin
+    // adds the key, not to a checklist step that only links onward and is
+    // gone once the checklist is hidden.
     expect(
-      screen.getByRole("link", { name: /Turn on your AI assistant from the dashboard checklist/ })
-    ).toHaveAttribute("href", "/dashboard#workspace-ai-key");
+      screen.getByRole("link", { name: "Add an AI key in Workspace setup & health" })
+    ).toHaveAttribute("href", "/workspace#workspace-integrations");
 
     await waitFor(() => {
       expect(screen.getByText("Deterministic workspace brief")).toBeInTheDocument();

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { z } from "zod";
+import { navLabel } from "@/components/nav/nav-registry";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import type { AssistantChatProposal } from "@/lib/assistant/chat-tools";
@@ -57,7 +58,7 @@ function readableError(code: unknown): string {
   switch (code) {
     case "provider_auth_mode_changed": case "native_auth_mode_changed": return "The account mode changed. Check the selected connection and sign-in before sending a new request.";
     case "native_usage_limit": return "The native account reached a usage limit. No other provider or billing mode was used.";
-    case "provider_needs_api_key": return "The selected API key is unavailable. A workspace administrator can configure it on the dashboard.";
+    case "provider_needs_api_key": return `The selected API key is unavailable. A workspace owner or admin can configure it in ${navLabel("/workspace")}.`;
     case "provider_access_denied": case "provider_token_required": return "This connection or project is no longer accessible. Check the project and connection.";
     case "provider_rate_limited": return "The workspace AI request limit was reached. Wait before sending a new request.";
     case "provider_retry_conflict": return "The saved request or result differs from this retry. Check the retained request before making a new one.";

@@ -98,7 +98,7 @@ describe("HelpPage", () => {
     expect(screen.getByText(/usage is billed by the provider, not by OpenPlan/)).toBeInTheDocument();
     // And the path to fix it: the dedicated workspace setup page.
     const hrefs = screen.getAllByRole("link").map((link) => link.getAttribute("href"));
-    expect(hrefs).toContain("/workspace#workspace-ai-key");
+    expect(hrefs).toContain("/workspace#workspace-integrations");
   });
 
   // The translation entry once named a module no page reached any more.
