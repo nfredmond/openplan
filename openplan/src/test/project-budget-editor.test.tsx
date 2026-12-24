@@ -27,10 +27,11 @@ describe("project budget editor", () => {
     render(<ProjectBudgetEditor projectId="p1" currentBudget={null} canWrite />);
     expect(screen.queryByLabelText("Reason for the change")).toBeNull();
     expect(screen.queryByLabelText("Date approved")).toBeNull();
+    expect(screen.queryByText(/approval/)).toBeNull();
     fireEvent.change(amount(), { target: { value: "$500,000" } });
     fireEvent.click(screen.getByRole("button", { name: "Save budget" }));
     expect(await screen.findByRole("status")).toHaveTextContent("Project budget saved.");
-    expect(sent()).toEqual({ budgetAmount: 500000 });
+    expect(sent()).toEqual({ budgetAmount: 500000, budgetReplaces: null });
     expect(refresh).toHaveBeenCalled();
   });
 
@@ -44,7 +45,7 @@ describe("project budget editor", () => {
     fireEvent.change(screen.getByLabelText("Date approved"), { target: { value: "2026-12-01" } });
     fireEvent.click(screen.getByRole("button", { name: "Change budget" }));
     await screen.findByRole("status");
-    expect(sent()).toEqual({ budgetAmount: 560000.5, budgetChangeReason: "Added a signal", budgetApprovedOn: "2026-12-01" });
+    expect(sent()).toEqual({ budgetAmount: 560000.5, budgetReplaces: "500000", budgetChangeReason: "Added a signal", budgetApprovedOn: "2026-12-01" });
   });
 
   it("keeps everything typed when a save fails", async () => {
@@ -58,6 +59,28 @@ describe("project budget editor", () => {
     expect(amount().value).toBe("560000");
     expect(screen.getByLabelText("Reason for the change")).toHaveValue("Added a signal");
     expect(screen.getByLabelText("Date approved")).toHaveValue("2026-12-01");
+  });
+
+  it("shows the budget it says it replaces, also after the page reloads", async () => {
+    const { rerender } = render(<ProjectBudgetEditor projectId="p1" currentBudget={500000} canWrite />);
+    expect(screen.getByText(/Current budget \$500,000\.00\./)).toBeInTheDocument();
+    rerender(<ProjectBudgetEditor projectId="p1" currentBudget={700000.25} canWrite />);
+    expect(screen.getByText(/Current budget \$700,000\.25\./)).toBeInTheDocument();
+    fireEvent.change(amount(), { target: { value: "560000" } });
+    fireEvent.change(screen.getByLabelText("Reason for the change"), { target: { value: "Added a signal" } });
+    fireEvent.change(screen.getByLabelText("Date approved"), { target: { value: "2026-12-01" } });
+    fireEvent.click(screen.getByRole("button", { name: "Change budget" }));
+    await waitFor(() => expect(sent().budgetReplaces).toBe("700000.25"));
+  });
+
+  it("says what to do when the network fails", async () => {
+    fetchMock.mockRejectedValue(new TypeError("Failed to fetch"));
+    render(<ProjectBudgetEditor projectId="p1" currentBudget={null} canWrite />);
+    fireEvent.change(amount(), { target: { value: "560000" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save budget" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Check your connection and try again.");
+    expect(screen.queryByText(/Failed to fetch/)).toBeNull();
+    expect(amount().value).toBe("560000");
   });
 
   it("clears a budget with a reason and date", async () => {

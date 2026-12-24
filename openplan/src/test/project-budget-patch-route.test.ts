@@ -88,6 +88,11 @@ function patch(body: Row, headers: Record<string, string> = {}) {
   );
 }
 
+/** A save from a page that shows the stored budget. */
+function patchCurrent(body: Row, headers: Record<string, string> = {}) {
+  return patch({ budgetReplaces: db.budget, ...body }, headers);
+}
+
 const APPROVED_CHANGE = { budgetAmount: 560000, budgetChangeReason: "Council added a signal.", budgetApprovedOn: "2026-12-01" };
 
 beforeEach(() => {
@@ -101,7 +106,7 @@ beforeEach(() => {
 
 describe("project budget", () => {
   it("stores a first budget without a decision", async () => {
-    const response = await patch({ budgetAmount: 500000 });
+    const response = await patchCurrent({ budgetAmount: 500000 });
     expect(response.status).toBe(200);
     expect((await response.json()).project.budget_amount).toBe("500000.00");
     expect(db.budget).toBe("500000.00");
@@ -117,14 +122,14 @@ describe("project budget", () => {
     [{ budgetAmount: null }],
   ])("refuses to change a budget without both a reason and a date: %j", async (body) => {
     db.budget = "500000.00";
-    expect((await patch(body)).status).toBe(400);
+    expect((await patchCurrent(body)).status).toBe(400);
     expect(db.budget).toBe("500000.00");
     expect(db.decisions).toEqual([]);
   });
 
   it("stores the change with one approved decision", async () => {
     db.budget = "500000.00";
-    expect((await patch(APPROVED_CHANGE)).status).toBe(200);
+    expect((await patchCurrent(APPROVED_CHANGE)).status).toBe(200);
     expect(db.budget).toBe("560000.00");
     expect(db.decisions).toEqual([
       expect.objectContaining({
@@ -132,7 +137,7 @@ describe("project budget", () => {
         status: "approved",
         title: "Project budget changed from $500,000.00 to $560,000.00",
         rationale: "Council added a signal.",
-        impact_summary: "Increase of $60,000.00",
+        impact_summary: "Increase of $60,000.00. Approved December 1, 2026.",
         decided_at: "2026-12-01T20:00:00.000Z",
         created_by: USER_ID,
       }),
@@ -141,16 +146,17 @@ describe("project budget", () => {
 
   it("records a decrease and a cleared budget to the cent", async () => {
     db.budget = "560000.10";
-    await patch({ ...APPROVED_CHANGE, budgetAmount: 500000.05 });
-    expect(db.decisions[0].impact_summary).toBe("Decrease of $60,000.05");
-    expect((await patch({ ...APPROVED_CHANGE, budgetAmount: null })).status).toBe(200);
+    await patchCurrent({ ...APPROVED_CHANGE, budgetAmount: 500000.05 });
+    expect(db.decisions[0].impact_summary).toBe("Decrease of $60,000.05. Approved December 1, 2026.");
+    expect((await patchCurrent({ ...APPROVED_CHANGE, budgetAmount: null })).status).toBe(200);
     expect(db.budget).toBeNull();
     expect(db.decisions[1].title).toBe("Project budget of $500,000.05 cleared");
+    expect(db.decisions[1].impact_summary).toBe("No project budget is entered. Approved December 1, 2026.");
   });
 
   it("treats the same amount as no change", async () => {
     db.budget = "500000.00";
-    expect((await patch({ budgetAmount: 500000 })).status).toBe(200);
+    expect((await patchCurrent({ budgetAmount: 500000 })).status).toBe(200);
     expect(db.decisions).toEqual([]);
     expect(audit.info).not.toHaveBeenCalled();
   });
@@ -158,12 +164,12 @@ describe("project budget", () => {
   it("leaves no decision when the budget write fails", async () => {
     db.budget = "500000.00";
     db.updateError = { message: "connection reset" };
-    expect((await patch(APPROVED_CHANGE)).status).toBe(500);
+    expect((await patchCurrent(APPROVED_CHANGE)).status).toBe(500);
     expect(db.decisions).toEqual([]);
 
     db.updateError = null;
     db.updateBlocked = true;
-    expect((await patch(APPROVED_CHANGE)).status).toBe(500);
+    expect((await patchCurrent(APPROVED_CHANGE)).status).toBe(500);
     expect(db.budget).toBe("500000.00");
     expect(db.decisions).toEqual([]);
   });
@@ -171,7 +177,7 @@ describe("project budget", () => {
   it("does not overwrite a budget someone else just changed", async () => {
     db.budget = "500000.00";
     db.beforeUpdate = () => { db.budget = "700000.00"; };
-    expect((await patch(APPROVED_CHANGE)).status).toBe(409);
+    expect((await patchCurrent(APPROVED_CHANGE)).status).toBe(409);
     expect(db.budget).toBe("700000.00");
     expect(db.decisions).toEqual([]);
   });
@@ -179,7 +185,7 @@ describe("project budget", () => {
   it("puts the budget back when the decision cannot be saved", async () => {
     db.budget = "500000.00";
     db.insertError = { message: "insert refused" };
-    const response = await patch(APPROVED_CHANGE);
+    const response = await patchCurrent(APPROVED_CHANGE);
     expect(response.status).toBe(500);
     expect((await response.json()).error).toMatch(/budget was not changed/);
     expect(db.budget).toBe("500000.00");
@@ -188,14 +194,14 @@ describe("project budget", () => {
   it("keeps a change whose decision was saved but whose reply was lost", async () => {
     db.budget = "500000.00";
     db.insertLosesReply = true;
-    expect((await patch(APPROVED_CHANGE)).status).toBe(200);
+    expect((await patchCurrent(APPROVED_CHANGE)).status).toBe(200);
     expect(db.budget).toBe("560000.00");
     expect(db.decisions).toHaveLength(1);
   });
 
   it("refuses a viewer", async () => {
     db.role = "viewer";
-    expect((await patch({ budgetAmount: 500000 })).status).toBe(403);
+    expect((await patchCurrent({ budgetAmount: 500000 })).status).toBe(403);
     expect(db.budget).toBeNull();
   });
 
@@ -204,28 +210,69 @@ describe("project budget", () => {
     "x-openplan-assistant-input-hash",
     "x-openplan-assistant-approval-id",
   ])("refuses an assistant request carrying %s", async (header) => {
-    expect((await patch({ budgetAmount: 500000 }, { [header]: "x" })).status).toBe(403);
+    expect((await patchCurrent({ budgetAmount: 500000 }, { [header]: "x" })).status).toBe(403);
     expect(db.budget).toBeNull();
   });
 
+  it("refuses a save from a page that showed an older budget", async () => {
+    db.budget = "700000.00";
+    const response = await patch({ ...APPROVED_CHANGE, budgetReplaces: "500000.00" });
+    expect(response.status).toBe(409);
+    expect((await response.json()).error).toMatch(/Check the current amount/);
+    // Also when the amounts happen to match, or the page showed no budget at all.
+    expect((await patch({ ...APPROVED_CHANGE, budgetAmount: 700000, budgetReplaces: "500000.00" })).status).toBe(409);
+    expect((await patch({ ...APPROVED_CHANGE, budgetReplaces: null })).status).toBe(409);
+    expect(db.budget).toBe("700000.00");
+    expect(db.decisions).toEqual([]);
+
+    db.budget = null;
+    expect((await patch({ ...APPROVED_CHANGE, budgetReplaces: "500000.00" })).status).toBe(409);
+    expect(db.budget).toBeNull();
+  });
+
+  it("compares the replaced budget as money, not text", async () => {
+    db.budget = "500000.50";
+    expect((await patch({ ...APPROVED_CHANGE, budgetReplaces: "500000.5" })).status).toBe(200);
+    expect(db.budget).toBe("560000.00");
+  });
+
+  it("refuses a budget that does not say what it replaces", async () => {
+    const response = await patch({ budgetAmount: 500000 });
+    expect(response.status).toBe(400);
+    expect((await response.json()).error).toBe("Send the budget this one replaces.");
+    expect(db.budget).toBeNull();
+  });
+
+  const WHOLE_CENTS = "Enter a budget from 0 to 999,999,999,999.99 in whole cents.";
+  const REAL_DATE = "Enter a real approval date.";
+  // No budget is stored, so no missing reason can refuse these first.
   it.each([
-    [{ budgetAmount: -1 }],
-    [{ budgetAmount: 1_000_000_000_000 }],
-    [{ budgetAmount: 1.005 }],
-    [{ budgetAmount: "500000" }],
-    [{ ...APPROVED_CHANGE, budgetApprovedOn: "2026-02-30" }],
-    [{ ...APPROVED_CHANGE, budgetApprovedOn: "2999-01-01" }],
-    [{ budgetAmount: 500000, name: "Renamed" }],
-    [{ budgetChangeReason: "No amount" }],
-  ])("refuses %j", async (body) => {
+    [{ budgetAmount: -1 }, WHOLE_CENTS],
+    [{ budgetAmount: 1_000_000_000_000 }, WHOLE_CENTS],
+    [{ budgetAmount: 1.005 }, WHOLE_CENTS],
+    [{ budgetAmount: "500000" }, WHOLE_CENTS],
+    [{ ...APPROVED_CHANGE, budgetApprovedOn: "2026-02-30" }, REAL_DATE],
+    [{ ...APPROVED_CHANGE, budgetApprovedOn: "0202-12-01" }, REAL_DATE],
+    [{ budgetAmount: 500000, name: "Renamed" }, "Save the project budget by itself."],
+    [{ budgetAmount: undefined, budgetReplaces: undefined, budgetChangeReason: "No amount" }, "Save the project budget by itself."],
+  ])("refuses %j", async (body, message) => {
+    const response = await patchCurrent(body);
+    expect(response.status).toBe(400);
+    expect((await response.json()).error).toBe(message);
+    expect(db.budget).toBeNull();
+  });
+
+  it("refuses an approval date in the future", async () => {
     db.budget = "400000.00";
-    expect((await patch(body)).status).toBe(400);
+    const response = await patchCurrent({ ...APPROVED_CHANGE, budgetApprovedOn: "2999-01-01" });
+    expect(response.status).toBe(400);
+    expect((await response.json()).error).toBe("The approval date cannot be in the future.");
     expect(db.budget).toBe("400000.00");
     expect(db.decisions).toEqual([]);
   });
 
   it("accepts the largest amount the column holds", async () => {
-    expect((await patch({ budgetAmount: 999_999_999_999.99 })).status).toBe(200);
+    expect((await patchCurrent({ budgetAmount: 999_999_999_999.99 })).status).toBe(200);
     expect(db.budget).toBe("999999999999.99");
   });
 });

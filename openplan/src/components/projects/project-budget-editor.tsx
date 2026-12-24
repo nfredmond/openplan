@@ -7,6 +7,7 @@ import { ActionFeedback } from "@/components/ui/action-feedback";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { formatMoney } from "@/lib/money/format";
 import { compareMoney, moneyCents, moneyFromCents, type ExactMoneyAmount } from "@/lib/money/optional-amount";
 
 /** Dollars and whole cents, with or without a dollar sign and thousands commas. Null when it cannot be read exactly. */
@@ -65,8 +66,11 @@ export function ProjectBudgetEditor({
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           budgetAmount,
+          budgetReplaces: hasBudget ? budgetText(currentBudget) : null,
           ...(hasBudget ? { budgetChangeReason: reason.trim(), budgetApprovedOn: approvedOn } : {}),
         }),
+      }).catch(() => {
+        throw new Error("The save could not be confirmed. Check your connection and try again.");
       });
       const body = (await response.json().catch(() => ({}))) as { error?: string };
       // Also after a refusal: another person's change is why most of them happen.
@@ -107,9 +111,11 @@ export function ProjectBudgetEditor({
       <div className="module-section-header">
         <div className="module-section-heading">
           <h2 id={`${fieldId}-heading`} className="module-section-title">Project budget</h2>
-          <p className="module-section-description">
-            OpenPlan saves what you enter. It does not verify the approval.
-          </p>
+          {hasBudget ? (
+            <p className="module-section-description">
+              Current budget {formatMoney(currentBudget, { precision: "cents" })}. OpenPlan does not verify the approval.
+            </p>
+          ) : null}
         </div>
       </div>
 
@@ -122,7 +128,7 @@ export function ProjectBudgetEditor({
           {hasBudget ? (
             <div className="space-y-1.5">
               <label htmlFor={`${fieldId}-approved-on`} className={labelClass}>Date approved</label>
-              <Input id={`${fieldId}-approved-on`} type="date" value={approvedOn} onChange={(event) => setApprovedOn(event.target.value)} />
+              <Input id={`${fieldId}-approved-on`} type="date" min="1800-01-01" value={approvedOn} onChange={(event) => setApprovedOn(event.target.value)} />
             </div>
           ) : null}
         </div>

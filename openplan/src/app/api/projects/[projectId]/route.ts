@@ -9,8 +9,8 @@ import { loadProjectAccess } from "@/lib/programs/api";
 import { BODY_LIMITS, readJsonWithLimit } from "@/lib/http/body-limit";
 import { isWriteFailure, noRowsMatchedResponse, writeMatchedNoRows } from "@/lib/http/write-outcome";
 import { formatMoney } from "@/lib/money/format";
-import { compareMoney, parseOptionalMoney, subtractMoney } from "@/lib/money/optional-amount";
-import { instantFromWallClock, todayInWorkspace } from "@/lib/time/workspace-calendar";
+import { compareMoney, parseOptionalMoney, subtractMoney, type ExactMoneyAmount } from "@/lib/money/optional-amount";
+import { formatRecordedMoment, instantFromWallClock, todayInWorkspace, UTC_TIME_ZONE } from "@/lib/time/workspace-calendar";
 import {
   projectDeliveryPhaseSchema,
   projectNameSchema,
@@ -87,7 +87,8 @@ const budgetAmountSchema = z
 const budgetApprovedOnSchema = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, "Enter the approval date as a calendar day.")
-  .refine((value) => instantFromWallClock(`${value}T12:00`, "UTC") !== null, "Enter a real approval date.");
+  // The floor catches a mistyped year such as 0202, which is otherwise a real date.
+  .refine((value) => value >= "1800-01-01" && instantFromWallClock(`${value}T12:00`, UTC_TIME_ZONE) !== null, "Enter a real approval date.");
 
 /**
  * Every field optional, at least one required. A PATCH that names no field is a
@@ -109,6 +110,8 @@ const patchProjectSchema = z
     estimatedCost: z.union([estimatedCostSchema, z.null()]).optional(),
     /** The stated project budget. Saved on its own; see `saveProjectBudget`. */
     budgetAmount: budgetAmountSchema.nullable().optional(),
+    /** The budget the planner was looking at, or null when none was entered. */
+    budgetReplaces: z.string().regex(/^\d{1,12}(?:\.\d{1,2})?$/, "Send the budget this one replaces.").nullable().optional(),
     budgetChangeReason: z.string().trim().min(1, "Enter the reason for the change.").max(2000, "Keep the reason to 2,000 characters.").optional(),
     budgetApprovedOn: budgetApprovedOnSchema.optional(),
     /**
@@ -148,12 +151,17 @@ const patchProjectSchema = z
   .refine((value) => value.jurisdiction ? Boolean(value.expectedRevision && Object.keys(value).length === 2) : value.expectedRevision === undefined, { message: "Save jurisdiction separately with the expected project revision." })
   .refine(
     (value) => {
-      const { budgetAmount, budgetChangeReason, budgetApprovedOn, ...others } = value;
-      if (budgetAmount === undefined) return budgetChangeReason === undefined && budgetApprovedOn === undefined;
+      const { budgetAmount, budgetReplaces, budgetChangeReason, budgetApprovedOn, ...others } = value;
+      if (budgetAmount === undefined) {
+        return budgetReplaces === undefined && budgetChangeReason === undefined && budgetApprovedOn === undefined;
+      }
       return Object.values(others).every((field) => field === undefined);
     },
     { message: "Save the project budget by itself." }
   )
+  .refine((value) => value.budgetAmount === undefined || value.budgetReplaces !== undefined, {
+    message: "Send the budget this one replaces.",
+  })
   .refine((value) => Object.values(value).some((field) => field !== undefined), {
     message: "Provide at least one field to update.",
   });
@@ -199,6 +207,18 @@ async function resolveAccess(
 
 type ProjectSupabase = Awaited<ReturnType<typeof createClient>>;
 
+function sameBudget(left: ExactMoneyAmount | null, right: ExactMoneyAmount | null): boolean {
+  return left === null || right === null ? left === right : compareMoney(left, right) === 0;
+}
+
+/** Not "someone else": it may be this planner's own save whose reply was lost. */
+function budgetChangedResponse() {
+  return NextResponse.json(
+    { error: "The project budget changed after you opened it. Check the current amount before saving yours." },
+    { status: 409 }
+  );
+}
+
 const BUDGET_SELECT = "id, budget_amount::text, updated_at";
 
 function readStoredBudget(supabase: ProjectSupabase, projectId: string) {
@@ -216,6 +236,10 @@ function writeBudget(supabase: ProjectSupabase, projectId: string, from: string 
 /**
  * Enter, change or clear the stated project budget.
  *
+ * The request names the budget the planner was looking at. When that is no
+ * longer the stored one, nothing is saved: the recorded change would otherwise
+ * start from an amount nobody approved leaving.
+ *
  * The first amount is simply stored. Every later change also leaves one
  * approved project decision naming both amounts, the reason and the approval
  * date. The budget is written first and put back if the decision cannot be
@@ -229,6 +253,7 @@ async function saveProjectBudget({
   userId,
   role,
   requested,
+  replaces,
   reason,
   approvedOn,
   audit,
@@ -239,6 +264,7 @@ async function saveProjectBudget({
   userId: string;
   role: string | null;
   requested: number | null;
+  replaces: string | null;
   reason: string | undefined;
   approvedOn: string | undefined;
   audit: ReturnType<typeof createApiAuditLogger>;
@@ -256,8 +282,8 @@ async function saveProjectBudget({
   const from: string | null = stored.data.budget_amount;
   const to = requested === null ? null : requested.toFixed(2);
   const previous = parseOptionalMoney(from);
-  const unchanged = previous === null || requested === null ? previous === requested : compareMoney(previous, requested) === 0;
-  if (unchanged) return NextResponse.json({ project: stored.data }, { status: 200 });
+  if (!sameBudget(previous, replaces)) return budgetChangedResponse();
+  if (sameBudget(previous, requested)) return NextResponse.json({ project: stored.data }, { status: 200 });
 
   let decision: Record<string, unknown> | null = null;
   if (previous !== null) {
@@ -272,6 +298,7 @@ async function saveProjectBudget({
       return NextResponse.json({ error: "The approval date cannot be in the future." }, { status: 400 });
     }
     const money = (value: number | string) => formatMoney(value, { precision: "cents" });
+    const approvedDay = formatRecordedMoment(approvedOn, UTC_TIME_ZONE);
     const difference = requested === null ? null : subtractMoney(requested, previous);
     decision = {
       id: crypto.randomUUID(),
@@ -281,11 +308,12 @@ async function saveProjectBudget({
         : `Project budget changed from ${money(previous)} to ${money(requested)}`,
       rationale: reason,
       status: "approved",
-      impact_summary: difference === null
+      // The date in words: the decision list prints decided_at with a time nobody entered.
+      impact_summary: `${difference === null
         ? "No project budget is entered."
         : compareMoney(difference, 0) > 0
-          ? `Increase of ${money(difference)}`
-          : `Decrease of ${money(subtractMoney(0, difference))}`,
+          ? `Increase of ${money(difference)}.`
+          : `Decrease of ${money(subtractMoney(0, difference))}.`} Approved ${approvedDay}.`,
       // Midday on the workspace calendar, so the stored moment reads as that day.
       decided_at: instantFromWallClock(`${approvedOn}T12:00`, calendar.timeZone),
       created_by: userId,
@@ -300,10 +328,7 @@ async function saveProjectBudget({
   if (writeMatchedNoRows(saved)) {
     const current = await readStoredBudget(supabase, project.id);
     if (current.data && current.data.budget_amount !== from) {
-      return NextResponse.json(
-        { error: "Someone else changed the project budget. Check the current amount before saving yours." },
-        { status: 409 }
-      );
+      return budgetChangedResponse();
     }
     audit.error("project_budget_update_matched_no_rows", { projectId: project.id, workspaceId: project.workspace_id, userId, role });
     return noRowsMatchedResponse({ subject: "project budget", targetWasVerified: true });
@@ -408,6 +433,8 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ p
         userId,
         role: access.membership?.role ?? null,
         requested: payload.data.budgetAmount,
+        // The schema refuses a budget without it.
+        replaces: payload.data.budgetReplaces ?? null,
         reason: payload.data.budgetChangeReason,
         approvedOn: payload.data.budgetApprovedOn,
         audit,
