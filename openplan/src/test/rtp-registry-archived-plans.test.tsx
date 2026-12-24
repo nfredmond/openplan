@@ -81,6 +81,8 @@ function renderTable(overrides: Partial<Parameters<typeof RtpCycleRegistryTable>
       showArchived={false}
       archivedCycleCount={3}
       packetsUnavailable={false}
+      canMakePackets
+      calendar={null}
       transcriptionCountsUnavailable={false}
       transcriptionCountsTruncated={false}
       {...overrides}
@@ -107,6 +109,21 @@ describe("archived plans in the registry", () => {
     expect(toggle.getAttribute("href") ?? "").not.toContain("archived=1");
     expect(screen.getByText(/including archived plans/i)).toBeInTheDocument();
     expect(screen.getByText("2020 Regional Transportation Plan")).toBeInTheDocument();
+    // Both plans need a packet. The archived one is not swept into the shared button.
+    expect(screen.getAllByRole("button", { name: "Make board packet" })).toHaveLength(2);
+    expect(screen.queryByRole("button", { name: "Update all board packets" })).toBeNull();
+  });
+
+  it("does not say archived plans are included when a filter leaves none in the list", () => {
+    renderTable({ showArchived: true, stage: "draft", listedCycles: [CURRENT, PRIOR] });
+    expect(screen.getByText(/Showing 1 plan\./)).toBeInTheDocument();
+    expect(screen.queryByText(/including archived plans/i)).toBeNull();
+  });
+
+  it("lists archived plans alone as a stage, and hiding them clears that stage", () => {
+    renderTable({ showArchived: true, stage: "archived", typedCycles: [PRIOR], listedCycles: [CURRENT, PRIOR], stageCycles: [PRIOR] });
+    expect(screen.getByRole("link", { name: "Archived (1)" })).toHaveAttribute("aria-current", "true");
+    expect(screen.getByRole("link", { name: "Hide archived plans" })).toHaveAttribute("href", "/rtp");
   });
 
   it("keeps the archived choice across every other filter link", () => {
@@ -124,9 +141,10 @@ describe("archived plans in the registry", () => {
   });
 
   it("shows nothing about archived plans when the workspace has none", () => {
-    renderTable({ archivedCycleCount: 0 });
+    renderTable({ archivedCycleCount: 0, listedCycles: [CURRENT, cycle({ id: "cycle-next", title: "2055 RTP" })] });
     expect(screen.queryByRole("link", { name: /archived plans/i })).toBeNull();
     expect(screen.queryByText(/archived plan/i)).toBeNull();
+    expect(screen.queryByRole("link", { name: /^Archived/ })).toBeNull();
   });
 });
 
@@ -143,6 +161,8 @@ describe("money that cannot be compared is never totaled", () => {
         showArchived={false}
         archivedCycleCount={0}
         packetsUnavailable={false}
+        canMakePackets
+        calendar={null}
         transcriptionCountsUnavailable={false}
         transcriptionCountsTruncated={false}
       />

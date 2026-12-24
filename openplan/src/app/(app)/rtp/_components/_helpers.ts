@@ -15,6 +15,8 @@ export const PLAN_STAGE_FILTERS: ReadonlyArray<{ value: PlanStageFilter; label: 
   { value: "draft", label: "Draft" },
   { value: "public_review", label: "Public review" },
   { value: "adopted", label: "Adopted" },
+  // Offered only while archived plans are shown.
+  { value: "archived", label: "Archived" },
 ];
 
 export const BOARD_PACKET_FILTERS: ReadonlyArray<{ value: BoardPacketFilter; label: string }> = [

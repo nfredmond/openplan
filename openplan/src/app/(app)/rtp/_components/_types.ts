@@ -1,7 +1,7 @@
 import type { RtpPacketAttention } from "@/lib/reports/catalog";
 
 export type PacketAttention = RtpPacketAttention;
-export type PlanStageFilter = "draft" | "public_review" | "adopted";
+export type PlanStageFilter = "draft" | "public_review" | "adopted" | "archived";
 export type BoardPacketFilter = "none" | "outdated" | "made";
 
 export type StatusBadgeTone = "neutral" | "info" | "success" | "warning" | "danger";

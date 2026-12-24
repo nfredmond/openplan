@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { FileCog, Loader2 } from "lucide-react";
 import { ActionFeedback } from "@/components/ui/action-feedback";
@@ -34,7 +34,11 @@ export function RtpBoardPacketsUpdate({
   modelingCountyRunId?: string | null;
 }) {
   const router = useRouter();
-  const [busy, setBusy] = useState(false);
+  const [working, setWorking] = useState(false);
+  // The button stays off until the refreshed list arrives. A press on the old
+  // one could make a second packet for the same plan.
+  const [refreshing, startRefresh] = useTransition();
+  const busy = working || refreshing;
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -43,7 +47,7 @@ export function RtpBoardPacketsUpdate({
   const workCount = makeCount + updateCount;
 
   async function handleUpdate() {
-    setBusy(true);
+    setWorking(true);
     setMessage(null);
     setError(null);
 
@@ -63,8 +67,7 @@ export function RtpBoardPacketsUpdate({
           headers: { "content-type": "application/json" },
           body: JSON.stringify({ cycleIds: resetCycleIds }),
         });
-        const payload = (await response.json().catch(() => null)) as { error?: string } | null;
-        if (!response.ok) throw new Error(payload?.error || "The standard layout could not be applied.");
+        if (!response.ok) throw new Error("The standard layout could not be applied.");
       }
 
       for (const reportId of toMake) {
@@ -85,13 +88,12 @@ export function RtpBoardPacketsUpdate({
           .filter(Boolean)
           .join(" ")
       );
-    } catch (caught) {
-      const reason = caught instanceof Error ? caught.message : "Something went wrong.";
-      setError(`Stopped after ${made + updated} of ${workCount}. ${reason} Try again to finish the rest.`);
+    } catch {
+      setError(`Stopped after ${made + updated} of ${workCount}. Try again to finish the rest.`);
     } finally {
-      setBusy(false);
+      setWorking(false);
       // Also after a failure, so a second try starts from what was finished.
-      router.refresh();
+      startRefresh(() => router.refresh());
     }
   }
 

@@ -12,7 +12,9 @@ import {
   getRtpPacketPresetAlignment,
 } from "@/lib/reports/catalog";
 import { buildProjectGrantModelingEvidenceByProjectId } from "@/lib/grants/modeling-evidence";
+import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import { createClient } from "@/lib/supabase/server";
+import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import {
   buildRtpCycleReadiness,
   buildRtpCycleWorkflowSummary,
@@ -174,7 +176,7 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
     last three plan updates in to read figures out of them ends up with a
     registry where the plan they are actually writing is the fourth row down.
     They are one explicit click away, with their count beside the link, and
-    asking for `?status=archived` still shows them.
+    `?status=archived` lists only them.
   */
   const showArchived = filters.archived === "1" || filters.status === "archived";
   const supabase = await createClient();
@@ -198,7 +200,7 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
     );
   }
 
-  const [rtpCyclesResult, defaultModelingClaimResult] = await Promise.all([
+  const [rtpCyclesResult, defaultModelingClaimResult, calendar] = await Promise.all([
     // Scoped to the active workspace — RLS grants ALL memberships, so the
     // filter-free version merged every workspace's cycles into one registry
     // (2026-08-04: caught by the scoping guard after a hand review had
@@ -218,6 +220,7 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
       .not("county_run_id", "is", null)
       .order("decided_at", { ascending: false })
       .limit(1),
+    loadWorkspaceCalendar(supabase, membership.workspace_id),
   ]);
 
   // A read that failed may not be rendered as an answer. The page's own
@@ -650,7 +653,7 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
       {noPlansYet ? (
         <EmptyState
           title="No regional plans yet"
-          description="Start one with a name. Its projects, chapters, funding and public review will be kept here together."
+          description="Start one with a name."
         />
       ) : rtpCyclesReadFailed ? null : (
         <RtpCycleRegistryTable
@@ -662,6 +665,8 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
           showArchived={showArchived}
           archivedCycleCount={archivedCycleCount}
           packetsUnavailable={packetsUnavailable}
+          canMakePackets={canAccessWorkspaceAction("reports.write", membership.role)}
+          calendar={calendar.readError ? null : calendar}
           transcriptionCountsUnavailable={transcriptionReadFailed}
           transcriptionCountsTruncated={transcriptionCountsTruncated}
         />

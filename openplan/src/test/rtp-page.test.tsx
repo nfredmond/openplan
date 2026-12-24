@@ -1,5 +1,5 @@
 import { exactCountResult } from "./helpers/exact-count-result";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ComponentPropsWithoutRef } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -51,6 +51,8 @@ const transcriptionCandidatesLimitMock = vi.fn();
 const transcriptionCandidatesInMock = vi.fn(() => ({ limit: transcriptionCandidatesLimitMock }));
 const transcriptionCandidatesSelectMock = vi.fn(() => ({ in: transcriptionCandidatesInMock }));
 
+const workspaceMaybeSingleMock = vi.fn();
+
 const modelingClaimLimitMock = vi.fn();
 const modelingClaimOrderMock = vi.fn(() => ({ limit: modelingClaimLimitMock }));
 const modelingClaimNotMock = vi.fn(() => ({ order: modelingClaimOrderMock }));
@@ -90,6 +92,9 @@ const fromMock = vi.fn((table: string) => {
   }
   if (table === "modeling_claim_decisions") {
     return { select: modelingClaimSelectMock };
+  }
+  if (table === "workspaces") {
+    return { select: () => ({ eq: () => ({ maybeSingle: workspaceMaybeSingleMock }) }) };
   }
   if (table === "rtp_extraction_candidates") {
     return { select: transcriptionCandidatesSelectMock };
@@ -142,6 +147,7 @@ vi.mock("@/components/rtp/rtp-registry-packet-row-action", () => ({
 }));
 
 import RtpPage from "@/app/(app)/rtp/page";
+import { createDefaultTargetedReportSections } from "@/lib/reports/catalog";
 
 async function renderPage(searchParams: Record<string, string> = {}) {
   return render(await RtpPage({ searchParams: Promise.resolve(searchParams) }));
@@ -255,6 +261,11 @@ describe("RtpPage", () => {
       error: null,
     });
 
+    workspaceMaybeSingleMock.mockResolvedValue({
+      data: { time_zone: "America/Los_Angeles", home_country_code: "US" },
+      error: null,
+    });
+
     createClientMock.mockResolvedValue({
       auth: { getUser: authGetUserMock },
       from: fromMock,
@@ -326,7 +337,83 @@ describe("RtpPage", () => {
     expect(listed()).toEqual(["Draft, made"]);
     drafts.unmount();
     await renderPage({ status: "archived" });
-    expect(listed()).toContain("Old plan");
+    expect(listed()).toEqual(["Old plan"]);
+  });
+
+  /** Four plans whose packets each need something different, and one archived plan with none. */
+  function plansNeedingPackets() {
+    rtpCyclesOrderMock.mockResolvedValue({
+      data: [
+        plan("missing", "No packet", "draft"),
+        plan("started", "No file yet", "draft"),
+        plan("old", "Changed since", "draft"),
+        plan("custom", "Changed since, own layout", "draft"),
+        plan("archived", "Old plan", "archived"),
+      ],
+      error: null,
+    });
+    projectRtpLinksInMock.mockResolvedValue({ data: [], error: null });
+    const before = "2026-04-13T07:00:00.000Z";
+    reportsOrderMock.mockResolvedValue({
+      data: [packet("started", null), packet("old", before), packet("custom", before)],
+      error: null,
+    });
+    reportSectionsInMock.mockResolvedValue({
+      data: createDefaultTargetedReportSections("board_packet", "rtp_cycle", { rtpCycleStatus: "draft" }).map(
+        (section, index) => ({
+          id: `section-${index}`, report_id: "report-old", section_key: section.sectionKey,
+          enabled: section.enabled, sort_order: index,
+        })
+      ),
+      error: null,
+    });
+  }
+
+  it("gives each plan the packet work it needs, and resets only a changed layout", async () => {
+    plansNeedingPackets();
+    const fetchMock = vi.fn(async (_url: string, _init: RequestInit) => ({ ok: true, json: async () => ({ reportId: "report-new" }) }));
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      await renderPage({ archived: "1" });
+      expect(screen.getByText(/2 board packets not made yet\. 2 board packets out of date\. 1 will go back/)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Update all board packets" }));
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(6));
+    } finally {
+      vi.unstubAllGlobals();
+    }
+
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      "/api/reports",
+      "/api/rtp-cycles/packet-presets",
+      "/api/reports/report-started/generate",
+      "/api/reports/report-new/generate",
+      "/api/reports/report-old/generate",
+      "/api/reports/report-custom/generate",
+    ]);
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1].body))).toMatchObject({ rtpCycleId: "missing" });
+    expect(JSON.parse(String(fetchMock.mock.calls[1][1].body))).toEqual({ cycleIds: ["custom"] });
+  });
+
+  it("does not reset a layout it could not read", async () => {
+    plansNeedingPackets();
+    reportSectionsInMock.mockResolvedValue({ data: null, error: { message: "permission denied for table report_sections" } });
+    await renderPage();
+
+    expect(screen.getByText(/2 board packets out of date/)).toBeInTheDocument();
+    expect(screen.queryByText(/standard layout/)).toBeNull();
+  });
+
+  it("offers no packet buttons to a role that cannot write reports", async () => {
+    plansNeedingPackets();
+    loadCurrentWorkspaceMembershipMock.mockResolvedValue({
+      membership: { workspace_id: "workspace-1", role: "viewer" },
+      workspace: { id: "workspace-1", name: "OpenPlan QA", plan: "pilot" },
+    });
+    await renderPage();
+
+    expect(listed()).toContain("No packet");
+    expect(screen.queryByRole("button", { name: "Update all board packets" })).toBeNull();
+    expect(screen.queryByTestId("rtp-packet-row-action")).toBeNull();
   });
 
   it("shows a new workspace a short invitation and no figures, filters or packets", async () => {
@@ -376,6 +463,8 @@ describe("RtpPage", () => {
 
     const packetLink = screen.getByRole("link", { name: /Open board packet/i });
     expect(packetLink).toHaveAttribute("href", "/reports/report-1#packet-release-review");
-    expect(screen.getByText(/^Made /)).toBeInTheDocument();
+    // 07:00 UTC is midnight in the workspace, and the time names its zone.
+    expect(screen.getByText("Made April 14, 2026 at 00:00 (America/Los_Angeles)")).toBeInTheDocument();
+    expect(screen.getByText("Updated April 13, 2026 at 23:30 (America/Los_Angeles)")).toBeInTheDocument();
   });
 });

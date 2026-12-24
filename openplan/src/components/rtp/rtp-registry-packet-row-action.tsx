@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { FileCog, FilePlus2, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -19,7 +19,11 @@ export function RtpRegistryPacketRowAction({
   modelingCountyRunId?: string | null;
 }) {
   const router = useRouter();
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isWorking, setIsWorking] = useState(false);
+  // The button stays off until the refreshed row arrives. A press on the old
+  // one could make a second packet for this plan.
+  const [isRefreshing, startRefresh] = useTransition();
+  const isSubmitting = isWorking || isRefreshing;
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -31,59 +35,44 @@ export function RtpRegistryPacketRowAction({
   if (packetAttention === "current") return outcome;
 
   async function handleClick() {
-    setIsSubmitting(true);
+    setIsWorking(true);
     setMessage(null);
     setError(null);
 
     try {
-      let activeReportId = reportId;
-      let warningCount = 0;
+      let warningCount: number;
 
       if (packetAttention === "missing") {
-        const createResult = await createRtpPacketRecord({
+        ({ warningCount } = await createRtpPacketRecord({
           rtpCycleId: cycleId,
           modelingCountyRunId,
           generateAfterCreate: true,
-        });
-
-        activeReportId = createResult.reportId;
-        warningCount = createResult.warningCount;
-      } else if (packetAttention === "reset") {
-        const resetResponse = await fetch("/api/rtp-cycles/packet-presets", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ cycleIds: [cycleId] }),
-        });
-
-        const resetPayload = (await resetResponse.json()) as {
-          error?: string;
-        };
-
-        if (!resetResponse.ok) {
-          throw new Error(resetPayload.error || "The standard layout could not be applied. Try again.");
-        }
-
-        if (!activeReportId) {
-          throw new Error("The board packet was not found. Reload the page.");
-        }
-
-        warningCount = (await generateReportArtifact(activeReportId)).warningCount;
+        }));
       } else {
-        if (!activeReportId) {
-          throw new Error("The board packet was not found. Reload the page.");
+        if (!reportId) throw new Error("The board packet was not found.");
+
+        if (packetAttention === "reset") {
+          const resetResponse = await fetch("/api/rtp-cycles/packet-presets", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ cycleIds: [cycleId] }),
+          });
+          if (!resetResponse.ok) throw new Error("The standard layout could not be applied.");
         }
 
-        warningCount = (await generateReportArtifact(activeReportId)).warningCount;
+        ({ warningCount } = await generateReportArtifact(reportId));
       }
 
       setMessage(
         `${packetAttention === "missing" || packetAttention === "generate" ? "Board packet made." : "Board packet updated."}${warningCount > 0 ? ` Open it to check ${warningCount} warning${warningCount === 1 ? "" : "s"}.` : ""}`
       );
-      router.refresh();
-    } catch (submitError) {
-      setError(submitError instanceof Error ? submitError.message : "The board packet was not updated. Try again.");
+    } catch {
+      setError("The board packet was not finished. Try again.");
     } finally {
-      setIsSubmitting(false);
+      setIsWorking(false);
+      // Also after a failure: the packet may have been started, and a second
+      // try must finish that one instead of starting another.
+      startRefresh(() => router.refresh());
     }
   }
 

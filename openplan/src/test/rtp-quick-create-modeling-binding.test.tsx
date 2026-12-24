@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const pushMock = vi.fn();
 const refreshMock = vi.fn();
@@ -75,6 +75,11 @@ describe("RTP quick-create modeling evidence binding", () => {
       warningCount: 0,
     });
     generateReportArtifactMock.mockResolvedValue({ warningCount: 0 });
+    refreshMock.mockReset();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
   it("binds the RTP detail quick-create button to the default modeling county run", async () => {
@@ -130,7 +135,10 @@ describe("RTP quick-create modeling evidence binding", () => {
   it("says how far it got when one fails, and refreshes so a second try does not repeat the finished ones", async () => {
     generateReportArtifactMock
       .mockResolvedValueOnce({ warningCount: 0 })
-      .mockRejectedValueOnce(new Error("The server is busy."));
+      .mockRejectedValueOnce(new Error("Failed to generate report artifact"));
+    // The refreshed list has not arrived yet.
+    let finishRefresh = () => {};
+    refreshMock.mockReturnValue(new Promise<void>((resolve) => { finishRefresh = resolve; }));
     render(
       <RtpBoardPacketsUpdate
         missingCycleIds={[]}
@@ -143,9 +151,62 @@ describe("RTP quick-create modeling evidence binding", () => {
     fireEvent.click(screen.getByRole("button", { name: "Update all board packets" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Stopped after 1 of 2. The server is busy. Try again to finish the rest."
+      "Stopped after 1 of 2. Try again to finish the rest."
     );
+    expect(screen.getByRole("alert")).not.toHaveTextContent("artifact");
     expect(refreshMock).toHaveBeenCalled();
+    expect(screen.getByRole("button")).toBeDisabled();
+    finishRefresh();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Update all board packets" })).toBeEnabled());
+  });
+
+  it("resets changed layouts once, before it makes any file", async () => {
+    const fetchMock = vi.fn(async (_url: string, _init: RequestInit) => ({ ok: true }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(
+      <RtpBoardPacketsUpdate
+        missingCycleIds={[]}
+        resetCycleIds={["rtp-1", "rtp-2"]}
+        makeReportIds={[]}
+        updateReportIds={["report-1", "report-2"]}
+      />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Update all board packets" }));
+    expect(await screen.findByText("Updated 2 board packets.")).toBeInTheDocument();
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect([url, init.method, JSON.parse(String(init.body))]).toEqual([
+      "/api/rtp-cycles/packet-presets", "POST", { cycleIds: ["rtp-1", "rtp-2"] },
+    ]);
+    expect(fetchMock.mock.invocationCallOrder[0]).toBeLessThan(generateReportArtifactMock.mock.invocationCallOrder[0]);
+  });
+
+  it("makes no file when a layout could not be reset", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: false })));
+    render(
+      <RtpBoardPacketsUpdate missingCycleIds={[]} resetCycleIds={["rtp-1"]} makeReportIds={[]} updateReportIds={["report-1", "report-2"]} />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Update all board packets" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Stopped after 0 of 2.");
+    expect(generateReportArtifactMock).not.toHaveBeenCalled();
+  });
+
+  it("reloads the row when its packet was started but not finished, so a second try cannot start another", async () => {
+    createRtpPacketRecordMock.mockRejectedValueOnce(new Error("Failed to generate report artifact"));
+    let finishRefresh = () => {};
+    refreshMock.mockReturnValue(new Promise<void>((resolve) => { finishRefresh = resolve; }));
+    render(<RtpRegistryPacketRowAction cycleId="rtp-1" reportId={null} packetAttention="missing" />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Make board packet" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("The board packet was not finished. Try again.");
+    expect(refreshMock).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button")).toBeDisabled();
+    finishRefresh();
+    await waitFor(() => expect(screen.getByRole("button")).toBeEnabled());
   });
 
   it("warns before a changed layout goes back to the standard one, and stays away for a single packet", () => {

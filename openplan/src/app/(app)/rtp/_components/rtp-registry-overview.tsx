@@ -43,7 +43,7 @@ export function RtpRegistryOverview({
   return (
     <PageHeader
       title={navLabel("/rtp")}
-      description="One record per plan update, with its projects, chapters, public review and funding."
+      description="One record per plan, with its projects, chapters, public review and funding."
       actions={actions}
     >
       {showFigures ? (
@@ -52,7 +52,7 @@ export function RtpRegistryOverview({
             label="Regional plan figures"
             figures={[
               {
-                label: "Plan updates",
+                label: "Plans",
                 value: cycleCount,
                 note: `${draftCount} draft, ${publicReviewCount} in public review`,
               },

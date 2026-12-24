@@ -359,7 +359,7 @@ export function buildRtpCycleReadiness({
 
   if (missingChecks.length === 0) {
     return {
-      label: "Foundation ready",
+      label: "Setup complete",
       reason: "The plan area, years and dates are set.",
       tone: "success",
       ready: true,
@@ -499,7 +499,7 @@ export function buildRtpCycleWorkflowSummary({
 }): RtpCycleWorkflowSummary {
   if (status === "adopted") {
     return {
-      label: "Adopted cycle",
+      label: "Adopted",
       detail: "This plan is adopted.",
       tone: "success",
       actionItems: ["Check that the project list is current.", "Keep the adoption documents with the plan."],
@@ -525,7 +525,7 @@ export function buildRtpCycleWorkflowSummary({
   }
 
   return {
-    label: "Ready for build-out",
+    label: "Ready to start",
     detail: "The plan area, years and dates are set.",
     tone: "success",
     actionItems: ["Link projects.", "Start the chapters.", "Set up public engagement."],

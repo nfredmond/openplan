@@ -8,9 +8,9 @@ import { RtpRegistryPacketRowAction } from "@/components/rtp/rtp-registry-packet
 import {
   formatRtpCycleStatusLabel,
   formatRtpDate,
-  formatRtpDateTime,
   rtpCycleStatusTone,
 } from "@/lib/rtp/catalog";
+import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { cn } from "@/lib/utils";
 import {
   BOARD_PACKET_FILTERS,
@@ -36,6 +36,10 @@ type Props = {
   archivedCycleCount: number;
   /** The board packets could not be read, so nothing here may say one is missing. */
   packetsUnavailable: boolean;
+  /** Whether this person's role may make or update a board packet. */
+  canMakePackets: boolean;
+  /** The clock for the times on each row. Null when it could not be read. */
+  calendar: WorkspaceCalendar | null;
   /** The staged-transcription counts could not be read; rows must not show zeroes. */
   transcriptionCountsUnavailable: boolean;
   /** The scan hit its ceiling, so the per-cycle counts are a floor. */
@@ -62,10 +66,10 @@ function FilterRow({
           href={option.href}
           aria-current={option.active ? "true" : undefined}
           className={cn(
-            "rounded px-2 py-1 transition-colors",
+            "openplan-inline-label min-h-9 rounded px-2",
             option.active
-              ? "bg-emerald-500/10 font-semibold text-emerald-700 dark:text-emerald-300"
-              : "text-muted-foreground hover:text-foreground"
+              ? "bg-emerald-500/10 text-emerald-700 no-underline dark:text-emerald-300"
+              : "openplan-inline-label-muted"
           )}
         >
           {option.label} ({option.count})
@@ -75,10 +79,10 @@ function FilterRow({
   );
 }
 
-function boardPacketFact(cycle: RtpRegistryCycle): string {
+function boardPacketFact(cycle: RtpRegistryCycle, calendar: WorkspaceCalendar | null): string {
   const state = boardPacketState(cycle.packetAttention);
   if (state === "none") return "Not made yet";
-  const made = `Made ${formatRtpDateTime(cycle.packetReport?.generated_at ?? null)}`;
+  const made = `Made ${formatWorkspaceRecordTime(cycle.packetReport?.generated_at, calendar)}`;
   return state === "outdated" ? `Out of date. ${made}` : made;
 }
 
@@ -91,6 +95,8 @@ export function RtpCycleRegistryTable({
   showArchived,
   archivedCycleCount,
   packetsUnavailable,
+  canMakePackets,
+  calendar,
   transcriptionCountsUnavailable,
   transcriptionCountsTruncated,
 }: Props) {
@@ -98,6 +104,7 @@ export function RtpCycleRegistryTable({
   const listHref = (change: Partial<Parameters<typeof buildRtpListHref>[0]>) =>
     buildRtpListHref({ stage, packet: packetFilter, archived: showArchived, ...change });
   const isFiltered = stage !== null || packetFilter !== null;
+  const offerPacketButtons = canMakePackets && !packetsUnavailable;
   // Archived plans are left as they were adopted. Their own row can still make a packet.
   const withAttention = (...states: PacketAttention[]) =>
     typedCycles.filter((cycle) => cycle.status !== "archived" && states.includes(cycle.packetAttention));
@@ -116,7 +123,7 @@ export function RtpCycleRegistryTable({
               label="Stage"
               options={[
                 { label: "All", count: listedCycles.length, href: listHref({ stage: null }), active: stage === null },
-                ...PLAN_STAGE_FILTERS.map((option) => ({
+                ...PLAN_STAGE_FILTERS.filter((option) => option.value !== "archived" || showArchived).map((option) => ({
                   label: option.label,
                   count: listedCycles.filter((cycle) => cycle.status === option.value).length,
                   href: listHref({ stage: option.value }),
@@ -146,7 +153,9 @@ export function RtpCycleRegistryTable({
           {archivedCycleCount === 0
             ? "."
             : showArchived
-              ? ", including archived plans."
+              ? typedCycles.some((cycle) => cycle.status === "archived")
+                ? ", including archived plans."
+                : "."
               : `. ${plans(archivedCycleCount, "archived ")} hidden.`}
           {/*
             PREVIOUS PLANS, ONE CLICK AWAY AND NOT IN THE WAY. An agency that
@@ -156,7 +165,10 @@ export function RtpCycleRegistryTable({
           {archivedCycleCount > 0 ? (
             <>
               {" "}
-              <Link href={listHref({ archived: !showArchived })} className="module-inline-action">
+              <Link
+                href={listHref({ archived: !showArchived, stage: stage === "archived" ? null : stage })}
+                className="module-inline-action"
+              >
                 {showArchived ? "Hide archived plans" : "Show archived plans"}
               </Link>
             </>
@@ -164,7 +176,7 @@ export function RtpCycleRegistryTable({
         </p>
       </div>
 
-      {packetsUnavailable ? null : (
+      {offerPacketButtons ? (
         <RtpBoardPacketsUpdate
           missingCycleIds={withAttention("missing").map((cycle) => cycle.id)}
           resetCycleIds={withAttention("reset").map((cycle) => cycle.id)}
@@ -172,7 +184,7 @@ export function RtpCycleRegistryTable({
           updateReportIds={reportIds(withAttention("refresh", "reset"))}
           modelingCountyRunId={typedCycles[0]?.modelingCountyRunId ?? null}
         />
-      )}
+      ) : null}
 
       {typedCycles.length === 0 ? (
         <EmptyState
@@ -236,8 +248,8 @@ export function RtpCycleRegistryTable({
                   </p>
                 </div>
                 <div className="text-right text-xs text-muted-foreground">
-                  <div>Updated {formatRtpDateTime(cycle.updated_at)}</div>
-                  <div>Created {formatRtpDateTime(cycle.created_at)}</div>
+                  <div>Updated {formatWorkspaceRecordTime(cycle.updated_at, calendar)}</div>
+                  <div>Created {formatWorkspaceRecordTime(cycle.created_at, calendar)}</div>
                 </div>
               </div>
 
@@ -301,7 +313,7 @@ export function RtpCycleRegistryTable({
                 </div>
                 <div>
                   <dt>Board packet</dt>
-                  <dd>{packetsUnavailable ? "Could not be loaded" : boardPacketFact(cycle)}</dd>
+                  <dd>{packetsUnavailable ? "Could not be loaded" : boardPacketFact(cycle, calendar)}</dd>
                 </div>
               </dl>
 
@@ -341,7 +353,7 @@ export function RtpCycleRegistryTable({
 
               <div className="flex flex-wrap gap-3">
                 <Link href={`/rtp/${cycle.id}`} className="module-inline-action w-fit">
-                  Open RTP cycle
+                  Open plan
                   <ArrowRight className="h-4 w-4" />
                 </Link>
                 {cycle.transcription && cycle.transcription.waitingCount > 0 ? (
@@ -362,14 +374,14 @@ export function RtpCycleRegistryTable({
                     <ArrowRight className="h-4 w-4" />
                   </Link>
                 ) : null}
-                {packetsUnavailable ? null : (
+                {offerPacketButtons ? (
                   <RtpRegistryPacketRowAction
                     cycleId={cycle.id}
                     reportId={cycle.packetReport?.id ?? null}
                     packetAttention={cycle.packetAttention}
                     modelingCountyRunId={cycle.modelingCountyRunId}
                   />
-                )}
+                ) : null}
               </div>
             </article>
           ))}
