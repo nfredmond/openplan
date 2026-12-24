@@ -206,4 +206,30 @@ describe("workspace membership helpers", () => {
 
     expect(ctx.membership?.workspace_id).toBe("workspace-1");
   });
+
+  it("opens the agency an invited person joined, not the workspace made at sign-up", async () => {
+    // A new browser has no saved choice. The agency is older than the account,
+    // so ordering by the workspace's own age picked the empty one.
+    const ctx = await loadWorkspaceContext(
+      membershipClient([
+        {
+          workspace_id: "own",
+          role: "owner",
+          joined_at: "2026-12-24T18:00:00.000Z",
+          workspaces: { name: "Personal workspace", created_at: "2026-12-24T18:00:00.000Z" },
+        },
+        {
+          workspace_id: "agency",
+          role: "member",
+          joined_at: "2026-12-24T18:05:00.000Z",
+          workspaces: { name: "Foothill COG", created_at: "2026-03-01T12:00:00.000Z" },
+        },
+      ]),
+      "user-1"
+    );
+
+    expect(ctx.membership?.workspace_id).toBe("agency");
+    expect(ctx.options.map((option) => option.id)).toEqual(["agency", "own"]);
+    expect(CURRENT_WORKSPACE_MEMBERSHIP_SELECT.split(", ")).toContain("joined_at");
+  });
 });

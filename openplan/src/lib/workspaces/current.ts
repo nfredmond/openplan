@@ -9,6 +9,7 @@ export type WorkspaceRecord = {
 export type WorkspaceMembershipRow = {
   workspace_id: string;
   role: string;
+  joined_at?: string | null;
   workspaces: WorkspaceRecord | WorkspaceRecord[] | null;
 };
 
@@ -19,7 +20,7 @@ export type WorkspaceShellState = {
 };
 
 export const CURRENT_WORKSPACE_MEMBERSHIP_SELECT =
-  "workspace_id, role, workspaces(name, created_at)";
+  "workspace_id, role, joined_at, workspaces(name, created_at)";
 
 export function unwrapWorkspaceRecord<T>(value: T | T[] | null | undefined): T | null {
   if (Array.isArray(value)) {
@@ -40,22 +41,34 @@ export type WorkspaceMembershipSelection = {
   invalidWorkspaceId: boolean;
 };
 
+/**
+ * When this person joined, or when the workspace was made if that is unknown.
+ *
+ * The join date decides because every account gets a workspace of its own at
+ * sign-up. Ordering by the workspace's age put an invited planner in that empty
+ * one at each sign-in from a new browser, not in the agency they joined.
+ */
+function membershipStartedAt(membership: WorkspaceMembershipRow): number {
+  const startedAt = membership.joined_at ?? unwrapWorkspaceRecord(membership.workspaces)?.created_at;
+  return startedAt ? Date.parse(startedAt) : Number.NaN;
+}
+
 function compareWorkspaceMemberships(a: WorkspaceMembershipRow, b: WorkspaceMembershipRow): number {
   const workspaceA = unwrapWorkspaceRecord(a.workspaces);
   const workspaceB = unwrapWorkspaceRecord(b.workspaces);
 
-  const createdAtA = workspaceA?.created_at ? Date.parse(workspaceA.created_at) : Number.NaN;
-  const createdAtB = workspaceB?.created_at ? Date.parse(workspaceB.created_at) : Number.NaN;
+  const startedAtA = membershipStartedAt(a);
+  const startedAtB = membershipStartedAt(b);
 
-  if (Number.isFinite(createdAtA) && Number.isFinite(createdAtB) && createdAtA !== createdAtB) {
-    return createdAtB - createdAtA;
+  if (Number.isFinite(startedAtA) && Number.isFinite(startedAtB) && startedAtA !== startedAtB) {
+    return startedAtB - startedAtA;
   }
 
-  if (Number.isFinite(createdAtA) && !Number.isFinite(createdAtB)) {
+  if (Number.isFinite(startedAtA) && !Number.isFinite(startedAtB)) {
     return -1;
   }
 
-  if (!Number.isFinite(createdAtA) && Number.isFinite(createdAtB)) {
+  if (!Number.isFinite(startedAtA) && Number.isFinite(startedAtB)) {
     return 1;
   }
 
@@ -143,7 +156,7 @@ export function workspaceOptionsFromMemberships(
  *
  * The current workspace honors the persisted selection cookie
  * (active-workspace.ts) when it still names a workspace the user belongs to;
- * otherwise it falls back to the newest-first default, so a stale cookie never
+ * otherwise it falls back to the workspace joined last, so a stale cookie never
  * strands the user. This is the one place that reads the selection, so every
  * caller of loadCurrentWorkspaceMembership inherits it for free.
  */
