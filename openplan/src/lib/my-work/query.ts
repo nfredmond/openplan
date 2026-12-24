@@ -194,7 +194,26 @@ export type LoadMyWorkOptions = {
   dueOnOrBefore?: string;
   /** Read only the dated groups. */
   datedOnly?: boolean;
+  /** The caller may only read, so reviews that need an editor are neither read nor listed. */
+  readOnly?: boolean;
 };
+
+/**
+ * Reviews only someone who can edit the workspace can clear: comments to
+ * moderate, drafts to accept, runs and jobs to start again, packets to refresh.
+ * Decision packages and contract reviews are not here, because their own views
+ * list only what this person was named to decide.
+ */
+export const EDITOR_REVIEW_SOURCES: ReadonlySet<MyWorkSourceId> = new Set([
+  "engagement_moderation",
+  "failed_model_runs",
+  "stalled_model_runs",
+  "failed_county_runs",
+  "aerial_processing",
+  "narrative_drafts",
+  "stale_report_packets",
+  "stale_ss4a_seeds",
+]);
 
 /** The groups whose order column is the item's due date. */
 const MY_WORK_DATED_BLOCKS: readonly MyWorkBlockId[] = ["deadlines", "workspace_deadlines"];
@@ -559,11 +578,12 @@ export async function loadMyWork(
   const timeZone = options.timeZone || UTC_TIME_ZONE;
 
   const reads = new ReadFailureLog();
-  const sources = options.datedOnly
-    ? MY_WORK_SOURCES.filter((source) => dueDateColumn(source) !== null)
-    : MY_WORK_SOURCES;
+  const canClear = (source: { id: MyWorkSourceId }) => !options.readOnly || !EDITOR_REVIEW_SOURCES.has(source.id);
+  const sources = MY_WORK_SOURCES.filter(
+    (source) => canClear(source) && (!options.datedOnly || dueDateColumn(source) !== null)
+  );
   // The loader sources are undated, so a read of dated work skips them.
-  const loaderSources = options.datedOnly ? [] : MY_WORK_LOADER_SOURCES;
+  const loaderSources = options.datedOnly ? [] : MY_WORK_LOADER_SOURCES.filter(canClear);
   const loaderOutcomesRead = Promise.all(
     loaderSources.map((source) =>
       readLoaderSource(supabase, source, { workspaceId: options.workspaceId, limitPerSource })

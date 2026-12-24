@@ -1100,6 +1100,7 @@ export async function loadSeededMyWork(
     limitPerSource?: number;
     db?: Db;
     timeZone?: string;
+    readOnly?: boolean;
   } = {}
 ): Promise<{
   result: MyWorkResult;
@@ -1115,6 +1116,7 @@ export async function loadSeededMyWork(
     limitPerSource: options.limitPerSource,
     now: NOW,
     timeZone: options.timeZone ?? "UTC",
+    readOnly: options.readOnly,
   });
   return { result, selects, limits };
 }

@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 
 import { MyWorkBoard } from "@/components/my-work/my-work-board";
 import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-membership-required";
+import { isReadOnlyWorkspaceRole } from "@/lib/auth/role-matrix";
 import { loadMyWork, loadOtherWorkspaceDecisionPackageWork } from "@/lib/my-work/query";
 import { normalizeMyWorkScope } from "@/lib/my-work/types";
 import { loadProjectAssigneeRoster } from "@/lib/projects/assignee-roster";
@@ -68,6 +69,7 @@ export default async function MyWorkPage({
   }
 
   const workspaceId = membership.workspace_id;
+  const isViewer = isReadOnlyWorkspaceRole(membership.role);
   const scope = normalizeMyWorkScope((await searchParams)?.scope);
 
   const reads = new ReadFailureLog();
@@ -87,6 +89,7 @@ export default async function MyWorkPage({
     scope,
     roster,
     timeZone,
+    readOnly: isViewer,
   });
   const otherDecisionPackageWork = await loadOtherWorkspaceDecisionPackageWork(supabase, {
     currentWorkspaceId: workspaceId,
@@ -112,7 +115,7 @@ export default async function MyWorkPage({
       readFailureSummary={reads.describe()}
       roster={roster}
       departedIncludedInUnassigned={work.departedIncludedInUnassigned}
-      isViewer={membership.role === "viewer"}
+      isViewer={isViewer}
       otherWorkspaceDecisionPackageWork={otherDecisionPackageWork.workspaces}
       timeZone={timeZone}
     />
