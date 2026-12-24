@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 import { render, screen, within } from "@testing-library/react";
@@ -18,6 +18,7 @@ import { APP_NAV_ENTRIES } from "@/components/nav/nav-registry";
 import { AI_KEY_FEATURES } from "@/lib/help/ai-key-features";
 import { MODULE_DESCRIPTIONS } from "@/lib/help/module-descriptions";
 import { NEW_WORKSPACE_GETTING_STARTED_STEPS } from "@/lib/onboarding/getting-started";
+import { toPosixPath } from "./helpers/posix-path";
 
 describe("HelpPage", () => {
   /**
@@ -79,6 +80,10 @@ describe("HelpPage", () => {
     expect(keyItems).toEqual(AI_KEY_FEATURES.map((feature) => feature.help));
     expect(keyList.getByText(/Reading figures from an earlier plan document into an RTP/)).toBeInTheDocument();
     expect(keyList.getByText(/The Planner Agent/)).toBeInTheDocument();
+    // Staff can type a campaign translation without a key, so only the machine
+    // part may be listed.
+    expect(keyList.getByText(/^Machine translation of comments and campaign text/)).toBeInTheDocument();
+    expect(AI_KEY_FEATURES.map((feature) => feature.short)).toContain("machine translation");
 
     const otherList = within(screen.getByRole("list", { name: "Features that need AI set up another way" }));
     expect(otherList.getByText(/^Maps\. Claude Fable 5\.1 makes map packages on your own computer\./)).toBeInTheDocument();
@@ -97,11 +102,20 @@ describe("HelpPage", () => {
   });
 
   // The translation entry once named a module no page reached any more.
-  it("names, for each key feature, live files that check for the key", () => {
+  it("names, for each key feature, files that check for the key and that a route reaches", () => {
+    const routes = readdirSync("src/app/api", { recursive: true, encoding: "utf8" })
+      .map((file) => `src/app/api/${toPosixPath(file)}`)
+      .filter((file) => file.endsWith("/route.ts"));
+    const routeSources = routes.map((file) => readFileSync(path.join(process.cwd(), file), "utf8"));
     for (const feature of AI_KEY_FEATURES) {
       for (const file of feature.checkedIn.split(", ")) {
         const source = readFileSync(path.join(process.cwd(), file), "utf8");
         expect(source, `${feature.short}: ${file}`).toMatch(/hasAnthropicAccess\(\)|await prepareWorkspaceTranslationSelection\(/);
+        const specifier = `from "${file.replace(/^src\//, "@/").replace(/\.ts$/, "")}"`;
+        expect(
+          routes.includes(file) || routeSources.some((route) => route.includes(specifier)),
+          `no API route reaches ${file}`
+        ).toBe(true);
       }
     }
   });

@@ -7,7 +7,8 @@
  * (`api/rtp-cycles/[rtpCycleId]/extraction-runs/route.ts`). Each entry names
  * the route or library that checks for the key and refuses without it.
  * Features that fall back to a plain result without a key (comment screening,
- * the corridor result summary, report-back drafts) are not here.
+ * the corridor result summary, report-back drafts) are not here. Nor is typing
+ * a campaign translation by hand, which needs no key.
  *
  * Map packages and suggested comment themes need AI set up another way, not
  * this key; Help states those two separately.
@@ -34,8 +35,8 @@ export const AI_KEY_FEATURES: readonly AiKeyFeature[] = [
       "src/app/api/reports/[reportId]/narrative-draft/route.ts, src/app/api/rtp-cycles/[rtpCycleId]/chapters/[chapterId]/draft/route.ts, src/app/api/funding-opportunities/[opportunityId]/narrative-draft/route.ts",
   },
   {
-    help: "Translating comments and campaign text on engagement pages.",
-    short: "translation",
+    help: "Machine translation of comments and campaign text on engagement pages.",
+    short: "machine translation",
     checkedIn:
       "src/lib/engagement/public-translation-generation.ts, src/lib/engagement/translation-generation-queue.ts",
   },
