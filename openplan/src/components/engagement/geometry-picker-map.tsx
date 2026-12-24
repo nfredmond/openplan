@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import mapboxgl from "mapbox-gl";
+import type mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
 import { cn } from "@/lib/utils";
 import { keepMapSizedToContainer } from "@/lib/mapbox/keep-map-sized";
@@ -232,8 +232,10 @@ export function GeometryPickerMap({
 }) {
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<mapboxgl.Map | null>(null);
+  // The map itself, not a flag: a rebuilt map must paint its layers again.
+  const [builtMap, setBuiltMap] = useState<mapboxgl.Map | null>(null);
   const [mapReady, setMapReady] = useState(false);
-  // The browser could not start the map library (no WebGL), or MapLibre never arrived.
+  // The browser could not start the map library (no WebGL), or it never arrived.
   const [cannotStart, setCannotStart] = useState(false);
   const [draw, setDraw] = useState<DrawState>({ mode: initialMode, vertices: [], areaClosed: false });
   const modeOptions: Array<{ id: EngagementDrawMode; label: string }> = [
@@ -305,7 +307,7 @@ export function GeometryPickerMap({
     const container = mapContainerRef.current;
     if (!container || mapRef.current || MAP_ENGINE.kind === "none") return;
 
-    return startMap(MAP_ENGINE, mapboxgl, (gl) => {
+    return startMap(MAP_ENGINE, (gl) => {
       const map = new gl.Map({
         container,
         style: styleForEngine(MAP_ENGINE, "mapbox://styles/mapbox/dark-v11") as string,
@@ -408,11 +410,13 @@ export function GeometryPickerMap({
       });
 
       mapRef.current = map;
+      setBuiltMap(map);
 
       return () => {
         stopSizing();
         map.remove();
         mapRef.current = null;
+        setBuiltMap(null);
         setMapReady(false);
       };
     }, () => setCannotStart(true));
@@ -454,8 +458,8 @@ export function GeometryPickerMap({
     };
 
     return whenStyleAccepts(map, paint);
-    // `mapReady` because MapLibre builds the map after this first ran.
-  }, [contextLayers, mapReady]);
+    // `builtMap` because the map is built after this first ran.
+  }, [contextLayers, builtMap]);
 
   const setMode = (mode: EngagementDrawMode) => {
     if (mode === draw.mode) return;
