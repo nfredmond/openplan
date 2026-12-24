@@ -9,6 +9,7 @@ export type WorkspaceRecord = {
 export type WorkspaceMembershipRow = {
   workspace_id: string;
   role: string;
+  joined_at?: string | null;
   workspaces: WorkspaceRecord | WorkspaceRecord[] | null;
 };
 
@@ -19,7 +20,7 @@ export type WorkspaceShellState = {
 };
 
 export const CURRENT_WORKSPACE_MEMBERSHIP_SELECT =
-  "workspace_id, role, workspaces(name, created_at)";
+  "workspace_id, role, joined_at, workspaces(name, created_at)";
 
 export function unwrapWorkspaceRecord<T>(value: T | T[] | null | undefined): T | null {
   if (Array.isArray(value)) {
@@ -40,23 +41,32 @@ export type WorkspaceMembershipSelection = {
   invalidWorkspaceId: boolean;
 };
 
+/** Newest first. A missing or unreadable time sorts after a real one. */
+function compareTimesNewestFirst(a: string | null | undefined, b: string | null | undefined): number {
+  const timeA = a ? Date.parse(a) : Number.NaN;
+  const timeB = b ? Date.parse(b) : Number.NaN;
+
+  if (Number.isFinite(timeA) && Number.isFinite(timeB)) {
+    return timeB - timeA;
+  }
+
+  return Number(Number.isFinite(timeB)) - Number(Number.isFinite(timeA));
+}
+
+/**
+ * The workspace a person joined last comes first. Everyone's personal
+ * workspace is joined at sign-up, before any invitation can be accepted, so an
+ * invited person opens the agency's workspace and not their own empty one.
+ */
 function compareWorkspaceMemberships(a: WorkspaceMembershipRow, b: WorkspaceMembershipRow): number {
   const workspaceA = unwrapWorkspaceRecord(a.workspaces);
   const workspaceB = unwrapWorkspaceRecord(b.workspaces);
 
-  const createdAtA = workspaceA?.created_at ? Date.parse(workspaceA.created_at) : Number.NaN;
-  const createdAtB = workspaceB?.created_at ? Date.parse(workspaceB.created_at) : Number.NaN;
-
-  if (Number.isFinite(createdAtA) && Number.isFinite(createdAtB) && createdAtA !== createdAtB) {
-    return createdAtB - createdAtA;
-  }
-
-  if (Number.isFinite(createdAtA) && !Number.isFinite(createdAtB)) {
-    return -1;
-  }
-
-  if (!Number.isFinite(createdAtA) && Number.isFinite(createdAtB)) {
-    return 1;
+  const timeCompare =
+    compareTimesNewestFirst(a.joined_at, b.joined_at) ||
+    compareTimesNewestFirst(workspaceA?.created_at, workspaceB?.created_at);
+  if (timeCompare !== 0) {
+    return timeCompare;
   }
 
   const nameA = workspaceA?.name ?? "";
@@ -143,8 +153,8 @@ export function workspaceOptionsFromMemberships(
  *
  * The current workspace honors the persisted selection cookie
  * (active-workspace.ts) when it still names a workspace the user belongs to;
- * otherwise it falls back to the newest-first default, so a stale cookie never
- * strands the user. This is the one place that reads the selection, so every
+ * otherwise it falls back to the workspace the user joined last, so a stale
+ * cookie never strands the user. This is the one place that reads the selection, so every
  * caller of loadCurrentWorkspaceMembership inherits it for free.
  */
 export async function loadWorkspaceContext(
