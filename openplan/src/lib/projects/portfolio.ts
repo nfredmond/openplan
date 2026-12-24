@@ -1,4 +1,4 @@
-import { compareMoney, moneyPercent, type ExactMoneyAmount } from "@/lib/money/optional-amount";
+import { compareMoney, moneyPercent, subtractMoney, sumMoney, type ExactMoneyAmount } from "@/lib/money/optional-amount";
 /**
  * The portfolio table's shaping — one row per project, from the batched lanes
  * `./portfolio-queries.ts` read.
@@ -41,6 +41,13 @@ import { compareMoney, moneyPercent, type ExactMoneyAmount } from "@/lib/money/o
  *      that refused a number the project's own page shows would read as a bug.
  *   2. Otherwise the sum of deliverable budgets, and ONLY when
  *      `budgetCoverage === "complete"` — every deliverable carries one.
+ *
+ * BOTH SIDES MUST COVER THE SAME WORK. A stated project budget covers all of
+ * the project's spending. Deliverable budgets cover only the spending linked to
+ * those deliverables, so basis 2 counts only that, and the rest is returned as
+ * `unlinkedSpend` for the table to state. Measuring all project spending against
+ * three deliverables' budgets printed "419.91%" for a project whose deliverables
+ * had no spending at all.
  *
  * Anything else renders "—" with the reason, never a percentage. `coverage` is
  * returned alongside either way, so the table can flag a project whose
@@ -108,6 +115,12 @@ export type PortfolioBurnColumn = {
   actualToDate: ExactMoneyAmount | null;
   budgetAmount: ExactMoneyAmount | null;
   basis: PortfolioBurnBasis | null;
+  /**
+   * Project spending that no deliverable carries, when the percentage is
+   * measured against deliverable budgets. Null when there is none, and always
+   * null against a stated project budget, which covers it.
+   */
+  unlinkedSpend: ExactMoneyAmount | null;
   /**
    * Deliverable-budget coverage, whenever the deliverables lane answered —
    * including when a stated budget carried the percentage. It is what lets the
@@ -212,6 +225,7 @@ function unavailableBurn(reason: string, coverage: ProjectBudgetCoverage | null)
     actualToDate: null,
     budgetAmount: null,
     basis: null,
+    unlinkedSpend: null,
     coverage,
   };
 }
@@ -258,13 +272,20 @@ function buildBurnColumn(inputs: ProjectPortfolioInputs, projectId: string): Por
     return unavailableBurn(detail, coverage);
   }
 
+  const againstDeliverables = basisAmount.basis === "deliverable_budgets";
+  const actualToDate = againstDeliverables
+    ? sumMoney(snapshot.deliverables.map((deliverable) => deliverable.actualToDate))
+    : snapshot.actualToDate;
+  const unlinkedSpend = againstDeliverables ? subtractMoney(snapshot.actualToDate, actualToDate) : null;
+
   return {
     available: true,
     unavailableReason: null,
-    burnPercent: moneyPercent(snapshot.actualToDate, basisAmount.amount),
-    actualToDate: snapshot.actualToDate,
+    burnPercent: moneyPercent(actualToDate, basisAmount.amount),
+    actualToDate,
     budgetAmount: basisAmount.amount,
     basis: basisAmount.basis,
+    unlinkedSpend: unlinkedSpend !== null && compareMoney(unlinkedSpend, 0) !== 0 ? unlinkedSpend : null,
     coverage,
   };
 }

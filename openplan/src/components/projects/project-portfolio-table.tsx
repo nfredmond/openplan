@@ -4,6 +4,7 @@ import {
   PORTFOLIO_BURN_BASIS_LABELS,
   type ProjectPortfolioSummary,
 } from "@/lib/projects/portfolio";
+import { formatMoney } from "@/lib/money/format";
 import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 
 /**
@@ -153,6 +154,11 @@ export function ProjectPortfolioTable({ summary }: { summary: ProjectPortfolioSu
                             ? " · some deliverables carry no budget"
                             : ""}
                         </p>
+                        {row.burn.unlinkedSpend !== null ? (
+                          <p className="text-xs text-muted-foreground">
+                            {formatMoney(row.burn.unlinkedSpend, { precision: "cents" })} more is not linked to a deliverable
+                          </p>
+                        ) : null}
                       </div>
                     ) : (
                       <div className="space-y-0.5">

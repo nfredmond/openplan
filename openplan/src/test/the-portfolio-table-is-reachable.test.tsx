@@ -192,6 +192,20 @@ describe("a planner reaches the portfolio table on /projects", () => {
     expect(screen.getByText(/of the project budget/)).toBeTruthy();
   });
 
+  it("counts only deliverable spending against deliverable budgets and states the rest", async () => {
+    const deliverables = tables.project_deliverables as Row[];
+    deliverables[1].budget_amount = "36500.00";
+    (tables.project_spend_entries as Row[]).push(
+      { project_id: P2, deliverable_id: "d3", amount: "3650.00" },
+      { project_id: P2, deliverable_id: null, amount: "153265.75" },
+    );
+    await renderPage();
+    const cell = screen.getByText(/of the deliverable budgets/).closest("td");
+    expect(cell).toHaveTextContent("10%");
+    expect(cell).toHaveTextContent("$153,265.75 more is not linked to a deliverable");
+    expect(screen.queryByText(/429|419/)).toBeNull();
+  });
+
   it("shows “—” WITH ITS REASON where the budget basis is incomplete", async () => {
     await renderPage();
     // P2 has one deliverable carrying no budget and no project budget.
