@@ -105,6 +105,45 @@ describe("aerial orthophoto layer selection", () => {
     expect(global.fetch).toHaveBeenCalledTimes(2);
   });
 
+  it.each([
+    ["verified", catalog()],
+    ["absent", { state: "absent", layers: [], notes: [] } satisfies AerialOrthoCatalog],
+  ])("does not say there is no imagery before the catalog answers (%s)", async (state, payload) => {
+    let answer = () => {};
+    global.fetch = vi.fn(
+      () => new Promise((resolve) => { answer = () => resolve({ ok: true, json: async () => payload }); }),
+    ) as unknown as typeof fetch;
+    render(
+      <AerialOrthoLayerProvider workspaceId={WORKSPACE_ID}>
+        <AerialOrthoLayersPanel compact />
+      </AerialOrthoLayerProvider>,
+    );
+
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("status")).toHaveTextContent("Loading aerial imagery");
+    expect(screen.queryByText(/No map-ready aerial preview yet/)).not.toBeInTheDocument();
+    expect(screen.queryByText("None ready")).not.toBeInTheDocument();
+
+    answer();
+    await waitFor(() => expect(screen.queryByRole("status")).not.toBeInTheDocument());
+    if (state === "verified") {
+      expect(screen.getByRole("checkbox", { name: /River crossing survey/ })).toBeVisible();
+    } else {
+      expect(screen.getByText(/No map-ready aerial preview yet/)).toBeVisible();
+      expect(screen.getByText("None ready")).toBeVisible();
+    }
+  });
+
+  it("does not wait for a catalog when there is no workspace", () => {
+    render(
+      <AerialOrthoLayerProvider workspaceId={null}>
+        <AerialOrthoLayersPanel compact />
+      </AerialOrthoLayerProvider>,
+    );
+    expect(screen.getByText("None ready")).toBeVisible();
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
   it("starts every new preview off and saves only the planner's explicit choice", async () => {
     render(
       <AerialOrthoLayerProvider workspaceId={WORKSPACE_ID}>

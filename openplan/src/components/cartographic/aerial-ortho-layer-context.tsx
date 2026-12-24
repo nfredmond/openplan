@@ -11,6 +11,8 @@ import type {
 
 type AerialOrthoLayerContextValue = {
   workspaceId: string | null;
+  /** The catalog has not answered yet, so an empty `layers` is not a finding. */
+  loading: boolean;
   catalogState: AerialOrthoCatalogState;
   layers: VerifiedAerialOrthoLayer[];
   notes: string[];
@@ -72,6 +74,9 @@ export function AerialOrthoLayerProvider({
   const [failures, setFailures] = useState<Record<string, string>>({});
   const [focusRequest, setFocusRequest] = useState<{ custodyId: string; sequence: number } | null>(null);
   const [wanted, setWanted] = useState(false);
+  const [answered, setAnswered] = useState(false);
+  // Without a workspace nothing is read, so there is nothing to wait for.
+  const loading = workspaceId !== null && !answered;
   const ensureLoaded = useCallback(() => setWanted(true), []);
 
   useEffect(() => {
@@ -91,6 +96,7 @@ export function AerialOrthoLayerProvider({
       })
       .then((catalog) => {
         if (controller.signal.aborted) return;
+        setAnswered(true);
         setCatalogState(catalog.state);
         setLayers(catalog.layers);
         setNotes(catalog.notes);
@@ -109,6 +115,7 @@ export function AerialOrthoLayerProvider({
       })
       .catch((error) => {
         if ((error as { name?: string }).name === "AbortError") return;
+        setAnswered(true);
         setCatalogState("unreadable");
         setLayers([]);
         setNotes([
@@ -166,6 +173,7 @@ export function AerialOrthoLayerProvider({
   const value = useMemo<AerialOrthoLayerContextValue>(
     () => ({
       workspaceId,
+      loading,
       catalogState,
       layers,
       notes,
@@ -178,7 +186,7 @@ export function AerialOrthoLayerProvider({
       setLayerFailure,
       ensureLoaded,
     }),
-    [workspaceId, catalogState, layers, notes, selected, failures, focusRequest, setSelected, toggleSelected, requestFocus, setLayerFailure, ensureLoaded],
+    [workspaceId, loading, catalogState, layers, notes, selected, failures, focusRequest, setSelected, toggleSelected, requestFocus, setLayerFailure, ensureLoaded],
   );
 
   return <AerialOrthoLayerContext.Provider value={value}>{children}</AerialOrthoLayerContext.Provider>;
@@ -202,6 +210,7 @@ export function useAerialOrthoLayers({ enabled = true }: { enabled?: boolean } =
   }, [enabled, ensureLoaded]);
   return context ?? {
     workspaceId: null,
+    loading: false,
     catalogState: "absent",
     layers: EMPTY_LAYERS,
     notes: [],
