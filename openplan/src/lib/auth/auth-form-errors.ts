@@ -14,7 +14,13 @@
  * whether or not the address is already registered.
  */
 
-type ProviderError = { message?: string | null; code?: string | null; status?: number | null };
+type ProviderError = {
+  message?: string | null;
+  code?: string | null;
+  status?: number | null;
+  /** Sent with a weak-password refusal: which rules the password broke. */
+  reasons?: readonly string[] | null;
+};
 
 function parts(error: ProviderError) {
   return { code: error.code?.toLowerCase() ?? "", message: error.message?.toLowerCase() ?? "" };
@@ -32,6 +38,18 @@ function isWeakPassword(error: ProviderError): boolean {
 
 const TOO_MANY_TRIES = "Too many tries. Wait a few minutes, then try again.";
 const WEAK_PASSWORD = "That password is not strong enough. Use a longer or less common one.";
+const WEAK_PASSWORD_CHARACTERS =
+  "That password is not strong enough. Use a longer one with upper and lower case letters, numbers and symbols.";
+
+/**
+ * An installation may require certain kinds of character. A long lowercase
+ * password is then refused, and "longer or less common" cannot fix it.
+ */
+function weakPasswordMessage(error: ProviderError): string {
+  const needsCharacters =
+    error.reasons?.includes("characters") || /character of each/.test(parts(error).message);
+  return needsCharacters ? WEAK_PASSWORD_CHARACTERS : WEAK_PASSWORD;
+}
 
 export type SignInFailure = "unconfirmed" | "wrong-credentials" | "too-many-tries" | "failed";
 
@@ -54,7 +72,7 @@ export const SIGN_IN_FAILURE_COPY: Record<SignInFailure, string> = {
 
 export function signUpFailureMessage(error: ProviderError): string {
   const { code, message } = parts(error);
-  if (isWeakPassword(error)) return WEAK_PASSWORD;
+  if (isWeakPassword(error)) return weakPasswordMessage(error);
   if (isRateLimited(error)) return TOO_MANY_TRIES;
   if (code === "signup_disabled" || /signups? (are )?(not allowed|disabled)/.test(message)) {
     return "New accounts are turned off on this site.";
@@ -76,7 +94,7 @@ export function passwordUpdateFailureMessage(error: ProviderError): string {
   if (code === "same_password" || /different from the old password/.test(message)) {
     return "Use a password that is different from your current one.";
   }
-  if (isWeakPassword(error)) return WEAK_PASSWORD;
+  if (isWeakPassword(error)) return weakPasswordMessage(error);
   if (isRateLimited(error)) return TOO_MANY_TRIES;
   return "Could not save the password. Try again.";
 }

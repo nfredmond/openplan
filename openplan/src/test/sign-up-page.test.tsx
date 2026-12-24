@@ -274,7 +274,10 @@ describe("SignUpPage replies", () => {
     await submit();
 
     const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent("That password is not strong enough. Use a longer or less common one.");
+    // The rule broken here is about kinds of character, so the advice names them.
+    expect(alert).toHaveTextContent(
+      "That password is not strong enough. Use a longer one with upper and lower case letters, numbers and symbols."
+    );
     expect(alert).not.toHaveTextContent(/abc, ABC/);
     expect(screen.getByLabelText(/Work email/i)).toHaveValue("planner@example.com");
     expect(screen.getByLabelText(/^Organization$/i)).toHaveValue("Regional Planning Commission");

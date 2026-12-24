@@ -14,6 +14,12 @@ const PROVIDER_ERRORS = [
   { message: "For security purposes, you can only request this after 42 seconds.", status: 429 },
   { message: "User already registered", code: "user_already_exists", status: 422 },
   { message: "Password should be at least 6 characters.", code: "weak_password", status: 422 },
+  {
+    message: "Password should contain at least one character of each: abcdefghijklmnopqrstuvwxyz, ABCDEFGHIJKLMNOPQRSTUVWXYZ, 0123456789.",
+    code: "weak_password",
+    status: 422,
+    reasons: ["characters"],
+  },
   { message: "New password should be different from the old password.", code: "same_password", status: 422 },
   { message: "Signups not allowed for this instance", code: "signup_disabled", status: 422 },
   { message: "Email address \"x@y\" is invalid", code: "email_address_invalid", status: 400 },
@@ -65,6 +71,30 @@ describe("auth form error copy", () => {
     expect(passwordUpdateFailureMessage({ message: "Failed to fetch" })).toBe("Could not save the password. Try again.");
     expect(isResetSessionGone({ message: "Auth session missing!" })).toBe(true);
     expect(isResetSessionGone({ code: "weak_password", message: "Password should be longer" })).toBe(false);
+  });
+
+  it("names the kinds of character when that is the rule a password broke", () => {
+    const LENGTH = "That password is not strong enough. Use a longer or less common one.";
+    const CHARACTERS =
+      "That password is not strong enough. Use a longer one with upper and lower case letters, numbers and symbols.";
+    const characters = "Password should contain at least one character of each: abc, ABC, 012";
+
+    for (const message of [signUpFailureMessage, passwordUpdateFailureMessage]) {
+      // The provider's reasons decide when it sends them.
+      expect(message({ code: "weak_password", reasons: ["characters"] })).toBe(CHARACTERS);
+      expect(message({ code: "weak_password", reasons: ["length", "characters"] })).toBe(CHARACTERS);
+      // An older provider only words it.
+      expect(message({ code: "weak_password", message: characters })).toBe(CHARACTERS);
+      expect(message({ message: characters })).toBe(CHARACTERS);
+      // Too short or too common is not told to add symbols.
+      expect(message({ code: "weak_password", reasons: ["length"] })).toBe(LENGTH);
+      expect(message({ code: "weak_password", reasons: ["pwned"] })).toBe(LENGTH);
+      expect(message({ code: "weak_password", message: "Password should be at least 6 characters." })).toBe(LENGTH);
+    }
+    // The reasons belong to a weak-password refusal only.
+    expect(signUpFailureMessage({ code: "signup_disabled", reasons: ["characters"] })).toBe(
+      "New accounts are turned off on this site."
+    );
   });
 
   it("never hands back the provider's own words", () => {
