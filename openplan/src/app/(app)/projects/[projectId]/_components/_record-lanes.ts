@@ -1,3 +1,4 @@
+import { withAwardObligation } from "@/lib/projects/award-obligation";
 import type { ReadFailureLog } from "@/lib/ui/read-failures";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
 import type {
@@ -153,7 +154,7 @@ export async function loadProjectRecordLanes(
 const SCHEDULE_LANE_LIMIT = 8;
 
 const MILESTONE_COLUMNS =
-  "id, title, summary, milestone_type, phase_code, status, owner_label, assignee_user_id, target_date, actual_date, notes, created_at";
+  "id, title, summary, milestone_type, phase_code, status, owner_label, assignee_user_id, target_date, actual_date, notes, created_at, funding_awards(obligated_on)";
 const SUBMITTAL_COLUMNS =
   "id, title, submittal_type, status, agency_label, assignee_user_id, reference_number, due_date, submitted_at, review_cycle, notes, created_at";
 
@@ -194,7 +195,7 @@ export async function loadProjectScheduleLanes(
     : reads.check("this project's submittals", submittalResult);
 
   return {
-    milestones: milestonesPending ? [] : ((milestoneResult.data ?? []) as MilestoneRow[]),
+    milestones: milestonesPending ? [] : ((milestoneResult.data ?? []) as MilestoneRow[]).map(withAwardObligation),
     milestonesPending,
     milestonesReadFailed,
     submittals: submittalsPending ? [] : ((submittalResult.data ?? []) as SubmittalRow[]),

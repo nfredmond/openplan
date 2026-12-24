@@ -344,6 +344,7 @@ function applyStaticFilters(query: WorkQuery, source: MyWorkSource): WorkQuery {
     if (filter.kind === "eq") next = next.eq(filter.column, filter.value);
     else if (filter.kind === "neq") next = next.neq(filter.column, filter.value);
     else if (filter.kind === "notNull") next = next.not(filter.column, "is", null);
+    else if (filter.kind === "isNull") next = next.is(filter.column, null);
     else if (filter.kind === "in") next = next.in(filter.column, filter.values);
     else next = next.not(filter.column, "in", `(${filter.values.join(",")})`);
   }

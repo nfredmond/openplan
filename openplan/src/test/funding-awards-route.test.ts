@@ -235,6 +235,26 @@ describe("/api/funding-awards", () => {
     );
   });
 
+  it("files the obligation milestone as complete when the award is already obligated", async () => {
+    const send = (obligatedOn?: string) =>
+      postFundingAwards(jsonRequest({
+        projectId: PROJECT_ID,
+        title: "2027 HSIP award",
+        awardedAmount: 300000,
+        obligationDueAt: "2026-07-01T00:00:00.000Z",
+        ...(obligatedOn ? { obligatedOn } : {}),
+      }));
+
+    expect((await send("2026-04-10")).status).toBe(201);
+    expect(milestonesInsertMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({ milestone_type: "obligation", status: "complete", actual_date: "2026-04-10" })
+    );
+
+    expect((await send()).status).toBe(201);
+    expect(milestonesInsertMock.mock.calls.at(-1)?.[0]).toMatchObject({ status: "scheduled" });
+    expect(milestonesInsertMock.mock.calls.at(-1)?.[0]).not.toHaveProperty("actual_date");
+  });
+
   it("stores an expenditure deadline, and writes no milestone for it", async () => {
     /**
      * The lapse date (20260812000010) is a SECOND award deadline, not a synonym

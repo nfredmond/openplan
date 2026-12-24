@@ -300,7 +300,7 @@ describe("my work — the union read", () => {
     expect(item.detail).not.toContain("Funds must be obligated");
     expect(item.dueOn).toBe(award.obligation_due_at);
     expect(idsOf(result.items)).toContain("m-obligation");
-    expect(selects.legacy_calendar_funding_awards.split(",").map(x => x.trim())).toContain("closure_basis");
+    expect(selects.funding_awards.split(",").map(x => x.trim())).toContain("closure_basis");
   });
 
   describe("a closed award's obligation date (KI-2026-10-12-015)", () => {
@@ -318,7 +318,7 @@ describe("my work — the union read", () => {
     it("is not work when the award was recorded closed before the date", async () => {
       const { item, selects } = await closedAward("2026-08-08T23:59:00Z");
       expect(item).toBeUndefined();
-      expect(selects.legacy_calendar_funding_awards.split(",").map(x => x.trim())).toContain("closed_at");
+      expect(selects.funding_awards.split(",").map(x => x.trim())).toContain("closed_at");
     });
 
     it("stays a past-due record when the award was recorded closed after the date", async () => {

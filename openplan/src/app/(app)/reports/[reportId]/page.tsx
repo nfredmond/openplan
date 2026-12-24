@@ -310,7 +310,7 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
             .in("project_id", rtpLinkedProjectIds),
           supabase
             .from("funding_awards")
-            .select("project_id, awarded_amount, match_amount, risk_flag, obligation_due_at, updated_at, created_at, id, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at",{count:"exact"})
+            .select("project_id, awarded_amount, match_amount, risk_flag, obligation_due_at, obligated_on, updated_at, created_at, id, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at",{count:"exact"})
             .in("project_id", rtpLinkedProjectIds),
           supabase
             .from("funding_opportunities")

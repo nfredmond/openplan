@@ -1,4 +1,5 @@
 import { fundingAwardObligationStanding } from "@/lib/programs/catalog";
+import { awardRowObligationMet, milestoneObligationMetOn } from "@/lib/projects/award-obligation";
 /**
  * THE DAILY DEADLINE SWEEP — the one place OpenPlan tells a planner that
  * something is due.
@@ -133,6 +134,7 @@ import {
 } from "@/lib/time/workspace-calendar";
 
 import { enqueueEmail } from "./engagement";
+import { loadMetObligationSubjects } from "./reminder-facts";
 import { formatMoney } from "@/lib/money/format";
 import {
   DEFAULT_REMINDER_ADVANCE_DAYS,
@@ -346,6 +348,7 @@ export type WorkSweepResult = {
 type StaticFilter =
   | { kind: "eq"; column: string; value: string }
   | { kind: "neq"; column: string; value: string }
+  | { kind: "isNull"; column: string }
   | { kind: "notIn"; column: string; values: readonly string[] };
 
 /**
@@ -539,7 +542,7 @@ const deliverablesSource: SweepSource = {
 const milestonesSource: SweepSource = {
   kind: "milestone_due",
   table: "active_project_milestones",
-  select: "id, project_id, title, target_date, status, assignee_user_id, projects!inner(id, name, workspace_id)",
+  select: "id, project_id, title, target_date, status, milestone_type, assignee_user_id, funding_awards(obligated_on), projects!inner(id, name, workspace_id)",
   dateColumn: "target_date",
   dateColumnKind: "date",
   recipientColumn: "assignee_user_id",
@@ -549,7 +552,7 @@ const milestonesSource: SweepSource = {
       const { workspaceId, projectName } = projectContext(row);
       const dueOn = workDeadlineDueOn(asString(row.target_date));
       const recipient = asString(row.assignee_user_id);
-      if (!workspaceId || !dueOn || !recipient) return [];
+      if (!workspaceId || !dueOn || !recipient || milestoneObligationMetOn(row)) return [];
       const isOverdue = isDeadlinePast(asString(row.target_date), now);
       return [
         {
@@ -710,16 +713,22 @@ const grantApplicationsSource: SweepSource = {
 
 const awardObligationsSource: SweepSource = {
   kind: "award_obligation_due",
-  table: "legacy_calendar_funding_awards",
-  select: "id, workspace_id, project_id, title, obligation_due_at, spending_status, closure_basis, closed_at, created_by",
+  // The base table with the calendar view's own filter: the view predates
+  // `obligated_on` and does not carry it.
+  table: "funding_awards",
+  select: "id, workspace_id, project_id, title, obligation_due_at, spending_status, closure_basis, closed_at, created_by, project_milestones(milestone_type, status, actual_date)",
   dateColumn: "obligation_due_at",
   dateColumnKind: "timestamptz",
   recipientColumn: "created_by",
   // Closed awards are filtered by `fundingAwardObligationStanding`, the rule
   // My Work uses, after the read: the test compares two columns.
-  staticFilters: [],
+  staticFilters: [
+    { kind: "isNull", column: "current_handoff_revision_id" },
+    { kind: "isNull", column: "obligated_on" },
+  ],
   toCandidates: (rows, now) =>
     rows.flatMap((row) => {
+      if (awardRowObligationMet(row)) return [];
       const workspaceId = asString(row.workspace_id);
       const dueOn = workDeadlineDueOn(asString(row.obligation_due_at));
       const recipient = asString(row.created_by);
@@ -1278,6 +1287,7 @@ type SweepReadResult = { data: unknown; error: { message?: string | null } | nul
 type SweepQuery = PromiseLike<SweepReadResult> & {
   eq(column: string, value: string): SweepQuery;
   neq(column: string, value: string): SweepQuery;
+  is(column: string, value: null): SweepQuery;
   not(column: string, operator: string, value: unknown): SweepQuery;
   lte(column: string, value: string): SweepQuery;
   in(column: string, values: readonly string[]): SweepQuery;
@@ -1346,7 +1356,9 @@ async function readSource(
           ? query.eq(filter.column, filter.value)
           : filter.kind === "neq"
             ? query.neq(filter.column, filter.value)
-            : query.not(filter.column, "in", `(${filter.values.join(",")})`);
+            : filter.kind === "isNull"
+              ? query.is(filter.column, null)
+              : query.not(filter.column, "in", `(${filter.values.join(",")})`);
     }
 
     const result = await query.order(source.dateColumn, { ascending: true }).limit(limit);
@@ -1754,6 +1766,9 @@ export const WORK_NOTIFICATION_INBOX_COLUMNS =
 
 export const WORK_NOTIFICATION_INBOX_LIMIT = 50;
 
+/** Reminders whose record has moved on are left out after the read, so it reaches past the listed number. */
+const INBOX_READ_FACTOR = 4;
+
 type InboxReadClient = {
   from(table: string): { select(columns: string): InboxQuery };
 };
@@ -1788,14 +1803,18 @@ export async function loadWorkNotifications(
       .eq("recipient_user_id", recipientUserId)
       .eq("is_read", false)
       .order("created_at", { ascending: false })
-      .limit(limit);
+      .limit(limit * INBOX_READ_FACTOR);
 
     if (result.error) {
       const message = result.error.message ?? "the database returned no reason";
       return { ok: false, pending: looksLikePendingSchema(message), message };
     }
 
-    const rows = ((result.data ?? []) as Array<Record<string, unknown>>).map((row): WorkNotificationInboxRow => {
+    const stored = (result.data ?? []) as Array<Record<string, unknown>>;
+    const metObligations = await loadMetObligationSubjects(supabase, stored);
+    const current = stored.filter((row) => !metObligations.has(`${row.kind}:${row.subject_id}`));
+
+    const rows = current.slice(0, limit).map((row): WorkNotificationInboxRow => {
       const kind = asString(row.kind);
       const dueOn = asString(row.due_on);
       const common = {
@@ -1817,7 +1836,7 @@ export async function loadWorkNotifications(
       return { ...common, kind: reminderKind, dueOn };
     });
 
-    return { ok: true, rows, truncated: rows.length >= limit };
+    return { ok: true, rows, truncated: current.length > limit || stored.length >= limit * INBOX_READ_FACTOR };
   } catch (error) {
     const message = error instanceof Error ? error.message : "the reminder read threw";
     return { ok: false, pending: looksLikePendingSchema(message), message };

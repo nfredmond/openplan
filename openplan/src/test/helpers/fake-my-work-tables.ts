@@ -48,10 +48,16 @@ const RELATIONS: Record<string, Record<string, { fk: string; parent: string }>> 
   },
   land_use_plan_versions: { land_use_plans: { fk: "plan_id", parent: "land_use_plans" } },
   project_deliverables: { projects: { fk: "project_id", parent: "projects" } },
-  active_project_milestones: { projects: { fk: "project_id", parent: "projects" } },
+  active_project_milestones: {
+    projects: { fk: "project_id", parent: "projects" },
+    funding_awards: { fk: "funding_award_id", parent: "funding_awards" },
+  },
   active_project_submittals: { projects: { fk: "project_id", parent: "projects" } },
   legacy_calendar_funding_awards: { projects: { fk: "project_id", parent: "projects" } },
-  project_milestones: { projects: { fk: "project_id", parent: "projects" } },
+  project_milestones: {
+    projects: { fk: "project_id", parent: "projects" },
+    funding_awards: { fk: "funding_award_id", parent: "funding_awards" },
+  },
   project_submittals: { projects: { fk: "project_id", parent: "projects" } },
   project_issues: { projects: { fk: "project_id", parent: "projects" } },
   stage_gate_decisions: { projects: { fk: "project_id", parent: "projects" } },
@@ -85,6 +91,7 @@ const RELATIONS: Record<string, Record<string, { fk: string; parent: string }>> 
  * the listed columns, ordered and limited per parent by `referencedTable`.
  */
 const CHILD_RELATIONS: Record<string, Record<string, { fk: string }>> = {
+  funding_awards: { project_milestones: { fk: "funding_award_id" } },
   model_runs: { model_run_stages: { fk: "run_id" } },
   reports: { report_artifacts: { fk: "report_id" } },
 };

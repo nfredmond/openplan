@@ -117,6 +117,7 @@ type Filter =
   | { kind: "eq"; column: string; value: unknown }
   | { kind: "neq"; column: string; value: unknown }
   | { kind: "notNull"; column: string }
+  | { kind: "isNull"; column: string }
   | { kind: "notIn"; column: string; values: string[] }
   | { kind: "lte"; column: string; value: string }
   | { kind: "in"; column: string; values: readonly string[] };
@@ -145,6 +146,8 @@ function passes(row: Row, filter: Filter): boolean {
       return value !== filter.value;
     case "notNull":
       return value !== null && value !== undefined;
+    case "isNull":
+      return value === null || value === undefined;
     case "notIn":
       return !filter.values.includes(String(value));
     case "lte":
@@ -317,7 +320,10 @@ export class FakeWorkDb {
 
     const resolve = () => {
       if (this.errors[table]) return { data: null, error: this.errors[table] };
-      let rows = (this.tables[table] ?? []).filter((row) =>
+      // The calendar view is a filter over this table, so a fixture that lists
+      // only the view's rows has listed the base rows it needs.
+      const stored = this.tables[table] ?? (table === "funding_awards" ? this.tables.legacy_calendar_funding_awards : undefined);
+      let rows = (stored ?? []).filter((row) =>
         record.filters.every((filter) => passes(row, filter))
       );
       if (record.order) {
@@ -335,6 +341,10 @@ export class FakeWorkDb {
       },
       neq(column: string, value: unknown) {
         record.filters.push({ kind: "neq", column, value });
+        return chain;
+      },
+      is(column: string, _value: null) {
+        record.filters.push({ kind: "isNull", column });
         return chain;
       },
       not(column: string, operator: string, value: unknown) {

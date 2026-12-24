@@ -470,7 +470,8 @@ function patchAffectsFundingPosture(patch: Record<string, unknown>): boolean {
     "awarded_amount" in patch ||
     "match_amount" in patch ||
     "risk_flag" in patch ||
-    "obligation_due_at" in patch
+    "obligation_due_at" in patch ||
+    "obligated_on" in patch
   );
 }
 

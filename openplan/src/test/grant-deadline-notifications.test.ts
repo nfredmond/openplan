@@ -336,9 +336,10 @@ describe("rollout batch classification across existing award kinds", () => {
       kind: retainedKind, due_on: "2026-10-19", title: "Retained old title", body: "Retained old body", project_id: project };
     if (retainedKind) db.notifications.push({ ...retained });
     const result = await run();
-    expect(db.reads.filter((read) => read.table === "legacy_calendar_funding_awards").map((read) => read.select)).toEqual([
-      "id, workspace_id, project_id, title, obligation_due_at, spending_status, closure_basis, closed_at, created_by",
-      "id, workspace_id, project_id, title, expenditure_deadline_at, spending_status, awarded_amount, match_amount, match_posture, created_by",
+    // The view has no obligated date, so the obligation source reads the award table.
+    expect(db.reads.filter((read) => /funding_awards$/.test(read.table)).map((read) => `${read.table}: ${read.select}`)).toEqual([
+      "funding_awards: id, workspace_id, project_id, title, obligation_due_at, spending_status, closure_basis, closed_at, created_by, project_milestones(milestone_type, status, actual_date)",
+      "legacy_calendar_funding_awards: id, workspace_id, project_id, title, expenditure_deadline_at, spending_status, awarded_amount, match_amount, match_posture, created_by",
     ]);
     expect(result.writeError).toBeNull();
     expect(result.notificationsCreated).toBe(retainedKind ? 1 : 2);

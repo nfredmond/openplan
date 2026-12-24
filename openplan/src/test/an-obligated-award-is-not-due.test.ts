@@ -1,0 +1,166 @@
+import { describe, expect, it, vi } from "vitest";
+
+// My Work reads report-packet freshness through a server-only module.
+vi.mock("server-only", () => ({}));
+
+import { loadProjectScheduleLanes } from "@/app/(app)/projects/[projectId]/_components/_record-lanes";
+import { loadWorkNotifications, sweepWorkDeadlines, type WorkSweepClient } from "@/lib/notifications/work";
+import { buildProjectControlsSummary } from "@/lib/projects/controls";
+import { loadProjectPortfolioInputs } from "@/lib/projects/portfolio-queries";
+import { ReadFailureLog } from "@/lib/ui/read-failures";
+import {
+  AWARD_MIRRORED,
+  AWARD_PLAIN,
+  buildDb,
+  createFakeSupabase,
+  loadSeededMyWork,
+  ME,
+  NOW,
+  P1,
+  WS_A,
+} from "./helpers/fake-my-work-tables";
+import { FakeWorkDb } from "./helpers/fake-work-notification-tables";
+
+/** Both obligation deadlines are past, and nothing has said the money was obligated. */
+function overdueDb() {
+  const db = buildDb();
+  for (const id of [AWARD_MIRRORED, AWARD_PLAIN]) {
+    db.funding_awards.find((row) => row.id === id)!.obligation_due_at = "2026-07-30T17:00:00Z";
+  }
+  Object.assign(db.project_milestones.find((row) => row.id === "m-obligation")!, {
+    target_date: "2026-07-30",
+    status: "scheduled",
+  });
+  const award = db.funding_awards.find((row) => row.id === AWARD_MIRRORED)!;
+  const milestone = db.project_milestones.find((row) => row.id === "m-obligation")!;
+  return { db, award, milestone };
+}
+
+const LISTED = [AWARD_MIRRORED, AWARD_PLAIN, "m-obligation"];
+const listed = async (db: ReturnType<typeof buildDb>, scope: "all_projects" | "unassigned" = "all_projects") => {
+  const { result } = await loadSeededMyWork({ db, scope });
+  expect(result.reads.any).toBe(false);
+  return result.items.filter((item) => LISTED.includes(item.id)).map((item) => item.id).sort();
+};
+
+describe("an obligated award in My Work", () => {
+  it("lists one entry per overdue obligation until an obligated date is recorded", async () => {
+    const { db, award } = overdueDb();
+    expect(await listed(db)).toEqual([AWARD_PLAIN, "m-obligation"].sort());
+
+    award.obligated_on = "2026-07-28";
+    // The award and its milestone both leave; the other award stays.
+    expect(await listed(db)).toEqual([AWARD_PLAIN]);
+    expect(await listed(db, "unassigned")).toEqual([AWARD_PLAIN]);
+  });
+
+  it("counts the date on a completed obligation milestone, and only a dated one", async () => {
+    const { db, milestone } = overdueDb();
+    Object.assign(milestone, { status: "complete", actual_date: "2026-07-28" });
+    expect(await listed(db)).toEqual([AWARD_PLAIN]);
+
+    milestone.actual_date = null;
+    expect(await listed(db)).toEqual([AWARD_MIRRORED, AWARD_PLAIN].sort());
+  });
+
+  it("keeps other milestones linked to an obligated award", async () => {
+    const { db, award, milestone } = overdueDb();
+    award.obligated_on = "2026-07-28";
+    milestone.milestone_type = "construction";
+    expect(await listed(db)).toContain("m-obligation");
+  });
+});
+
+describe("an obligated award in the daily reminders", () => {
+  const award = (id: string, extra: Record<string, unknown> = {}) => ({
+    id, workspace_id: WS_A, project_id: P1, title: id, obligation_due_at: "2026-07-30T17:00:00Z", spending_status: "active", created_by: ME, ...extra,
+  });
+  const milestone = (id: string, obligatedOn: string | null, type = "obligation") => ({
+    id, project_id: P1, title: id, target_date: "2026-07-30", status: "scheduled", milestone_type: type, assignee_user_id: ME,
+    funding_awards: { obligated_on: obligatedOn }, projects: { id: P1, name: "Corridor", workspace_id: WS_A },
+  });
+
+  it("sends neither the award nor its milestone, and still sends the open ones", async () => {
+    const db = new FakeWorkDb({ tables: {
+      workspaces: [{ id: WS_A, time_zone: "UTC", name: "Agency" }],
+      funding_awards: [
+        award("open"),
+        award("obligated", { obligated_on: "2026-07-28" }),
+        award("done-by-milestone", { project_milestones: [{ milestone_type: "obligation", status: "complete", actual_date: "2026-07-28" }] }),
+        award("managed", { current_handoff_revision_id: "revision" }),
+      ],
+      active_project_milestones: [milestone("m-open", null), milestone("m-obligated", "2026-07-28"), milestone("m-other", "2026-07-28", "construction")],
+    } });
+    await sweepWorkDeadlines(db as unknown as WorkSweepClient, {
+      now: NOW,
+      loadRoster: async () => ({ ok: true as const, members: [{ userId: ME, email: null, role: "member" }] }),
+    });
+    expect(db.notifications.map((row) => row.subject_id).sort()).toEqual(["m-open", "m-other", "open"]);
+  });
+});
+
+describe("reminders already waiting in My Work", () => {
+  const reminder = (id: string, kind: string, table: string) => ({
+    id: `n-${id}`, recipient_user_id: ME, is_read: false, kind, title: id, body: "", due_on: "2026-07-30",
+    subject_table: table, subject_id: id, workspace_id: WS_A, created_at: "2026-08-01T13:00:00Z",
+  });
+  const tables = {
+    work_notifications: [
+      reminder("open", "award_obligation_due", "funding_awards"),
+      reminder("obligated", "award_obligation_due", "funding_awards"),
+      // The unspent-balance deadline of an obligated award still stands.
+      reminder("obligated", "award_expenditure_due", "funding_awards"),
+      reminder("m-open", "milestone_due", "project_milestones"),
+      reminder("m-obligated", "milestone_due", "project_milestones"),
+      reminder("m-other", "milestone_due", "project_milestones"),
+    ],
+    funding_awards: [{ id: "open", obligated_on: null }, { id: "obligated", obligated_on: "2026-07-28" }],
+    project_milestones: [
+      { id: "m-open", milestone_type: "obligation", status: "scheduled", funding_awards: { obligated_on: null } },
+      { id: "m-obligated", milestone_type: "obligation", status: "scheduled", funding_awards: { obligated_on: "2026-07-28" } },
+      { id: "m-other", milestone_type: "construction", status: "scheduled", funding_awards: { obligated_on: "2026-07-28" } },
+    ],
+  };
+  const shown = async (options: ConstructorParameters<typeof FakeWorkDb>[0], limit?: number) => {
+    const inbox = await loadWorkNotifications(new FakeWorkDb(options), ME, { limit });
+    if (!inbox.ok) throw new Error(inbox.message);
+    return { keys: inbox.rows.map((row) => `${row.kind}:${row.title}`).sort(), truncated: inbox.truncated };
+  };
+
+  it("leaves out an obligation that has since been met, and nothing else", async () => {
+    expect(await shown({ tables })).toEqual({
+      keys: ["award_expenditure_due:obligated", "award_obligation_due:open", "milestone_due:m-open", "milestone_due:m-other"],
+      truncated: false,
+    });
+  });
+
+  it("keeps every reminder when the awards cannot be checked", async () => {
+    const errors = { funding_awards: { message: "connection reset" }, project_milestones: { message: "connection reset" } };
+    expect((await shown({ tables, errors })).keys).toHaveLength(6);
+  });
+
+  it("says there are more only when more would be shown", async () => {
+    expect((await shown({ tables }, 4)).truncated).toBe(false);
+    expect(await shown({ tables }, 3)).toMatchObject({ truncated: true, keys: { length: 3 } });
+  });
+});
+
+describe("an obligated award on the project's own pages", () => {
+  it("shows its obligation milestone as complete on the Delivery tab and in the projects table", async () => {
+    const { db, award } = overdueDb();
+    const { client } = createFakeSupabase(db);
+    const lanes = () => loadProjectScheduleLanes(client as never, P1, new ReadFailureLog());
+    const portfolio = async () =>
+      (await loadProjectPortfolioInputs(client, { workspaceId: WS_A, projectIds: [P1] })).milestones.byProjectId
+        .get(P1)?.find((row) => row.id === "m-obligation")?.status;
+    const overdue = async () => buildProjectControlsSummary((await lanes()).milestones, [], [], null, NOW).overdueMilestoneCount;
+
+    expect(await overdue()).toBe(1);
+    expect(await portfolio()).toBe("scheduled");
+
+    award.obligated_on = "2026-07-28";
+    expect(await overdue()).toBe(0);
+    expect(await portfolio()).toBe("complete");
+    expect((await lanes()).milestones.find((row) => row.id === "m-obligation")).toMatchObject({ status: "complete", actual_date: "2026-07-28" });
+  });
+});
