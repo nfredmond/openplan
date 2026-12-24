@@ -1,12 +1,7 @@
 import { ShieldCheck } from "lucide-react";
 import type { getEngagementHandoffReadiness } from "@/lib/engagement/readiness";
 import type { summarizeEngagementItems } from "@/lib/engagement/summary";
-
-function fmtDateTime(value: string | null | undefined): string {
-  if (!value) return "Unknown";
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString("en-US");
-}
+import { formatRecordStamp } from "@/lib/time/workspace-calendar";
 
 function fmtPercent(value: number): string {
   return `${Math.round(value * 100)}%`;
@@ -27,6 +22,7 @@ export function CampaignModerationSummary({
   handoffReadiness,
   reportCount,
   updatedAt,
+  timeZone,
 }: {
   projectName: string | null;
   projectUnreadable: boolean;
@@ -36,6 +32,7 @@ export function CampaignModerationSummary({
   handoffReadiness: ReturnType<typeof getEngagementHandoffReadiness>;
   reportCount: number;
   updatedAt: string;
+  timeZone: string;
 }) {
   return (
     <div className="mt-6 min-w-0 space-y-6">
@@ -102,7 +99,7 @@ export function CampaignModerationSummary({
           <div className="module-operator-item">
             Linked reports: {reportsUnreadable || projectUnreadable ? "unavailable" : reportCount}
           </div>
-          <div className="module-operator-item">Last updated {fmtDateTime(updatedAt)}</div>
+          <div className="module-operator-item">Last updated {formatRecordStamp(updatedAt, timeZone)}</div>
         </div>
       </article>
     </div>

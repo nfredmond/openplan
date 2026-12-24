@@ -11,6 +11,7 @@ import {
   buildRtpCycleWorkflowSummary,
   formatRtpChapterStatusLabel,
   formatRtpCycleStatusLabel,
+  formatRtpDate,
   formatRtpPortfolioRoleLabel,
   titleizeRtpValue,
   type RtpPublicReviewSummary,
@@ -26,6 +27,7 @@ import {
   type RtpCommentResponseSummary,
 } from "@/lib/rtp/comment-response";
 import { parseOptionalAmount } from "@/lib/money/optional-amount";
+import { formatRecordStamp } from "@/lib/time/workspace-calendar";
 import {
   exportProvenanceLine,
   type TranscriptionRecord,
@@ -209,16 +211,12 @@ function esc(value: string): string {
     .replaceAll("'", "&#39;");
 }
 
-export function formatRtpExportDate(value: string | null | undefined): string {
-  if (!value) return "Not set";
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleDateString("en-US");
+function formatRtpExportDate(value: string | null | undefined, timeZone?: string): string {
+  return value ? formatRtpDate(value, timeZone) : "Not set";
 }
 
-function formatRtpExportDateTime(value: string | null | undefined): string {
-  if (!value) return "Not set";
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString("en-US");
+function formatRtpExportDateTime(value: string | null | undefined, timeZone?: string): string {
+  return value ? formatRecordStamp(value, timeZone) : "Not set";
 }
 
 function formatRtpExportCurrency(value: number | null | undefined): string {
@@ -275,8 +273,9 @@ function buildRtpAdoptionRecordChecklist(input: {
   cycle: RtpExportCycle;
   chapters: RtpExportChapter[];
   stats: ReturnType<typeof buildRtpExportStats>;
+  timeZone?: string;
 }): Array<{ label: string; status: string; detail: string }> {
-  const { cycle, chapters, stats } = input;
+  const { cycle, chapters, stats, timeZone } = input;
   const adoptionChapter = chapters.find(
     (chapter) =>
       chapter.section_type === "compliance" ||
@@ -304,7 +303,7 @@ function buildRtpAdoptionRecordChecklist(input: {
     {
       label: "Public review window",
       status: publicReviewReady
-        ? `${formatRtpExportDate(cycle.public_review_open_at)} → ${formatRtpExportDate(cycle.public_review_close_at)}`
+        ? `${formatRtpExportDate(cycle.public_review_open_at, timeZone)} → ${formatRtpExportDate(cycle.public_review_close_at, timeZone)}`
         : "Not set",
       detail: publicReviewReady
         ? "Review window is recorded for comment-response and adoption findings."
@@ -389,7 +388,7 @@ function buildRtpPacketScanSummary(input: {
   </section>`;
 }
 
-function modelingEvidenceMarkup(modelingEvidence: RtpExportModelingEvidence[]): string {
+function modelingEvidenceMarkup(modelingEvidence: RtpExportModelingEvidence[], timeZone?: string): string {
   return `
   <section class="section modeling-evidence">
     <h2>Assignment modeling claim posture</h2>
@@ -417,7 +416,7 @@ function modelingEvidenceMarkup(modelingEvidence: RtpExportModelingEvidence[]): 
           <h3>${esc(item.geographyLabel?.trim() || item.runName?.trim() || "County model run")}</h3>
           <p class="muted">${esc(item.runName?.trim() || "County run")} · ${esc(
             titleizeRtpValue(item.stage || "unknown")
-          )} · updated ${esc(formatRtpExportDateTime(item.updatedAt))}</p>
+          )} · updated ${esc(formatRtpExportDateTime(item.updatedAt, timeZone))}</p>
           ${
             claim
               ? `<p><strong>${esc(modelingClaimStatusLabel(claim.claimStatus))}:</strong> ${esc(
@@ -473,6 +472,7 @@ function fundingSourceContextMarkup(input: {
   fundingSnapshot?: PortfolioFundingSnapshot | null;
   fundingProfileScans?: RtpExportFundingProfileScan[] | null;
   fundingSourceContextReadiness?: RtpExportFundingSourceContextReadiness | null;
+  timeZone?: string;
 }): string {
   const fundingSnapshot = input.fundingSnapshot ?? null;
   const fundingProfileScans = input.fundingProfileScans ?? [];
@@ -516,7 +516,7 @@ function fundingSourceContextMarkup(input: {
                   `<li><strong>${esc(item.projectName ?? "Linked project")}</strong> · ${esc(
                     formatRtpPortfolioRoleLabel(item.portfolioRole ?? "candidate")
                   )} · ${esc(item.scan.label)}<br/><span class="muted">${esc(item.scan.nextAction)}</span><br/><span class="muted">Latest funding source update: ${esc(
-                    formatRtpExportDateTime(item.latestFundingSourceUpdatedAt)
+                    formatRtpExportDateTime(item.latestFundingSourceUpdatedAt, input.timeZone)
                   )}</span></li>`
               )
               .join("")}</ul>`
@@ -585,6 +585,8 @@ export type RtpExportOptions = {
    * and only the second one is a statement about the plan.
    */
   transcriptions: Readonly<Record<string, TranscriptionRecord>> | null;
+  /** The workspace's zone, for the review window and every time printed. */
+  timeZone: string;
 };
 
 type RtpExportSubject = {
@@ -617,6 +619,7 @@ export type RtpExportHtmlInput = RtpExportSubject & { options?: Partial<RtpExpor
 
 export function buildRtpExportHtml(input: RtpExportHtmlInput): string {
   const { cycle, chapters, linkedProjects, campaigns, priorityCriteria, options } = input;
+  const timeZone = options?.timeZone;
   const campaignsByChapter = new Map<string, RtpExportCampaign[]>();
   const cycleCampaigns: RtpExportCampaign[] = [];
   for (const campaign of campaigns) {
@@ -632,7 +635,7 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput): string {
   const enabledSectionKeys = resolveEnabledSectionKeys(options?.sectionKeys);
   const composition: RtpExportComposition = options?.composition ?? "whole_plan";
   const stats = buildRtpExportStats({ cycle, chapters, linkedProjects, campaigns });
-  const adoptionRecordChecklist = buildRtpAdoptionRecordChecklist({ cycle, chapters, stats });
+  const adoptionRecordChecklist = buildRtpAdoptionRecordChecklist({ cycle, chapters, stats, timeZone });
   const titleSuffix = options?.titleSuffix ?? "OpenPlan RTP Export";
   const publicReviewSummary = options?.publicReviewSummary ?? null;
   const modelingEvidence = options?.modelingEvidence ?? [];
@@ -640,6 +643,7 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput): string {
     fundingSnapshot: options?.fundingSnapshot ?? null,
     fundingProfileScans: options?.fundingProfileScans ?? null,
     fundingSourceContextReadiness: options?.fundingSourceContextReadiness ?? null,
+    timeZone,
   });
 
   const sections: string[] = [];
@@ -664,7 +668,7 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput): string {
       <div class="card"><strong>Adoption target</strong><br/>${esc(formatRtpExportDate(cycle.adoption_target_date))}</div>
       <div class="card"><strong>Public review window</strong><br/>${esc(
         cycle.public_review_open_at && cycle.public_review_close_at
-          ? `${formatRtpExportDate(cycle.public_review_open_at)} → ${formatRtpExportDate(cycle.public_review_close_at)}`
+          ? `${formatRtpExportDate(cycle.public_review_open_at, timeZone)} → ${formatRtpExportDate(cycle.public_review_close_at, timeZone)}`
           : "Not set"
       )}</div>
       <div class="card"><strong>Linked projects</strong><br/>${linkedProjects.length}</div>
@@ -924,7 +928,7 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput): string {
   // section from a document — not the empty-string return inside the builder,
   // which this guard made unreachable — and a modeling section that vanishes
   // when there is no model is indistinguishable from a plan that has one.
-  sections.push(modelingEvidenceMarkup(modelingEvidence));
+  sections.push(modelingEvidenceMarkup(modelingEvidence, timeZone));
 
   if (enabledSectionKeys.includes("appendix_references")) {
     sections.push(`
@@ -932,7 +936,7 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput): string {
     <h2>Appendix and references</h2>
     <div class="card">
       <p><strong>Packet composition:</strong> ${esc(enabledSectionKeys.join(", "))}</p>
-      <p><strong>Cycle updated:</strong> ${esc(new Date(cycle.updated_at).toLocaleString("en-US"))}</p>
+      <p><strong>Cycle updated:</strong> ${esc(formatRecordStamp(cycle.updated_at, timeZone))}</p>
       <p><strong>Chapter count:</strong> ${chapters.length}</p>
       <p><strong>Linked projects:</strong> ${linkedProjects.length}</p>
       <p><strong>Engagement targets:</strong> ${campaigns.length}</p>
@@ -1016,7 +1020,7 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput): string {
   </style>
 </head>
 <body>
-  <p class="muted">${esc(titleSuffix)} · Generated ${esc(new Date().toLocaleString("en-US"))}</p>
+  <p class="muted">${esc(titleSuffix)} · Generated ${esc(formatRecordStamp(new Date().toISOString(), timeZone))}</p>
   <h1>${esc(cycle.title)}</h1>
   ${buildRtpPacketScanSummary({ enabledSectionKeys, composition, stats, chapters, linkedProjects, campaigns })}
   ${sections.join("\n")}

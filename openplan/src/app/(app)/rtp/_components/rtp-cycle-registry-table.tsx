@@ -7,7 +7,6 @@ import { RtpRegistryPacketRowAction } from "@/components/rtp/rtp-registry-packet
 import {
   formatRtpCycleStatusLabel,
   formatRtpDate,
-  formatRtpDateTime,
   rtpCycleStatusTone,
   RTP_CYCLE_STATUS_OPTIONS,
 } from "@/lib/rtp/catalog";
@@ -16,6 +15,7 @@ import {
   PACKET_POSTURE_LABELS,
 } from "@/lib/reports/packet-labels";
 import { formatReportStatusLabel } from "@/lib/reports/catalog";
+import { formatRecordStamp } from "@/lib/time/workspace-calendar";
 import { projectFundingReimbursementTone } from "@/lib/projects/funding";
 import { buildRtpRegistryHref, formatUsdWholeAmount } from "./_helpers";
 import type {
@@ -30,6 +30,8 @@ import type {
 
 type Props = {
   typedCycles: RtpRegistryCycle[];
+  /** The workspace's zone, for every date and time in the table. */
+  timeZone: string;
   allCyclesCount: number;
   recentQueueCyclesCount: number;
   filtersStatus: string | null;
@@ -57,6 +59,7 @@ type Props = {
 
 export function RtpCycleRegistryTable({
   typedCycles,
+  timeZone,
   allCyclesCount,
   recentQueueCyclesCount,
   filtersStatus,
@@ -405,8 +408,8 @@ export function RtpCycleRegistryTable({
                     </p>
                   </div>
                   <div className="text-right text-xs text-muted-foreground">
-                    <div>Updated {formatRtpDateTime(cycle.updated_at)}</div>
-                    <div>Created {formatRtpDateTime(cycle.created_at)}</div>
+                    <div>Updated {formatRecordStamp(cycle.updated_at, timeZone)}</div>
+                    <div>Created {formatRecordStamp(cycle.created_at, timeZone)}</div>
                   </div>
                 </div>
 
@@ -433,7 +436,7 @@ export function RtpCycleRegistryTable({
                     <dt>Public review</dt>
                     <dd>
                       {cycle.public_review_open_at && cycle.public_review_close_at
-                        ? `${formatRtpDate(cycle.public_review_open_at)} to ${formatRtpDate(cycle.public_review_close_at)}`
+                        ? `${formatRtpDate(cycle.public_review_open_at, timeZone)} to ${formatRtpDate(cycle.public_review_close_at, timeZone)}`
                         : "Not set"}
                     </dd>
                   </div>
@@ -506,7 +509,7 @@ export function RtpCycleRegistryTable({
                     <p className="module-metric-value text-sm">{cycle.packetReport?.title ?? "Not created"}</p>
                     <p className="mt-1 text-xs text-muted-foreground">
                       {cycle.packetReport
-                        ? `${formatReportStatusLabel(cycle.packetReport.status)} record updated ${formatRtpDateTime(cycle.packetReport.updated_at)}.`
+                        ? `${formatReportStatusLabel(cycle.packetReport.status)} record updated ${formatRecordStamp(cycle.packetReport.updated_at, timeZone)}.`
                         : "Create the first RTP board packet record to keep report posture visible from the registry."}
                     </p>
                   </div>
@@ -564,7 +567,7 @@ export function RtpCycleRegistryTable({
                       <StatusBadge tone={cycle.packetOperatorStatus.tone}>{cycle.packetOperatorStatus.label}</StatusBadge>
                       <p className="text-xs text-muted-foreground">
                         {cycle.packetReport?.generated_at
-                          ? `Last generated ${formatRtpDateTime(cycle.packetReport.generated_at)}`
+                          ? `Last generated ${formatRecordStamp(cycle.packetReport.generated_at, timeZone)}`
                           : cycle.packetReport
                             ? "No generated artifact yet"
                             : "No packet record yet"}
@@ -581,7 +584,7 @@ export function RtpCycleRegistryTable({
                         <p className="mt-1 text-sm text-muted-foreground">{cycle.packetQueueTrace.detail}</p>
                         {cycle.packetQueueTrace.actedAt ? (
                           <p className="mt-1 text-xs text-muted-foreground">
-                            Recorded {formatRtpDateTime(cycle.packetQueueTrace.actedAt)}
+                            Recorded {formatRecordStamp(cycle.packetQueueTrace.actedAt, timeZone)}
                           </p>
                         ) : null}
                       </div>

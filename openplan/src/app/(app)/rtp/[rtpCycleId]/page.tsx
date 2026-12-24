@@ -28,6 +28,7 @@ import { RtpEngagementCampaignCreator } from "@/components/rtp/rtp-engagement-ca
 import { RtpReportCreator } from "@/components/rtp/rtp-report-creator";
 import { EmptyState, StateBlock } from "@/components/ui/state-block";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { formatRecordStamp, loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-membership-required";
 import { engagementStatusTone, titleizeEngagementValue } from "@/lib/engagement/catalog";
@@ -41,7 +42,6 @@ import {
   buildRtpPublicReviewSummary,
   formatRtpChapterStatusLabel,
   formatRtpCycleStatusLabel,
-  formatRtpDateTime,
   RTP_CHAPTER_TEMPLATES,
   rtpChapterStatusTone,
   rtpCycleStatusTone,
@@ -191,6 +191,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
   // presenting the gaps as findings. See src/lib/ui/read-failures.ts.
   const reads = new ReadFailureLog();
 
+  const calendarRead = loadWorkspaceCalendar(supabase, membership.workspace_id);
   const [chaptersResult, projectLinksResult, campaignsResult, packetReportsResult, defaultModelingClaimResult] = await Promise.all([
     supabase
       .from("rtp_cycle_chapters")
@@ -485,7 +486,9 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
   // that the campaign read is what makes the comment counts unanswerable.
   const publicReviewInputsUnavailable = packetRecordsUnavailable || commentCountsUnavailable;
 
+  const { timeZone } = await calendarRead;
   const readiness = buildRtpCycleReadiness({
+    timeZone,
     geographyLabel: cycle.geography_label,
     horizonStartYear: cycle.horizon_start_year,
     horizonEndYear: cycle.horizon_end_year,
@@ -605,6 +608,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
   const requiredChapterReadyForReviewCount = chapters.filter((chapter) => chapter.required && chapter.status === "ready_for_review").length;
   const requiredChapterCompleteCount = chapters.filter((chapter) => chapter.required && chapter.status === "complete").length;
   const adoptionRecordProof = buildRtpAdoptionRecordProofSummary({
+    timeZone,
     status: cycle.status,
     adoptionTargetDate: cycle.adoption_target_date,
     publicReviewOpenAt: cycle.public_review_open_at,
@@ -672,6 +676,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
 
       <PageTabPanel tabKey="overview" active={activeTab === "overview"} className="mt-6 space-y-4">
         <RtpCycleOverviewSummary
+          timeZone={timeZone}
           chaptersState={chaptersState}
           chapterCount={chapters.length}
           chapterReadyForReviewCount={chapterReadyForReviewCount}
@@ -761,8 +766,8 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
                         <p className="text-sm font-semibold text-foreground">{report.title}</p>
                         <p className="mt-1 text-xs text-muted-foreground">
                           {report.generatedAt
-                            ? `Latest packet generated ${formatRtpDateTime(report.generatedAt)}`
-                            : `Report updated ${formatRtpDateTime(report.updated_at)}`}
+                            ? `Latest packet generated ${formatRecordStamp(report.generatedAt, timeZone)}`
+                            : `Report updated ${formatRecordStamp(report.updated_at, timeZone)}`}
                         </p>
                       </div>
                       <div className="flex flex-wrap gap-2">
@@ -1034,7 +1039,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
                         <p className="mt-1 text-sm text-muted-foreground">{chapter.guidance?.trim() || "No guidance yet."}</p>
                       </div>
                       <div className="text-right text-xs text-muted-foreground">
-                        <div>Updated {formatRtpDateTime(chapter.updated_at)}</div>
+                        <div>Updated {formatRecordStamp(chapter.updated_at, timeZone)}</div>
                         <div>Key {chapter.chapter_key}</div>
                       </div>
                     </div>

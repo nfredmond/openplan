@@ -26,6 +26,7 @@ import {
   type ScenarioEntryStatus,
   type ScenarioEntryType,
 } from "@/lib/scenarios/catalog";
+import { formatRecordStamp } from "@/lib/time/workspace-calendar";
 
 type RunOption = {
   id: string;
@@ -118,6 +119,7 @@ export type ScenarioRegistryReadFailures = {
 };
 
 type ScenarioEntryRegistryProps = {
+  timeZone: string;
   scenarioSetId: string;
   scenarioSetTitle: string;
   planningQuestion: string | null;
@@ -130,12 +132,6 @@ type ScenarioEntryRegistryProps = {
   linkedReports: ScenarioLinkedReport[];
   unreadable?: ScenarioRegistryReadFailures;
 };
-
-function fmtDateTime(value: string | null | undefined): string {
-  if (!value) return "Unknown";
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString("en-US");
-}
 
 function FormError({ error }: { error: string | null }) {
   if (!error) return null;
@@ -321,6 +317,7 @@ function ScenarioEntryLaunchButton({
 }
 
 function ScenarioEntryCard({
+  timeZone,
   scenarioSetId,
   scenarioSetTitle,
   planningQuestion,
@@ -336,6 +333,7 @@ function ScenarioEntryCard({
   linkedReports,
   unreadable,
 }: {
+  timeZone: string;
   scenarioSetId: string;
   scenarioSetTitle: string;
   planningQuestion: string | null;
@@ -498,7 +496,7 @@ function ScenarioEntryCard({
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <h3 className="module-record-title text-[1.05rem]">{entry.label}</h3>
-              <p className="module-record-stamp">Updated {fmtDateTime(entry.updated_at)}</p>
+              <p className="module-record-stamp">Updated {formatRecordStamp(entry.updated_at, timeZone)}</p>
             </div>
             <p className="module-record-summary line-clamp-3">
               {entry.summary || "No summary yet. Add one so this entry stays decision-legible later."}
@@ -522,7 +520,7 @@ function ScenarioEntryCard({
             {attachedModelRunAsOption
               ? getManagedRunModeDefinition(attachedModelRunAsOption.engineKey).caveatSummary
               : entry.attachedRun?.created_at
-                ? `Run saved ${fmtDateTime(entry.attachedRun.created_at)}`
+                ? `Run saved ${formatRecordStamp(entry.attachedRun.created_at, timeZone)}`
                 : "Comparison stays blocked until the needed run is attached."}
           </p>
         </div>
@@ -766,6 +764,7 @@ function ScenarioEntryCard({
 }
 
 export function ScenarioEntryRegistry({
+  timeZone,
   scenarioSetId,
   scenarioSetTitle,
   planningQuestion,
@@ -814,6 +813,7 @@ export function ScenarioEntryRegistry({
           <div className="mt-5">
             <ScenarioEntryCard
               scenarioSetId={scenarioSetId}
+              timeZone={timeZone}
               scenarioSetTitle={scenarioSetTitle}
               planningQuestion={planningQuestion}
               projectId={projectId}
@@ -855,6 +855,7 @@ export function ScenarioEntryRegistry({
               <ScenarioEntryCard
                 key={entry.id}
                 scenarioSetId={scenarioSetId}
+                timeZone={timeZone}
                 scenarioSetTitle={scenarioSetTitle}
                 planningQuestion={planningQuestion}
                 projectId={projectId}

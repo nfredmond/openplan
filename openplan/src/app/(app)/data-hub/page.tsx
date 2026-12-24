@@ -50,7 +50,7 @@ import {
 import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
 import { moduleMetadata } from "@/lib/ui/page-title";
 import { ReadFailureLog, type ReadResultLike } from "@/lib/ui/read-failures";
-import { todayInWorkspace } from "@/lib/time/workspace-calendar";
+import { formatRecordStamp, todayInWorkspace } from "@/lib/time/workspace-calendar";
 
 export const metadata = moduleMetadata("Data hub");
 
@@ -149,12 +149,6 @@ function titleize(value: string | null | undefined): string {
     .filter(Boolean)
     .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
     .join(" ");
-}
-
-function fmtDateTime(value: string | null | undefined): string {
-  if (!value) return "Unknown";
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString("en-US");
 }
 
 function toneForConnectorStatus(status: string): "info" | "success" | "warning" | "danger" | "neutral" {
@@ -471,7 +465,7 @@ export default async function DataHubPage() {
    * whether the schedule in the adopted feed has expired.
    */
   // Whether a schedule has ended is judged on the workspace's calendar day.
-  const todayIso = (await todayInWorkspace(supabase, workspaceId)).today;
+  const { today: todayIso, timeZone } = await todayInWorkspace(supabase, workspaceId);
   const transitFeedCard = describeTransitFeedRegistry({
     workspaceId,
     readFailed: Boolean(transitFeedsResult.error),
@@ -486,7 +480,7 @@ export default async function DataHubPage() {
     versionReadFailed: Boolean(transitFeedVersionsResult.error),
     currentVersions: (transitFeedVersionsResult.data ?? []) as TransitFeedVersionRow[],
     today: todayIso,
-    formatTimestamp: fmtDateTime,
+    formatTimestamp: (value) => formatRecordStamp(value, timeZone),
   });
 
   /**
@@ -698,7 +692,7 @@ export default async function DataHubPage() {
                       <div className="space-y-1.5">
                         <div className="flex flex-wrap items-start justify-between gap-3">
                           <h3 className="module-record-title">{connector.display_name}</h3>
-                          <p className="module-record-stamp">Updated {fmtDateTime(connector.updated_at)}</p>
+                          <p className="module-record-stamp">Updated {formatRecordStamp(connector.updated_at, timeZone)}</p>
                         </div>
                         <p className="module-record-summary line-clamp-2">
                           {connector.description || "No description yet."}
@@ -711,7 +705,7 @@ export default async function DataHubPage() {
                     <span className="module-record-chip">Key {connector.key}</span>
                     {connector.owner_label ? <span className="module-record-chip">Owner {connector.owner_label}</span> : null}
                     <span className="module-record-chip">Auth {titleize(connector.auth_mode)}</span>
-                    <span className="module-record-chip">Last sync {fmtDateTime(connector.last_sync_at)}</span>
+                    <span className="module-record-chip">Last sync {formatRecordStamp(connector.last_sync_at, timeZone)}</span>
                   </div>
 
                   {connector.endpoint_url ? (
@@ -828,7 +822,7 @@ export default async function DataHubPage() {
                         <div className="space-y-1.5">
                           <div className="flex flex-wrap items-start justify-between gap-3">
                             <h3 className="module-record-title text-[1.04rem]">{dataset.name}</h3>
-                            <p className="module-record-stamp">Updated {fmtDateTime(dataset.updated_at)}</p>
+                            <p className="module-record-stamp">Updated {formatRecordStamp(dataset.updated_at, timeZone)}</p>
                           </div>
                           <p className="module-record-summary line-clamp-2">
                             {dataset.coverage_summary || dataset.notes || "No description yet."}
@@ -920,7 +914,7 @@ export default async function DataHubPage() {
                       </div>
                       <div className="module-note text-sm">
                         <p className="font-medium text-foreground">Refresh status</p>
-                        <p className="mt-2">Last refreshed: {fmtDateTime(dataset.last_refreshed_at)}</p>
+                        <p className="mt-2">Last refreshed: {formatRecordStamp(dataset.last_refreshed_at, timeZone)}</p>
                         <p className="mt-1 break-all">
                           Schema: {dataset.schema_version || "Unknown"}
                           {dataset.checksum ? ` · ${dataset.checksum}` : ""}
@@ -981,7 +975,7 @@ export default async function DataHubPage() {
                         <div className="space-y-1.5">
                           <div className="flex flex-wrap items-start justify-between gap-3">
                             <h3 className="module-record-title">{job.job_name}</h3>
-                            <p className="module-record-stamp">Started {fmtDateTime(job.started_at || job.created_at)}</p>
+                            <p className="module-record-stamp">Started {formatRecordStamp(job.started_at || job.created_at, timeZone)}</p>
                           </div>
                           <p className="module-record-summary line-clamp-2">
                             {dataset
@@ -998,7 +992,7 @@ export default async function DataHubPage() {
 
                     <div className="module-record-meta">
                       {job.completed_at ? (
-                        <span className="module-record-chip">Completed {fmtDateTime(job.completed_at)}</span>
+                        <span className="module-record-chip">Completed {formatRecordStamp(job.completed_at, timeZone)}</span>
                       ) : null}
                       {typeof job.records_written === "number" ? (
                         <span className="module-record-chip">{job.records_written.toLocaleString("en-US")} records</span>

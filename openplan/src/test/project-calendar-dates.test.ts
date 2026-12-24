@@ -21,15 +21,7 @@ describe("project calendar dates", () => {
     expect(fmtDateTime("")).toBe("Unknown");
   });
 
-  it("keeps timestamps as local instants", () => {
-    const expected: Record<string, string> = {
-      UTC: "12/15/2026, 12:00:00 AM",
-      "America/Los_Angeles": "12/14/2026, 4:00:00 PM",
-      "Pacific/Kiritimati": "12/15/2026, 2:00:00 PM",
-    };
-    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    expect(fmtDateTime("2026-12-15T00:00:00Z")).toBe(
-      expected[zone] ?? new Date("2026-12-15T00:00:00Z").toLocaleString("en-US"),
-    );
+  it("names UTC on an instant printed without the workspace zone", () => {
+    expect(fmtDateTime("2026-12-15T00:00:00Z")).toBe("Dec 15, 2026, 12:00 AM UTC");
   });
 });

@@ -1,4 +1,6 @@
 import { getReportPacketWorkStatus, type ReportStatusTone } from "@/lib/reports/catalog";
+import { UTC_TIME_ZONE, formatRecordStamp, isDateOnly } from "@/lib/time/workspace-calendar";
+import { validTimeZone } from "@/lib/work/deadlines";
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   return value && typeof value === "object" && !Array.isArray(value)
@@ -271,16 +273,14 @@ export function formatRtpChapterStatusLabel(value: string | null | undefined): s
   return RTP_CHAPTER_STATUS_OPTIONS.find((option) => option.value === value)?.label ?? titleizeRtpValue(value);
 }
 
-export function formatRtpDateTime(value: string | null | undefined): string {
+/** "6/17/2027": a saved day stays that day; an instant is its day in `timeZone`. */
+export function formatRtpDate(value: string | null | undefined, timeZone: string = UTC_TIME_ZONE): string {
   if (!value) return "Unknown";
   const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString("en-US");
-}
-
-export function formatRtpDate(value: string | null | undefined): string {
-  if (!value) return "Unknown";
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleDateString("en-US");
+  if (Number.isNaN(parsed.getTime())) return value;
+  return parsed.toLocaleDateString("en-US", {
+    timeZone: isDateOnly(value) ? UTC_TIME_ZONE : (validTimeZone(timeZone) ?? UTC_TIME_ZONE),
+  });
 }
 
 export function rtpCycleStatusTone(status: string | null | undefined): "info" | "success" | "warning" | "danger" | "neutral" {
@@ -313,6 +313,7 @@ export function buildRtpCycleReadiness({
   adoptionTargetDate,
   publicReviewOpenAt,
   publicReviewCloseAt,
+  timeZone,
 }: {
   geographyLabel: string | null | undefined;
   horizonStartYear: number | null | undefined;
@@ -320,6 +321,8 @@ export function buildRtpCycleReadiness({
   adoptionTargetDate: string | null | undefined;
   publicReviewOpenAt: string | null | undefined;
   publicReviewCloseAt: string | null | undefined;
+  /** The workspace's zone, for the review window. UTC, named, when left out. */
+  timeZone?: string;
 }): RtpCycleReadinessSummary {
   const hasReviewWindow = Boolean(publicReviewOpenAt && publicReviewCloseAt);
   const checks: RtpCycleReadinessCheck[] = [
@@ -349,7 +352,7 @@ export function buildRtpCycleReadiness({
       label: "Public review window",
       ready: hasReviewWindow,
       detail: hasReviewWindow
-        ? `${formatRtpDateTime(publicReviewOpenAt)} to ${formatRtpDateTime(publicReviewCloseAt)}`
+        ? `${formatRecordStamp(publicReviewOpenAt, timeZone)} to ${formatRecordStamp(publicReviewCloseAt, timeZone)}`
         : "Add a public review open/close window before treating the cycle as review-ready.",
     },
   ];
@@ -394,6 +397,7 @@ export function buildRtpAdoptionRecordProofSummary({
   requiredChaptersCompleteCount,
   packetRecordCount,
   generatedPacketCount,
+  timeZone,
 }: {
   status: string | null | undefined;
   adoptionTargetDate: string | null | undefined;
@@ -404,6 +408,7 @@ export function buildRtpAdoptionRecordProofSummary({
   requiredChaptersCompleteCount: number;
   packetRecordCount: number;
   generatedPacketCount: number;
+  timeZone?: string;
 }): RtpAdoptionRecordProofSummary {
   const hasReviewWindow = Boolean(publicReviewOpenAt && publicReviewCloseAt);
   const readyChapterCount = requiredChaptersReadyForReviewCount + requiredChaptersCompleteCount;
@@ -423,7 +428,7 @@ export function buildRtpAdoptionRecordProofSummary({
       label: "Public review window",
       ready: hasReviewWindow,
       detail: hasReviewWindow
-        ? `Review window recorded from ${formatRtpDate(publicReviewOpenAt)} through ${formatRtpDate(publicReviewCloseAt)}.`
+        ? `Review window recorded from ${formatRtpDate(publicReviewOpenAt, timeZone)} through ${formatRtpDate(publicReviewCloseAt, timeZone)}.`
         : "Record both the public review open and close dates so the operator can verify the review record.",
     },
     {

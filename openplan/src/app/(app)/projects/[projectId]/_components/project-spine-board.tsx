@@ -6,7 +6,7 @@ import {
   formatProjectSpineReadinessStatus,
   type ProjectSpineReadinessRollup,
 } from "@/lib/projects/spine-readiness";
-import { fmtDateTime } from "./_helpers";
+import { formatRecordStamp } from "@/lib/time/workspace-calendar";
 
 // Links and freshness answer different questions. Keep both existing section anchors for saved links.
 
@@ -38,7 +38,9 @@ function readinessRailClass(readiness: string) {
 export function ProjectSpineBoard({
   summary,
   rollup,
+  timeZone,
 }: {
+  timeZone?: string;
   summary: ProjectSpineCrosslinkSummary;
   rollup: ProjectSpineReadinessRollup;
 }) {
@@ -183,8 +185,8 @@ export function ProjectSpineBoard({
             </dl>
 
             <p className="mt-5 text-xs leading-relaxed text-muted-foreground">
-              Latest source change: {rollup.latestSourceUpdatedAt ? fmtDateTime(rollup.latestSourceUpdatedAt) : "Not available"}
-              {rollup.reviewedAgainstAt ? ` · Reviewed against packet ${fmtDateTime(rollup.reviewedAgainstAt)}` : " · No generated packet baseline yet"}
+              Latest source change: {rollup.latestSourceUpdatedAt ? formatRecordStamp(rollup.latestSourceUpdatedAt, timeZone) : "Not available"}
+              {rollup.reviewedAgainstAt ? ` · Reviewed against packet ${formatRecordStamp(rollup.reviewedAgainstAt, timeZone)}` : " · No generated packet baseline yet"}
             </p>
             {firstCheck ? (
               <div className="mt-4 rounded-[0.55rem] border border-border/70 bg-card/70 p-3 text-sm leading-relaxed">
@@ -224,8 +226,8 @@ export function ProjectSpineBoard({
                       <p className="text-muted-foreground">{lane.detail}</p>
                     </details>
                     <p className="mt-1 text-label text-muted-foreground">
-                      Source {lane.latestSourceUpdatedAt ? fmtDateTime(lane.latestSourceUpdatedAt) : "not recorded"}
-                      {lane.reviewedAgainstAt ? ` · Baseline ${fmtDateTime(lane.reviewedAgainstAt)}` : " · No packet baseline"}
+                      Source {lane.latestSourceUpdatedAt ? formatRecordStamp(lane.latestSourceUpdatedAt, timeZone) : "not recorded"}
+                      {lane.reviewedAgainstAt ? ` · Baseline ${formatRecordStamp(lane.reviewedAgainstAt, timeZone)}` : " · No packet baseline"}
                     </p>
                   </div>
                 </div>

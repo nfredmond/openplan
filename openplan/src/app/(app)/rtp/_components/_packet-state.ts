@@ -3,7 +3,7 @@ import {
   PACKET_FRESHNESS_LABELS,
   PACKET_POSTURE_LABELS,
 } from "@/lib/reports/packet-labels";
-import { formatRtpDateTime } from "@/lib/rtp/catalog";
+import { formatRecordStamp } from "@/lib/time/workspace-calendar";
 import { formatUsdWholeAmount } from "./_helpers";
 import type {
   PacketAttention,
@@ -290,6 +290,7 @@ export function buildPacketActivityTrace(input: {
   packetReport: RtpPacketReportRow | null;
   packetFreshness: { label: string };
   packetAttention: PacketAttention;
+  timeZone: string;
 }) {
   if (!input.packetReport) {
     return {
@@ -303,7 +304,7 @@ export function buildPacketActivityTrace(input: {
     return {
       label: "Record created",
       tone: "info" as const,
-      detail: `Packet record updated ${formatRtpDateTime(input.packetReport.updated_at)} and still awaiting its first generated artifact.`,
+      detail: `Packet record updated ${formatRecordStamp(input.packetReport.updated_at, input.timeZone)} and still awaiting its first generated artifact.`,
     };
   }
 
@@ -311,7 +312,7 @@ export function buildPacketActivityTrace(input: {
     return {
       label: "Artifact drift detected",
       tone: "warning" as const,
-      detail: `Latest ${input.packetReport.latest_artifact_kind ?? "packet"} artifact was generated ${formatRtpDateTime(input.packetReport.generated_at)}, but layout drift now requires a preset reset.`,
+      detail: `Latest ${input.packetReport.latest_artifact_kind ?? "packet"} artifact was generated ${formatRecordStamp(input.packetReport.generated_at, input.timeZone)}, but layout drift now requires a preset reset.`,
     };
   }
 
@@ -319,14 +320,14 @@ export function buildPacketActivityTrace(input: {
     return {
       label: "Artifact behind source",
       tone: "info" as const,
-      detail: `Latest ${input.packetReport.latest_artifact_kind ?? "packet"} artifact was generated ${formatRtpDateTime(input.packetReport.generated_at)} and should be refreshed from current cycle state.`,
+      detail: `Latest ${input.packetReport.latest_artifact_kind ?? "packet"} artifact was generated ${formatRecordStamp(input.packetReport.generated_at, input.timeZone)} and should be refreshed from current cycle state.`,
     };
   }
 
   return {
     label: "Artifact current",
     tone: "success" as const,
-    detail: `Latest ${input.packetReport.latest_artifact_kind ?? "packet"} artifact was generated ${formatRtpDateTime(input.packetReport.generated_at)}, remains current, and is ready for release review.`,
+    detail: `Latest ${input.packetReport.latest_artifact_kind ?? "packet"} artifact was generated ${formatRecordStamp(input.packetReport.generated_at, input.timeZone)}, remains current, and is ready for release review.`,
   };
 }
 

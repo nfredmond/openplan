@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { StateBlock } from "@/components/ui/state-block";
 import { OperatorDetail } from "@/components/ui/read-failure-notice";
 import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-membership-required";
+import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import { buildProjectFundingStackSummary } from "@/lib/projects/funding";
 import { resolveRtpFundingFollowThrough } from "@/lib/operations/grants-links";
@@ -222,6 +223,7 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
     );
   }
 
+  const calendarRead = loadWorkspaceCalendar(supabase, membership.workspace_id);
   const [rtpCyclesResult, defaultModelingClaimResult] = await Promise.all([
     // Scoped to the active workspace — RLS grants ALL memberships, so the
     // filter-free version merged every workspace's cycles into one registry
@@ -250,6 +252,7 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
   // a plan update that already exists. Classify first (a pending migration has a
   // truer thing to say), then collect and disclose what is left.
   const reads = new ReadFailureLog();
+  const { timeZone } = await calendarRead;
   const rtpCyclesReadFailed = classifyRead(reads, "the RTP cycles in this workspace", rtpCyclesResult) === "failed";
   const rtpCyclesData = rtpCyclesResult.error ? [] : (rtpCyclesResult.data ?? []);
   classifyRead(reads, "the default modeling run for this workspace", defaultModelingClaimResult);
@@ -472,6 +475,7 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
         adoptionTargetDate: cycle.adoption_target_date,
         publicReviewOpenAt: cycle.public_review_open_at,
         publicReviewCloseAt: cycle.public_review_close_at,
+        timeZone,
       });
       const packetFreshness = packetReport
         ? getReportPacketFreshness({
@@ -628,6 +632,7 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
           packetReport,
           packetFreshness,
           packetAttention,
+          timeZone,
         }),
         packetScanCue: buildPacketScanCue({
           packetAttention,
@@ -890,6 +895,7 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
 
       <div className="module-grid-layout mt-6 gap-6 xl:grid-cols-[minmax(0,1.35fr)_minmax(24rem,0.9fr)]">
         <RtpCycleRegistryTable
+          timeZone={timeZone}
           typedCycles={typedCycles}
           allCyclesCount={allCycles.length}
           recentQueueCyclesCount={allCycles.filter((cycle) => cycle.packetQueueTrace.isRecent).length}

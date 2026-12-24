@@ -17,6 +17,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { navLabel } from "@/components/nav/nav-registry";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { EmptyState, StateBlock } from "@/components/ui/state-block";
+import { formatRecordStamp, loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-membership-required";
 import {
@@ -115,12 +116,6 @@ type CampaignCategoryRow = {
   updated_at: string | null;
 };
 
-function fmtDateTime(value: string | null | undefined): string {
-  if (!value) return "Unknown";
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString("en-US");
-}
-
 export default async function EngagementPage({
   searchParams,
 }: {
@@ -165,6 +160,7 @@ export default async function EngagementPage({
   // `a-page-may-not-discard-a-read-error.test.ts`, which scans page source and
   // cannot tell a quotation from the defect. That is deliberate on its part.)
   const reads = new ReadFailureLog();
+  const calendarRead = loadWorkspaceCalendar(supabase, membership.workspace_id);
 
   const [campaignsResult, projectsResult] = await Promise.all([
     supabase
@@ -174,6 +170,7 @@ export default async function EngagementPage({
       .order("updated_at", { ascending: false }),
     supabase.from("projects").select("id, name").eq("workspace_id", membership.workspace_id).order("updated_at", { ascending: false }),
   ]);
+  const { timeZone } = await calendarRead;
 
   const campaignsUnreadable = reads.check("your engagement campaigns", campaignsResult);
   const projectsUnreadable = reads.check("this workspace's projects", projectsResult);
@@ -540,7 +537,7 @@ export default async function EngagementPage({
                         <h3 className="module-record-title transition group-hover:text-primary">
                           {campaign.title}
                         </h3>
-                        <p className="module-record-stamp shrink-0">Updated {fmtDateTime(campaign.updated_at)}</p>
+                        <p className="module-record-stamp shrink-0">Updated {formatRecordStamp(campaign.updated_at, timeZone)}</p>
                       </div>
                       <p className="module-record-summary line-clamp-2">
                         {campaign.summary || "No summary yet."}

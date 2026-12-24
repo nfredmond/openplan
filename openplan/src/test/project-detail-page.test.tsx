@@ -4,6 +4,8 @@ import { createFakeSupabase, type Db } from "./helpers/fake-my-work-tables";
 import { buildProjectJurisdictionReadinessExportPayload } from "@/lib/jurisdiction-readiness/payload";
 import { jurisdictionReadinessRegistrySha256 } from "@/lib/jurisdiction-readiness/custody";
 import { projectBudgetSnapshotFixture, type BudgetAnswer } from "./helpers/project-budget-snapshot";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { isValidElement, type ComponentPropsWithoutRef, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -88,7 +90,8 @@ const projectEqMock = vi.fn(() => ({ single: projectSingleMock, maybeSingle: pro
 const projectSelectMock = vi.fn(() => ({ eq: projectEqMock }));
 
 const workspaceSingleMock = vi.fn();
-const workspaceEqMock = vi.fn(() => ({ single: workspaceSingleMock }));
+const workspaceCalendarMock = vi.fn();
+const workspaceEqMock = vi.fn(() => ({ single: workspaceSingleMock, maybeSingle: workspaceCalendarMock }));
 const workspaceSelectMock = vi.fn(() => ({ eq: workspaceEqMock }));
 
 const runsLimitMock = vi.fn();
@@ -1507,6 +1510,20 @@ describe("ProjectDetailPage", () => {
     expect(
       screen.getByText(/template registered for this workspace's own jurisdiction/)
     ).toBeInTheDocument();
+  });
+
+  it("prints its times on the workspace clock", async () => {
+    workspaceCalendarMock.mockResolvedValue({ data: { time_zone: "America/Los_Angeles", home_country_code: "US" }, error: null });
+    await renderPage();
+    // Saved at 21:10 UTC.
+    expect(document.body).toHaveTextContent("Updated Mar 28, 2026, 2:10 PM PDT");
+  });
+
+  it("hands the workspace zone to every section that prints a time", () => {
+    const source = readFileSync(path.join(process.cwd(), "src/app/(app)/projects/[projectId]/page.tsx"), "utf8");
+    for (const section of ["ProjectFundingPanel", "ProjectEvidenceAndActivity", "ProjectDocumentsPanel", "ProjectRiskAndDecisionLog", "ProjectActivityTimeline"]) {
+      expect(source, section).toMatch(new RegExp(`<${section}\\s+timeZone=\\{timeZone\\}`));
+    }
   });
 
   it("names the workspace's home geography when the project has no study area", async () => {

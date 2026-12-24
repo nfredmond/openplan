@@ -31,7 +31,7 @@ import {
   reportStatusTone,
 } from "@/lib/reports/catalog";
 import { PACKET_FRESHNESS_LABELS } from "@/lib/reports/packet-labels";
-import { fmtDateTime, titleize, toneForStatus } from "./_helpers";
+import { titleize, toneForStatus } from "./_helpers";
 import type {
   AvailableModelRun,
   ExistingRtpLink,
@@ -39,6 +39,7 @@ import type {
   ProjectRow,
   RtpCycleRow,
 } from "./_types";
+import { formatRecordStamp } from "@/lib/time/workspace-calendar";
 
 type ProjectReportEnriched = ProjectReportRow & {
   packetFreshness: ReturnType<typeof getReportPacketFreshness>;
@@ -61,6 +62,7 @@ type ProjectGrantModelingEvidence = {
 };
 
 type ProjectPostureHeaderProps = {
+  timeZone?: string;
   project: ProjectRow;
   workspaceName: string | null;
   /** An unreadable workspace or an unsupported template leaves review unavailable. */
@@ -150,6 +152,7 @@ export function ProjectPostureHeader({
   projectGrantModelingEvidence,
   projectGrantModelingReadiness,
   projectGrantModelingSupport,
+  timeZone,
 }: ProjectPostureHeaderProps) {
   // Rendered unconditionally when a binding exists, so the disclosure cannot be
   // lost by forgetting a branch; `isJurisdictionAssumed` decides how loudly.
@@ -187,7 +190,7 @@ export function ProjectPostureHeader({
             <span className="module-record-chip"><span>Type</span><strong>{titleize(project.plan_type)}</strong></span>
           </div>
           <p className="text-label text-muted-foreground">
-            {titleize(project.delivery_phase)} · Delivery {titleize(projectControlsSummary.controlHealth)}{rtpReadable && linkedRtpCycleCount > 0 ? ` · RTP ${linkedRtpCycleCount} linked` : ""} · {workspaceName ?? "Unknown workspace"} · Updated {fmtDateTime(project.updated_at)}
+            {titleize(project.delivery_phase)} · Delivery {titleize(projectControlsSummary.controlHealth)}{rtpReadable && linkedRtpCycleCount > 0 ? ` · RTP ${linkedRtpCycleCount} linked` : ""} · {workspaceName ?? "Unknown workspace"} · Updated {formatRecordStamp(project.updated_at, timeZone)}
           </p>
           {/*
             No heading here. The project's name is the PAGE's `h1`, rendered

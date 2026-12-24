@@ -1,7 +1,7 @@
 import { FileClock } from "lucide-react";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { fmtDateTime } from "./_helpers";
 import type { TimelineItem } from "./_types";
+import { formatRecordStamp } from "@/lib/time/workspace-calendar";
 
 /**
  * The project's one activity feed, lifted out of the evidence panel so it sits
@@ -11,7 +11,8 @@ import type { TimelineItem } from "./_types";
  * The feed itself is unchanged: same ordering (the page still builds it with
  * `buildProjectTimelineItems`), same empty sentence, same two-column grid.
  */
-export function ProjectActivityTimeline({ timelineItems, deliverableReadState = "readable" }: {
+export function ProjectActivityTimeline({ timelineItems, deliverableReadState = "readable", timeZone }: {
+  timeZone?: string;
   timelineItems: TimelineItem[];
   deliverableReadState?: "readable" | "pending" | "unreadable";
 }) {
@@ -45,7 +46,7 @@ export function ProjectActivityTimeline({ timelineItems, deliverableReadState = 
                 <div className="space-y-1.5">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <h3 className="module-record-title">{item.title}</h3>
-                    <p className="module-record-stamp">{fmtDateTime(item.at)}</p>
+                    <p className="module-record-stamp">{formatRecordStamp(item.at, timeZone)}</p>
                   </div>
                   <p className="module-record-summary">{item.description}</p>
                 </div>

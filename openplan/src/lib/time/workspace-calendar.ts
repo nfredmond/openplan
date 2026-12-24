@@ -28,7 +28,7 @@
  * `isDeadlinePast` rule: only once that day has ended everywhere.
  */
 
-import { calendarDateInTimeZone, isDeadlinePast, validTimeZone } from "@/lib/work/deadlines";
+import { calendarDateInTimeZone, formatWorkDeadlineDate, isDeadlinePast, validTimeZone } from "@/lib/work/deadlines";
 
 export const UTC_TIME_ZONE = "UTC";
 
@@ -211,6 +211,33 @@ export function formatWorkspaceRecordTime(
   if (!value) return "date not recorded";
   const label = calendar ? timeZoneInputLabel(calendar) : "UTC, workspace calendar unavailable";
   return formatRecordedMoment(value, calendar?.timeZone ?? UTC_TIME_ZONE, label) ?? "date unavailable";
+}
+
+/**
+ * A short stamp for a list or a card: "Dec 24, 2026, 5:10 PM PST". The zone is
+ * always named, because the reader may sit in another one. A date-only value is
+ * the day alone. A missing value is "Unknown", and a value with no readable
+ * instant is printed as stored.
+ */
+export function formatRecordStamp(value: string | null | undefined, timeZone: string = UTC_TIME_ZONE): string {
+  if (!value) return "Unknown";
+  const text = String(value).trim();
+  const parsed = new Date(text);
+  if (DATE_ONLY.test(text)) {
+    // "2026-02-31" would roll into March. Print an impossible day as stored.
+    const real = !Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(text);
+    return real ? (formatWorkDeadlineDate(text) ?? value) : value;
+  }
+  if (!EXPLICIT_OFFSET.test(text) || Number.isNaN(parsed.getTime())) return value;
+  return parsed.toLocaleString("en-US", {
+    timeZone: validTimeZone(timeZone) ?? UTC_TIME_ZONE,
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZoneName: "short",
+  });
 }
 
 /** Whether a value is a calendar day (`YYYY-MM-DD`) rather than an instant. */

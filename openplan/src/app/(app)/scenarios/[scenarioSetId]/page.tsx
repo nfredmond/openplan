@@ -17,6 +17,7 @@ import { RecordHubHeader } from "@/components/ui/record-hub-header";
 import { StateBlock } from "@/components/ui/state-block";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { resolvePageTab, unreadableLanes, type PageTabDefinition } from "@/lib/ui/page-tabs";
+import { formatRecordStamp, loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import {
   getReportPacketFreshness,
@@ -107,12 +108,6 @@ type ScenarioTripGenModelRunRow = {
 
 type ScenarioTabKey = "overview" | "alternatives" | "comparisons" | "edit";
 
-function formatStamp(value: string | null | undefined): string {
-  if (!value) return "Unknown";
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString("en-US");
-}
-
 /**
  * Classify one `model_runs` read before collecting it.
  *
@@ -187,6 +182,7 @@ export default async function ScenarioSetDetailPage({
 
   const scenarioSet = scenarioSetData as ScenarioSetRow;
 
+  const calendarRead = loadWorkspaceCalendar(supabase, scenarioSet.workspace_id);
   const [projectResult, entriesResult, runsResult, modelsResult] = await Promise.all([
     supabase
       .from("projects")
@@ -214,6 +210,7 @@ export default async function ScenarioSetDetailPage({
       .eq("scenario_set_id", scenarioSet.id)
       .order("updated_at", { ascending: false }),
   ]);
+  const { timeZone } = await calendarRead;
 
   const project = projectResult.data;
   const projectUnreadable = reads.check("the parent project", projectResult);
@@ -898,6 +895,7 @@ export default async function ScenarioSetDetailPage({
           ) : null}
           <ScenarioEntryComposer scenarioSetId={scenarioSet.id} hasBaseline={Boolean(baselineEntry)} runs={runsData ?? []} />
           <ScenarioEntryRegistry
+            timeZone={timeZone}
             scenarioSetId={scenarioSet.id}
             scenarioSetTitle={scenarioSet.title}
             planningQuestion={scenarioSet.planning_question}
@@ -1176,7 +1174,7 @@ export default async function ScenarioSetDetailPage({
                             {snapshot.summary || "No summary yet. Add a durable narrative so downstream reports can reuse this comparison cleanly."}
                           </p>
                           <p className="text-sm text-muted-foreground">
-                            {snapshot.candidateEntry?.label ?? "Unknown alternative"} vs {snapshot.baselineEntry?.label ?? "Unknown baseline"} · Updated {formatStamp(snapshot.updated_at)}
+                            {snapshot.candidateEntry?.label ?? "Unknown alternative"} vs {snapshot.baselineEntry?.label ?? "Unknown baseline"} · Updated {formatRecordStamp(snapshot.updated_at, timeZone)}
                           </p>
                         </div>
                       </div>

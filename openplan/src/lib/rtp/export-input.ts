@@ -64,6 +64,7 @@ import {
   type RtpExportNormalizedLinkedProject,
 } from "@/lib/rtp/export";
 import { buildRtpFiscalConstraint } from "@/lib/rtp/fiscal-constraint";
+import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import {
   loadRtpFinancialElement,
   type RtpFinancialElementSupabaseLike,
@@ -899,6 +900,8 @@ export async function buildRtpCycleExportInput(input: {
         })
       );
 
+  const { timeZone } = await loadWorkspaceCalendar(supabase, cycle.workspace_id);
+
   const fiscalConstraint = buildRtpFiscalConstraint({
     cycleHorizonStartYear: cycle.horizon_start_year,
     cycleHorizonEndYear: cycle.horizon_end_year,
@@ -947,6 +950,7 @@ export async function buildRtpCycleExportInput(input: {
         fiscalConstraint,
         horizonBands: financialElement.bands,
         transcriptions,
+        timeZone,
         commentResponse: buildRtpCommentResponseRecord({
           campaigns: commentResponseLoad.campaigns,
           comments: commentResponseLoad.comments,

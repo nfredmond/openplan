@@ -10,9 +10,9 @@ import {
   type DocumentLibraryResult,
   type DocumentSourceOutcome,
 } from "@/lib/document-library/types";
-import { fmtDateTime } from "./_helpers";
 import { ProjectEvidenceBundlePanel } from "./project-evidence-bundle-panel";
 import { ProjectDecisionPackagePanel } from "./project-decision-package-panel";
+import { formatRecordStamp } from "@/lib/time/workspace-calendar";
 
 /**
  * The project's slice of the Document Library: every file OpenPlan holds or
@@ -33,6 +33,7 @@ import { ProjectDecisionPackagePanel } from "./project-decision-package-panel";
  *   inventory.
  */
 type ProjectDocumentsPanelProps = {
+  timeZone?: string;
   library: DocumentLibraryResult;
   projectId: string;
   canGenerateEvidenceBundle: boolean;
@@ -64,9 +65,9 @@ type SourceGroup = {
   entries: DocumentLibraryEntry[];
 };
 
-function entryRow(entry: DocumentLibraryEntry) {
+function entryRow(entry: DocumentLibraryEntry, timeZone?: string) {
   const meta = [
-    entry.createdAt ? fmtDateTime(entry.createdAt) : null,
+    entry.createdAt ? formatRecordStamp(entry.createdAt, timeZone) : null,
     entry.byteSize !== null ? formatByteSize(entry.byteSize) : null,
   ].filter(Boolean);
   return (
@@ -98,7 +99,7 @@ function entryRow(entry: DocumentLibraryEntry) {
   );
 }
 
-function sourceGroupBlock({ source, outcome, entries }: SourceGroup) {
+function sourceGroupBlock({ source, outcome, entries }: SourceGroup, timeZone?: string) {
   return (
     <div key={source.id} className="space-y-2">
       <h3 className="module-section-label">
@@ -117,13 +118,13 @@ function sourceGroupBlock({ source, outcome, entries }: SourceGroup) {
           operator can act on the database&apos;s message below.
         </p>
       ) : (
-        <div className="module-record-list">{entries.map(entryRow)}</div>
+        <div className="module-record-list">{entries.map((entry) => entryRow(entry, timeZone))}</div>
       )}
     </div>
   );
 }
 
-export function ProjectDocumentsPanel({ library, projectId, canGenerateEvidenceBundle }: ProjectDocumentsPanelProps) {
+export function ProjectDocumentsPanel({ library, projectId, canGenerateEvidenceBundle, timeZone }: ProjectDocumentsPanelProps) {
   // Canonical source order comes from the library, not this panel. A source is
   // shown when it contributed files OR when its read could not answer — a
   // failed source hidden from the shelf is the read-failure-as-absence defect
@@ -176,7 +177,7 @@ export function ProjectDocumentsPanel({ library, projectId, canGenerateEvidenceB
               {describeDocumentLibraryOrdering(library.limitPerSource)}
             </p>
           ) : null}
-          {groups.map(sourceGroupBlock)}
+          {groups.map((group) => sourceGroupBlock(group, timeZone))}
           {failureMessages.length > 0 ? (
             <p className="text-label text-muted-foreground">{failureMessages.join(" · ")}</p>
           ) : null}

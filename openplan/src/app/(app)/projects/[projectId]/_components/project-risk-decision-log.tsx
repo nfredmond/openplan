@@ -7,7 +7,6 @@ import {
 } from "@/components/projects/record-assignee";
 import { RecordAssigneeControl } from "@/components/projects/record-assignee-control";
 import {
-  fmtDateTime,
   titleize,
   toneForDecision,
   toneForRiskSeverity,
@@ -18,8 +17,10 @@ import type {
   MeetingRow,
   RiskRow,
 } from "./_types";
+import { formatRecordStamp } from "@/lib/time/workspace-calendar";
 
 type ProjectRiskAndDecisionLogProps = {
+  timeZone?: string;
   /**
    * Required, not optional, on purpose: the risk and issue status controls
    * PATCH `/api/projects/{projectId}/records/{recordId}`, so without it they
@@ -86,6 +87,7 @@ export function ProjectRiskAndDecisionLog({
   decisionsReadFailed = false,
   meetingsReadFailed = false,
   assigneeRoster,
+  timeZone,
 }: ProjectRiskAndDecisionLogProps) {
   return (
     <>
@@ -221,7 +223,7 @@ export function ProjectRiskAndDecisionLog({
                     <div className="space-y-1.5">
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <h3 className="module-record-title">{decision.title}</h3>
-                        {decision.decided_at ? <p className="module-record-stamp">{fmtDateTime(decision.decided_at)}</p> : null}
+                        {decision.decided_at ? <p className="module-record-stamp">{formatRecordStamp(decision.decided_at, timeZone)}</p> : null}
                       </div>
                       <p className="module-record-summary">{decision.rationale}</p>
                     </div>
@@ -262,7 +264,7 @@ export function ProjectRiskAndDecisionLog({
                     <div className="space-y-1.5">
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <h3 className="module-record-title">{meeting.title}</h3>
-                        {meeting.meeting_at ? <p className="module-record-stamp">{fmtDateTime(meeting.meeting_at)}</p> : null}
+                        {meeting.meeting_at ? <p className="module-record-stamp">{formatRecordStamp(meeting.meeting_at, timeZone)}</p> : null}
                       </div>
                       {meeting.attendees_summary ? (
                         <p className="text-xs text-muted-foreground">Attendees: {meeting.attendees_summary}</p>

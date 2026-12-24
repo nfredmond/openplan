@@ -208,7 +208,7 @@ describe("the project review tells an unread log apart from an empty one", () =>
       outstandingDisclosed: false,
       actionDisclosed: false,
       supersededReason: null,
-      date: `Latest decision · ${new Date("2026-12-15T16:00:00Z").toLocaleString("en-US")}`,
+      date: "Latest decision · Dec 15, 2026, 4:00 PM UTC",
     });
   });
 });

@@ -75,9 +75,10 @@ export function ProjectOverviewTab({
         rtpPostureUpdatedAt={project.rtp_posture_updated_at}
         aerialPosture={aerialCachedPosture}
         aerialPostureUpdatedAt={aerialCachedPostureUpdatedAt}
+        timeZone={postureHeader.timeZone}
       />
 
-      <ProjectSpineBoard summary={spineSummary} rollup={spineRollup} />
+      <ProjectSpineBoard summary={spineSummary} rollup={spineRollup} timeZone={postureHeader.timeZone} />
 
       <nav aria-label="Related work" className="flex flex-wrap gap-x-5 gap-y-2 text-sm font-medium underline underline-offset-4">
         <Link href={`/projects/${project.id}`}>Project overview</Link>
@@ -93,6 +94,7 @@ export function ProjectOverviewTab({
           projectId={project.id}
           canRecordDecision={canRecordDecision}
           runOptions={stageGateRunOptions}
+          timeZone={postureHeader.timeZone}
         />
       ) : (
         <section id="project-governance" tabIndex={-1} aria-labelledby="project-review-heading" className="module-section-surface scroll-mt-24">

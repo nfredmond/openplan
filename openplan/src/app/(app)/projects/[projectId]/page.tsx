@@ -37,6 +37,7 @@ import { PageTabNav } from "@/components/ui/page-tab-nav";
 import { PageTabPanel } from "@/components/ui/page-tab-panel";
 import { PAGE_TAB_QUERY_KEY, resolvePageTab } from "@/lib/ui/page-tabs";
 import { buildProjectTabs } from "./_components/_tabs";
+import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import { collectUnlessPending, laneOutcome, laneRows, looksLikePendingSchema } from "./_components/_read-lanes";
 import { countedReadWithheldReason, loadObligationCompletedOnByAwardId } from "./_components/_funding-reads";
@@ -199,6 +200,7 @@ export default async function ProjectDetailPage({
   const workspaceRead = extended.error ? await readWorkspace(workspaceCoreColumns) : extended;
   const row = workspaceRead.data as WorkspaceRow | null;
   const workspaceData = !workspaceRead.error && row?.id === project.workspace_id ? row : null;
+  const calendarRead = loadWorkspaceCalendar(supabase, project.workspace_id);
   const { binding: stageGateBinding, unavailableReason: reviewUnavailableReason } =
     resolveBoundStageGateTemplate(workspaceData, workspaceRead.error);
 
@@ -212,6 +214,7 @@ export default async function ProjectDetailPage({
     .eq("project_id", project.id)
     .order("created_at", { ascending: true });
 
+  const { timeZone } = await calendarRead;
   const corridorLane = laneOutcome(reads, "corridors drawn on this project", projectCorridorResult);
   const projectCorridorsPending = corridorLane.pending;
   const projectCorridors = (corridorLane.rows as ProjectCorridorRow[]).map(serializeProjectCorridor);
@@ -1213,6 +1216,7 @@ export default async function ProjectDetailPage({
       <PageTabPanel tabKey="overview" active={activeTab === "overview"}>
         <ProjectOverviewTab contractSection={await ProjectContracts({projectId:project.id,workspaceId:project.workspace_id})}
           postureHeader={{
+            timeZone,
             project,
             workspaceName: workspaceData?.name ?? null,
             stageGateBinding,
@@ -1306,6 +1310,7 @@ export default async function ProjectDetailPage({
       <PageTabPanel tabKey="funding" active={activeTab === "funding"}>
           <ProjectEstimatedCostEditor project={project} canWrite={canAccessWorkspaceAction("plans.write", projectRole)} documents={documentsLane.library.entries} estimateSource={documentsLane.estimateSource} />
           <ProjectFundingPanel
+            timeZone={timeZone}
             projectId={project.id}
             workspaceId={project.workspace_id}
             canWriteAwards={canAccessWorkspaceAction("programs.write", projectRole)}
@@ -1374,6 +1379,7 @@ export default async function ProjectDetailPage({
           />
 
           <ProjectEvidenceAndActivity
+            timeZone={timeZone}
             dataHubMigrationPending={dataHubMigrationPending}
             linkedDatasets={linkedDatasets}
             linkedDatasetsReadFailed={datasetLinkLane.failed}
@@ -1389,13 +1395,14 @@ export default async function ProjectDetailPage({
             projectPlaceLabel={project.place_label ?? null}
           />
 
-          <ProjectDocumentsPanel library={documentsLane.library} projectId={project.id} canGenerateEvidenceBundle={canAccessWorkspaceAction("programs.write", projectRole)} />
+          <ProjectDocumentsPanel timeZone={timeZone} library={documentsLane.library} projectId={project.id} canGenerateEvidenceBundle={canAccessWorkspaceAction("programs.write", projectRole)} />
       </PageTabPanel>
 
       <PageTabPanel tabKey="record" active={activeTab === "record"}>
           <ProjectRecordComposer projectId={project.id} workspaceId={project.workspace_id} recordTypes={["risk", "issue", "decision", "meeting"]} />
 
           <ProjectRiskAndDecisionLog
+            timeZone={timeZone}
             projectId={project.id}
             workspaceId={project.workspace_id}
             canWrite={canAccessWorkspaceAction("plans.write", projectRole)}
@@ -1410,7 +1417,7 @@ export default async function ProjectDetailPage({
             assigneeRoster={assigneeRoster}
           />
 
-          <ProjectActivityTimeline timelineItems={timelineItems} deliverableReadState={deliverableReadState} />
+          <ProjectActivityTimeline timeZone={timeZone} timelineItems={timelineItems} deliverableReadState={deliverableReadState} />
       </PageTabPanel>
     </section>
   );

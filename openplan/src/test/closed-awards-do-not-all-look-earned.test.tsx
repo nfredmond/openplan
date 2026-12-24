@@ -1,3 +1,4 @@
+import type { ComponentProps } from "react";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
@@ -69,7 +70,9 @@ function closedAward(closure: ClosureColumns) {
   };
 }
 
-function renderPanelWithAward(closure: ClosureColumns) {
+type PanelProps = ComponentProps<typeof ProjectFundingPanel>;
+
+function renderPanelWithAward(closure: ClosureColumns, extra: Partial<PanelProps> = {}) {
   const awards = [closedAward(closure)];
 
   return render(
@@ -101,6 +104,7 @@ function renderPanelWithAward(closure: ClosureColumns) {
       unlinkedProjectInvoices={[]}
       unlinkedProjectInvoiceSummary={summarizeBillingInvoiceRecords([])}
       comparisonBackedFundingReport={null}
+      {...extra}
     />
   );
 }
@@ -122,6 +126,24 @@ describe("a closed funding award on the project funding lane", () => {
     expect(spendingStatusBadgeClasses()).toContain(SUCCESS_TONE);
     expect(screen.getByText("Closed out on invoice coverage")).toBeInTheDocument();
     expect(screen.getByText(/Paid invoices covered the full awarded amount/i)).toBeInTheDocument();
+  });
+
+  it("prints its times on the workspace clock and a published close as a day", () => {
+    const opportunity = {
+      id: "opp-1",
+      title: "Published notice",
+      opportunity_status: "open",
+      decision_state: "monitor",
+      closes_at: "2027-01-15T23:59:59+00:00",
+      updated_at: "2026-05-02T18:00:00.000Z",
+    };
+    renderPanelWithAward(
+      { closure_basis: "earned_coverage", closed_at: "2026-05-02T02:00:00.000Z" },
+      { timeZone: "America/Los_Angeles", fundingOpportunities: [opportunity] as unknown as PanelProps["fundingOpportunities"] }
+    );
+
+    expect(screen.getByText("Closed May 1, 2026, 7:00 PM PDT")).toBeInTheDocument();
+    expect(screen.getByText(/Closes Jan 15, 2027 \(deadline time per NOFO\)/)).toBeInTheDocument();
   });
 
   it("identifies the released balance without saying the full award was spent", () => {

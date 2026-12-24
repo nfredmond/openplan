@@ -91,6 +91,7 @@ const PRIOR = cycle({ id: "cycle-prior", title: "2020 Regional Transportation Pl
 function renderTable(overrides: Partial<Parameters<typeof RtpCycleRegistryTable>[0]> = {}) {
   return render(
     <RtpCycleRegistryTable
+      timeZone="UTC"
       typedCycles={[CURRENT]}
       allCyclesCount={1}
       recentQueueCyclesCount={0}

@@ -4,6 +4,7 @@ import { ArrowLeft, BookOpenText } from "lucide-react";
 import { CartographicSurfaceWide } from "@/components/cartographic/cartographic-surface-wide";
 import { EmptyState, StateBlock } from "@/components/ui/state-block";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { formatRecordStamp, loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-membership-required";
 import { engagementStatusTone, titleizeEngagementValue } from "@/lib/engagement/catalog";
@@ -13,7 +14,6 @@ import {
   formatRtpChapterStatusLabel,
   formatRtpCycleStatusLabel,
   formatRtpDate,
-  formatRtpDateTime,
   formatRtpPortfolioRoleLabel,
   rtpChapterStatusTone,
   rtpCycleStatusTone,
@@ -207,6 +207,7 @@ export default async function RtpCycleDocumentPage({ params }: RouteContext) {
   // its sections failed to load instead of reading as a plan that has none.
   const reads = new ReadFailureLog();
 
+  const calendarRead = loadWorkspaceCalendar(supabase, membership.workspace_id);
   const [chaptersResult, linksResult, campaignsResult] = await Promise.all([
     supabase
       .from("rtp_cycle_chapters")
@@ -249,7 +250,9 @@ export default async function RtpCycleDocumentPage({ params }: RouteContext) {
     }
   }
 
+  const { timeZone } = await calendarRead;
   const readiness = buildRtpCycleReadiness({
+    timeZone,
     geographyLabel: cycle.geography_label,
     horizonStartYear: cycle.horizon_start_year,
     horizonEndYear: cycle.horizon_end_year,
@@ -330,7 +333,7 @@ export default async function RtpCycleDocumentPage({ params }: RouteContext) {
           {cycle.summary?.trim() ||
             "No summary yet. On the plan's working page, write a few lines about what this update covers and why it matters. It is the first thing a board member reads."}
         </p>
-        <p className="mt-3 text-sm text-muted-foreground">Last changed {formatRtpDateTime(cycle.updated_at)}</p>
+        <p className="mt-3 text-sm text-muted-foreground">Last changed {formatRecordStamp(cycle.updated_at, timeZone)}</p>
       </header>
 
       <div className="mt-12 grid gap-10 xl:grid-cols-[15rem_minmax(0,1fr)]">
@@ -385,7 +388,7 @@ export default async function RtpCycleDocumentPage({ params }: RouteContext) {
                 <dt className="text-sm text-muted-foreground">Public review</dt>
                 <dd>
                   {cycle.public_review_open_at && cycle.public_review_close_at
-                    ? `${formatRtpDate(cycle.public_review_open_at)} → ${formatRtpDate(cycle.public_review_close_at)}`
+                    ? `${formatRtpDate(cycle.public_review_open_at, timeZone)} → ${formatRtpDate(cycle.public_review_close_at, timeZone)}`
                     : "Not set yet"}
                 </dd>
               </div>

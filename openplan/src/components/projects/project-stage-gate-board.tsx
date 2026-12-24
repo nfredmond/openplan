@@ -5,11 +5,7 @@ import { StateBlock } from "@/components/ui/state-block";
 import { StageGateDecisionRecorder, type StageGateRunOptions } from "@/components/projects/stage-gate-decision-recorder";
 import { projectReviewLabels } from "@/lib/stage-gates/template-registry";
 import type { ProjectStageGateSummary, StageGateWorkflowState } from "@/lib/stage-gates/summary";
-
-function fmtDateTime(value: string): string {
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString("en-US");
-}
+import { formatRecordStamp } from "@/lib/time/workspace-calendar";
 
 /** Counts require a readable decision log. An unavailable count is not zero. */
 function countOrUnknown(summary: ProjectStageGateSummary, value: number): string {
@@ -33,7 +29,9 @@ export function ProjectStageGateBoard({
   projectId,
   canRecordDecision,
   runOptions,
+  timeZone,
 }: {
+  timeZone?: string;
   stageGateSummary: ProjectStageGateSummary;
   workspaceId: string;
   projectId: string;
@@ -132,7 +130,7 @@ export function ProjectStageGateBoard({
               {gate.workflowState === "pass" || gate.workflowState === "hold" ? (
                 <>
                   <p className="text-xs text-muted-foreground">
-                    Latest decision · {gate.decidedAt ? fmtDateTime(gate.decidedAt) : "Date unavailable"}
+                    Latest decision · {gate.decidedAt ? formatRecordStamp(gate.decidedAt, timeZone) : "Date unavailable"}
                   </p>
                   <p className="module-record-summary">{gate.rationale}</p>
                 </>

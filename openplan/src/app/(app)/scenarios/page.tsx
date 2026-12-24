@@ -13,6 +13,7 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { EmptyState } from "@/components/ui/state-block";
 import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-membership-required";
 import { createClient } from "@/lib/supabase/server";
+import { formatRecordStamp, loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
 import { scenarioStatusTone, titleizeScenarioValue } from "@/lib/scenarios/catalog";
@@ -85,12 +86,6 @@ type ScenarioSetRow = {
     | null;
 };
 
-function fmtDateTime(value: string | null | undefined): string {
-  if (!value) return "Unknown";
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString("en-US");
-}
-
 export default async function ScenariosPage({
   searchParams,
 }: {
@@ -126,6 +121,7 @@ export default async function ScenariosPage({
   // no scenario sets, and its empty state says so out loud. Register every read
   // and disclose whatever failed.
   const reads = new ReadFailureLog();
+  const calendarRead = loadWorkspaceCalendar(supabase, membership.workspace_id);
 
   const [scenarioSetsResult, projectsResult] = await Promise.all([
     supabase
@@ -137,6 +133,7 @@ export default async function ScenariosPage({
       .order("updated_at", { ascending: false }),
     supabase.from("projects").select("id, workspace_id, name").eq("workspace_id", membership.workspace_id).order("updated_at", { ascending: false }),
   ]);
+  const { timeZone } = await calendarRead;
   const scenarioSetsUnreadable = reads.check("your scenario sets", scenarioSetsResult);
   const projectsUnreadable = reads.check("your projects", projectsResult);
   const scenarioSetsData = scenarioSetsResult.data;
@@ -442,7 +439,7 @@ title="Scenario sets unavailable"
                         <h3 className="module-record-title text-[1.05rem] transition group-hover:text-primary">
                           {scenarioSet.title}
                         </h3>
-                        <p className="module-record-stamp">Updated {fmtDateTime(scenarioSet.updated_at)}</p>
+                        <p className="module-record-stamp">Updated {formatRecordStamp(scenarioSet.updated_at, timeZone)}</p>
                       </div>
                       <p className="module-record-summary line-clamp-2">
                         {scenarioSet.summary ||
@@ -456,7 +453,7 @@ title="Scenario sets unavailable"
 
                 <p className="mt-1.5 text-label text-muted-foreground">
                   {scenarioSet.project?.name ?? "No project"} ·{" "}
-                  {entriesUnreadable ? "alternatives unreadable" : `${scenarioSet.counts.alternativeCount} alternatives`} · {scenarioSet.planning_question ? "Planning question captured" : "Planning question pending"} · Updated {fmtDateTime(scenarioSet.updated_at)}
+                  {entriesUnreadable ? "alternatives unreadable" : `${scenarioSet.counts.alternativeCount} alternatives`} · {scenarioSet.planning_question ? "Planning question captured" : "Planning question pending"} · Updated {formatRecordStamp(scenarioSet.updated_at, timeZone)}
                 </p>
               </CartographicSelectionLink>
             ))}

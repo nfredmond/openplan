@@ -8,9 +8,11 @@ import {
   type AerialProjectPosture,
 } from "@/lib/aerial/public";
 import type { ProjectRtpPosture } from "@/lib/projects/rtp-posture-writeback";
-import { fmtCurrency, fmtDateTime, type Tone } from "./_helpers";
+import { fmtCurrency, type Tone } from "./_helpers";
+import { formatRecordStamp } from "@/lib/time/workspace-calendar";
 
 type ProjectPostureUnifiedProps = {
+  timeZone?: string;
   rtpPosture: ProjectRtpPosture | null;
   rtpPostureUpdatedAt: string | null;
   aerialPosture: AerialProjectPosture | null;
@@ -38,6 +40,7 @@ export function ProjectPostureUnified({
   rtpPostureUpdatedAt,
   aerialPosture,
   aerialPostureUpdatedAt,
+  timeZone,
 }: ProjectPostureUnifiedProps) {
   const hasRtp = rtpPosture !== null;
   const hasAerial = aerialPosture !== null;
@@ -84,7 +87,7 @@ export function ProjectPostureUnified({
                 </StatusBadge>
               </div>
               <p className="text-label text-muted-foreground">
-                Last updated {fmtDateTime(rtpPostureUpdatedAt)}
+                Last updated {formatRecordStamp(rtpPostureUpdatedAt, timeZone)}
               </p>
             </div>
             <p className="mt-2 text-sm font-medium leading-relaxed text-foreground">
@@ -119,7 +122,7 @@ export function ProjectPostureUnified({
                 </StatusBadge>
               </div>
               <p className="text-label text-muted-foreground">
-                Last updated {fmtDateTime(aerialPostureUpdatedAt)}
+                Last updated {formatRecordStamp(aerialPostureUpdatedAt, timeZone)}
               </p>
             </div>
             <p className="mt-2 text-sm font-medium leading-relaxed text-foreground">

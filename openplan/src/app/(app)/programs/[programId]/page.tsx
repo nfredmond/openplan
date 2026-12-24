@@ -21,6 +21,9 @@ import { EmptyState, StateBlock } from "@/components/ui/state-block";
 import { createClient } from "@/lib/supabase/server";
 import { ProgramCycleMetadataCard, ProgramReadinessCard } from "./_components/program-overview-cards";
 import { resolvePageTab, unreadableLanes, type PageTabDefinition } from "@/lib/ui/page-tabs";
+import { formatDeadline } from "@/lib/grants/page-helpers";
+import { formatRecordStamp, loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import {
   buildProgramReadiness,
@@ -28,7 +31,6 @@ import {
   formatFundingOpportunityDecisionLabel,
   formatFundingOpportunityStatusLabel,
   formatFiscalWindow,
-  formatProgramDateTime,
   formatProgramStatusLabel,
   formatProgramTypeLabel,
   fundingOpportunityDecisionTone,
@@ -236,6 +238,7 @@ export default async function ProgramDetailPage({
     notFound();
   }
 
+  const calendarRead = loadWorkspaceCalendar(supabase, program.workspace_id);
   // The work program is offered on an Overall Work Program, and on any other
   // program that already holds work program records (an uploaded source, a
   // saved version or a reporting period), so none of those becomes unreachable.
@@ -248,6 +251,7 @@ export default async function ProgramDetailPage({
           supabase.from("program_work_program_revisions").select("id").eq("program_id", program.id).limit(1),
           supabase.from("work_program_reporting_periods").select("id").eq("program_id", program.id).limit(1),
         ]);
+  const { timeZone } = await calendarRead;
   const workProgramRecordLabels = ["work program sources", "work program versions", "work program reporting periods"];
   const workProgramRecordsUnreadable = workProgramRecordResults
     .map((result, index) => reads.check(workProgramRecordLabels[index], result))
@@ -882,7 +886,7 @@ export default async function ProgramDetailPage({
 
       <div className="grid gap-6 xl:grid-cols-[0.9fr_1.1fr]">
         <ProgramReadinessCard readiness={readiness} workflow={workflow} basisUnreadable={readinessBasisUnreadable} />
-        <ProgramCycleMetadataCard program={program} linkedProjectCount={linkedProjects.length} />
+        <ProgramCycleMetadataCard program={program} timeZone={timeZone} linkedProjectCount={linkedProjects.length} />
       </div>
         </div>
       </PageTabPanel>
@@ -965,7 +969,7 @@ export default async function ProgramDetailPage({
                               <h3 className="module-record-title text-[1.02rem]">{opportunity.title}</h3>
                               <Link className="text-sm underline" href={`/grants/award-conditions?opportunityId=${opportunity.id}`}>Save award conditions</Link>
                               {opportunity.has_source_backed_issuance?<p className="text-sm">Source-backed issuance is documented, independent of pursuit status.</p>:null}
-                              <p className="module-record-stamp">Updated {formatProgramDateTime(opportunity.updated_at)}</p>
+                              <p className="module-record-stamp">Updated {formatRecordStamp(opportunity.updated_at, timeZone)}</p>
                             </div>
                             <p className="module-record-summary line-clamp-2">
                               {opportunity.summary || "No summary on file yet for this funding opportunity."}
@@ -975,9 +979,9 @@ export default async function ProgramDetailPage({
                               <MetaItem>Owner {opportunity.owner_label || "Unassigned"}</MetaItem>
                               <MetaItem>Cadence {opportunity.cadence_label || "Not set"}</MetaItem>
                               <MetaItem>Likely {formatMoney(opportunity.expected_award_amount, { precision: "whole", absent: "Not set" })}</MetaItem>
-                              <MetaItem>Opens {formatProgramDateTime(opportunity.opens_at)}</MetaItem>
-                              <MetaItem>Closes {formatProgramDateTime(opportunity.closes_at)}</MetaItem>
-                              <MetaItem>Decision {formatProgramDateTime(opportunity.decision_due_at)}</MetaItem>
+                              <MetaItem>Opens {formatDeadline(opportunity.opens_at, "opens", timeZone)}</MetaItem>
+                              <MetaItem>Closes {formatDeadline(opportunity.closes_at, "closes", timeZone)}</MetaItem>
+                              <MetaItem>Decision {formatWorkDeadlineDate(opportunity.decision_due_at, timeZone) ?? "Not set"}</MetaItem>
                               {opportunity.project?.name ? <MetaItem>Project {opportunity.project.name}</MetaItem> : null}
                             </MetaList>
                           </div>
@@ -1211,7 +1215,7 @@ export default async function ProgramDetailPage({
                                     : `${report.artifactCount} artifacts`}
                                 </MetaItem>
                                 <MetaItem>
-                                  {report.generated_at ? `Generated ${formatProgramDateTime(report.generated_at)}` : "Not generated"}
+                                  {report.generated_at ? `Generated ${formatRecordStamp(report.generated_at, timeZone)}` : "Not generated"}
                                 </MetaItem>
                                 <MetaItem>{report.packetFreshness.detail}</MetaItem>
                               </MetaList>

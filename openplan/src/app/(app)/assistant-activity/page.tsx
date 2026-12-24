@@ -7,6 +7,7 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { EmptyState, ErrorState } from "@/components/ui/state-block";
 import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-membership-required";
 import { createClient } from "@/lib/supabase/server";
+import { formatRecordStamp, loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
 import type { StatusTone } from "@/lib/ui/status";
 import {
@@ -52,18 +53,6 @@ function formatActionKindLabel(actionKind: string) {
   return humanized.length > 0 ? humanized.slice(0, 1).toUpperCase() + humanized.slice(1) : actionKind;
 }
 
-function formatExecutionTimestamp(value: string) {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "Unknown time";
-  return date.toLocaleString("en-US", {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
-}
-
 function formatInputHash(inputHash: string | null) {
   if (!inputHash) return "not recorded";
   return inputHash.length > 12 ? `${inputHash.slice(0, 12)}…` : inputHash;
@@ -84,7 +73,7 @@ function formatInputHash(inputHash: string | null) {
  * caller shows the absence, because "we do not know" and "a person did it" are
  * not the same answer.
  */
-function describeRowAuthorship(execution: AssistantActionExecutionRow): string | null {
+function describeRowAuthorship(execution: AssistantActionExecutionRow, timeZone: string): string | null {
   if (!execution.actor_kind) return null;
   if (execution.actor_kind !== "planner_agent") return "composed by a workspace member";
 
@@ -92,8 +81,9 @@ function describeRowAuthorship(execution: AssistantActionExecutionRow): string |
   if (!execution.approved_by_user_id || !execution.approved_at) {
     return `drafted by the Planner Agent (${agentId}) · no approval was required at this tier`;
   }
-  return `drafted by the Planner Agent (${agentId}) · approved by a workspace member on ${formatExecutionTimestamp(
-    execution.approved_at
+  return `drafted by the Planner Agent (${agentId}) · approved by a workspace member on ${formatRecordStamp(
+    execution.approved_at,
+    timeZone
   )}`;
 }
 
@@ -121,6 +111,7 @@ export default async function AssistantActivityPage() {
 
   const workspaceName = workspace.name ?? "Planning Workspace";
 
+  const calendarRead = loadWorkspaceCalendar(supabase, membership.workspace_id);
   const {
     data: executionsData,
     error: executionsError,
@@ -129,6 +120,7 @@ export default async function AssistantActivityPage() {
     workspaceId: membership.workspace_id,
     limit: ACTIVITY_LIMIT,
   });
+  const { timeZone } = await calendarRead;
 
   const executions = (executionsData ?? []) as AssistantActionExecutionRow[];
   const summary = buildAssistantActivitySummary(executions);
@@ -234,7 +226,7 @@ export default async function AssistantActivityPage() {
                         <div className="flex flex-wrap items-start justify-between gap-3">
                           <h3 className="module-record-title">{formatActionKindLabel(execution.action_kind)}</h3>
                           <p className="module-record-stamp shrink-0">
-                            {formatExecutionTimestamp(execution.completed_at)}
+                            {formatRecordStamp(execution.completed_at, timeZone)}
                           </p>
                         </div>
                         <p className="text-label text-muted-foreground">
@@ -246,7 +238,7 @@ export default async function AssistantActivityPage() {
                           {execution.execution_source ? ` · ${execution.execution_source}` : ""}
                         </p>
                         <p className="text-label text-muted-foreground">
-                          {describeRowAuthorship(execution) ??
+                          {describeRowAuthorship(execution, timeZone) ??
                             "Authorship not recorded. This row predates the agent-principal columns, so it cannot say whether a person or the Planner Agent composed it."}
                         </p>
                         {execution.outcome === "failed" && execution.error_message ? (

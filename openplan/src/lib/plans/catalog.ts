@@ -102,12 +102,6 @@ export function planStatusTone(status: string | null | undefined): "info" | "suc
   return "neutral";
 }
 
-export function formatPlanDateTime(value: string | null | undefined): string {
-  if (!value) return "Unknown";
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString("en-US");
-}
-
 export function buildPlanReadiness({
   hasProject,
   scenarioCount,

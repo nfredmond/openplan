@@ -13,6 +13,9 @@ import { EmptyState, StateBlock } from "@/components/ui/state-block";
 import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-membership-required";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import { createClient } from "@/lib/supabase/server";
+import { formatDeadline } from "@/lib/grants/page-helpers";
+import { formatRecordStamp, loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
 import {
   formatFundingOpportunityDecisionLabel,
@@ -21,7 +24,6 @@ import {
   formatFundingOpportunityStatusLabel,
   formatFiscalWindow,
   formatProgramFundingClassificationLabel,
-  formatProgramDateTime,
   formatProgramStatusLabel,
   formatProgramTypeLabel,
   fundingOpportunityDecisionTone,
@@ -175,6 +177,7 @@ export default async function ProgramsPage({
   // A failed query must not appear as an empty list of programming cycles
   // or funding opportunities. Record the outcome of each read.
   const reads = new ReadFailureLog();
+  const calendarRead = loadWorkspaceCalendar(supabase, membership.workspace_id);
 
   const [programsResult, projectsResult, fundingOpportunitiesResult] = await Promise.all([
     // Scoped to the active workspace — RLS grants ALL memberships, so without
@@ -200,6 +203,7 @@ export default async function ProgramsPage({
       .eq("workspace_id", membership.workspace_id)
       .order("updated_at", { ascending: false }),
   ]);
+  const { timeZone } = await calendarRead;
 
   const programsUnreadable = reads.check("the programming-cycle catalog", programsResult);
   reads.check("selectable projects", projectsResult);
@@ -834,7 +838,7 @@ export default async function ProgramsPage({
                         <h3 className="module-record-title text-[1.05rem] transition group-hover:text-primary">
                           {program.title}
                         </h3>
-                        <p className="module-record-stamp">Updated {formatProgramDateTime(program.updated_at)}</p>
+                        <p className="module-record-stamp">Updated {formatRecordStamp(program.updated_at, timeZone)}</p>
                       </div>
                       <p className="module-record-summary line-clamp-2">
                         {program.summary ||
@@ -1005,7 +1009,7 @@ export default async function ProgramsPage({
                       <div className="space-y-1.5">
                         <div className="flex flex-wrap items-start justify-between gap-3">
                           <h3 className="module-record-title text-[1.05rem]">{opportunity.title}</h3>
-                          <p className="module-record-stamp">Updated {formatProgramDateTime(opportunity.updated_at)}</p>
+                          <p className="module-record-stamp">Updated {formatRecordStamp(opportunity.updated_at, timeZone)}</p>
                         </div>
                         <p className="module-record-summary line-clamp-2">
                           {opportunity.summary || "No summary on file yet for this funding opportunity."}
@@ -1019,9 +1023,9 @@ export default async function ProgramsPage({
                     <span className="module-record-chip">Owner {opportunity.owner_label ?? "Unassigned"}</span>
                     <span className="module-record-chip">How often {opportunity.cadence_label ?? "Not set"}</span>
                     <span className="module-record-chip">Likely {formatMoney(opportunity.expected_award_amount, { precision: "whole", absent: "Not set" })}</span>
-                    <span className="module-record-chip">Opens {formatProgramDateTime(opportunity.opens_at)}</span>
-                    <span className="module-record-chip">Closes {formatProgramDateTime(opportunity.closes_at)}</span>
-                    <span className="module-record-chip">Decision {formatProgramDateTime(opportunity.decision_due_at)}</span>
+                    <span className="module-record-chip">Opens {formatDeadline(opportunity.opens_at, "opens", timeZone)}</span>
+                    <span className="module-record-chip">Closes {formatDeadline(opportunity.closes_at, "closes", timeZone)}</span>
+                    <span className="module-record-chip">Decision {formatWorkDeadlineDate(opportunity.decision_due_at, timeZone) ?? "Not set"}</span>
                     <span className="module-record-chip">Project {opportunity.project?.name ?? "None"}</span>
                     {opportunity.program_id && packetSummaryByProgramId.get(opportunity.program_id)?.attentionCount ? (
                       <span className="module-record-chip">

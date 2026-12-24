@@ -25,6 +25,7 @@ export function RtpCycleOverviewSummary({
   scenarioComparisonReadyCount,
   workflow,
   cycle,
+  timeZone,
 }: {
   chaptersState: SectionReadState;
   chapterCount: number;
@@ -39,6 +40,7 @@ export function RtpCycleOverviewSummary({
   scenarioComparisonState: SectionReadState;
   scenarioComparisonIndicatorCount: number;
   scenarioComparisonReadyCount: number;
+  timeZone: string;
   workflow: { detail: string; actionItems: string[] };
   cycle: {
     geography_label: string | null;
@@ -155,7 +157,7 @@ export function RtpCycleOverviewSummary({
             <p className="module-metric-label">Public review</p>
             <p className="module-metric-value text-sm">
               {cycle.public_review_open_at && cycle.public_review_close_at
-                ? `${formatRtpDate(cycle.public_review_open_at)} → ${formatRtpDate(cycle.public_review_close_at)}`
+                ? `${formatRtpDate(cycle.public_review_open_at, timeZone)} → ${formatRtpDate(cycle.public_review_close_at, timeZone)}`
                 : "Not set"}
             </p>
           </div>
