@@ -35,12 +35,12 @@ import {
   type FundingOpportunityRow,
   PURSUIT_KIND_LABELS,
   buildRecordAwardHref,
-  formatDateTime,
   formatDeadline,
   isClosingSoon,
   isDecisionSoon,
   resolveOpportunityPursuitKind,
 } from "@/lib/grants/page-helpers";
+import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 
 type NormalizedOpportunity = FundingOpportunityRow & {
   program: { id: string; title: string; funding_classification: string | null } | null;
@@ -72,6 +72,7 @@ export function GrantsOpportunityRegistryCard({
   latestNarrativeDraft = null,
   draftUnavailable = false,
   projectLinkOptions = null,
+  timeZone,
   awardRecorded = false,
 }: {
   opportunity: NormalizedOpportunity;
@@ -85,6 +86,8 @@ export function GrantsOpportunityRegistryCard({
   draftUnavailable?: boolean;
   /** Workspace projects for the link control; null hides it, the details form and the award link (read-only callers). */
   projectLinkOptions?: Array<{ id: string; name: string }> | null;
+  /** The workspace's zone. Dates and times are shown on its calendar and clock. */
+  timeZone?: string;
   /** An award record already names this opportunity. */
   awardRecorded?: boolean;
 }) {
@@ -148,7 +151,7 @@ export function GrantsOpportunityRegistryCard({
         <div className="space-y-1.5">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <h3 className="module-record-title">{opportunity.title}</h3>
-            <p className="module-record-stamp">Updated {formatDateTime(opportunity.updated_at)}</p>
+            <p className="module-record-stamp">Updated {formatWorkDeadlineDate(opportunity.updated_at, timeZone) ?? "Not set"}</p>
           </div>
           {/* Beside the title: one program can be tracked for several projects. */}
           <p className="text-sm font-semibold text-foreground">Project {opportunity.project?.name ?? "Not linked"}</p>
@@ -165,9 +168,9 @@ export function GrantsOpportunityRegistryCard({
           <span className="module-record-chip">Owner {opportunity.owner_label ?? "Unassigned"}</span>
           <span className="module-record-chip">Cadence {opportunity.cadence_label ?? "Not set"}</span>
           <span className="module-record-chip">Likely {formatMoney(opportunity.expected_award_amount, { precision: "whole", absent: "Not set" })}</span>
-          <span className="module-record-chip">Opens {formatDeadline(opportunity.opens_at, "opens")}</span>
-          <span className="module-record-chip">Closes {formatDeadline(opportunity.closes_at, "closes")}</span>
-          <span className="module-record-chip">Decision due {formatDateTime(opportunity.decision_due_at)}</span>
+          <span className="module-record-chip">Opens {formatDeadline(opportunity.opens_at, "opens", timeZone)}</span>
+          <span className="module-record-chip">Closes {formatDeadline(opportunity.closes_at, "closes", timeZone)}</span>
+          <span className="module-record-chip">Decision due {formatWorkDeadlineDate(opportunity.decision_due_at, timeZone) ?? "Not set"}</span>
           {projectGrantModelingEvidence ? (
             <>
               <span className="module-record-chip">
