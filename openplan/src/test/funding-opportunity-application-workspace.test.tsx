@@ -1,7 +1,7 @@
 import { GRANT_PROGRAM_CATALOG } from "@/lib/grants/program-catalog";
 import { safetySeedFixture, seedId } from "./fixtures/grants/safety-seed";
 import { buildSafetySeedPreview, SS4A_SECTION_KEYS } from "@/lib/grants/ss4a-safety-seed";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { FundingOpportunityApplicationWorkspace } from "@/components/grants/funding-opportunity-application-workspace";
@@ -677,6 +677,107 @@ describe("the edited final text of a section", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save as final" }));
     await waitFor(() => expect(screen.getByText("Final")).toBeInTheDocument());
     expect(screen.getByTestId("application-section-project-narrative")).not.toHaveTextContent("Unsaved text");
+    await waitFor(() => expect(window.sessionStorage.length).toBe(0));
+  });
+
+  it("keeps the text, says so and frees the button when the save gets no readable reply", async () => {
+    await openWorkspace(applicationPayload(), { viewerId: VIEWER_ID });
+    await openSection();
+    toggleBox();
+    fireEvent.change(box(), { target: { value: "My answer." } });
+    await waitFor(() => expect(window.sessionStorage.length).toBe(1));
+    const save = () => screen.getByRole("button", { name: "Save as final" });
+
+    // A dropped connection, then a gateway error page that is not JSON.
+    const noReply = [
+      async () => {
+        throw new TypeError("Failed to fetch");
+      },
+      async () =>
+        ({
+          ok: false,
+          status: 502,
+          json: async () => {
+            throw new SyntaxError("Unexpected token <");
+          },
+        }) as unknown as Response,
+    ];
+    for (const reply of noReply) {
+      fetchMock.mockImplementation(reply);
+      fireEvent.click(save());
+      expect(await screen.findByTestId("finalize-refusal")).toHaveTextContent(
+        "The save was not confirmed. Check your connection and try again."
+      );
+      expect(save()).toBeEnabled();
+      expect(screen.getByRole("button", { name: "Discard unsaved text" })).toBeEnabled();
+      expect(box().value).toBe("My answer.");
+      expect(box().readOnly).toBe(false);
+      expect(window.sessionStorage.length).toBe(1);
+    }
+
+    fetchMock.mockImplementation(async () =>
+      jsonResponse(200, { section: sectionRow({ status: "final", final_markdown: "My answer." }) })
+    );
+    fireEvent.click(save());
+    await waitFor(() => expect(window.sessionStorage.length).toBe(0));
+  });
+
+  it("frees the unedited finalize button when the save gets no reply", async () => {
+    await openWorkspace(applicationPayload({ latestDraftsBySectionId: { [SECTION_ID]: draft } }));
+    await openSection();
+    fetchMock.mockImplementation(async () => {
+      throw new TypeError("Failed to fetch");
+    });
+    fireEvent.click(screen.getByRole("button", { name: /finalize ai draft unedited/i }));
+    expect(await screen.findByTestId("finalize-refusal")).toHaveTextContent("The save was not confirmed.");
+    expect(screen.getByRole("button", { name: /finalize ai draft unedited/i })).toBeEnabled();
+  });
+
+  it("keeps text that changed while a save was on its way", async () => {
+    await openWorkspace(applicationPayload(), { viewerId: VIEWER_ID });
+    await openSection();
+    toggleBox();
+    fireEvent.change(box(), { target: { value: "My answer." } });
+
+    let reply: (response: Response) => void = () => {};
+    fetchMock.mockImplementation(() => new Promise<Response>((resolve) => (reply = resolve)));
+    fireEvent.click(screen.getByRole("button", { name: "Save as final" }));
+    // The box does not take typing until the reply arrives.
+    await waitFor(() => expect(box().readOnly).toBe(true));
+    // Text that changes anyway was not in the request, so the save must not erase it.
+    fireEvent.change(box(), { target: { value: "My answer. And one more sentence." } });
+    reply(jsonResponse(200, { section: sectionRow({ status: "final", final_markdown: "My answer." }) }));
+
+    await waitFor(() => expect(screen.getByText("Final")).toBeInTheDocument());
+    expect(patchCalls().map((call) => (call.body as { finalMarkdown: string }).finalMarkdown)).toEqual(["My answer."]);
+    expect(screen.getByTestId("application-section-project-narrative")).toHaveTextContent("Unsaved text");
+    expect(window.sessionStorage.getItem(window.sessionStorage.key(0) ?? "")).toContain("And one more sentence.");
+  });
+
+  it("shows unsaved text beside the open button, and text whose section is gone with a way to discard it", async () => {
+    await openWorkspace(applicationPayload(), { viewerId: VIEWER_ID });
+    await openSection();
+    toggleBox();
+    fireEvent.change(box(), { target: { value: "Typed for a section a teammate removed." } });
+    await waitFor(() => expect(window.sessionStorage.length).toBe(1));
+    cleanup();
+
+    // The section is gone when the page comes back.
+    fetchMock.mockImplementation(async () => jsonResponse(200, applicationPayload({ sections: [sectionRow({ id: "44444444-4444-4444-8444-444444444445", section_key: "other", title: "Another section" })] })));
+    render(<FundingOpportunityApplicationWorkspace opportunityId={OPPORTUNITY_ID} viewerId={VIEWER_ID} />);
+    // Closed, the panel still says why the browser will ask before leaving.
+    expect(await screen.findByText("Unsaved text")).toBeInTheDocument();
+    expect(screen.queryByTestId("removed-section-text")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: /open application workspace/i }));
+    const removed = await screen.findByTestId("removed-section-text");
+    expect((screen.getByLabelText("Unsaved text for a removed section") as HTMLTextAreaElement).value).toBe(
+      "Typed for a section a teammate removed."
+    );
+    expect(screen.getByTestId("application-section-other")).not.toHaveTextContent("Unsaved text");
+
+    fireEvent.click(within(removed).getByRole("button", { name: "Discard unsaved text" }));
+    expect(screen.queryByTestId("removed-section-text")).toBeNull();
     await waitFor(() => expect(window.sessionStorage.length).toBe(0));
   });
 

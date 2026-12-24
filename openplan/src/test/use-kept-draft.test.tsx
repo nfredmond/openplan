@@ -48,6 +48,15 @@ describe("useKeptDrafts", () => {
     expect(window.sessionStorage.getItem(KEY)).toBeNull();
   });
 
+  it("after a save, discards only the text that was sent", () => {
+    const hook = renderHook(() => useKeptDrafts(KEY));
+    act(() => hook.result.current.keep("field-1", { ...typed, text: "Typed, and more since" }));
+    act(() => hook.result.current.discard("field-1", "Typed"));
+    expect(hook.result.current.drafts).toEqual({ "field-1": { ...typed, text: "Typed, and more since" } });
+    act(() => hook.result.current.discard("field-1", "Typed, and more since"));
+    expect(hook.result.current.drafts).toEqual({});
+  });
+
   it("keeps the text in memory and says so when the browser refuses the copy", () => {
     vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
       throw new DOMException("full", "QuotaExceededError");

@@ -82,8 +82,12 @@ export function useKeptDrafts(storageKey: string | null): {
   /** True while the unsaved text is also copied to this tab's storage. */
   onDevice: boolean;
   keep: (fieldId: string, draft: KeptDraft) => void;
-  /** Call after a successful save, or when the person discards the text. */
-  discard: (fieldId: string) => void;
+  /**
+   * Call after a successful save, or when the person discards the text. After
+   * a save, pass the text that was sent as `ifText`: text typed while the save
+   * was on its way was not in it, and stays.
+   */
+  discard: (fieldId: string, ifText?: string) => void;
 } {
   const [drafts, setDrafts] = useState<Record<string, KeptDraft>>({});
   const [onDevice, setOnDevice] = useState(storageKey !== null);
@@ -118,9 +122,10 @@ export function useKeptDrafts(storageKey: string | null): {
     setDrafts((current) => ({ ...current, [fieldId]: draft }));
   }, []);
 
-  const discard = useCallback((fieldId: string) => {
+  const discard = useCallback((fieldId: string, ifText?: string) => {
     setDrafts((current) => {
       if (!(fieldId in current)) return current;
+      if (ifText !== undefined && current[fieldId].text !== ifText) return current;
       const next = { ...current };
       delete next[fieldId];
       return next;
