@@ -14,6 +14,7 @@ import {
   SURVEY_QUESTION_TYPES_LIST,
   conditionValueIsNumber,
   conditionValueIsOptionId,
+  validateSurveyConditionGraph,
   type SurveyConditionOperator,
   type SurveyQuestionType,
 } from "@/lib/engagement/survey";
@@ -179,6 +180,14 @@ function ConfigEditor({ type, config, onChange }: { type: SurveyQuestionType; co
   }
 }
 
+/** A server reason as a full sentence, so another can follow it. */
+function sentence(reason: string): string {
+  return /[.!?]$/.test(reason.trim()) ? reason.trim() : `${reason.trim()}.`;
+}
+
+/** The largest position the survey routes accept. */
+const MAX_SORT_ORDER = 10000;
+
 /**
  * The order a list is in AFTER one row moves one place, or null when the move
  * would leave the list as it is (first row up, last row down).
@@ -272,13 +281,13 @@ function OptionManager({ campaignId, question, onChange }: { campaignId: string;
       }
       onChange(next.map((option, position) => ({ ...option, sort_order: position })));
     } catch (err) {
-      const reason = err instanceof Error ? err.message : "Failed to move option";
+      const reason = sentence(err instanceof Error ? err.message : "Failed to move option");
       try {
         const saved = await api(base, "GET");
         onChange(saved.options as OptionRow[]);
-        setError(`${reason}. The order was not saved. This list shows the saved order.`);
+        setError(`${reason} The order was not saved. This list shows the saved order.`);
       } catch {
-        setError(`${reason}. The order may be partly saved. Reload the page to see it.`);
+        setError(`${reason} The order may be partly saved. Reload the page to see it.`);
       }
     } finally {
       setPending(null);
@@ -580,7 +589,10 @@ function ConditionEditor({
   );
 }
 
-function QuestionCard({ campaignId, question, earlier, onUpdate, onRemove }: { campaignId: string; question: QuestionRow; earlier: QuestionRow[]; onUpdate: (q: QuestionRow) => void; onRemove: (id: string) => void }) {
+/** What the list tells one card about moving it. `onMove` is absent at that end of the list. */
+type QuestionMove = { number: number; onUp?: () => void; onDown?: () => void; pending: "up" | "down" | null; locked: boolean; error: string | null };
+
+function QuestionCard({ campaignId, question, earlier, move, onUpdate, onRemove }: { campaignId: string; question: QuestionRow; earlier: QuestionRow[]; move: QuestionMove; onUpdate: (q: QuestionRow) => void; onRemove: (id: string) => void }) {
   const [open, setOpen] = useState(false);
   const [prompt, setPrompt] = useState(question.prompt);
   const [helpText, setHelpText] = useState(question.help_text ?? "");
@@ -654,7 +666,16 @@ function QuestionCard({ campaignId, question, earlier, onUpdate, onRemove }: { c
             <span className="mt-1 block font-medium text-foreground">{question.prompt}</span>
           </span>
         </button>
+        <span className="flex shrink-0 items-center gap-1">
+          <Button type="button" variant="ghost" size="icon-xs" aria-label={`Move question ${move.number} up`} title="Move up" disabled={move.locked || !move.onUp} onClick={move.onUp}>
+            {move.pending === "up" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ArrowUp className="h-3.5 w-3.5" />}
+          </Button>
+          <Button type="button" variant="ghost" size="icon-xs" aria-label={`Move question ${move.number} down`} title="Move down" disabled={move.locked || !move.onDown} onClick={move.onDown}>
+            {move.pending === "down" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ArrowDown className="h-3.5 w-3.5" />}
+          </Button>
+        </span>
       </div>
+      {move.error ? <p role="alert" className={`mt-2 ${ERROR_CLASS}`}>{move.error}</p> : null}
 
       {open ? (
         <div className="mt-4 space-y-4 border-t border-border/60 pt-4">
@@ -714,6 +735,86 @@ export function EngagementSurveyBuilder({
   const [required, setRequired] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [moving, setMoving] = useState<{ id: string; direction: "up" | "down" } | null>(null);
+  const [moveError, setMoveError] = useState<{ id: string; message: string } | null>(null);
+
+  /**
+   * MOVE ONE QUESTION ONE PLACE.
+   *
+   * The order is checked HERE first, with the same function the server uses,
+   * against the survey a resident is asked (active and published). A question
+   * shown only after an earlier answer cannot go above the question it waits
+   * on, and saying so before anything is written matters: a move is more than
+   * one write, and part way through two questions can share a position, where
+   * the server's own check compares against an order nobody chose.
+   *
+   * Positions that are all different are swapped, two writes. When any are
+   * shared (a question deleted and another added reuses a number), every
+   * question is given a fresh position above the highest in use, last question
+   * first, so the list never passes through an order other than the old one
+   * and the new one.
+   *
+   * The writes are separate requests. If one is refused the earlier ones are
+   * put back, and the list changes on screen only when every write landed.
+   */
+  async function moveQuestion(index: number, delta: -1 | 1) {
+    const next = moved(questions, index, delta);
+    if (!next || moving) return;
+    const question = questions[index];
+    setMoveError(null);
+
+    const asked = (rows: QuestionRow[]) =>
+      rows
+        .filter((q) => q.is_active && !isDraft(q))
+        .map((q) => ({
+          id: q.id,
+          prompt: q.prompt,
+          question_type: q.question_type,
+          config: q.config_json,
+          optionIds: (q.options ?? []).filter((option) => option.is_active).map((option) => option.id),
+        }));
+    const already = new Set(validateSurveyConditionGraph(asked(questions)).map((problem) => `${problem.code}:${problem.questionId}`));
+    const refused = validateSurveyConditionGraph(asked(next)).find((problem) => !already.has(`${problem.code}:${problem.questionId}`));
+    if (refused) return setMoveError({ id: question.id, message: refused.message });
+
+    const positions = questions.map((q) => q.sort_order);
+    const top = Math.max(...positions) + 1;
+    const writes: { row: QuestionRow; sortOrder: number }[] =
+      new Set(positions).size === positions.length
+        ? [
+            { row: question, sortOrder: questions[index + delta].sort_order },
+            { row: questions[index + delta], sortOrder: question.sort_order },
+          ]
+        : next.map((row, position) => ({ row, sortOrder: top + position })).reverse();
+    if (writes.some((write) => write.sortOrder > MAX_SORT_ORDER)) {
+      return setMoveError({ id: question.id, message: "This survey has run out of positions. Delete a question you no longer need, then try again." });
+    }
+
+    setMoving({ id: question.id, direction: delta < 0 ? "up" : "down" });
+    const url = (id: string) => `/api/engagement/campaigns/${campaignId}/survey/questions/${id}`;
+    const landed: typeof writes = [];
+    try {
+      for (const write of writes) {
+        await api(url(write.row.id), "PATCH", { sortOrder: write.sortOrder });
+        landed.push(write);
+      }
+      const saved = new Map(writes.map((write) => [write.row.id, write.sortOrder]));
+      setQuestions((prev) => {
+        const byId = new Map(prev.map((q) => [q.id, q]));
+        return next.map((row) => ({ ...(byId.get(row.id) ?? row), sort_order: saved.get(row.id) ?? row.sort_order }));
+      });
+    } catch (err) {
+      const reason = sentence(err instanceof Error ? err.message : "Failed to move question");
+      try {
+        for (const write of landed.reverse()) await api(url(write.row.id), "PATCH", { sortOrder: write.row.sort_order });
+        setMoveError({ id: question.id, message: landed.length > 0 ? `${reason} The order was not changed.` : reason });
+      } catch {
+        setMoveError({ id: question.id, message: `${reason} The order may be partly saved. Reload the page to see it.` });
+      }
+    } finally {
+      setMoving(null);
+    }
+  }
 
   async function addQuestion(e: React.FormEvent) {
     e.preventDefault();
@@ -725,7 +826,9 @@ export function EngagementSurveyBuilder({
         questionType: type,
         prompt: prompt.trim(),
         required,
-        sortOrder: questions.length,
+        // After the highest position in use. `questions.length` repeats a
+        // number once any earlier question has been deleted.
+        sortOrder: questions.reduce((max, q) => Math.max(max, q.sort_order + 1), 0),
         categoryId: categoryId || undefined,
       });
       setQuestions((prev) => [...prev, { ...(payload.question as QuestionRow), options: [] }]);
@@ -776,6 +879,14 @@ export function EngagementSurveyBuilder({
               // the graph server-side, which is what catches a draft that was
               // gated on another draft before either went live.
               earlier={questions.slice(0, index).filter((q) => q.is_active && !isDraft(q))}
+              move={{
+                number: index + 1,
+                onUp: index > 0 ? () => void moveQuestion(index, -1) : undefined,
+                onDown: index < questions.length - 1 ? () => void moveQuestion(index, 1) : undefined,
+                pending: moving?.id === question.id ? moving.direction : null,
+                locked: moving !== null,
+                error: moveError?.id === question.id ? moveError.message : null,
+              }}
               onUpdate={(next) => setQuestions((prev) => prev.map((q) => (q.id === next.id ? next : q)))}
               onRemove={(id) => setQuestions((prev) => prev.filter((q) => q.id !== id))}
             />

@@ -395,3 +395,165 @@ describe("answer options can be fixed without losing their answers", () => {
     expect(sent(fetchMock)).toEqual([["PATCH", `${OPTIONS_URL}/o1`, { isActive: false }]]);
   });
 });
+
+describe("questions can be moved up and down", () => {
+  const ID = {
+    first: "11111111-1111-4111-8111-111111111111",
+    second: "22222222-2222-4222-8222-222222222222",
+    third: "33333333-3333-4333-8333-333333333333",
+  };
+  const question = (id: string, prompt: string, sort_order: number, config_json: Record<string, unknown> = {}) => ({
+    ...Q,
+    id,
+    prompt,
+    sort_order,
+    config_json,
+    status: "published" as const,
+  });
+  const url = (id: string) => `/api/engagement/campaigns/c1/survey/questions/${id}`;
+  const ok = () => new Response(JSON.stringify({ question: {} }), { status: 200, headers: { "content-type": "application/json" } });
+  const refuse = (error: string) =>
+    new Response(JSON.stringify({ error }), { status: 400, headers: { "content-type": "application/json" } });
+  const sent = (fetchMock: ReturnType<typeof vi.fn>) =>
+    fetchMock.mock.calls.map(([target, init]) => [target, JSON.parse(String((init as RequestInit).body))]);
+  /** Prompts in the order the builder lists them. */
+  const order = () =>
+    Array.from(document.querySelectorAll("button[aria-expanded] .font-medium")).map((prompt) => prompt.textContent);
+
+  beforeEach(() => vi.clearAllMocks());
+  afterEach(() => vi.restoreAllMocks());
+
+  it("swaps two positions with two writes, and lists the question in its new place", async () => {
+    const fetchMock = vi.fn().mockImplementation(async () => ok());
+    vi.stubGlobal("fetch", fetchMock);
+    render(
+      <EngagementSurveyBuilder
+        campaignId="c1"
+        categories={[]}
+        initialQuestions={[question(ID.first, "First", 0), question(ID.second, "Second", 1), question(ID.third, "Third", 4)]}
+      />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Move question 3 up" }));
+
+    await waitFor(() => expect(order()).toEqual(["First", "Third", "Second"]));
+    expect(sent(fetchMock)).toEqual([
+      [url(ID.third), { sortOrder: 1 }],
+      [url(ID.second), { sortOrder: 4 }],
+    ]);
+    // The ends of the list have nowhere to go.
+    expect((screen.getByRole("button", { name: "Move question 1 up" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Move question 3 down" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("gives every question a fresh position, last first, when two share one", async () => {
+    // Swapping 2 with 2 changes nothing. Numbering upward from the last
+    // question keeps every step in either the old order or the new one.
+    const fetchMock = vi.fn().mockImplementation(async () => ok());
+    vi.stubGlobal("fetch", fetchMock);
+    render(
+      <EngagementSurveyBuilder
+        campaignId="c1"
+        categories={[]}
+        initialQuestions={[question(ID.first, "First", 0), question(ID.second, "Second", 2), question(ID.third, "Third", 2)]}
+      />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Move question 3 up" }));
+
+    await waitFor(() => expect(order()).toEqual(["First", "Third", "Second"]));
+    expect(sent(fetchMock)).toEqual([
+      [url(ID.second), { sortOrder: 5 }],
+      [url(ID.third), { sortOrder: 4 }],
+      [url(ID.first), { sortOrder: 3 }],
+    ]);
+  });
+
+  it("refuses, before writing anything, to put a question above the one it depends on", async () => {
+    const fetchMock = vi.fn().mockImplementation(async () => ok());
+    vi.stubGlobal("fetch", fetchMock);
+    render(
+      <EngagementSurveyBuilder
+        campaignId="c1"
+        categories={[]}
+        initialQuestions={[
+          question(ID.first, "Do you ride the bus?", 0),
+          question(ID.second, "Which route?", 1, { visible_when: { question_id: ID.first, operator: "answered" } }),
+        ]}
+      />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Move question 2 up" }));
+
+    // The sentence is the server's own, from the function both sides share.
+    expect((await screen.findByRole("alert")).textContent).toContain("that question comes later in the survey");
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(order()).toEqual(["Do you ride the bus?", "Which route?"]);
+  });
+
+  it("puts the first write back and keeps the old order when the second is refused", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(ok())
+      .mockResolvedValueOnce(refuse("Failed to update survey question"))
+      .mockResolvedValueOnce(ok());
+    vi.stubGlobal("fetch", fetchMock);
+    render(
+      <EngagementSurveyBuilder
+        campaignId="c1"
+        categories={[]}
+        initialQuestions={[question(ID.first, "First", 0), question(ID.second, "Second", 1)]}
+      />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Move question 1 down" }));
+
+    expect((await screen.findByRole("alert")).textContent).toBe("Failed to update survey question. The order was not changed.");
+    expect(sent(fetchMock)).toEqual([
+      [url(ID.first), { sortOrder: 1 }],
+      [url(ID.second), { sortOrder: 0 }],
+      [url(ID.first), { sortOrder: 0 }],
+    ]);
+    expect(order()).toEqual(["First", "Second"]);
+  });
+
+  it("does not claim the old order when the write could not be put back", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(ok())
+      .mockResolvedValueOnce(refuse("Failed to update survey question"))
+      .mockResolvedValueOnce(refuse("Failed to update survey question"));
+    vi.stubGlobal("fetch", fetchMock);
+    render(
+      <EngagementSurveyBuilder
+        campaignId="c1"
+        categories={[]}
+        initialQuestions={[question(ID.first, "First", 0), question(ID.second, "Second", 1)]}
+      />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Move question 1 down" }));
+
+    expect((await screen.findByRole("alert")).textContent).toContain("The order may be partly saved. Reload the page to see it.");
+  });
+
+  it("adds a new question after the highest position in use", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ question: question(ID.third, "Third", 5) }), { status: 201, headers: { "content-type": "application/json" } })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    render(
+      <EngagementSurveyBuilder
+        campaignId="c1"
+        categories={[]}
+        initialQuestions={[question(ID.first, "First", 0), question(ID.second, "Second", 4)]}
+      />
+    );
+
+    fireEvent.change(screen.getByPlaceholderText("What would you like to ask?"), { target: { value: "Third" } });
+    fireEvent.click(screen.getByRole("button", { name: /add question/i }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(sent(fetchMock)[0][1].sortOrder).toBe(5);
+  });
+});
