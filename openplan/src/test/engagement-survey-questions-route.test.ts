@@ -31,6 +31,16 @@ const questionUpdateMock = vi.fn(() => ({
 const questionDeleteResolve = vi.fn();
 const questionDeleteMock = vi.fn(() => ({ eq: () => ({ eq: questionDeleteResolve }) }));
 const optionsListResolve = vi.fn();
+// The list is ordered by more than one key, so the double records each key and
+// answers when awaited, however many there are.
+const optionsListOrderMock = vi.fn((key: string) => {
+  void key;
+  return optionsListChain;
+});
+const optionsListChain: { order: typeof optionsListOrderMock; then: PromiseLike<unknown>["then"] } = {
+  order: optionsListOrderMock,
+  then: (resolve, reject) => Promise.resolve(optionsListResolve()).then(resolve, reject),
+};
 const optionInsertSingle = vi.fn();
 const optionInsertMock = vi.fn(() => ({ select: () => ({ single: optionInsertSingle }) }));
 
@@ -77,7 +87,7 @@ const fromMock = vi.fn((table: string) => {
   }
   if (table === "engagement_survey_question_options") {
     return {
-      select: () => ({ eq: () => ({ eq: () => ({ order: optionsListResolve }) }) }),
+      select: () => ({ eq: () => ({ eq: () => optionsListChain }) }),
       insert: optionInsertMock,
     };
   }
@@ -406,6 +416,15 @@ describe("GET .../survey/questions/[questionId]/options", () => {
 
     expect(response.status).toBe(200);
     expect((await response.json()).options).toHaveLength(1);
+  });
+
+  it("orders options by position, then by when they were added", async () => {
+    // Options the builder added before it sent a position all hold 0. With one
+    // order key the database may return those ties differently after any row
+    // update, and the builder re-reads this list after a failed reorder.
+    await listOptions(plainRequest(), ctx);
+
+    expect(optionsListOrderMock.mock.calls.map(([key]) => key)).toEqual(["sort_order", "created_at", "id"]);
   });
 
   it("still answers an empty list when the question genuinely offers nothing", async () => {

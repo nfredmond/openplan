@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { Loader2, Plus, Trash2, ChevronDown, ChevronRight } from "lucide-react";
+import { ArrowDown, ArrowUp, Loader2, Pencil, Plus, Trash2, ChevronDown, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -178,9 +179,26 @@ function ConfigEditor({ type, config, onChange }: { type: SurveyQuestionType; co
   }
 }
 
+/**
+ * The order a list is in AFTER one row moves one place, or null when the move
+ * would leave the list as it is (first row up, last row down).
+ */
+function moved<T>(rows: T[], index: number, delta: -1 | 1): T[] | null {
+  const target = index + delta;
+  if (target < 0 || target >= rows.length) return null;
+  const next = [...rows];
+  [next[index], next[target]] = [next[target], next[index]];
+  return next;
+}
+
 function OptionManager({ campaignId, question, onChange }: { campaignId: string; question: QuestionRow; onChange: (options: OptionRow[]) => void }) {
+  const { confirm, confirmDialog } = useConfirmDialog();
   const [label, setLabel] = useState("");
   const [busy, setBusy] = useState(false);
+  // One option write at a time: `${optionId}:${action}` names the button that
+  // shows the spinner, and every other option button waits for it.
+  const [pending, setPending] = useState<string | null>(null);
+  const [editing, setEditing] = useState<{ id: string; label: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const options = question.options ?? [];
   const base = `/api/engagement/campaigns/${campaignId}/survey/questions/${question.id}/options`;
@@ -191,7 +209,11 @@ function OptionManager({ campaignId, question, onChange }: { campaignId: string;
     setError(null);
     setBusy(true);
     try {
-      const payload = await api(base, "POST", { label: label.trim() });
+      // A new option goes LAST, and says so. Left to the route's default every
+      // option was stored at position 0, so the public survey's order rested on
+      // how the database happened to return tied rows.
+      const sortOrder = options.reduce((max, option) => Math.max(max, option.sort_order + 1), 0);
+      const payload = await api(base, "POST", { label: label.trim(), sortOrder });
       onChange([...options, payload.option as OptionRow]);
       setLabel("");
     } catch (err) {
@@ -200,29 +222,151 @@ function OptionManager({ campaignId, question, onChange }: { campaignId: string;
       setBusy(false);
     }
   }
-  async function remove(optionId: string) {
+
+  async function patch(option: OptionRow, action: string, body: Record<string, unknown>, failure: string): Promise<boolean> {
     setError(null);
+    setPending(`${option.id}:${action}`);
     try {
-      await api(`${base}/${optionId}`, "DELETE");
-      onChange(options.filter((o) => o.id !== optionId));
+      const payload = await api(`${base}/${option.id}`, "PATCH", body);
+      onChange(options.map((o) => (o.id === option.id ? (payload.option as OptionRow) : o)));
+      return true;
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to remove option");
+      setError(err instanceof Error ? err.message : failure);
+      return false;
+    } finally {
+      setPending(null);
     }
   }
+
+  async function rename(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editing) return;
+    const option = options.find((o) => o.id === editing.id);
+    const next = editing.label.trim();
+    if (!option || !next) return;
+    if (next === option.label) return setEditing(null);
+    // The typed text stays in the field when the save is refused.
+    if (await patch(option, "rename", { label: next }, "Failed to rename option")) setEditing(null);
+  }
+
+  /**
+   * MOVE ONE OPTION, BY NUMBERING THE WHOLE LIST.
+   *
+   * Swapping two positions is only right when every position is distinct, and
+   * options added before positions were sent all share position 0. So each row
+   * is given its place in the new order and only the rows whose stored number
+   * differs are written: two writes for a list already numbered, more the first
+   * time a tied list is touched.
+   *
+   * The writes are separate requests. If one fails the list on screen is no
+   * longer known to be the saved one, so it is read again instead of guessed.
+   */
+  async function move(index: number, delta: -1 | 1) {
+    const next = moved(options, index, delta);
+    if (!next) return;
+    setError(null);
+    setPending(`${options[index].id}:${delta < 0 ? "up" : "down"}`);
+    try {
+      for (const [position, option] of next.entries()) {
+        if (option.sort_order !== position) await api(`${base}/${option.id}`, "PATCH", { sortOrder: position });
+      }
+      onChange(next.map((option, position) => ({ ...option, sort_order: position })));
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : "Failed to move option";
+      try {
+        const saved = await api(base, "GET");
+        onChange(saved.options as OptionRow[]);
+        setError(`${reason}. The order was not saved. This list shows the saved order.`);
+      } catch {
+        setError(`${reason}. The order may be partly saved. Reload the page to see it.`);
+      }
+    } finally {
+      setPending(null);
+    }
+  }
+
+  async function remove(option: OptionRow) {
+    const archive = () => patch(option, "archive", { isActive: false }, "Failed to archive option").then(() => undefined);
+    const confirmed = await confirm({
+      headline: "Delete this option?",
+      prompt: `Delete “${option.label}”?`,
+      consequence:
+        "Past answers that picked it will read “(removed option)” in review files and exports. Archive takes it off the survey and keeps its name.",
+      confirmLabel: "Delete option",
+      alternative: option.is_active ? { label: "Archive instead", onSelect: archive } : undefined,
+    });
+    if (!confirmed) return;
+    setError(null);
+    setPending(`${option.id}:delete`);
+    try {
+      await api(`${base}/${option.id}`, "DELETE");
+      onChange(options.filter((o) => o.id !== option.id));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to delete option");
+    } finally {
+      setPending(null);
+    }
+  }
+
+  const spinner = <Loader2 className="h-3.5 w-3.5 animate-spin" />;
 
   return (
     <div className="space-y-2">
       <p className={LABEL_CLASS}>Options</p>
       {options.length === 0 ? <p className="text-sm text-muted-foreground">No options yet.</p> : null}
       <ul className="space-y-1">
-        {options.map((option) => (
-          <li key={option.id} className="flex items-center justify-between gap-2 rounded-lg border border-border/60 px-3 py-1.5 text-sm">
-            <span>{option.label}</span>
-            <Button type="button" variant="ghost" size="icon-xs" aria-label={`Remove ${option.label}`} onClick={() => void remove(option.id)}>
-              <Trash2 className="h-3.5 w-3.5" />
-            </Button>
-          </li>
-        ))}
+        {options.map((option, index) =>
+          editing?.id === option.id ? (
+            <li key={option.id} className="rounded-lg border border-border/60 px-3 py-1.5 text-sm">
+              <form onSubmit={rename} className="flex flex-wrap items-center gap-2">
+                <Input
+                  aria-label="Option label"
+                  className="min-w-0 flex-1"
+                  value={editing.label}
+                  onChange={(e) => setEditing({ id: option.id, label: e.target.value })}
+                  autoFocus
+                />
+                <Button type="submit" variant="outline" size="sm" disabled={pending !== null || !editing.label.trim()}>
+                  {pending === `${option.id}:rename` ? spinner : null} Rename
+                </Button>
+                <Button type="button" variant="ghost" size="sm" disabled={pending !== null} onClick={() => setEditing(null)}>
+                  Cancel
+                </Button>
+              </form>
+            </li>
+          ) : (
+            <li key={option.id} className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 rounded-lg border border-border/60 px-3 py-1.5 text-sm">
+              <span className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                <span className={option.is_active ? "break-words" : "break-words text-muted-foreground"}>{option.label}</span>
+                {!option.is_active ? <StatusBadge tone="neutral">Archived</StatusBadge> : null}
+              </span>
+              <span className="flex flex-wrap items-center gap-1">
+                <Button type="button" variant="ghost" size="icon-xs" aria-label={`Move ${option.label} up`} title="Move up" disabled={pending !== null || index === 0} onClick={() => void move(index, -1)}>
+                  {pending === `${option.id}:up` ? spinner : <ArrowUp className="h-3.5 w-3.5" />}
+                </Button>
+                <Button type="button" variant="ghost" size="icon-xs" aria-label={`Move ${option.label} down`} title="Move down" disabled={pending !== null || index === options.length - 1} onClick={() => void move(index, 1)}>
+                  {pending === `${option.id}:down` ? spinner : <ArrowDown className="h-3.5 w-3.5" />}
+                </Button>
+                <Button type="button" variant="ghost" size="icon-xs" aria-label={`Rename ${option.label}`} title="Rename" disabled={pending !== null} onClick={() => setEditing({ id: option.id, label: option.label })}>
+                  <Pencil className="h-3.5 w-3.5" />
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  aria-label={`${option.is_active ? "Archive" : "Restore"} ${option.label}`}
+                  disabled={pending !== null}
+                  onClick={() => void patch(option, "archive", { isActive: !option.is_active }, "Failed to update option")}
+                >
+                  {pending === `${option.id}:archive` ? spinner : null} {option.is_active ? "Archive" : "Restore"}
+                </Button>
+                <Button type="button" variant="ghost" size="icon-xs" aria-label={`Delete ${option.label}`} title="Delete" disabled={pending !== null} onClick={() => void remove(option)}>
+                  {pending === `${option.id}:delete` ? spinner : <Trash2 className="h-3.5 w-3.5" />}
+                </Button>
+              </span>
+            </li>
+          )
+        )}
       </ul>
       <form onSubmit={add} className="flex items-center gap-2">
         <Input aria-label="New option label" value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Add an option label" />
@@ -231,6 +375,7 @@ function OptionManager({ campaignId, question, onChange }: { campaignId: string;
         </Button>
       </form>
       {error ? <p role="alert" className={ERROR_CLASS}>{error}</p> : null}
+      {confirmDialog}
     </div>
   );
 }

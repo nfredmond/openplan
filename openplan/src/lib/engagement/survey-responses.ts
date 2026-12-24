@@ -251,7 +251,12 @@ export async function loadSurveyDefinition(
     .select("id, question_id, label, value, sort_order, metadata_json")
     .eq("campaign_id", campaignId)
     .eq("is_active", true)
-    .order("sort_order", { ascending: true });
+    // Position first, then the order the options were added. Options made
+    // before the builder sent a position all hold 0, and a tie with no second
+    // key is returned in whatever order the database likes that day.
+    .order("sort_order", { ascending: true })
+    .order("created_at", { ascending: true })
+    .order("id", { ascending: true });
   const optionsByQuestion = new Map<string, SurveyOptionRow[]>();
   for (const option of (optionsResult.data ?? []) as SurveyOptionRow[]) {
     const arr = optionsByQuestion.get(option.question_id) ?? [];
@@ -424,7 +429,11 @@ export async function loadSurveyBuilderDefinition(
     .from("engagement_survey_question_options")
     .select("id, question_id, campaign_id, label, value, is_active, sort_order, metadata_json")
     .eq("campaign_id", campaignId)
-    .order("sort_order", { ascending: true });
+    // The same three keys as the public read above, so the builder lists
+    // options in the order residents see them.
+    .order("sort_order", { ascending: true })
+    .order("created_at", { ascending: true })
+    .order("id", { ascending: true });
   const optionsByQuestion = new Map<string, SurveyBuilderOption[]>();
   for (const option of (optionsResult.data ?? []) as SurveyBuilderOption[]) {
     const arr = optionsByQuestion.get(option.question_id) ?? [];

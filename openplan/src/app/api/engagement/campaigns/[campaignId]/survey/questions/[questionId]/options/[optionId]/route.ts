@@ -96,8 +96,9 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
     const { supabase, campaign } = auth;
 
     // Safe hard delete: answers reference option_id inside answer_json (no FK) and
-    // snapshot answer_text, so aggregation renders "(removed option)" rather than
-    // breaking. The builder UI prefers isActive=false once responses exist.
+    // snapshot answer_text, so review files and exports render "(removed option)"
+    // rather than breaking. The builder offers Archive (isActive=false) as the
+    // ordinary action and asks before sending this.
     const { error: deleteError } = await supabase
       .from("engagement_survey_question_options")
       .delete()
