@@ -24,6 +24,30 @@ stable enough to promise smooth upgrades indefinitely.
 
 No database change. Deploy as usual.
 
+**Search and getting around**
+
+- The search box in the header finds projects, plans, reports, grants, regional plans, engagement, scenarios, models and aerial missions by name. Parts of words work in any order, so "saf mai" finds "Main Street safety plan". With nothing typed, it lists what changed most recently.
+- A thin line at the top of the window shows at once that the next page is loading.
+
+**Projects**
+
+- Search the project list by name or summary, and sort it by what needs attention, next due date, name or most recent change. The list shows 25 projects a page, and the total is right past 1,000 projects.
+- The deadlines table covers every project that matches the search, not only the 50 most recently updated.
+- "Download map layer" gives every project's site, study area and corridors as one GeoJSON file for QGIS, ArcGIS or a web map.
+
+**Grants and awards**
+
+- Edit an opportunity's status, title, agency, contact, application frequency and summary from its card. Each card names its project.
+- Deciding "Awarded" marks the call as awarded and leads to recording the award. Decisions made earlier appear in the list of awards still to record.
+- Track the same grant program for a second project from its catalog card.
+- OpenPlan refuses an award that names an opportunity from another project or workspace, and says why.
+
+**Team and sign-in**
+
+- Owners and administrators see what became of their five most recently answered invitations and can invite someone again. "Email the link" opens a ready-written message in your own mail program.
+- A person who opens an invitation while signed in with another account can switch in one step.
+- Sign-in, sign-up and password problems are explained in plain words with the next step, including sending a new confirmation email.
+
 **Reports**
 
 - Board packets, status reports and analysis summaries open with the project. OpenPlan's own records move to an appendix at the back.
