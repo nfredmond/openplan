@@ -135,8 +135,13 @@ export function buildCrashHistoryCsv(input: CrashHistoryInput): string {
   const withoutYear: SafetyCrashFeature[] = [];
   for (const feature of input.features) {
     const year = feature.properties.collisionYear;
-    if (year === null) withoutYear.push(feature);
-    else byYear.set(year, [...(byYear.get(year) ?? []), feature]);
+    if (year === null) {
+      withoutYear.push(feature);
+      continue;
+    }
+    const sameYear = byYear.get(year);
+    if (sameYear) sameYear.push(feature);
+    else byYear.set(year, [feature]);
   }
   const years = [...byYear.keys()].sort((a, b) => a - b);
   const emptyYears = [...new Set(input.yearsRequested)]

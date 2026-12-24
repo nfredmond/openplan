@@ -86,7 +86,7 @@ export function buildHighInjuryNetworkGeoJson(input: HighInjuryNetworkExportInpu
 
 /** Named for its crash years, so two pulls do not share a name. */
 export function highInjuryNetworkFilename(years: readonly number[], extension: "csv" | "geojson"): string {
-  return `${["openplan-high-injury-network", ...years].join("-")}.${extension}`;
+  return `openplan-high-injury-network-${years.join("-")}.${extension}`;
 }
 
 const COLUMNS: ReadonlyArray<{ header: string; cell: (segment: HighInjuryNetworkSegment) => string | number }> = [
