@@ -122,12 +122,12 @@ three dependency entries below can only shrink, and nobody has to remember them.
 which knip would never report unused) and an `ignoreIssues` key naming a path
 with no file behind it were both accepted in silence — exit 0, nothing printed,
 no hint. Deleting the ignored file does not retire its exemption; neither does
-wiring it back up. The file entry below is therefore **known debt with no timer
-on it**, and so is the `src/components/ui/**` block: pruning them is a manual
-act, and if a future session wants that half ratcheted it has to build the check
-itself rather than assume knip is doing it.
+wiring it back up. The `src/components/ui/**` block is therefore **known debt
+with no timer on it**: pruning it is a manual act, and if a future session wants
+that half ratcheted it has to build the check itself rather than assume knip is
+doing it.
 
-### The baseline — three dependencies and one file
+### The baseline — three dependencies
 
 Each entry is a claim you can check by reading the code. **Shrinking this list is
 the work; adding to it needs a reason written here.**
@@ -145,14 +145,26 @@ the work; adding to it needs a reason written here.**
 - **`next-themes`** — zero references in `src/` or `scripts/`. A genuine
   removal, held only because dropping a dependency also rewrites
   `package-lock.json`, which is not a change to make in passing.
-- **`src/lib/api/county-geographies.ts`** (unused file) — the zod schemas left
-  behind when the county-search client was deleted in the 2026-08-03 triage
-  above. Its sibling `place-geographies.ts` is the live front door. Delete it
-  after confirming nothing reaches for these schemas by name — **and delete its
-  `ignoreIssues` entry in the same change, because nothing will notice if you
-  do not.**
-
 `src/components/ui/**` is exempted from file/export findings rather than removed
 from the project entirely, so a dependency imported only by a shadcn component
 still counts as used. Under the old blanket `ignore` it would have been reported
 unused — which is precisely how a real finding gets dismissed as noise.
+
+## Modules only their own tests used — removed 2026-12-24
+
+Knip reads tests as entry points, so it cannot report a module that only a test
+imports. A search from pages, routes and scripts found these. Each replacement
+was read before the old code went.
+
+| Removed | What does the job now |
+|---|---|
+| `lib/dashboard/run-figures.ts`, with `lanePressure`, `medianOverallScore`, `reportsGenerated` and `formatTimeToFirstResult` | The dashboard page, rebuilt in `c024532fe`. A failed or cut-off runs read still says so. |
+| `components/rtp/rtp-registry-next-action-shortcut.tsx` | `rtp-registry-packet-queue-command-board.tsx` and the row actions, which attach the same modeling evidence. |
+| `components/invoicing/receivable-aging-strip.tsx`, with `buildReceivableAgingSummary` | `components/invoicing/contracts/cash-position.tsx`. Same aging steps on the workspace calendar, with a column for a missing due date. |
+| `lib/engagement/translation.ts` | `translation-generation.ts` and its queue and worker. |
+| The perimeter exporter in `lib/aerial/dji-export.ts` | `lib/aerial/flight-exports.ts`. The live area check moved to `lib/aerial/aoi-polygon.ts`. |
+| `lib/api/county-geographies.ts` | `place-geographies.ts`. |
+
+`lib/models/charts/road-class-bars.ts` and `published-vmt-shares.ts` look the
+same but are unfinished work. The modeling worker still records
+`vmt_by_road_class` for them. Keep them until that figure is wired up.
