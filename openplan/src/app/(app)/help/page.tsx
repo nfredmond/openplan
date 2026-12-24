@@ -73,13 +73,17 @@ export default function HelpPage() {
           <div className="module-section-heading">
             <h2 className="module-section-title">Getting started</h2>
             <p className="module-section-description">
-              Six steps, in order. The dashboard tracks the state of the most important ones.
+              In order. The dashboard checklist tracks the same steps.
             </p>
           </div>
         </div>
         <ol className="mt-4 list-decimal space-y-2 pl-6 text-base text-foreground/90">
           {NEW_WORKSPACE_GETTING_STARTED_STEPS.map((step) => (
-            <li key={step}>{step}</li>
+            <li key={step.href}>
+              <Link href={step.href} className="underline underline-offset-4 hover:text-foreground">
+                {step.text}
+              </Link>
+            </li>
           ))}
         </ol>
       </article>

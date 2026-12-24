@@ -43,11 +43,35 @@ describe("HelpPage", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("renders the same getting-started list the workspace bootstrap API returns", () => {
+  it("renders every getting-started step as a link to the page it is done on", () => {
     render(<HelpPage />);
 
+    const registered = new Set(APP_NAV_ENTRIES.map((entry) => entry.href));
     for (const step of NEW_WORKSPACE_GETTING_STARTED_STEPS) {
-      expect(screen.getByText(step)).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: step.text })).toHaveAttribute("href", step.href);
+      // A step may only point at a page the rail also reaches.
+      expect(registered.has(step.href.split("#")[0]), step.href).toBe(true);
+    }
+  });
+
+  it("starts where the dashboard checklist starts, and in its order", () => {
+    const hrefs = NEW_WORKSPACE_GETTING_STARTED_STEPS.map((step) => step.href);
+    // Help used to open with "Confirm the workspace owner" and never mention a
+    // project, which the dashboard calls step one.
+    expect(hrefs[0]).toBe("/projects#create-project");
+    const project = hrefs.indexOf("/projects#create-project");
+    const geography = hrefs.indexOf("/workspace#workspace-geography");
+    const corridor = hrefs.indexOf("/explore");
+    expect(geography).toBeGreaterThan(project);
+    expect(corridor).toBeGreaterThan(geography);
+    // The optional steps come last, as on the dashboard.
+    expect(hrefs.slice(-2)).toEqual(["/workspace#workspace-integrations", "/workspace#workspace-team"]);
+
+    const text = NEW_WORKSPACE_GETTING_STARTED_STEPS.map((step) => step.text).join(" ");
+    // No screen is called this.
+    expect(text).not.toMatch(/source transparency panel/i);
+    for (const step of NEW_WORKSPACE_GETTING_STARTED_STEPS) {
+      expect(step.text.split(/\s+/).length, step.text).toBeLessThanOrEqual(12);
     }
   });
 
