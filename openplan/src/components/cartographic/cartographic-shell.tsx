@@ -57,15 +57,15 @@ function buildNavGroups(): CartographicRailGroup[] {
  * geography ad hoc, and only the bbox columns are selected — the stored
  * boundary geometry can be megabytes and would ride the RSC payload of every
  * (app) page for a camera that needs four numbers. An error (column missing
- * because the migration has not been applied) leaves `data` null, which
- * parses to null, which frames neutrally.
+ * because the migration has not been applied) frames neutrally.
  */
 async function readHomeMapView(supabase: Awaited<ReturnType<typeof createClient>>, workspaceId: string) {
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("workspaces")
     .select("home_geography_source, home_min_lon, home_min_lat, home_max_lon, home_max_lat")
     .eq("id", workspaceId)
     .maybeSingle();
+  if (error) return null;
   // Derived against the helper's reference viewport rather than the real
   // backdrop size, which is unknowable on the server. It errs wide, so the
   // whole home geography stays on screen instead of being cropped.
