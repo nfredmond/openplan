@@ -400,7 +400,10 @@ describe("WorkspaceTeamPanel invitation outcomes", () => {
     expect(body).toContain(url);
     // A signed-out visitor lands on sign-up, and many invited people have no account yet.
     expect(body).toContain("sign in or create an account with this email address");
-    expect(screen.getByText(url)).toBeInTheDocument();
+    // The whole link is readable on a phone: its own line, wrapped, above the buttons.
+    const shown = screen.getByText(url);
+    expect(shown).toHaveClass("block", "break-all");
+    expect(shown.nextElementSibling).toContainElement(link);
   });
 
   it("no longer says that signing in is enough to join", async () => {

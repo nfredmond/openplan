@@ -419,10 +419,8 @@ export function WorkspaceTeamPanel({ workspaceId, canManage }: WorkspaceTeamPane
             OpenPlan does not email invitations. This link is shown once. If you lose it, create a
             new invitation.
           </p>
+          <code className="mt-2 block break-all rounded bg-background/70 px-2 py-1 text-xs">{readyInvite.url}</code>
           <div className="mt-2 flex flex-wrap items-center gap-2">
-            <code className="min-w-0 flex-1 overflow-x-auto rounded bg-background/70 px-2 py-1 text-xs">
-              {readyInvite.url}
-            </code>
             <Button
               type="button"
               variant="outline"
