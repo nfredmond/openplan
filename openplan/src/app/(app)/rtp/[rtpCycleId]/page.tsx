@@ -1042,7 +1042,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
                     <div className="rounded-[0.5rem] border border-border/70 bg-muted/25 px-4 py-3">
                       <h4 className="min-w-0 break-words [overflow-wrap:anywhere] text-label font-semibold text-muted-foreground">Chapter status</h4>
                       <p className="mt-2 text-sm text-muted-foreground">
-                        {chapter.summary?.trim() || "No chapter summary yet. This shell is ready for chapter-level narrative, evidence, and comment threading."}
+                        {chapter.summary?.trim() || "No summary yet."}
                       </p>
                     </div>
 
@@ -1056,9 +1056,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
                           }}
                         />
                       ) : (
-                        <p className="mt-2 text-sm text-muted-foreground">
-                          No draft chapter content yet. Start writing the actual RTP section text here.
-                        </p>
+                        <p className="mt-2 text-sm text-muted-foreground">No text yet.</p>
                       )}
                     </div>
 
@@ -1085,15 +1083,17 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
                     {String(chapter.id).startsWith("template-") ? null : (
                       <RtpChapterControls
                         rtpCycleId={cycle.id}
+                        userId={user.id}
                         chapter={{
                           id: chapter.id,
                           title: chapter.title,
                           status: chapter.status,
-                        guidance: chapter.guidance,
-                        summary: chapter.summary,
-                        contentMarkdown: chapter.content_markdown,
-                      }}
-                    />
+                          guidance: chapter.guidance,
+                          summary: chapter.summary,
+                          contentMarkdown: chapter.content_markdown,
+                          updatedAt: chapter.updated_at,
+                        }}
+                      />
                     )}
                   </article>
                 );
