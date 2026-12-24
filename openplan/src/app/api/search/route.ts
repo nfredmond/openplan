@@ -40,10 +40,10 @@ export async function GET(request: NextRequest) {
 
     const { membership } = await loadCurrentWorkspaceMembership(supabase, user.id);
     if (!membership) {
-      return NextResponse.json({ results: [], unsearched: [] }, { status: 200 });
+      return NextResponse.json({ results: [], unsearched: [], more: false }, { status: 200 });
     }
 
-    const { results, unsearched, failures } = await searchWorkspaceRecords(
+    const { results, unsearched, more, failures } = await searchWorkspaceRecords(
       supabase,
       membership.workspace_id,
       query
@@ -69,7 +69,7 @@ export async function GET(request: NextRequest) {
       durationMs: Date.now() - startedAt,
     });
 
-    return NextResponse.json({ results, unsearched }, { status: 200 });
+    return NextResponse.json({ results, unsearched, more }, { status: 200 });
   } catch (error) {
     audit.error("record_search_unhandled_error", { durationMs: Date.now() - startedAt, error });
     return NextResponse.json({ error: "Unexpected error while searching" }, { status: 500 });

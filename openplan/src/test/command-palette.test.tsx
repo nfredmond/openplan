@@ -26,7 +26,11 @@ import { CartographicHeader } from "@/components/cartographic/cartographic-heade
  * shared `ModalDialog`'s job and needs a browser.
  */
 
-type SearchBody = { results: Array<{ kind: string; title: string; href: string }>; unsearched: string[] };
+type SearchBody = {
+  results: Array<{ kind: string; title: string; href: string }>;
+  unsearched: string[];
+  more?: boolean;
+};
 type Pending = { url: string; signal: AbortSignal | undefined; answer: (body: SearchBody, status?: number) => void; fail: () => void };
 
 const NOTHING: SearchBody = { results: [], unsearched: [] };
@@ -120,6 +124,73 @@ describe("CommandPalette", () => {
     expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
       expect.stringContaining("Land use plans"),
     ]);
+  });
+
+  it("matches a page's hidden keywords from the start of a word only", () => {
+    render(<CommandPalette open onOpenChange={() => {}} />);
+    const labels = () => screen.queryAllByRole("option").map((option) => option.textContent ?? "");
+
+    // Dashboard's keywords include "cross-domain" and Projects' "milestones".
+    type("cross");
+    expect(labels()).toEqual([expect.stringContaining("Dashboard")]);
+    type("domain");
+    expect(labels()).toEqual([]);
+    type("est");
+    expect(labels().some((label) => label.startsWith("Projects"))).toBe(false);
+    type("mile");
+    expect(labels()).toEqual([expect.stringContaining("Projects")]);
+    // The name on the row still matches anywhere in a word.
+    type("ashbo");
+    expect(labels()).toEqual([expect.stringContaining("Dashboard")]);
+  });
+
+  it("opens the Main Street project, not Dashboard, when a planner types main", async () => {
+    autoAnswer = null;
+    const onOpenChange = vi.fn();
+    render(<CommandPalette open onOpenChange={onOpenChange} />);
+    const input = screen.getByRole("combobox");
+
+    type("main");
+    const asked = await requestFor("main");
+    await act(async () => asked.answer({ results: [PAVING], unsearched: [] }));
+
+    const options = await screen.findAllByRole("option");
+    expect(options[0].textContent).toContain("Main Street paving");
+    expect(input.getAttribute("aria-activedescendant")).toBe(options[0].id);
+
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(pushMock).toHaveBeenCalledWith("/projects/p1");
+    expect(pushMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("says when matches were left out, and says nothing when the list is whole", async () => {
+    autoAnswer = { results: [PAVING], unsearched: [], more: true };
+    render(<CommandPalette open onOpenChange={() => {}} />);
+
+    type("pavi");
+    await waitFor(() => expect(screen.getByRole("status").textContent).toBe("More matches. Keep typing."));
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+
+    autoAnswer = { results: [PAVING], unsearched: [] };
+    type("pavin");
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith("/api/search?q=pavin", expect.anything()));
+    await waitFor(() => expect(screen.getByRole("status").textContent).toBe(""));
+  });
+
+  it("moves the highlight when the pointer moves, not when a row slides under it", async () => {
+    render(<CommandPalette open onOpenChange={() => {}} />);
+    const input = screen.getByRole("combobox");
+    const options = screen.getAllByRole("option");
+    await waitFor(() => expect(input.getAttribute("aria-activedescendant")).toBe(options[0].id));
+
+    // Arrowing scrolls the list. A row that arrives under a resting pointer
+    // gets `mouseenter` with no movement, and must not take the highlight.
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    fireEvent.mouseEnter(options[3]);
+    expect(input.getAttribute("aria-activedescendant")).toBe(options[1].id);
+
+    fireEvent.mouseMove(options[3]);
+    expect(input.getAttribute("aria-activedescendant")).toBe(options[3].id);
   });
 
   it("finds a project by part of its name and opens it with Enter", async () => {
@@ -303,7 +374,12 @@ describe("CommandPalette", () => {
     const onOpenChange = vi.fn();
     render(<CommandPalette open onOpenChange={onOpenChange} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Close search" }));
+    const close = screen.getByRole("button", { name: "Close search" });
+    // 44 px each way on a phone, like the rows; the small "esc" hint from `sm` up.
+    expect(close.className.split(" ")).toEqual(
+      expect.arrayContaining(["min-h-11", "min-w-11", "sm:min-h-0", "sm:min-w-0"])
+    );
+    fireEvent.click(close);
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 });

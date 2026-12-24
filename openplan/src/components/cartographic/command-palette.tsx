@@ -16,6 +16,7 @@ import {
   RECORD_SEARCH_RESULT_LIMIT,
   normalizeRecordSearchQuery,
   recordSearchKindLabel,
+  recordSearchWords,
   recordTitleMatchesQuery,
   type RecordSearchResponse,
   type RecordSearchResult,
@@ -36,9 +37,31 @@ type PaletteItem = { href: string; label: string; detail: string; found: boolean
  * What the last answered search returned. `answered` is the text it answered,
  * or null when nothing has answered since the box opened.
  */
-type Found = { answered: string | null; records: RecordSearchResult[]; unsearched: string[]; failed: boolean };
+type Found = {
+  answered: string | null;
+  records: RecordSearchResult[];
+  unsearched: string[];
+  /** The server left matches out of its answer. */
+  more: boolean;
+  failed: boolean;
+};
 
-const NOTHING_FOUND_YET: Found = { answered: null, records: [], unsearched: [], failed: false };
+const NOTHING_FOUND_YET: Found = { answered: null, records: [], unsearched: [], more: false, failed: false };
+
+/**
+ * A page matches when every typed word is part of its name, or starts one of
+ * its group's or keywords' words. Keywords are not on screen, so a hit in the
+ * middle of one ("main" in "cross-domain") would put a page the planner cannot
+ * explain ahead of the project they typed.
+ */
+function pageMatchesQuery(command: AppNavPaletteCommand, query: string): boolean {
+  const label = command.label.toLowerCase();
+  const hidden = `${command.group} ${command.keywords ?? ""}`.toLowerCase().split(/\s+/);
+  return recordSearchWords(query).every((typed) => {
+    const word = typed.toLowerCase();
+    return label.includes(word) || hidden.some((hiddenWord) => hiddenWord.startsWith(word));
+  });
+}
 
 /** Rows still shown from the last answer while the next one is on its way. */
 function stillMatching(found: Found, query: string): RecordSearchResult[] {
@@ -118,12 +141,13 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
             answered: text,
             records: [...kept, ...added].slice(0, RECORD_SEARCH_RESULT_LIMIT),
             unsearched: Array.isArray(body.unsearched) ? body.unsearched : [],
+            more: body.more === true,
             failed: false,
           };
         });
       } catch {
         if (stale) return;
-        setFound({ answered: text, records: [], unsearched: [], failed: true });
+        setFound({ answered: text, records: [], unsearched: [], more: false, failed: true });
       }
     }
 
@@ -137,12 +161,14 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
     };
   }, [open, searchable, text, attempt]);
 
-  // Pages match on any part of their name, group or keywords, words in any order.
   const pages = useMemo<PaletteItem[]>(
     () =>
-      COMMANDS.filter((command) =>
-        recordTitleMatchesQuery(`${command.label} ${command.group} ${command.keywords ?? ""}`, text),
-      ).map((command) => ({ href: command.href, label: command.label, detail: command.group, found: false })),
+      COMMANDS.filter((command) => pageMatchesQuery(command, text)).map((command) => ({
+        href: command.href,
+        label: command.label,
+        detail: command.group,
+        found: false,
+      })),
     [text],
   );
 
@@ -222,7 +248,9 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
           ? `Could not search: ${found.unsearched.join(", ")}.`
           : items.length === 0
             ? "Nothing found."
-            : "";
+            : found.more
+              ? "More matches. Keep typing."
+              : "";
 
   /*
     A real modal with a combobox inside. It used to be a hand-built overlay:
@@ -271,7 +299,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
           type="button"
           onClick={() => onOpenChange(false)}
           aria-label="Close search"
-          className="shrink-0 rounded border border-border px-2 py-1.5 text-label text-muted-foreground sm:px-1.5 sm:py-0.5"
+          className="min-h-11 min-w-11 shrink-0 rounded border border-border px-2 py-1.5 text-label text-muted-foreground sm:min-h-0 sm:min-w-0 sm:px-1.5 sm:py-0.5"
         >
           <span className="sm:hidden">Close</span>
           <span className="hidden sm:inline">esc</span>
@@ -305,7 +333,9 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
               role="option"
               aria-selected={index === active}
               onClick={() => go(item)}
-              onMouseEnter={() => setActiveHref(item.href)}
+              // Movement, not arrival: a row scrolled under a resting pointer
+              // by the arrow keys must not take the highlight back.
+              onMouseMove={index === active ? undefined : () => setActiveHref(item.href)}
               className={`flex min-h-11 w-full cursor-pointer items-center justify-between gap-3 px-3 py-2 text-left text-sm sm:min-h-0 ${
                 startsGroup && text ? "border-t border-border" : ""
               } ${

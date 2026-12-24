@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { buildFocusedOpportunityCardHref } from "@/lib/grants/page-helpers";
-import { RECORD_SEARCH_KINDS } from "@/lib/search/record-search";
+import { RECORD_SEARCH_CANDIDATE_LIMIT, RECORD_SEARCH_KINDS } from "@/lib/search/record-search";
 
 /**
  * NAME SEARCH STAYS INSIDE THE OPEN WORKSPACE, AND A FAILED READ IS NEVER "NOTHING".
@@ -115,7 +115,7 @@ function row(id: string, title: string, updatedAt: string, workspaceId = WORKSPA
   return { id, workspace_id: workspaceId, title, name: title, updated_at: updatedAt };
 }
 
-type Payload = { results: Array<{ kind: string; title: string; href: string }>; unsearched: string[] };
+type Payload = { results: Array<{ kind: string; title: string; href: string }>; unsearched: string[]; more: boolean };
 
 describe("GET /api/search", () => {
   beforeEach(() => {
@@ -155,7 +155,7 @@ describe("GET /api/search", () => {
     const response = await search(request("main"));
 
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ results: [], unsearched: [] });
+    expect(await response.json()).toEqual({ results: [], unsearched: [], more: false });
     expect(calls).toEqual([]);
   });
 
@@ -195,6 +195,63 @@ describe("GET /api/search", () => {
     const payload = (await (await search(request("main"))).json()) as Payload;
 
     expect(payload.results.map((result) => result.href)).toEqual(["/projects/p-old", "/reports/r-new"]);
+    expect(payload.more).toBe(false);
+  });
+
+  it("finds an older project named exactly what was typed behind newer, longer names", async () => {
+    tables.projects.push(row("exact", "Main Street", "2026-01-01T00:00:00Z"));
+    for (let phase = 0; phase < 6; phase += 1) {
+      tables.projects.push(row(`phase-${phase}`, `Main Street phase ${phase}`, `2026-12-1${phase}T00:00:00Z`));
+    }
+
+    const payload = (await (await search(request("main street"))).json()) as Payload;
+
+    // Seven match and five are shown: the exact name leads, then the newest.
+    expect(payload.results.map((result) => result.title)).toEqual([
+      "Main Street",
+      "Main Street phase 5",
+      "Main Street phase 4",
+      "Main Street phase 3",
+      "Main Street phase 2",
+    ]);
+    expect(payload.more).toBe(true);
+    expect(payload.unsearched).toEqual([]);
+  });
+
+  it("still finds the exact name when more names match than it reads at once", async () => {
+    tables.projects.push(row("exact", "Main Street", "2026-01-01T00:00:00Z"));
+    for (let phase = 0; phase < RECORD_SEARCH_CANDIDATE_LIMIT + 5; phase += 1) {
+      const day = String((phase % 28) + 1).padStart(2, "0");
+      tables.projects.push(row(`phase-${phase}`, `Main Street phase ${phase}`, `2026-0${(phase % 8) + 2}-${day}T00:00:00Z`));
+    }
+
+    const payload = (await (await search(request("Main  street"))).json()) as Payload;
+
+    expect(payload.results).toHaveLength(5);
+    expect(payload.results[0]).toEqual({ kind: "project", title: "Main Street", href: "/projects/exact" });
+    expect(new Set(payload.results.map((result) => result.href)).size).toBe(5);
+    expect(payload.more).toBe(true);
+  });
+
+  it("says matches were left out only when some were", async () => {
+    const more = async (query?: string) => ((await (await search(request(query))).json()) as Payload).more;
+    for (let index = 0; index < 5; index += 1) {
+      tables.projects.push(row(`p${index}`, `Main Street phase ${index}`, `2026-12-1${index}T00:00:00Z`));
+    }
+    expect(await more("main")).toBe(false);
+
+    // Five kinds with five each is 25 matches, and 20 are returned.
+    for (const table of ["plans", "reports", "programs", "models"]) {
+      for (let index = 0; index < 5; index += 1) {
+        tables[table].push(row(`${table}-${index}`, `Main Street item ${index}`, `2026-11-1${index}T00:00:00Z`));
+      }
+    }
+    const cut = (await (await search(request("main"))).json()) as Payload;
+    expect(cut.results).toHaveLength(20);
+    expect(cut.more).toBe(true);
+
+    // The recent list is a short list by design, not a search that left things out.
+    expect(await more()).toBe(false);
   });
 
   it("reads %, _ and * as the characters typed, not as wildcards", async () => {
@@ -263,14 +320,18 @@ describe("GET /api/search", () => {
     expect(calls.filter((call) => call.op === "ilike")).toEqual([]);
   });
 
-  it("asks each table for five rows at most, and cuts a pasted paragraph to 80 characters", async () => {
+  it("shows five of a kind at most, reads a bounded number, and cuts a pasted paragraph to 80 characters", async () => {
     for (let index = 0; index < 7; index += 1) {
       tables.projects.push(row(`p${index}`, `Main Street phase ${index}`, `2026-12-1${index}T00:00:00Z`));
     }
 
     const payload = (await (await search(request("main"))).json()) as Payload;
     expect(payload.results).toHaveLength(5);
-    expect(calls.filter((call) => call.op === "limit").every((call) => call.value === 5)).toBe(true);
+    expect(payload.more).toBe(true);
+    // One past the fifty it ranks, so it can tell when even those were not all.
+    expect(calls.filter((call) => call.op === "limit").map((call) => call.value)).toEqual(
+      RECORD_SEARCH_KINDS.map(() => RECORD_SEARCH_CANDIDATE_LIMIT + 1)
+    );
 
     calls = [];
     await search(request("x".repeat(200)));

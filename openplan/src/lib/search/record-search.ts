@@ -14,6 +14,12 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 export const RECORD_SEARCH_MIN_QUERY_LENGTH = 2;
 export const RECORD_SEARCH_MAX_QUERY_LENGTH = 80;
 export const RECORD_SEARCH_PER_KIND_LIMIT = 5;
+/**
+ * Matches read per kind before they are ranked and cut to the five shown. The
+ * database can only hand back the newest, so reading just five would let newer
+ * near-matches hide an older name that fits better.
+ */
+export const RECORD_SEARCH_CANDIDATE_LIMIT = 50;
 export const RECORD_SEARCH_RESULT_LIMIT = 20;
 export const RECORD_SEARCH_RECENT_LIMIT = 8;
 /** Each word adds a filter to all the reads, so a pasted sentence is cut short. */
@@ -65,6 +71,8 @@ export type RecordSearchResponse = {
   results: RecordSearchResult[];
   /** Plural names of the kinds whose read failed. Empty when everything was searched. */
   unsearched: string[];
+  /** True when matches were left out, so a cut list never reads as the whole answer. */
+  more: boolean;
 };
 
 const KIND_LABELS = new Map<string, string>(RECORD_SEARCH_KINDS.map((entry) => [entry.kind, entry.label]));
@@ -91,7 +99,11 @@ export function recordSearchWords(query: string): string[] {
  * it still finds a name with an asterisk there and cannot widen to everything.
  */
 export function recordSearchPattern(word: string): string {
-  return `%${word.replace(/[\\%_]/g, "\\$&").replace(/\*/g, "_")}%`;
+  return `%${likeLiteral(word)}%`;
+}
+
+function likeLiteral(text: string): string {
+  return text.replace(/[\\%_]/g, "\\$&").replace(/\*/g, "_");
 }
 
 /**
@@ -104,15 +116,20 @@ export function recordTitleMatchesQuery(title: string, query: string): boolean {
   return recordSearchWords(query).every((word) => haystack.includes(word.toLowerCase()));
 }
 
-/** 0: the name starts with what was typed. 1: every typed word starts a word. 2: found inside words. */
+/**
+ * 0: the name is what was typed. 1: it starts with it. 2: every typed word
+ * starts a word. 3: found inside words.
+ */
 function matchRank(title: string, query: string, words: readonly string[]): number {
   const lower = title.toLowerCase();
-  if (lower.startsWith(query.toLowerCase())) return 0;
+  const typed = query.toLowerCase();
+  if (lower === typed) return 0;
+  if (lower.startsWith(typed)) return 1;
   const titleWords = lower.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
-  return words.every((word) => titleWords.some((titleWord) => titleWord.startsWith(word.toLowerCase()))) ? 1 : 2;
+  return words.every((word) => titleWords.some((titleWord) => titleWord.startsWith(word.toLowerCase()))) ? 2 : 3;
 }
 
-type FoundRow = RecordSearchResult & { updatedAt: number };
+type FoundRow = RecordSearchResult & { id: string; updatedAt: number };
 
 /**
  * Search every kind in the workspace, or list what changed most recently when
@@ -121,6 +138,11 @@ type FoundRow = RecordSearchResult & { updatedAt: number };
  * A read that fails is named in `unsearched` and the rest still answer, so the
  * caller can show what was found without claiming the search was complete.
  * `failures` carries the database's words for the route's audit line.
+ *
+ * A typed search reads up to fifty matches of each kind, ranks them, and keeps
+ * the best five. When a kind has more than fifty, a second read asks for the
+ * name that is exactly what was typed, so typing a whole name always finds it.
+ * `more` is true whenever a match was left out.
  */
 export async function searchWorkspaceRecords(
   supabase: Pick<SupabaseClient, "from">,
@@ -129,27 +151,33 @@ export async function searchWorkspaceRecords(
 ): Promise<RecordSearchResponse & { failures: Array<{ table: string; message: string }> }> {
   const normalized = normalizeRecordSearchQuery(query);
   const words = recordSearchWords(normalized);
-  const perKindLimit = words.length > 0 ? RECORD_SEARCH_PER_KIND_LIMIT : RECORD_SEARCH_RECENT_LIMIT;
+  const typed = words.length > 0;
+  const newestFirst = (left: FoundRow, right: FoundRow) =>
+    right.updatedAt - left.updatedAt || left.title.localeCompare(right.title);
+  const bestFirst = (rows: FoundRow[]) => {
+    if (!typed) return rows.sort(newestFirst);
+    const ranks = new Map(rows.map((row) => [row, matchRank(row.title, normalized, words)]));
+    return rows.sort((left, right) => (ranks.get(left) ?? 3) - (ranks.get(right) ?? 3) || newestFirst(left, right));
+  };
 
   const reads = await Promise.all(
     RECORD_SEARCH_KINDS.map(async (entry) => {
-      try {
-        let read = supabase
+      const read = async (patterns: readonly string[], limit: number): Promise<FoundRow[]> => {
+        let request = supabase
           .from(entry.table)
           .select(`id, ${entry.titleColumn}, updated_at`)
           .eq("workspace_id", workspaceId);
-        for (const word of words) {
-          read = read.ilike(entry.titleColumn, recordSearchPattern(word));
+        for (const pattern of patterns) {
+          request = request.ilike(entry.titleColumn, pattern);
         }
-        const { data, error } = await read.order("updated_at", { ascending: false }).limit(perKindLimit);
-        if (error) {
-          return { entry, rows: null, message: error.message ?? "read failed" };
-        }
-        const rows = ((data ?? []) as unknown as Array<Record<string, unknown>>).flatMap((row): FoundRow[] => {
+        const { data, error } = await request.order("updated_at", { ascending: false }).limit(limit);
+        if (error) throw new Error(error.message ?? "read failed");
+        return ((data ?? []) as unknown as Array<Record<string, unknown>>).flatMap((row): FoundRow[] => {
           if (typeof row.id !== "string") return [];
           const title = typeof row[entry.titleColumn] === "string" ? (row[entry.titleColumn] as string).trim() : "";
           return [
             {
+              id: row.id,
               kind: entry.kind,
               title: title || "Untitled",
               href: entry.href(row.id),
@@ -157,28 +185,37 @@ export async function searchWorkspaceRecords(
             },
           ];
         });
-        return { entry, rows, message: null };
+      };
+
+      try {
+        if (!typed) {
+          return { entry, rows: await read([], RECORD_SEARCH_RECENT_LIMIT), more: false, message: null };
+        }
+        // One row past the cap says whether the newest fifty are all there is.
+        const newest = await read(words.map(recordSearchPattern), RECORD_SEARCH_CANDIDATE_LIMIT + 1);
+        const candidates = newest.slice(0, RECORD_SEARCH_CANDIDATE_LIMIT);
+        if (newest.length > RECORD_SEARCH_CANDIDATE_LIMIT) {
+          const exact = await read([likeLiteral(normalized)], RECORD_SEARCH_PER_KIND_LIMIT);
+          candidates.push(...exact.filter((row) => !candidates.some((candidate) => candidate.id === row.id)));
+        }
+        return {
+          entry,
+          rows: bestFirst(candidates).slice(0, RECORD_SEARCH_PER_KIND_LIMIT),
+          more: newest.length > RECORD_SEARCH_PER_KIND_LIMIT,
+          message: null,
+        };
       } catch (error) {
-        return { entry, rows: null, message: error instanceof Error ? error.message : "read failed" };
+        return { entry, rows: null, more: false, message: error instanceof Error ? error.message : "read failed" };
       }
     })
   );
 
-  const found = reads.flatMap((read) => read.rows ?? []);
-  const newestFirst = (left: FoundRow, right: FoundRow) =>
-    right.updatedAt - left.updatedAt || left.title.localeCompare(right.title);
-
-  if (words.length > 0) {
-    const ranks = new Map(found.map((row) => [row, matchRank(row.title, normalized, words)]));
-    found.sort((left, right) => (ranks.get(left) ?? 2) - (ranks.get(right) ?? 2) || newestFirst(left, right));
-  } else {
-    found.sort(newestFirst);
-  }
+  const found = bestFirst(reads.flatMap((read) => read.rows ?? []));
+  const resultLimit = typed ? RECORD_SEARCH_RESULT_LIMIT : RECORD_SEARCH_RECENT_LIMIT;
 
   return {
-    results: found
-      .slice(0, words.length > 0 ? RECORD_SEARCH_RESULT_LIMIT : RECORD_SEARCH_RECENT_LIMIT)
-      .map(({ kind, title, href }) => ({ kind, title, href })),
+    results: found.slice(0, resultLimit).map(({ kind, title, href }) => ({ kind, title, href })),
+    more: typed && (found.length > resultLimit || reads.some((read) => read.more)),
     unsearched: reads.filter((read) => read.rows === null).map((read) => read.entry.plural),
     failures: reads.flatMap((read) =>
       read.rows === null ? [{ table: read.entry.table, message: read.message ?? "read failed" }] : []
