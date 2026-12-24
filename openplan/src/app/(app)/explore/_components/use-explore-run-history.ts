@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateA
 import { withPresentedHeadlineScores } from "@/lib/analysis/score-presentation";
 import { presentRunSummary } from "@/lib/analysis/run-summary-presentation";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { describeReadFailure, fetchStoredRun } from "@/components/runs/fetch-stored-run";
 import type { Run } from "@/components/runs/RunHistory";
 import {
   normalizeMapViewState,
@@ -149,34 +150,31 @@ export function useExploreRunHistory({
 
     const applyRunDeepLink = async () => {
       try {
-        const response = await fetch(
-          `/api/runs?workspaceId=${encodeURIComponent(workspaceId)}&limit=200`,
-          { method: "GET" }
-        );
+        const baselineRunId = requestedBaselineRunId === requestedRunId ? null : requestedBaselineRunId;
+        const [currentRead, baselineRead] = await Promise.allSettled([
+          requestedRunId ? fetchStoredRun(workspaceId, requestedRunId) : null,
+          baselineRunId ? fetchStoredRun(workspaceId, baselineRunId) : null,
+        ]);
 
-        if (!response.ok) {
-          const payload = (await response.json().catch(() => ({}))) as { error?: string };
-          throw new Error(payload.error ?? "Failed to load linked scenario runs.");
-        }
-
-        const payload = (await response.json()) as { runs?: Run[] };
-        const runs = payload.runs ?? [];
-        const currentRun = requestedRunId ? runs.find((run) => run.id === requestedRunId) ?? null : null;
-        const baseline = requestedBaselineRunId ? runs.find((run) => run.id === requestedBaselineRunId) ?? null : null;
-
+        if (currentRead.status === "rejected") throw currentRead.reason;
         if (requestedRunId) {
-          if (!currentRun) {
-            throw new Error("Linked scenario run was not found in this workspace.");
+          if (!currentRead.value) {
+            throw new Error("The run in this link was not found in this workspace.");
           }
 
-          loadRun(currentRun);
+          loadRun(currentRead.value);
         }
 
-        if (baseline && baseline.id !== requestedRunId) {
-          setComparisonRun(baseline);
+        // A baseline that did not open never costs the planner the run itself.
+        if (baselineRead.status === "rejected") {
+          setError("The baseline run in this link could not be loaded. Choose one from the run history.");
+        } else if (baselineRead.value) {
+          setComparisonRun(baselineRead.value);
+        } else if (baselineRunId) {
+          setError("The baseline run in this link was not found. Choose another from the run history.");
         }
       } catch (deepLinkError) {
-        setError(deepLinkError instanceof Error ? deepLinkError.message : "Failed to open the scenario-linked review.");
+        setError(describeReadFailure(deepLinkError, "open the run in this link"));
       } finally {
         setIsApplyingRunDeepLink(false);
       }

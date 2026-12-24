@@ -43,6 +43,20 @@ export function isCurrentFundingCall(
     && !isDeadlinePast(facts.closesAt, now);
 }
 
+/**
+ * Marked awarded, decided awarded, or backed by a stored award notice. Each one
+ * calls for an award record. A decision saved as "awarded" counts on its own,
+ * because the call's status is a separate field that may still say otherwise.
+ * None of these says that a notice is on file.
+ */
+export function isAwardedFundingOpportunity(
+  facts: Pick<FundingOpportunityDeadlineFacts, "opportunityStatus" | "decisionState"> & { has_source_backed_issuance?: boolean }
+): boolean {
+  return facts.has_source_backed_issuance === true
+    || facts.opportunityStatus === "awarded"
+    || facts.decisionState === "awarded";
+}
+
 /** Count each kind of deadline. A single call can have both a coming close and an overdue decision. */
 export function describeFundingDeadlines(counts: {
   closingSoon: number;

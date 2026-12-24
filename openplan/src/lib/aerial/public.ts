@@ -4,7 +4,7 @@
  * This is the ONLY aerial surface that NON-aerial code should depend on. The
  * aerial product ships its own accounts/RBAC and is independently sellable, so
  * the rest of OpenPlan must not reach into aerial internals (`./catalog`,
- * `./dji-export`, raw `aerial_*` table reads). Instead:
+ * `./aoi-polygon`, raw `aerial_*` table reads). Instead:
  *   - import posture/label/readiness helpers + their types from HERE
  *   - load aerial rows through the provider in `./queries` (not raw `.from()`)
  *
@@ -40,5 +40,5 @@ export type {
   AerialEvidenceAttachmentSummary,
 } from "@/lib/aerial/catalog";
 
-export { isAoiPolygonGeoJson } from "@/lib/aerial/dji-export";
-export type { AoiPolygonGeoJson } from "@/lib/aerial/dji-export";
+export { isAoiPolygonGeoJson } from "@/lib/aerial/aoi-polygon";
+export type { AoiPolygonGeoJson } from "@/lib/aerial/aoi-polygon";

@@ -1,11 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/state-block";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { describeReadFailure, fetchStoredRun } from "@/components/runs/fetch-stored-run";
 import { normalizeMapViewState, summarizeMapViewState } from "@/lib/analysis/map-view-state";
+import { describeRequestFailure } from "@/lib/http/request-failure";
 
 export type Run = {
   id: string;
@@ -33,7 +35,9 @@ type RunHistoryProps = {
   comparisonRunCreatedAt?: string | null;
 };
 
-const RUN_HISTORY_LIMIT = 25;
+const RUN_PAGE_SIZE = 25;
+/** The most rows one request may ask for; the route refuses more. */
+const RUN_PAGE_MAX = 200;
 const MAP_CONTEXT_PRIORITY = [
   "Project overlay",
   "Crash filter",
@@ -63,52 +67,6 @@ function prioritizeMapContext(items: Array<{ label: string; value: string }>): A
   });
 }
 
-function getStoredOutputs(run: Run): string[] {
-  const outputs: string[] = [];
-
-  if (run.metrics) outputs.push("Metrics");
-  if (run.summary_text) outputs.push("Summary");
-  if (run.ai_interpretation) outputs.push("AI brief");
-  if (run.result_geojson) outputs.push("Geometry");
-
-  return outputs;
-}
-
-function describeRunState(
-  isCurrent: boolean,
-  isComparison: boolean,
-  hasActiveComparison: boolean
-): { label: string; detail: string } {
-  if (isCurrent) {
-    return {
-      label: hasActiveComparison ? "Active pair · current side" : "Loaded as current results",
-      detail: hasActiveComparison
-        ? "This run is the current side of the Current ↔ Baseline pair above. Loading another run here replaces what the results above show."
-        : "This run is loaded in Analysis Studio and is what the results above are showing.",
-    };
-  }
-
-  if (isComparison) {
-    return {
-      label: "Active pair · pinned baseline",
-      detail:
-        "This run is the pinned baseline in the pair above. Replace it, clear it, or load it as current without leaving Run History.",
-    };
-  }
-
-  if (hasActiveComparison) {
-    return {
-      label: "Stored run",
-      detail: "Ready to replace the pinned baseline, or to load as the current results without disturbing the current side of the pair.",
-    };
-  }
-
-  return {
-    label: "Stored run",
-    detail: "Ready to load as the current results, or to pin as the comparison baseline.",
-  };
-}
-
 export function RunHistory({
   workspaceId,
   onLoadRun,
@@ -122,26 +80,24 @@ export function RunHistory({
   comparisonRunCreatedAt,
 }: RunHistoryProps) {
   const { confirm, confirmDialog } = useConfirmDialog();
+  // List rows carry metrics but no map data or written results. The full run
+  // is read by id when the planner opens it or pins it.
   const [runs, setRuns] = useState<Run[]>([]);
+  const [total, setTotal] = useState<number | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [isLoadingOlder, setIsLoadingOlder] = useState(false);
   const [error, setError] = useState<string>("");
+  // Shown beside the row it is about, or beside Show older when runId is null.
+  const [actionError, setActionError] = useState<{ runId: string | null; message: string } | null>(null);
+  const [opening, setOpening] = useState<{ runId: string; as: "current" | "baseline" } | null>(null);
+  const shownRef = useRef<{ workspaceId: string; ids: string[] }>({ workspaceId: "", ids: [] });
   const [deletingRunId, setDeletingRunId] = useState<string | null>(null);
 
-  const fetchRuns = useCallback(async () => {
-    if (!workspaceId) {
-      setRuns([]);
-      return;
-    }
-
-    setIsLoading(true);
-    setError("");
-
-    try {
+  const readPage = useCallback(
+    async (offset: number, limit: number) => {
       const response = await fetch(
-        `/api/runs?workspaceId=${encodeURIComponent(workspaceId)}&limit=${RUN_HISTORY_LIMIT}`,
-        {
-          method: "GET",
-        }
+        `/api/runs?workspaceId=${encodeURIComponent(workspaceId)}&view=list&limit=${limit}&offset=${offset}`,
+        { method: "GET" }
       );
 
       if (!response.ok) {
@@ -149,22 +105,86 @@ export function RunHistory({
         throw new Error(payload.error ?? "Failed to load runs.");
       }
 
-      const payload = (await response.json()) as { runs?: Run[] };
-      setRuns(payload.runs ?? []);
+      const payload = (await response.json()) as { runs?: Run[]; total?: number | null };
+      return { runs: payload.runs ?? [], total: payload.total ?? null };
+    },
+    [workspaceId]
+  );
+
+  const showRuns = useCallback(
+    (next: Run[], nextTotal: number | null) => {
+      shownRef.current = { workspaceId, ids: next.map((run) => run.id) };
+      setRuns(next);
+      setTotal(nextTotal);
+    },
+    [workspaceId]
+  );
+
+  const fetchRuns = useCallback(async () => {
+    if (!workspaceId) {
+      showRuns([], null);
+      return;
+    }
+
+    setIsLoading(true);
+    setError("");
+
+    try {
+      // Keep as many rows open as the planner had already asked for.
+      const shown = shownRef.current.workspaceId === workspaceId ? shownRef.current.ids.length : 0;
+      const page = await readPage(0, Math.min(RUN_PAGE_MAX, Math.max(RUN_PAGE_SIZE, shown)));
+      showRuns(page.runs, page.total);
     } catch (fetchError) {
-      const message = fetchError instanceof Error ? fetchError.message : "Failed to load runs.";
-      setError(message);
+      setError(describeReadFailure(fetchError, "load the run history"));
     } finally {
       setIsLoading(false);
     }
-  }, [workspaceId]);
+  }, [readPage, showRuns, workspaceId]);
+
+  const showOlder = async () => {
+    setIsLoadingOlder(true);
+    setActionError(null);
+
+    try {
+      const page = await readPage(runs.length, RUN_PAGE_SIZE);
+      const older = page.runs.filter((run) => !runs.some((shown) => shown.id === run.id));
+      // Nothing new means the list changed since it was read, so read it again.
+      if (older.length === 0) await fetchRuns();
+      else showRuns([...runs, ...older], page.total);
+    } catch (fetchError) {
+      setActionError({ runId: null, message: describeReadFailure(fetchError, "load older runs") });
+    } finally {
+      setIsLoadingOlder(false);
+    }
+  };
+
+  const openRun = async (runId: string, as: "current" | "baseline") => {
+    setOpening({ runId, as });
+    setActionError(null);
+
+    try {
+      const run = await fetchStoredRun(workspaceId, runId);
+      if (!run) {
+        setActionError({ runId, message: "This run was not found. It may have been deleted." });
+        return;
+      }
+      if (as === "current") onLoadRun?.(run);
+      else onCompareRun?.(run);
+    } catch (openError) {
+      setActionError({ runId, message: describeReadFailure(openError, "open the run") });
+    } finally {
+      setOpening(null);
+    }
+  };
 
   useEffect(() => {
+    const shown = shownRef.current;
+    if (currentRunId && shown.workspaceId === workspaceId && shown.ids.includes(currentRunId)) return;
     void fetchRuns();
     // A successful Explore run is saved after this component's first read.
-    // Refreshing when the active id changes makes that new row visible without
-    // requiring a page reload; the id is stable, so this does not poll.
-  }, [currentRunId, fetchRuns]);
+    // Refreshing when the active id is one the list does not hold makes that
+    // new row visible; opening a listed run reads nothing again.
+  }, [currentRunId, fetchRuns, workspaceId]);
 
   const deleteRun = async (id: string) => {
     if (deletingRunId) {
@@ -187,7 +207,7 @@ export function RunHistory({
       return;
     }
 
-    setError("");
+    setActionError(null);
     setDeletingRunId(id);
 
     try {
@@ -197,11 +217,13 @@ export function RunHistory({
 
       if (!response.ok) {
         const payload = (await response.json().catch(() => ({}))) as { error?: string };
-        setError(payload.error ?? "Failed to delete run.");
+        setActionError({ runId: id, message: payload.error ?? "Failed to delete run." });
         return;
       }
 
       await fetchRuns();
+    } catch (deleteError) {
+      setActionError({ runId: id, message: describeRequestFailure(deleteError, "delete the run") });
     } finally {
       setDeletingRunId((current) => (current === id ? null : current));
     }
@@ -226,18 +248,12 @@ export function RunHistory({
       <div className="module-section-header">
         <div className="module-section-heading">
           <h2 className="module-section-title">Analysis run history</h2>
-          <p className="module-section-description">
-            {hasActiveComparison
-              ? "The pinned baseline is managed here: replace it from the stored runs, clear it, or load an earlier run as current, all without leaving Run History."
-              : "Every stored run for this workspace: load an earlier run, pin a baseline to compare against, or delete work you no longer need."}
-          </p>
         </div>
 
         <div className="module-run-history-toolbar">
-          <StatusBadge tone="neutral">{runs.length} stored</StatusBadge>
+          {total !== null ? <StatusBadge tone="neutral">{total.toLocaleString("en-US")} stored</StatusBadge> : null}
           {currentRunId ? <StatusBadge tone="info">Current loaded</StatusBadge> : null}
           {comparisonRunId ? <StatusBadge tone="warning">Baseline pinned</StatusBadge> : null}
-          {hasActiveComparison ? <StatusBadge tone="info">Active pair linked</StatusBadge> : null}
         </div>
       </div>
 
@@ -247,16 +263,11 @@ export function RunHistory({
             <div className="module-run-history-bridge-block">
               <p className="module-run-history-bridge-label">Current results</p>
               <p className="module-run-history-bridge-value">
-                {currentRunTitle ?? (hasActiveComparison ? "Current results unchanged" : "Reviewing one run")}
+                {currentRunTitle ?? "Untitled run"}
               </p>
-              <p className="module-run-history-bridge-meta">
-                {formattedCurrentTimestamp ?? (hasActiveComparison ? "Current side of the pair" : "Currently loaded")}
-              </p>
-              <p className="module-run-history-bridge-copy">
-                {hasActiveComparison
-                  ? "This run stays loaded as current while the rows below replace or clear the pinned baseline. The results above stay put."
-                  : "Pin any stored run below as a baseline when you want to compare it against the current results."}
-              </p>
+              {formattedCurrentTimestamp ? (
+                <p className="module-run-history-bridge-meta">{formattedCurrentTimestamp}</p>
+              ) : null}
             </div>
 
             <div className="module-run-history-bridge-flow" aria-hidden="true">
@@ -265,15 +276,10 @@ export function RunHistory({
 
             <div className="module-run-history-bridge-block">
               <p className="module-run-history-bridge-label">Pinned baseline</p>
-              <p className="module-run-history-bridge-value">{comparisonRunTitle ?? "No baseline chosen yet"}</p>
-              <p className="module-run-history-bridge-meta">
-                {formattedComparisonTimestamp ?? (comparisonRunTitle ? "Pinned from Run History" : "No baseline pinned")}
-              </p>
-              <p className="module-run-history-bridge-copy">
-                {comparisonRunTitle
-                  ? `Pinned from Run History${formattedComparisonTimestamp ? ` on ${formattedComparisonTimestamp}` : ""}. Select another stored run below to replace it, or clear it to go back to reviewing one run.`
-                  : "No baseline is pinned yet. Choose a stored run below to pin it as the baseline in the comparison above."}
-              </p>
+              <p className="module-run-history-bridge-value">{comparisonRunTitle ?? "None"}</p>
+              {formattedComparisonTimestamp ? (
+                <p className="module-run-history-bridge-meta">{formattedComparisonTimestamp}</p>
+              ) : null}
             </div>
 
             {hasActiveComparison && onClearComparison ? (
@@ -289,7 +295,7 @@ export function RunHistory({
 
       <div className="mt-5 module-record-list">
         {isLoading ? (
-          <LoadingState compact label="Loading run history" description="Loading this workspace's stored runs." />
+          <LoadingState compact label="Loading run history" />
         ) : null}
         {error ? <ErrorState compact title="Run history unavailable" description={error} /> : null}
 
@@ -309,11 +315,9 @@ export function RunHistory({
           );
           const primaryMapContext = mapViewSummary.slice(0, 4);
           const additionalContextCount = Math.max(0, mapViewSummary.length - primaryMapContext.length);
-          const storedOutputs = getStoredOutputs(run);
-          const runState = describeRunState(isCurrent, isComparison, hasActiveComparison);
-          const compareDisabled = isCurrent || isComparison || !run.metrics;
+          const compareDisabled = isCurrent || isComparison || !run.metrics || Boolean(opening);
           const compareLabel = isCurrent
-            ? "Current loaded"
+            ? "Current run"
             : isComparison
               ? "Pinned baseline"
               : run.metrics
@@ -321,29 +325,7 @@ export function RunHistory({
                   ? "Replace baseline"
                   : "Use as baseline"
                 : "Needs metrics";
-          const loadLabel = isCurrent ? "Loaded current" : isComparison ? "Reload as current" : "Load current";
-          const pairLinkState = isCurrent
-            ? {
-                label: hasActiveComparison ? "Active pair · current row" : "Loaded as current",
-                copy: hasActiveComparison
-                  ? "This run is the current side of the pair above. Loading another run here replaces it."
-                  : "This run is what the results above are showing.",
-                tone: "is-current",
-              }
-            : isComparison
-              ? {
-                  label: "Active pair · pinned baseline row",
-                  copy:
-                    "This run is the pinned baseline above. Replace it, clear it, or load it as current from here.",
-                  tone: "is-baseline",
-                }
-              : hasActiveComparison
-                ? {
-                    label: "Stored run",
-                    copy: "Pinning this run as the baseline updates the comparison above without disturbing the current side.",
-                    tone: "is-candidate",
-                  }
-                : null;
+          const loadLabel = isCurrent ? "Loaded" : "Load run";
           const showClearBaselineAction = Boolean(isComparison && onClearComparison);
 
           return (
@@ -362,15 +344,12 @@ export function RunHistory({
             >
               <div className="module-record-head module-run-history-layout">
                 <div className="module-record-main">
-                  <div className="module-record-kicker">
-                    <StatusBadge tone="neutral">Run record</StatusBadge>
-                    {isCurrent ? <StatusBadge tone="info">Current</StatusBadge> : null}
-                    {isComparison ? <StatusBadge tone="warning">Baseline</StatusBadge> : null}
-                    {run.metrics ? <StatusBadge tone="success">Metrics saved</StatusBadge> : null}
-                    <StatusBadge tone={mapViewSummary.length > 0 ? "info" : "neutral"}>
-                      {mapViewSummary.length > 0 ? "Context saved" : "Context pending"}
-                    </StatusBadge>
-                  </div>
+                  {isCurrent || isComparison ? (
+                    <div className="module-record-kicker">
+                      {isCurrent ? <StatusBadge tone="info">Current</StatusBadge> : null}
+                      {isComparison ? <StatusBadge tone="warning">Baseline</StatusBadge> : null}
+                    </div>
+                  ) : null}
 
                   <div className="space-y-1.5">
                     <div className="flex flex-wrap items-start justify-between gap-3">
@@ -382,71 +361,34 @@ export function RunHistory({
                     </p>
                   </div>
 
-                  {pairLinkState ? (
-                    <div className={["module-run-history-sync-banner", pairLinkState.tone].join(" ")}>
-                      <p className="module-run-history-sync-label">{pairLinkState.label}</p>
-                      <p className="module-run-history-sync-copy">{pairLinkState.copy}</p>
+                  {primaryMapContext.length > 0 ? (
+                    <div className="module-record-meta">
+                      {primaryMapContext.map((item) => (
+                        <span key={`${run.id}-${item.label}`} className="module-record-chip">
+                          {item.label}: {item.value}
+                        </span>
+                      ))}
+                      {additionalContextCount > 0 ? (
+                        <span className="module-record-chip">+{additionalContextCount} more</span>
+                      ) : null}
                     </div>
                   ) : null}
-
-                  <div className="module-run-history-detail-grid">
-                    <div className="module-run-history-detail">
-                      <p className="module-run-history-detail-label">Review context</p>
-                      {primaryMapContext.length > 0 ? (
-                        <div className="module-record-meta">
-                          {primaryMapContext.map((item) => (
-                            <span key={`${run.id}-${item.label}`} className="module-record-chip">
-                              {item.label}: {item.value}
-                            </span>
-                          ))}
-                          {additionalContextCount > 0 ? (
-                            <span className="module-record-chip">+{additionalContextCount} more context checks</span>
-                          ) : null}
-                        </div>
-                      ) : (
-                        <p className="module-run-history-detail-copy">
-                          No saved tract, crash, or overlay map context on this run yet.
-                        </p>
-                      )}
-                    </div>
-
-                    <div className="module-run-history-detail">
-                      <p className="module-run-history-detail-label">Stored outputs</p>
-                      {storedOutputs.length > 0 ? (
-                        <div className="module-record-meta">
-                          {storedOutputs.map((item) => (
-                            <span key={`${run.id}-${item}`} className="module-record-chip">
-                              {item}
-                            </span>
-                          ))}
-                        </div>
-                      ) : (
-                        <p className="module-run-history-detail-copy">
-                          Only the core run record: no summary, AI brief, or map geometry has been saved yet.
-                        </p>
-                      )}
-                    </div>
-                  </div>
+                  {actionError?.runId === run.id ? (
+                    <ErrorState compact title="Not completed" description={actionError.message} />
+                  ) : null}
                 </div>
 
                 <aside className="module-run-history-sidecar">
-                  <div
-                    className={[
-                      "module-run-history-statebox",
-                      isCurrent ? "is-current" : "",
-                      isComparison ? "is-comparison" : "",
-                    ]
-                      .filter(Boolean)
-                      .join(" ")}
-                  >
-                    <p className="module-run-history-state-label">{runState.label}</p>
-                    <p className="module-run-history-state-copy">{runState.detail}</p>
-                  </div>
-
                   <div className="module-run-history-action-group">
                     {onLoadRun ? (
-                      <Button type="button" variant="secondary" size="sm" onClick={() => onLoadRun(run)} disabled={isCurrent}>
-                        {loadLabel}
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => void openRun(run.id, "current")}
+                        disabled={isCurrent || Boolean(opening)}
+                      >
+                        {opening?.runId === run.id && opening.as === "current" ? "Loading…" : loadLabel}
                       </Button>
                     ) : null}
                     {onCompareRun ? (
@@ -454,10 +396,10 @@ export function RunHistory({
                         type="button"
                         variant="outline"
                         size="sm"
-                        onClick={() => onCompareRun(run)}
+                        onClick={() => void openRun(run.id, "baseline")}
                         disabled={compareDisabled}
                       >
-                        {compareLabel}
+                        {opening?.runId === run.id && opening.as === "baseline" ? "Loading…" : compareLabel}
                       </Button>
                     ) : null}
                     {showClearBaselineAction ? (
@@ -480,6 +422,22 @@ export function RunHistory({
             </article>
           );
         })}
+
+        {actionError && actionError.runId === null ? (
+          <ErrorState compact title="Older runs unavailable" description={actionError.message} />
+        ) : null}
+        {runs.length > 0 && (total === null || runs.length < total) ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="justify-self-start"
+            onClick={() => void showOlder()}
+            disabled={isLoading || isLoadingOlder}
+          >
+            {isLoadingOlder ? "Loading…" : "Show older"}
+          </Button>
+        ) : null}
       </div>
       {confirmDialog}
     </article>
