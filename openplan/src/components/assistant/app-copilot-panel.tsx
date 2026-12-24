@@ -97,6 +97,9 @@ type ConversationEntry =
       };
     };
 
+/** What the context route sends. `chatAvailable` is false when no AI key can answer a typed question. */
+type AssistantContextPayload = { preview: AssistantPreview; chatAvailable?: boolean };
+
 type ChatHistoryEntry = { role: "user" | "assistant"; content: string };
 
 type PendingApprovalState = {
@@ -1543,8 +1546,10 @@ export function AppCopilotPanel({ workspaceId, workspaceName, open, onClose }: A
           throw new Error(payload?.error ?? "Failed to load Planner Agent context");
         }
 
-        const payload = (await response.json()) as { preview: AssistantPreview };
+        const payload = (await response.json()) as AssistantContextPayload;
         if (contextLoadRef.current !== load) return;
+
+        setAiOffline(payload.chatAvailable === false);
 
         setLiveConsoleState(null);
         setOperationStatus(null);
@@ -1590,7 +1595,8 @@ export function AppCopilotPanel({ workspaceId, workspaceName, open, onClose }: A
       throw new Error(payload?.error ?? "Failed to refresh Planner Agent context");
     }
 
-    const payload = (await response.json()) as { preview: AssistantPreview };
+    const payload = (await response.json()) as AssistantContextPayload;
+    setAiOffline(payload.chatAvailable === false);
     setLiveConsoleState(null);
     setBasePreview(payload.preview);
     return payload.preview;
@@ -1719,7 +1725,35 @@ export function AppCopilotPanel({ workspaceId, workspaceName, open, onClose }: A
 
     const chatEntryId = `chat-${Date.now()}`;
 
+    async function answerWithStandardSummary() {
+      const deterministic = await requestDeterministicResponse({ question, workflowId: null, localConsoleState });
+      setMessages((current) => [
+        ...current,
+        {
+          id: `assistant-${Date.now()}`,
+          role: "assistant",
+          type: "response",
+          response: deterministic,
+        },
+      ]);
+      setDraft("");
+    }
+
     try {
+      /*
+        NO KEY, SO ONE REQUEST AND NOT TWO.
+
+        Every typed question used to go to the chat route first. With no AI
+        key that route loaded the page's whole context, refused, and the
+        standard summary then loaded the same context again. The page's
+        context now says up front whether a key exists, and a refusal is
+        remembered, so the question goes straight to the summary.
+      */
+      if (aiOffline) {
+        await answerWithStandardSummary();
+        return;
+      }
+
       const response = await fetch("/api/assistant/chat", {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -1739,18 +1773,9 @@ export function AppCopilotPanel({ workspaceId, workspaceName, open, onClose }: A
       if (response.status === 503) {
         const payload = (await response.json().catch(() => null)) as { error?: string } | null;
         if (payload?.error === "ai_offline") {
+          // The key went away after this page loaded. Answer this one and skip the chat route from here on.
           setAiOffline(true);
-          const deterministic = await requestDeterministicResponse({ question, workflowId: null, localConsoleState });
-          setMessages((current) => [
-            ...current,
-            {
-              id: `assistant-${Date.now()}`,
-              role: "assistant",
-              type: "response",
-              response: deterministic,
-            },
-          ]);
-          setDraft("");
+          await answerWithStandardSummary();
           return;
         }
         throw new Error(payload?.error ?? "Planner Agent chat is unavailable right now.");
@@ -2291,27 +2316,6 @@ export function AppCopilotPanel({ workspaceId, workspaceName, open, onClose }: A
                     </div>
                   ) : null}
 
-                  {aiOffline ? (
-                    <div
-                      role="status"
-                      className="rounded-[0.5rem] border border-[color:color-mix(in_srgb,var(--status-warn)_35%,transparent)] bg-[color:color-mix(in_srgb,var(--status-warn)_12%,transparent)] px-4 py-3 text-sm text-[color:var(--status-warn)]"
-                    >
-                      <p className="font-semibold">
-                        {target.kind === "project" ? "The existing project chat needs a workspace AI key. The project provider task above can use a saved API or a supported installed CLI connection." : "The Planner Agent can't chat yet because no AI key is set up for this workspace."}
-                      </p>
-                      <p className="mt-1">
-                        <Link
-                          href="/dashboard#workspace-ai-key"
-                          className="font-semibold underline underline-offset-2 hover:text-foreground"
-                        >
-                          Turn on your AI assistant from the dashboard checklist
-                        </Link>
-                        . An owner or admin adds the key there. Suggested actions below
-                        still work.
-                      </p>
-                    </div>
-                  ) : null}
-
               <div className="border-b border-border pb-3">
                 <div className="flex flex-wrap gap-2">
                   {(preview?.suggestedActions ?? []).map((action) => (
@@ -2698,9 +2702,22 @@ export function AppCopilotPanel({ workspaceId, workspaceName, open, onClose }: A
                 />
                 <div className="mt-3 flex items-center justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="text-xs text-muted-foreground">
-                      Typed questions go to the AI; suggested actions use existing OpenPlan workflows.
-                    </p>
+                    {loadingContext ? null : aiOffline ? (
+                      <p className="text-xs text-muted-foreground">
+                        This workspace has no AI key, so typed questions get a standard summary. An owner or admin can{" "}
+                        <Link
+                          href="/workspace#workspace-integrations"
+                          className="font-semibold underline underline-offset-2 hover:text-foreground"
+                        >
+                          add a key
+                        </Link>
+                        .
+                      </p>
+                    ) : (
+                      <p className="text-xs text-muted-foreground">
+                        Typed questions go to the AI; suggested actions use existing OpenPlan workflows.
+                      </p>
+                    )}
                     <Link
                       href="/assistant-activity"
                       className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-[color:var(--accent-2)] underline-offset-2 transition hover:text-[color:var(--accent-2)] hover:underline"

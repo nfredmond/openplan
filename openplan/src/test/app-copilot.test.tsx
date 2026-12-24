@@ -115,7 +115,7 @@ describe("AppCopilot", () => {
     fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (url.startsWith("/api/assistant/context")) {
-        return jsonResponse({ preview: previewFixture });
+        return jsonResponse({ preview: previewFixture, chatAvailable: true });
       }
       if (url.startsWith("/api/assistant/chat")) {
         const routed = await chatRoute(url, init);
@@ -360,38 +360,60 @@ describe("AppCopilot", () => {
     expect(chatBody.kind).toBe("workspace");
     // The server dates the agent's "today" in this zone, not in UTC.
     expect(chatBody.timeZone).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone);
-    expect(screen.queryByText(/no AI key is set up/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/no AI key/)).not.toBeInTheDocument();
+    expect(screen.getByText(/Typed questions go to the AI/)).toBeInTheDocument();
   });
 
-  it("shows the offline state and falls back to the deterministic response on 503 ai_offline", async () => {
-    chatRoute = () => jsonResponse({ error: "ai_offline" }, 503);
-
-    await openPanel();
-
-    fireEvent.change(screen.getByPlaceholderText(/Ask about project status/), {
-      target: { value: "Where should I focus this week?" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: /Send/ }));
-
-    await waitFor(() => {
-      expect(
-        screen.getByText(/The Planner Agent can't chat yet because no AI key is set up/)
-      ).toBeInTheDocument();
-    });
-    // The honest state links straight to the dashboard step where an
-    // owner/admin adds the key — not to a dead end.
-    expect(
-      screen.getByRole("link", { name: /Turn on your AI assistant from the dashboard checklist/ })
-    ).toHaveAttribute("href", "/dashboard#workspace-ai-key");
-
-    await waitFor(() => {
-      expect(screen.getByText("Deterministic workspace brief")).toBeInTheDocument();
-    });
-
-    const deterministicCall = fetchMock.mock.calls.find(
-      (call) => String(call[0]) === "/api/assistant" && (call[1] as RequestInit | undefined)?.method === "POST"
+  describe("a workspace with no AI key", () => {
+    const calls = (path: string) => fetchMock.mock.calls.filter(
+      (call) => String(call[0]) === path && (call[1] as RequestInit | undefined)?.method === "POST"
     );
-    expect(deterministicCall).toBeDefined();
+    const ask = (question: string) => {
+      fireEvent.change(screen.getByPlaceholderText(/Ask about project status/), { target: { value: question } });
+      fireEvent.click(screen.getByRole("button", { name: /Send/ }));
+    };
+    const keyNote = () => screen.queryByText(/This workspace has no AI key, so typed questions get a standard summary/);
+
+    it("says so before any question and sends each typed question once, to the standard summary", async () => {
+      const baseFetch = fetchMock.getMockImplementation()!;
+      fetchMock.mockImplementation(async (input, init) => String(input).startsWith("/api/assistant/context")
+        ? jsonResponse({ preview: previewFixture, chatAvailable: false })
+        : baseFetch(input, init));
+
+      await openPanel();
+
+      expect(keyNote(), "the note is there before anything is asked").toBeInTheDocument();
+      expect(screen.queryByText(/Typed questions go to the AI/)).not.toBeInTheDocument();
+      // The link lands on the section of the workspace page that holds the key form.
+      expect(screen.getByRole("link", { name: "add a key" })).toHaveAttribute("href", "/workspace#workspace-integrations");
+      expect(keyNote()!.className, "a quiet line, not a warning").not.toMatch(/status-warn|status-urgent/);
+      expect(fetchMock.mock.calls.some((call) => String(call[0]).startsWith("/api/assistant/chat"))).toBe(false);
+
+      ask("Where should I focus this week?");
+      await screen.findByText("Deterministic workspace brief");
+      expect(calls("/api/assistant")).toHaveLength(1);
+      expect(JSON.parse(String(calls("/api/assistant")[0][1]?.body)).question).toBe("Where should I focus this week?");
+      expect(calls("/api/assistant/chat"), "no request the server would only refuse").toHaveLength(0);
+      expect(screen.getByPlaceholderText(/Ask about project status/)).toHaveValue("");
+    });
+
+    it("falls back when the key goes away after the page loaded, and stops asking the chat route", async () => {
+      chatRoute = () => jsonResponse({ error: "ai_offline" }, 503);
+
+      await openPanel();
+      expect(keyNote()).not.toBeInTheDocument();
+      expect(screen.getByText(/Typed questions go to the AI/)).toBeInTheDocument();
+
+      ask("Where should I focus this week?");
+      await screen.findByText("Deterministic workspace brief");
+      expect(keyNote()).toBeInTheDocument();
+      expect(calls("/api/assistant/chat")).toHaveLength(1);
+      expect(calls("/api/assistant")).toHaveLength(1);
+
+      ask("And next week?");
+      await waitFor(() => expect(calls("/api/assistant")).toHaveLength(2));
+      expect(calls("/api/assistant/chat"), "the refusal is remembered").toHaveLength(1);
+    });
   });
 
   it("shows a retry affordance when the stream fails mid-reply", async () => {

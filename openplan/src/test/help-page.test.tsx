@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { render, screen, within } from "@testing-library/react";
 import type { ComponentPropsWithoutRef } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -15,6 +16,8 @@ import { APP_NAV_ENTRIES } from "@/components/nav/nav-registry";
 import { AI_KEY_FEATURES } from "@/lib/help/ai-key-features";
 import { MODULE_DESCRIPTIONS } from "@/lib/help/module-descriptions";
 import { NEW_WORKSPACE_GETTING_STARTED_STEPS } from "@/lib/onboarding/getting-started";
+
+const HELP_KEY_LINK = "/workspace#workspace-integrations";
 
 describe("HelpPage", () => {
   /**
@@ -88,9 +91,11 @@ describe("HelpPage", () => {
 
     // Who pays whom: the provider bills the workspace's own account, never OpenPlan.
     expect(screen.getByText(/usage is billed by the provider, not by OpenPlan/)).toBeInTheDocument();
-    // And the path to fix it: the dedicated workspace setup page.
-    const hrefs = screen.getAllByRole("link").map((link) => link.getAttribute("href"));
-    expect(hrefs).toContain("/workspace#workspace-ai-key");
+    // And the path to fix it: the section of the workspace page that holds the
+    // key form. The link used to name an anchor that page does not have.
+    expect(screen.getByRole("link", { name: "Workspace setup & health page" })).toHaveAttribute("href", HELP_KEY_LINK);
+    expect(HELP_KEY_LINK.split("#")[0]).toBe("/workspace");
+    expect(readFileSync("src/app/(app)/workspace/page.tsx", "utf8")).toContain(`id="${HELP_KEY_LINK.split("#")[1]}"`);
   });
 
   it("tells planners plainly which fixes belong to whoever operates the deployment", () => {
