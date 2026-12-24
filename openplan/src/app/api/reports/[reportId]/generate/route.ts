@@ -96,7 +96,7 @@ import {
 } from "@/lib/reports/engagement";
 import { loadReportEngagementTrace } from "@/lib/reports/engagement-trace";
 import { readEveryPage } from "@/lib/supabase/paged-read";
-import { resolveWorkspaceTimeZone, WORKSPACE_CALENDAR_COLUMNS } from "@/lib/time/workspace-calendar";
+import { resolveWorkspaceTimeZone } from "@/lib/time/workspace-calendar";
 import { buildCampaignReportHtml, buildReportHtml } from "@/lib/reports/html";
 import { renderReportPdf, type ReportPdfEngine } from "@/lib/reports/pdf";
 import { buildEvidenceChainSummary } from "@/lib/reports/evidence-chain";
@@ -1021,7 +1021,8 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
     if (campaignTargetId) {
       const [workspaceResult, campaignResult, sectionsResult, campaignReportRunsResult] = await Promise.all([
-        supabase.from("workspaces").select(`id, name, ${WORKSPACE_CALENDAR_COLUMNS}`).eq("id", report.workspace_id).maybeSingle(),
+        // The calendar columns set the zone the report's times print in.
+        supabase.from("workspaces").select("id, name, time_zone, home_country_code").eq("id", report.workspace_id).maybeSingle(),
         supabase
           .from("engagement_campaigns")
           // demographics_enabled is the campaign's own opt-in switch, and it has
