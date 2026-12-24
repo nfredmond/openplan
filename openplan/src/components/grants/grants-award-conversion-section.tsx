@@ -135,7 +135,7 @@ export function GrantsAwardConversionSection({
           })
         ) : (
           <div className="module-subpanel text-sm text-muted-foreground">
-            Every awarded opportunity has an award record.
+            Every awarded opportunity has its award saved.
           </div>
         )}
       </div>

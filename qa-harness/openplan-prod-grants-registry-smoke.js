@@ -409,7 +409,7 @@ async function main() {
     await page.goto(`${productionBaseUrl}/grants`, { waitUntil: 'networkidle' });
     await page.getByRole('heading', { name: /^grants$/i }).waitFor({ timeout: 30000 });
     await page.getByText(/Awarded opportunities without award records/i).waitFor({ timeout: 30000 });
-    await page.getByRole('heading', { name: /New committed award record/i }).waitFor({ timeout: 30000 });
+    await page.getByRole('button', { name: /Record the award/i }).first().waitFor({ timeout: 30000 });
 
     const grantsCommandQueueSectionBeforeAward = page.locator('article').filter({ has: page.getByRole('heading', { name: /What should move next on the grants lane/i }) }).first();
     const recordAwardLink = grantsCommandQueueSectionBeforeAward.locator(`a[href*="focusOpportunityId=${ids.opportunityId}"]`).first();
