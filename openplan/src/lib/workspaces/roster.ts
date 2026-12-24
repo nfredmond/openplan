@@ -23,6 +23,8 @@
  * you see", and this module refuses to say that when it does not know it.
  */
 
+import { inBatches, readEveryPage } from "@/lib/supabase/paged-read";
+
 /** The departed-member sentence, shared so every surface says the same thing. */
 export const DEPARTED_ASSIGNEE_SENTENCE = "Unassigned, previously a member";
 
@@ -145,6 +147,73 @@ export async function loadWorkspaceRoster(
   );
 
   return { ok: true, members };
+}
+
+type MemberIdPage = { data: Array<{ user_id: string }> | null; error: { message: string } | null };
+
+type MemberIdQuery = {
+  eq(column: string, value: string): MemberIdQuery;
+  order(column: string, options: { ascending: boolean }): MemberIdQuery;
+  range(from: number, toInclusive: number): PromiseLike<MemberIdPage>;
+};
+
+export type MemberEmailServiceClient = {
+  from(table: string): { select(columns: string): MemberIdQuery };
+  auth: {
+    admin: {
+      getUserById(id: string): Promise<{
+        data: { user: { email?: string | null } | null };
+        error: { status?: number } | null;
+      }>;
+    };
+  };
+};
+
+/** Account lookups run at once. Each one is a separate request. */
+const EMAIL_LOOKUP_BATCH_SIZE = 50;
+
+/**
+ * Does this address already belong to a member of the workspace?
+ *
+ * "unknown" means a read failed or stopped early and no member matched, so the
+ * caller must not treat it as "no". The whole team is read, past the roster's
+ * display limit. It checks nobody's authority: the caller must already have
+ * been confirmed as a manager of this workspace.
+ */
+export async function workspaceHasMemberEmail(
+  service: MemberEmailServiceClient,
+  workspaceId: string,
+  email: string
+): Promise<"yes" | "no" | "unknown"> {
+  const wanted = email.trim().toLowerCase();
+  const { rows, complete } = await readEveryPage<{ user_id: string }>((from, to) =>
+    service
+      .from("workspace_members")
+      .select("user_id")
+      .eq("workspace_id", workspaceId)
+      .order("user_id", { ascending: true })
+      .range(from, to)
+  );
+  if (!complete) return "unknown";
+
+  let unreadable = false;
+  for (const batch of inBatches(rows, EMAIL_LOOKUP_BATCH_SIZE)) {
+    const emails = await Promise.all(
+      batch.map(async ({ user_id }) => {
+        try {
+          const { data, error } = await service.auth.admin.getUserById(user_id);
+          // An account deleted since the list was read is not on the team.
+          if (error && error.status !== 404) unreadable = true;
+          return data.user?.email ?? null;
+        } catch {
+          unreadable = true;
+          return null;
+        }
+      })
+    );
+    if (emails.some((found) => found?.trim().toLowerCase() === wanted)) return "yes";
+  }
+  return unreadable ? "unknown" : "no";
 }
 
 /** True when `userId` appears on the roster. */

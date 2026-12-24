@@ -5,6 +5,7 @@ import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 import { noRowsMatchedResponse } from "@/lib/http/write-outcome";
+import { workspaceHasMemberEmail, type MemberEmailServiceClient } from "@/lib/workspaces/roster";
 
 export const runtime = "nodejs";
 
@@ -217,6 +218,24 @@ export async function POST(request: NextRequest) {
 
   try {
     const serviceSupabase = createServiceRoleClient();
+    const alreadyMember = await workspaceHasMemberEmail(
+      serviceSupabase as unknown as MemberEmailServiceClient,
+      input.workspaceId,
+      input.email
+    );
+    if (alreadyMember !== "no") {
+      audit.warn(
+        alreadyMember === "yes" ? "workspace_invitation_already_member" : "workspace_invitation_member_check_failed",
+        { workspaceId: input.workspaceId, userId: user.id }
+      );
+      return alreadyMember === "yes"
+        ? NextResponse.json({ error: `${input.email} is already on this team.` }, { status: 409 })
+        : NextResponse.json(
+            { error: "Could not check who is already on the team. Try again." },
+            { status: 500 }
+          );
+    }
+
     const invitation = await createWorkspaceInvitation({
       supabase: serviceSupabase,
       workspaceId: input.workspaceId,

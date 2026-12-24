@@ -12,6 +12,29 @@ const membershipEqMock = vi.fn();
 const membershipSelectMock = vi.fn();
 const fromMock = vi.fn();
 
+/** The team as the service role reads it. RLS would show only the caller. */
+const teamPageMock = vi.fn();
+const teamFilterMock = vi.fn();
+const getUserByIdMock = vi.fn();
+
+function serviceClient() {
+  const query = {
+    eq: (...args: unknown[]) => {
+      teamFilterMock(...args);
+      return query;
+    },
+    order: () => query,
+    range: teamPageMock,
+  };
+  return {
+    from: (table: string) => {
+      if (table !== "workspace_members") throw new Error(`Unexpected table: ${table}`);
+      return { select: () => query };
+    },
+    auth: { admin: { getUserById: getUserByIdMock } },
+  };
+}
+
 const mockAudit = {
   info: vi.fn(),
   warn: vi.fn(),
@@ -74,7 +97,16 @@ describe("POST /api/workspaces/invitations", () => {
       auth: { getUser: authGetUserMock },
       from: fromMock,
     });
-    createServiceRoleClientMock.mockReturnValue({ from: vi.fn() });
+    createServiceRoleClientMock.mockImplementation(serviceClient);
+    const team = ["22222222-2222-4222-8222-222222222222", "44444444-4444-4444-8444-444444444444"];
+    teamPageMock.mockImplementation(async (from: number) => ({
+      data: from === 0 ? team.map((user_id) => ({ user_id })) : [],
+      error: null,
+    }));
+    getUserByIdMock.mockImplementation(async (id: string) => ({
+      data: { user: { email: id === team[0] ? "owner@nctc.ca.gov" : "Desmond@nctc.ca.gov" } },
+      error: null,
+    }));
     createWorkspaceInvitationMock.mockResolvedValue({
       ok: true,
       invitation: {
@@ -203,6 +235,55 @@ describe("POST /api/workspaces/invitations", () => {
       "workspace_invitation_reissue_matched_no_rows",
       expect.objectContaining({ workspaceId: "11111111-1111-4111-8111-111111111111" })
     );
+  });
+
+  const inviteDesmond = () =>
+    postWorkspaceInvitation(
+      invitationRequest({
+        workspaceId: "11111111-1111-4111-8111-111111111111",
+        email: "desmond@NCTC.ca.gov",
+        role: "member",
+      })
+    );
+
+  it("refuses to invite someone who is already on the team", async () => {
+    const response = await inviteDesmond();
+
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({ error: "desmond@NCTC.ca.gov is already on this team." });
+    expect(teamFilterMock).toHaveBeenCalledWith("workspace_id", "11111111-1111-4111-8111-111111111111");
+    expect(createWorkspaceInvitationMock).not.toHaveBeenCalled();
+  });
+
+  it("finds a member on a later page of a large team", async () => {
+    teamPageMock.mockImplementation(async (from: number) => ({
+      data:
+        from === 0
+          ? [{ user_id: "22222222-2222-4222-8222-222222222222" }]
+          : from === 1
+            ? [{ user_id: "44444444-4444-4444-8444-444444444444" }]
+            : [],
+      error: null,
+    }));
+
+    expect((await inviteDesmond()).status).toBe(409);
+  });
+
+  it.each([
+    ["the team list", () => teamPageMock.mockResolvedValue({ data: null, error: { message: "offline" } })],
+    ["an account", () => getUserByIdMock.mockResolvedValue({ data: { user: null }, error: { status: 500 } })],
+  ])("creates nothing when it cannot read %s", async (_what, breakRead) => {
+    breakRead();
+    const response = await inviteDesmond();
+
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual({ error: "Could not check who is already on the team. Try again." });
+    expect(createWorkspaceInvitationMock).not.toHaveBeenCalled();
+  });
+
+  it("still invites when a listed account was deleted a moment ago", async () => {
+    getUserByIdMock.mockResolvedValue({ data: { user: null }, error: { status: 404 } });
+    expect((await inviteDesmond()).status).toBe(201);
   });
 
   it("still refuses to mint an owner invitation", async () => {
