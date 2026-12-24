@@ -34,7 +34,7 @@
 import { addDays } from "@/lib/dashboard/coming-up";
 import type { ProjectAssigneeRoster } from "@/lib/projects/assignee-roster";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
-import { instantFromWallClock, UTC_TIME_ZONE } from "@/lib/time/workspace-calendar";
+import { calendarDayOf, instantFromWallClock, UTC_TIME_ZONE } from "@/lib/time/workspace-calendar";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import { parseSortableDate, sortDeadlineItemsBy } from "@/lib/work/deadlines";
 import { isUuid } from "@/lib/uuid";
@@ -491,11 +491,23 @@ async function readSource(
 }
 
 /**
+ * Whether an award's deadline and its milestone's are the same day. The award
+ * holds an instant and the milestone a date, so they are compared as days on
+ * the workspace's calendar. An award date entered as a bare day is midnight
+ * UTC and equals the milestone's date outright.
+ */
+function sameDeadline(left: string | null, right: string | null, timeZone: string): boolean {
+  const instant = parseSortableDate(left);
+  if (!Number.isFinite(instant) || !Number.isFinite(parseSortableDate(right))) return false;
+  return instant === parseSortableDate(right) || calendarDayOf(left, timeZone) === calendarDayOf(right, timeZone);
+}
+
+/**
  * Collapse a mirrored obligation only when its readable deadline agrees.
  * A stale or unreadable milestone must not hide the award's current deadline.
  * Keep assignment and milestone status on the original project record.
  */
-function deduplicate(items: MyWorkItem[]): MyWorkItem[] {
+function deduplicate(items: MyWorkItem[], timeZone: string): MyWorkItem[] {
   const projectRecords = new Map<string, MyWorkItem[]>();
   for (const item of items) {
     if (item.block === "workspace_deadlines" || !item.dedupKey) continue;
@@ -507,8 +519,7 @@ function deduplicate(items: MyWorkItem[]): MyWorkItem[] {
     if (item.block !== "workspace_deadlines" || !item.dedupKey) return [item];
     const records = projectRecords.get(item.dedupKey);
     if (!records?.length) return [item];
-    const deadline = parseSortableDate(item.dueOn);
-    if (Number.isFinite(deadline) && records.every(record => parseSortableDate(record.dueOn) === deadline)) {
+    if (records.every((record) => sameDeadline(item.dueOn, record.dueOn, timeZone))) {
       return [];
     }
     return [{
@@ -607,7 +618,7 @@ export async function loadMyWork(
     perSource[source.id] = { count: 0, pending, failed };
   });
 
-  const kept = deduplicate(collected);
+  const kept = deduplicate(collected, timeZone);
 
   // Counts are what RENDERS, so they are taken after de-duplication — an
   // outcome saying "3" beside two visible rows is a report about the loader

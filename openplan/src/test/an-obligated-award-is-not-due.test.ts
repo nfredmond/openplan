@@ -71,6 +71,23 @@ describe("an obligated award in My Work", () => {
   });
 });
 
+describe("one entry for an award obligation and its milestone", () => {
+  // 8 p.m. Pacific on September 30 is 03:00 UTC on October 1.
+  async function items(obligationDueAt: string, targetDate: string, timeZone: string) {
+    const { db, award, milestone } = overdueDb();
+    award.obligation_due_at = obligationDueAt;
+    milestone.target_date = targetDate;
+    const { result } = await loadSeededMyWork({ db, scope: "all_projects", timeZone });
+    return result.items.filter((item) => [AWARD_MIRRORED, "m-obligation"].includes(item.id)).map((item) => item.id).sort();
+  }
+
+  it("compares the two dates as days on the workspace's calendar", async () => {
+    expect(await items("2026-10-01T03:00:00Z", "2026-09-30", "America/Los_Angeles")).toEqual(["m-obligation"]);
+    expect(await items("2026-10-01T03:00:00Z", "2026-10-01", "America/Los_Angeles")).toEqual([AWARD_MIRRORED, "m-obligation"].sort());
+    expect(await items("2026-10-01T03:00:00Z", "2026-09-30", "Asia/Tokyo")).toEqual([AWARD_MIRRORED, "m-obligation"].sort());
+  });
+});
+
 describe("an obligated award in the daily reminders", () => {
   const award = (id: string, extra: Record<string, unknown> = {}) => ({
     id, workspace_id: WS_A, project_id: P1, title: id, obligation_due_at: "2026-07-30T17:00:00Z", spending_status: "active", created_by: ME, ...extra,
