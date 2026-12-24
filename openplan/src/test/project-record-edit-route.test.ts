@@ -16,6 +16,7 @@ const RECORD_ID = "aaaa1111-3333-4333-8333-333333333333";
 const WORKSPACE_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 
 let role = "member";
+let timeZone: string | null = "America/Los_Angeles";
 let managedOrigin: string | null = null;
 let updates: Array<{ table: string; values: Record<string, unknown> }> = [];
 
@@ -34,6 +35,9 @@ const fromMock = vi.fn((table: string) => {
   }
   if (table === "workspace_members") {
     return { select: () => chain(() => ({ data: { role }, error: null })) };
+  }
+  if (table === "workspaces") {
+    return { select: () => chain(() => ({ data: { time_zone: timeZone, home_country_code: null }, error: null })) };
   }
   return {
     // The origin read the route makes before touching a milestone or submittal.
@@ -64,6 +68,7 @@ vi.mock("@/lib/observability/audit", () => ({
 }));
 
 import { PATCH } from "@/app/api/projects/[projectId]/records/[recordId]/route";
+import { calendarDayOf } from "@/lib/time/workspace-calendar";
 
 function patch(payload: unknown, headers: Record<string, string> = {}) {
   return PATCH(
@@ -87,6 +92,7 @@ function written() {
 describe("PATCH a project record's wording and dates", () => {
   beforeEach(() => {
     role = "member";
+    timeZone = "America/Los_Angeles";
     managedOrigin = null;
     updates = [];
   });
@@ -180,5 +186,66 @@ describe("PATCH a project record's wording and dates", () => {
   it("still refuses a risk update that names nothing", async () => {
     expect((await patch({ recordType: "risk" })).status).toBe(400);
     expect(updates).toEqual([]);
+  });
+
+  /**
+   * "Mark submitted" saved a status and no date. The control now sends the day
+   * it was sent, and `submitted_at` is a timestamp, so the day has to become an
+   * instant on the WORKSPACE's calendar: midnight UTC of December 23 is still
+   * December 22 in Honolulu.
+   */
+  describe("the day a submittal was sent", () => {
+    it.each([
+      ["Pacific/Honolulu", "2026-12-23T22:00:00.000Z"],
+      ["America/New_York", "2026-12-23T17:00:00.000Z"],
+      // No saved zone and no home country: UTC, as everywhere else.
+      [null, "2026-12-23T12:00:00.000Z"],
+    ])("stores noon of that day in %s, which reads back as the same day there", async (zone, instant) => {
+      timeZone = zone;
+
+      const response = await patch({ recordType: "submittal", status: "submitted", submittedOn: "2026-12-23" });
+
+      expect(response.status).toBe(200);
+      expect(written()).toEqual([{ table: "project_submittals", values: { status: "submitted", submitted_at: instant } }]);
+      expect(calendarDayOf(instant, zone ?? "UTC")).toBe("2026-12-23");
+    });
+
+    it("writes the review cycle a resubmission names", async () => {
+      await patch({ recordType: "submittal", status: "submitted", submittedOn: "2026-12-23", reviewCycle: 2 });
+
+      expect(written()[0].values).toMatchObject({ status: "submitted", review_cycle: 2 });
+    });
+
+    it("refuses a day that does not exist, a cycle below one, and a day sent beside an exact time", async () => {
+      for (const payload of [
+        { recordType: "submittal", submittedOn: "2026-02-30" },
+        { recordType: "submittal", reviewCycle: 0 },
+        { recordType: "submittal", submittedOn: "2026-12-23", submittedAt: "2026-12-23T12:00:00Z" },
+      ]) {
+        expect((await patch(payload)).status, JSON.stringify(payload)).toBe(400);
+      }
+      expect(updates).toEqual([]);
+    });
+
+    it("refuses the sent day and the review cycle from an assistant request", async () => {
+      for (const payload of [
+        { recordType: "submittal", status: "submitted", submittedOn: "2026-12-23" },
+        { recordType: "submittal", reviewCycle: 3 },
+      ]) {
+        const response = await patch(payload, { "x-openplan-assistant-execution-source": "planner_agent_quick_link" });
+        expect(response.status, JSON.stringify(payload)).toBe(403);
+      }
+      expect(updates).toEqual([]);
+    });
+
+    it("leaves an assistant's plain status move alone", async () => {
+      const response = await patch(
+        { recordType: "submittal", status: "internal_review" },
+        { "x-openplan-assistant-execution-source": "planner_agent_quick_link" }
+      );
+
+      expect(response.status).toBe(200);
+      expect(written()).toEqual([{ table: "project_submittals", values: { status: "internal_review" } }]);
+    });
   });
 });

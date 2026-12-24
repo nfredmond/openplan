@@ -88,7 +88,13 @@ const projectEqMock = vi.fn(() => ({ single: projectSingleMock, maybeSingle: pro
 const projectSelectMock = vi.fn(() => ({ eq: projectEqMock }));
 
 const workspaceSingleMock = vi.fn();
-const workspaceEqMock = vi.fn(() => ({ single: workspaceSingleMock }));
+// The workspace calendar read (time zone) asks for one row with maybeSingle.
+// Unanswered by default, which the loader treats as UTC.
+const workspaceCalendarMock = vi.fn(async (): Promise<{ data: unknown; error: { message: string } | null }> => ({
+  data: null,
+  error: { message: "Workspace calendar unavailable" },
+}));
+const workspaceEqMock = vi.fn(() => ({ single: workspaceSingleMock, maybeSingle: workspaceCalendarMock }));
 const workspaceSelectMock = vi.fn(() => ({ eq: workspaceEqMock }));
 
 const runsLimitMock = vi.fn();
@@ -3996,5 +4002,38 @@ describe("ProjectDetailPage", () => {
       const deliverablePanel = document.getElementById("project-deliverables") as HTMLElement;
       expect(deliverablePanel.querySelectorAll(".module-record-row")).toHaveLength(8);
     });
+  });
+
+  // 03:00 UTC on December 24 is December 23 in Honolulu. The board can only say
+  // so if the page hands it the workspace's zone, and two zones tell that apart
+  // from a board that always reads UTC.
+  it.each([
+    ["Pacific/Honolulu", "Sent Dec 23, 2026"],
+    ["Asia/Tokyo", "Sent Dec 24, 2026"],
+  ])("prints a submittal's sent day on the workspace's %s calendar", async (zone, label) => {
+    workspaceCalendarMock.mockResolvedValueOnce({ data: { time_zone: zone, home_country_code: null }, error: null });
+    submittalsLimitMock.mockResolvedValue({
+      data: [
+        {
+          id: "submittal-sent",
+          title: "Authorization packet",
+          submittal_type: "authorization_packet",
+          status: "submitted",
+          agency_label: null,
+          assignee_user_id: null,
+          reference_number: null,
+          due_date: "2026-12-31",
+          submitted_at: "2026-12-24T03:00:00.000Z",
+          review_cycle: 1,
+          notes: null,
+          created_at: "2026-12-01T00:00:00.000Z",
+        },
+      ],
+      error: null,
+    });
+
+    await renderPage("delivery");
+
+    expect(document.getElementById("project-submittal-submittal-sent")).toHaveTextContent(label);
   });
 });

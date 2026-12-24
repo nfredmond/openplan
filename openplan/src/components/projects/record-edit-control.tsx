@@ -79,6 +79,15 @@ function initialValue(field: Field, value: string | null | undefined): string {
   return field.kind === "date" ? value.slice(0, 10) : value;
 }
 
+type Draft = Partial<Record<FieldKey, string>>;
+
+/** The form's starting text: what the page rendered, one entry per field of this record type. */
+function draftFrom(fields: Field[], values: RecordEditValues): Draft {
+  const draft: Draft = {};
+  for (const field of fields) draft[field.key] = initialValue(field, values[field.key]);
+  return draft;
+}
+
 export function RecordEditControl({
   projectId,
   recordId,
@@ -99,8 +108,7 @@ export function RecordEditControl({
 }) {
   const router = useRouter();
   const fields = FIELDS[recordType];
-  const start = () =>
-    Object.fromEntries(fields.map((field) => [field.key, initialValue(field, values[field.key])])) as Record<FieldKey, string>;
+  const start = () => draftFrom(fields, values);
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(start);
   const [error, setError] = useState<string | null>(null);
@@ -187,9 +195,9 @@ export function RecordEditControl({
               {field.label}
             </label>
             {field.kind === "area" ? (
-              <Textarea id={id} rows={3} maxLength={field.maxLength} value={draft[field.key]} disabled={isSaving} onChange={(event) => set(event.target.value)} />
+              <Textarea id={id} rows={3} maxLength={field.maxLength} value={draft[field.key] ?? ""} disabled={isSaving} onChange={(event) => set(event.target.value)} />
             ) : field.kind === "severity" ? (
-              <select id={id} className="module-select" value={draft[field.key]} disabled={isSaving} onChange={(event) => set(event.target.value)}>
+              <select id={id} className="module-select" value={draft[field.key] ?? ""} disabled={isSaving} onChange={(event) => set(event.target.value)}>
                 {SEVERITIES.map((severity) => (
                   <option key={severity} value={severity}>
                     {severity[0].toUpperCase() + severity.slice(1)}
@@ -201,7 +209,7 @@ export function RecordEditControl({
                 id={id}
                 type={field.kind === "date" ? "date" : "text"}
                 maxLength={field.maxLength}
-                value={draft[field.key]}
+                value={draft[field.key] ?? ""}
                 disabled={isSaving}
                 onChange={(event) => set(event.target.value)}
               />

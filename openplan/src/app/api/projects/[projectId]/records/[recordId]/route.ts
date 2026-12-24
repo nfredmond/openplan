@@ -7,6 +7,7 @@ import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 import { requireWorkspaceWriteAccess } from "@/lib/auth/workspace-write-gate";
 import { isWriteFailure, noRowsMatchedResponse, writeMatchedNoRows } from "@/lib/http/write-outcome";
 import { isOnRoster, loadWorkspaceRoster, type RosterServiceClient } from "@/lib/workspaces/roster";
+import { UTC_TIME_ZONE, instantFromWallClock, loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 const paramsSchema = z.object({
   projectId: z.string().uuid(),
@@ -45,8 +46,7 @@ const paramsSchema = z.object({
 
 /** A day that exists. `2026-02-31` has the right shape and is no day. */
 function isCalendarDay(value: string): boolean {
-  const parsed = new Date(`${value}T00:00:00Z`);
-  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+  return instantFromWallClock(`${value}T00:00`, UTC_TIME_ZONE) !== null;
 }
 
 /**
@@ -65,6 +65,12 @@ const EDIT_FIELDS = [
  * status and the outcome dates stay editable there.
  */
 const AWARD_OWNED_FIELDS = ["title", "summary", "targetDate", "dueDate", "agencyLabel", "referenceNumber"] as const;
+
+/**
+ * What only a person sends: wording and dates, plus the day a submittal was
+ * sent and its review cycle, which the status control asks for.
+ */
+const MANUAL_ONLY_FIELDS = [...EDIT_FIELDS, "submittedOn", "reviewCycle"] as const;
 
 function namesAny(data: object, fields: readonly string[]): boolean {
   return fields.some((field) => (data as Record<string, unknown>)[field] !== undefined);
@@ -89,6 +95,10 @@ const updateRecordSchema = z.discriminatedUnion("recordType", [
     agencyLabel: z.string().trim().max(160).optional(),
     referenceNumber: z.string().trim().max(160).optional(),
     submittedAt:z.string().datetime({offset:true}).nullable().optional(),
+    // The day it was sent, as the planner names it. Stored as noon that day on
+    // the workspace's calendar, so it reads as the same day there.
+    submittedOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(isCalendarDay).optional(),
+    reviewCycle: z.number().int().min(1).max(99).optional(),
     status: z.enum(["draft", "internal_review", "submitted", "accepted", "revise_and_resubmit"]).optional(),
     note: z.string().trim().max(4000).optional(),
     assigneeUserId: z.string().uuid().nullable().optional(),
@@ -137,7 +147,12 @@ const updateRecordSchema = z.discriminatedUnion("recordType", [
     ("note" in value && value.note !== undefined) ||
     ("budgetAmount" in value && value.budgetAmount !== undefined) ||
     ("percentComplete" in value && value.percentComplete !== undefined) ||
-    namesAny(value, EDIT_FIELDS);
+    namesAny(value, MANUAL_ONLY_FIELDS);
+
+  // Two answers to "when was it sent" in one request is a request to guess.
+  if ("submittedOn" in value && value.submittedOn !== undefined && value.submittedAt !== undefined) {
+    ctx.addIssue({ code: "custom", message: "Send the day it was sent or the exact time, not both." });
+  }
 
   if (!writes) {
     ctx.addIssue({
@@ -206,7 +221,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     if (!writeAccess.ok) return writeAccess.response;
 
     const manual = readAssistantExecutionSource(request) === "manual";
-    if (!manual && namesAny(parsed.data, EDIT_FIELDS)) {
+    if (!manual && namesAny(parsed.data, MANUAL_ONLY_FIELDS)) {
       audit.warn("record_edit_not_manual", { projectId: project.id, recordId: parsedParams.data.recordId });
       return NextResponse.json({ error: "Editing a record's wording or dates requires manual entry. No approved action covers this mutation." }, { status: 403 });
     }
@@ -515,6 +530,15 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       return NextResponse.json({ recordType: "issue", record: data });
     }
 
+    // A day becomes an instant on the workspace's calendar. A calendar that
+    // cannot be read answers UTC, as it does everywhere else.
+    let sentAt: string | null | undefined = parsed.data.submittedAt;
+    if (parsed.data.submittedOn !== undefined) {
+      const calendar = await loadWorkspaceCalendar(supabase, project.workspace_id);
+      sentAt = instantFromWallClock(`${parsed.data.submittedOn}T12:00`, calendar.timeZone);
+      if (!sentAt) return NextResponse.json({ error: "Enter the date it was sent." }, { status: 400 });
+    }
+
     const mutation = supabase
       .from("project_submittals")
       .update({
@@ -522,7 +546,8 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         ...(parsed.data.dueDate !== undefined ? { due_date: parsed.data.dueDate } : {}),
         ...(parsed.data.agencyLabel !== undefined ? { agency_label: parsed.data.agencyLabel || null } : {}),
         ...(parsed.data.referenceNumber !== undefined ? { reference_number: parsed.data.referenceNumber || null } : {}),
-        ...(parsed.data.submittedAt !== undefined ? {submitted_at:parsed.data.submittedAt}:{}),
+        ...(sentAt !== undefined ? { submitted_at: sentAt } : {}),
+        ...(parsed.data.reviewCycle !== undefined ? { review_cycle: parsed.data.reviewCycle } : {}),
         ...(parsed.data.status !== undefined ? { status: parsed.data.status } : {}),
         ...(parsed.data.note !== undefined ? { notes: parsed.data.note.trim() || null } : {}),
         ...assigneeUpdate,

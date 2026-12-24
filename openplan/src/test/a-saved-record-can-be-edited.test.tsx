@@ -155,8 +155,13 @@ describe("the edit control on the project page's five lists", () => {
   const RISK: RiskRow = { id: "r-1", title: "Right of way", description: null, severity: "medium", status: "open", mitigation: null, created_at: "2026-08-01T00:00:00.000Z" };
   const ISSUE: IssueRow = { id: "i-1", title: "Survey late", description: null, severity: "low", status: "open", owner_label: null, assignee_user_id: null, created_at: "2026-08-01T00:00:00.000Z" };
 
-  function renderPage(canWrite = true) {
-    const summary = buildProjectControlsSummary([MILESTONE, MANAGED_MILESTONE], [SUBMITTAL], [], null, "2026-10-01T00:00:00.000Z");
+  function renderPage(
+    canWrite = true,
+    submittals: SubmittalRow[] = [SUBMITTAL],
+    timeZone?: string,
+    milestones: MilestoneRow[] = [MILESTONE, MANAGED_MILESTONE]
+  ) {
+    const summary = buildProjectControlsSummary(milestones, submittals, [], null, "2026-10-01T00:00:00.000Z");
     return render(
       <>
         <ProjectDeliveryBoard
@@ -169,11 +174,12 @@ describe("the edit control on the project page's five lists", () => {
           firstOverdueSubmittal={null}
           firstOverdueInvoice={null}
           projectMilestonesPending={false}
-          milestones={[MILESTONE, MANAGED_MILESTONE]}
-          prioritizedMilestones={[MILESTONE, MANAGED_MILESTONE]}
+          milestones={milestones}
+          prioritizedMilestones={milestones}
           projectSubmittalsPending={false}
-          submittals={[SUBMITTAL]}
-          prioritizedSubmittals={[SUBMITTAL]}
+          submittals={submittals}
+          prioritizedSubmittals={submittals}
+          timeZone={timeZone}
           deliverables={[DELIVERABLE]}
           budgetSummaryByDeliverableId={new Map()}
           assigneeRoster={{ ok: true, members: [] }}
@@ -240,5 +246,52 @@ describe("the edit control on the project page's five lists", () => {
 
     expect(screen.queryByRole("button", { name: /^Edit / })).toBeNull();
     expect(screen.queryByText("Title and dates come from the award terms.")).toBeNull();
+  });
+
+  /**
+   * The board never printed when a submittal went out. The stored value is an
+   * instant, so the day is read on the workspace's calendar: 03:00 UTC on
+   * December 24 is still December 23 in New York and in Honolulu, and already
+   * December 24 in UTC.
+   */
+  it.each([
+    ["America/New_York", "Sent Dec 23, 2026"],
+    ["Pacific/Honolulu", "Sent Dec 23, 2026"],
+    ["UTC", "Sent Dec 24, 2026"],
+  ])("prints the day a submittal was sent on the %s calendar", (zone, label) => {
+    const sent: SubmittalRow = { ...SUBMITTAL, status: "submitted", submitted_at: "2026-12-24T03:00:00.000Z" };
+    renderPage(true, [sent], zone);
+
+    const row = document.getElementById("project-submittal-s-1") as HTMLElement;
+    expect(row).toHaveTextContent(label);
+  });
+
+  it("says a sent packet has no sent date instead of leaving it out, and says nothing on a draft", () => {
+    const undated: SubmittalRow = { ...SUBMITTAL, id: "s-2", title: "Sent long ago", status: "accepted", submitted_at: null };
+    renderPage(true, [SUBMITTAL, undated]);
+
+    expect(document.getElementById("project-submittal-s-2")).toHaveTextContent("No sent date");
+    expect(document.getElementById("project-submittal-s-1")).not.toHaveTextContent(/sent/i);
+  });
+
+  it("says a finished milestone has no completion date, and nothing on an open one", () => {
+    const finished: MilestoneRow = { ...MILESTONE, id: "m-3", title: "Kickoff", status: "complete", actual_date: null };
+    renderPage(true, [SUBMITTAL], undefined, [MILESTONE, finished]);
+
+    expect(document.getElementById("project-milestone-m-3")).toHaveTextContent("No completion date");
+    expect(document.getElementById("project-milestone-m-1")).not.toHaveTextContent("No completion date");
+  });
+
+  it("sends a returned packet back out on the row's own next cycle", async () => {
+    const returned: SubmittalRow = { ...SUBMITTAL, status: "revise_and_resubmit", review_cycle: 3, submitted_at: "2026-11-01T20:00:00.000Z" };
+    renderPage(true, [returned]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Mark resubmitted" }));
+    fireEvent.change(screen.getByLabelText("Date sent"), { target: { value: "2026-12-20" } });
+    fireEvent.click(screen.getByRole("button", { name: "Mark resubmitted" }));
+
+    // The assignee pickers on the board fetch too, so wait for this row's own request.
+    await waitFor(() => expect(lastRequest().url).toBe(`/api/projects/${PROJECT_ID}/records/s-1`));
+    expect(lastRequest().body).toEqual({ recordType: "submittal", status: "submitted", submittedOn: "2026-12-20", reviewCycle: 4 });
   });
 });

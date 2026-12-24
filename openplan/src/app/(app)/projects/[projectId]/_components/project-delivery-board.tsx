@@ -18,6 +18,8 @@ import {
   type DeliverableBudgetSummary,
 } from "@/lib/projects/budget";
 import type { ProjectControlsSummary } from "@/lib/projects/controls";
+import { UTC_TIME_ZONE, todayIn } from "@/lib/time/workspace-calendar";
+import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 import {
   buildProjectControlHref,
   projectControlLinkLabel,
@@ -77,6 +79,8 @@ type ProjectDeliveryBoardProps = {
   prioritizedSubmittals: SubmittalRow[];
   /** Lanes holding more rows than were read: their counts print as "At least". */
   truncated?: { milestones: boolean; submittals: boolean };
+  /** The workspace's time zone: the day a submittal was sent is read on its calendar. */
+  timeZone?: string;
   deliverables: DeliverableRow[] | null;
   /** Per-deliverable budget/burn summaries keyed by deliverable id (may be empty pre-migration). */
   budgetSummaryByDeliverableId: Map<string, DeliverableBudgetSummary>;
@@ -123,6 +127,7 @@ export function ProjectDeliveryBoard({
   invoiceTotalsWithheldReason = null,
   prioritizedSubmittals,
   truncated,
+  timeZone = UTC_TIME_ZONE,
   deliverables,
   budgetSummaryByDeliverableId,
   assigneeRoster,
@@ -134,6 +139,15 @@ export function ProjectDeliveryBoard({
   const orderedDeliverables = [...(deliverables ?? [])].sort(
     (left, right) => Number(left.status === "complete") - Number(right.status === "complete")
   );
+
+  const today = todayIn(timeZone);
+  /** A submittal past draft and review has gone out, whether or not its date was kept. */
+  const sentLabel = (submittal: SubmittalRow) =>
+    submittal.submitted_at
+      ? ` · Sent ${formatWorkDeadlineDate(submittal.submitted_at, timeZone)}`
+      : ["submitted", "accepted", "revise_and_resubmit"].includes(submittal.status)
+        ? " · No sent date"
+        : "";
 
   return (
     <>
@@ -495,7 +509,11 @@ export function ProjectDeliveryBoard({
                     </div>
                     <p className="mt-1.5 text-label text-muted-foreground">
                       {milestone.owner_label ? `${milestone.owner_label}` : ""}
-                      {milestone.actual_date ? `${milestone.owner_label ? " · " : ""}Actual ${fmtDateTime(milestone.actual_date)}` : ""}
+                      {milestone.actual_date
+                        ? `${milestone.owner_label ? " · " : ""}Actual ${fmtDateTime(milestone.actual_date)}`
+                        : milestone.status === "complete"
+                          ? `${milestone.owner_label ? " · " : ""}No completion date`
+                          : ""}
                     </p>
                     <div className="mt-3">
                       <RecordStatusAdvanceButton
@@ -504,6 +522,8 @@ export function ProjectDeliveryBoard({
                         recordType="milestone"
                         currentStatus={milestone.status}
                         completeNeedsDate={milestone.milestone_type === "obligation" && !milestone.actual_date}
+                        completionDateRecorded={Boolean(milestone.actual_date)}
+                        today={today}
                       />
                     </div>
                     {/* Reassign or unassign — the chip above only READS. */}
@@ -578,7 +598,7 @@ export function ProjectDeliveryBoard({
                       <p className="module-record-summary">{submittal.notes || "No submittal notes yet."}</p>
                     </div>
                     <p className="mt-1.5 text-label text-muted-foreground">
-                      Cycle {submittal.review_cycle}{submittal.agency_label ? ` · ${submittal.agency_label}` : ""}{submittal.reference_number ? ` · Ref ${submittal.reference_number}` : ""}
+                      Cycle {submittal.review_cycle}{submittal.agency_label ? ` · ${submittal.agency_label}` : ""}{submittal.reference_number ? ` · Ref ${submittal.reference_number}` : ""}{sentLabel(submittal)}
                     </p>
                     <div className="mt-3">
                       <RecordStatusAdvanceButton
@@ -586,6 +606,8 @@ export function ProjectDeliveryBoard({
                         recordId={submittal.id}
                         recordType="submittal"
                         currentStatus={submittal.status}
+                        reviewCycle={submittal.review_cycle}
+                        today={today}
                       />
                     </div>
                     {/* Who owes the packet can change; the chip above only READS. */}
