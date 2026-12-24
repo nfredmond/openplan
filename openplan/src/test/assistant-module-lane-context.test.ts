@@ -41,7 +41,8 @@ import {
   type AssistantModuleLaneKind,
   type WorkspaceAssistantContext,
 } from "@/lib/assistant/context";
-import { buildAssistantChatContextLines } from "@/lib/assistant/chat-context";
+import { buildAssistantChatContextLines, buildAssistantChatSystemPrompt } from "@/lib/assistant/chat-context";
+import { buildAssistantChatTools, createChatToolBudget } from "@/lib/assistant/chat-tools";
 
 /* ────────────────────────────────────────────────────────────────────────────
  * Recording fake — RLS-shaped assertions need the FILTERS, not just the data.
@@ -624,6 +625,30 @@ describe("module lane loaders", () => {
       expect(findQuery(supabase, "funding_awards").filters).toContainEqual(["workspace_id", workspaceId]);
     }
   });
+});
+
+describe("module lanes reach the chat prompt and tools", () => {
+  it.each(["grants", "invoicing", "engagement", "safety", "aerial", "knowledge_base", "data_hub"] as const)(
+    "%s: the loaded context builds a prompt and its tools",
+    async (kind) => {
+      const supabase = createRecordingSupabase({ workspaceId: "ws-chat" });
+      const context = await loadLane(kind, supabase, "ws-chat");
+      const laneLines = buildAssistantChatContextLines(context);
+
+      const prompt = buildAssistantChatSystemPrompt(context, { today: "2026-12-24" });
+      expect(prompt).toContain("Module Lane QA");
+      expect(prompt).toContain(laneLines.at(-1));
+
+      const tools = buildAssistantChatTools({
+        supabase,
+        context,
+        userId: "user-1",
+        audit: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+        budget: createChatToolBudget(),
+      });
+      expect(Object.keys(tools)).toContain("get_surface_context");
+    }
+  );
 });
 
 /* ────────────────────────────────────────────────────────────────────────────

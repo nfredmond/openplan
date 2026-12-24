@@ -681,7 +681,7 @@ function ChatProposalCard({
       {entry.state === "executing" ? (
         <p className="mt-2 inline-flex items-center gap-2 text-xs leading-relaxed text-[color:var(--primary)]">
           <Loader2 className="h-3 w-3 animate-spin" aria-hidden />
-          Waiting on approval, then running through the audited action flow…
+          Waiting for approval, then running…
         </p>
       ) : null}
       {entry.state === "executed" ? (
@@ -945,7 +945,7 @@ function QuickLinkGrid({
           <div>
             <p className="text-label font-semibold text-muted-foreground">Operations summary</p>
             <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-              {summary.total} tracked operation{summary.total === 1 ? "" : "s"} are visible from this grounded assistant context.
+              {summary.total} tracked operation{summary.total === 1 ? "" : "s"}
             </p>
             {summary.leadOperation ? (
               <p className="mt-2 text-sm leading-relaxed text-foreground">
@@ -2003,9 +2003,9 @@ export function AppCopilot({ workspaceId, workspaceName }: AppCopilotProps) {
             setOperationStatus(completedStatus);
             setOperationHistory((current) => upsertOperationHistory(current, completedStatus));
           },
-          onPostActionPromptSkipped: ({ depth, maxDepth }) => {
+          onPostActionPromptSkipped: ({ maxDepth }) => {
             setError(
-              `Planner Agent regrounding chain stopped at depth ${depth} of ${maxDepth}. Rerun manually if more follow-up is needed.`
+              `The Planner Agent stopped after ${maxDepth} follow-up steps. Ask again if you need more.`
             );
           },
           refreshAssistantPreview: async () => {
@@ -2330,7 +2330,7 @@ export function AppCopilot({ workspaceId, workspaceName }: AppCopilotProps) {
               {operationStatus ? (
                 <div className="mt-4 rounded-[0.5rem] border border-[color:color-mix(in_srgb,var(--primary)_35%,transparent)] bg-[color:color-mix(in_srgb,var(--primary)_12%,transparent)] px-4 py-3">
                   <div className="flex flex-wrap items-center gap-2">
-                    <p className="text-label font-semibold text-[color:var(--primary)]">In-panel operation</p>
+                    <p className="text-label font-semibold text-[color:var(--primary)]">Latest action</p>
                     <StatusBadge
                       tone={operationStatus.status === "failed" ? "danger" : operationStatus.status === "completed" ? "success" : "info"}
                       className="border-border bg-foreground/[0.04] text-foreground"
@@ -2345,10 +2345,10 @@ export function AppCopilot({ workspaceId, workspaceName }: AppCopilotProps) {
                   <p className="mt-2 text-sm font-semibold text-foreground">{operationStatus.label}</p>
                   <p className="mt-1 text-sm leading-relaxed text-foreground">
                     {operationStatus.status === "running"
-                      ? "Planner Agent is running this grounded workflow in panel now."
+                      ? "Working on this now."
                       : operationStatus.status === "completed"
                         ? operationStatus.followUpWarning ?? "The operation request completed. Check its record or job for the result."
-                        : operationStatus.error ?? "This grounded workflow failed before a response could be posted."}
+                        : operationStatus.error ?? "This did not finish. Check the record before trying again."}
                   </p>
                   <div className="mt-3 flex flex-wrap gap-2">
                     {formatOperationTimestamp(operationStatus.startedAt) ? (
@@ -2368,12 +2368,7 @@ export function AppCopilot({ workspaceId, workspaceName }: AppCopilotProps) {
               {operationHistory.length > 0 ? (
                 <div className="mt-4 rounded-[0.5rem] border border-border bg-foreground/[0.03] px-4 py-3">
                   <div className="flex items-center justify-between gap-3">
-                    <div>
-                      <p className="text-label font-semibold text-muted-foreground">Recent in-panel actions</p>
-                      <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-                        The latest grounded Planner Agent operations stay visible here for quick traceability.
-                      </p>
-                    </div>
+                    <p className="text-label font-semibold text-muted-foreground">Recent actions</p>
                     <div className="flex items-center gap-2">
                       <StatusBadge tone="neutral" className="border-border bg-foreground/[0.04] text-foreground">
                         {operationHistory.length} tracked
@@ -2396,10 +2391,10 @@ export function AppCopilot({ workspaceId, workspaceName }: AppCopilotProps) {
                             <p className="text-sm font-semibold text-foreground">{entry.label}</p>
                             <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
                               {entry.status === "running"
-                                ? "Currently running in panel."
+                                ? "Working on this now."
                                 : entry.status === "completed"
                                   ? entry.followUpWarning ?? "Operation request completed."
-                                  : entry.error ?? "Failed before a grounded response was posted."}
+                                  : entry.error ?? "This did not finish. Check the record before trying again."}
                             </p>
                           </div>
                           <div className="flex items-center gap-2">
@@ -2417,7 +2412,7 @@ export function AppCopilot({ workspaceId, workspaceName }: AppCopilotProps) {
                                 )
                               }
                               className="inline-flex items-center justify-center rounded-full border border-border bg-foreground/[0.04] p-1 text-muted-foreground transition hover:border-[color:color-mix(in_srgb,var(--status-urgent)_35%,transparent)] hover:bg-[color:color-mix(in_srgb,var(--status-urgent)_12%,transparent)] hover:text-foreground"
-                              aria-label={`Dismiss ${entry.label} from recent in-panel actions`}
+                              aria-label={`Dismiss ${entry.label} from recent actions`}
                               title="Dismiss from recent actions"
                             >
                               <X className="h-3.5 w-3.5" />
@@ -2444,7 +2439,7 @@ export function AppCopilot({ workspaceId, workspaceName }: AppCopilotProps) {
 
                   {!loadingContext && messages.length === 0 ? (
                     <div className="rounded-[0.75rem] border border-border bg-foreground/[0.04] px-4 py-4 text-sm text-muted-foreground">
-                      No grounded context loaded yet.
+                      Nothing loaded yet.
                     </div>
                   ) : null}
 
@@ -2651,7 +2646,7 @@ export function AppCopilot({ workspaceId, workspaceName }: AppCopilotProps) {
                   {responding ? (
                     <div className="flex items-center gap-2 rounded-[0.5rem] border border-border bg-foreground/[0.04] px-4 py-3 text-sm text-muted-foreground">
                       <Loader2 className="h-4 w-4 animate-spin text-[color:var(--accent-2)]" />
-                      Building grounded response…
+                      Preparing a reply…
                     </div>
                   ) : null}
                 </div>
@@ -2730,7 +2725,7 @@ export function AppCopilot({ workspaceId, workspaceName }: AppCopilotProps) {
                       {getActionMetadata(pendingApproval.action.kind).description}
                     </p>
                     <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
-                      Approving records audit evidence ({getActionMetadata(pendingApproval.action.kind).auditEvent}) and then makes a real change in OpenPlan. Press Esc or choose Cancel to stop.
+                      Approving makes a real change in OpenPlan and is logged. Press Esc or choose Cancel to stop.
                     </p>
                     <ApprovalPayloadDisclosure action={pendingApproval.action} />
                     <div className="mt-4 flex items-center justify-end gap-2">

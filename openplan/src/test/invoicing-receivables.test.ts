@@ -1,12 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   buildEngagementBilledSummary,
-  buildReceivableAgingSummary,
   CLIENT_INVOICE_STATUSES,
   computeLineItemAmount,
   isReceivableOutstanding,
   isReceivableOverdue,
-  RECEIVABLE_AGING_BUCKETS,
   receivableInvoiceAmount,
   summarizeClientInvoiceTotals,
   summarizeReceivables,
@@ -108,61 +106,12 @@ describe("outstanding and overdue", () => {
     expect(isReceivableOverdue("sent", "not-a-date", NOW)).toBe(false);
   });
 
-  it("agrees with the aging bucketer at the boundary: due TODAY is not overdue, due yesterday is", () => {
+  it("starts the day after the due date: due TODAY is not overdue, due yesterday is", () => {
     const dueToday = "2026-07-27"; // NOW is 2026-07-27T12:00:00Z
     const dueYesterday = "2026-07-26";
 
     expect(isReceivableOverdue("sent", dueToday, NOW)).toBe(false);
     expect(isReceivableOverdue("sent", dueYesterday, NOW)).toBe(true);
-
-    const summary = buildReceivableAgingSummary(
-      [
-        { status: "sent", due_date: dueToday, total_amount: 100 },
-        { status: "sent", due_date: dueYesterday, total_amount: 200 },
-      ],
-      NOW
-    );
-
-    // The bucketer draws the same line: due today sits in "current", day
-    // counting starts the day after the due date.
-    expect(summary.buckets.current).toEqual({ count: 1, amount: 100 });
-    expect(summary.buckets.days_1_30).toEqual({ count: 1, amount: 200 });
-  });
-});
-
-describe("buildReceivableAgingSummary", () => {
-  it("ages only sent invoices and puts undated outstanding in the explicit undated slot", () => {
-    const summary = buildReceivableAgingSummary(
-      [
-        { status: "sent", due_date: "2026-08-15", total_amount: 100 }, // not yet due → current
-        { status: "sent", due_date: "2026-07-10", total_amount: 200 }, // 17 days → 1-30
-        { status: "sent", due_date: "2026-06-10", total_amount: 300 }, // 47 days → 31-60
-        { status: "sent", due_date: "2026-05-10", total_amount: 400 }, // 78 days → 61-90
-        { status: "sent", due_date: "2026-01-10", total_amount: 500 }, // 198 days → over 90
-        { status: "sent", due_date: null, total_amount: 950 }, // outstanding, undated
-        { status: "draft", due_date: "2026-01-01", total_amount: 9999 }, // not a receivable yet
-        { status: "paid", due_date: "2026-01-01", total_amount: 9999 }, // settled
-        { status: "void", due_date: "2026-01-01", total_amount: 9999 }, // never counts
-      ],
-      NOW
-    );
-
-    expect(summary.buckets.current).toEqual({ count: 1, amount: 100 });
-    expect(summary.buckets.days_1_30).toEqual({ count: 1, amount: 200 });
-    expect(summary.buckets.days_31_60).toEqual({ count: 1, amount: 300 });
-    expect(summary.buckets.days_61_90).toEqual({ count: 1, amount: 400 });
-    expect(summary.buckets.days_over_90).toEqual({ count: 1, amount: 500 });
-    expect(summary.undatedCount).toBe(1);
-    expect(summary.undatedAmount).toBe(950);
-  });
-
-  it("exposes every declared bucket even when empty", () => {
-    const summary = buildReceivableAgingSummary([], NOW);
-    for (const bucket of RECEIVABLE_AGING_BUCKETS) {
-      expect(summary.buckets[bucket]).toEqual({ count: 0, amount: 0 });
-    }
-    expect(summary.undatedCount).toBe(0);
-    expect(summary.undatedAmount).toBe(0);
   });
 });
 

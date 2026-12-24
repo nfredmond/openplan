@@ -1,4 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
+import { describe, expect, it, vi } from "vitest";
 
 import { screenEquity } from "@/lib/data-sources/equity";
 import {
@@ -217,6 +220,36 @@ describe("resolveJustice40ForTracts", () => {
     expect(det.status).toBe("not_determined");
     expect(det.source).toBeNull();
     expect(resolveEquityDesignation(OCEAN_BBOX).kind).toBe("out_of_coverage");
+  });
+
+  // `retrievedAt ?? new Date()` would date a civil-rights designation by the
+  // moment somebody opened the page.
+  it.each(["2026-07-24T00:00:00.000Z", null])("passes a source's capture date %s through unchanged", async (retrievedAt) => {
+    const lookup = vi.spyOn(cejstNationalAdapter, "lookup").mockResolvedValue({
+      byGeoid: new Map([[DISADVANTAGED_GEOID, true]]),
+      determinedTotal: 1,
+      disadvantagedTotal: 1,
+      retrievedAt,
+    });
+    try {
+      const determination = await resolveJustice40ForTracts(AL_BBOX, [DISADVANTAGED_GEOID]);
+      expect(determination).toMatchObject({ status: "disadvantaged", source: "cejst-national", retrievedAt });
+    } finally {
+      lookup.mockRestore();
+    }
+  });
+
+  // Nothing reads or writes this table since 2026-12-24. It stays in the
+  // database, so its access rules stay pinned.
+  it("leaves the unused designation table readable by all and writable only by the service role", () => {
+    const sql = readFileSync(
+      path.join(process.cwd(), "supabase/migrations/20260724000001_equity_tract_designations.sql"),
+      "utf8"
+    );
+    expect(sql).toMatch(/ENABLE ROW LEVEL SECURITY/);
+    expect(sql).toMatch(/FOR SELECT\s+TO anon, authenticated\s+USING \(true\)/);
+    expect(sql).toMatch(/REVOKE EXECUTE ON FUNCTION upsert_equity_designations[\s\S]*FROM PUBLIC, anon, authenticated/);
+    expect(sql).toMatch(/GRANT EXECUTE ON FUNCTION upsert_equity_designations[\s\S]*TO service_role/);
   });
 
   it("keeps the persistable/DB allowlist empty until a migration opens it", () => {
