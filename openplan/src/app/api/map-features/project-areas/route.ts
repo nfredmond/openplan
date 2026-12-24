@@ -5,6 +5,7 @@ import {
   buildMapLayerDisclosure,
   PROJECT_AREA_LAYER_LIMIT,
 } from "@/lib/cartographic/layer-disclosure";
+import { isAreaGeometry } from "@/lib/projects/portfolio-geojson";
 import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
 
 /**
@@ -36,24 +37,10 @@ type ProjectAreaRow = {
   place_geometry_geojson: unknown;
 };
 
-/**
- * Accept only the two polygon shapes a stored area can legitimately be.
- *
- * The column is JSONB with no shape constraint, so a malformed or non-areal
- * value is possible in principle. Such a row is COUNTED as dropped rather than
- * silently skipped: an area that exists in the record but cannot be drawn is a
- * different fact from a project that never stated one.
- */
-function isAreaGeometry(value: unknown): value is {
-  type: "Polygon" | "MultiPolygon";
-  coordinates: unknown[];
-} {
-  if (!value || typeof value !== "object") return false;
-  const g = value as { type?: unknown; coordinates?: unknown };
-  if (g.type !== "Polygon" && g.type !== "MultiPolygon") return false;
-  if (!Array.isArray(g.coordinates)) return false;
-  return g.coordinates.length > 0;
-}
+// `isAreaGeometry` accepts only the two polygon shapes a stored area can be. A
+// row it refuses is COUNTED as dropped rather than silently skipped: an area
+// that exists in the record but cannot be drawn is a different fact from a
+// project that never stated one.
 
 export async function GET(request: NextRequest) {
   const audit = createApiAuditLogger("map-features.project-areas", request);

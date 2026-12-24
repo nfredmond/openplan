@@ -20,6 +20,7 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { looksLikePendingSchema } from "@/lib/models/run-launch";
+import { inBatches } from "@/lib/supabase/paged-read";
 import type { AerialProjectPosture } from "@/lib/aerial/catalog";
 import {
   AERIAL_ARTIFACT_CUSTODY_COLUMNS,
@@ -110,29 +111,39 @@ export async function loadAerialPostureInputsForProjects(
 ): Promise<{ missions: ProjectListAerialMissionRow[]; packages: ProjectListAerialPackageRow[] }> {
   if (projectIds.length === 0) return { missions: [], packages: [] };
 
-  const missionsResult = await supabase
-    .from("aerial_missions")
-    .select("id, project_id, status")
-    .in("project_id", projectIds);
-  const missions = looksLikePendingSchema(missionsResult.error?.message)
-    ? []
-    : ((missionsResult.data ?? []) as ProjectListAerialMissionRow[]);
+  // In batches, side by side: one request carrying every project id makes a URL
+  // a gateway can refuse once a workspace has a few hundred projects.
+  const missionResults = await Promise.all(
+    inBatches(projectIds).map((ids) =>
+      supabase.from("aerial_missions").select("id, project_id, status").in("project_id", ids)
+    )
+  );
+  const missions = missionResults.flatMap((result) =>
+    looksLikePendingSchema(result.error?.message)
+      ? []
+      : ((result.data ?? []) as ProjectListAerialMissionRow[])
+  );
 
   const missionIds = missions.map((m) => m.id);
   if (missionIds.length === 0) return { missions, packages: [] };
 
-  const packagesResult = await supabase
-    .from("aerial_evidence_packages")
-    .select("mission_id, project_id, status, verification_readiness")
-    .in("mission_id", missionIds);
-  const packages = looksLikePendingSchema(packagesResult.error?.message)
-    ? []
-    : ((packagesResult.data ?? []) as ProjectListAerialPackageRow[]);
+  const packageResults = await Promise.all(
+    inBatches(missionIds).map((ids) =>
+      supabase
+        .from("aerial_evidence_packages")
+        .select("mission_id, project_id, status, verification_readiness")
+        .in("mission_id", ids)
+    )
+  );
+  const packages = packageResults.flatMap((result) =>
+    looksLikePendingSchema(result.error?.message)
+      ? []
+      : ((result.data ?? []) as ProjectListAerialPackageRow[])
+  );
 
   return { missions, packages };
 }
 
-// ── Full mission + package rows for one project (detail page) ─────────────
 export type ProjectAerialMissionRow = {
   id: string;
   title: string;
