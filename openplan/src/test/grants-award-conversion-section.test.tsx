@@ -34,6 +34,7 @@ function renderSection(focusedId: string | null) {
       awardConversionOpportunity={opportunity}
       activeFocusedOpportunityId={focusedId}
       awardCommandCallout={null}
+      canLinkProject
     />
   );
 }
@@ -63,7 +64,7 @@ describe("the awarded opportunities list speaks plainly", () => {
         defaultTitle: "Safe Routes 2026 award",
       })
     );
-    expect((creatorProps.mock.calls[0][0] as { description?: string }).description).toBeUndefined();
+    expect((creatorProps.mock.calls[0][0] as { description?: string }).description).toBe("Safe Routes 2026");
   });
 
   it("shows no selection mark when nothing is selected", () => {
