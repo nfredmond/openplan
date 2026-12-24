@@ -1,0 +1,217 @@
+import { render, screen, within } from "@testing-library/react";
+import { NextRequest } from "next/server";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+/**
+ * The project status report as a planner gets it: the real page and the real
+ * route over one fake database that applies the filters, the order and the page
+ * range it is asked for, so the scope and the completeness are under test too.
+ */
+
+const createClientMock = vi.fn();
+const membershipMock = vi.fn();
+const audit = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
+
+vi.mock("@/lib/supabase/server", () => ({ createClient: () => createClientMock() }));
+vi.mock("@/lib/workspaces/current", () => ({
+  loadCurrentWorkspaceMembership: (...args: unknown[]) => membershipMock(...args),
+}));
+vi.mock("@/lib/observability/audit", () => ({ createApiAuditLogger: () => audit }));
+vi.mock("next/navigation", () => ({
+  redirect: (target: string) => {
+    throw new Error(`redirect:${target}`);
+  },
+}));
+
+import ProjectStatusReportPage from "@/app/(app)/reports/project-status/page";
+import { GET } from "@/app/api/projects/export/status/route";
+
+const WS = "22222222-2222-4222-8222-222222222222";
+const OTHER_WS = "33333333-3333-4333-8333-333333333333";
+type Row = Record<string, unknown>;
+type Db = Record<string, Row[]>;
+
+/** What this server returns at most, whatever range was asked for. */
+const SERVER_CAP = 400;
+
+function fakeClient(db: Db, failures: Record<string, string> = {}, user: { id: string } | null = { id: "user-1" }) {
+  const valueOf = (row: Row, column: string) =>
+    column.startsWith("projects.")
+      ? db.projects.find((project) => project.id === row.project_id)?.[column.slice("projects.".length)]
+      : row[column];
+  return {
+    auth: { getUser: async () => ({ data: { user } }) },
+    from(table: string) {
+      const tests: Array<(row: Row) => boolean> = [];
+      const orders: string[] = [];
+      let range: [number, number] = [0, Infinity];
+      const read = () => {
+        if (failures[table]) return { data: null, error: { message: failures[table], code: "42501" } };
+        const rows = (db[table] ?? []).filter((row) => tests.every((test) => test(row)));
+        rows.sort((left, right) => {
+          for (const column of orders) {
+            const a = String(left[column] ?? ""), b = String(right[column] ?? "");
+            if (a !== b) return a < b ? -1 : 1;
+          }
+          return 0;
+        });
+        return { data: rows.slice(range[0], Math.min(range[1] + 1, range[0] + SERVER_CAP)), error: null };
+      };
+      const query = {
+        select: () => query,
+        eq: (column: string, value: unknown) => { tests.push((row) => valueOf(row, column) === value); return query; },
+        in: (column: string, values: unknown[]) => { tests.push((row) => values.includes(valueOf(row, column))); return query; },
+        order: (column: string) => { orders.push(column); return query; },
+        range: (from: number, to: number) => { range = [from, to]; return query; },
+        limit: (count: number) => { range = [0, count - 1]; return query; },
+        maybeSingle: async () => { const { data, error } = read(); return { data: data?.[0] ?? null, error }; },
+        then: (resolve: (value: unknown) => unknown) => Promise.resolve(read()).then(resolve),
+      };
+      return query;
+    },
+  };
+}
+
+const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+const pid = (index: number) => `p-${String(index).padStart(3, "0")}`;
+
+/** Sixty projects here and one elsewhere. P0 is late, P1 has a budget, P2 is a formula. */
+function sixty(): Db {
+  const projects = Array.from({ length: 60 }, (_, index) => ({
+    id: pid(index), workspace_id: WS, name: `Project ${String(index).padStart(2, "0")}`, status: "active",
+    delivery_phase: "delivery", updated_at: "2026-12-01T12:00:00Z", budget_amount: null as string | null,
+  }));
+  projects[1].budget_amount = "100000.00";
+  projects[2].name = "=HYPERLINK(\"x\")";
+  projects.push({ ...projects[0], id: "foreign", workspace_id: OTHER_WS, name: "Foreign project" });
+  return {
+    workspaces: [{ id: WS, time_zone: "America/New_York", home_country_code: "US" }],
+    projects,
+    project_deliverables: [],
+    project_milestones: [
+      { id: "m1", project_id: pid(0), title: "Design approval", status: "scheduled", target_date: day(-5) },
+      { id: "m2", project_id: "foreign", title: "Foreign milestone", status: "scheduled", target_date: day(-5) },
+    ],
+    project_submittals: [],
+    // More entries than one server page: a short read would come out under $25,000.
+    project_spend_entries: Array.from({ length: 1000 }, (_, index) => ({
+      id: `s-${String(index).padStart(4, "0")}`, project_id: pid(1), deliverable_id: null, amount: "25.00", entry_date: "2026-01-01",
+    })),
+    client_invoices: [],
+  };
+}
+
+function use(db: Db, failures: Record<string, string> = {}) {
+  createClientMock.mockResolvedValue(fakeClient(db, failures));
+}
+
+async function csv() {
+  const response = await GET(new NextRequest("http://localhost/api/projects/export/status"));
+  return { response, lines: response.ok ? (await response.text()).trimEnd().split("\n") : [] };
+}
+
+const bodyRows = (name: string) => within(screen.getByRole("table", { name })).getAllByRole("row").slice(1);
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  membershipMock.mockResolvedValue({ membership: { workspace_id: WS, role: "viewer" }, workspace: { name: "Valley Agency" } });
+});
+
+describe("project status report", () => {
+  it("holds every project of this workspace, and no other, on the page and in the file", async () => {
+    use(sixty());
+    render(await ProjectStatusReportPage());
+    const { lines, response } = await csv();
+
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Project status report");
+    expect(bodyRows("All projects")).toHaveLength(60);
+    expect(lines).toHaveLength(61);
+    expect(document.body.textContent).not.toContain("Foreign");
+    expect(lines.join("\n")).not.toContain("Foreign");
+    expect(response.headers.get("content-disposition")).toMatch(/openplan-valley-agency-project-status-\d{4}-\d{2}-\d{2}\.csv/);
+    expect(screen.getByRole("link", { name: "Download CSV" })).toHaveAttribute("href", "/api/projects/export/status");
+  });
+
+  it("puts late work first and gives the page and the file the same figures", async () => {
+    use(sixty());
+    render(await ProjectStatusReportPage());
+    const { lines } = await csv();
+
+    const late = bodyRows("Projects with overdue work");
+    expect(late).toHaveLength(1);
+    expect(late[0]).toHaveTextContent("Project 00");
+    expect(late[0]).toHaveTextContent("Design approval");
+    expect(within(late[0]).getAllByRole("cell").map((cell) => cell.textContent).slice(2, 4)).toEqual(["1", "1"]);
+    expect(lines.find((line) => line.startsWith("Project 00,"))).toContain(`,Design approval,${day(-5)},1,1,`);
+
+    const budgeted = bodyRows("All projects").find((row) => row.textContent?.includes("Project 01"))!;
+    expect(budgeted).toHaveTextContent("$100,000");
+    expect(budgeted).toHaveTextContent("$25,000");
+    expect(budgeted).toHaveTextContent("25%");
+    expect(lines.find((line) => line.startsWith("Project 01,"))).toContain(",None,None,0,0,100000,25000,25,Project budget,2026-12-01,");
+  });
+
+  it("keeps spending visible on a project with no budget", async () => {
+    const db = sixty();
+    db.project_spend_entries.push({ id: "z", project_id: pid(3), deliverable_id: null, amount: "40.50", entry_date: "2026-01-01" });
+    use(db);
+    const { lines } = await csv();
+    expect(lines.find((line) => line.startsWith("Project 03,"))).toMatch(/"Not available: No budget entered[^"]*",40\.5,"Not available: No budget/);
+  });
+
+  it("neutralizes a project name a spreadsheet would run", async () => {
+    use(sixty());
+    const { lines } = await csv();
+    expect(lines.some((line) => line.startsWith("\"'=HYPERLINK(\"\"x\"\")\""))).toBe(true);
+  });
+
+  it("says a column is not available, with the reason and never a zero, when its records fail to read", async () => {
+    use(sixty(), { project_milestones: "permission denied" });
+    render(await ProjectStatusReportPage());
+    const { lines } = await csv();
+
+    const cells = within(bodyRows("All projects")[0]).getAllByRole("cell").map((cell) => cell.textContent ?? "");
+    expect(cells[1]).toMatch(/^Not available.*milestones could not be read/);
+    expect(cells.slice(2, 4)).toEqual(["Not available", "Not available"]);
+    const reason = "\"Not available: This workspace's milestones could not be read, so this is unavailable rather than zero.\"";
+    expect(lines[1].split(reason)).toHaveLength(5);
+    expect(screen.getByRole("alert")).toHaveTextContent("project milestones");
+    expect(screen.queryByRole("table", { name: "Projects with overdue work" })).toBeNull();
+  });
+
+  it("makes no page table and no file when the project list fails to read", async () => {
+    use(sixty(), { projects: "permission denied" });
+    render(await ProjectStatusReportPage());
+    const { response } = await csv();
+
+    expect(screen.getByRole("alert")).toHaveTextContent("no report was made");
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(screen.queryByRole("link", { name: "Download CSV" })).toBeNull();
+    expect(response.status).toBe(500);
+    await expect(response.json()).resolves.toMatchObject({ error: expect.stringContaining("no report was made") });
+    expect(audit.info).not.toHaveBeenCalled();
+  });
+
+  it("refuses above 500 projects instead of cutting the list", async () => {
+    const db = sixty();
+    db.projects = Array.from({ length: 501 }, (_, index) => ({ ...db.projects[5], id: pid(index) }));
+    use(db);
+    render(await ProjectStatusReportPage());
+    const { response } = await csv();
+    expect(screen.getByRole("alert")).toHaveTextContent("This workspace has 501");
+    expect(response.status).toBe(409);
+
+    db.projects.pop();
+    expect((await csv()).lines).toHaveLength(501);
+  });
+
+  it("refuses a visitor who is signed out or has no workspace", async () => {
+    createClientMock.mockResolvedValue(fakeClient(sixty(), {}, null));
+    expect((await csv()).response.status).toBe(401);
+    await expect(ProjectStatusReportPage()).rejects.toThrow("redirect:/sign-in");
+
+    use(sixty());
+    membershipMock.mockResolvedValue({ membership: undefined, workspace: null });
+    expect((await csv()).response.status).toBe(404);
+  });
+});

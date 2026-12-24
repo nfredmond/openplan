@@ -43,6 +43,7 @@
  * has none of these".
  */
 
+import { readEveryPageAsResult, type PagedReadPage } from "@/lib/supabase/paged-read";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 
@@ -160,6 +161,7 @@ type PortfolioQuery = PromiseLike<PortfolioReadResult> & {
   in(column: string, values: readonly string[]): PortfolioQuery;
   order(column: string, options: { ascending: boolean }): PortfolioQuery;
   limit(count: number): PortfolioQuery;
+  range(from: number, to: number): PortfolioQuery;
 };
 
 type PortfolioReadClient = {
@@ -171,6 +173,13 @@ export type LoadProjectPortfolioOptions = {
   /** The workspace's project ids, in the order the page lists them. Capped here, not by the caller. */
   projectIds: readonly string[];
   maxProjects?: number;
+  /**
+   * Read every row of exactly these projects instead of the first rows of the
+   * whole workspace. The capped read is shared by every project in the
+   * workspace, so a report that covers them all in groups would lose the later
+   * groups to the cap. A read that cannot finish is a failed lane.
+   */
+  everyRow?: boolean;
 };
 
 function rowLimitFor(projectCount: number): number {
@@ -274,16 +283,31 @@ async function readLane(
   client: PortfolioReadClient,
   spec: LaneSpec,
   workspaceId: string,
-  rowLimit: number,
+  /** A row cap across the workspace, or the projects to read in full. */
+  scope: { rowLimit: number } | { everyRowOf: readonly string[] },
   selectOverride?: string
 ): Promise<PortfolioReadResult> {
-  try {
+  const laneQuery = () => {
     let query = client
       .from(spec.table)
       .select(selectOverride ?? spec.select)
       .eq(spec.workspaceFilterColumn, workspaceId);
     if (spec.inFilter) query = query.in(spec.inFilter.column, spec.inFilter.values);
-    return await query.order(spec.orderColumn, { ascending: spec.orderAscending }).limit(rowLimit);
+    return query;
+  };
+  try {
+    if ("everyRowOf" in scope) {
+      return await readEveryPageAsResult<unknown>(
+        (from, to) =>
+          laneQuery()
+            .in(spec.groupColumn, scope.everyRowOf)
+            .order(spec.orderColumn, { ascending: spec.orderAscending })
+            .order("id", { ascending: true })
+            .range(from, to) as PromiseLike<PagedReadPage<unknown>>,
+        `${spec.table} has more rows than could be read`
+      );
+    }
+    return await laneQuery().order(spec.orderColumn, { ascending: spec.orderAscending }).limit(scope.rowLimit);
   } catch (error) {
     // A thrown read (network, malformed response) is still a failed read, not
     // an empty lane; shape it like one so the classification below sees it.
@@ -349,8 +373,9 @@ export async function loadProjectPortfolioInputs(
     };
   }
 
+  const scope = options.everyRow ? { everyRowOf: projectIds } : { rowLimit };
   const results = await Promise.all(
-    LANE_SPECS.map((spec) => readLane(client, spec, options.workspaceId, rowLimit))
+    LANE_SPECS.map((spec) => readLane(client, spec, options.workspaceId, scope))
   );
 
   // The deliverable lane alone has a projection ladder: `budget_amount` and
@@ -363,7 +388,7 @@ export async function loadProjectPortfolioInputs(
       client,
       LANE_SPECS[deliverableIndex],
       options.workspaceId,
-      rowLimit,
+      scope,
       DELIVERABLE_SELECT_WITHOUT_BUDGET
     );
     // A second failure means the TABLE is missing, not the columns; the lane's
@@ -390,7 +415,7 @@ export async function loadProjectPortfolioInputs(
         failed,
         // `>=` rather than `===`: a client that returned more than asked for is
         // still a read this module cannot prove was complete.
-        truncated: rows.length >= rowLimit,
+        truncated: !options.everyRow && rows.length >= rowLimit,
       },
     });
   });

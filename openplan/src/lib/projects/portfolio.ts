@@ -255,7 +255,8 @@ function buildBurnColumn(inputs: ProjectPortfolioInputs, projectId: string): Por
       coverage === "partial"
         ? "Only some deliverables have a budget, so there is no project total to measure against."
         : "No budget entered, so there is nothing to measure against.";
-    return unavailableBurn(detail, coverage);
+    // What was spent is known even when there is no budget to measure it against.
+    return { ...unavailableBurn(detail, coverage), actualToDate: snapshot.actualToDate };
   }
 
   return {

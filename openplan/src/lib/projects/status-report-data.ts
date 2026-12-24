@@ -1,0 +1,91 @@
+import { buildProjectPortfolioSummary, type ProjectPortfolioRow } from "@/lib/projects/portfolio";
+import { loadProjectPortfolioInputs, PORTFOLIO_MAX_PROJECTS } from "@/lib/projects/portfolio-queries";
+import type { createClient } from "@/lib/supabase/server";
+import { readEveryPageAsResult } from "@/lib/supabase/paged-read";
+import { todayInWorkspace, type LoadedWorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { ReadFailureLog } from "@/lib/ui/read-failures";
+
+/** The most projects one report covers. Past it the report is refused, never cut. */
+export const STATUS_REPORT_MAX_PROJECTS = 500;
+
+export const STATUS_REPORT_UNREADABLE = "The project list could not be read, so no report was made. Try again.";
+
+type ProjectRow = {
+  id: string;
+  name: string;
+  status: string;
+  delivery_phase: string;
+  updated_at: string;
+};
+
+export type ProjectStatusReport =
+  | {
+      state: "ready";
+      rows: ProjectPortfolioRow[];
+      calendar: LoadedWorkspaceCalendar & { today: string };
+      /** Records behind some columns that could not be read. */
+      reads: ReadFailureLog;
+    }
+  | { state: "unreadable"; code: string | null }
+  | { state: "over_limit"; projectCount: number };
+
+export function statusReportOverLimit(projectCount: number): string {
+  return `This report covers up to ${STATUS_REPORT_MAX_PROJECTS} projects. This workspace has ${projectCount.toLocaleString("en-US")}, so no report was made.`;
+}
+
+/**
+ * Every project in one workspace with the Projects table's own figures. The
+ * caller passes its signed-in client and the workspace it checked.
+ */
+export async function loadProjectStatusReport(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  workspaceId: string,
+  now: Date = new Date()
+): Promise<ProjectStatusReport> {
+  const [projectsRead, calendar] = await Promise.all([
+    readEveryPageAsResult<ProjectRow, { message: string; code?: string | null }>(
+      (from, to) =>
+        supabase
+          .from("projects")
+          .select("id, name, status, delivery_phase, updated_at")
+          .eq("workspace_id", workspaceId)
+          .order("id", { ascending: true })
+          .range(from, to),
+      "the project list has more rows than could be read"
+    ),
+    todayInWorkspace(supabase, workspaceId, now),
+  ]);
+  if (projectsRead.error || !projectsRead.data) {
+    return { state: "unreadable", code: projectsRead.error?.code ?? null };
+  }
+
+  const projects = projectsRead.data.map((project) => ({
+    id: project.id,
+    name: project.name,
+    status: project.status,
+    deliveryPhase: project.delivery_phase,
+    updatedAt: project.updated_at,
+  }));
+  if (projects.length > STATUS_REPORT_MAX_PROJECTS) {
+    return { state: "over_limit", projectCount: projects.length };
+  }
+
+  const reads = new ReadFailureLog();
+  const failedLabels = new Set<string>();
+  const rows: ProjectPortfolioRow[] = [];
+  for (let start = 0; start < projects.length; start += PORTFOLIO_MAX_PROJECTS) {
+    const group = projects.slice(start, start + PORTFOLIO_MAX_PROJECTS);
+    const inputs = await loadProjectPortfolioInputs(supabase, {
+      workspaceId,
+      projectIds: group.map((project) => project.id),
+      everyRow: true,
+    });
+    rows.push(...buildProjectPortfolioSummary({ projects: group, inputs, now }).rows);
+    for (const failure of inputs.reads.all) {
+      if (failedLabels.has(failure.label)) continue;
+      failedLabels.add(failure.label);
+      reads.check(failure.label, { error: { message: failure.message } });
+    }
+  }
+  return { state: "ready", rows, calendar, reads };
+}
