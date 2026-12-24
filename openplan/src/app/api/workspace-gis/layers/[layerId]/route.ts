@@ -29,6 +29,7 @@ import {
   listWorkspaceGisVersions,
   loadWorkspaceGisLayer,
   mapLayerRow,
+  refuseLayerProject,
 } from "@/lib/workspace-gis/store";
 import { describeDeletionRefusal } from "@/lib/workspace-gis/references";
 import { describeWorkspaceLayerVersion } from "@/lib/workspace-gis/coverage";
@@ -130,6 +131,16 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         { error: parsed.error.issues[0]?.message ?? "Invalid change" },
         { status: 400 }
       );
+    }
+
+    const projectRefusal = await refuseLayerProject(supabase, membership.workspace_id, parsed.data.projectId);
+    if (projectRefusal) {
+      audit.warn("workspace_gis_layer_project_refused", {
+        layerId: params.data.layerId,
+        workspaceId: membership.workspace_id,
+        reason: projectRefusal.cause ?? projectRefusal.error,
+      });
+      return NextResponse.json({ error: projectRefusal.error }, { status: projectRefusal.status });
     }
 
     const update: Record<string, unknown> = { updated_at: new Date().toISOString() };

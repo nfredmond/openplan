@@ -34,7 +34,16 @@ const authGetUserMock = vi.fn();
 const loadCurrentWorkspaceMembershipMock = vi.fn();
 
 const projectsOrderMock = vi.fn();
-const projectsEqMock = vi.fn(() => ({ order: projectsOrderMock }));
+// The list is read page by page, so the mock answers `.order().order().range()`
+// from one snapshot of what `projectsOrderMock` resolves to.
+const projectsEqMock = vi.fn((_column?: string, _value?: string) => {
+  let snapshot: { data: unknown[] | null; error: { message: string } | null } | undefined;
+  const query = { order: () => query, range: async (from: number, to: number) => {
+    snapshot ??= await projectsOrderMock();
+    return { ...snapshot, data: snapshot?.data?.slice(from, to + 1) ?? null };
+  } };
+  return query;
+});
 const projectsSelectMock = vi.fn((_columns?: string) => ({ eq: projectsEqMock }));
 
 const reportsOrderMock = vi.fn();
@@ -90,7 +99,7 @@ function emptyLaneBuilder() {
     then: <T,>(resolve: (value: { data: unknown[]; error: null }) => T) =>
       Promise.resolve(resolve({ data: [], error: null })),
   };
-  for (const method of ["select", "eq", "in", "order", "limit"]) {
+  for (const method of ["select", "eq", "in", "order", "range"]) {
     builder[method] = () => builder;
   }
   return builder;
@@ -420,6 +429,9 @@ describe("ProjectsPage", () => {
       "/api/projects/export/workbook"
     );
     expect(screen.getByRole("link", { name: "Download project workbook" })).toHaveAttribute("download");
+    const mapLayer = screen.getByRole("link", { name: "Download map layer" });
+    expect(mapLayer).toHaveAttribute("href", "/api/projects/export/geojson");
+    expect(mapLayer).toHaveAttribute("download");
     expect(screen.getByRole("heading", { name: "Project list import" })).toBeInTheDocument();
     expect(screen.getByText(/up to 2,000 rows and 10 MiB/i)).toBeInTheDocument();
     expect(screen.getByText(/Every row starts as skip/i)).toBeInTheDocument();
@@ -461,21 +473,19 @@ describe("ProjectsPage", () => {
 
     expect(screen.getAllByText(/^Next action$/i).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/Downtown Safety Packet/i).length).toBeGreaterThan(0);
-    expect(
-      screen.getByText(/Next action: open this report and regenerate the packet\./i)
-    ).toBeInTheDocument();
-    expect(screen.getByText(/Blocked gate: G02/i)).toBeInTheDocument();
-    expect(
-      screen.getAllByText(/operators should refresh the supporting packet before leaning on it for final pursue language/i).length
-    ).toBeGreaterThan(0);
-    expect(screen.getAllByText(/Grant release review/i).length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/Suggested Monitor/i)).toHaveLength(2);
+    // A card carries ONE next-action line. The packet instruction, the gate's
+    // name and the grant review are on the project page, so a card that repeats
+    // them is the wall of text this list used to be.
+    const downtown = screen.getByRole("heading", { name: "Downtown Mobility Plan" }).closest("a") as HTMLElement;
+    expect(within(downtown).getByText("First action: refresh Downtown Safety Packet")).toBeInTheDocument();
+    expect(within(downtown).getByText("Governance hold").parentElement).toHaveTextContent("Governance hold1");
+    expect(within(downtown).queryByText(/Next action: open this report and regenerate the packet\./i)).toBeNull();
+    expect(within(downtown).queryByText(/Blocked gate: G02/i)).toBeNull();
+    expect(within(downtown).queryByText(/Grant release review/i)).toBeNull();
+    expect(screen.queryByText("Workspace")).toBeNull();
     expect(screen.queryByText(/Suggested Pursue/i)).not.toBeInTheDocument();
     expect(screen.getAllByText(/Modeling evidence unassessed/i).length).toBeGreaterThan(0);
-    expect(
-      screen.getAllByText(/not proof of award likelihood or a replacement for funding-source review/i).length
-    ).toBeGreaterThan(0);
-    expect(screen.getAllByText(/No reports linked yet\./i).length).toBeGreaterThan(0);
+    expect(screen.getByText("First action: create the first report")).toBeInTheDocument();
   });
 
   it.each(REPORT_EVIDENCE_CASES)("counts actual report evidence on the project card: $label", async ({ metadata, supported }) => {

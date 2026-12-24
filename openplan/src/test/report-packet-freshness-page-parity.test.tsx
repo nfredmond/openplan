@@ -149,7 +149,6 @@ describe("Project list uses the shared packet decision", () => {
     const view = render(await ProjectsPage({ searchParams: Promise.resolve({}) }));
     expect(view.container.textContent).toContain("Need attention1");
     expect(view.container.textContent).toContain("First action: review Older planning packet");
-    expect(view.container.textContent).toContain("review the unassessed source evidence");
     expect(view.container.textContent).not.toContain("run release review on the current packet");
     view.unmount();
   });
@@ -183,7 +182,11 @@ describe("Project list uses the shared packet decision", () => {
     createClientMock.mockResolvedValue({ auth: { getUser: async () => ({ data: { user: { id: "user-1" } } }) }, from: fake.client.from });
     const entry = (await loadReportPacketFreshness(createFakeSupabase(db, failures).client, { workspaceId: FRESH_WS })).entries[0];
     const view = render(await ProjectsPage({ searchParams: Promise.resolve({}) }));
-    expect(view.container.textContent).toContain(entry.freshness.detail);
+    // A card carries one next-action line. The reason is printed only where it
+    // is a warning: in the review queue when the packet needs work, and on the
+    // card when a read failed. A current packet's reason is on the project page.
+    if (change === "jurisdiction" || change === "failed") expect(view.container.textContent).toContain(entry.freshness.detail);
+    else expect(view.container.textContent).not.toContain(entry.freshness.detail);
     expect(view.container.textContent).toContain(change === "jurisdiction" ? "First action: refresh Current corridor packet" : "First action: review Current corridor packet");
     expect(fake.selects.reports).toContain("report_artifacts!report_id(id, generated_at, metadata_json)");
     view.unmount();

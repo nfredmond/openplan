@@ -10,16 +10,71 @@ import {
   buildPaletteCommands,
   type AppNavPaletteCommand,
 } from "@/components/nav/nav-registry";
+import {
+  RECORD_SEARCH_MAX_QUERY_LENGTH,
+  RECORD_SEARCH_MIN_QUERY_LENGTH,
+  RECORD_SEARCH_RESULT_LIMIT,
+  normalizeRecordSearchQuery,
+  recordSearchKindLabel,
+  recordSearchWords,
+  recordTitleMatchesQuery,
+  type RecordSearchResponse,
+  type RecordSearchResult,
+} from "@/lib/search/record-search";
 
 // Every navigable module, grouped like the rail — the shared nav registry is
 // the single source, so the palette can never drift out of sync with what the
 // rail and the auth proxy know about.
 const COMMANDS: AppNavPaletteCommand[] = buildPaletteCommands();
 
+const SEARCH_DEBOUNCE_MS = 200;
+const SEARCH_GIVE_UP_MS = 8000;
+
+/** One row of the list: a page from the navigation, or something found by name. */
+type PaletteItem = { href: string; label: string; detail: string; found: boolean };
+
+/**
+ * What the last answered search returned. `answered` is the text it answered,
+ * or null when nothing has answered since the box opened.
+ */
+type Found = {
+  answered: string | null;
+  records: RecordSearchResult[];
+  unsearched: string[];
+  /** The server left matches out of its answer. */
+  more: boolean;
+  failed: boolean;
+};
+
+const NOTHING_FOUND_YET: Found = { answered: null, records: [], unsearched: [], more: false, failed: false };
+
+/**
+ * A page matches when every typed word is part of its name, or starts one of
+ * its group's or keywords' words. Keywords are not on screen, so a hit in the
+ * middle of one ("main" in "cross-domain") would put a page the planner cannot
+ * explain ahead of the project they typed.
+ */
+function pageMatchesQuery(command: AppNavPaletteCommand, query: string): boolean {
+  const label = command.label.toLowerCase();
+  const hidden = `${command.group} ${command.keywords ?? ""}`.toLowerCase().split(/\s+/);
+  return recordSearchWords(query).every((typed) => {
+    const word = typed.toLowerCase();
+    return label.includes(word) || hidden.some((hiddenWord) => hiddenWord.startsWith(word));
+  });
+}
+
+/** Rows still shown from the last answer while the next one is on its way. */
+function stillMatching(found: Found, query: string): RecordSearchResult[] {
+  if (!query || found.failed) return [];
+  return found.records.filter((record) => recordTitleMatchesQuery(record.title, query));
+}
+
 export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const router = useRouter();
   const [query, setQuery] = useState("");
-  const [activeIndex, setActiveIndex] = useState(0);
+  const [activeHref, setActiveHref] = useState<string | null>(null);
+  const [found, setFound] = useState<Found>(NOTHING_FOUND_YET);
+  const [attempt, setAttempt] = useState(0);
   const [prevOpen, setPrevOpen] = useState(open);
   const inputRef = useRef<HTMLInputElement>(null);
   const titleId = useId();
@@ -31,7 +86,8 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
     setPrevOpen(open);
     if (open) {
       setQuery("");
-      setActiveIndex(0);
+      setActiveHref(null);
+      setFound(NOTHING_FOUND_YET);
     }
   }
 
@@ -47,43 +103,154 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [onOpenChange]);
 
-  // Focus the input when open (DOM side effect only — no setState here).
+  const text = normalizeRecordSearchQuery(query);
+  // Empty lists what changed most recently. One character would match nearly
+  // every name, so names are searched from two.
+  const searchable = text.length === 0 || text.length >= RECORD_SEARCH_MIN_QUERY_LENGTH;
+  const settled = found.answered === text;
+  const pending = searchable && !settled;
 
-  const results = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return COMMANDS;
-    return COMMANDS.filter((command) =>
-      `${command.label} ${command.group} ${command.keywords ?? ""}`.toLowerCase().includes(q),
-    );
-  }, [query]);
+  /*
+    Ask the server a moment after typing stops. Leaving, closing or typing again
+    cancels the request and marks it stale, so a slow older answer can never
+    replace a newer one.
+  */
+  useEffect(() => {
+    if (!open || !searchable) return;
+    let stale = false;
+    const controller = new AbortController();
 
-  // Clamp the highlighted row at render time so a shrinking result set never
-  // points past the end (avoids a state-sync effect).
-  const active = Math.min(activeIndex, Math.max(0, results.length - 1));
+    async function search() {
+      try {
+        const response = await fetch(`/api/search?q=${encodeURIComponent(text)}`, {
+          signal: controller.signal,
+          headers: { accept: "application/json" },
+        });
+        if (!response.ok) throw new Error(`Search answered ${response.status}`);
+        const body = (await response.json()) as Partial<RecordSearchResponse>;
+        if (stale) return;
+        const incoming = Array.isArray(body.results) ? body.results : [];
+        setFound((previous) => {
+          // Rows already on screen keep their places and new ones go below, so
+          // Enter never lands on a row that moved as the answer arrived.
+          const kept = stillMatching(previous, text).flatMap((shown) =>
+            incoming.filter((record) => record.href === shown.href)
+          );
+          const added = incoming.filter((record) => !kept.includes(record));
+          return {
+            answered: text,
+            records: [...kept, ...added].slice(0, RECORD_SEARCH_RESULT_LIMIT),
+            unsearched: Array.isArray(body.unsearched) ? body.unsearched : [],
+            more: body.more === true,
+            failed: false,
+          };
+        });
+      } catch {
+        if (stale) return;
+        setFound({ answered: text, records: [], unsearched: [], more: false, failed: true });
+      }
+    }
+
+    const start = window.setTimeout(search, text ? SEARCH_DEBOUNCE_MS : 0);
+    const giveUp = window.setTimeout(() => controller.abort(), SEARCH_GIVE_UP_MS);
+    return () => {
+      stale = true;
+      window.clearTimeout(start);
+      window.clearTimeout(giveUp);
+      controller.abort();
+    };
+  }, [open, searchable, text, attempt]);
+
+  const pages = useMemo<PaletteItem[]>(
+    () =>
+      COMMANDS.filter((command) => pageMatchesQuery(command, text)).map((command) => ({
+        href: command.href,
+        label: command.label,
+        detail: command.group,
+        found: false,
+      })),
+    [text],
+  );
+
+  const records = useMemo<PaletteItem[]>(() => {
+    if (!searchable) return [];
+    const shown = settled ? found.records : stillMatching(found, text);
+    return shown.map((record) => ({
+      href: record.href,
+      label: record.title,
+      detail: recordSearchKindLabel(record.kind),
+      found: true,
+    }));
+  }, [found, searchable, settled, text]);
+
+  // Typed: pages first, then names, so late names never push a page down.
+  // Empty: what changed most recently first, then every page.
+  const items = text ? [...pages, ...records] : [...records, ...pages];
+
+  /*
+    The highlight follows a row, not a position. With the box empty and the
+    recent list still loading, nothing is highlighted: those rows arrive above
+    the pages, and Enter must not open a row that was not there a moment ago.
+  */
+  const chosen = activeHref === null ? -1 : items.findIndex((item) => item.href === activeHref);
+  const active = chosen >= 0 ? chosen : items.length === 0 || (!text && pending) ? -1 : 0;
 
   if (!open) return null;
 
-  function go(item: AppNavPaletteCommand | undefined) {
+  function go(item: PaletteItem | undefined) {
     if (!item) return;
     onOpenChange(false);
     router.push(item.href);
   }
 
-  function onKeyDown(event: React.KeyboardEvent) {
+  const optionId = (index: number) => `${listId}-option-${index}`;
+
+  function highlight(index: number) {
+    const item = items[index];
+    if (!item) return;
+    setActiveHref(item.href);
+    document.getElementById(optionId(index))?.scrollIntoView?.({ block: "nearest" });
+  }
+
+  function onInputKeyDown(event: React.KeyboardEvent) {
     // Escape is the dialog's own: `ModalDialog` closes on it and returns focus.
     if (event.key === "ArrowDown") {
       event.preventDefault();
-      setActiveIndex(Math.min(active + 1, results.length - 1));
+      highlight(Math.min(active + 1, items.length - 1));
     } else if (event.key === "ArrowUp") {
       event.preventDefault();
-      setActiveIndex(Math.max(active - 1, 0));
+      highlight(Math.max(active - 1, 0));
     } else if (event.key === "Enter") {
       event.preventDefault();
-      go(results[active]);
+      go(items[active]);
     }
   }
 
-  const optionId = (index: number) => `${listId}-option-${index}`;
+  function retry() {
+    setFound(NOTHING_FOUND_YET);
+    setAttempt((count) => count + 1);
+    inputRef.current?.focus();
+  }
+
+  // A failed or partial search never reads as "nothing found".
+  const incomplete = settled && (found.failed || found.unsearched.length > 0);
+  const status = !searchable
+    ? items.length === 0
+      ? "Keep typing to search by name."
+      : ""
+    : pending
+      ? text
+        ? "Searching…"
+        : ""
+      : found.failed
+        ? "Search failed."
+        : found.unsearched.length > 0
+          ? `Could not search: ${found.unsearched.join(", ")}.`
+          : items.length === 0
+            ? "Nothing found."
+            : found.more
+              ? "More matches. Keep typing."
+              : "";
 
   /*
     A real modal with a combobox inside. It used to be a hand-built overlay:
@@ -97,56 +264,100 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
       onRequestClose={() => onOpenChange(false)}
       initialFocusRef={inputRef}
       closeOnBackdropPress
-      className="mt-[12vh] w-[calc(100%-2rem)] max-w-lg rounded-xl shadow-2xl"
+      className="mt-[6vh] w-[calc(100%-2rem)] max-w-lg rounded-xl shadow-2xl sm:mt-[12vh]"
     >
-      <div onKeyDown={onKeyDown}>
-        <h2 id={titleId} className="sr-only">
-          Module navigation
-        </h2>
-        <div className="flex items-center gap-2 border-b border-border px-3">
-          <Search className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-          <input
-            ref={inputRef}
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Jump to a module…"
-            aria-label="Jump to a module"
-            role="combobox"
-            aria-expanded="true"
-            aria-controls={listId}
-            aria-autocomplete="list"
-            aria-activedescendant={results.length > 0 ? optionId(active) : undefined}
-            className="w-full bg-transparent py-3 text-sm outline-none placeholder:text-muted-foreground"
-          />
-          <span className="rounded border border-border px-1.5 py-0.5 text-label text-muted-foreground">esc</span>
-        </div>
+      <h2 id={titleId} className="sr-only">
+        Search
+      </h2>
+      <div className="flex items-center gap-2 border-b border-border px-3">
+        <Search className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+        {/* 16px on a phone: a smaller field makes iOS zoom the page on focus. */}
+        <input
+          ref={inputRef}
+          value={query}
+          onChange={(event) => {
+            setQuery(event.target.value);
+            setActiveHref(null);
+          }}
+          onKeyDown={onInputKeyDown}
+          placeholder="Find a project, plan or page…"
+          aria-label="Find a project, plan or page"
+          role="combobox"
+          aria-expanded="true"
+          aria-controls={listId}
+          aria-autocomplete="list"
+          aria-activedescendant={active >= 0 ? optionId(active) : undefined}
+          maxLength={RECORD_SEARCH_MAX_QUERY_LENGTH}
+          autoComplete="off"
+          autoCorrect="off"
+          autoCapitalize="off"
+          spellCheck={false}
+          enterKeyHint="go"
+          className="w-full bg-transparent py-3 text-base outline-none placeholder:text-muted-foreground sm:text-sm"
+        />
+        <button
+          type="button"
+          onClick={() => onOpenChange(false)}
+          aria-label="Close search"
+          className="min-h-11 min-w-11 shrink-0 rounded border border-border px-2 py-1.5 text-label text-muted-foreground sm:min-h-0 sm:min-w-0 sm:px-1.5 sm:py-0.5"
+        >
+          <span className="sm:hidden">Close</span>
+          <span className="hidden sm:inline">esc</span>
+        </button>
+      </div>
 
-        <ul id={listId} role="listbox" aria-label="Modules" className="max-h-80 overflow-auto py-1">
-          {results.length === 0 ? (
-            <li role="presentation" className="px-3 py-6 text-center text-sm text-muted-foreground">
-              No matching module.
-            </li>
-          ) : (
-            results.map((item, index) => (
-              // An option, not a button inside one: focus stays in the input and
-              // `aria-activedescendant` says which row is highlighted.
+      <ul
+        id={listId}
+        role="listbox"
+        aria-label="Search results"
+        className="max-h-[min(20rem,40dvh)] overflow-auto overscroll-contain py-1"
+      >
+        {items.map((item, index) => {
+          const startsGroup = index > 0 && item.found !== items[index - 1].found;
+          const heading = text ? null : index === 0 && item.found ? "Recently updated" : startsGroup ? "Pages" : null;
+          return [
+            heading ? (
               <li
-                key={item.href}
-                id={optionId(index)}
-                role="option"
-                aria-selected={index === active}
-                onClick={() => go(item)}
-                onMouseEnter={() => setActiveIndex(index)}
-                className={`flex w-full cursor-pointer items-center justify-between px-3 py-2 text-left text-sm ${
-                  index === active ? "bg-secondary text-foreground shadow-[inset_3px_0_0_var(--accent)]" : "text-foreground/90"
-                }`}
+                key={`${item.href}-heading`}
+                role="presentation"
+                className="px-3 pb-1 pt-2 text-label uppercase tracking-wide text-muted-foreground"
               >
-                <span className="font-medium">{item.label}</span>
-                <span className="text-xs text-muted-foreground">{item.group}</span>
+                {heading}
               </li>
-            ))
-          )}
-        </ul>
+            ) : null,
+            // An option, not a button inside one: focus stays in the input and
+            // `aria-activedescendant` says which row is highlighted.
+            <li
+              key={item.href}
+              id={optionId(index)}
+              role="option"
+              aria-selected={index === active}
+              onClick={() => go(item)}
+              // Movement, not arrival: a row scrolled under a resting pointer
+              // by the arrow keys must not take the highlight back.
+              onMouseMove={index === active ? undefined : () => setActiveHref(item.href)}
+              className={`flex min-h-11 w-full cursor-pointer items-center justify-between gap-3 px-3 py-2 text-left text-sm sm:min-h-0 ${
+                startsGroup && text ? "border-t border-border" : ""
+              } ${
+                index === active ? "bg-secondary text-foreground shadow-[inset_3px_0_0_var(--accent)]" : "text-foreground/90"
+              }`}
+            >
+              <span className="min-w-0 truncate font-medium">{item.label}</span>
+              <span className="shrink-0 text-xs text-muted-foreground">{item.detail}</span>
+            </li>,
+          ];
+        })}
+      </ul>
+
+      <div className="flex items-center justify-between gap-3 px-3 text-sm text-muted-foreground">
+        <p role="status" className={status ? "py-3" : undefined}>
+          {status}
+        </p>
+        {incomplete ? (
+          <button type="button" onClick={retry} className="shrink-0 py-3 font-medium text-foreground underline">
+            Try again
+          </button>
+        ) : null}
       </div>
     </ModalDialog>
   );
