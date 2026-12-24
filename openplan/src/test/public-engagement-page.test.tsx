@@ -168,7 +168,7 @@ const surveyQuestionsChain = {
 };
 const surveyQuestionsSelectMock = vi.fn(() => surveyQuestionsChain);
 
-// loadSurveyDefinition — options: select → eq(campaign) → eq(is_active) → order
+// loadSurveyDefinition, options: select → eq(campaign) → eq(is_active) → order
 // (position) → order (added) → order (id). The double records each key and
 // answers when awaited, so a dropped tie-breaker shows up as a missing call.
 const surveyOptionsOrderMock = vi.fn((key: string) => {
