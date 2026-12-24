@@ -20,6 +20,36 @@ stable enough to promise smooth upgrades indefinitely.
 
 ## Unreleased
 
+### Working faster and with fewer dead ends (December 24, 2026)
+
+No database change. Deploy as usual.
+
+**Reports**
+
+- Board packets, status reports and analysis summaries open with the project. OpenPlan's own records move to an appendix at the back.
+- Printed reports show the question each analysis run answered, the map settings saved with it, and when the copy was generated.
+- Links to OpenPlan pages carry the full site address, so they work from a downloaded file. Set `NEXT_PUBLIC_SITE_URL` if you do not host on Vercel. Without it, reports print no links.
+
+**Planner Agent**
+
+- Suggested actions and typed questions work on the Grants, Invoicing, Engagement, Safety, Aerial, Knowledge Base and Data hub pages. They returned an error there before.
+- The project task box is readable in light mode, other projects are picked by name, and the drawer and approval box use fewer, plainer words.
+
+**Corridor analysis and Data hub**
+
+- Run history loads each run's map and results when you open it, shows the true number of stored runs, and reaches the oldest one. A link to an older run opens it.
+- Data hub counts every connector, dataset and refresh. When a read fails it says which part, instead of showing zero.
+- People with view-only access no longer see a registration form they cannot save.
+
+**Projects and help**
+
+- A project list import blocks a row with an unquoted comma, such as a cost of 1,000, and says why. It used to import a cost of 1. A file with no project rows says so.
+- Help and the dashboard checklist say that machine translation of comments and campaign text needs the AI key. You can still type campaign translations without one.
+
+**Under the hood**
+
+- Required checks run in parallel parts, so a change is live in minutes instead of most of an hour. Several superseded modules are gone.
+
 **Local measure claims and annual limits.** Back up the database and private files
 before upgrading. After migration 459, install the following files in order before
 deploying the dependent application. Confirm 461 versions through `20261215000200`.
