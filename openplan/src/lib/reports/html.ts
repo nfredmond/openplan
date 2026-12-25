@@ -2203,15 +2203,23 @@ function engagementApprovedCommentsMarkup(data: EngagementMarkupContext): string
     <p class="meta">${esc(count)}</p>
     ${approved.groups
       .map(
-        (group) => `<h4>${esc(group.label)} (${group.comments.length})</h4>
-      <ul class="record-list">${group.comments
-        .map(
-          (comment) => `<li>
+        // The category's own total stays beside the number printed, so a
+        // capped list never reads as everything people raised about it.
+        (group) => `<h4>${esc(group.label)} (${
+          group.comments.length < group.total ? `${group.comments.length} of ${group.total}` : group.total
+        })</h4>
+      ${
+        group.comments.length > 0
+          ? `<ul class="record-list">${group.comments
+              .map(
+                (comment) => `<li>
           ${comment.title ? `<strong>${esc(comment.title)}</strong>` : ""}
           <p class="comment-body">${esc(comment.body)}</p>
         </li>`
-        )
-        .join("")}</ul>`
+              )
+              .join("")}</ul>`
+          : ""
+      }`
       )
       .join("")}`;
 }

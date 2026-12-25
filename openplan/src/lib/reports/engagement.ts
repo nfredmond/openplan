@@ -73,8 +73,13 @@ type ReportApprovedComments = {
   total: number;
   /** How many of them are in `groups`: the newest, up to the limit. */
   printed: number;
-  /** In category order, uncategorized last. Newest first inside a group. */
-  groups: Array<{ label: string; comments: Array<{ id: string; title: string | null; body: string }> }>;
+  /**
+   * In category order, uncategorized last. Newest first inside a group. `total`
+   * is every comment in the category, so a heading never passes the printed
+   * few off as all of them. A category whose comments are all older than the
+   * newest printed stays, with none listed.
+   */
+  groups: Array<{ label: string; total: number; comments: Array<{ id: string; title: string | null; body: string }> }>;
 };
 
 export type ReportEngagementSummary = {
@@ -412,11 +417,12 @@ function buildReportApprovedComments(
   const groups = [...categories.map((category) => ({ id: category.id as string | null, label: category.label })), { id: null, label: UNCATEGORIZED_COMMENTS_LABEL }]
     .map((group) => ({
       label: group.label,
+      total: withWords.filter((item) => groupOf(item) === group.id).length,
       comments: newest
         .filter((item) => groupOf(item) === group.id)
         .map((item) => ({ id: item.id, title: item.title?.trim() || null, body: (item.body as string).trim() })),
     }))
-    .filter((group) => group.comments.length > 0);
+    .filter((group) => group.total > 0);
 
   return { total: withWords.length, printed: newest.length, groups };
 }

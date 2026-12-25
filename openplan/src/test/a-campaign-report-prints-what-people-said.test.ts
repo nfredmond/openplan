@@ -107,6 +107,31 @@ describe("a campaign report holding a project's sections", () => {
     expect(heard).not.toContain("Comment number 2.");
   });
 
+  it("keeps each category's own total beside the number printed, and a category with none printed", () => {
+    // 12 old comments on speeding, then more on crossings than one report prints.
+    const older = Array.from({ length: 12 }, (_, index) =>
+      item(`s${String(index).padStart(3, "0")}`, "approved", `Speeding comment ${index}.`, {
+        category_id: "cat-speed", created_at: new Date(Date.UTC(2026, 8, 1, 0, index)).toISOString(),
+      })
+    );
+    const newer = Array.from({ length: REPORT_APPROVED_COMMENT_LIMIT + 60 }, (_, index) =>
+      item(`n${String(index).padStart(3, "0")}`, "approved", `Crossing comment ${index}.`, {
+        created_at: new Date(Date.UTC(2026, 9, 1, 0, index)).toISOString(),
+      })
+    );
+    const doc = campaignReport({}, [...older, ...newer]);
+    const headings = [...doc.querySelectorAll("#engagement_summary h4")].map(text);
+    expect(headings).toContain(`Crossings (${REPORT_APPROVED_COMMENT_LIMIT} of ${REPORT_APPROVED_COMMENT_LIMIT + 60})`);
+    expect(headings).toContain("Speeding (0 of 12)");
+    expect(text(doc.querySelector("#engagement_summary"))).not.toContain("Speeding comment");
+    expect(doc.querySelectorAll("#engagement_summary ul.record-list:empty")).toHaveLength(0);
+
+    // A category printed in full keeps its plain count while another is cut short.
+    const mixed = campaignReport({}, [...newer, item("z", "approved", "Newest speeding comment.", { category_id: "cat-speed", created_at: "2026-12-01T00:00:00.000Z" })]);
+    const mixedHeadings = [...mixed.querySelectorAll("#engagement_summary h4")].map(text);
+    expect(mixedHeadings).toEqual([`Crossings (${REPORT_APPROVED_COMMENT_LIMIT - 1} of ${REPORT_APPROVED_COMMENT_LIMIT + 60})`, "Speeding (1)"]);
+  });
+
   describe("an approved item that is not a resident's comment for release", () => {
     const withheld = (extra: Partial<ReportEngagementItemRecord>) =>
       campaignReport({}, [
