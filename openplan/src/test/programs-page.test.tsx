@@ -154,6 +154,7 @@ describe("ProgramsPage", () => {
     loadCurrentWorkspaceMembershipMock.mockResolvedValue({
       membership: {
         workspace_id: "workspace-1",
+        role: "owner",
       },
       workspace: {
         id: "workspace-1",
@@ -251,6 +252,22 @@ describe("ProgramsPage", () => {
         .getAllByRole("link")
         .some((link) => link.getAttribute("href") === "/reports/report-1#drift-since-generation")
     ).toBe(true);
+  });
+
+  it.each([
+    { role: "viewer", writable: false },
+    { role: "member", writable: true },
+  ])("offers the program and funding opportunity forms to a $role: $writable", async ({ role, writable }) => {
+    loadCurrentWorkspaceMembershipMock.mockResolvedValue({
+      membership: { workspace_id: "workspace-1", role },
+      workspace: { id: "workspace-1", name: "OpenPlan QA", plan: "pilot" },
+    });
+
+    await renderPage();
+
+    expect(screen.queryAllByTestId("program-creator")).toHaveLength(writable ? 1 : 0);
+    expect(screen.queryAllByTestId("funding-opportunity-creator")).toHaveLength(writable ? 1 : 0);
+    expect(screen.queryAllByText("Your role has read-only access.")).toHaveLength(writable ? 0 : 1);
   });
 
   it("explains when filters hide existing programming cycles", async () => {
