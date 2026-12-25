@@ -2399,6 +2399,15 @@ describe("ProjectDetailPage", () => {
     expect(screen.getByText(/1 of 2 deliverables budgeted\./i)).toBeInTheDocument();
     expect(screen.getByText(/Budget and actual spending/i)).toBeInTheDocument();
     expect(screen.getByTestId("project-spend-entry-form")).toBeInTheDocument();
+    // The entry behind the spending figure is listed, with its controls.
+    expect(screen.getByRole("button", { name: "Edit Traffic counts subconsultant" })).toBeInTheDocument();
+
+    // A member may read the ledger and not change it.
+    projectMembershipMaybeSingleMock.mockResolvedValue({ data: { role: "member" }, error: null });
+    await rerenderOnTab("funding");
+    expect(screen.getByRole("heading", { name: "Traffic counts subconsultant" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Edit Traffic counts subconsultant" })).toBeNull();
+    expect(screen.queryByTestId("project-spend-entry-form")).toBeNull();
   });
 
   /**

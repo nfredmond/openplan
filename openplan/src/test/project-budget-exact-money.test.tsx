@@ -164,7 +164,7 @@ describe("exact project budget money", () => {
       spendEntries: [{ deliverable_id: "d", amount: total }],
       billedLines: [{ deliverable_id: "d", amount: total, invoice_status: "sent" }, { deliverable_id: "d", amount: total, invoice_status: "draft" }],
     });
-    const { container } = render(<ProjectBudgetPanel projectId="p" snapshot={result} pendingSchema={{ deliverableBudgetColumns: false, spendEntries: false, clientInvoices: false }} deliverableOptions={[]} />);
+    const { container } = render(<ProjectBudgetPanel spendEntries={[]} canWriteSpend projectId="p" snapshot={result} pendingSchema={{ deliverableBudgetColumns: false, spendEntries: false, clientInvoices: false }} deliverableOptions={[]} />);
     expect(container.textContent).toContain("$100,999,999,999,998.99");
     expect(container.textContent).toContain("-$0.01 remaining");
     expect(container.textContent).toContain("Drafted (not billed) $100,999,999,999,998.99");
