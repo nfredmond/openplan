@@ -81,7 +81,7 @@ const portfolioImportsSelectMock = vi.fn(() => ({ eq: portfolioImportsEqMock }))
 /**
  * The portfolio table's six batched lanes (2026-08-11) read five further
  * tables, plus a second, narrower projection of `projects` for the stated
- * budget. This file's assertions are all about the CARDS, so those lanes answer
+ * budget. This file's assertions are about the reports, so those lanes answer
  * empty here — `project-portfolio.test.ts` is where their rows and filters are
  * exercised, and `the-portfolio-table-is-reachable.test.tsx` is where the table
  * itself is rendered from real rows.
@@ -171,6 +171,10 @@ vi.mock("@/lib/workspaces/current", () => ({
 }));
 
 import ProjectsPage from "@/app/(app)/projects/page";
+
+function projectRow(name: string): HTMLElement {
+  return screen.getByRole("link", { name }).closest("tr") as HTMLElement;
+}
 
 async function renderPage() {
   render(await ProjectsPage({ searchParams: Promise.resolve({}) }));
@@ -424,12 +428,11 @@ describe("ProjectsPage", () => {
       "href",
       "#import-project-list"
     );
-    expect(screen.getByRole("link", { name: "Download project workbook" })).toHaveAttribute(
-      "href",
-      "/api/projects/export/workbook"
-    );
-    expect(screen.getByRole("link", { name: "Download project workbook" })).toHaveAttribute("download");
-    const mapLayer = screen.getByRole("link", { name: "Download map layer" });
+    // Both files hold every project, whatever the list shows, and say so.
+    const workbook = screen.getByRole("link", { name: "Download all projects as a workbook" });
+    expect(workbook).toHaveAttribute("href", "/api/projects/export/workbook");
+    expect(workbook).toHaveAttribute("download");
+    const mapLayer = screen.getByRole("link", { name: "Download all projects as a map layer" });
     expect(mapLayer).toHaveAttribute("href", "/api/projects/export/geojson");
     expect(mapLayer).toHaveAttribute("download");
     expect(screen.getByRole("heading", { name: "Project list import" })).toBeInTheDocument();
@@ -459,7 +462,7 @@ describe("ProjectsPage", () => {
     expect(screen.getByTestId("workspace-membership-required")).toBeInTheDocument();
     expect(projectsEqMock).not.toHaveBeenCalled();
   });
-  it("surfaces report packet health on project cards", async () => {
+  it("surfaces report packet health on project rows", async () => {
     await renderPage();
 
     const reportAttention = screen
@@ -471,13 +474,16 @@ describe("ProjectsPage", () => {
     expect(within(reportAttention).getByText("2")).toBeInTheDocument();
     expect(within(reportAttention).getByText("1 on governance hold")).toBeInTheDocument();
 
-    expect(screen.getAllByText(/^Next action$/i).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/Next action|First action/)).toBeNull();
     expect(screen.getAllByText(/Downtown Safety Packet/i).length).toBeGreaterThan(0);
-    // A card carries ONE next-action line. The packet instruction, the gate's
-    // name and the grant review are on the project page, so a card that repeats
+    // A row carries ONE next-action line. The packet instruction, the gate's
+    // name and the grant review are on the project page, so a row that repeats
     // them is the wall of text this list used to be.
-    const downtown = screen.getByRole("heading", { name: "Downtown Mobility Plan" }).closest("a") as HTMLElement;
-    expect(within(downtown).getByText("First action: refresh Downtown Safety Packet")).toBeInTheDocument();
+    const downtown = projectRow("Downtown Mobility Plan");
+    expect(within(downtown).getByRole("link", { name: "Refresh Downtown Safety Packet" })).toHaveAttribute(
+      "href",
+      expect.stringContaining("/reports/report-1")
+    );
     expect(within(downtown).getByText("Governance hold").parentElement).toHaveTextContent("Governance hold1");
     expect(within(downtown).queryByText(/Next action: open this report and regenerate the packet\./i)).toBeNull();
     expect(within(downtown).queryByText(/Blocked gate: G02/i)).toBeNull();
@@ -485,10 +491,10 @@ describe("ProjectsPage", () => {
     expect(screen.queryByText("Workspace")).toBeNull();
     expect(screen.queryByText(/Suggested Pursue/i)).not.toBeInTheDocument();
     expect(screen.getAllByText(/Modeling evidence unassessed/i).length).toBeGreaterThan(0);
-    expect(screen.getByText("First action: create the first report")).toBeInTheDocument();
+    expect(within(projectRow("Uptown Access Study")).getByText("No reports yet")).toBeInTheDocument();
   });
 
-  it.each(REPORT_EVIDENCE_CASES)("counts actual report evidence on the project card: $label", async ({ metadata, supported }) => {
+  it.each(REPORT_EVIDENCE_CASES)("counts actual report evidence on the project row: $label", async ({ metadata, supported }) => {
     reportArtifactsOrderMock.mockResolvedValueOnce({
       data: ["report-1", "report-2"].map((report_id) => ({
         report_id, generated_at: "2026-03-28T20:00:00.000Z", metadata_json: metadata,
@@ -496,9 +502,7 @@ describe("ProjectsPage", () => {
       error: null,
     });
     await renderPage();
-    const card = screen.getByRole("heading", { name: "Downtown Mobility Plan" }).closest("a");
-    expect(card).not.toBeNull();
-    const badge = within(card as HTMLElement).queryByText("Evidence-backed");
+    const badge = within(projectRow("Downtown Mobility Plan")).queryByText("Evidence-backed");
     if (supported) {
       expect(badge?.parentElement).toHaveTextContent("Evidence-backed2");
     } else {
@@ -562,7 +566,7 @@ describe("ProjectsPage", () => {
       ).toBeGreaterThan(0);
       expect(screen.getByText(/could not read the reports linked to them\./i)).toBeInTheDocument();
       // The Reports chip must not assert zero either.
-      expect(screen.queryByText("First action: create the first report packet")).toBeNull();
+      expect(screen.queryByText("No reports yet")).toBeNull();
     });
 
     /**
@@ -637,7 +641,7 @@ describe("ProjectsPage", () => {
 
     it("does not tell a planner to generate a packet when the ARTIFACT read failed", async () => {
       // Every packet looks ungenerated when the artifact list cannot be read,
-      // which the freshness rules turn into "First action: generate <report>" —
+      // which the freshness rules turn into "Generate <report>" —
       // an instruction to redo work that may already exist.
       reportArtifactsOrderMock.mockResolvedValueOnce({
         data: null,

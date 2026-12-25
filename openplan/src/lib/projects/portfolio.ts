@@ -6,11 +6,10 @@ import { compareMoney, moneyPercent, subtractMoney, sumMoney, type ExactMoneyAmo
  * PURE. No I/O and no clock of its own (the caller passes `now`), so every rule
  * below is testable by calling a function.
  *
- * WHY A TABLE AT ALL, ABOVE THE CARDS THAT ALREADY EXIST. The /projects cards
- * answer "what is this project and what does its report packet need next"; they
- * cannot answer "which of my fourteen projects is closest to a cliff", because
- * that question is comparative and a card list is not. The table is that view,
- * and the cards stay: nothing about them was wrong.
+ * WHY A TABLE. "Which of my fourteen projects is closest to a cliff" is a
+ * comparative question, and a stack of cards cannot answer it. /projects had
+ * both until December 24, 2026; it now has one list that carries both sets of
+ * facts (`project-list-table.tsx`).
  *
  * ── EVERY COLUMN CARRIES THE OUTCOME OF THE LANES IT DEPENDS ON.
  *
@@ -69,7 +68,6 @@ import {
 } from "@/lib/projects/budget";
 import {
   laneAnswered,
-  PORTFOLIO_MAX_PROJECTS,
   type PortfolioLaneOutcome,
   type ProjectPortfolioInputs,
 } from "@/lib/projects/portfolio-queries";
@@ -268,8 +266,8 @@ function buildBurnColumn(inputs: ProjectPortfolioInputs, projectId: string): Por
   if (!basisAmount) {
     const detail =
       coverage === "partial"
-        ? "Only some deliverables have a budget, so there is no project total to measure against."
-        : "No budget entered, so there is nothing to measure against.";
+        ? "Only some deliverables have a budget"
+        : "No budget entered";
     // What was spent is known even when there is no budget to measure it against.
     return { ...unavailableBurn(detail, coverage), actualToDate: snapshot.actualToDate };
   }
@@ -291,11 +289,6 @@ function buildBurnColumn(inputs: ProjectPortfolioInputs, projectId: string): Por
     coverage,
   };
 }
-
-export const PORTFOLIO_BURN_BASIS_LABELS: Record<PortfolioBurnBasis, string> = {
-  stated_budget: "of the project budget",
-  deliverable_budgets: "of the deliverable budgets",
-};
 
 /**
  * One row per project, in the order the caller listed them.
@@ -345,6 +338,20 @@ export function comparePortfolioUrgency(left: ProjectPortfolioRow, right: Projec
   return leftGroup !== rightGroup ? leftGroup - rightGroup : leftValue - rightValue;
 }
 
+/**
+ * "Needs attention": late work first, then projects whose reports need a
+ * person, then the soonest deadline, then the rest. Ties keep the caller's
+ * order.
+ */
+export function comparePortfolioAttention(
+  left: { row: ProjectPortfolioRow; reportsNeedAttention: boolean },
+  right: { row: ProjectPortfolioRow; reportsNeedAttention: boolean }
+): number {
+  const group = ({ row, reportsNeedAttention }: typeof left) =>
+    row.deadlines.available && row.deadlines.overdueCount > 0 ? 0 : reportsNeedAttention ? 1 : 2;
+  return group(left) - group(right) || comparePortfolioUrgency(left.row, right.row);
+}
+
 /** A row's next due date as a time, or infinity when it has none that can be ordered. */
 function nextDueTime(row: ProjectPortfolioRow): number {
   const dueOn = row.deadlines.available ? row.deadlines.next?.dueOn : null;
@@ -368,24 +375,6 @@ export function comparePortfolioNextDue(left: ProjectPortfolioRow, right: Projec
 }
 
 /**
- * The table shows the first `maxRows` rows of an already ordered summary and
- * says how many it left to the list below.
- */
-export function limitPortfolioTable(
-  summary: ProjectPortfolioSummary,
-  maxRows: number = PORTFOLIO_MAX_PROJECTS
-): ProjectPortfolioSummary {
-  if (summary.rows.length <= maxRows) return summary;
-  return {
-    rows: summary.rows.slice(0, maxRows),
-    disclosures: [
-      `This table shows the first ${maxRows} of ${summary.rows.length} projects. Every project is in the list below.`,
-      ...summary.disclosures,
-    ],
-  };
-}
-
-/**
  * What the table says about its own limits — the caps, in the plain terms a
  * planner can act on.
  *
@@ -401,7 +390,7 @@ export function describePortfolioDisclosures(
 
   if (inputs.projectsTruncated) {
     disclosures.push(
-      `This table summarizes the ${renderedRowCount} most recently updated projects. Every project is still listed below.`
+      `Dates and budgets cover only the ${renderedRowCount} most recently updated projects.`
     );
   }
 

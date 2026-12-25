@@ -6,7 +6,7 @@
  * are whole-workspace claims), then narrows, orders and pages here.
  */
 
-/** Cards on one page of the list. */
+/** Projects on one page of the list. */
 export const PROJECT_LIST_PAGE_SIZE = 25;
 
 export const PROJECT_LIST_SORTS = ["attention", "due", "name", "updated"] as const;
@@ -43,15 +43,26 @@ export function parseProjectListQuery(params: Record<string, RawParam>): Project
   };
 }
 
-/** The list URL for a view. Defaults are left out, so the plain list stays `/projects`. */
-export function projectListHref(query: Partial<ProjectListQuery>): string {
+/** Where a search or a filter lands: the list's heading and search box, results under them. */
+export const PROJECT_LIST_ANCHOR = "project-list";
+/** Where a page turn lands: the first project on the new page. */
+export const PROJECT_RESULTS_ANCHOR = "project-results";
+
+/**
+ * The list URL for a view. Defaults are left out of the query. The anchor keeps
+ * the reader at the list instead of the top of the page.
+ */
+export function projectListHref(
+  query: Partial<ProjectListQuery>,
+  anchor: string = PROJECT_LIST_ANCHOR
+): string {
   const params = new URLSearchParams();
   if (query.status) params.set("status", query.status);
   if (query.q) params.set("q", query.q);
   if (query.sort && query.sort !== "attention") params.set("sort", query.sort);
   if (query.page && query.page > 1) params.set("page", String(query.page));
   const search = params.toString();
-  return search ? `/projects?${search}` : "/projects";
+  return `/projects${search ? `?${search}` : ""}#${anchor}`;
 }
 
 /** Every word typed must appear in the name or the summary, ignoring case. */

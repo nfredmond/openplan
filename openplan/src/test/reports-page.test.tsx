@@ -871,6 +871,24 @@ describe("ReportsPage", () => {
     expect(document.querySelectorAll('a[href="/grants#grants-gap-resolution-lane"]').length).toBeGreaterThan(0);
   });
 
+  it("counts every report waiting in the queue, not only the five it shows", async () => {
+    reportsOrderMock.mockResolvedValueOnce({
+      data: Array.from({ length: 7 }, (_, index) => ({
+        id: `report-${index}`, workspace_id: "workspace-1", project_id: "project-1", rtp_cycle_id: null, title: `Draft ${index}`,
+        report_type: "project_status", status: "draft", summary: null, generated_at: null, latest_artifact_kind: null,
+        created_at: "2026-03-28T18:00:00.000Z", updated_at: "2026-03-28T18:30:00.000Z",
+        projects: { id: "project-1", name: "Downtown Mobility Plan" }, rtp_cycles: null,
+      })),
+      error: null,
+    });
+    reportArtifactsOrderMock.mockResolvedValueOnce({ data: [], error: null });
+
+    await renderPage();
+
+    expect(screen.getByText("Queued").parentElement).toHaveTextContent("Queued7");
+    expect(screen.getByText("Showing the first 5")).toBeInTheDocument();
+  });
+
   it("summarizes missing and current regeneration posture directly in report rows", async () => {
     reportsOrderMock.mockResolvedValueOnce({
       data: [

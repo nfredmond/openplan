@@ -61,12 +61,9 @@ import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 
 /**
- * How many rows the portfolio TABLE renders, and how many projects one batch
- * groups unless the caller asks for more with `maxProjects`. /projects asks for
- * every project its search and filter matched, so any of them can be ordered by
- * its next due date, and shows the first this-many. A workspace with more
- * projects still sees every one in the card list below; the table says how many
- * it shows.
+ * How many projects one batch groups unless the caller asks for more with
+ * `maxProjects`. /projects asks for every project its search and filter
+ * matched, so any of them can be ordered by its next due date.
  */
 export const PORTFOLIO_MAX_PROJECTS = 50;
 
