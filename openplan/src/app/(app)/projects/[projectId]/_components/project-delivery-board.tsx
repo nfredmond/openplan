@@ -10,6 +10,7 @@ import {
   type ProjectAssigneeRoster,
 } from "@/components/projects/record-assignee";
 import { RecordAssigneeControl } from "@/components/projects/record-assignee-control";
+import { RecordEditControl } from "@/components/projects/record-edit-control";
 import type { BillingInvoiceSummary } from "@/lib/invoicing/invoice-records";
 import {
   DELIVERABLE_PACE_LABELS,
@@ -17,6 +18,8 @@ import {
   type DeliverableBudgetSummary,
 } from "@/lib/projects/budget";
 import type { ProjectControlsSummary } from "@/lib/projects/controls";
+import { UTC_TIME_ZONE, calendarDayOf, todayIn, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 import {
   buildProjectControlHref,
   projectControlLinkLabel,
@@ -27,6 +30,7 @@ import {
   toneForMilestoneStatus,
   toneForSubmittalStatus,
 } from "./_helpers";
+import { RecordRows, atLeast } from "./record-rows";
 import type {
   BillingInvoice,
   DeliverableRow,
@@ -73,6 +77,13 @@ type ProjectDeliveryBoardProps = {
   projectInvoices?: BillingInvoice[];
   prioritizedProjectInvoices?: BillingInvoice[];
   prioritizedSubmittals: SubmittalRow[];
+  /** Lanes holding more rows than were read: their counts print as "At least". */
+  truncated?: { milestones: boolean; submittals: boolean };
+  /**
+   * The workspace's calendar: the day a submittal was sent is read on it, and
+   * its source says whether "today" there can be trusted to prefill a date.
+   */
+  calendar?: WorkspaceCalendar;
   deliverables: DeliverableRow[] | null;
   /** Per-deliverable budget/burn summaries keyed by deliverable id (may be empty pre-migration). */
   budgetSummaryByDeliverableId: Map<string, DeliverableBudgetSummary>;
@@ -118,6 +129,8 @@ export function ProjectDeliveryBoard({
   invoicesReadFailed = false,
   invoiceTotalsWithheldReason = null,
   prioritizedSubmittals,
+  truncated,
+  calendar = { timeZone: UTC_TIME_ZONE, source: "utc_fallback" },
   deliverables,
   budgetSummaryByDeliverableId,
   assigneeRoster,
@@ -125,6 +138,32 @@ export function ProjectDeliveryBoard({
   deliverableReadState = "readable",
   canWrite,
 }: ProjectDeliveryBoardProps) {
+  // Open work first, in the order it was read; finished rows wait behind "Show all".
+  const orderedDeliverables = [...(deliverables ?? [])].sort(
+    (left, right) => Number(left.status === "complete") - Number(right.status === "complete")
+  );
+
+  const timeZone = calendar.timeZone;
+  // A workspace with no zone of its own falls back to UTC, whose day is already
+  // tomorrow on an American evening. The date prompts then use the browser's day.
+  const today = calendar.source === "utc_fallback" ? undefined : todayIn(timeZone);
+  /** A submittal past draft and review has gone out, whether or not its date was kept. */
+  const wasSent = (submittal: SubmittalRow) =>
+    Boolean(submittal.submitted_at) || ["submitted", "accepted", "revise_and_resubmit"].includes(submittal.status);
+  const sentLabel = (submittal: SubmittalRow) =>
+    submittal.submitted_at
+      ? ` · Sent ${formatWorkDeadlineDate(submittal.submitted_at, timeZone)}`
+      : wasSent(submittal)
+        ? " · No sent date"
+        : "";
+  /**
+   * A finished milestone can have its completion date added or corrected in the
+   * Edit form. Not an obligation milestone: its date also fills the award's
+   * obligation date, which is kept on the Funding tab.
+   */
+  const completionDateEditable = (milestone: MilestoneRow) =>
+    milestone.milestone_type !== "obligation" && (milestone.status === "complete" || Boolean(milestone.actual_date));
+
   return (
     <>
       <article className="module-section-surface">
@@ -150,17 +189,17 @@ export function ProjectDeliveryBoard({
           </div>
           <div className="module-summary-card">
             <p className="module-summary-label">Milestones</p>
-            <p className="module-summary-value">{projectControlsSummary.milestoneCount}</p>
+            <p className="module-summary-value">{atLeast(projectControlsSummary.milestoneCount, truncated?.milestones)}</p>
             <p className="module-summary-detail">{projectControlsSummary.completedMilestoneCount} complete · {projectControlsSummary.blockedMilestoneCount} blocked.</p>
           </div>
           <div className="module-summary-card">
             <p className="module-summary-label">Pending submittals</p>
-            <p className="module-summary-value">{projectControlsSummary.pendingSubmittalCount}</p>
+            <p className="module-summary-value">{atLeast(projectControlsSummary.pendingSubmittalCount, truncated?.submittals)}</p>
             <p className="module-summary-detail">{projectControlsSummary.overdueSubmittalCount} overdue for review or agency response.</p>
           </div>
           <div className="module-summary-card">
             <p className="module-summary-label">Overdue controls</p>
-            <p className="module-summary-value">{projectControlsSummary.overdueMilestoneCount + projectControlsSummary.overdueSubmittalCount}</p>
+            <p className="module-summary-value">{atLeast(projectControlsSummary.overdueMilestoneCount + projectControlsSummary.overdueSubmittalCount, truncated?.milestones || truncated?.submittals)}</p>
             <p className="module-summary-detail">Milestones + submittals currently behind target dates.</p>
           </div>
           <div className="module-summary-card">
@@ -464,8 +503,8 @@ export function ProjectDeliveryBoard({
                 : "No milestones recorded yet."}
             </div>
           ) : (
-            <div className="mt-5 module-record-list">
-              {prioritizedMilestones.map((milestone) => (
+            <RecordRows rows={prioritizedMilestones} visible={8} truncated={truncated?.milestones}>
+              {(milestone) => (
                 <div key={milestone.id} id={`project-milestone-${milestone.id}`} className="module-record-row scroll-mt-24">
                   <div className="module-record-main">
                     <div className="module-record-kicker">
@@ -485,7 +524,11 @@ export function ProjectDeliveryBoard({
                     </div>
                     <p className="mt-1.5 text-label text-muted-foreground">
                       {milestone.owner_label ? `${milestone.owner_label}` : ""}
-                      {milestone.actual_date ? `${milestone.owner_label ? " · " : ""}Actual ${fmtDateTime(milestone.actual_date)}` : ""}
+                      {milestone.actual_date
+                        ? `${milestone.owner_label ? " · " : ""}Actual ${fmtDateTime(milestone.actual_date)}`
+                        : milestone.status === "complete"
+                          ? `${milestone.owner_label ? " · " : ""}No completion date`
+                          : ""}
                     </p>
                     <div className="mt-3">
                       <RecordStatusAdvanceButton
@@ -494,6 +537,8 @@ export function ProjectDeliveryBoard({
                         recordType="milestone"
                         currentStatus={milestone.status}
                         completeNeedsDate={milestone.milestone_type === "obligation" && !milestone.actual_date}
+                        completionDateRecorded={Boolean(milestone.actual_date)}
+                        today={today}
                       />
                     </div>
                     {/* Reassign or unassign — the chip above only READS. */}
@@ -505,10 +550,24 @@ export function ProjectDeliveryBoard({
                       currentAssigneeUserId={milestone.assignee_user_id}
                       canWrite={canWrite}
                     />
+                    <RecordEditControl
+                      projectId={project.id}
+                      recordId={milestone.id}
+                      recordType="milestone"
+                      values={{
+                        title: milestone.title,
+                        summary: milestone.summary,
+                        targetDate: milestone.target_date,
+                        ownerLabel: milestone.owner_label,
+                        ...(completionDateEditable(milestone) ? { actualDate: milestone.actual_date } : {}),
+                      }}
+                      canWrite={canWrite}
+                      awardManaged={Boolean(milestone.handoff_origin_revision_id)}
+                    />
                   </div>
                 </div>
-              ))}
-            </div>
+              )}
+            </RecordRows>
           )}
         </article>
 
@@ -541,8 +600,8 @@ export function ProjectDeliveryBoard({
                 : "No submittals recorded yet."}
             </div>
           ) : (
-            <div className="mt-5 module-record-list">
-              {prioritizedSubmittals.map((submittal) => (
+            <RecordRows rows={prioritizedSubmittals} visible={8} truncated={truncated?.submittals}>
+              {(submittal) => (
                 <div key={submittal.id} id={`project-submittal-${submittal.id}`} className="module-record-row scroll-mt-24">
                   <div className="module-record-main">
                     <div className="module-record-kicker">
@@ -560,7 +619,7 @@ export function ProjectDeliveryBoard({
                       <p className="module-record-summary">{submittal.notes || "No submittal notes yet."}</p>
                     </div>
                     <p className="mt-1.5 text-label text-muted-foreground">
-                      Cycle {submittal.review_cycle}{submittal.agency_label ? ` · ${submittal.agency_label}` : ""}{submittal.reference_number ? ` · Ref ${submittal.reference_number}` : ""}
+                      Cycle {submittal.review_cycle}{submittal.agency_label ? ` · ${submittal.agency_label}` : ""}{submittal.reference_number ? ` · Ref ${submittal.reference_number}` : ""}{sentLabel(submittal)}
                     </p>
                     <div className="mt-3">
                       <RecordStatusAdvanceButton
@@ -568,6 +627,9 @@ export function ProjectDeliveryBoard({
                         recordId={submittal.id}
                         recordType="submittal"
                         currentStatus={submittal.status}
+                        reviewCycle={submittal.review_cycle}
+                        sentOn={calendarDayOf(submittal.submitted_at, timeZone)}
+                        today={today}
                       />
                     </div>
                     {/* Who owes the packet can change; the chip above only READS. */}
@@ -579,10 +641,24 @@ export function ProjectDeliveryBoard({
                       currentAssigneeUserId={submittal.assignee_user_id}
                       canWrite={canWrite}
                     />
+                    <RecordEditControl
+                      projectId={project.id}
+                      recordId={submittal.id}
+                      recordType="submittal"
+                      values={{
+                        title: submittal.title,
+                        dueDate: submittal.due_date,
+                        agencyLabel: submittal.agency_label,
+                        referenceNumber: submittal.reference_number,
+                        ...(wasSent(submittal) ? { submittedOn: calendarDayOf(submittal.submitted_at, timeZone) } : {}),
+                      }}
+                      canWrite={canWrite}
+                      awardManaged={Boolean(submittal.handoff_origin_revision_id)}
+                    />
                   </div>
                 </div>
-              ))}
-            </div>
+              )}
+            </RecordRows>
           )}
         </article>
 
@@ -621,8 +697,8 @@ export function ProjectDeliveryBoard({
             No deliverables yet. <a href="#deliverable-add" className="underline underline-offset-2">Add a deliverable</a>.
           </div>
         ) : (
-          <div className="mt-5 module-record-list">
-            {deliverables.map((deliverable) => {
+          <RecordRows rows={orderedDeliverables} visible={6}>
+            {(deliverable) => {
               const budgetSummary = budgetSummaryByDeliverableId.get(deliverable.id) ?? null;
 
               return (
@@ -681,11 +757,18 @@ export function ProjectDeliveryBoard({
                       currentAssigneeUserId={deliverable.assignee_user_id}
                       canWrite={canWrite}
                     />
+                    <RecordEditControl
+                      projectId={project.id}
+                      recordId={deliverable.id}
+                      recordType="deliverable"
+                      values={{ title: deliverable.title, summary: deliverable.summary, dueDate: deliverable.due_date, ownerLabel: deliverable.owner_label }}
+                      canWrite={canWrite}
+                    />
                   </div>
                 </div>
               );
-            })}
-          </div>
+            }}
+          </RecordRows>
         )}
       </article>
     </>

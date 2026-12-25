@@ -6,6 +6,7 @@ import { WorkspaceGeographyPanel } from "@/components/workspaces/workspace-geogr
 import { WorkspaceApiConnectionsPanel } from "@/components/workspaces/workspace-api-connections-panel";
 import { WorkspaceIntegrationKeysPanel } from "@/components/workspaces/workspace-integration-keys-panel";
 import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-membership-required";
+import { WorkspaceNameField } from "@/components/workspaces/workspace-name-field";
 import { WorkspaceStageGatePanel } from "@/components/workspaces/workspace-stage-gate-panel";
 import { WorkspaceTeamPanel } from "@/components/workspaces/workspace-team-panel";
 import { WorkspaceTimeZonePanel } from "@/components/workspaces/workspace-time-zone-panel";
@@ -123,11 +124,8 @@ export default async function WorkspacePage() {
         title={navLabel("/workspace")}
         description="Manage geography, team access and integrations for all projects. Workspace owners and administrators can also check server and modeling services."
       >
-        <div className="flex flex-wrap gap-2">
-          <div className="module-record-chip">
-            <span>Workspace</span>
-            <strong>{workspace.name || "Your workspace"}</strong>
-          </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <WorkspaceNameField workspaceId={workspaceId} name={workspace.name ?? null} canManage={canManage} />
           <div className="module-record-chip">
             <span>Role</span>
             <strong>{membership.role}</strong>

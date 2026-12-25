@@ -3,6 +3,7 @@
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { isResetSessionGone, passwordUpdateFailureMessage } from "@/lib/auth/auth-form-errors";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -62,7 +63,13 @@ function ResetPasswordForm() {
     setLoading(false);
 
     if (updateError) {
-      setError(updateError.message);
+      // The session ended while the form was open: show the same dead-link
+      // view a late arrival gets, which links to a new reset request.
+      if (isResetSessionGone(updateError)) {
+        setSessionState("missing");
+        return;
+      }
+      setError(passwordUpdateFailureMessage(updateError));
       return;
     }
 
@@ -73,7 +80,7 @@ function ResetPasswordForm() {
   if (sessionState === "checking") {
     return (
       <section className="rounded-xl border border-border bg-card shadow-sm">
-        <div className="px-6 py-6 text-sm text-muted-foreground sm:px-7">Checking your reset link…</div>
+        <div className="px-6 py-6 text-sm text-muted-foreground sm:px-7">Checking your sign-in…</div>
       </section>
     );
   }

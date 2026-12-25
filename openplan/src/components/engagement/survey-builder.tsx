@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { Loader2, Plus, Trash2, ChevronDown, ChevronRight } from "lucide-react";
+import { ArrowDown, ArrowUp, Loader2, Pencil, Plus, Trash2, ChevronDown, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -13,6 +14,7 @@ import {
   SURVEY_QUESTION_TYPES_LIST,
   conditionValueIsNumber,
   conditionValueIsOptionId,
+  validateSurveyConditionGraph,
   type SurveyConditionOperator,
   type SurveyQuestionType,
 } from "@/lib/engagement/survey";
@@ -178,21 +180,60 @@ function ConfigEditor({ type, config, onChange }: { type: SurveyQuestionType; co
   }
 }
 
-function OptionManager({ campaignId, question, onChange }: { campaignId: string; question: QuestionRow; onChange: (options: OptionRow[]) => void }) {
+/** A server reason as a full sentence, so another can follow it. */
+function sentence(reason: string): string {
+  return /[.!?]$/.test(reason.trim()) ? reason.trim() : `${reason.trim()}.`;
+}
+
+/** The largest position the survey routes accept. */
+const MAX_SORT_ORDER = 10000;
+
+/**
+ * The order a list is in AFTER one row moves one place, or null when the move
+ * would leave the list as it is (first row up, last row down).
+ */
+function moved<T>(rows: T[], index: number, delta: -1 | 1): T[] | null {
+  const target = index + delta;
+  if (target < 0 || target >= rows.length) return null;
+  const next = [...rows];
+  [next[index], next[target]] = [next[target], next[index]];
+  return next;
+}
+
+/**
+ * `onChange` takes a function of the list AS IT IS WHEN THE WRITE LANDS, not a
+ * finished list. A finished list is built from the copy a handler was created
+ * with, so whichever of two writes answered last put its old copy back and the
+ * other's row left the screen: saved, but looking lost, which a planner fixes
+ * by adding it again.
+ */
+function OptionManager({ campaignId, question, canWrite, onChange }: { campaignId: string; question: QuestionRow; canWrite: boolean; onChange: (update: (current: OptionRow[]) => OptionRow[]) => void }) {
+  const { confirm, confirmDialog } = useConfirmDialog();
   const [label, setLabel] = useState("");
   const [busy, setBusy] = useState(false);
+  // `${optionId}:${action}` names the button that shows the spinner.
+  const [pending, setPending] = useState<string | null>(null);
+  // One option write at a time, Add included. A new option is given the place
+  // after the last one, and a move renumbers the list, so the two together
+  // would put the new option somewhere neither asked for.
+  const locked = busy || pending !== null;
+  const [editing, setEditing] = useState<{ id: string; label: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const options = question.options ?? [];
   const base = `/api/engagement/campaigns/${campaignId}/survey/questions/${question.id}/options`;
 
   async function add(e: React.FormEvent) {
     e.preventDefault();
-    if (!label.trim()) return;
+    if (!label.trim() || locked) return;
     setError(null);
     setBusy(true);
     try {
-      const payload = await api(base, "POST", { label: label.trim() });
-      onChange([...options, payload.option as OptionRow]);
+      // A new option goes LAST, and says so. Left to the route's default every
+      // option was stored at position 0, so the public survey's order rested on
+      // how the database happened to return tied rows.
+      const sortOrder = options.reduce((max, option) => Math.max(max, option.sort_order + 1), 0);
+      const payload = await api(base, "POST", { label: label.trim(), sortOrder });
+      onChange((current) => [...current, payload.option as OptionRow]);
       setLabel("");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to add option");
@@ -200,37 +241,167 @@ function OptionManager({ campaignId, question, onChange }: { campaignId: string;
       setBusy(false);
     }
   }
-  async function remove(optionId: string) {
+
+  async function patch(option: OptionRow, action: string, body: Record<string, unknown>, failure: string): Promise<boolean> {
+    if (locked) return false;
     setError(null);
+    setPending(`${option.id}:${action}`);
     try {
-      await api(`${base}/${optionId}`, "DELETE");
-      onChange(options.filter((o) => o.id !== optionId));
+      const payload = await api(`${base}/${option.id}`, "PATCH", body);
+      onChange((current) => current.map((o) => (o.id === option.id ? (payload.option as OptionRow) : o)));
+      return true;
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to remove option");
+      setError(err instanceof Error ? err.message : failure);
+      return false;
+    } finally {
+      setPending(null);
     }
   }
+
+  async function rename(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editing) return;
+    const option = options.find((o) => o.id === editing.id);
+    const next = editing.label.trim();
+    if (!option || !next) return;
+    if (next === option.label) return setEditing(null);
+    // The typed text stays in the field when the save is refused.
+    if (await patch(option, "rename", { label: next }, "Failed to rename option")) setEditing(null);
+  }
+
+  /**
+   * MOVE ONE OPTION, BY NUMBERING THE WHOLE LIST.
+   *
+   * Swapping two positions is only right when every position is distinct, and
+   * options added before positions were sent all share position 0. So each row
+   * is given its place in the new order and only the rows whose stored number
+   * differs are written: two writes for a list already numbered, more the first
+   * time a tied list is touched.
+   *
+   * The writes are separate requests. If one fails the list on screen is no
+   * longer known to be the saved one, so it is read again instead of guessed.
+   */
+  async function move(index: number, delta: -1 | 1) {
+    const next = moved(options, index, delta);
+    if (!next || locked) return;
+    setError(null);
+    setPending(`${options[index].id}:${delta < 0 ? "up" : "down"}`);
+    try {
+      for (const [position, option] of next.entries()) {
+        if (option.sort_order !== position) await api(`${base}/${option.id}`, "PATCH", { sortOrder: position });
+      }
+      onChange(() => next.map((option, position) => ({ ...option, sort_order: position })));
+    } catch (err) {
+      const reason = sentence(err instanceof Error ? err.message : "Failed to move option");
+      try {
+        const saved = await api(base, "GET");
+        onChange(() => saved.options as OptionRow[]);
+        setError(`${reason} The order was not saved. This list shows the saved order.`);
+      } catch {
+        setError(`${reason} The order may be partly saved. Reload the page to see it.`);
+      }
+    } finally {
+      setPending(null);
+    }
+  }
+
+  async function remove(option: OptionRow) {
+    if (locked) return;
+    const archive = () => patch(option, "archive", { isActive: false }, "Failed to archive option").then(() => undefined);
+    const confirmed = await confirm({
+      headline: "Delete this option?",
+      prompt: `Delete “${option.label}”?`,
+      consequence:
+        "Past answers that picked it will read “(removed option)” in review files and exports. Archive takes it off the survey and keeps its name.",
+      confirmLabel: "Delete option",
+      alternative: option.is_active ? { label: "Archive instead", onSelect: archive } : undefined,
+    });
+    if (!confirmed) return;
+    setError(null);
+    setPending(`${option.id}:delete`);
+    try {
+      await api(`${base}/${option.id}`, "DELETE");
+      onChange((current) => current.filter((o) => o.id !== option.id));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to delete option");
+    } finally {
+      setPending(null);
+    }
+  }
+
+  const spinner = <Loader2 className="h-3.5 w-3.5 animate-spin" />;
 
   return (
     <div className="space-y-2">
       <p className={LABEL_CLASS}>Options</p>
       {options.length === 0 ? <p className="text-sm text-muted-foreground">No options yet.</p> : null}
       <ul className="space-y-1">
-        {options.map((option) => (
-          <li key={option.id} className="flex items-center justify-between gap-2 rounded-lg border border-border/60 px-3 py-1.5 text-sm">
-            <span>{option.label}</span>
-            <Button type="button" variant="ghost" size="icon-xs" aria-label={`Remove ${option.label}`} onClick={() => void remove(option.id)}>
-              <Trash2 className="h-3.5 w-3.5" />
-            </Button>
-          </li>
-        ))}
+        {options.map((option, index) =>
+          editing?.id === option.id ? (
+            <li key={option.id} className="rounded-lg border border-border/60 px-3 py-1.5 text-sm">
+              <form onSubmit={rename} className="flex flex-wrap items-center gap-2">
+                <Input
+                  aria-label="Option label"
+                  className="min-w-0 flex-1 basis-full sm:basis-0"
+                  value={editing.label}
+                  onChange={(e) => setEditing({ id: option.id, label: e.target.value })}
+                  autoFocus
+                />
+                <Button type="submit" variant="outline" size="sm" disabled={locked || !editing.label.trim()}>
+                  {pending === `${option.id}:rename` ? spinner : null} Rename
+                </Button>
+                <Button type="button" variant="ghost" size="sm" disabled={locked} onClick={() => setEditing(null)}>
+                  Cancel
+                </Button>
+              </form>
+            </li>
+          ) : (
+            <li key={option.id} className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 rounded-lg border border-border/60 px-3 py-1.5 text-sm">
+              {/* On a phone the name takes the whole line and the buttons sit under it. With no width of its own the name was squeezed to a sliver beside them. */}
+              <span className="flex min-w-0 flex-1 basis-full flex-wrap items-center gap-2 sm:basis-0">
+                <span className={option.is_active ? "min-w-0 break-words" : "min-w-0 break-words text-muted-foreground"}>{option.label}</span>
+                {!option.is_active ? <StatusBadge tone="neutral">Archived</StatusBadge> : null}
+              </span>
+              {canWrite ? (
+                <span className="flex flex-wrap items-center gap-1">
+                  <Button type="button" variant="ghost" size="icon-xs" aria-label={`Move ${option.label} up`} title="Move up" disabled={locked || index === 0} onClick={() => void move(index, -1)}>
+                    {pending === `${option.id}:up` ? spinner : <ArrowUp className="h-3.5 w-3.5" />}
+                  </Button>
+                  <Button type="button" variant="ghost" size="icon-xs" aria-label={`Move ${option.label} down`} title="Move down" disabled={locked || index === options.length - 1} onClick={() => void move(index, 1)}>
+                    {pending === `${option.id}:down` ? spinner : <ArrowDown className="h-3.5 w-3.5" />}
+                  </Button>
+                  <Button type="button" variant="ghost" size="icon-xs" aria-label={`Rename ${option.label}`} title="Rename" disabled={locked} onClick={() => setEditing({ id: option.id, label: option.label })}>
+                    <Pencil className="h-3.5 w-3.5" />
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    aria-label={`${option.is_active ? "Archive" : "Restore"} ${option.label}`}
+                    disabled={locked}
+                    onClick={() => void patch(option, "archive", { isActive: !option.is_active }, "Failed to update option")}
+                  >
+                    {pending === `${option.id}:archive` ? spinner : null} {option.is_active ? "Archive" : "Restore"}
+                  </Button>
+                  <Button type="button" variant="ghost" size="icon-xs" aria-label={`Delete ${option.label}`} title="Delete" disabled={locked} onClick={() => void remove(option)}>
+                    {pending === `${option.id}:delete` ? spinner : <Trash2 className="h-3.5 w-3.5" />}
+                  </Button>
+                </span>
+              ) : null}
+            </li>
+          )
+        )}
       </ul>
-      <form onSubmit={add} className="flex items-center gap-2">
-        <Input aria-label="New option label" value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Add an option label" />
-        <Button type="submit" variant="outline" size="sm" disabled={busy || !label.trim()}>
-          {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />} Add
-        </Button>
-      </form>
+      {canWrite ? (
+        <form onSubmit={add} className="flex items-center gap-2">
+          <Input aria-label="New option label" value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Add an option label" />
+          <Button type="submit" variant="outline" size="sm" disabled={locked || !label.trim()}>
+            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />} Add
+          </Button>
+        </form>
+      ) : null}
       {error ? <p role="alert" className={ERROR_CLASS}>{error}</p> : null}
+      {confirmDialog}
     </div>
   );
 }
@@ -435,7 +606,20 @@ function ConditionEditor({
   );
 }
 
-function QuestionCard({ campaignId, question, earlier, onUpdate, onRemove }: { campaignId: string; question: QuestionRow; earlier: QuestionRow[]; onUpdate: (q: QuestionRow) => void; onRemove: (id: string) => void }) {
+/**
+ * What the list tells one card about moving it. `onUp` and `onDown` are absent
+ * at that end of the list. `locked` holds the move buttons; `saving` says a
+ * move anywhere in the list is on its way, and holds the card's own writes.
+ */
+type QuestionMove = { number: number; onUp?: () => void; onDown?: () => void; pending: "up" | "down" | null; locked: boolean; saving: boolean; error: string | null };
+
+/**
+ * `onUpdate` takes a function of the question as the list holds it when the
+ * write lands. A saved question comes back without its options, and carrying
+ * over the options this card was drawn with dropped any option added while the
+ * save was on its way.
+ */
+function QuestionCard({ campaignId, question, earlier, move, canWrite, onUpdate, onRemove }: { campaignId: string; question: QuestionRow; earlier: QuestionRow[]; move: QuestionMove; canWrite: boolean; onUpdate: (update: (current: QuestionRow) => QuestionRow) => void; onRemove: (id: string) => void }) {
   const [open, setOpen] = useState(false);
   const [prompt, setPrompt] = useState(question.prompt);
   const [helpText, setHelpText] = useState(question.help_text ?? "");
@@ -451,7 +635,7 @@ function QuestionCard({ campaignId, question, earlier, onUpdate, onRemove }: { c
     setBusy(true);
     try {
       const payload = await api(base, "PATCH", { prompt, helpText: helpText.trim() || null, required, config });
-      onUpdate({ ...(payload.question as QuestionRow), options: question.options });
+      onUpdate((current) => ({ ...(payload.question as QuestionRow), options: current.options }));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to save question");
     } finally {
@@ -462,7 +646,7 @@ function QuestionCard({ campaignId, question, earlier, onUpdate, onRemove }: { c
     setError(null);
     try {
       const payload = await api(base, "PATCH", { isActive: !question.is_active });
-      onUpdate({ ...(payload.question as QuestionRow), options: question.options });
+      onUpdate((current) => ({ ...(payload.question as QuestionRow), options: current.options }));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to update question");
     }
@@ -479,7 +663,7 @@ function QuestionCard({ campaignId, question, earlier, onUpdate, onRemove }: { c
     setError(null);
     try {
       const payload = await api(base, "PATCH", { status: isDraft(question) ? "published" : "draft" });
-      onUpdate({ ...(payload.question as QuestionRow), options: question.options });
+      onUpdate((current) => ({ ...(payload.question as QuestionRow), options: current.options }));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to update question");
     }
@@ -509,10 +693,22 @@ function QuestionCard({ campaignId, question, earlier, onUpdate, onRemove }: { c
             <span className="mt-1 block font-medium text-foreground">{question.prompt}</span>
           </span>
         </button>
+        {canWrite ? (
+          <span className="flex shrink-0 items-center gap-1">
+            <Button type="button" variant="ghost" size="icon-xs" aria-label={`Move question ${move.number} up`} title="Move up" disabled={move.locked || !move.onUp} onClick={move.onUp}>
+              {move.pending === "up" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ArrowUp className="h-3.5 w-3.5" />}
+            </Button>
+            <Button type="button" variant="ghost" size="icon-xs" aria-label={`Move question ${move.number} down`} title="Move down" disabled={move.locked || !move.onDown} onClick={move.onDown}>
+              {move.pending === "down" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ArrowDown className="h-3.5 w-3.5" />}
+            </Button>
+          </span>
+        ) : null}
       </div>
+      {move.error ? <p role="alert" className={`mt-2 ${ERROR_CLASS}`}>{move.error}</p> : null}
 
       {open ? (
-        <div className="mt-4 space-y-4 border-t border-border/60 pt-4">
+        // A fieldset, so a role that can only view reads every setting and can change none.
+        <fieldset disabled={!canWrite} className="mt-4 min-w-0 space-y-4 border-t border-border/60 pt-4">
           <label className="flex flex-col gap-1">
             <span className={LABEL_CLASS}>Prompt</span>
             <Textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={2} />
@@ -526,28 +722,39 @@ function QuestionCard({ campaignId, question, earlier, onUpdate, onRemove }: { c
           </label>
           <ConfigEditor type={question.question_type} config={config} onChange={setConfig} />
           <ConditionEditor earlier={earlier} config={config} onChange={setConfig} />
-          {def.usesOptions ? <OptionManager campaignId={campaignId} question={question} onChange={(options) => onUpdate({ ...question, options })} /> : null}
+          {def.usesOptions ? (
+            <OptionManager
+              campaignId={campaignId}
+              question={question}
+              canWrite={canWrite}
+              onChange={(update) => onUpdate((current) => ({ ...current, options: update(current.options ?? []) }))}
+            />
+          ) : null}
           {error ? <p role="alert" className={ERROR_CLASS}>{error}</p> : null}
-          <div className="flex flex-wrap items-center gap-2">
-            <Button type="button" onClick={() => void save()} disabled={busy}>
-              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null} Save
-            </Button>
-            <Button
-              type="button"
-              variant={isDraft(question) ? "default" : "outline"}
-              size="sm"
-              onClick={() => void togglePublished()}
-            >
-              {isDraft(question) ? "Publish to the public survey" : "Unpublish"}
-            </Button>
-            <Button type="button" variant="outline" size="sm" onClick={() => void toggleArchive()}>
-              {question.is_active ? "Archive" : "Restore"}
-            </Button>
-            <Button type="button" variant="ghost" size="sm" onClick={() => void del()}>
-              <Trash2 className="h-4 w-4" /> Delete
-            </Button>
-          </div>
-        </div>
+          {/* These wait for a move to finish: it is rewriting positions, and a question deleted or archived under it would come back or break the order check. */}
+          {canWrite ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button type="button" onClick={() => void save()} disabled={busy || move.saving}>
+                {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null} Save
+              </Button>
+              <Button
+                type="button"
+                variant={isDraft(question) ? "default" : "outline"}
+                size="sm"
+                disabled={move.saving}
+                onClick={() => void togglePublished()}
+              >
+                {isDraft(question) ? "Publish to the public survey" : "Unpublish"}
+              </Button>
+              <Button type="button" variant="outline" size="sm" disabled={move.saving} onClick={() => void toggleArchive()}>
+                {question.is_active ? "Archive" : "Restore"}
+              </Button>
+              <Button type="button" variant="ghost" size="sm" disabled={move.saving} onClick={() => void del()}>
+                <Trash2 className="h-4 w-4" /> Delete
+              </Button>
+            </div>
+          ) : null}
+        </fieldset>
       ) : null}
     </div>
   );
@@ -557,10 +764,13 @@ export function EngagementSurveyBuilder({
   campaignId,
   categories,
   initialQuestions,
+  canWrite,
 }: {
   campaignId: string;
   categories: Category[];
   initialQuestions: QuestionRow[];
+  /** The page's own engagement.write answer. Every write route asks the same question again. */
+  canWrite: boolean;
 }) {
   const [questions, setQuestions] = useState<QuestionRow[]>(initialQuestions);
   const [type, setType] = useState<SurveyQuestionType>("single_choice");
@@ -569,10 +779,99 @@ export function EngagementSurveyBuilder({
   const [required, setRequired] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [moving, setMoving] = useState<{ id: string; direction: "up" | "down" } | null>(null);
+  const [moveError, setMoveError] = useState<{ id: string; message: string } | null>(null);
+
+  /**
+   * MOVE ONE QUESTION ONE PLACE.
+   *
+   * The order is checked HERE first, with the same function the server uses,
+   * against the survey a resident is asked (active and published). A question
+   * shown only after an earlier answer cannot go above the question it waits
+   * on, and saying so before anything is written matters: a move is more than
+   * one write, and part way through two questions can share a position, where
+   * the server's own check compares against an order nobody chose.
+   *
+   * Positions that are all different are swapped, two writes. When any are
+   * shared (a question deleted and another added reuses a number), every
+   * question is given a fresh position above the highest in use, last question
+   * first, so the list never passes through an order other than the old one
+   * and the new one.
+   *
+   * The writes are separate requests. If one is refused the earlier ones are
+   * put back, and the list changes on screen only when every write landed.
+   */
+  async function moveQuestion(index: number, delta: -1 | 1) {
+    const next = moved(questions, index, delta);
+    // Not while a question is being added either: it is given the place after
+    // the last one, and a move may be about to renumber them all.
+    if (!next || moving || busy) return;
+    const question = questions[index];
+    setMoveError(null);
+
+    const asked = (rows: QuestionRow[]) =>
+      rows
+        .filter((q) => q.is_active && !isDraft(q))
+        .map((q) => ({
+          id: q.id,
+          prompt: q.prompt,
+          question_type: q.question_type,
+          config: q.config_json,
+          optionIds: (q.options ?? []).filter((option) => option.is_active).map((option) => option.id),
+        }));
+    const already = new Set(validateSurveyConditionGraph(asked(questions)).map((problem) => `${problem.code}:${problem.questionId}`));
+    const refused = validateSurveyConditionGraph(asked(next)).find((problem) => !already.has(`${problem.code}:${problem.questionId}`));
+    if (refused) return setMoveError({ id: question.id, message: refused.message });
+
+    const positions = questions.map((q) => q.sort_order);
+    const top = Math.max(...positions) + 1;
+    const writes: { row: QuestionRow; sortOrder: number }[] =
+      new Set(positions).size === positions.length
+        ? [
+            { row: question, sortOrder: questions[index + delta].sort_order },
+            { row: questions[index + delta], sortOrder: question.sort_order },
+          ]
+        : next.map((row, position) => ({ row, sortOrder: top + position })).reverse();
+    if (writes.some((write) => write.sortOrder > MAX_SORT_ORDER)) {
+      return setMoveError({ id: question.id, message: "This survey has run out of positions. Delete a question you no longer need, then try again." });
+    }
+
+    setMoving({ id: question.id, direction: delta < 0 ? "up" : "down" });
+    const url = (id: string) => `/api/engagement/campaigns/${campaignId}/survey/questions/${id}`;
+    const landed: typeof writes = [];
+    try {
+      for (const write of writes) {
+        await api(url(write.row.id), "PATCH", { sortOrder: write.sortOrder });
+        landed.push(write);
+      }
+      const saved = new Map(writes.map((write) => [write.row.id, write.sortOrder]));
+      // Reorder the list as it is NOW. A question deleted while the writes
+      // were on their way stays gone, and one this move never saw keeps its
+      // place after the rest.
+      const place = new Map(next.map((row, position) => [row.id, position]));
+      setQuestions((prev) => [
+        ...prev
+          .filter((q) => place.has(q.id))
+          .sort((a, b) => place.get(a.id)! - place.get(b.id)!)
+          .map((q) => ({ ...q, sort_order: saved.get(q.id) ?? q.sort_order })),
+        ...prev.filter((q) => !place.has(q.id)),
+      ]);
+    } catch (err) {
+      const reason = sentence(err instanceof Error ? err.message : "Failed to move question");
+      try {
+        for (const write of landed.reverse()) await api(url(write.row.id), "PATCH", { sortOrder: write.row.sort_order });
+        setMoveError({ id: question.id, message: landed.length > 0 ? `${reason} The order was not changed.` : reason });
+      } catch {
+        setMoveError({ id: question.id, message: `${reason} The order may be partly saved. Reload the page to see it.` });
+      }
+    } finally {
+      setMoving(null);
+    }
+  }
 
   async function addQuestion(e: React.FormEvent) {
     e.preventDefault();
-    if (!prompt.trim()) return;
+    if (!prompt.trim() || busy || moving) return;
     setError(null);
     setBusy(true);
     try {
@@ -580,7 +879,9 @@ export function EngagementSurveyBuilder({
         questionType: type,
         prompt: prompt.trim(),
         required,
-        sortOrder: questions.length,
+        // After the highest position in use. `questions.length` repeats a
+        // number once any earlier question has been deleted.
+        sortOrder: questions.reduce((max, q) => Math.max(max, q.sort_order + 1), 0),
         categoryId: categoryId || undefined,
       });
       setQuestions((prev) => [...prev, { ...(payload.question as QuestionRow), options: [] }]);
@@ -618,7 +919,7 @@ export function EngagementSurveyBuilder({
 
       <div className="mt-5 space-y-3">
         {questions.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No questions yet. Add your first below.</p>
+          <p className="text-sm text-muted-foreground">{canWrite ? "No questions yet. Add your first below." : "No questions yet."}</p>
         ) : (
           questions.map((question, index) => (
             <QuestionCard
@@ -631,51 +932,65 @@ export function EngagementSurveyBuilder({
               // the graph server-side, which is what catches a draft that was
               // gated on another draft before either went live.
               earlier={questions.slice(0, index).filter((q) => q.is_active && !isDraft(q))}
-              onUpdate={(next) => setQuestions((prev) => prev.map((q) => (q.id === next.id ? next : q)))}
+              move={{
+                number: index + 1,
+                onUp: index > 0 ? () => void moveQuestion(index, -1) : undefined,
+                onDown: index < questions.length - 1 ? () => void moveQuestion(index, 1) : undefined,
+                pending: moving?.id === question.id ? moving.direction : null,
+                locked: moving !== null || busy,
+                saving: moving !== null,
+                error: moveError?.id === question.id ? moveError.message : null,
+              }}
+              canWrite={canWrite}
+              onUpdate={(update) => setQuestions((prev) => prev.map((q) => (q.id === question.id ? update(q) : q)))}
               onRemove={(id) => setQuestions((prev) => prev.filter((q) => q.id !== id))}
             />
           ))
         )}
       </div>
 
-      <form onSubmit={addQuestion} className="mt-6 space-y-3 border-t border-border/60 pt-5">
-        <p className={LABEL_CLASS}>Add a question</p>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <label className="flex flex-col gap-1 text-sm">
-            <span className="text-muted-foreground">Type</span>
-            <select className={SELECT_CLASS} value={type} onChange={(e) => setType(e.target.value as SurveyQuestionType)}>
-              {SURVEY_QUESTION_TYPES_LIST.map((t) => (
-                <option key={t} value={t}>{SURVEY_QUESTION_TYPES[t].label}</option>
-              ))}
-            </select>
-          </label>
-          {categories.length > 0 ? (
+      {canWrite ? (
+        <form onSubmit={addQuestion} className="mt-6 space-y-3 border-t border-border/60 pt-5">
+          <p className={LABEL_CLASS}>Add a question</p>
+          <div className="grid gap-3 sm:grid-cols-2">
             <label className="flex flex-col gap-1 text-sm">
-              <span className="text-muted-foreground">Section (optional)</span>
-              <select className={SELECT_CLASS} value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
-                <option value="">No section</option>
-                {categories.map((c) => (
-                  <option key={c.id} value={c.id}>{c.label}</option>
+              <span className="text-muted-foreground">Type</span>
+              <select className={SELECT_CLASS} value={type} onChange={(e) => setType(e.target.value as SurveyQuestionType)}>
+                {SURVEY_QUESTION_TYPES_LIST.map((t) => (
+                  <option key={t} value={t}>{SURVEY_QUESTION_TYPES[t].label}</option>
                 ))}
               </select>
             </label>
+            {categories.length > 0 ? (
+              <label className="flex flex-col gap-1 text-sm">
+                <span className="text-muted-foreground">Section (optional)</span>
+                <select className={SELECT_CLASS} value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
+                  <option value="">No section</option>
+                  {categories.map((c) => (
+                    <option key={c.id} value={c.id}>{c.label}</option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
+          </div>
+          <label className="flex flex-col gap-1">
+            <span className={LABEL_CLASS}>Prompt</span>
+            <Textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={2} placeholder="What would you like to ask?" />
+          </label>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={required} onChange={(e) => setRequired(e.target.checked)} /> Required
+          </label>
+          {error ? <p role="alert" className={ERROR_CLASS}>{error}</p> : null}
+          <Button type="submit" disabled={busy || moving !== null || !prompt.trim()}>
+            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />} Add question
+          </Button>
+          {SURVEY_QUESTION_TYPES[type].usesOptions ? (
+            <p className="text-xs text-muted-foreground">After adding, open the question to configure its options.</p>
           ) : null}
-        </div>
-        <label className="flex flex-col gap-1">
-          <span className={LABEL_CLASS}>Prompt</span>
-          <Textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={2} placeholder="What would you like to ask?" />
-        </label>
-        <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={required} onChange={(e) => setRequired(e.target.checked)} /> Required
-        </label>
-        {error ? <p role="alert" className={ERROR_CLASS}>{error}</p> : null}
-        <Button type="submit" disabled={busy || !prompt.trim()}>
-          {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />} Add question
-        </Button>
-        {SURVEY_QUESTION_TYPES[type].usesOptions ? (
-          <p className="text-xs text-muted-foreground">After adding, open the question to configure its options.</p>
-        ) : null}
-      </form>
+        </form>
+      ) : (
+        <p className="mt-4 text-sm text-muted-foreground">You can view this survey but not change it.</p>
+      )}
     </article>
   );
 }

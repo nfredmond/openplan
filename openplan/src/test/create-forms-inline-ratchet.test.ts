@@ -114,6 +114,8 @@ const NOT_A_GUIDED_FLOW: Record<string, string> = {
   "src/components/programs/work-program/period-reporting.tsx": "R3 — reporting period workspace revisited for progress, review and corrected issues.",
   "src/components/safety/safety-workspace.tsx":
     "R1 — the project selector changes the crash map and its exact evidence context in place; hiding it in a sheet would separate the choice from the map and acquisition it controls.",
+  "src/components/measures/measure-fund-panel.tsx":
+    "R2 — the form edits one existing period's receipt and adopted forecast in place, opened by that row's Edit button and closed on save, beside the period table it changes.",
   /*
     MOVED 2026-08-14, not deleted. The `<form>` used to live inside
     `public-engagement-portal.tsx` as `SubmissionForm`, which made it the SECOND
@@ -154,6 +156,8 @@ const NOT_A_GUIDED_FLOW: Record<string, string> = {
     "R1 — list-coupled, RECLASSIFIED 2026-08-22. It sits directly above `ScenarioEntryRegistry` — already exempt here for the same reason — and adds entries to it. Its OPTIONS depend on that register's contents: `hasBaseline` removes \"baseline\" from the type list once one exists, so the composer cannot be understood apart from the list it is filling.",
   "src/components/invoicing/client-invoice-composer.tsx":
     "R1 — list-coupled, RECLASSIFIED 2026-08-22 (it was on the debt list as a bounded create; that reading was wrong). On `receivables-lane.tsx` it sits between the client's existing invoices ABOVE it and the unbilled-hours ledger BELOW it — a section the page itself titles \"The ledger behind the lines\" — and its Pull unbilled time button draws from exactly that ledger. A modal hides both the hours the lines are made of and the invoices already sent to that client, which is what stops a duplicate. `time-entry-composer.tsx` writes into the same ledger and is exempt for the same reason.",
+  "src/components/grants/program-catalog-section.tsx":
+    "R1 — list-coupled. One project choice on a catalog row, read against the projects that row already lists; covering the row hides what prevents a repeat.",
   "src/components/projects/project-spend-entry-form.tsx":
     "R1 — list-coupled. Spend is entered against the award's running total on the same screen.",
   "src/components/projects/project-estimated-cost-editor.tsx":

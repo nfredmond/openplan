@@ -118,10 +118,8 @@ export async function POST(request: NextRequest) {
     const finalRole = (acceptanceResult?.final_role as WorkspaceRole | undefined) ?? invitedRole;
     const membershipChanged = Boolean(acceptanceResult?.membership_changed);
 
-    // Land the teammate IN the workspace they were invited to. Without this the
-    // newest-first default selects their own auto-provisioned workspace (created
-    // at sign-up, so always newest), and the invited workspace stays out of
-    // reach until they find the switcher.
+    // Land the teammate IN the workspace they were invited to, even when this
+    // browser already holds an earlier choice.
     await writeActiveWorkspaceId(invitation.workspace_id).catch((error) => {
       audit.warn("workspace_invitation_active_set_failed", {
         invitationId: invitation.id,
