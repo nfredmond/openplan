@@ -1,0 +1,70 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+
+import { RtpCycleOverviewSummary } from "@/app/(app)/rtp/[rtpCycleId]/_components/rtp-cycle-overview-summary";
+import { RtpCyclePhaseControls } from "@/components/rtp/rtp-cycle-phase-controls";
+import { buildRtpCycleReadiness, buildRtpCycleWorkflowSummary } from "@/lib/rtp/catalog";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+
+const INTERNAL_WORDS = /_|\b(seeded|shell|preset|posture|phase default|records?|cycle-level|portfolio)\b/i;
+
+describe("the regional plan overview", () => {
+  it("names the phase in words when linked reports can be reset", () => {
+    render(
+      <RtpCyclePhaseControls
+        cycle={{ id: "cycle-1", status: "public_review" }}
+        linkedPacketReports={[{ id: "report-1", title: "Board report" }]}
+      />
+    );
+
+    expect(screen.getByText("Recommended report sections").nextElementSibling).toHaveTextContent("Public Review");
+    expect(screen.getByRole("checkbox", { name: /Reset linked reports to the recommended sections/ })).toBeChecked();
+    expect(document.body).not.toHaveTextContent(/public_review|preset|phase default/);
+
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "adopted" } });
+    expect(screen.getByText("Recommended report sections").nextElementSibling).toHaveTextContent("Adopted");
+  });
+
+  it.each(["draft", "public_review", "adopted"])("summarizes a %s plan without internal words", (status) => {
+    const cycle = {
+      geography_label: "Example region",
+      horizon_start_year: 2027,
+      horizon_end_year: 2050,
+      adoption_target_date: "2027-06-16",
+      public_review_open_at: "2026-12-14",
+      public_review_close_at: "2027-02-12",
+    };
+    const readiness = buildRtpCycleReadiness({
+      geographyLabel: cycle.geography_label,
+      horizonStartYear: cycle.horizon_start_year,
+      horizonEndYear: cycle.horizon_end_year,
+      adoptionTargetDate: cycle.adoption_target_date,
+      publicReviewOpenAt: cycle.public_review_open_at,
+      publicReviewCloseAt: cycle.public_review_close_at,
+    });
+    const { container } = render(
+      <RtpCycleOverviewSummary
+        chaptersState="ok"
+        chapterCount={7}
+        chapterReadyForReviewCount={2}
+        chapterCompleteCount={4}
+        projectLinksState="ok"
+        projectLinkCount={9}
+        fundingReadFailed={false}
+        fundedProjectCount={0}
+        likelyCoveredProjectCount={0}
+        unfundedProjectCount={2}
+        needNotSetProjectCount={7}
+        scenarioComparisonState="ok"
+        scenarioComparisonIndicatorCount={0}
+        scenarioComparisonReadyCount={0}
+        workflow={buildRtpCycleWorkflowSummary({ status, readiness })}
+        cycle={cycle}
+      />
+    );
+
+    expect(container).toHaveTextContent("0 more likely covered, 2 with a gap, 7 with no funding need set.");
+    expect(container.textContent).not.toMatch(INTERNAL_WORDS);
+  });
+});

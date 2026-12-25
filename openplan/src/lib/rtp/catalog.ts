@@ -500,18 +500,18 @@ export function buildRtpCycleWorkflowSummary({
   if (status === "adopted") {
     return {
       label: "Adopted cycle",
-      detail: "The cycle is marked adopted. Keep project, engagement, and funding linkages traceable as updates land.",
+      detail: "The plan is adopted. Keep its projects, comments and funding up to date.",
       tone: "success",
-      actionItems: ["Confirm the project portfolio is current.", "Keep report and adoption artifacts linked."],
+      actionItems: ["Check that the project list is current.", "Keep the adopted document and board reports linked."],
     };
   }
 
   if (status === "public_review") {
     return {
       label: "Public review active",
-      detail: "The cycle is in public review posture. Keep chapter and project comment windows explicit and time-bounded.",
+      detail: "The plan is out for public review. Give every comment period a start and end date.",
       tone: "info",
-      actionItems: ["Verify the public review window.", "Prepare comment-response and board packet outputs."],
+      actionItems: ["Check the public review dates.", "Prepare the comment responses and board report."],
     };
   }
 
@@ -526,9 +526,9 @@ export function buildRtpCycleWorkflowSummary({
 
   return {
     label: "Ready for build-out",
-    detail: "The cycle can now anchor project portfolio, chapter, engagement, and funding work.",
+    detail: "The area, years and dates are set. Add projects, chapters and public comments next.",
     tone: "success",
-    actionItems: ["Link projects into the cycle.", "Start chapter scaffolding.", "Attach public engagement windows."],
+    actionItems: ["Add projects to the plan.", "Start the chapters.", "Set up public comments."],
   };
 }
 

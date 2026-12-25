@@ -715,10 +715,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
         <article className="module-section-surface">
           <div className="module-section-header">
             <div className="module-section-heading">
-              <h2 className="min-w-0 break-words [overflow-wrap:anywhere] module-section-title">Cycle reports and artifacts</h2>
-              <p className="module-section-description">
-                Export the current cycle, chapter, portfolio, and engagement posture without waiting for deeper report-model integration.
-              </p>
+              <h2 className="min-w-0 break-words [overflow-wrap:anywhere] module-section-title">Reports and downloads</h2>
             </div>
             <span className="flex h-11 w-11 items-center justify-center rounded-[0.5rem] bg-amber-500/12 text-amber-700 dark:text-amber-300">
               <FileStack className="h-5 w-5" />
@@ -733,13 +730,13 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
               modelingCountyRunId={defaultModelingCountyRunId}
             />
             <Link href={`/rtp/${cycle.id}/document`} className="module-inline-action">
-              Open digital RTP document
+              Open plan document
             </Link>
             <Link href={`/api/rtp-cycles/${cycle.id}/export?format=html`} target="_blank" className="module-inline-action">
-              Open HTML export
+              Open printable page
             </Link>
             <Link href={`/api/rtp-cycles/${cycle.id}/export?format=pdf`} target="_blank" className="module-inline-action">
-              Open PDF export
+              Open PDF
             </Link>
           </div>
 
@@ -747,10 +744,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
             <div className="mt-4 space-y-3 rounded-[0.5rem] border border-border/70 bg-muted/25 px-4 py-4">
               <div>
                 <p className="text-label font-semibold text-muted-foreground">
-                  Existing packet records
-                </p>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  Review which RTP packet records already carry saved comparison context before opening them.
+                  Board reports
                 </p>
               </div>
               <div className="space-y-2">
@@ -765,15 +759,15 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
                         <p className="text-sm font-semibold text-foreground">{report.title}</p>
                         <p className="mt-1 text-xs text-muted-foreground">
                           {report.generatedAt
-                            ? `Latest packet generated ${formatRtpDateTime(report.generatedAt)}`
+                            ? `Last generated ${formatRtpDateTime(report.generatedAt)}`
                             : `Report updated ${formatRtpDateTime(report.updated_at)}`}
                         </p>
                       </div>
                       <div className="flex flex-wrap gap-2">
                         {report.comparisonDigest ? (
-                          <StatusBadge tone="info">Comparison-backed</StatusBadge>
+                          <StatusBadge tone="info">Includes scenario comparisons</StatusBadge>
                         ) : (
-                          <StatusBadge tone="neutral">No saved comparisons</StatusBadge>
+                          <StatusBadge tone="neutral">No scenario comparisons</StatusBadge>
                         )}
                       </div>
                     </div>

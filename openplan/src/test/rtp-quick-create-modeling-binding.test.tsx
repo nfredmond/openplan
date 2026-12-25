@@ -87,7 +87,7 @@ describe("RTP quick-create modeling evidence binding", () => {
       />
     );
 
-    expect(screen.getByText(/Assignment modeling evidence will be attached/i)).toBeInTheDocument();
+    expect(screen.getByText(/It includes the county modeling results/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /Create and generate draft packet/i }));
 
