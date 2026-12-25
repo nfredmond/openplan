@@ -291,6 +291,24 @@ function buildBurnColumn(inputs: ProjectPortfolioInputs, projectId: string): Por
   };
 }
 
+/** Everything read, and no budget that covers the project. Not the same as a read that failed. */
+export function hasNoProjectBudget(burn: PortfolioBurnColumn): boolean {
+  return burn.budgetAmount === null && burn.actualToDate !== null;
+}
+
+/** All the project's spending, including what no deliverable carries. */
+export function projectSpend(burn: PortfolioBurnColumn): ExactMoneyAmount | null {
+  return burn.actualToDate === null ? null : sumMoney([burn.actualToDate, burn.unlinkedSpend ?? 0]);
+}
+
+/** A whole percent that never rounds spending away or moves it across the budget. */
+export function percentUsedText(percent: number): string {
+  if (percent > 0 && percent < 1) return "Under 1%";
+  if (percent > 99 && percent < 100) return "99%";
+  if (percent > 100 && percent < 101) return "Over 100%";
+  return `${Math.round(percent)}%`;
+}
+
 /**
  * One row per project, in the order the caller listed them.
  *
