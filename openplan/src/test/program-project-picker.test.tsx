@@ -78,7 +78,7 @@ describe("the project picker on a program", () => {
 
   it.each([
     ["the server refuses", () => answer({ error: "Nothing was added." }, false), "Nothing was added."],
-    ["the connection drops", () => fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch")), /were not added.*still ticked/],
+    ["the connection drops", () => fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch")), /were not added.*still selected/],
   ])("keeps the ticks when %s", async (_name, arrange, message) => {
     arrange();
     render(<ProgramDetailControls {...props()} />);
@@ -93,20 +93,19 @@ describe("the project picker on a program", () => {
     expect(refresh).not.toHaveBeenCalled();
   });
 
-  it("removes one project and holds the rest of the page while it saves", async () => {
+  it("removes one project and holds the other project controls while it saves", async () => {
     let finish = (_value: unknown) => {};
     fetchMock.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
     render(<ProgramDetailControls {...props()} />);
     fireEvent.click(screen.getByRole("button", { name: "Remove Main Street repaving" }));
 
     expect(screen.getByText("Removing")).toBeInTheDocument();
-    // Saving the form now would send a project list that is out of date.
-    expect(screen.getByRole("button", { name: "Save program record" })).toBeDisabled();
+    expect(screen.getByRole("checkbox", { name: "River bridge" })).toBeDisabled();
 
     finish({ ok: true, json: async () => ({ removed: 1 }) });
     expect(await screen.findByText("Main Street repaving removed.")).toBeInTheDocument();
     expect(sent()).toMatchObject({ method: "DELETE", body: { projectIds: ["p-main"] } });
-    await waitFor(() => expect(screen.getByRole("button", { name: "Save program record" })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole("checkbox", { name: "River bridge" })).toBeEnabled());
   });
 
   it("shows the primary project without a remove control, and lets a link to a missing project go", () => {
@@ -125,25 +124,58 @@ describe("the project picker on a program", () => {
     expect(offered()).not.toContain("Oak Street sidewalks");
   });
 
-  it("saves the form with the projects now in the program, not those from when it opened", async () => {
-    const { rerender } = render(<ProgramDetailControls {...props()} />);
-    const base = props();
-    rerender(
-      <ProgramDetailControls {...base} selectedLinks={{ ...base.selectedLinks, relatedProjects: ["p-main", "p-elm"] }} />
-    );
+  it("sends no links when only the details changed, so a colleague's new links stay", async () => {
+    render(<ProgramDetailControls {...props()} />);
     answer({ ok: true });
-    // Making a listed project the primary one does not take it off the list.
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "2027 TIP, amended" } });
     fireEvent.change(screen.getByLabelText("Primary project"), { target: { value: "p-elm" } });
     fireEvent.click(screen.getByRole("button", { name: "Save program record" }));
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
-    expect(sent()).toMatchObject({ url: "/api/programs/program-1", method: "PATCH" });
+    expect(sent()).toMatchObject({
+      url: "/api/programs/program-1", method: "PATCH", body: { title: "2027 TIP, amended", projectId: "p-elm" },
+    });
+    expect(sent().body).not.toHaveProperty("links");
+    expect(sent().body).not.toHaveProperty("replaceLinkTypes");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Save program record" })).toBeEnabled());
+  });
+
+  it("sends the whole plan list, and only plans, once the plans change", async () => {
+    render(
+      <ProgramDetailControls
+        {...props({ plans: [{ id: "plan-1", title: "Plan" }, { id: "plan-2", title: "Second plan" }] })}
+      />
+    );
+    const save = screen.getByRole("button", { name: "Save program record" });
+    answer({ ok: true });
+    (screen.getByRole("option", { name: "Second plan" }) as HTMLOptionElement).selected = true;
+    fireEvent.change(screen.getByLabelText("Linked plans"));
+    fireEvent.click(save);
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(sent().body.replaceLinkTypes).toEqual(["plan"]);
     expect(sent().body.links).toEqual([
       { linkType: "plan", linkedId: "plan-1" },
-      { linkType: "project_record", linkedId: "p-main" },
-      { linkType: "project_record", linkedId: "p-elm" },
+      { linkType: "plan", linkedId: "plan-2" },
     ]);
-    await waitFor(() => expect(screen.getByRole("button", { name: "Save program record" })).toBeEnabled());
+
+    // Saved once, the plans are not sent again.
+    await waitFor(() => expect(save).toBeEnabled());
+    answer({ ok: true });
+    fireEvent.click(save);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(sent(1).body).not.toHaveProperty("links");
+    await waitFor(() => expect(save).toBeEnabled());
+  });
+
+  it("points to Projects when the workspace has none", () => {
+    const empty = { plans: [], reports: [], engagementCampaigns: [], relatedProjects: [] };
+    render(<ProgramDetailControls {...props({ projects: [], selectedLinks: empty })} />);
+
+    expect(screen.getByText(/This workspace has no projects yet\./)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open Projects" })).toHaveAttribute("href", "/projects");
+    expect(screen.queryByText("Every project is already here.")).not.toBeInTheDocument();
+    expect(screen.queryByText("Select projects below to add them.")).not.toBeInTheDocument();
   });
 
   it("sends no links at all when the program's links could not be read", async () => {

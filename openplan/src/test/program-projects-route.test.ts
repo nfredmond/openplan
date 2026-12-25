@@ -207,4 +207,54 @@ describe("/api/programs/[programId]/projects", () => {
     expect(projectLinks().sort()).toEqual([...PROJECTS].sort());
     expect(otherLinks()).toHaveLength(3);
   });
+
+  const savePlans = (linkIds: string[], replaceLinkTypes: string[] = ["plan"]) =>
+    PATCH(
+      request("PATCH", {
+        title: "2027 TIP, amended",
+        links: linkIds.map((linkedId) => ({ linkType: "plan", linkedId })),
+        replaceLinkTypes,
+      }),
+      context
+    );
+
+  it("replaces only the named kinds of link", async () => {
+    await add(PROJECTS);
+
+    expect((await savePlans([])).status).toBe(200);
+
+    expect(projectLinks().sort()).toEqual([...PROJECTS].sort());
+    expect(otherLinks().map((row) => row.link_type).sort()).toEqual(["engagement_campaign", "report"]);
+    expect(links(OTHER_PROGRAM)).toHaveLength(1);
+  });
+
+  it("puts back only the named kinds when a save fails part way", async () => {
+    await add(PROJECTS);
+    const before = links().map((row) => `${row.link_type}:${row.linked_id}`).sort();
+    db.fail("programs", "update");
+
+    expect((await savePlans([])).status).toBe(500);
+
+    expect(links().map((row) => `${row.link_type}:${row.linked_id}`).sort()).toEqual(before);
+  });
+
+  it("refuses links outside the named kinds, and a total past the limit", async () => {
+    expect((await savePlans([PLAN], ["report"])).status).toBe(400);
+
+    db.tables.program_links.push(
+      ...Array.from({ length: 498 }, (_, index) => ({
+        id: `full-${index}`,
+        program_id: PROGRAM,
+        link_type: "project_record",
+        linked_id: uuid("9", index + 1),
+        label: null,
+      }))
+    );
+    // 498 projects, a report and a campaign are 500 without any plan.
+    const refused = await savePlans([PLAN]);
+    expect(refused.status).toBe(409);
+    expect((await refused.json()).error).toContain("500 linked records");
+    expect(links()).toHaveLength(501);
+    expect(db.tables.programs[0].title).toBe("2027 TIP");
+  });
 });

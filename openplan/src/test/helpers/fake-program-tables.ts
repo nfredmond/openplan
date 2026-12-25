@@ -104,7 +104,7 @@ export function fakeProgramTables(tables: Record<string, Row[]>, userId: string)
   return {
     tables,
     /** Make every later read or write of one kind on a table fail. */
-    fail: (table: string, kind: "select" | "insert" | "delete", failure: Failure = { message: "statement timeout" }) => {
+    fail: (table: string, kind: "select" | "insert" | "update" | "delete", failure: Failure = { message: "statement timeout" }) => {
       failures.set(`${table}:${kind}`, failure);
     },
     client: { from, auth: { getUser: async () => ({ data: { user: { id: userId } } }) } },

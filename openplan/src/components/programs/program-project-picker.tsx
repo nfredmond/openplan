@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FolderKanban, Loader2, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -20,7 +21,6 @@ type ProgramProjectPickerProps = {
   unreadable: boolean;
   /** Another save, or the reload after one, is under way. */
   busy: boolean;
-  onSavingChange: (saving: boolean) => void;
   onSaved: () => void;
 };
 
@@ -38,7 +38,6 @@ export function ProgramProjectPicker({
   linkedProjectIds,
   unreadable,
   busy,
-  onSavingChange,
   onSaved,
 }: ProgramProjectPickerProps) {
   const [search, setSearch] = useState("");
@@ -92,7 +91,6 @@ export function ProgramProjectPicker({
 
   async function send(method: "POST" | "DELETE", projectIds: string[], key: string, failure: string) {
     setPending(key);
-    onSavingChange(true);
     setError(null);
     setMessage(null);
     try {
@@ -120,7 +118,6 @@ export function ProgramProjectPicker({
       return null;
     } finally {
       setPending(null);
-      onSavingChange(false);
     }
   }
 
@@ -130,7 +127,7 @@ export function ProgramProjectPicker({
       "POST",
       chosen,
       "add",
-      "The projects were not added. Your choices are still ticked. Check your connection and try again."
+      "The projects were not added. Your choices are still selected. Check your connection and try again."
     );
     if (!saved) return;
     setTicked(new Set());
@@ -183,7 +180,9 @@ export function ProgramProjectPicker({
           ) : null}
 
           {inProgram.length === 0 ? (
-            <EmptyState title="No projects yet" description="Tick projects below to add them." compact />
+            projects.length > 0 ? (
+              <EmptyState title="No projects yet" description="Select projects below to add them." compact />
+            ) : null
           ) : (
             <ul className={LIST_CLASS} aria-label="Projects in this program">
               {inProgram.map((project) => (
@@ -211,7 +210,14 @@ export function ProgramProjectPicker({
 
           <div className="space-y-3">
             <h3 className="text-sm font-semibold">Add projects</h3>
-            {available.length === 0 ? (
+            {projects.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                This workspace has no projects yet.{" "}
+                <Link href="/projects" className="font-medium text-foreground underline underline-offset-2">
+                  Open Projects
+                </Link>
+              </p>
+            ) : available.length === 0 ? (
               <p className="text-sm text-muted-foreground">Every project is already here.</p>
             ) : (
               <>

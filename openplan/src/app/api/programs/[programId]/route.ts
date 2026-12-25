@@ -44,10 +44,17 @@ const patchProgramSchema = z
     adoptionTargetAt: z.union([z.string().datetime(), z.null()]).optional(),
     summary: z.union([z.string().trim().max(4000), z.null()]).optional(),
     links: z.array(programLinkInputSchema).max(PROGRAM_LINKS_MAX).optional(),
+    /** The kinds `links` replaces. Every other kind stays as stored. Left out, `links` replaces them all. */
+    replaceLinkTypes: z.array(z.enum(PROGRAM_LINK_TYPES)).min(1).optional(),
   })
   .refine((value) => Object.values(value).some((item) => item !== undefined), {
     message: "At least one field must be updated",
-  });
+  })
+  .refine(
+    ({ links, replaceLinkTypes }) =>
+      !replaceLinkTypes || Boolean(links?.every((link) => replaceLinkTypes.includes(link.linkType))),
+    { message: "Links must be of the kinds being replaced" }
+  );
 
 type RouteContext = {
   params: Promise<{ programId: string }>;
@@ -647,6 +654,26 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       preparedLinks = linkValidation.preparedLinks ?? [];
     }
 
+    const { replaceLinkTypes } = parsed.data;
+    if (preparedLinks && replaceLinkTypes) {
+      const stored = await detailSupabase.from("program_links").select("link_type").eq("program_id", access.program.id);
+      if (stored.error || !stored.data) {
+        audit.error("program_links_count_failed", {
+          programId: access.program.id,
+          message: stored.error?.message ?? null,
+          code: stored.error?.code ?? null,
+        });
+        return NextResponse.json({ error: "Failed to load the current program links" }, { status: 500 });
+      }
+      const kept = stored.data.filter((link) => !replaceLinkTypes.includes(link.link_type)).length;
+      if (kept + preparedLinks.length > PROGRAM_LINKS_MAX) {
+        return NextResponse.json(
+          { error: `A program can hold ${PROGRAM_LINKS_MAX} linked records. Nothing was saved.` },
+          { status: 409 }
+        );
+      }
+    }
+
     const updatePayload: Record<string, unknown> = {};
     if (parsed.data.title !== undefined) updatePayload.title = parsed.data.title.trim();
     if (parsed.data.programType !== undefined) updatePayload.program_type = parsed.data.programType;
@@ -669,6 +696,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
             ownerId: access.program.id,
             createdBy: user.id,
             nextLinks: preparedLinks,
+            linkTypes: replaceLinkTypes,
           })
         : null;
 
@@ -709,6 +737,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
               ownerId: access.program.id,
               createdBy: user.id,
               links: linkReplacement.previousLinks,
+              linkTypes: replaceLinkTypes,
             })
           : null;
 

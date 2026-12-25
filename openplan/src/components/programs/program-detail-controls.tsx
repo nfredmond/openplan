@@ -68,6 +68,13 @@ function fromLocalDateTimeValue(value: string): string | null {
   return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
 }
 
+/** The kinds of link this form edits. The picker saves projects on its own. */
+const LINK_KINDS = ["plan", "report", "engagement_campaign"] as const;
+type LinkKind = (typeof LINK_KINDS)[number];
+
+const sameIds = (left: string[], right: string[]) =>
+  left.length === right.length && left.every((id) => right.includes(id));
+
 function readSelectedIds(event: React.ChangeEvent<HTMLSelectElement>) {
   return Array.from(event.target.selectedOptions).map((option) => option.value);
 }
@@ -96,16 +103,26 @@ export function ProgramDetailControls({
   const [fiscalYearEnd, setFiscalYearEnd] = useState(program.fiscal_year_end ? String(program.fiscal_year_end) : "");
   const [nominationDueAt, setNominationDueAt] = useState(toLocalDateTimeValue(program.nomination_due_at));
   const [adoptionTargetAt, setAdoptionTargetAt] = useState(toLocalDateTimeValue(program.adoption_target_at));
-  const [linkedPlanIds, setLinkedPlanIds] = useState<string[]>(selectedLinks.plans);
-  const [linkedReportIds, setLinkedReportIds] = useState<string[]>(selectedLinks.reports);
-  const [linkedCampaignIds, setLinkedCampaignIds] = useState<string[]>(selectedLinks.engagementCampaigns);
+  const [links, setLinks] = useState<Record<LinkKind, string[]>>({
+    plan: selectedLinks.plans,
+    report: selectedLinks.reports,
+    engagement_campaign: selectedLinks.engagementCampaigns,
+  });
+  const [savedLinks, setSavedLinks] = useState(links);
   const [isSaving, setIsSaving] = useState(false);
-  const [isSavingProjects, setIsSavingProjects] = useState(false);
   const [isRefreshing, startRefresh] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
+  function chooseLinks(kind: LinkKind, event: React.ChangeEvent<HTMLSelectElement>) {
+    const ids = readSelectedIds(event);
+    setLinks((current) => ({ ...current, [kind]: ids }));
+  }
+
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    // Only the kinds changed here are sent, so links another person saved since
+    // this page loaded stay in the program.
+    const changedKinds = LINK_KINDS.filter((kind) => !sameIds(links[kind], savedLinks[kind]));
     setError(null);
     setIsSaving(true);
 
@@ -125,19 +142,12 @@ export function ProgramDetailControls({
           fiscalYearEnd: fiscalYearEnd ? Number(fiscalYearEnd) : null,
           nominationDueAt: fromLocalDateTimeValue(nominationDueAt),
           adoptionTargetAt: fromLocalDateTimeValue(adoptionTargetAt),
-          // `links` replaces the whole set. The projects come from the current
-          // props, because the picker saves them on its own. Leaving `links` out
-          // keeps the stored links, which is right when they could not be read.
-          ...(linksUnreadable
-            ? {}
-            : {
-                links: [
-                  ...linkedPlanIds.map((linkedId) => ({ linkType: "plan", linkedId })),
-                  ...linkedReportIds.map((linkedId) => ({ linkType: "report", linkedId })),
-                  ...linkedCampaignIds.map((linkedId) => ({ linkType: "engagement_campaign", linkedId })),
-                  ...selectedLinks.relatedProjects.map((linkedId) => ({ linkType: "project_record", linkedId })),
-                ],
-              }),
+          ...(changedKinds.length > 0
+            ? {
+                replaceLinkTypes: changedKinds,
+                links: changedKinds.flatMap((kind) => links[kind].map((linkedId) => ({ linkType: kind, linkedId }))),
+              }
+            : {}),
         }),
       });
 
@@ -146,6 +156,7 @@ export function ProgramDetailControls({
         throw new Error(payload.error || "Failed to update program");
       }
 
+      setSavedLinks(links);
       startRefresh(() => router.refresh());
     } catch (submitError) {
       setError(submitError instanceof Error ? submitError.message : "Failed to update program");
@@ -163,7 +174,6 @@ export function ProgramDetailControls({
         linkedProjectIds={selectedLinks.relatedProjects}
         unreadable={projectsUnreadable || linksUnreadable}
         busy={isSaving || isRefreshing}
-        onSavingChange={setIsSavingProjects}
         onSaved={() => startRefresh(() => router.refresh())}
       />
 
@@ -349,8 +359,8 @@ export function ProgramDetailControls({
                   <select
                     id="program-control-plans"
                     multiple
-                    value={linkedPlanIds}
-                    onChange={(event) => setLinkedPlanIds(readSelectedIds(event))}
+                    value={links.plan}
+                    onChange={(event) => chooseLinks("plan", event)}
                     className="min-h-32 w-full rounded-xl border border-input bg-background px-3.5 py-3 text-sm shadow-xs outline-none focus-visible:border-[color:var(--focus-ring-light)] focus-visible:ring-3 focus-visible:ring-[color:var(--focus-ring-light)]/35"
                   >
                     {plans.map((option) => (
@@ -368,8 +378,8 @@ export function ProgramDetailControls({
                   <select
                     id="program-control-reports"
                     multiple
-                    value={linkedReportIds}
-                    onChange={(event) => setLinkedReportIds(readSelectedIds(event))}
+                    value={links.report}
+                    onChange={(event) => chooseLinks("report", event)}
                     className="min-h-32 w-full rounded-xl border border-input bg-background px-3.5 py-3 text-sm shadow-xs outline-none focus-visible:border-[color:var(--focus-ring-light)] focus-visible:ring-3 focus-visible:ring-[color:var(--focus-ring-light)]/35"
                   >
                     {reports.map((option) => (
@@ -389,8 +399,8 @@ export function ProgramDetailControls({
                   <select
                     id="program-control-campaigns"
                     multiple
-                    value={linkedCampaignIds}
-                    onChange={(event) => setLinkedCampaignIds(readSelectedIds(event))}
+                    value={links.engagement_campaign}
+                    onChange={(event) => chooseLinks("engagement_campaign", event)}
                     className="min-h-32 w-full rounded-xl border border-input bg-background px-3.5 py-3 text-sm shadow-xs outline-none focus-visible:border-[color:var(--focus-ring-light)] focus-visible:ring-3 focus-visible:ring-[color:var(--focus-ring-light)]/35"
                   >
                     {engagementCampaigns.map((option) => (
@@ -414,7 +424,7 @@ export function ProgramDetailControls({
             </p>
           ) : null}
 
-          <Button type="submit" disabled={isSaving || isSavingProjects || isRefreshing}>
+          <Button type="submit" disabled={isSaving}>
             {isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
             Save program record
           </Button>
