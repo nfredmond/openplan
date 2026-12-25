@@ -591,15 +591,15 @@ export default async function ProgramsPage({
         (packetSummary.attentionCount > 0 || packetSummary.linkedReportCount === 0)
     );
   }).length;
-  const opportunityQueueItems = fundingOpportunities
-    .filter((opportunity) => {
-      if (!opportunity.program_id) return true;
-      const packetSummary = packetSummaryByProgramId.get(opportunity.program_id);
-      return Boolean(
-        packetSummary &&
-          (packetSummary.attentionCount > 0 || packetSummary.linkedReportCount === 0)
-      );
-    })
+  const queuedOpportunities = fundingOpportunities.filter((opportunity) => {
+    if (!opportunity.program_id) return true;
+    const packetSummary = packetSummaryByProgramId.get(opportunity.program_id);
+    return Boolean(
+      packetSummary &&
+        (packetSummary.attentionCount > 0 || packetSummary.linkedReportCount === 0)
+    );
+  });
+  const opportunityQueueItems = queuedOpportunities
     .slice(0, 5)
     .map((opportunity) => {
       const packetSummary = opportunity.program_id
@@ -772,6 +772,7 @@ export default async function ProgramsPage({
             <ReportPacketCommandQueue
               title="Report preparation priorities"
               description="The most pressing report work across your programming cycles, ahead of the full list below."
+              total={packetQueuePrograms.length}
               items={packetQueuePrograms.slice(0, 5).map((program) => ({
                 key: program.id,
                 href: program.packetSummary.recommendedReport
@@ -979,6 +980,7 @@ export default async function ProgramsPage({
               <ReportPacketCommandQueue
                 title="Opportunities with report needs"
                 description="Open or upcoming calls whose program still needs a report written or refreshed."
+                total={queuedOpportunities.length}
                 items={opportunityQueueItems}
                 emptyLabel="No opportunity is waiting on a report right now."
               />

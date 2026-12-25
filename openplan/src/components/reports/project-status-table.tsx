@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { formatMoney } from "@/lib/money/format";
-import { PORTFOLIO_BURN_BASIS_LABELS, type ProjectPortfolioRow } from "@/lib/projects/portfolio";
+import type { ProjectPortfolioRow } from "@/lib/projects/portfolio";
 import { projectPhaseText, projectStatusText } from "@/lib/projects/status-report";
 import { calendarDayOf } from "@/lib/time/workspace-calendar";
 import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
@@ -70,12 +70,17 @@ export function ProjectStatusTable({
               </td>
               <td className="py-2.5 pr-3">
                 {burn.actualToDate !== null ? formatMoney(burn.actualToDate, { precision: "auto" }) : <NotAvailable />}
+                {burn.unlinkedSpend !== null ? (
+                  <p className="text-xs text-muted-foreground">
+                    {formatMoney(burn.unlinkedSpend, { precision: "auto" })} more is not linked to a deliverable
+                  </p>
+                ) : null}
               </td>
               <td className="py-2.5 pr-3">
                 {burn.burnPercent !== null ? (
                   <>
                     <p>{burn.burnPercent}%</p>
-                    <p className="text-xs text-muted-foreground">{burn.basis ? PORTFOLIO_BURN_BASIS_LABELS[burn.basis] : null}</p>
+                    <p className="text-xs text-muted-foreground">{burn.basis === "deliverable_budgets" ? "of the deliverable budgets" : "of the project budget"}</p>
                   </>
                 ) : (
                   <NotAvailable />
