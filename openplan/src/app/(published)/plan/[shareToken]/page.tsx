@@ -343,7 +343,7 @@ export default async function PublicRtpWhyPage({ params }: { params: Promise<{ s
       ) : null}
 
       {/*
-        The same token opens the full draft document. Linked from here because
+        The same token opens the full plan document. Linked from here because
         a resident given the "what we're funding" link would otherwise have no
         route to the plan text itself, and the two pages answer different
         questions about the same plan.
@@ -353,7 +353,7 @@ export default async function PublicRtpWhyPage({ params }: { params: Promise<{ s
           href={`/plan/${shareToken}/document`}
           className="font-semibold text-foreground underline underline-offset-4"
         >
-          Read the full draft plan
+          Read the full plan
         </a>
         <span className="text-muted-foreground">
           {": "}the plan&apos;s chapters, its financial element, and the full project lists.

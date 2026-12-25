@@ -48,16 +48,31 @@ export function describeGeocodingShortfall(
   reportedCount: number,
   geocodedCount: number
 ): string | null {
-  if (!Number.isFinite(reportedCount) || !Number.isFinite(geocodedCount)) return null;
-  if (reportedCount <= 0 || geocodedCount < 0 || geocodedCount > reportedCount) return null;
-  const missing = reportedCount - geocodedCount;
-  if (missing <= 0) return null;
+  const missing = crashesWithoutCoordinates(reportedCount, geocodedCount);
+  if (missing === null) return null;
   const share = Math.round((geocodedCount / reportedCount) * 1000) / 10;
   return (
     `${missing.toLocaleString("en-US")} of the ${reportedCount.toLocaleString("en-US")} reported crashes in this ` +
     `retrieval carry no coordinates from the source agency (${share}% were mapped). ` +
     SAFETY_GEOCODING_CAVEAT
   );
+}
+
+/** The same shortfall for a table built only from crashes with coordinates, whose totals leave the rest out. */
+export function describeCrashesLeftOutOfTable(reportedCount: number, geocodedCount: number): string | null {
+  const missing = crashesWithoutCoordinates(reportedCount, geocodedCount);
+  if (missing === null) return null;
+  return (
+    `${missing.toLocaleString("en-US")} of the ${reportedCount.toLocaleString("en-US")} reported crashes in this ` +
+    `retrieval ${missing === 1 ? "has" : "have"} no coordinates and ${missing === 1 ? "is" : "are"} not counted in this table.`
+  );
+}
+
+/** How many reported crashes carry no coordinates, or null when none or when the counts cannot be used. */
+function crashesWithoutCoordinates(reportedCount: number, geocodedCount: number): number | null {
+  if (!Number.isFinite(reportedCount) || !Number.isFinite(geocodedCount)) return null;
+  if (reportedCount <= 0 || geocodedCount < 0 || geocodedCount >= reportedCount) return null;
+  return reportedCount - geocodedCount;
 }
 
 /**

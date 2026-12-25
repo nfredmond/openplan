@@ -61,7 +61,7 @@ function place(overrides: Partial<PlaceBoundaryResponse>): PlaceBoundaryResponse
 function openToArea() {
   render(<RtpCycleCreator />);
   fireEvent.click(screen.getByTestId("rtp-cycle-creator-open"));
-  fireEvent.change(screen.getByLabelText("Cycle name"), { target: { value: "2050 RTP" } });
+  fireEvent.change(screen.getByLabelText("Plan name"), { target: { value: "2050 RTP" } });
   fireEvent.click(screen.getByRole("button", { name: /^Next/ }));
 }
 

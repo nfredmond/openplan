@@ -14,15 +14,20 @@ const paramsSchema = z.object({
 
 const RTP_CHAPTER_STATUSES = RTP_CHAPTER_STATUS_OPTIONS.map((option) => option.value) as [string, ...string[]];
 
+const CHAPTER_COLUMNS =
+  "id, rtp_cycle_id, chapter_key, title, section_type, status, sort_order, required, guidance, summary, content_markdown, updated_at";
+
 const patchChapterSchema = z
   .object({
+    /** The `updated_at` the editor started from. The save is refused if the chapter has changed since. */
+    expectedUpdatedAt: z.string().datetime({ offset: true }).optional(),
     title: z.string().trim().min(1).max(160).optional(),
     status: z.enum(RTP_CHAPTER_STATUSES).optional(),
     summary: z.union([z.string().trim().max(4000), z.null()]).optional(),
     guidance: z.union([z.string().trim().max(4000), z.null()]).optional(),
     contentMarkdown: z.union([z.string().trim().max(40000), z.null()]).optional(),
   })
-  .refine((value) => Object.values(value).some((item) => item !== undefined), {
+  .refine(({ expectedUpdatedAt: _expected, ...fields }) => Object.values(fields).some((item) => item !== undefined), {
     message: "At least one field must be updated",
   });
 
@@ -48,7 +53,13 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     const payload = patchChapterSchema.safeParse(payloadBody.data);
     if (!payload.success) {
       audit.warn("validation_failed", { issues: payload.error.issues });
-      return NextResponse.json({ error: "Invalid RTP chapter update payload" }, { status: 400 });
+      return NextResponse.json(
+        {
+          error:
+            "The chapter did not save. The title needs 1 to 160 characters. The summary and guidance can hold 4,000 each, and the chapter text 40,000.",
+        },
+        { status: 400 }
+      );
     }
 
     const supabase = await createClient();
@@ -97,11 +108,12 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     if (payload.data.guidance !== undefined) updates.guidance = payload.data.guidance;
     if (payload.data.contentMarkdown !== undefined) updates.content_markdown = payload.data.contentMarkdown;
 
+    const { expectedUpdatedAt } = payload.data;
     const { data: updatedChapter, error: updateError } = await supabase
       .from("rtp_cycle_chapters")
       .update(updates)
-      .eq("id", chapter.id)
-      .select("id, rtp_cycle_id, chapter_key, title, section_type, status, sort_order, required, guidance, summary, content_markdown, updated_at")
+      .match(expectedUpdatedAt === undefined ? { id: chapter.id } : { id: chapter.id, updated_at: expectedUpdatedAt })
+      .select(CHAPTER_COLUMNS)
       .single();
 
     if (updateError && isWriteFailure(updateError)) {
@@ -110,6 +122,27 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     }
 
     if (writeMatchedNoRows({ data: updatedChapter, error: updateError })) {
+      if (expectedUpdatedAt !== undefined) {
+        const { data: storedChapter, error: storedError } = await supabase
+          .from("rtp_cycle_chapters")
+          .select(CHAPTER_COLUMNS)
+          .eq("id", chapter.id)
+          .maybeSingle();
+        if (storedError) {
+          audit.error("chapter_conflict_lookup_failed", { message: storedError.message, code: storedError.code ?? null });
+          return NextResponse.json({ error: "The chapter did not save. Try again." }, { status: 500 });
+        }
+        if (!storedChapter) {
+          return NextResponse.json({ error: "RTP chapter not found" }, { status: 404 });
+        }
+        if (storedChapter.updated_at !== expectedUpdatedAt) {
+          audit.warn("chapter_update_conflict", { rtpCycleId: chapter.rtp_cycle_id, chapterId: chapter.id });
+          return NextResponse.json(
+            { error: "This chapter was changed after you opened it. Nothing was saved.", chapter: storedChapter },
+            { status: 409 }
+          );
+        }
+      }
       // The chapter row itself was read through the caller's client above and
       // the membership passed `plans.write`, so nothing matching here is the
       // database refusing an allowed write, not a chapter that does not exist.

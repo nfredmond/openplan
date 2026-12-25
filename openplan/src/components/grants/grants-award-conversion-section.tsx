@@ -90,6 +90,7 @@ export function GrantsAwardConversionSection({
                   <div>
                     <div className="flex flex-wrap gap-2">
                       <StatusBadge tone="warning">Award record missing</StatusBadge>
+                      {activeFocusedOpportunityId === opportunity.id ? <StatusBadge tone="info">Selected</StatusBadge> : null}
                       {opportunity.project ? <StatusBadge tone="info">{opportunity.project.name}</StatusBadge> : null}
                       {opportunity.program ? <StatusBadge tone="info">{opportunity.program.title}</StatusBadge> : null}
                     </div>

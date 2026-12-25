@@ -1,6 +1,6 @@
 import { assertCompleteFundingRead } from "@/lib/grants/award-handoff";
 import { redirect } from "next/navigation";
-import { StateBlock } from "@/components/ui/state-block";
+import { EmptyState, StateBlock } from "@/components/ui/state-block";
 import { OperatorDetail } from "@/components/ui/read-failure-notice";
 import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-membership-required";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
@@ -12,45 +12,28 @@ import {
   getRtpPacketPresetAlignment,
 } from "@/lib/reports/catalog";
 import { buildProjectGrantModelingEvidenceByProjectId } from "@/lib/grants/modeling-evidence";
+import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import { createClient } from "@/lib/supabase/server";
+import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import {
   buildRtpCycleReadiness,
   buildRtpCycleWorkflowSummary,
 } from "@/lib/rtp/catalog";
-import {
-  PACKET_FRESHNESS_DETAIL,
-  PACKET_FRESHNESS_LABELS,
-  PACKET_POSTURE_DETAIL,
-  PACKET_POSTURE_LABELS,
-} from "@/lib/reports/packet-labels";
+import { PACKET_FRESHNESS_LABELS } from "@/lib/reports/packet-labels";
+import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
 import {
   loadCurrentWorkspaceMembership,
 } from "@/lib/workspaces/current";
 import { RtpCycleCreator } from "@/components/rtp/rtp-cycle-creator";
 import { RtpRegistryOverview } from "./_components/rtp-registry-overview";
 import { RtpCycleRegistryTable } from "./_components/rtp-cycle-registry-table";
-import { RtpRegistryNextStep } from "./_components/rtp-registry-advisory-panel";
-import { RtpQueueOperationsBoard } from "./_components/rtp-queue-operations-board";
-import { buildRtpRegistryHref } from "./_components/_helpers";
 import {
-  buildPacketActivityTrace,
-  buildPacketFundingReview,
-  buildPacketScanCue,
-  buildPacketOperatorStatus,
-  buildPacketQueueTrace,
-  buildPacketQueueTraceState,
-  getPacketAttentionPriority,
-  getQueueTraceStatePriority,
-  looksLikePendingSchema,
-  matchesPacketAttentionFilter,
-  matchesQueueActionFilter,
-  matchesQueueTraceStateFilter,
-  normalizePacketAttentionFilter,
-  normalizeQueueActionFilter,
-  normalizeQueueTraceStateFilter,
-  normalizeRecentQueueFilter,
-} from "./_components/_packet-state";
-import type { DominantActionKey, RtpPacketReportRow } from "./_components/_types";
+  BOARD_PACKET_FILTERS,
+  boardPacketState,
+  PLAN_STAGE_FILTERS,
+  readFilter,
+} from "./_components/_helpers";
+import type { PacketAttention, RtpPacketReportRow } from "./_components/_types";
 import { moduleMetadata } from "@/lib/ui/page-title";
 
 export const metadata = moduleMetadata("Regional plan (RTP)");
@@ -58,9 +41,6 @@ export const metadata = moduleMetadata("Regional plan (RTP)");
 type RtpPageSearchParams = Promise<{
   status?: string;
   packet?: string;
-  recent?: string;
-  queueAction?: string;
-  queueTraceState?: string;
   archived?: string;
 }>;
 
@@ -184,10 +164,8 @@ function listFailedReadLabels(reads: ReadFailureLog): string {
 
 export default async function RtpPage({ searchParams }: { searchParams: RtpPageSearchParams }) {
   const filters = await searchParams;
-  const selectedPacketFilter = normalizePacketAttentionFilter(filters.packet);
-  const recentOnly = normalizeRecentQueueFilter(filters.recent);
-  const selectedQueueActionFilter = normalizeQueueActionFilter(filters.queueAction);
-  const selectedQueueTraceStateFilter = normalizeQueueTraceStateFilter(filters.queueTraceState);
+  const stage = readFilter(PLAN_STAGE_FILTERS, filters.status);
+  const packetFilter = readFilter(BOARD_PACKET_FILTERS, filters.packet);
   /*
     ARCHIVED PLANS ARE OFF BY DEFAULT (2026-08-11).
 
@@ -197,10 +175,10 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
     previous plan is. What changed is the default view. An agency that loads its
     last three plan updates in to read figures out of them ends up with a
     registry where the plan they are actually writing is the fourth row down.
-    They are one explicit click away, with their count on the button, and asking
-    for `?status=archived` still shows them.
+    They are one explicit click away, with their count beside the link, and
+    `?status=archived` lists only them.
   */
-  const showArchived = filters.archived === "1";
+  const showArchived = filters.archived === "1" || filters.status === "archived";
   const supabase = await createClient();
   const {
     data: { user },
@@ -222,7 +200,7 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
     );
   }
 
-  const [rtpCyclesResult, defaultModelingClaimResult] = await Promise.all([
+  const [rtpCyclesResult, defaultModelingClaimResult, calendar] = await Promise.all([
     // Scoped to the active workspace — RLS grants ALL memberships, so the
     // filter-free version merged every workspace's cycles into one registry
     // (2026-08-04: caught by the scoping guard after a hand review had
@@ -242,10 +220,11 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
       .not("county_run_id", "is", null)
       .order("decided_at", { ascending: false })
       .limit(1),
+    loadWorkspaceCalendar(supabase, membership.workspace_id),
   ]);
 
-  // A read that failed may not be rendered as an answer. The registry's own
-  // empty state says "No RTP cycles yet" — a claim about the workspace that a
+  // A read that failed may not be rendered as an answer. The page's own
+  // empty state says "No regional plans yet" — a claim about the workspace that a
   // broken query cannot make, and one that would send a planner off to re-create
   // a plan update that already exists. Classify first (a pending migration has a
   // truer thing to say), then collect and disclose what is left.
@@ -257,7 +236,7 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
     ? null
     : (((defaultModelingClaimResult.data ?? []) as ModelingClaimDecisionDefaultRow[])[0]?.county_run_id ?? null);
   const rtpCycleIds = ((rtpCyclesData ?? []) as RtpCycleRow[]).map((cycle) => cycle.id);
-  const [projectRtpLinksResult, initialPacketReportsResult, transcriptionCandidatesResult] = await Promise.all([
+  const [projectRtpLinksResult, packetReportsResult, transcriptionCandidatesResult] = await Promise.all([
     rtpCycleIds.length
       ? supabase
           .from("project_rtp_cycle_links")
@@ -267,7 +246,7 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
     rtpCycleIds.length
       ? supabase
           .from("reports")
-          .select("id, rtp_cycle_id, title, report_type, status, generated_at, latest_artifact_kind, metadata_json, updated_at")
+          .select("id, rtp_cycle_id, title, report_type, status, generated_at, latest_artifact_kind, updated_at")
           .in("rtp_cycle_id", rtpCycleIds)
           .eq("report_type", "board_packet")
           .order("updated_at", { ascending: false })
@@ -283,16 +262,6 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
           .limit(TRANSCRIPTION_COUNT_SCAN_LIMIT)
       : Promise.resolve({ data: [], error: null }),
   ]);
-
-  const packetReportsResult =
-    initialPacketReportsResult.error && looksLikePendingSchema(initialPacketReportsResult.error.message)
-      ? await supabase
-          .from("reports")
-          .select("id, rtp_cycle_id, title, report_type, status, generated_at, latest_artifact_kind, updated_at")
-          .in("rtp_cycle_id", rtpCycleIds)
-          .eq("report_type", "board_packet")
-          .order("updated_at", { ascending: false })
-      : initialPacketReportsResult;
 
   /*
     A read that FAILED leaves every cycle's transcription counts NULL, and the
@@ -430,7 +399,10 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
     linksByCycleId.set(link.rtp_cycle_id, current);
   }
 
-  classifyRead(reads, "the board packet records for these cycles", packetReportsResult);
+  // Without this read nobody can say which plans have a packet, so the page
+  // must not offer to make one: it could be a second copy.
+  const packetsUnavailable =
+    classifyRead(reads, "the board packet records for these cycles", packetReportsResult) !== "ok";
   const packetReports = packetReportsResult.error
     ? []
     : ((packetReportsResult.data ?? []) as RtpPacketReportRow[]);
@@ -460,7 +432,7 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
     packetSectionsByReportId.set(section.report_id, current);
   }
 
-  const statusFilteredCycles = ((rtpCyclesData ?? []) as RtpCycleRow[])
+  const allCycles = ((rtpCyclesData ?? []) as RtpCycleRow[])
     .map((cycle) => {
       const cycleLinks = linksByCycleId.get(cycle.id) ?? [];
       const packetReport = latestPacketReportByCycleId.get(cycle.id) ?? null;
@@ -479,54 +451,35 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
             generatedAt: packetReport.generated_at,
             // Report row writes happen during generation; compare freshness to the upstream RTP source.
             updatedAt: cycle.updated_at,
-          })
-        : {
-            label: PACKET_FRESHNESS_LABELS.NO_PACKET,
-            tone: "warning" as const,
-            detail: PACKET_FRESHNESS_DETAIL.NO_PACKET_FOR_CYCLE,
-          };
-      const packetPresetAlignment = packetReport
-        ? getRtpPacketPresetAlignment({
-            cycleStatus: cycle.status,
-            sections: packetSectionsForReport.map((section) => ({
-              sectionKey: section.section_key,
-              enabled: section.enabled,
-              sortOrder: section.sort_order,
-            })),
-          })
+          }).label
         : null;
-      const packetPresetPosture = !packetReport
-        ? {
-            label: PACKET_POSTURE_LABELS.NO_RECORD,
-            tone: "warning" as const,
-            detail: PACKET_POSTURE_DETAIL.NO_RECORD,
-          }
-        : packetFreshness.label === PACKET_FRESHNESS_LABELS.REFRESH_RECOMMENDED && packetPresetAlignment && !packetPresetAlignment.aligned
-          ? {
-              label: PACKET_POSTURE_LABELS.NEEDS_RESET,
-              tone: "warning" as const,
-              detail: `The latest packet is stale and its structure has diverged from the ${packetPresetAlignment.presetLabel.toLowerCase()} for this cycle phase.`,
-            }
-          : packetPresetAlignment
-            ? {
-                label: packetPresetAlignment.statusLabel,
-                tone: packetPresetAlignment.tone,
-                detail: packetPresetAlignment.detail,
-              }
-            : {
-                label: PACKET_POSTURE_LABELS.PRESET_UNKNOWN,
-                tone: "neutral" as const,
-                detail: PACKET_POSTURE_DETAIL.PRESET_UNKNOWN,
-              };
-      const packetNavigationHref = packetReport
-        ? getReportNavigationHref(packetReport.id, packetFreshness.label)
-        : `/rtp/${cycle.id}`;
-      const packetQueueTrace = buildPacketQueueTrace(packetReport);
-      const packetQueueTraceState = buildPacketQueueTraceState({
-        actedAt: packetQueueTrace.actedAt,
-        sortTimestamp: packetQueueTrace.sortTimestamp,
-        cycleUpdatedAt: cycle.updated_at,
-      });
+      // A layout that could not be read is not a changed layout. Only a layout
+      // known to differ is put back to the standard one.
+      const layoutChanged =
+        packetReport && !packetSectionsResult.error
+          ? !getRtpPacketPresetAlignment({
+              cycleStatus: cycle.status,
+              sections: packetSectionsForReport.map((section) => ({
+                sectionKey: section.section_key,
+                enabled: section.enabled,
+                sortOrder: section.sort_order,
+              })),
+            }).aligned
+          : false;
+      const packetAttention: PacketAttention =
+        packetFreshness === null
+          ? "missing"
+          : packetFreshness === PACKET_FRESHNESS_LABELS.NO_PACKET
+            ? "generate"
+            : packetFreshness === PACKET_FRESHNESS_LABELS.REFRESH_RECOMMENDED
+              ? layoutChanged
+                ? "reset"
+                : "refresh"
+              : "current";
+      const packetNavigationHref =
+        packetReport && packetFreshness
+          ? getReportNavigationHref(packetReport.id, packetFreshness)
+          : `/rtp/${cycle.id}`;
       const cycleFundingSummaries = cycleLinks.map((link) =>
         buildProjectFundingStackSummary(
           fundingProfileByProjectId.get(link.project_id) ?? null,
@@ -535,36 +488,6 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
           fundingInvoicesByProjectId.get(link.project_id) ?? []
         )
       );
-      const packetAttention = !packetReport
-        ? ("missing" as const)
-        : packetPresetPosture.label === PACKET_POSTURE_LABELS.NEEDS_RESET
-          ? ("reset" as const)
-          : packetFreshness.label === PACKET_FRESHNESS_LABELS.NO_PACKET
-            ? ("generate" as const)
-            : packetFreshness.label === PACKET_FRESHNESS_LABELS.REFRESH_RECOMMENDED
-            ? ("refresh" as const)
-            : ("current" as const);
-      const packetFundingReview = buildPacketFundingReview({
-        linkedProjectCount: cycleLinks.length,
-        fundedProjectCount: cycleFundingSummaries.filter((summary) => summary.status === "funded").length,
-        likelyCoveredProjectCount: cycleFundingSummaries.filter(
-          (summary) => summary.status !== "funded" && summary.pipelineStatus === "likely_covered"
-        ).length,
-        unfundedProjectCount: cycleFundingSummaries.filter(
-          (summary) => summary.pipelineStatus === "unfunded" || summary.pipelineStatus === "partially_covered"
-        ).length,
-        reimbursementInFlightCount: cycleFundingSummaries.filter(
-          (summary) => summary.reimbursementStatus === "in_review"
-        ).length,
-        outstandingReimbursementAmount: cycleFundingSummaries.reduce(
-          (sum, summary) => sum + summary.outstandingReimbursementAmount,
-          0
-        ),
-        uninvoicedAwardAmount: cycleFundingSummaries.reduce(
-          (sum, summary) => sum + summary.uninvoicedAwardAmount,
-          0
-        ),
-      });
       const grantsFollowThrough = resolveRtpFundingFollowThrough({
         unfundedAfterLikelyAmount: cycleFundingSummaries.reduce(
           (sum, summary) => sum + summary.unfundedAfterLikelyAmount,
@@ -607,33 +530,8 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
           (sum, summary) => sum + summary.uninvoicedAwardAmount,
           0
         ),
-        reimbursementInFlightCount: cycleFundingSummaries.filter(
-          (summary) => summary.reimbursementStatus === "in_review"
-        ).length,
         packetReport,
-        packetFreshness,
-        packetPresetPosture,
         packetAttention,
-        packetOperatorStatus: buildPacketOperatorStatus({
-          packetReport,
-          packetFreshness,
-          packetPresetPosture,
-          packetQueueTraceState,
-          packetFundingReview,
-        }),
-        packetFundingReview,
-        packetQueueTrace,
-        packetQueueTraceState,
-        packetActivityTrace: buildPacketActivityTrace({
-          packetReport,
-          packetFreshness,
-          packetAttention,
-        }),
-        packetScanCue: buildPacketScanCue({
-          packetAttention,
-          packetQueueTraceState,
-          packetFundingReview,
-        }),
         packetNavigationHref,
         grantsFollowThrough,
         readiness,
@@ -650,73 +548,17 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
           ? null
           : transcriptionByCycleId.get(cycle.id) ?? { acceptedCount: 0, waitingCount: 0 },
       };
-    })
-    .filter((cycle) => (filters.status ? cycle.status === filters.status : true));
-
-  // The archived count is taken BEFORE the default view hides them, because the
-  // button that offers them has to say how many there are.
-  const archivedCycleCount = statusFilteredCycles.filter((cycle) => cycle.status === "archived").length;
-
-  // Asking for the archived status explicitly is asking to see them; so is the
-  // toggle. Otherwise a previous plan stays out of the way of the current one.
-  const allCycles =
-    showArchived || filters.status === "archived"
-      ? statusFilteredCycles
-      : statusFilteredCycles.filter((cycle) => cycle.status !== "archived");
-
-  const packetAttentionCounts = {
-    reset: allCycles.filter((cycle) => cycle.packetAttention === "reset").length,
-    generate: allCycles.filter((cycle) => cycle.packetAttention === "generate").length,
-    refresh: allCycles.filter((cycle) => cycle.packetAttention === "refresh").length,
-    missing: allCycles.filter((cycle) => cycle.packetAttention === "missing").length,
-    current: allCycles.filter((cycle) => cycle.packetAttention === "current").length,
-  };
-
-  const queueActionScopedCycles = [...allCycles]
-    .filter((cycle) => matchesPacketAttentionFilter(selectedPacketFilter, cycle.packetAttention))
-    .filter((cycle) => (recentOnly ? cycle.packetQueueTrace.isRecent : true));
-
-  const queueActionCounts = {
-    createRecord: queueActionScopedCycles.filter((cycle) => cycle.packetQueueTrace.action === "create_record").length,
-    resetLayout: queueActionScopedCycles.filter((cycle) => cycle.packetQueueTrace.action === "reset_layout").length,
-    generateFirstArtifact: queueActionScopedCycles.filter(
-      (cycle) => cycle.packetQueueTrace.action === "generate_first_artifact"
-    ).length,
-    refreshArtifact: queueActionScopedCycles.filter((cycle) => cycle.packetQueueTrace.action === "refresh_artifact").length,
-  };
-
-  const queueTraceStateScopedCycles = queueActionScopedCycles.filter((cycle) =>
-    matchesQueueActionFilter(selectedQueueActionFilter, cycle.packetQueueTrace.action)
-  );
-
-  const queueTraceStateCounts = {
-    outpaced: queueTraceStateScopedCycles.filter((cycle) => cycle.packetQueueTraceState.state === "outpaced").length,
-    aligned: queueTraceStateScopedCycles.filter((cycle) => cycle.packetQueueTraceState.state === "aligned").length,
-    unrecorded: queueTraceStateScopedCycles.filter((cycle) => cycle.packetQueueTraceState.state === "unrecorded").length,
-  };
-
-  const typedCycles = queueTraceStateScopedCycles
-    .filter((cycle) => matchesQueueTraceStateFilter(selectedQueueTraceStateFilter, cycle.packetQueueTraceState.state))
-    .sort((left, right) => {
-      const priorityDelta = getPacketAttentionPriority(left.packetAttention) - getPacketAttentionPriority(right.packetAttention);
-      if (priorityDelta !== 0) {
-        return priorityDelta;
-      }
-
-      const queueTraceStateDelta =
-        getQueueTraceStatePriority(left.packetQueueTraceState.state) -
-        getQueueTraceStatePriority(right.packetQueueTraceState.state);
-      if (queueTraceStateDelta !== 0) {
-        return queueTraceStateDelta;
-      }
-
-      const queueTraceDelta = right.packetQueueTrace.sortTimestamp - left.packetQueueTrace.sortTimestamp;
-      if (queueTraceDelta !== 0) {
-        return queueTraceDelta;
-      }
-
-      return new Date(right.updated_at).getTime() - new Date(left.updated_at).getTime();
     });
+
+  // Each filter's counts say what choosing it would show, given the ones above it.
+  const archivedCycleCount = allCycles.filter((cycle) => cycle.status === "archived").length;
+  const listedCycles = showArchived ? allCycles : allCycles.filter((cycle) => cycle.status !== "archived");
+  const stageCycles = stage ? listedCycles.filter((cycle) => cycle.status === stage) : listedCycles;
+  // Newest change first, the order the query returned.
+  const typedCycles =
+    packetFilter && !packetsUnavailable
+      ? stageCycles.filter((cycle) => boardPacketState(cycle.packetAttention) === packetFilter)
+      : stageCycles;
 
   const draftCount = typedCycles.filter((cycle) => cycle.status === "draft").length;
   const publicReviewCount = typedCycles.filter((cycle) => cycle.status === "public_review").length;
@@ -732,93 +574,15 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
     0
   );
   const uninvoicedAwardTotal = typedCycles.reduce((sum, cycle) => sum + cycle.uninvoicedAwardAmount, 0);
-  const currentViewActionCounts = {
-    createPacket: typedCycles.filter((cycle) => cycle.packetAttention === "missing").length,
-    resetAndRegenerate: typedCycles.filter((cycle) => cycle.packetAttention === "reset").length,
-    generateFirstArtifact: typedCycles.filter((cycle) => cycle.packetAttention === "generate").length,
-    refreshArtifact: typedCycles.filter((cycle) => cycle.packetAttention === "refresh").length,
-    releaseReview: typedCycles.filter(
-      (cycle) => cycle.packetAttention === "current" && cycle.packetQueueTraceState.state === "aligned"
-    ).length,
-    traceFollowUp: typedCycles.filter(
-      (cycle) => cycle.packetAttention === "current" && cycle.packetQueueTraceState.state !== "aligned"
-    ).length,
-  };
-  // Plain names for each packet action. "Reset and regenerate packets" told a
-  // planner what the code does, not what they get.
-  const currentViewActions = [
-    { key: "createPacket", label: "Create missing packets", count: currentViewActionCounts.createPacket },
-    { key: "resetAndRegenerate", label: "Rebuild packets with the standard layout", count: currentViewActionCounts.resetAndRegenerate },
-    { key: "generateFirstArtifact", label: "Generate first packet files", count: currentViewActionCounts.generateFirstArtifact },
-    { key: "refreshArtifact", label: "Refresh out-of-date packets", count: currentViewActionCounts.refreshArtifact },
-    { key: "releaseReview", label: "Review current packets for release", count: currentViewActionCounts.releaseReview },
-    { key: "traceFollowUp", label: "Check packets changed since their last action", count: currentViewActionCounts.traceFollowUp },
-  ] satisfies Array<{ key: DominantActionKey; label: string; count: number }>;
-  const largestCurrentViewAction = [...currentViewActions].sort((left, right) => right.count - left.count)[0];
-  const actionHrefByKey: Record<DominantActionKey, string> = {
-    createPacket: buildRtpRegistryHref({
-      status: filters.status ?? null,
-      packet: "missing",
-      recent: recentOnly,
-      queueAction: selectedQueueActionFilter,
-      queueTraceState: selectedQueueTraceStateFilter,
-    }),
-    resetAndRegenerate: buildRtpRegistryHref({
-      status: filters.status ?? null,
-      packet: "reset",
-      recent: recentOnly,
-      queueAction: selectedQueueActionFilter,
-      queueTraceState: selectedQueueTraceStateFilter,
-    }),
-    generateFirstArtifact: buildRtpRegistryHref({
-      status: filters.status ?? null,
-      packet: "generate",
-      recent: recentOnly,
-      queueAction: selectedQueueActionFilter,
-      queueTraceState: selectedQueueTraceStateFilter,
-    }),
-    refreshArtifact: buildRtpRegistryHref({
-      status: filters.status ?? null,
-      packet: "refresh",
-      recent: recentOnly,
-      queueAction: selectedQueueActionFilter,
-      queueTraceState: selectedQueueTraceStateFilter,
-    }),
-    releaseReview: buildRtpRegistryHref({
-      status: filters.status ?? null,
-      packet: "current",
-      recent: recentOnly,
-      queueAction: selectedQueueActionFilter,
-      queueTraceState: "aligned",
-    }),
-    traceFollowUp: buildRtpRegistryHref({
-      status: filters.status ?? null,
-      packet: "current",
-      recent: recentOnly,
-      queueAction: selectedQueueActionFilter,
-      queueTraceState: selectedQueueTraceStateFilter === "all" ? "outpaced" : selectedQueueTraceStateFilter,
-    }),
-  };
-  const currentFundingReviewCount = typedCycles.filter(
-    (cycle) => cycle.packetAttention === "current" && cycle.packetFundingReview.needsAttention
-  ).length;
-  const currentFundingGapReviewCount = typedCycles.filter(
-    (cycle) => cycle.packetAttention === "current" && cycle.packetFundingReview.label === "Funding gap review"
-  ).length;
-  const currentReimbursementFollowThroughCount = typedCycles.filter(
-    (cycle) =>
-      cycle.packetAttention === "current" &&
-      (cycle.uninvoicedAwardAmount > 0 || cycle.outstandingReimbursementAmount > 0 || cycle.reimbursementInFlightCount > 0)
-  ).length;
+  const noPlansYet = !rtpCyclesReadFailed && allCycles.length === 0;
 
   return (
     <section className="module-page">
       {/*
         Disclosed above the registry, because everything below it is counted
-        from these reads. The registry table's own empty state reads "No RTP
-        cycles yet" — a claim about this workspace — so when the cycle read is
-        the one that failed the notice says so in its own words rather than
-        letting that sentence stand as the answer. The database's message is
+        from these reads. "No regional plans yet" is a claim about this
+        workspace, so when the cycle read is the one that failed the notice says
+        so in its own words and that sentence is not shown. The database's message is
         on the page for an operator to act on, folded into OperatorDetail.
 
         WHY THIS DOES NOT USE `reads.describe()`. That sentence promises
@@ -867,13 +631,11 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
 
       <RtpRegistryOverview
         actions={
-          // The id stays on this wrapper, which the page owns, so links to
-          // #create-rtp-cycle from the registry table's empty state still land
-          // on the button.
           <div id="create-rtp-cycle" className="scroll-mt-24">
             <RtpCycleCreator />
           </div>
         }
+        showFigures={!noPlansYet}
         cycleCount={typedCycles.length}
         draftCount={draftCount}
         publicReviewCount={publicReviewCount}
@@ -888,72 +650,27 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
         uninvoicedAwardTotal={uninvoicedAwardTotal}
       />
 
-      <div className="module-grid-layout mt-6 gap-6 xl:grid-cols-[minmax(0,1.35fr)_minmax(24rem,0.9fr)]">
+      {noPlansYet ? (
+        <EmptyState
+          title="No regional plans yet"
+          description="Start one with a name."
+        />
+      ) : rtpCyclesReadFailed ? null : (
         <RtpCycleRegistryTable
           typedCycles={typedCycles}
-          allCyclesCount={allCycles.length}
-          recentQueueCyclesCount={allCycles.filter((cycle) => cycle.packetQueueTrace.isRecent).length}
-          filtersStatus={filters.status ?? null}
-          selectedPacketFilter={selectedPacketFilter}
-          recentOnly={recentOnly}
+          listedCycles={listedCycles}
+          stageCycles={stageCycles}
+          stage={stage}
+          packetFilter={packetFilter}
           showArchived={showArchived}
           archivedCycleCount={archivedCycleCount}
+          packetsUnavailable={packetsUnavailable}
+          canMakePackets={canAccessWorkspaceAction("reports.write", membership.role)}
+          calendar={calendar.readError ? null : calendar}
           transcriptionCountsUnavailable={transcriptionReadFailed}
           transcriptionCountsTruncated={transcriptionCountsTruncated}
-          selectedQueueActionFilter={selectedQueueActionFilter}
-          selectedQueueTraceStateFilter={selectedQueueTraceStateFilter}
-          packetAttentionCounts={packetAttentionCounts}
-          queueActionScopedCyclesCount={queueActionScopedCycles.length}
-          queueActionCounts={queueActionCounts}
-          queueTraceStateScopedCyclesCount={queueTraceStateScopedCycles.length}
-          queueTraceStateCounts={queueTraceStateCounts}
-          currentFundingReviewCount={currentFundingReviewCount}
-          currentFundingGapReviewCount={currentFundingGapReviewCount}
-          currentReimbursementFollowThroughCount={currentReimbursementFollowThroughCount}
         />
-
-        <div className="space-y-4">
-          <RtpRegistryNextStep
-            action={largestCurrentViewAction}
-            href={largestCurrentViewAction ? actionHrefByKey[largestCurrentViewAction.key] : null}
-          />
-
-          <RtpQueueOperationsBoard
-            packetAttentionCounts={packetAttentionCounts}
-            resetCycleIds={allCycles.filter((cycle) => cycle.packetAttention === "reset").map((cycle) => cycle.id)}
-            missingCycleIds={allCycles.filter((cycle) => cycle.packetAttention === "missing").map((cycle) => cycle.id)}
-            generateFirstReportIds={[
-              ...new Set(
-                allCycles
-                  .filter((cycle) => cycle.packetAttention === "generate")
-                  .map((cycle) => cycle.packetReport?.id)
-                  .filter((reportId): reportId is string => Boolean(reportId))
-              ),
-            ]}
-            refreshReportIds={[
-              ...new Set(
-                allCycles
-                  .filter(
-                    (cycle) =>
-                      cycle.packetAttention === "reset" ||
-                      cycle.packetAttention === "refresh"
-                  )
-                  .map((cycle) => cycle.packetReport?.id)
-                  .filter((reportId): reportId is string => Boolean(reportId))
-              ),
-            ]}
-            generateReportIds={allCycles
-              .filter((cycle) => cycle.packetAttention === "generate")
-              .map((cycle) => cycle.packetReport?.id)
-              .filter((reportId): reportId is string => Boolean(reportId))}
-            refreshOnlyReportIds={allCycles
-              .filter((cycle) => cycle.packetAttention === "refresh")
-              .map((cycle) => cycle.packetReport?.id)
-              .filter((reportId): reportId is string => Boolean(reportId))}
-            modelingCountyRunId={defaultModelingCountyRunId}
-          />
-        </div>
-      </div>
+      )}
     </section>
   );
 }

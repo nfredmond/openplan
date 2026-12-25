@@ -941,16 +941,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
         generationMode: artifactMetadata.generationMode,
         sourceContext: artifactMetadata.sourceContext,
       });
-      const nextMetadataJson = {
-        ...appendArtifactHistory(report.metadata_json, artifactHistoryEntry),
-        queueTrace: {
-          action: report.generated_at ? "refresh_artifact" : "generate_first_artifact",
-          actedAt: generatedAt,
-          actorUserId: user.id,
-          source: "reports.generate",
-          detail: report.generated_at ? "Refreshed RTP packet artifact." : "Generated first RTP packet artifact.",
-        },
-      };
+      const nextMetadataJson = appendArtifactHistory(report.metadata_json, artifactHistoryEntry);
 
       const reportUpdateResult = await finishReportGeneration({
         client: supabase, reportId: report.id, reportUpdatedAt: report.updated_at,
@@ -1404,18 +1395,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
         generationMode: artifactMetadata.generationMode,
         sourceContext: artifactMetadata.sourceContext,
       });
-      const nextMetadataJson = {
-        ...appendArtifactHistory(report.metadata_json, artifactHistoryEntry),
-        queueTrace: {
-          action: report.generated_at ? "refresh_artifact" : "generate_first_artifact",
-          actedAt: generatedAt,
-          actorUserId: user.id,
-          source: "reports.generate",
-          detail: report.generated_at
-            ? "Refreshed campaign packet artifact."
-            : "Generated first campaign packet artifact.",
-        },
-      };
+      const nextMetadataJson = appendArtifactHistory(report.metadata_json, artifactHistoryEntry);
 
       const reportUpdateResult = await finishReportGeneration({
         client: supabase, reportId: report.id, reportUpdatedAt: report.updated_at,
@@ -2938,16 +2918,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
       generationMode: artifactMetadata.generationMode,
       sourceContext: artifactMetadata.sourceContext,
     });
-    const nextMetadataJson = {
-      ...appendArtifactHistory(report.metadata_json, artifactHistoryEntry),
-      queueTrace: {
-        action: report.generated_at ? "refresh_artifact" : "generate_first_artifact",
-        actedAt: generatedAt,
-        actorUserId: user.id,
-        source: "reports.generate",
-        detail: report.generated_at ? "Refreshed report artifact." : "Generated first report artifact.",
-      },
-    };
+    const nextMetadataJson = appendArtifactHistory(report.metadata_json, artifactHistoryEntry);
 
     const reportUpdate = {
       status: "generated" as const, generated_at: generatedAt,

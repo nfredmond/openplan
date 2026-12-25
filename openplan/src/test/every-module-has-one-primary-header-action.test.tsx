@@ -353,7 +353,7 @@ const MODULES: ModuleUnderTest[] = [
   {
     module: "/rtp",
     header: "page-header",
-    label: "New RTP cycle",
+    label: "New regional plan",
     reaches: "create-rtp-cycle",
     render: () => RtpPage({ searchParams: emptyParams() }),
   },
