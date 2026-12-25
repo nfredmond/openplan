@@ -2,6 +2,7 @@
 import {useEffect,useState} from "react";
 import {downloadAuthenticatedArtifact} from "@/lib/export/download";
 import {Button} from "@/components/ui/button";
+import {TechnicalDetails,workProgramWord} from "./display";
 const formats = ["html","pdf","xlsx"] as const;
 type Format = typeof formats[number];
 type State = {status:string; job?:{failure_detail?:string};artifact?:{checksum:string|null}};
@@ -50,5 +51,5 @@ export function WorkProgramExports({programId,revision,packet}:{programId:string
     } catch(e) {setError(e instanceof Error?e.message:"Preparation unavailable");}
     finally {setBusy(false);setGeneration(value=>value+1);}
   }
-  return <div className="space-y-2"><Button type="button" variant="outline" disabled={busy || (packet?.audience === "public" && !packet.publicReviewed)} onClick={()=>void prepare()}>{busy?"Queuing review files…":"Prepare or retry review files"}</Button><p className="text-xs">Rendering continues in the Documents worker after leaving this page. Each file uses this saved revision.</p>{error&&<p role="alert">{error}</p>}<ul className="space-y-2">{formats.map(format=><li key={format}>{states[format]?.status==="succeeded"&&states[format]?.artifact?.checksum?<><Button type="button" variant="outline" disabled={downloading!==null} onClick={()=>void download(format)}>{downloading===format?"Downloading…":`Download ${format.toUpperCase()}`}</Button><p className="break-all text-xs">File SHA-256: {states[format]?.artifact?.checksum}</p></>:<span>{format.toUpperCase()}: {states[format]?.status??"Loading status"}{states[format]?.job?.failure_detail?` (${states[format]?.job?.failure_detail})`:""}</span>}</li>)}</ul></div>;
+  return <div className="space-y-2"><Button type="button" variant="outline" disabled={busy || (packet?.audience === "public" && !packet.publicReviewed)} onClick={()=>void prepare()}>{busy?"Queuing review files…":"Prepare or retry review files"}</Button><p className="text-xs">You can leave this page while files are being made. Each file uses this saved revision.</p>{error&&<p role="alert">{error}</p>}<ul className="space-y-2">{formats.map(format=><li key={format}>{states[format]?.status==="succeeded"&&states[format]?.artifact?.checksum?<><Button type="button" variant="outline" disabled={downloading!==null} onClick={()=>void download(format)}>{downloading===format?"Downloading…":`Download ${format.toUpperCase()}`}</Button><TechnicalDetails>File checksum (SHA-256): {states[format]?.artifact?.checksum}</TechnicalDetails></>:<span>{format.toUpperCase()}: {!states[format]?"Checking":states[format].status==="succeeded"?"Finished, but the file is not available yet":workProgramWord(states[format].status)}{states[format]?.job?.failure_detail?` (${states[format]?.job?.failure_detail})`:""}</span>}</li>)}</ul></div>;
 }
