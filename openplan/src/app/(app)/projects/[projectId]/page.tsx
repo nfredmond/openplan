@@ -204,6 +204,9 @@ export default async function ProjectDetailPage({
   const { binding: stageGateBinding, unavailableReason: reviewUnavailableReason } =
     resolveBoundStageGateTemplate(workspaceData, workspaceRead.error);
 
+  // The clock and calendar every recorded time on this page is printed on.
+  const calendar = await loadWorkspaceCalendar(supabase, project.workspace_id);
+
   // The project's own corridors, for the backdrop-presence panel. Read through
   // the pending-schema fallback like every other optional table on this page, so
   // a deployment that has not applied the corridor migration renders a stated
@@ -1259,7 +1262,7 @@ export default async function ProjectDetailPage({
           spineRollup={projectSpineReadiness}
           stageGateSummary={stageGateSummary}
           reviewUnavailableReason={reviewUnavailableReason}
-          stageGateRunOptions={buildStageGateRunOptions(availableRunRows, recentRuns)}
+          stageGateRunOptions={buildStageGateRunOptions(availableRunRows, recentRuns, calendar.timeZone)}
           canRecordDecision={Boolean(stageGateBinding) && canAccessWorkspaceAction("stage_gates.decisions.write", projectRole)}
           identity={{
             id: project.id,
@@ -1273,6 +1276,7 @@ export default async function ProjectDetailPage({
           }}
           canWriteIdentity={canAccessWorkspaceAction("plans.write", projectRole)}
           workspaceHomeGeographyLabel={workspaceHomeGeographyLabel ?? ""}
+          timeZone={calendar.timeZone}
         />
       </PageTabPanel>
 
@@ -1298,7 +1302,7 @@ export default async function ProjectDetailPage({
             submittalsReadFailed={projectSubmittalsReadFailed}
             prioritizedSubmittals={prioritizedSubmittals}
             truncated={scheduleTruncated}
-            calendar={await loadWorkspaceCalendar(supabase, project.workspace_id)}
+            calendar={calendar}
             invoicesReadFailed={projectInvoicesReadFailed}
             deliverables={deliverables}
             deliverableReadState={deliverableReadState}
@@ -1311,7 +1315,7 @@ export default async function ProjectDetailPage({
 
       <PageTabPanel tabKey="funding" active={activeTab === "funding"}>
           <ProjectEstimatedCostEditor project={project} canWrite={canAccessWorkspaceAction("plans.write", projectRole)} documents={documentsLane.library.entries} estimateSource={documentsLane.estimateSource} />
-          <ProjectFundingPanel
+          <ProjectFundingPanel timeZone={calendar.timeZone}
             projectId={project.id}
             workspaceId={project.workspace_id}
             canWriteAwards={canAccessWorkspaceAction("programs.write", projectRole)}
@@ -1363,6 +1367,8 @@ export default async function ProjectDetailPage({
             snapshot={projectBudgetSnapshot}
             inputsUnavailable={budgetInputsUnavailable}
             pendingSchema={budgetInputs.pending}
+            spendEntries={budgetInputs.spendEntries}
+            canWriteSpend={canAccessWorkspaceAction("invoices.write", projectRole)}
             deliverableOptions={budgetInputs.deliverables.map((deliverable) => ({
               id: deliverable.id,
               title: deliverable.title,
@@ -1380,7 +1386,7 @@ export default async function ProjectDetailPage({
             canWrite={canAccessWorkspaceAction("plans.write", projectRole)}
           />
 
-          <ProjectEvidenceAndActivity
+          <ProjectEvidenceAndActivity timeZone={calendar.timeZone}
             dataHubMigrationPending={dataHubMigrationPending}
             linkedDatasets={linkedDatasets}
             linkedDatasetsReadFailed={datasetLinkLane.failed}
@@ -1396,7 +1402,7 @@ export default async function ProjectDetailPage({
             projectPlaceLabel={project.place_label ?? null}
           />
 
-          <ProjectDocumentsPanel library={documentsLane.library} projectId={project.id} canGenerateEvidenceBundle={canAccessWorkspaceAction("programs.write", projectRole)} />
+          <ProjectDocumentsPanel timeZone={calendar.timeZone} library={documentsLane.library} projectId={project.id} canGenerateEvidenceBundle={canAccessWorkspaceAction("programs.write", projectRole)} />
       </PageTabPanel>
 
       <PageTabPanel tabKey="record" active={activeTab === "record"}>
@@ -1415,10 +1421,11 @@ export default async function ProjectDetailPage({
             decisionsReadFailed={decisionsReadFailed}
             meetingsReadFailed={meetingsReadFailed}
             truncated={recordTruncated}
+            calendar={calendar}
             assigneeRoster={assigneeRoster}
           />
 
-          <ProjectActivityTimeline timelineItems={timelineItems} deliverableReadState={deliverableReadState} />
+          <ProjectActivityTimeline timeZone={calendar.timeZone} timelineItems={timelineItems} deliverableReadState={deliverableReadState} />
       </PageTabPanel>
     </section>
   );
