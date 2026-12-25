@@ -1,0 +1,102 @@
+/**
+ * Rename a workspace.
+ *
+ * The name typed at sign-up becomes the workspace name and is printed on
+ * exports and statements, so a typo needs a way out. This writes the name
+ * alone. The slug is an identifier and stays as it was.
+ *
+ * NOT AN ASSISTANT ACTION. The name stands for the agency on its documents, so
+ * a person changes it.
+ */
+
+import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
+import { BODY_LIMITS, readJsonWithLimit } from "@/lib/http/body-limit";
+import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
+import { createApiAuditLogger } from "@/lib/observability/audit";
+import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
+import { checkWorkspaceMembership } from "@/lib/workspaces/membership";
+
+const RENAME_ACTION = "workspace.configure";
+
+const renameSchema = z.object({
+  workspaceId: z.string().uuid(),
+  // 120 is the limit workspace creation uses. A name must hold a letter or a
+  // number: invisible characters alone would leave a blank name everywhere.
+  name: z
+    .string()
+    .trim()
+    .min(1)
+    .max(120)
+    .regex(/[\p{L}\p{N}]/u)
+    .regex(/^[^\p{Cc}\u2028\u2029]*$/u),
+});
+
+export async function PATCH(request: NextRequest) {
+  const audit = createApiAuditLogger("workspaces.name.set", request);
+  const startedAt = Date.now();
+
+  try {
+    const bodyResult = await readJsonWithLimit(request, BODY_LIMITS.smallJson);
+    if (!bodyResult.ok) {
+      return bodyResult.response;
+    }
+    if (bodyResult.parseError) {
+      return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+    }
+
+    const parsed = renameSchema.safeParse(bodyResult.data);
+    if (!parsed.success) {
+      return NextResponse.json({ error: "Enter a name of 1 to 120 characters." }, { status: 400 });
+    }
+    const { workspaceId, name } = parsed.data;
+
+    const supabase = await createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+
+    if (!user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const membership = await checkWorkspaceMembership(supabase, user.id, workspaceId);
+    if (!membership.ok) {
+      return membership.kind === "not_member"
+        ? NextResponse.json({ error: "Workspace not found" }, { status: 404 })
+        : NextResponse.json({ error: "Failed to verify workspace membership" }, { status: 500 });
+    }
+
+    if (!canAccessWorkspaceAction(RENAME_ACTION, membership.role)) {
+      return NextResponse.json(
+        { error: "Only a workspace owner or admin can change the name" },
+        { status: 403 }
+      );
+    }
+
+    const { data, error } = await createServiceRoleClient()
+      .from("workspaces")
+      .update({ name })
+      .eq("id", workspaceId)
+      .select("name")
+      .maybeSingle();
+
+    if (error) {
+      audit.error("workspace_name_write_failed", { workspaceId, userId: user.id, error });
+      return NextResponse.json({ error: "Could not save the name. Try again." }, { status: 500 });
+    }
+    if (!data) {
+      return NextResponse.json({ error: "Workspace not found" }, { status: 404 });
+    }
+
+    audit.info("workspace_name_set", {
+      workspaceId,
+      userId: user.id,
+      durationMs: Date.now() - startedAt,
+    });
+    return NextResponse.json({ workspaceId, name: data.name }, { status: 200 });
+  } catch (error) {
+    audit.error("workspace_name_unhandled_error", { durationMs: Date.now() - startedAt, error });
+    return NextResponse.json({ error: "Could not save the name. Try again." }, { status: 500 });
+  }
+}

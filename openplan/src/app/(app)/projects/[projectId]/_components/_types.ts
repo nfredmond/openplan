@@ -131,6 +131,8 @@ export type MilestoneRow = {
   target_date: string | null;
   actual_date: string | null;
   notes: string | null;
+  /** Set when an award's terms made this row: the award owns its title and dates. */
+  handoff_origin_revision_id?: string | null;
   created_at: string;
 };
 
@@ -147,6 +149,8 @@ export type SubmittalRow = {
   submitted_at: string | null;
   review_cycle: number;
   notes: string | null;
+  /** See MilestoneRow. */
+  handoff_origin_revision_id?: string | null;
   created_at: string;
 };
 

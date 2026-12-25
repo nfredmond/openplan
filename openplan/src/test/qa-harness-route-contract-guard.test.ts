@@ -499,10 +499,6 @@ const RUNTIME_COMPOSED_SELECTORS: ReadonlyArray<{ needle: string; reason: string
     reason: "workspace command board CTA assembled at runtime (lib/operations/workspace-summary.ts)",
   },
   {
-    needle: "Review current packet",
-    reason: "release-review CTA assembled at runtime from packet counts (lib/operations)",
-  },
-  {
     needle: "Invoice moved to internal review.",
     reason:
       "composed as `Invoice moved to ${nextStatus.replace(…)}.` (invoice-status-advance-button.tsx:81)",
