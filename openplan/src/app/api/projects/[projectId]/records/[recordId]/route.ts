@@ -558,9 +558,9 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         .eq("project_id", project.id)
         .maybeSingle();
       if (current.error) return NextResponse.json({ error: "The decision could not be read. Try again." }, { status: 503 });
-      if (!current.data) return NextResponse.json({ error: "Record not found" }, { status: 404 });
+      if (!current.data) return NextResponse.json({ error: "Decision not found" }, { status: 404 });
       const alreadyDecided = () =>
-        NextResponse.json({ error: "This decision already has an outcome. Record a new decision to change it." }, { status: 409 });
+        NextResponse.json({ error: "This decision already has an outcome. Add a new decision to change it." }, { status: 409 });
       if (current.data.status !== "proposed") return alreadyDecided();
 
       // An outcome is something that happened. Without a workspace time zone

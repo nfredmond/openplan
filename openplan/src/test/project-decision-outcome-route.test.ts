@@ -121,7 +121,7 @@ describe("recording a proposed decision's outcome", () => {
     const response = await patch({ ...APPROVED, status: "rejected" });
 
     expect(response.status).toBe(409);
-    expect((await response.json()).error).toBe("This decision already has an outcome. Record a new decision to change it.");
+    expect((await response.json()).error).toBe("This decision already has an outcome. Add a new decision to change it.");
     expect(row.status).toBe("approved");
   });
 

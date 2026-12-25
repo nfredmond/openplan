@@ -61,14 +61,14 @@ afterEach(() => vi.unstubAllGlobals());
 describe("a proposed decision", () => {
   it("offers an outcome only while it is proposed", () => {
     renderLog();
-    expect(screen.getAllByRole("button", { name: /^Record outcome/ }).map((button) => button.getAttribute("aria-label"))).toEqual([
-      "Record outcome for Preferred alternative",
+    expect(screen.getAllByRole("button", { name: /^Add outcome/ }).map((button) => button.getAttribute("aria-label"))).toEqual([
+      "Add outcome for Preferred alternative",
     ]);
   });
 
   it("asks for an outcome and a date, then sends them without the wording nobody edited", async () => {
     renderLog();
-    fireEvent.click(screen.getByRole("button", { name: "Record outcome for Preferred alternative" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add outcome for Preferred alternative" }));
     const form = screen.getByRole("form", { name: "Outcome of Preferred alternative" });
     const save = () => fireEvent.click(within(form).getByRole("button", { name: "Save outcome" }));
 
@@ -93,7 +93,7 @@ describe("a proposed decision", () => {
   it("keeps what was typed and shows the reason when the save is refused", async () => {
     fetchMock.mockResolvedValue({ ok: false, json: async () => ({ error: "This decision already has an outcome." }) });
     renderLog();
-    fireEvent.click(screen.getByRole("button", { name: /^Record outcome/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Add outcome/ }));
     fireEvent.change(screen.getByLabelText("Outcome"), { target: { value: "rejected" } });
     fireEvent.change(screen.getByLabelText("Date decided"), { target: { value: "2026-12-10" } });
     fireEvent.change(screen.getByLabelText("Reason"), { target: { value: "Cost doubled" } });
@@ -143,5 +143,5 @@ describe("a saved meeting", () => {
 
 it("offers a viewer neither control", () => {
   renderLog({ canWrite: false });
-  expect(screen.queryByRole("button", { name: /^(Record outcome|Edit)/ })).toBeNull();
+  expect(screen.queryByRole("button", { name: /^(Add outcome|Edit)/ })).toBeNull();
 });

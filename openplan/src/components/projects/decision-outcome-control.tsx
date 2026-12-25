@@ -53,7 +53,7 @@ export function DecisionOutcomeControl({
           type="button"
           variant="outline"
           size="sm"
-          aria-label={`Record outcome for ${title}`}
+          aria-label={`Add outcome for ${title}`}
           onClick={() => {
             const words = { rationale, impactSummary: impactSummary ?? "" };
             setInitial(words);
@@ -62,7 +62,7 @@ export function DecisionOutcomeControl({
             setOpen(true);
           }}
         >
-          Record outcome
+          Add outcome
         </Button>
       </div>
     );
