@@ -97,6 +97,9 @@ describe("an invitation can be refused", () => {
 
     expect(screen.getByRole("button", { name: /accept and join/i })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /decline/i })).toBeInTheDocument();
+    // The role is the invited person's, not everyone's.
+    expect(document.body).toHaveTextContent("Accepting adds your account to this workspace with the role above.");
+    expect(document.body).not.toHaveTextContent(/everyone in it/);
   });
 
   it("writes nothing merely because the invitation was opened", async () => {
