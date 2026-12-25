@@ -23,7 +23,7 @@ function renderWorkflow(state: Record<string, unknown>, rest: Record<string, unk
   vi.stubGlobal("fetch", vi.fn(async (url: string) => answer(url.includes("/workflow")
     ? { state: { ...emptyWorkflow, ...state }, events: [], assignments: [], members: [], ...rest }
     : { status: "not_prepared" })));
-  return render(<WorkProgramCalendar calendar={{ timeZone: "America/Los_Angeles", source: "workspace" }}>
+  return render(<WorkProgramCalendar calendar={{ timeZone: "America/Los_Angeles", source: "workspace_setting" }}>
     <WorkProgramWorkflow programId="program" userId="user" dirty={false} canWrite documents={[]} onAmendment={vi.fn()}
       preparation={{ latest: revision, revisions: [revision], sources: [] } as unknown as WorkProgramPreparation} />
   </WorkProgramCalendar>);
