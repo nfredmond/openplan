@@ -1,3 +1,4 @@
+import { withAwardObligation } from "@/lib/projects/award-obligation";
 import { formatWorkspaceRecordTime, loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { ManagedInvoiceFacts } from "@/components/grants/managed-invoice-facts";
 import { InvoiceRegisterAmounts } from "@/components/invoicing/invoice-register-amounts";
@@ -214,7 +215,7 @@ export async function ReimbursementLane({
     substantiationAwardIds.length > 0
       ? supabase
           .from("project_milestones")
-          .select("funding_award_id, milestone_type, status")
+          .select("funding_award_id, milestone_type, status, funding_awards(obligated_on)")
           .in("funding_award_id", substantiationAwardIds)
       : Promise.resolve(emptySubstantiationRead),
     substantiationAwardProjectIds.length > 0
@@ -245,7 +246,7 @@ export async function ReimbursementLane({
     ? summarizeAwardSubstantiation({
         awards: workspaceFundingAwards,
         managedOccurrences:!fulfillment.error && fulfillment.count===fulfillment.data?.length ? fulfillment.data : undefined,
-        milestones: (awardMilestonesResult.data ?? []) as FundingAwardSubstantiationMilestoneLike[],
+        milestones: ((awardMilestonesResult.data ?? []) as FundingAwardSubstantiationMilestoneLike[]).map(withAwardObligation),
         submittals: (awardSubmittalsResult.data ?? []) as FundingAwardSubstantiationSubmittalLike[],
       })
     : new Map<string, FundingAwardSubstantiationSummary>();

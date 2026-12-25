@@ -932,7 +932,7 @@ describe.each(FUNDING_READERS)("$name funding read disclosure and completeness",
     expect(screen.queryByText(failureTitle)).not.toBeInTheDocument();
     expect(screen.queryByText("Funding records unavailable")).not.toBeInTheDocument();
     const projections = {
-      funding_awards: "project_id, awarded_amount, match_amount, risk_flag, obligation_due_at, id, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at",
+      funding_awards: "project_id, awarded_amount, match_amount, risk_flag, obligation_due_at, obligated_on, id, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at",
       funding_opportunities: "project_id, decision_state, opportunity_status, expected_award_amount, has_source_backed_issuance",
       billing_invoice_records: "project_id, funding_award_id, status, amount, retention_percent, retention_amount, net_amount, due_date, award_handoff_revision_id, currency_code, handoff_applicable_revision_id",
     };

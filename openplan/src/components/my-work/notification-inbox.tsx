@@ -163,7 +163,7 @@ export function WorkNotificationInboxPanel({ inbox, sweepFreshness, advanceDays 
     );
   }
 
-  if (inbox.rows.length === 0) {
+  if (inbox.rows.length === 0 && !inbox.truncated) {
     // Only a HEALTHY sweep may leave the panel silent when there is nothing due
     // — that is the one state where an empty panel is honest. A sweep that has
     // never run, or has gone quiet, must say so rather than imply "nothing is
@@ -226,8 +226,8 @@ export function WorkNotificationInboxPanel({ inbox, sweepFreshness, advanceDays 
       </p>
       {inbox.truncated ? (
         <p className="module-note">
-          Showing the {inbox.rows.length} newest. There are more unread notices than this panel
-          lists.
+          {inbox.rows.length > 0 ? `Showing the ${inbox.rows.length} newest. ` : ""}
+          There are more unread notices than this panel lists.
         </p>
       ) : null}
       {failure ? (

@@ -1,3 +1,4 @@
+import { milestoneObligationMetOn, withAwardObligation } from "@/lib/projects/award-obligation";
 import type { ReadFailureLog } from "@/lib/ui/read-failures";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
 import type {
@@ -171,7 +172,7 @@ export async function loadProjectRecordLanes(
  * pending (apply the migration), failed (say so), or an answer.
  */
 const MILESTONE_COLUMNS =
-  "id, title, summary, milestone_type, phase_code, status, owner_label, assignee_user_id, target_date, actual_date, notes, handoff_origin_revision_id, created_at";
+  "id, title, summary, milestone_type, phase_code, status, owner_label, assignee_user_id, target_date, actual_date, notes, created_at, handoff_origin_revision_id, funding_awards(obligated_on)";
 const SUBMITTAL_COLUMNS =
   "id, title, submittal_type, status, agency_label, assignee_user_id, reference_number, due_date, submitted_at, review_cycle, notes, handoff_origin_revision_id, created_at";
 
@@ -217,7 +218,11 @@ export async function loadProjectScheduleLanes(
   const submittals = boundRows(submittalsPending ? [] : (submittalResult.data as SubmittalRow[] | null));
 
   return {
-    milestones: milestones.rows,
+    milestones: milestones.rows.map((row) =>
+      milestoneObligationMetOn(row)
+        ? { ...withAwardObligation(row), recorded: { status: row.status, actual_date: row.actual_date } }
+        : row
+    ),
     milestonesPending,
     milestonesReadFailed,
     submittals: submittals.rows,

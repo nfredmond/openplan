@@ -46,6 +46,7 @@ import { resolveWorkspaceCommandHref } from "@/lib/operations/grants-links";
 import { hasAnthropicAccess } from "@/lib/integrations/anthropic-access";
 import { withWorkspaceIntegrationContext } from "@/lib/integrations/workspace-keys";
 import { formatMoney } from "@/lib/money/format";
+import { isReadOnlyWorkspaceRole } from "@/lib/auth/role-matrix";
 import { loadMyWork, MY_WORK_SOURCES_BY_ID } from "@/lib/my-work/query";
 import type { MyWorkResult } from "@/lib/my-work/types";
 import { createClient } from "@/lib/supabase/server";
@@ -139,6 +140,7 @@ export default async function DashboardPage({
 
   const workspaceId = membership.workspace_id ?? "";
   const workspaceRole = membership.role ?? "member";
+  const isViewer = isReadOnlyWorkspaceRole(workspaceRole);
   const canManageWorkspace = workspaceRole === "owner" || workspaceRole === "admin";
 
   // One clock and one calendar for the whole render, so every window agrees
@@ -185,6 +187,7 @@ export default async function DashboardPage({
       dueBefore: boundary,
       now,
       timeZone,
+      readOnly: isViewer,
     }),
     // Dated work from the boundary forward, soonest first. Read separately so
     // a long overdue backlog cannot push every upcoming item past the cap.
@@ -233,9 +236,11 @@ export default async function DashboardPage({
   });
 
   // ── Needs you ──
+  // Every workspace next step changes a record, so a viewer is offered none.
+  const nextSteps = isViewer ? [] : operationsSummary.fullCommandQueue;
   const needsYou = withCommandActions(
     needsYouFromMyWork(backlog.items),
-    operationsSummary.fullCommandQueue.map((action) => ({ ...action, href: resolveWorkspaceCommandHref(action) }))
+    nextSteps.map((action) => ({ ...action, href: resolveWorkspaceCommandHref(action) }))
   );
   const needsYouFailed = [
     failedSentence(backlog.reads.all.map((failure) => failure.label)),
@@ -400,6 +405,7 @@ export default async function DashboardPage({
           failedSentence={needsYouFailed}
           incompleteSentence={needsYouCapped}
           moreHref="/my-work?scope=all_projects"
+          emptySentence={isViewer ? "Nothing here needs you." : undefined}
         />
         <ComingUpRail
           today={workspaceToday}

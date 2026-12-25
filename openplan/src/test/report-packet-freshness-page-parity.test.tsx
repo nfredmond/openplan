@@ -3,7 +3,7 @@ import { render } from "@testing-library/react";
 import type { ComponentPropsWithoutRef } from "react";
 import { describe, expect, it, vi } from "vitest";
 
-import { loadReportPacketFreshness } from "@/lib/reports/packet-freshness-loader";
+import { loadReportPacketFreshness, PACKET_FRESHNESS_REPORT_SELECT } from "@/lib/reports/packet-freshness-loader";
 import { createFakeSupabase, type Db } from "./helpers/fake-my-work-tables";
 import { buildFreshnessDb, trackRtpCycle, FRESH_WS, FRESH_P1, EARLIER, LATER } from "./helpers/report-freshness-fixtures";
 
@@ -188,7 +188,7 @@ describe("Project list uses the shared packet decision", () => {
     if (change === "jurisdiction" || change === "failed") expect(view.container.textContent).toContain(entry.freshness.detail);
     else expect(view.container.textContent).not.toContain(entry.freshness.detail);
     expect(view.container.textContent).toContain(change === "jurisdiction" ? "First action: refresh Current corridor packet" : "First action: review Current corridor packet");
-    expect(fake.selects.reports).toContain("report_artifacts!report_id(id, generated_at, metadata_json)");
+    expect(fake.selects.reports).toBe(PACKET_FRESHNESS_REPORT_SELECT);
     view.unmount();
   });
 });
