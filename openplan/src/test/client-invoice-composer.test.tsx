@@ -120,6 +120,31 @@ describe("ClientInvoiceComposer", () => {
     expect(totals.getByText("$1,350.00")).toBeInTheDocument();
   });
 
+  it("will not send a due date before the invoice date, and keeps what was typed", async () => {
+    const fetchMock = stubFetch();
+    render(<ClientInvoiceComposer {...baseProps} />);
+    fillRequiredHeader();
+    fireEvent.change(screen.getByLabelText(/Description \(line 1\)/), { target: { value: "Planning services" } });
+    fireEvent.change(screen.getByLabelText("Quantity"), { target: { value: "1" } });
+    fireEvent.change(screen.getByLabelText("Unit rate"), { target: { value: "100" } });
+    fireEvent.change(screen.getByLabelText("Invoice date"), { target: { value: "2026-12-10" } });
+    fireEvent.change(screen.getByLabelText("Due date"), { target: { value: "2026-12-01" } });
+    expect(screen.getByLabelText("Due date")).toHaveAttribute("min", "2026-12-10");
+
+    const form = screen.getByRole("button", { name: "Save client invoice" }).closest("form")!;
+    fireEvent.submit(form);
+    expect(screen.getByRole("alert")).toHaveTextContent("The due date cannot be before the invoice date.");
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Due date")).toHaveValue("2026-12-01");
+    expect(screen.getByLabelText("Invoice number")).toHaveValue("INV-2026-014");
+
+    fireEvent.change(screen.getByLabelText("Due date"), { target: { value: "2026-12-10" } });
+    fireEvent.submit(form);
+    await waitFor(() => expect(screen.getByText("Client invoice saved as draft.")).toBeInTheDocument());
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, { body: string }];
+    expect(JSON.parse(init.body)).toMatchObject({ invoiceDate: "2026-12-10", dueDate: "2026-12-10" });
+  });
+
   it("keeps an unchosen currency unassessed and submits an explicitly chosen different currency",async()=>{
     const fetchMock=stubFetch();render(<ClientInvoiceComposer {...baseProps}/>);
     expect(screen.getByLabelText("Invoice currency code")).toHaveValue("");

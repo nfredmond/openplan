@@ -20,6 +20,7 @@ import {
 } from "@/lib/invoicing/time-billing";
 import { formatMoney } from "@/lib/money/format";
 import { ENGAGEMENT_CURRENCY_DISCLOSURE, formatEngagementMoney, formatInvoiceMoney } from "@/lib/invoicing/invoice-currency";
+import { invoiceDateOrderProblem } from "@/lib/invoicing/request-dates";
 
 export type InvoiceClientOption = { id: string; name: string };
 export type InvoiceEngagementOption = {
@@ -334,6 +335,11 @@ export function ClientInvoiceComposer({
       setError("Enter the invoice currency as a three-letter code from the agreement.");
       return;
     }
+    const dateOrderProblem = invoiceDateOrderProblem({ invoiceDate, dueDate, periodStart, periodEnd });
+    if (dateOrderProblem) {
+      setError(dateOrderProblem);
+      return;
+    }
     setIsSaving(true);
     try {
       const response = await fetch("/api/invoicing/client-invoices", {
@@ -516,7 +522,7 @@ export function ClientInvoiceComposer({
                 <label htmlFor="client-invoice-due-date" className="text-sm font-medium">
                   Due date
                 </label>
-                <Input id="client-invoice-due-date" type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} />
+                <Input id="client-invoice-due-date" type="date" min={invoiceDate || undefined} value={dueDate} onChange={(event) => setDueDate(event.target.value)} />
               </div>
             </div>
 
@@ -531,7 +537,7 @@ export function ClientInvoiceComposer({
                 <label htmlFor="client-invoice-period-end" className="text-sm font-medium">
                   Period end
                 </label>
-                <Input id="client-invoice-period-end" type="date" value={periodEnd} onChange={(event) => setPeriodEnd(event.target.value)} />
+                <Input id="client-invoice-period-end" type="date" min={periodStart || undefined} value={periodEnd} onChange={(event) => setPeriodEnd(event.target.value)} />
               </div>
               <div className="space-y-2">
                 <label htmlFor="client-invoice-retention" className="text-sm font-medium">
