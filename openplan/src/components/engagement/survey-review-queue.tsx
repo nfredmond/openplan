@@ -22,11 +22,17 @@ type Answer = {
   answer_json: unknown;
 };
 type HistoryEntry = { id: string; actor_id: string | null; recorded_at: string; reason: string; before_json: unknown; after_json: unknown };
+type Decision = "approved" | "rejected";
 type ReviewPage = { sessions: Session[]; answers: Answer[]; waitingTotal: number; receivedTotal: number; page: number; pageCount: number };
 
 const NO_ANSWERS: Answer[] = [];
 const DEFAULT_REPLACEMENT = "[Withheld following staff review]";
 const STATUS_WORDS: Record<string, string> = { pending: "Waiting", flagged: "Flagged", approved: "Approved", rejected: "Withheld" };
+
+/** The responses that still need a person, and so the only ones a shared decision may cover. */
+function isWaiting(session: Session): boolean {
+  return session.status === "pending" || session.status === "flagged";
+}
 
 function statusWord(status: unknown): string {
   return (typeof status === "string" && STATUS_WORDS[status]) || "Unknown";
@@ -36,11 +42,17 @@ function answerField(value: unknown, field: string): unknown {
   return value && typeof value === "object" ? (value as Record<string, unknown>)[field] : undefined;
 }
 
+function versionKey(session: Session): string {
+  return `${session.id}:${session.updated_at}`;
+}
+
 async function saveReview(campaignId: string, body: Record<string, unknown>): Promise<void> {
   const response = await fetch(`/api/engagement/campaigns/${campaignId}/survey/review`, {
     method: "PATCH",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
+  }).catch(() => {
+    throw new Error("The server did not answer. Check this response before trying again.");
   });
   if (response.ok) return;
   const payload = (await response.json().catch(() => null)) as { error?: string } | null;
@@ -121,16 +133,27 @@ function ResponseCard({
   answers,
   campaignId,
   calendar,
+  selected,
+  reviewing,
+  locked,
+  onSelect,
+  onReviewing,
   onReviewed,
 }: {
   session: Session;
   answers: Answer[];
   campaignId: string;
   calendar: WorkspaceCalendar | null;
-  onReviewed: () => void;
+  selected: boolean;
+  /** Being reviewed on its own, which keeps it out of a shared decision. */
+  reviewing: boolean;
+  /** A shared decision is being saved. */
+  locked: boolean;
+  onSelect: (selected: boolean) => void;
+  onReviewing: (reviewing: boolean) => void;
+  onReviewed: (decision: Decision) => void;
 }) {
   const [history, setHistory] = useState<HistoryEntry[] | null>(null);
-  const [reviewing, setReviewing] = useState(false);
   const [reason, setReason] = useState("");
   const [redactions, setRedactions] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
@@ -140,12 +163,12 @@ function ResponseCard({
     [answers]
   );
 
-  async function review(status: "approved" | "rejected") {
+  async function review(status: Decision) {
     setBusy(true);
     setError(null);
     try {
       await saveReview(campaignId, { sessionId: session.id, expectedUpdatedAt: session.updated_at, status, reason, redactions });
-      onReviewed();
+      onReviewed(status);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "The review was not saved. Try again.");
     } finally {
@@ -174,10 +197,21 @@ function ResponseCard({
     });
   }
 
+  const received = formatWorkspaceRecordTime(session.created_at, calendar);
   return (
-    <article className="min-w-0 space-y-3 rounded-lg border border-border/70 p-4">
+    <article className={`min-w-0 space-y-3 rounded-lg border p-4 ${selected ? "border-primary bg-primary/5" : "border-border/70"}`}>
       <div className="flex flex-wrap items-center gap-2">
-        <h3 className="text-sm font-semibold">Response received {formatWorkspaceRecordTime(session.created_at, calendar)}</h3>
+        {isWaiting(session) ? (
+          <input
+            type="checkbox"
+            className="h-4 w-4"
+            aria-label={`Select the response received ${received}`}
+            checked={selected}
+            disabled={reviewing || locked}
+            onChange={(event) => onSelect(event.target.checked)}
+          />
+        ) : null}
+        <h3 className="text-sm font-semibold">Response received {received}</h3>
         <StatusBadge tone={engagementStatusTone(session.status)}>{statusWord(session.status)}</StatusBadge>
       </div>
 
@@ -242,15 +276,67 @@ function ResponseCard({
           <>
             <Button type="button" size="sm" disabled={busy || !reason.trim()} onClick={() => void review("approved")}>{busy ? "Saving…" : "Approve"}</Button>
             <Button type="button" size="sm" variant="outline" disabled={busy || !reason.trim()} onClick={() => void review("rejected")}>Withhold</Button>
-            <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => { setReviewing(false); setRedactions({}); }}>Cancel</Button>
+            <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => { onReviewing(false); setRedactions({}); }}>Cancel</Button>
           </>
         ) : (
-          <Button type="button" size="sm" variant="outline" onClick={() => setReviewing(true)}>Review this response</Button>
+          <Button type="button" size="sm" variant="outline" disabled={locked} onClick={() => onReviewing(true)}>Review this response</Button>
         )}
         {history ? null : <Button type="button" size="sm" variant="ghost" onClick={() => void loadHistory()}>Review history</Button>}
       </div>
     </article>
   );
+}
+
+/** One reason and one decision for every ticked response. It holds the typed reason, so typing redraws no cards. */
+function SharedDecision({
+  count,
+  selectable,
+  progress,
+  disabled,
+  onSelectAll,
+  onClear,
+  onDecide,
+}: {
+  count: number;
+  selectable: number;
+  progress: string | null;
+  disabled: boolean;
+  onSelectAll: () => void;
+  onClear: () => void;
+  /** Resolves true when every response was saved. */
+  onDecide: (decision: Decision, reason: string) => Promise<boolean>;
+}) {
+  const [reason, setReason] = useState("");
+  const decide = async (decision: Decision) => {
+    if (await onDecide(decision, reason)) setReason("");
+  };
+  return (
+    <div className={count > 0 ? "sticky bottom-0 z-10 space-y-2 rounded-lg border border-border bg-background p-3" : ""}>
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" size="sm" variant="outline" disabled={disabled || count === selectable} onClick={onSelectAll}>Select all {selectable} on this page</Button>
+        {count > 0 ? <Button type="button" size="sm" variant="ghost" disabled={disabled} onClick={onClear}>Clear selection</Button> : null}
+      </div>
+      {count > 0 ? (
+        <>
+          <label className="block text-sm">
+            Reason for the selected responses
+            <Textarea className="mt-1 max-h-32 min-h-11" maxLength={2000} disabled={disabled} value={reason} onChange={(event) => setReason(event.target.value)} />
+          </label>
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" size="sm" disabled={disabled || !reason.trim()} onClick={() => void decide("approved")}>{progress ?? `Approve ${count} selected`}</Button>
+            <Button type="button" size="sm" variant="outline" disabled={disabled || !reason.trim()} onClick={() => void decide("rejected")}>Withhold {count} selected</Button>
+          </div>
+        </>
+      ) : null}
+    </div>
+  );
+}
+
+function withMember(set: ReadonlySet<string>, id: string, present: boolean): ReadonlySet<string> {
+  const next = new Set(set);
+  if (present) next.add(id);
+  else next.delete(id);
+  return next;
 }
 
 export function SurveyReviewQueue({ campaignId, calendar = null }: { campaignId: string; calendar?: WorkspaceCalendar | null }) {
@@ -264,6 +350,11 @@ export function SurveyReviewQueue({ campaignId, calendar = null }: { campaignId:
   const requestKey = `${request}#${revision}`;
   const [answeredKey, setAnsweredKey] = useState<string | null>(null);
   const loading = answeredKey !== requestKey;
+  /** Ticked responses, each as the exact version that was on screen when it was ticked. */
+  const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
+  const [reviewing, setReviewing] = useState<ReadonlySet<string>>(new Set());
+  const [progress, setProgress] = useState<string | null>(null);
+  const [outcome, setOutcome] = useState<{ message: string; failures: { id: string; text: string }[] } | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -287,10 +378,48 @@ export function SurveyReviewQueue({ campaignId, calendar = null }: { campaignId:
     };
   }, [campaignId, request, requestKey]);
 
+  const selectable = (data?.sessions ?? []).filter((session) => isWaiting(session) && !reviewing.has(session.id));
+  const chosen = selectable.filter((session) => ticked.has(versionKey(session)));
+
   /** Reads the list again, and the results lower on the page, which count approved responses only. */
   function reload() {
     setRevision((current) => current + 1);
     router.refresh();
+  }
+
+  function open(next: { page: number; showAll?: boolean }) {
+    setTicked(new Set());
+    setReviewing(new Set());
+    setOutcome(null);
+    setPage(next.page);
+    if (next.showAll !== undefined) setShowAll(next.showAll);
+  }
+
+  /** Saves each ticked response in turn, against the version the reviewer read. */
+  async function decideChosen(status: Decision, reason: string): Promise<boolean> {
+    setOutcome(null);
+    const failures: { id: string; text: string }[] = [];
+    for (const [index, session] of chosen.entries()) {
+      setProgress(`Saving ${index + 1} of ${chosen.length}…`);
+      try {
+        await saveReview(campaignId, { sessionId: session.id, expectedUpdatedAt: session.updated_at, status, reason });
+      } catch (cause) {
+        const message = cause instanceof Error ? cause.message : "The review was not saved. Try again.";
+        failures.push({
+          id: session.id,
+          text: `Response received ${formatWorkspaceRecordTime(session.created_at, calendar)}: ${message.startsWith("Survey response changed") ? "It changed after you opened it. Read it again before you decide." : message}`,
+        });
+      }
+    }
+    const saved = chosen.length - failures.length;
+    setProgress(null);
+    setTicked(new Set());
+    setOutcome({
+      message: `${saved} response${saved === 1 ? "" : "s"} ${status === "approved" ? "approved" : "withheld"}.${failures.length > 0 ? ` ${failures.length} not saved.` : ""}`,
+      failures,
+    });
+    reload();
+    return failures.length === 0;
   }
 
   const answersBySession = useMemo(() => {
@@ -306,7 +435,7 @@ export function SurveyReviewQueue({ campaignId, calendar = null }: { campaignId:
           {data && data.receivedTotal > 0 ? `Survey responses: ${data.waitingTotal} waiting for review` : "Survey responses"}
         </h2>
         {data && data.receivedTotal > 0 ? (
-          <Button type="button" size="sm" variant="outline" disabled={loading} onClick={() => { setShowAll(!showAll); setPage(0); }}>
+          <Button type="button" size="sm" variant="outline" disabled={loading || progress !== null} onClick={() => open({ page: 0, showAll: !showAll })}>
             {showAll ? "Show waiting only" : `Show all ${data.receivedTotal}`}
           </Button>
         ) : null}
@@ -316,6 +445,17 @@ export function SurveyReviewQueue({ campaignId, calendar = null }: { campaignId:
         <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-destructive">
           <p>{error}</p>
           <Button type="button" size="sm" variant="outline" disabled={loading} onClick={() => setRevision((current) => current + 1)}>Try again</Button>
+        </div>
+      ) : null}
+
+      {outcome ? (
+        <div className="space-y-1 text-sm">
+          <p role="status">{outcome.message}</p>
+          {outcome.failures.length > 0 ? (
+            <ul aria-label="Responses not saved" className="space-y-1 text-destructive">
+              {outcome.failures.map((failure) => <li key={failure.id} className="break-words">{failure.text}</li>)}
+            </ul>
+          ) : null}
         </div>
       ) : null}
 
@@ -329,19 +469,42 @@ export function SurveyReviewQueue({ campaignId, calendar = null }: { campaignId:
           {data.sessions.length === 0 ? <p className="text-sm">Nothing is waiting for review.</p> : null}
           {data.sessions.map((session) => (
             <ResponseCard
-              key={`${session.id}:${session.updated_at}`}
+              key={versionKey(session)}
               session={session}
               answers={answersBySession.get(session.id) ?? NO_ANSWERS}
               campaignId={campaignId}
               calendar={calendar}
-              onReviewed={reload}
+              selected={chosen.includes(session)}
+              reviewing={reviewing.has(session.id)}
+              locked={progress !== null}
+              onSelect={(selected) => setTicked((current) => withMember(current, versionKey(session), selected))}
+              onReviewing={(own) => {
+                setReviewing((current) => withMember(current, session.id, own));
+                setTicked((current) => withMember(current, versionKey(session), false));
+              }}
+              onReviewed={(decision) => {
+                setReviewing((current) => withMember(current, session.id, false));
+                setOutcome({ message: decision === "approved" ? "Response approved." : "Response withheld.", failures: [] });
+                reload();
+              }}
             />
           ))}
+          {selectable.length > 0 ? (
+            <SharedDecision
+              count={chosen.length}
+              selectable={selectable.length}
+              progress={progress}
+              disabled={loading || progress !== null}
+              onSelectAll={() => setTicked(new Set(selectable.map(versionKey)))}
+              onClear={() => setTicked(new Set())}
+              onDecide={decideChosen}
+            />
+          ) : null}
           {data.pageCount > 1 ? (
             <div className="flex flex-wrap items-center gap-3 text-sm">
-              <Button type="button" size="sm" variant="outline" disabled={loading || data.page === 0} onClick={() => setPage(data.page - 1)}>Previous</Button>
+              <Button type="button" size="sm" variant="outline" disabled={loading || progress !== null || data.page === 0} onClick={() => open({ page: data.page - 1 })}>Previous</Button>
               <span>Page {data.page + 1} of {data.pageCount}</span>
-              <Button type="button" size="sm" variant="outline" disabled={loading || data.page + 1 >= data.pageCount} onClick={() => setPage(data.page + 1)}>Next</Button>
+              <Button type="button" size="sm" variant="outline" disabled={loading || progress !== null || data.page + 1 >= data.pageCount} onClick={() => open({ page: data.page + 1 })}>Next</Button>
             </div>
           ) : null}
         </>

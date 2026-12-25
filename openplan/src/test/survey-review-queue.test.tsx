@@ -143,3 +143,58 @@ describe("survey response review", () => {
     expect(screen.queryByRole("button", { name: "Next" })).toBeNull();
   });
 });
+
+describe("one reason for several survey responses", () => {
+  const REASON = "Reason for the selected responses";
+  const pick = (day: number) => fireEvent.click(screen.getByRole("checkbox", { name: new RegExp(`October ${day}, 2026`) }));
+  const giveReason = (value: string) => fireEvent.change(screen.getByLabelText(REASON), { target: { value } });
+
+  it("sends each waiting response's own version with the shared reason, and nothing without a reason", async () => {
+    show();
+    fireEvent.click(await screen.findByRole("button", { name: "Show all 5" }));
+    await waitFor(() => expect(cards()).toHaveLength(5));
+    // Responses already decided cannot be swept into a shared decision.
+    expect(screen.getAllByRole("checkbox")).toHaveLength(3);
+    fireEvent.click(screen.getByRole("button", { name: "Select all 3 on this page" }));
+    giveReason("   ");
+    fireEvent.click(screen.getByRole("button", { name: "Approve 3 selected" }));
+    expect(patches).toEqual([]);
+
+    giveReason("Read each one");
+    fireEvent.click(screen.getByRole("button", { name: "Approve 3 selected" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("3 responses approved.");
+    expect(patches).toEqual([1, 3, 4].map((n) => ({ sessionId: uuid(n), expectedUpdatedAt: session(n).updated_at, status: "approved", reason: "Read each one" })));
+    await screen.findByRole("heading", { name: /0 waiting/ });
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("names a response that changed and leaves it waiting", async () => {
+    refuse = (body) => (body.sessionId === uuid(3) ? "Survey response changed; reload before review" : null);
+    show();
+    await screen.findByRole("heading", { name: /3 waiting/ });
+    fireEvent.click(screen.getByRole("button", { name: "Select all 3 on this page" }));
+    giveReason("Off topic");
+    fireEvent.click(screen.getByRole("button", { name: "Withhold 3 selected" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("2 responses withheld. 1 not saved.");
+    expect(screen.getByRole("list", { name: "Responses not saved" })).toHaveTextContent("Response received October 13, 2026 at 16:00 (America/Chicago): It changed after you opened it.");
+    await screen.findByRole("heading", { name: /1 waiting/ });
+    expect(cards()).toHaveLength(1);
+    expect(screen.getByRole("checkbox", { name: /October 13/ })).not.toBeChecked();
+  });
+
+  it("leaves out a response being reviewed on its own", async () => {
+    show();
+    await screen.findByRole("heading", { name: /3 waiting/ });
+    pick(11);
+    pick(13);
+    fireEvent.click(within(card(11)).getByRole("button", { name: "Review this response" }));
+    expect(screen.getByRole("checkbox", { name: /October 11/ })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Approve 1 selected" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Select all 2 on this page" }));
+    giveReason("Read");
+    fireEvent.click(screen.getByRole("button", { name: "Approve 2 selected" }));
+    await screen.findByRole("heading", { name: /1 waiting/ });
+    expect(patches.map((patch) => patch.sessionId)).toEqual([uuid(3), uuid(4)]);
+    expect(within(card(11)).getByLabelText("Review reason")).toBeInTheDocument();
+  });
+});
