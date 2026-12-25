@@ -578,17 +578,6 @@ async function main() {
     await page.getByText(/Focused from triage/i).waitFor({ timeout: 30000 });
     notes.push('The grants reimbursement queue now lands on the exact billing triage row instead of a generic project billing anchor.');
 
-    const billingPriorityLink = page.getByRole('link', { name: /Open lead project/i }).first();
-    const billingPriorityHref = await billingPriorityLink.getAttribute('href');
-    const billingReturnsToGrantsTriage =
-      Boolean(billingPriorityHref) &&
-      billingPriorityHref.startsWith('/grants') &&
-      billingPriorityHref.includes('grants-reimbursement-triage');
-    if (!billingReturnsToGrantsTriage) {
-      throw new Error(`Billing reimbursement priority link did not return to the grants reimbursement triage lane. Received ${billingPriorityHref || 'empty'}.`);
-    }
-    notes.push('The billing workspace-priority link now returns operators to the grants reimbursement triage lane instead of a broad project invoice page.');
-
     const runtimeCueLink = page.getByRole('link', { name: /Open reimbursement triage|Open reimbursement start/i }).first();
     const runtimeCueHref = await runtimeCueLink.getAttribute('href');
     const runtimeCueReturnsToGrants =

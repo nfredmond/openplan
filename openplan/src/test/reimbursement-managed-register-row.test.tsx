@@ -105,7 +105,7 @@ describe("reviewing award suggestions in the reimbursement register", () => {
     sources.awards = [1,2,3,4].map((n) => ({ ...award, id: "a" + n, project_id: "p" + n }));
     sources.rows = [1,2,3,4].map((n) => invoice({ ...draft, id: "i" + n, project_id: "p" + n, invoice_number: "SYN-" + n }));
     render(await ReimbursementLane({ workspaceId: "w1", canWriteInvoices: true, resolvedParams: {} }));
-    expect(document.body).toHaveTextContent("4 invoice records have a possible award link in this register.");
+    expect(document.body).toHaveTextContent("4 requests with a possible award link. Review each before saving.");
     expect(within(document.body).getAllByText(/Review a possible award link/)).toHaveLength(3);
     expect(within(document.body).getAllByText("Review the suggested award")).toHaveLength(4);
     expect(document.body).toHaveTextContent("Project name unavailable");
@@ -129,8 +129,8 @@ describe("actual reimbursement register row",()=>{
   it("describes supporting document status and separately prepared funder forms", async () => {
     await row();
     const view = within(document.body);
-    expect(view.getByText("Review invoice amounts, retention, supporting document status and the award linked to each request.")).toBeInTheDocument();
-    expect(view.getByText("This register tracks invoice amounts, retention, supporting document status and staff notes. Staff prepare any required funder forms, exhibits and certified pay applications separately.")).toBeInTheDocument();
+    expect(view.getByText("Supporting documents: complete")).toBeInTheDocument();
+    expect(view.getByText("Staff prepare any required funder forms, exhibits and certified pay applications separately.")).toBeInTheDocument();
     expect(view.queryByText(/whether the backup documents are attached/)).toBeNull();
   });
   it("explains the recorded deferred-forms process instead of its internal label", async () => {

@@ -38,9 +38,9 @@ const DIRECTION_TABS: Array<{ value: InvoicingDirection; label: string }> = [
 
 const DIRECTION_DESCRIPTIONS: Record<InvoicingDirection, string> = {
   reimbursement:
-    "Reimbursement invoices this agency submits against its funding awards: the draw cycle from draft through submitted, approved for payment, and paid.",
+    "Requests this agency sends its funders, from draft to paid.",
   receivables:
-    "Invoices this workspace sends its own clients: the receivable cycle from draft through sent and paid, backed by engagements, rate tables, and the time ledger.",
+    "Invoices this workspace sends its clients, from draft to paid.",
 };
 
 /** Explain register access in both invoicing directions. */
@@ -219,11 +219,6 @@ export default async function InvoicingPage({
             </Link>
           );
         })}
-        <span className="text-xs text-muted-foreground">
-          {direction === "reimbursement"
-            ? "Money this workspace claims from its funders."
-            : "Money this workspace bills its own clients."}
-        </span>
       </nav>
 
       {direction === "receivables" ? (
