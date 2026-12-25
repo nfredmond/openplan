@@ -38,10 +38,11 @@ import {
   modelStatusTone,
 } from "@/lib/models/catalog";
 import { formatReportStatusLabel, formatReportTypeLabel, reportStatusTone } from "@/lib/reports/catalog";
-import { scenarioStatusTone, titleizeScenarioValue } from "@/lib/scenarios/catalog";
+import { scenarioStatusTone } from "@/lib/scenarios/catalog";
 import { CAMPAIGN_ITEM_STATUS_COLUMNS, readEveryCampaignItem } from "@/lib/engagement/campaign-item-reads";
 import { isUuid } from "@/lib/uuid";
 import { loadPlanRowForRequest } from "./_components/plan-row-for-request";
+import { titleize } from "@/lib/ui/value-label";
 
 type LinkedArtifactBase = {
   id: string;
@@ -1031,7 +1032,7 @@ export default async function PlanDetailPage({
                   <Link key={scenario.id} href={`/scenarios/${scenario.id}`} className="block rounded-[0.5rem] border border-border/70 bg-background/70 p-4">
                     <div className="flex flex-wrap gap-2">
                       {scenario.status ? (
-                        <StatusBadge tone={scenarioStatusTone(scenario.status)}>{titleizeScenarioValue(scenario.status)}</StatusBadge>
+                        <StatusBadge tone={scenarioStatusTone(scenario.status)}>{titleize(scenario.status)}</StatusBadge>
                       ) : null}
                       <span className="module-record-chip"><span>Via</span><strong>{linkBasisLabel(scenario.linkBasis)}</strong></span>
                     </div>

@@ -1,3 +1,5 @@
+import { titleize } from "@/lib/ui/value-label";
+
 export type CrashSeverityFilter = "all" | "fatal" | "severe_injury" | "injury";
 export type CrashUserFilter = "all" | "pedestrian" | "bicycle" | "vru";
 
@@ -20,16 +22,6 @@ export type MapViewState = {
   activeDatasetOverlayId: string | null;
   activeOverlayContext?: ActiveOverlayContext | null;
 };
-
-export function titleizeMapViewValue(value: string | null | undefined): string {
-  if (!value) return "Unknown";
-  return value
-    .replace(/[_-]+/g, " ")
-    .split(" ")
-    .filter(Boolean)
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(" ");
-}
 
 export function formatCrashUserFilterLabel(value: CrashUserFilter | undefined): string {
   if (value === "vru") {
@@ -57,7 +49,7 @@ export function formatGeometryAttachmentLabel(value: string | null | undefined):
   if (!value || value === "none") {
     return "None";
   }
-  return titleizeMapViewValue(value);
+  return titleize(value);
 }
 
 export function formatOverlayModeLabel(value: ActiveOverlayContext["overlayMode"] | null | undefined): string {
@@ -126,7 +118,7 @@ export function summarizeMapViewState(
   return [
     {
       label: "Tract theme",
-      value: titleizeMapViewValue(value.tractMetric ?? "unknown"),
+      value: titleize(value.tractMetric ?? "unknown"),
     },
     {
       label: "Census tracts",
@@ -138,14 +130,14 @@ export function summarizeMapViewState(
     },
     {
       label: "Crash filter",
-      value: `${titleizeMapViewValue(value.crashSeverityFilter ?? "all")} · ${formatCrashUserFilterLabel(value.crashUserFilter ?? "all")}`,
+      value: `${titleize(value.crashSeverityFilter ?? "all")} · ${formatCrashUserFilterLabel(value.crashUserFilter ?? "all")}`,
     },
     {
       label: "Project overlay",
       value:
         value.activeOverlayContext?.datasetName
           ? value.activeOverlayContext.overlayMode === "thematic_overlay"
-            ? `${value.activeOverlayContext.datasetName} · ${value.activeOverlayContext.thematicMetricLabel || titleizeMapViewValue(value.activeOverlayContext.thematicMetricKey)}`
+            ? `${value.activeOverlayContext.datasetName} · ${value.activeOverlayContext.thematicMetricLabel || titleize(value.activeOverlayContext.thematicMetricKey)}`
             : value.activeOverlayContext.datasetName
           : typeof value.activeDatasetOverlayId === "string"
             ? "Selected"

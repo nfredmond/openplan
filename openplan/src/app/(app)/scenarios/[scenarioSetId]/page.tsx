@@ -38,12 +38,12 @@ import {
   buildScenarioLinkedReports,
   buildScenarioStudioHref,
   scenarioStatusTone,
-  titleizeScenarioValue,
 } from "@/lib/scenarios/catalog";
 import { ReadFailureNotice } from "@/components/ui/read-failure-notice";
 import { PlanningContextStripForProject } from "@/components/projects/planning-context-strip";
 import { ScenarioLinkedReportsSection } from "./_components/scenario-linked-reports-section";
 import { isUuid } from "@/lib/uuid";
+import { titleize } from "@/lib/ui/value-label";
 
 type ScenarioSetRow = {
   id: string;
@@ -651,7 +651,7 @@ export default async function ScenarioSetDetailPage({
         title={scenarioSet.title}
         status={
           <>
-            <StatusBadge tone={scenarioStatusTone(scenarioSet.status)}>{titleizeScenarioValue(scenarioSet.status)}</StatusBadge>
+            <StatusBadge tone={scenarioStatusTone(scenarioSet.status)}>{titleize(scenarioSet.status)}</StatusBadge>
             <span className="module-record-chip">
               <span>Baseline</span>
               {/* "Missing" is a finding. It may only be shown when the entries
@@ -973,11 +973,11 @@ export default async function ScenarioSetDetailPage({
                           <p className="module-record-summary line-clamp-2">
                             Alternative run: {card.candidateRunTitle}
                             {card.candidateModelRun
-                              ? ` (${getManagedRunModeDefinition(card.candidateModelRun.engineKey).engineLabel} · ${titleizeScenarioValue(card.candidateModelRun.status)})`
+                              ? ` (${getManagedRunModeDefinition(card.candidateModelRun.engineKey).engineLabel} · ${titleize(card.candidateModelRun.status)})`
                               : ""}{" "}
                             · Baseline run: {card.baselineRunTitle}
                             {card.baselineModelRun
-                              ? ` (${getManagedRunModeDefinition(card.baselineModelRun.engineKey).engineLabel} · ${titleizeScenarioValue(card.baselineModelRun.status)})`
+                              ? ` (${getManagedRunModeDefinition(card.baselineModelRun.engineKey).engineLabel} · ${titleize(card.baselineModelRun.status)})`
                               : ""}
                           </p>
                         </div>
@@ -1137,7 +1137,7 @@ export default async function ScenarioSetDetailPage({
                       <div className="module-record-main">
                         <div className="module-record-kicker">
                           <StatusBadge tone={snapshot.status === "ready" ? "success" : snapshot.status === "archived" ? "warning" : "neutral"}>
-                            {titleizeScenarioValue(snapshot.status)}
+                            {titleize(snapshot.status)}
                           </StatusBadge>
                           <StatusBadge
                             tone={

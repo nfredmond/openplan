@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { executeAction } from "@/lib/runtime/action-registry";
+import { submittalTypeLabel } from "@/lib/projects/record-options";
 import type { ApprovedHoldRecoveryEntry } from "@/lib/assistant/stage-gate-hold-recovery";
 
 import type { ApprovedSubmittalRecoveryEntry } from "@/lib/assistant/project-submittal-recovery";
@@ -96,7 +97,7 @@ function ApprovedActionRecovery({ workspaceId, kind }: { workspaceId: string; ki
               {item.action.kind === "record_stage_gate_hold" && item.action.modelRunId ? <div><dt className="inline">Model run: </dt><dd className="inline">{item.action.modelRunId}</dd></div> : null}
               {item.action.kind === "record_stage_gate_hold" && item.action.countyRunId ? <div><dt className="inline">County run: </dt><dd className="inline">{item.action.countyRunId}</dd></div> : null}
             </dl> : null}
-            {item.receipt && "record" in item.receipt ? <p className="mt-3 break-words text-sm">Original status: {item.receipt.record.status.replace(/_/g, " ")}. Submittal type: {item.receipt.record.submittal_type.replace(/_/g, " ")}.</p> : null}
+            {item.receipt && "record" in item.receipt ? <p className="mt-3 break-words text-sm">Original status: {item.receipt.record.status.replace(/_/g, " ")}. Submittal type: {submittalTypeLabel(item.receipt.record.submittal_type)}.</p> : null}
             {item.issue ? <p className="mt-3 text-sm">{item.issue}</p> : item.receipt ? (
               <p className="mt-3 text-sm font-medium">{kind === "HOLD" ? "HOLD" : "Submittal"} saved {new Date("decision" in item.receipt ? item.receipt.decision.decided_at : item.receipt.record.created_at).toLocaleString("en-US")}. Its original receipt is retained.{"record" in item.receipt ? " This is the result at creation; later project or record edits do not change it." : ""}</p>
             ) : (

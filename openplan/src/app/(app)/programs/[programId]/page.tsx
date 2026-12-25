@@ -36,7 +36,6 @@ import {
   fundingOpportunityDecisionTone,
   fundingOpportunityStatusTone,
   programStatusTone,
-  titleizeProgramValue,
 } from "@/lib/programs/catalog";
 import {
   buildModelWorkspaceSummary,
@@ -59,6 +58,7 @@ import { formatMoney } from "@/lib/money/format";
 import { CAMPAIGN_ITEM_STATUS_COLUMNS, readEveryCampaignItem } from "@/lib/engagement/campaign-item-reads";
 import { isUuid } from "@/lib/uuid";
 import { loadProgramRowForRequest } from "./_components/program-row-for-request";
+import { titleize } from "@/lib/ui/value-label";
 
 function formatCurrency(value: number | string | null | undefined) {
   return formatMoney(Number(value ?? 0), { precision: "whole" });
@@ -1025,8 +1025,8 @@ export default async function ProgramDetailPage({
                         <div className="module-record-head">
                           <div className="module-record-main">
                             <div className="module-record-kicker">
-                              <span className="module-record-chip"><span>Type</span><strong>{titleizeProgramValue(project.plan_type)}</strong></span>
-                              <span className="module-record-chip"><span>Phase</span><strong>{titleizeProgramValue(project.delivery_phase)}</strong></span>
+                              <span className="module-record-chip"><span>Type</span><strong>{titleize(project.plan_type)}</strong></span>
+                              <span className="module-record-chip"><span>Phase</span><strong>{titleize(project.delivery_phase)}</strong></span>
                             </div>
                             <div className="space-y-1.5">
                               <h4 className="module-record-title text-[1.02rem] transition group-hover:text-primary">

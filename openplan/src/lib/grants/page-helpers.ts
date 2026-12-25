@@ -13,6 +13,9 @@ import { formatMoney } from "@/lib/money/format";
 import { isAwardedFundingOpportunity } from "@/lib/operations/funding-decision-status";
 import { UTC_TIME_ZONE, formatRecordedMoment } from "@/lib/time/workspace-calendar";
 import { isDeadlinePast, validTimeZone } from "@/lib/work/deadlines";
+import { titleize } from "@/lib/ui/value-label";
+
+export { titleize };
 
 export type GrantsPageSearchParams = Promise<{
   status?: string;
@@ -341,13 +344,6 @@ export function buildFocusedOpportunityCardHref(opportunityId: string | null | u
 export function formatCurrency(value: number | string | null | undefined) {
   if (value === null || value === undefined || value === "" || !Number.isFinite(Number(value))) return "Unassessed";
   return formatMoney(value, { precision: "cents", absent:"Unassessed" });
-}
-
-export function titleize(value: string | null | undefined): string {
-  if (!value) return "Unknown";
-  return value
-    .replace(/[_-]+/g, " ")
-    .replace(/\b\w/g, (character) => character.toUpperCase());
 }
 
 export function toneForInvoiceStatus(

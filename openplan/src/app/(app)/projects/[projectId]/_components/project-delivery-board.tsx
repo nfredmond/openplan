@@ -34,6 +34,7 @@ import type {
   ProjectRow,
   SubmittalRow,
 } from "./_types";
+import { projectPhaseLabel, submittalTypeLabel } from "@/lib/projects/record-options";
 
 type RecommendedReportRef = {
   id: string;
@@ -204,7 +205,7 @@ export function ProjectDeliveryBoard({
             <p className="mt-2 text-sm text-muted-foreground">{projectControlsSummary.nextMilestone?.title ?? "No upcoming milestone recorded"}</p>
             <p className="mt-2 text-sm text-muted-foreground">
               {projectControlsSummary.nextMilestone
-                ? `${titleize(projectControlsSummary.nextMilestone.phase_code)} · target ${fmtDateTime(projectControlsSummary.nextMilestone.target_date)}`
+                ? `${projectPhaseLabel(projectControlsSummary.nextMilestone.phase_code)} · target ${fmtDateTime(projectControlsSummary.nextMilestone.target_date)}`
                 : "Add the next phase checkpoint or approval target to make schedule pressure visible."}
             </p>
             <div className="mt-3">
@@ -222,7 +223,7 @@ export function ProjectDeliveryBoard({
             <p className="mt-2 text-sm text-muted-foreground">{projectControlsSummary.nextSubmittal?.title ?? "No upcoming submittal recorded"}</p>
             <p className="mt-2 text-sm text-muted-foreground">
               {projectControlsSummary.nextSubmittal
-                ? `${titleize(projectControlsSummary.nextSubmittal.submittal_type)} · due ${fmtDateTime(projectControlsSummary.nextSubmittal.due_date)}`
+                ? `${submittalTypeLabel(projectControlsSummary.nextSubmittal.submittal_type)} · due ${fmtDateTime(projectControlsSummary.nextSubmittal.due_date)}`
                 : "Add a packet, reimbursement claim or agency submittal to track its review dates."}
             </p>
             <div className="mt-3">
@@ -470,7 +471,7 @@ export function ProjectDeliveryBoard({
                   <div className="module-record-main">
                     <div className="module-record-kicker">
                       <StatusBadge tone={toneForMilestoneStatus(milestone.status)}>{titleize(milestone.status)}</StatusBadge>
-                      <StatusBadge tone="neutral">{titleize(milestone.phase_code)}</StatusBadge>
+                      <StatusBadge tone="neutral">{projectPhaseLabel(milestone.phase_code)}</StatusBadge>
                       <StatusBadge tone="info">{titleize(milestone.milestone_type)}</StatusBadge>
                       {/* The teammate lane. owner_label — the external-party
                           lane — still renders in its own line below. */}
@@ -547,7 +548,7 @@ export function ProjectDeliveryBoard({
                   <div className="module-record-main">
                     <div className="module-record-kicker">
                       <StatusBadge tone={toneForSubmittalStatus(submittal.status)}>{titleize(submittal.status)}</StatusBadge>
-                      <StatusBadge tone="info">{titleize(submittal.submittal_type)}</StatusBadge>
+                      <StatusBadge tone="info">{submittalTypeLabel(submittal.submittal_type)}</StatusBadge>
                       {/* agency_label (below) names the REVIEWING agency; this
                           names the teammate who owes the packet. */}
                       <RecordAssigneeChip roster={assigneeRoster} assigneeUserId={submittal.assignee_user_id} />

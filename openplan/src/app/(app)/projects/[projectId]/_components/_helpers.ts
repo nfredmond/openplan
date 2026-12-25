@@ -5,17 +5,9 @@ import type { RecentRun } from "./_types";
 import { formatMoney } from "@/lib/money/format";
 import { formatRecordStamp } from "@/lib/time/workspace-calendar";
 
-export type Tone = "info" | "success" | "warning" | "danger" | "neutral";
+export { titleize } from "@/lib/ui/value-label";
 
-export function titleize(value: string | null | undefined): string {
-  if (!value) return "Unknown";
-  return value
-    .replace(/[_-]+/g, " ")
-    .split(" ")
-    .filter(Boolean)
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(" ");
-}
+export type Tone = "info" | "success" | "warning" | "danger" | "neutral";
 
 /** A project's calendar day, such as a due date, or a UTC-named stamp for an instant. */
 export function fmtDateTime(value: string | null | undefined): string {

@@ -1,3 +1,4 @@
+import { projectPhaseLabel, submittalPacketLabel } from "@/lib/projects/record-options";
 import { reportReviewScope } from "@/lib/projects/report-review-scope";
 import {
   summarizeBillingInvoiceRecords,
@@ -179,7 +180,7 @@ export function buildProjectControlsSummary(
         title: item.title,
         deadlineAt: item.target_date,
         label: isPast(item.target_date, now) ? "Milestone overdue" : "Milestone due",
-        detail: `${item.phase_code ? `${item.phase_code} phase` : "Project phase"} checkpoint is scheduled for ${item.target_date}.`,
+        detail: `${item.phase_code ? `${projectPhaseLabel(item.phase_code)} phase` : "Project phase"} checkpoint is scheduled for ${item.target_date}.`,
         tone: isPast(item.target_date, now) ? ("danger" as const) : ("info" as const),
         isOverdue: isPast(item.target_date, now),
         targetId: PROJECT_CONTROL_TARGET_IDS.milestone,
@@ -192,7 +193,7 @@ export function buildProjectControlsSummary(
         title: item.title,
         deadlineAt: item.due_date,
         label: isPast(item.due_date, now) ? "Submittal overdue" : "Submittal due",
-        detail: `${item.submittal_type ? `${item.submittal_type} packet` : "Project packet"} ${item.agency_label ? `for ${item.agency_label}` : ""} is due ${item.due_date}.`.trim(),
+        detail: `${item.submittal_type ? submittalPacketLabel(item.submittal_type) : "Project packet"} ${item.agency_label ? `for ${item.agency_label}` : ""} is due ${item.due_date}.`.trim(),
         tone: isPast(item.due_date, now) ? ("danger" as const) : ("warning" as const),
         isOverdue: isPast(item.due_date, now),
         targetId: PROJECT_CONTROL_TARGET_IDS.submittal,

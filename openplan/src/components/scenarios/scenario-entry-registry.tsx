@@ -21,12 +21,12 @@ import {
   buildScenarioComparisonSummary,
   getScenarioComparisonReadiness,
   scenarioStatusTone,
-  titleizeScenarioValue,
   type ScenarioLinkedReport,
   type ScenarioEntryStatus,
   type ScenarioEntryType,
 } from "@/lib/scenarios/catalog";
 import { formatRecordStamp } from "@/lib/time/workspace-calendar";
+import { titleize } from "@/lib/ui/value-label";
 
 type RunOption = {
   id: string;
@@ -69,7 +69,7 @@ type ModelRunOption = {
 };
 
 function formatModelRunOptionLabel(option: ModelRunOption): string {
-  return `${option.title} (${getManagedRunModeDefinition(option.engineKey).engineLabel} · ${titleizeScenarioValue(option.status)})`;
+  return `${option.title} (${getManagedRunModeDefinition(option.engineKey).engineLabel} · ${titleize(option.status)})`;
 }
 
 type ModelOption = {
@@ -478,9 +478,9 @@ function ScenarioEntryCard({
         <div className="module-record-main">
           <div className="module-record-kicker">
             <StatusBadge tone={entry.entry_type === "baseline" ? "success" : "info"}>
-              {titleizeScenarioValue(entry.entry_type)}
+              {titleize(entry.entry_type)}
             </StatusBadge>
-            <StatusBadge tone={scenarioStatusTone(entry.status)}>{titleizeScenarioValue(entry.status)}</StatusBadge>
+            <StatusBadge tone={scenarioStatusTone(entry.status)}>{titleize(entry.status)}</StatusBadge>
             {comparisonReadiness ? (
               <StatusBadge tone={comparisonReadiness.tone}>{comparisonReadiness.label}</StatusBadge>
             ) : (
@@ -643,7 +643,7 @@ function ScenarioEntryCard({
               >
                 {entryTypeOptions.map((option) => (
                   <option key={option} value={option}>
-                    {titleizeScenarioValue(option)}
+                    {titleize(option)}
                   </option>
                 ))}
               </select>
@@ -661,7 +661,7 @@ function ScenarioEntryCard({
               >
                 {SCENARIO_ENTRY_STATUSES.map((option) => (
                   <option key={option} value={option}>
-                    {titleizeScenarioValue(option)}
+                    {titleize(option)}
                   </option>
                 ))}
               </select>

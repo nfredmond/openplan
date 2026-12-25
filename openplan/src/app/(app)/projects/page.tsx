@@ -57,6 +57,7 @@ import { createClient } from "@/lib/supabase/server";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
 import { moduleMetadata } from "@/lib/ui/page-title";
+import { titleize } from "@/lib/ui/value-label";
 
 export const metadata = moduleMetadata("Projects");
 
@@ -105,16 +106,6 @@ type PortfolioImportBatchRow = {
     | Array<{ title: string | null; original_filename: string | null }>
     | null;
 };
-
-function titleize(value: string | null | undefined): string {
-  if (!value) return "Unknown";
-  return value
-    .replace(/[_-]+/g, " ")
-    .split(" ")
-    .filter(Boolean)
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(" ");
-}
 
 function fmtDate(value: string | null | undefined): string {
   if (!value) return "Unknown";

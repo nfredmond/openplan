@@ -51,6 +51,7 @@ import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
 import { moduleMetadata } from "@/lib/ui/page-title";
 import { ReadFailureLog, type ReadResultLike } from "@/lib/ui/read-failures";
 import { formatRecordStamp, todayInWorkspace } from "@/lib/time/workspace-calendar";
+import { titleize } from "@/lib/ui/value-label";
 
 export const metadata = moduleMetadata("Data hub");
 
@@ -140,16 +141,6 @@ type ProjectRow = {
   delivery_phase: string | null;
   updated_at: string;
 };
-
-function titleize(value: string | null | undefined): string {
-  if (!value) return "Unknown";
-  return value
-    .replace(/[_-]+/g, " ")
-    .split(" ")
-    .filter(Boolean)
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(" ");
-}
 
 function toneForConnectorStatus(status: string): "info" | "success" | "warning" | "danger" | "neutral" {
   if (status === "active") return "success";

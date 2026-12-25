@@ -8,6 +8,7 @@ import {
   toneForRiskSeverity,
   toneForSubmittalStatus,
 } from "./_helpers";
+import { submittalTypeLabel } from "@/lib/projects/record-options";
 import type {
   BillingInvoice,
   DecisionRow,
@@ -93,7 +94,7 @@ export function buildProjectTimelineItems({
       title: item.title,
       description:
         item.notes ||
-        `${titleize(item.submittal_type)}${item.agency_label ? ` · ${item.agency_label}` : ""}`,
+        `${submittalTypeLabel(item.submittal_type)}${item.agency_label ? ` · ${item.agency_label}` : ""}`,
       at: item.submitted_at || item.due_date || item.created_at,
       badge: `Submittal · ${titleize(item.status)}`,
       tone: toneForSubmittalStatus(item.status),

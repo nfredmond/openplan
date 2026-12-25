@@ -21,6 +21,7 @@ import {
   type GuidedFlowStep,
 } from "@/components/ui/guided-flow";
 import { AssigneePicker } from "@/components/workspaces/assignee-picker";
+import { PROJECT_PHASE_OPTIONS, SUBMITTAL_TYPE_OPTIONS } from "@/lib/projects/record-options";
 
 /**
  * The record types this composer can create, in the order it presents them.
@@ -242,17 +243,7 @@ export function ProjectRecordComposer({
             </GuidedFlowRow>
             <GuidedFlowRow flow={flow} name="milestonePhaseCode" label="Project phase">
               <select className={selectClassName} {...flow.text("milestonePhaseCode")}>
-                <option value="initiation">Initiation</option>
-                <option value="procurement">Procurement</option>
-                <option value="environmental">Environmental</option>
-                <option value="outreach">Outreach</option>
-                <option value="programming">Programming</option>
-                <option value="ps_e">PS&amp;E</option>
-                <option value="row_utilities">ROW / Utilities</option>
-                <option value="advertise_award">Advertise / Award</option>
-                <option value="construction">Construction</option>
-                <option value="closeout">Closeout</option>
-                <option value="other">Other</option>
+                {PROJECT_PHASE_OPTIONS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
               </select>
             </GuidedFlowRow>
           </div>
@@ -381,14 +372,7 @@ export function ProjectRecordComposer({
           </GuidedFlowRow>
           <GuidedFlowRow flow={flow} name="submittalType" label="Package type">
             <select className={selectClassName} {...flow.text("submittalType")}>
-              <option value="authorization_packet">Authorization packet</option>
-              <option value="invoice_backup">Invoice backup</option>
-              <option value="environmental_package">Environmental package</option>
-              <option value="hearing_record">Hearing record</option>
-              <option value="ps_e">PS&amp;E</option>
-              <option value="reimbursement">Reimbursement</option>
-              <option value="progress_report">Progress report</option>
-              <option value="other">Other</option>
+              {SUBMITTAL_TYPE_OPTIONS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
             </select>
           </GuidedFlowRow>
           <div className="grid gap-4 sm:grid-cols-2">

@@ -16,10 +16,11 @@ import { createClient } from "@/lib/supabase/server";
 import { formatRecordStamp, loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
-import { scenarioStatusTone, titleizeScenarioValue } from "@/lib/scenarios/catalog";
+import { scenarioStatusTone } from "@/lib/scenarios/catalog";
 import { moduleMetadata } from "@/lib/ui/page-title";
 import { ReadFailureNotice } from "@/components/ui/read-failure-notice";
 import { resolvePlanningContext, withPlanningContext } from "@/lib/projects/planning-context";
+import { titleize } from "@/lib/ui/value-label";
 
 export const metadata = moduleMetadata("Scenarios");
 
@@ -204,7 +205,7 @@ export default async function ScenariosPage({
   // to, not merely that it is filtered.
   const activeFilterLabels = [
     projectFilterId ? `project ${projectFilterName ?? projectFilterId}` : null,
-    statusFilter ? `status ${titleizeScenarioValue(statusFilter)}` : null,
+    statusFilter ? `status ${titleize(statusFilter)}` : null,
   ].filter((label): label is string => Boolean(label));
 
   const activeCount = scenarioSets.filter((scenarioSet) => scenarioSet.status === "active").length;
@@ -400,8 +401,8 @@ title="Scenario sets unavailable"
                   kind: "run",
                   title: scenarioSet.title,
                   kicker: entriesUnreadable
-                    ? `${titleizeScenarioValue(scenarioSet.status)} · alternatives unreadable`
-                    : `${titleizeScenarioValue(scenarioSet.status)} · ${scenarioSet.counts.alternativeCount} alternatives`,
+                    ? `${titleize(scenarioSet.status)} · alternatives unreadable`
+                    : `${titleize(scenarioSet.status)} · ${scenarioSet.counts.alternativeCount} alternatives`,
                   avatarChar: scenarioSet.title[0],
                   meta: [
                     ...(scenarioSet.project?.name ? [{ label: "project", value: scenarioSet.project.name }] : []),
@@ -417,7 +418,7 @@ title="Scenario sets unavailable"
                   <div className="module-record-main">
                     <div className="module-record-kicker">
                       <StatusBadge tone={scenarioStatusTone(scenarioSet.status)}>
-                        {titleizeScenarioValue(scenarioSet.status)}
+                        {titleize(scenarioSet.status)}
                       </StatusBadge>
                       {/* "Baseline missing" is a finding. Only a successful
                           entries read can support it. */}
