@@ -17,13 +17,18 @@ async function postActiveWorkspace(workspaceId: string): Promise<void> {
   }
 }
 
-/** Direct switch used where OpenPlan knows which workspace contains waiting work. */
+/**
+ * Direct switch used where OpenPlan knows which workspace contains waiting work.
+ * `href` opens a page in that workspace; without it the current page refreshes.
+ */
 export function WorkspaceSwitchButton({
   workspaceId,
   workspaceName,
+  href,
 }: {
   workspaceId: string;
   workspaceName: string;
+  href?: string;
 }) {
   const router = useRouter();
   const [pending, setPending] = useState(false);
@@ -40,6 +45,7 @@ export function WorkspaceSwitchButton({
           setError(null);
           try {
             await postActiveWorkspace(workspaceId);
+            if (href) router.push(href);
             router.refresh();
           } catch (switchError) {
             setError(switchError instanceof Error ? switchError.message : "Could not switch workspace");
