@@ -72,6 +72,7 @@ async function boundedRead(
   bounds: { from: string; before?: string; until?: string },
   instant: boolean,
   timeZone: string,
+  cap: number,
   ascending = true
 ): Promise<ReadOutcome> {
   try {
@@ -79,14 +80,14 @@ async function boundedRead(
     if (bounds.before) bounded = bounded.lt(column, dayStart(bounds.before, instant, timeZone));
     // Through the end of `until`: before the next day starts.
     if (bounds.until) bounded = bounded.lt(column, dayStart(addDays(bounds.until, 1), instant, timeZone));
-    const result = await bounded.order(column, { ascending }).limit(WORKSPACE_DATES_CAP);
+    const result = await bounded.order(column, { ascending }).limit(cap);
     // Missing tables cannot establish an empty calendar.
     if (result.error && looksLikePendingSchema(result.error.message)) {
       return { rows: [], failed: false, pending: true, capped: false };
     }
     if (result.error) return { rows: [], failed: true, pending: false, capped: false };
     const rows = (result.data ?? []) as Row[];
-    return { rows, failed: false, pending: false, capped: rows.length >= WORKSPACE_DATES_CAP };
+    return { rows, failed: false, pending: false, capped: rows.length >= cap };
   } catch {
     return { rows: [], failed: true, pending: false, capped: false };
   }
@@ -112,7 +113,9 @@ export async function loadWorkspaceDates(
   from: string,
   until: string,
   now: Date,
-  timeZone: string
+  timeZone: string,
+  /** Rows read per date. A read that returns this many is reported as capped. */
+  cap: number = WORKSPACE_DATES_CAP
 ): Promise<WorkspaceDatesResult> {
   const openCycles = ["draft", "public_review"] as const;
   const sources: DateSource[] = [
@@ -167,9 +170,9 @@ export async function loadWorkspaceDates(
   const reads = await Promise.all(
     sources.map(async (source) => {
       const [ahead, missed] = await Promise.all([
-        boundedRead(source.query(), source.column, { from, until }, source.instant, timeZone),
+        boundedRead(source.query(), source.column, { from, until }, source.instant, timeZone, cap),
         // Most recent first, so the cap drops the oldest misses, not the latest.
-        boundedRead(source.query(), source.column, { from: missedFrom, before: from }, source.instant, timeZone, false),
+        boundedRead(source.query(), source.column, { from: missedFrom, before: from }, source.instant, timeZone, cap, false),
       ]);
       return { source, ahead, missed };
     })

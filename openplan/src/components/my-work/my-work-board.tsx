@@ -6,6 +6,7 @@ import { RecordAssigneeChip, type ProjectAssigneeRoster } from "@/components/pro
 import { navLabel } from "@/components/nav/nav-registry";
 import { PageHeader } from "@/components/ui/page-header";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { MyWorkCalendarDownload } from "@/components/my-work/my-work-calendar-download";
 import { MyWorkScopeToggles } from "@/components/my-work/my-work-scope-toggles";
 import {
   describeMyWorkOrdering,
@@ -200,6 +201,8 @@ export function MyWorkBoard({
       <PageHeader
         title={navLabel("/my-work")}
         description="Assignments, reviews and deadlines in this workspace."
+        // The calendar file covers your own work or all projects. The unassigned view has none.
+        actions={scope === "unassigned" ? null : <MyWorkCalendarDownload scope={scope} />}
       >
         <p className="module-section-description">{describeMyWorkOrdering(limitPerSource)}</p>
         {readFailureSummary ? (
