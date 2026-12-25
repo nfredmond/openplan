@@ -43,7 +43,7 @@ import { collectUnlessPending, laneOutcome, laneRows, looksLikePendingSchema } f
 import { countedReadWithheldReason, loadObligationCompletedOnByAwardId } from "./_components/_funding-reads";
 import { loadEngagementCampaignsCoveringProject } from "@/lib/engagement/campaign-projects";
 import { compareDateValues, invoicePriority, latestKnownDate, milestonePriority, submittalPriority } from "./_components/_ordering";
-import { isDeadlinePast } from "@/lib/work/deadlines";
+import { isDeadlinePast, submittalHolder } from "@/lib/work/deadlines";
 import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
 import { loadProjectAssigneeRoster } from "@/lib/projects/assignee-roster";
 import { resolveRtpPriorityFrameworkForWorkspace } from "@/lib/rtp/priority-framework-binding";
@@ -721,7 +721,7 @@ export default async function ProjectDetailPage({
     ) ?? null;
   const firstOverdueSubmittal =
     prioritizedSubmittals.find(
-      (submittal) => submittal.status !== "accepted" && isDeadlinePast(submittal.due_date, now)
+      (submittal) => submittalHolder(submittal.status) === "ours" && isDeadlinePast(submittal.due_date, now)
     ) ?? null;
   const firstOverdueInvoice =
     prioritizedProjectInvoices.find(
