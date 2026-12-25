@@ -376,7 +376,7 @@ describe("RtpPage", () => {
     try {
       await renderPage({ archived: "1" });
       expect(screen.getByText(/2 board packets not made yet\. 2 board packets out of date\. 1 will go back/)).toBeInTheDocument();
-      fireEvent.click(screen.getByRole("button", { name: "Update all board packets" }));
+      fireEvent.click(screen.getByRole("button", { name: "Make or update 4 board packets" }));
       await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(6));
     } finally {
       vi.unstubAllGlobals();
@@ -392,6 +392,19 @@ describe("RtpPage", () => {
     ]);
     expect(JSON.parse(String(fetchMock.mock.calls[0][1].body))).toMatchObject({ rtpCycleId: "missing" });
     expect(JSON.parse(String(fetchMock.mock.calls[1][1].body))).toEqual({ cycleIds: ["custom"] });
+  });
+
+  it("names the packet button after what it will do", async () => {
+    projectRtpLinksInMock.mockResolvedValue({ data: [], error: null });
+    rtpCyclesOrderMock.mockResolvedValue({ data: [plan("a", "One", "draft"), plan("b", "Two", "draft")], error: null });
+    const none = await renderPage();
+    expect(screen.getByRole("button", { name: "Make 2 board packets" })).toBeInTheDocument();
+    none.unmount();
+
+    const before = "2026-04-13T07:00:00.000Z";
+    reportsOrderMock.mockResolvedValue({ data: [packet("a", before), packet("b", before)], error: null });
+    await renderPage();
+    expect(screen.getByRole("button", { name: "Update 2 board packets" })).toBeInTheDocument();
   });
 
   it("does not reset a layout it could not read", async () => {
@@ -412,7 +425,7 @@ describe("RtpPage", () => {
     await renderPage();
 
     expect(listed()).toContain("No packet");
-    expect(screen.queryByRole("button", { name: "Update all board packets" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /board packets?$/ })).toBeNull();
     expect(screen.queryByTestId("rtp-packet-row-action")).toBeNull();
   });
 
