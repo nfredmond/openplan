@@ -121,14 +121,16 @@ export function ProjectRiskAndDecisionLog({
                     {risk.mitigation ? (
                       <p className="mt-1.5 text-label text-muted-foreground">{risk.mitigation}</p>
                     ) : null}
-                    <div className="mt-3">
-                      <RecordStatusAdvanceButton
-                        projectId={projectId}
-                        recordId={risk.id}
-                        recordType="risk"
-                        currentStatus={risk.status}
-                      />
-                    </div>
+                    {canWrite ? (
+                      <div className="mt-3">
+                        <RecordStatusAdvanceButton
+                          projectId={projectId}
+                          recordId={risk.id}
+                          recordType="risk"
+                          currentStatus={risk.status}
+                        />
+                      </div>
+                    ) : null}
                   </div>
                 </div>
               ))}
@@ -168,14 +170,16 @@ export function ProjectRiskAndDecisionLog({
                       <h3 className="module-record-title">{issue.title}</h3>
                       <p className="module-record-summary">{issue.description || "No description yet."}</p>
                     </div>
-                    <div className="mt-3">
-                      <RecordStatusAdvanceButton
-                        projectId={projectId}
-                        recordId={issue.id}
-                        recordType="issue"
-                        currentStatus={issue.status}
-                      />
-                    </div>
+                    {canWrite ? (
+                      <div className="mt-3">
+                        <RecordStatusAdvanceButton
+                          projectId={projectId}
+                          recordId={issue.id}
+                          recordType="issue"
+                          currentStatus={issue.status}
+                        />
+                      </div>
+                    ) : null}
                     {/* Reassign or unassign — the chip above only READS. Risks
                         get no such control: they carry no assignee column. */}
                     <RecordAssigneeControl

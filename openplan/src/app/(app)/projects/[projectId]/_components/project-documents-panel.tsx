@@ -160,7 +160,7 @@ export function ProjectDocumentsPanel({ library, projectId, canGenerateEvidenceB
 
       <div className="mt-5">
         <ProjectEvidenceBundlePanel projectId={projectId} canGenerate={canGenerateEvidenceBundle} />
-        <ProjectDecisionPackagePanel projectId={projectId} />
+        <ProjectDecisionPackagePanel projectId={projectId} canSubmit={canGenerateEvidenceBundle} />
       </div>
 
       {groups.length === 0 ? (

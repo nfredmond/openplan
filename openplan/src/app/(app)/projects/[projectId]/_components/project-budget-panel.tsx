@@ -23,6 +23,11 @@ type ProjectBudgetPanelProps = {
   pendingSchema: ProjectBudgetPanelPendingSchema;
   inputsUnavailable?: boolean;
   deliverableOptions: Array<{ id: string; title: string }>;
+  /**
+   * Whether this member may add to the spend ledger: owners and admins, as the
+   * spend route checks. "read_only" is a viewer, whose page already says so.
+   */
+  spendEntry: "allowed" | "owner_admin_only" | "read_only";
 };
 
 /**
@@ -36,6 +41,7 @@ export function ProjectBudgetPanel({
   pendingSchema,
   deliverableOptions,
   inputsUnavailable = false,
+  spendEntry,
 }: ProjectBudgetPanelProps) {
   const unavailable = inputsUnavailable || [pendingSchema.snapshot, pendingSchema.deliverableBudgetColumns,
     pendingSchema.spendEntries, pendingSchema.clientInvoices].some(Boolean);
@@ -177,7 +183,11 @@ export function ProjectBudgetPanel({
           )}
         </div>
 
-        <ProjectSpendEntryForm projectId={projectId} deliverableOptions={deliverableOptions} />
+        {spendEntry === "allowed" ? (
+          <ProjectSpendEntryForm projectId={projectId} deliverableOptions={deliverableOptions} />
+        ) : spendEntry === "owner_admin_only" ? (
+          <p className="text-sm text-muted-foreground">Owners and admins record spending.</p>
+        ) : null}
       </div>
 
       <p className="mt-4 text-label text-muted-foreground">

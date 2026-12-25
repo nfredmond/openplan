@@ -129,7 +129,7 @@ const PROJECT: ProjectRow = {
  * Composes the board's deliverable props the way the page does — real loader,
  * real snapshot builder, real controls builder.
  */
-async function renderBoardFromRealBuilders() {
+async function renderBoardFromRealBuilders(canWrite = true) {
   const recorded: Recorded[] = [];
   const budgetInputs = await loadProjectBudgetInputs(makeSupabase(recorded), PROJECT_ID);
   const snapshot = buildProjectBudgetSnapshot({
@@ -148,7 +148,7 @@ async function renderBoardFromRealBuilders() {
   render(
     <ProjectDeliveryBoard
       assigneeRoster={{ ok: true, members: [] }}
-      canWrite
+      canWrite={canWrite}
       project={PROJECT}
       projectControlsSummary={controlsSummary}
       invoiceSummary={controlsSummary.invoiceSummary}
@@ -199,6 +199,17 @@ describe("the deliverable update control is reachable from the delivery board", 
     const { recorded } = await renderBoardFromRealBuilders();
     expect(recorded).toEqual([{ table: "project_budget_inputs_v1", columns: PROJECT_ID }]);
     // Actual SQL projections are checked in project-budget-snapshot-migration.test.ts.
+  });
+
+  it("shows a read-only member each deliverable without the controls", async () => {
+    await renderBoardFromRealBuilders(false);
+
+    for (const title of ["Existing Conditions Memo", "Corridor Map Set"]) {
+      const row = deliverableRow(title);
+      expect(within(row).queryByLabelText("Set deliverable status")).toBeNull();
+      expect(within(row).queryByLabelText("Budget (not to exceed)")).toBeNull();
+      expect(within(row).queryByRole("button", { name: "Save budget & progress" })).toBeNull();
+    }
   });
 
   it("renders a status control and budget/progress fields on every deliverable row", async () => {

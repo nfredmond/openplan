@@ -431,7 +431,7 @@ function laneSupabase(
 describe("a planner can move a risk and an issue from the project page", () => {
   const projections: Record<string, string> = {};
 
-  async function renderPanelFromTheLoader() {
+  async function renderPanelFromTheLoader(canWrite = true) {
     const lanes = await loadProjectRecordLanes(
       laneSupabase({
         project_risks: [
@@ -473,7 +473,7 @@ describe("a planner can move a risk and an issue from the project page", () => {
       <ProjectRiskAndDecisionLog
         projectId={PROJECT_ID}
         workspaceId={WORKSPACE_ID}
-        canWrite
+        canWrite={canWrite}
         assigneeRoster={{ ok: true, members: [] }}
         risks={lanes.risks}
         issues={lanes.issues}
@@ -504,6 +504,16 @@ describe("a planner can move a risk and an issue from the project page", () => {
       expect(columns, `${table} projection`).toContain("id");
       expect(columns, `${table} projection`).toContain("status");
     }
+  });
+
+  it("shows a read-only member the risk and the issue without a status control", async () => {
+    await renderPanelFromTheLoader(false);
+
+    expect(screen.getByText("Right-of-way acquisition may slip")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Set risk status")).toBeNull();
+    expect(screen.queryByLabelText("Set issue status")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Move to watch" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Start work" })).toBeNull();
   });
 
   it("renders a forward action and the full vocabulary on the risk register", async () => {
