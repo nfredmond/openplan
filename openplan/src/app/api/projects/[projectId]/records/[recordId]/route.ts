@@ -8,6 +8,7 @@ import { requireWorkspaceWriteAccess } from "@/lib/auth/workspace-write-gate";
 import { isWriteFailure, noRowsMatchedResponse, writeMatchedNoRows } from "@/lib/http/write-outcome";
 import { isOnRoster, loadWorkspaceRoster, type RosterServiceClient } from "@/lib/workspaces/roster";
 import { UTC_TIME_ZONE, instantFromWallClock, loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { futureOutcomeRefusal } from "@/lib/projects/record-outcome-day";
 
 const paramsSchema = z.object({
   projectId: z.string().uuid(),
@@ -83,7 +84,7 @@ const updateRecordSchema = z.discriminatedUnion("recordType", [
     summary: z.string().trim().max(2000).optional(),
     targetDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(isCalendarDay).nullable().optional(),
     ownerLabel: z.string().trim().max(120).optional(),
-    actualDate:z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+    actualDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(isCalendarDay).nullable().optional(),
     status: z.enum(["not_started", "scheduled", "in_progress", "blocked", "complete"]).optional(),
     note: z.string().trim().max(2000).optional(),
     assigneeUserId: z.string().uuid().nullable().optional(),
@@ -252,6 +253,9 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         return NextResponse.json({ error: "Completing an obligation milestone needs the date the award was obligated." }, { status: 400 });
       }
     }
+
+    const futureOutcome = await futureOutcomeRefusal(supabase, project.workspace_id, parsed.data);
+    if (futureOutcome) return NextResponse.json({ error: futureOutcome }, { status: 400 });
 
     // Reassignment carries the same membership rule as first assignment, and
     // for the same reason it is enforced here rather than by a CHECK: the

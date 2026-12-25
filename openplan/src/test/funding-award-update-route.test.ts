@@ -348,6 +348,15 @@ describe("PATCH /api/funding-awards/[awardId]", () => {
       expect(rebuildProjectRtpPostureMock).toHaveBeenCalledTimes(2);
     });
 
+    it("refuses a day still ahead, and lets one already on record stand", async () => {
+      const response = await save("2999-01-01", null);
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({ error: "The obligated date cannot be in the future." });
+      expect(awardUpdateMock).not.toHaveBeenCalled();
+
+      expect((await save("2999-01-01", "2999-01-01")).status).toBe(200);
+    });
+
     it("reopens the milestone completed on a date that is cleared", async () => {
       expect((await save(null, "2026-04-10")).status).toBe(200);
       expect(milestoneUpdates).toHaveLength(1);

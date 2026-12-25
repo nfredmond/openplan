@@ -9,6 +9,7 @@ import {
 import { HoldReceiptError } from "@/lib/assistant/stage-gate-hold-receipt";
 import { submittalApprovalHeaders, readSubmittalReceipt, recordSubmittalWithReceipt, type ProjectSubmittalAction } from "@/lib/assistant/project-submittal-receipt";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
+import { futureOutcomeRefusal } from "@/lib/projects/record-outcome-day";
 import { requireWorkspaceWriteAccess } from "@/lib/auth/workspace-write-gate";
 import { refuseOutOfScopeAgentRequest } from "@/lib/assistant/agent-request-scope";
 import { isOnRoster, loadWorkspaceRoster, type RosterServiceClient } from "@/lib/workspaces/roster";
@@ -257,6 +258,9 @@ export async function POST(request: NextRequest, context: RouteContext) {
     // before manual inserts. The approved path checks roles under SQL locks.
     const writeAccess = await requireWorkspaceWriteAccess(supabase, user.id, project.workspace_id);
     if (!writeAccess.ok) return writeAccess.response;
+
+    const futureOutcome = await futureOutcomeRefusal(supabase, project.workspace_id, parsed.data);
+    if (futureOutcome) return NextResponse.json({ error: futureOutcome }, { status: 400 });
 
     const performInsert = async (): Promise<{ recordType: string; record: unknown }> => {
       if (parsed.data.recordType === "milestone") {

@@ -16,6 +16,7 @@ import {
   FUNDING_AWARD_SPENDING_STATUS_OPTIONS,
   formatFundingAwardClosureBasisLabel,
 } from "@/lib/programs/catalog";
+import { isAfterTodayInWorkspace } from "@/lib/time/workspace-calendar";
 import {
   CLOSEABLE_FUNDING_AWARD_COLUMNS,
   actOnFundingAwardClosure,
@@ -585,6 +586,14 @@ async function handleFieldEdit({
       },
       { status: 400 }
     );
+  }
+
+  if (
+    payload.obligatedOn &&
+    payload.obligatedOn !== award.obligated_on &&
+    (await isAfterTodayInWorkspace(supabase, award.workspace_id, payload.obligatedOn))
+  ) {
+    return NextResponse.json({ error: "The obligated date cannot be in the future." }, { status: 400 });
   }
 
   // Before the award, so a failure here leaves the old date on both records.

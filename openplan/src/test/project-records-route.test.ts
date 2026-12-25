@@ -482,4 +482,21 @@ describe("POST /api/projects/[projectId]/records", () => {
       expect(workspaceCalendarSelectMock).not.toHaveBeenCalled();
     });
   });
+
+  it("refuses a new record completed or sent on a day still ahead", async () => {
+    const params = { params: Promise.resolve({ projectId: "11111111-1111-4111-8111-111111111111" }) };
+    workspaceCalendarMaybeSingleMock.mockResolvedValue({ data: { time_zone: "America/Chicago", home_country_code: "US" }, error: null });
+
+    const milestone = await postRecord(jsonRequest({ recordType: "milestone", title: "Open to traffic", status: "complete", actualDate: "2999-01-01" }), params);
+    expect(milestone.status).toBe(400);
+    expect(await milestone.json()).toEqual({ error: "The completion date cannot be in the future." });
+    const submittal = await postRecord(jsonRequest({ recordType: "submittal", title: "Packet", submittedAt: "2999-01-01T12:00:00Z" }), params);
+    expect(submittal.status).toBe(400);
+    expect(projectMilestonesInsertMock).not.toHaveBeenCalled();
+    expect(projectSubmittalsInsertMock).not.toHaveBeenCalled();
+
+    // A target date is a plan, and yesterday's completion is a fact.
+    const planned = await postRecord(jsonRequest({ recordType: "milestone", title: "Open to traffic", targetDate: "2999-01-01", actualDate: "2026-07-14" }), params);
+    expect(planned.status).toBe(201);
+  });
 });
