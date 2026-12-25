@@ -81,5 +81,7 @@ describe("invoices open on the current workspace", () => {
     render(await InvoicingPage({ searchParams: Promise.resolve({ workspaceId: "ws-unknown" }) }));
 
     expect(screen.queryByTestId("cash-strip")).not.toBeInTheDocument();
+    // The list of workspaces to choose from names each role, not its stored value.
+    expect(screen.getAllByText(/· Role Owner$/)).toHaveLength(2);
   });
 });

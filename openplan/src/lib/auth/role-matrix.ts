@@ -28,6 +28,26 @@ export const WORKSPACE_ROLE_DESCRIPTIONS: Record<WorkspaceRole, string> = {
   viewer: "Read everything, change nothing.",
 };
 
+/**
+ * How a role is written on screen. The stored value is lowercase, and pages
+ * printed it as stored beside a menu that said "Owner", so one screen spelled
+ * the same role two ways. A legacy value outside the vocabulary is still shown,
+ * capitalised, rather than hidden.
+ */
+export const WORKSPACE_ROLE_LABELS: Record<WorkspaceRole, string> = {
+  owner: "Owner",
+  admin: "Admin",
+  member: "Member",
+  viewer: "Viewer",
+};
+
+export function workspaceRoleLabel(role: string | null | undefined): string {
+  const known = normalizeWorkspaceRole(role);
+  if (known) return WORKSPACE_ROLE_LABELS[known];
+  const text = role?.trim() ?? "";
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
 export const WORKSPACE_ACTIONS = [
   "analysis.create",
   "analysis.context.read",

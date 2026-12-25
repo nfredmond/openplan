@@ -4,7 +4,7 @@ import { navLabel } from "@/components/nav/nav-registry";
 import { PageHeader } from "@/components/ui/page-header";
 import { StateBlock } from "@/components/ui/state-block";
 import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-membership-required";
-import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
+import { canAccessWorkspaceAction, workspaceRoleLabel } from "@/lib/auth/role-matrix";
 import { createClient } from "@/lib/supabase/server";
 import {
   CURRENT_WORKSPACE_MEMBERSHIP_SELECT,
@@ -161,7 +161,7 @@ export default async function InvoicingPage({
                       <h3 className="text-base font-semibold tracking-tight text-foreground [overflow-wrap:anywhere]">{workspaceOption?.name ?? "Workspace"}</h3>
                     </div>
                     <p className="text-xs text-muted-foreground">
-                      Workspace ID {formatWorkspaceIdSnippet(membershipOption.workspace_id)} · Role {membershipOption.role}
+                      Workspace ID {formatWorkspaceIdSnippet(membershipOption.workspace_id)} · Role {workspaceRoleLabel(membershipOption.role)}
                     </p>
                   </div>
 

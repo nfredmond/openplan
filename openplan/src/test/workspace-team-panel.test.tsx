@@ -78,6 +78,52 @@ describe("WorkspaceTeamPanel members management", () => {
     expect(screen.getByLabelText("Role for planner@agency.gov")).toHaveValue("member");
   });
 
+  /**
+   * The rows printed the stored value, "owner" and "member", beside menus that
+   * said "Owner" and "Member".
+   */
+  it("writes a role the same way in the row as in its menu", async () => {
+    invitationsBody = {
+      invitations: [
+        {
+          id: "i-1",
+          email: "open@agency.gov",
+          role: "admin",
+          status: "pending",
+          expires_at: "2099-01-01T00:00:00Z",
+          created_at: "2026-12-01T18:00:00Z",
+          accepted_at: null,
+          declined_at: null,
+          revoked_at: null,
+        },
+        {
+          id: "i-2",
+          email: "declined@agency.gov",
+          role: "viewer",
+          status: "declined",
+          expires_at: "2099-01-01T00:00:00Z",
+          created_at: "2026-12-01T18:00:00Z",
+          accepted_at: null,
+          declined_at: "2026-12-24T18:00:00Z",
+          revoked_at: null,
+        },
+      ],
+    };
+    render(<WorkspaceTeamPanel workspaceId={WORKSPACE_ID} workspaceName="Foothill COG & Transit" canManage />);
+
+    const members = await screen.findByRole("list", { name: "Workspace members" });
+    const [ownerRow, memberRow] = within(members).getAllByRole("listitem");
+    expect(within(ownerRow).getByText("Owner", { selector: "span" })).toBeInTheDocument();
+    expect(within(memberRow).getByText("Member", { selector: "span" })).toBeInTheDocument();
+    expect(screen.getByRole("list", { name: "Pending invitations" })).toHaveTextContent("open@agency.gov · Admin");
+    expect(screen.getByRole("list", { name: "Recent invitations" })).toHaveTextContent(
+      "declined@agency.gov · Viewer · Declined",
+    );
+    for (const stored of ["owner", "member", "admin", "viewer"]) {
+      expect(screen.queryByText(new RegExp(`(^|· )${stored}( ·|$)`))).toBeNull();
+    }
+  });
+
   it("offers Viewer in the invite role select with its one-line description", async () => {
     render(<WorkspaceTeamPanel workspaceId={WORKSPACE_ID} workspaceName="Foothill COG & Transit" canManage />);
     const select = screen.getByLabelText("Role");
