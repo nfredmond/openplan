@@ -256,7 +256,7 @@ describe("AppCopilot", () => {
     // adds the key, not to a checklist step that only links onward and is
     // gone once the checklist is hidden.
     expect(
-      screen.getByRole("link", { name: "Add an AI key in Workspace setup & health" })
+      screen.getByRole("link", { name: "Open AI key setup" })
     ).toHaveAttribute("href", "/workspace#workspace-integrations");
 
     await waitFor(() => {

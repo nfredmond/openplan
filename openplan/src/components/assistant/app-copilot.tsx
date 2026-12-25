@@ -28,7 +28,6 @@ import {
   type AssistantLocalConsoleState,
   type AssistantLocalConsoleViewMode,
 } from "@/lib/assistant/local-console-state";
-import { navLabel } from "@/components/nav/nav-registry";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Textarea } from "@/components/ui/textarea";
@@ -2292,7 +2291,7 @@ export function AppCopilot({ workspaceId, workspaceName }: AppCopilotProps) {
                           href="/workspace#workspace-integrations"
                           className="font-semibold underline underline-offset-2 hover:text-foreground"
                         >
-                          Add an AI key in {navLabel("/workspace")}
+                          Open AI key setup
                         </Link>
                         . An owner or admin adds the key there. Suggested actions below
                         still work.
