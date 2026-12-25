@@ -227,12 +227,17 @@ function readStoredBudget(supabase: ProjectSupabase, projectId: string) {
 
 /** Write a budget only while the stored one is still `from`, so a concurrent change is never overwritten. */
 async function writeBudget(supabase: ProjectSupabase, projectId: string, from: string | null, to: string | null) {
+  const outcome = <T,>(written: { data: T; error: { code?: string; message: string } | null }) => ({
+    data: written.data,
+    error: isWriteFailure(written.error) ? written.error : null,
+    matchedNoRows: writeMatchedNoRows(written),
+  });
   if (from === null) {
     const entered = await supabase.from("projects").update({ budget_amount: to }).eq("id", projectId).is("budget_amount", null).select(BUDGET_SELECT).maybeSingle();
-    return entered;
+    return outcome(entered);
   }
   const changed = await supabase.from("projects").update({ budget_amount: to }).eq("id", projectId).eq("budget_amount", from).select(BUDGET_SELECT).maybeSingle();
-  return changed;
+  return outcome(changed);
 }
 
 /**
@@ -323,11 +328,11 @@ async function saveProjectBudget({
   }
 
   const saved = await writeBudget(supabase, project.id, from, to);
-  if (isWriteFailure(saved.error)) {
-    audit.error("project_budget_update_failed", { projectId: project.id, message: saved.error?.message ?? "unknown", code: saved.error?.code ?? null });
+  if (saved.error) {
+    audit.error("project_budget_update_failed", { projectId: project.id, message: saved.error.message, code: saved.error.code ?? null });
     return NextResponse.json({ error: "Failed to save the project budget. Try again." }, { status: 500 });
   }
-  if (writeMatchedNoRows(saved)) {
+  if (saved.matchedNoRows) {
     const current = await readStoredBudget(supabase, project.id);
     if (current.data && current.data.budget_amount !== from) {
       return budgetChangedResponse();
@@ -345,7 +350,7 @@ async function saveProjectBudget({
       const check = await supabase.from("project_decisions").select("id").eq("id", decision.id).maybeSingle();
       if (check.error || !check.data) {
         const restored = check.error ? null : await writeBudget(supabase, project.id, to, from);
-        if (restored?.data && !restored.error) {
+        if (restored && !restored.error && !restored.matchedNoRows) {
           return NextResponse.json(
             { error: "The change could not be recorded, so the budget was not changed. Try again." },
             { status: 500 }
