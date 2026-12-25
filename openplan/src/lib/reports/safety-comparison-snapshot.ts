@@ -41,7 +41,8 @@ export function buildSafetyComparisonSnapshot(input: Omit<z.infer<typeof snapsho
   return { ...payload, hash: safetySeedHash(payload) };
 }
 
-/** Exactly one recognized key. Dual keys, unknown versions and malformed snapshots refuse. */
+/** Exactly one recognized key. Dual keys, unknown versions and malformed snapshots refuse.
+ * The packet freshness loader selects these keys by name, so a new version must be added there too. */
 export function readSafetyArtifactSnapshot(metadata: Record<string, unknown> | null | undefined) {
   const keys = Object.keys(metadata ?? {}).filter(key => /^safetyPlanSnapshot/.test(key) && metadata?.[key] !== null && metadata?.[key] !== undefined);
   if (!keys.length) return { kind: "absent" as const };

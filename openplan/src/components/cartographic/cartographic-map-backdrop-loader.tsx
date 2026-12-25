@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
-import { useEffect } from "react";
+import { Suspense, use, useEffect } from "react";
 
 import { showsSharedMapControls } from "@/lib/navigation/map-surfaces";
 import type { HomeMapView } from "@/lib/workspaces/home-geography";
@@ -34,6 +34,12 @@ const CartographicMapBackdrop = dynamic(
   { ssr: false, loading: BackdropPlaceholder },
 );
 
+type HomeMapViewRead = Promise<HomeMapView | null> | null;
+
+function BackdropAtHome({ homeMapView, workspaceId }: { homeMapView: HomeMapViewRead; workspaceId: string | null }) {
+  return <CartographicMapBackdrop homeMapView={homeMapView && use(homeMapView)} workspaceId={workspaceId} />;
+}
+
 /**
  * The shell's map, behind the route check.
  *
@@ -45,7 +51,8 @@ export function CartographicMapBackdropLoader({
   homeMapView = null,
   workspaceId = null,
 }: {
-  homeMapView?: HomeMapView | null;
+  /** Read only on a route that draws the map, so no other route waits for it. */
+  homeMapView?: HomeMapViewRead;
   workspaceId?: string | null;
 }) {
   const pathname = usePathname();
@@ -60,5 +67,9 @@ export function CartographicMapBackdropLoader({
   }, [drawsHere]);
 
   if (!drawsHere) return null;
-  return <CartographicMapBackdrop homeMapView={homeMapView} workspaceId={workspaceId} />;
+  return (
+    <Suspense fallback={<BackdropPlaceholder />}>
+      <BackdropAtHome homeMapView={homeMapView} workspaceId={workspaceId} />
+    </Suspense>
+  );
 }

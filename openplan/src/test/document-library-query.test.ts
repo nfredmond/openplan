@@ -128,14 +128,7 @@ function projectRow(
   const out: Row = {};
   for (const node of nodes) {
     if (node.kind === "column") {
-      const jsonField = /^(\w+):(\w+)->(\w+)$/.exec(node.name);
-      if (jsonField) {
-        const [, alias, column, key] = jsonField;
-        const value = row[column];
-        out[alias] = value && typeof value === "object" ? (value as Row)[key] : null;
-      } else {
-        out[node.name] = row[node.name];
-      }
+      out[node.name] = row[node.name];
       continue;
     }
     if (nulledEmbeds.has(node.name)) {
@@ -172,19 +165,39 @@ function resolvePathValue(db: Db, table: string, row: Row, path: string[]): unkn
   return currentRow ? currentRow[path[path.length - 1]] : undefined;
 }
 
+/** A `column->key` filter value ranked as jsonb ranks it: null, string, number, boolean, array, object. */
+function compareJsonb(left: unknown, right: unknown): number {
+  const rank = (value: unknown) => value === null ? 0
+    : ["string", "number", "boolean"].indexOf(typeof value) + 1 || (Array.isArray(value) ? 4 : 5);
+  if (rank(left) !== rank(right)) return rank(left) - rank(right);
+  return left === right ? 0 : (left as string) > (right as string) ? 1 : -1;
+}
+
+type RowTest = (row: Row) => boolean;
+
+function jsonbTest(column: string, bound: string, passes: (compared: number) => boolean): RowTest {
+  const [name, key] = column.split("->");
+  return (row) => {
+    const value = (row[name] as Row | undefined)?.[key];
+    // A missing key is SQL NULL, which no comparison keeps.
+    return value !== undefined && passes(compareJsonb(value, JSON.parse(bound)));
+  };
+}
+
 function runQuery(
   db: Db,
   table: string,
   select: string,
   filters: Array<{ path: string[]; value: unknown }>,
   order: { column: string; ascending: boolean } | null,
-  limitCount: number | null
+  limitCount: number | null,
+  tests: RowTest[] = []
 ): Row[] {
   const nodes = parseSelect(select);
   const kept: Array<{ row: Row; nulled: Set<string> }> = [];
 
   for (const row of db[table] ?? []) {
-    let dropped = false;
+    let dropped = !tests.every((test) => test(row));
     const nulled = new Set<string>();
     for (const filter of filters) {
       if (filter.path.length === 1) {
@@ -227,17 +240,32 @@ type FakeResult = { data: unknown; error: { message: string } | null };
 
 function createFakeSupabase(db: Db, failures: Record<string, string> = {}) {
   const selects: Record<string, string> = {};
+  /** Every read's columns and answer, so a test can see what left the database. */
+  const reads: Array<{ table: string; select: string; result: FakeResult }> = [];
   const client = {
     from(table: string) {
       return {
         select(select: string) {
-          selects[table] = select;
+          selects[table] ??= select;
+          const tests: RowTest[] = [];
           const filters: Array<{ path: string[]; value: unknown }> = [];
           let order: { column: string; ascending: boolean } | null = null;
           let limitCount: number | null = null;
           const builder = {
             eq(column: string, value: unknown) {
               filters.push({ path: column.split("."), value });
+              return builder;
+            },
+            in(column: string, values: readonly unknown[]) {
+              tests.push((row) => values.includes(row[column]));
+              return builder;
+            },
+            gt(column: string, bound: string) {
+              tests.push(jsonbTest(column, bound, (compared) => compared > 0));
+              return builder;
+            },
+            lt(column: string, bound: string) {
+              tests.push(jsonbTest(column, bound, (compared) => compared < 0));
               return builder;
             },
             order(column: string, options?: { ascending?: boolean }) {
@@ -252,13 +280,14 @@ function createFakeSupabase(db: Db, failures: Record<string, string> = {}) {
               resolve: (result: FakeResult) => T,
               reject?: (reason: unknown) => T
             ): Promise<T> {
-              const failure = failures[table];
+              const failure = failures[table] ?? (tests.length ? failures[`${table} contents`] : undefined);
               const result: FakeResult = failure
                 ? { data: null, error: { message: failure } }
                 : {
-                    data: runQuery(db, table, select, filters, order, limitCount),
+                    data: runQuery(db, table, select, filters, order, limitCount, tests),
                     error: null,
                   };
+              reads.push({ table, select, result });
               return Promise.resolve(result).then(resolve, reject);
             },
           };
@@ -267,7 +296,7 @@ function createFakeSupabase(db: Db, failures: Record<string, string> = {}) {
       };
     },
   };
-  return { client, selects };
+  return { client, selects, reads };
 }
 
 // ── Fixtures: workspace A is being viewed; every source gets a workspace-B decoy ──
@@ -551,13 +580,33 @@ describe("loadDocumentLibrary", () => {
     const html = "<!doctype html><h1>Retained synthetic report</h1>";
     db.report_artifacts.push({ id: "inline", report_id: "rep-a", artifact_kind: "html",
       storage_path: null, generated_at: "2026-08-06T10:00:00Z", metadata_json: { htmlContent: html } });
-    const { client } = createFakeSupabase(db);
+    const { client, reads } = createFakeSupabase(db);
     const result = await loadDocumentLibrary(client, { workspaceId: WS_A, sources: ["report_artifacts"] });
     const entry = result.entries.find(row => row.id === "inline");
     expect(entry?.hasBytes).toBe(true);
     expect(entry?.downloadHref).toBe("/api/reports/rep-a/artifacts/inline/download");
-    expect(JSON.stringify(result)).not.toContain(html);
-    expect(JSON.stringify(result)).not.toContain("inline_html");
+    // The document itself never leaves the database, only whether one is held.
+    expect(reads.map((read) => read.table)).toEqual(["report_artifacts", "report_artifacts"]);
+    expect(JSON.stringify(reads)).not.toContain("Retained synthetic report");
+    expect(reads.every((read) => !read.select.includes("metadata_json"))).toBe(true);
+    expect(result.entries.find(row => row.id === "art-a2-unstored")?.hasBytes).toBe(false);
+  });
+
+  it("does not ask about inline content when every listed file is stored", async () => {
+    const db = buildDb();
+    db.report_artifacts = db.report_artifacts.filter((row) => row.storage_path);
+    const { client, reads } = createFakeSupabase(db);
+    const result = await loadDocumentLibrary(client, { workspaceId: WS_A, sources: ["report_artifacts"] });
+    expect(result.entries.map((row) => row.hasBytes)).toEqual([true]);
+    expect(reads).toHaveLength(1);
+  });
+
+  it("reports the report files as unread when inline content cannot be checked", async () => {
+    const { client } = createFakeSupabase(buildDb(), { "report_artifacts contents": "connection dropped" });
+    const result = await loadDocumentLibrary(client, { workspaceId: WS_A, sources: ["report_artifacts"] });
+    expect(result.entries).toEqual([]);
+    expect(result.perSource.report_artifacts).toMatchObject({ failed: true });
+    expect(result.reads.describe()).toContain("report files");
   });
 
   it.each([

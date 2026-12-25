@@ -448,7 +448,7 @@ describe("workspace summary RTP funding review", () => {
       from: (table) => table === "reports" ? fake.client.from(table) : supabase.from(table),
     } as WorkspaceOperationsSupabaseLike, FRESH_WS);
 
-    expect(fake.selects.reports).toContain("report_artifacts!report_id(id, generated_at, metadata_json)");
+    expect(fake.selects.reports).toContain("report_artifacts!report_id(id, generated_at, sourceContext:metadata_json->sourceContext::text");
     expect(fake.selects.reports).toContain("rtp_cycles(id, workspace_id, updated_at)");
     expect(fake.queries[0].ops).toEqual(expect.arrayContaining([
       { verb: "eq", args: ["workspace_id", FRESH_WS] },
@@ -819,7 +819,7 @@ describe("Operations and Grants read the same report evidence", () => {
     const summary = await loadWorkspaceOperationsSummaryForWorkspace({
       from: (table) => table === "reports" || table === "safety_crash_ingests" ? fake.client.from(table) : other.from(table),
     } as WorkspaceOperationsSupabaseLike, FRESH_WS);
-    expect(fake.selects.reports).toContain("report_artifacts!report_id(id, generated_at, metadata_json)");
+    expect(fake.selects.reports).toContain("report_artifacts!report_id(id, generated_at, sourceContext:metadata_json->sourceContext::text");
     expect(fake.selects.reports).toContain("jurisdiction_context");
     expect(fake.queries.find((query) => query.table === "reports")?.ops)
       .toContainEqual({ verb: "eq", args: ["workspace_id", FRESH_WS] });

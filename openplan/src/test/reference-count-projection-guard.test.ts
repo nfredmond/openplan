@@ -84,6 +84,18 @@ const DYNAMIC_TABLE_PROJECTIONS: Record<string, { tables: string[]; reason: stri
     ],
     reason: "check.table comes from PROPOSAL_REFERENCE_CHECKS, whose entries are these.",
   },
+  "src/lib/document-library/query.ts": {
+    tables: [
+      "aerial_artifact_custody",
+      "aerial_imagery",
+      "client_invoices",
+      "funding_opportunity_application_exports",
+      "kb_documents",
+      "model_run_artifacts",
+      "report_artifacts",
+    ],
+    reason: "source.table comes from DOCUMENT_LIBRARY_SOURCES, whose entries are these.",
+  },
   "src/lib/api/link-replacement.ts": {
     tables: ["model_links", "plan_links", "program_links"],
     reason:
