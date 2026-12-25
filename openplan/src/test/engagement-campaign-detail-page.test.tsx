@@ -2196,4 +2196,52 @@ describe("EngagementCampaignDetailPage", () => {
       assertPrecedes(tabLink("responses"), tabLink("analysis"));
     });
   });
+
+  /**
+   * A read-only member's write would be refused 403 by every campaign route, so
+   * the console offers them none of those controls. Each row uses the same
+   * check its route makes: engagement.write for setup and responses,
+   * reports.write for packets.
+   */
+  describe("write controls follow the member's role", () => {
+    const WORKSPACE = "50000000-0000-4000-8000-000000000002";
+    function asRole(role: string) {
+      membershipMaybeSingleMock.mockResolvedValue({ data: { workspace_id: WORKSPACE, role }, error: null });
+    }
+
+    it.each([
+      ["viewer", false],
+      ["member", true],
+    ])("on setup a %s gets publishing, survey, offline and settings controls: %s", async (role, offered) => {
+      asRole(role);
+      await renderPage({ tab: "setup" });
+
+      expect(screen.queryAllByTestId("campaign-publish-flow")).toHaveLength(offered ? 1 : 0);
+      expect(screen.queryAllByText("Survey and form questions")).toHaveLength(offered ? 1 : 0);
+      expect(screen.queryAllByText("Offline comments")).toHaveLength(offered ? 1 : 0);
+      expect(screen.queryAllByTestId("engagement-campaign-controls")).toHaveLength(offered ? 1 : 0);
+      expect(screen.queryAllByText("Your role has read-only access.")).toHaveLength(offered ? 0 : 1);
+    });
+
+    it.each([
+      ["viewer", false],
+      ["member", true],
+    ])("on responses a %s can add a staff response: %s", async (role, offered) => {
+      asRole(role);
+      await renderPage({ tab: "responses" });
+
+      expect(screen.queryAllByRole("button", { name: /add entry/i })).toHaveLength(offered ? 1 : 0);
+      expect(screen.queryAllByText("Your role has read-only access.")).toHaveLength(offered ? 0 : 1);
+    });
+
+    it.each([
+      ["viewer", false],
+      ["member", true],
+    ])("on the record a %s is offered packet creation: %s", async (role, offered) => {
+      asRole(role);
+      await renderPage({ tab: "record" });
+
+      expect(screen.queryAllByTestId("engagement-report-create-button")).toHaveLength(offered ? 1 : 0);
+    });
+  });
 });

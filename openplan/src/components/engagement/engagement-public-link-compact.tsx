@@ -20,7 +20,10 @@ const subscribeToNothing = () => () => {};
 export function EngagementPublicLinkCompact({
   campaign,
   timeZone,
+  canManage,
 }: {
+  /** False for a read-only member: the sharing settings are not on their page, so no link to them. */
+  canManage: boolean;
   campaign: PublicPortalCampaignLike;
   /** The workspace calendar's zone, for dates in the status line. Absent means UTC. */
   timeZone?: string;
@@ -50,12 +53,14 @@ export function EngagementPublicLinkCompact({
       <div className="flex flex-wrap items-center gap-2">
         <p className="text-compact font-semibold">Public link</p>
         <EngagementPortalStatusChip campaign={campaign} timeZone={timeZone} />
-        <a
-          href="#public-share-controls"
-          className="ml-auto text-xs font-medium text-muted-foreground underline-offset-2 transition hover:text-foreground hover:underline"
-        >
-          Manage sharing
-        </a>
+        {canManage ? (
+          <a
+            href="#public-share-controls"
+            className="ml-auto text-xs font-medium text-muted-foreground underline-offset-2 transition hover:text-foreground hover:underline"
+          >
+            Manage sharing
+          </a>
+        ) : null}
       </div>
 
       {shareUrl ? (
