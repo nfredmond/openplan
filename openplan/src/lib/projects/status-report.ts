@@ -57,6 +57,7 @@ const CSV_COLUMNS = [
   "Overdue items",
   "Budget",
   "Spent to date",
+  "Spent outside any deliverable",
   "Percent used",
   "Budget basis",
   "Last updated",
@@ -82,6 +83,8 @@ function csvCells(row: ProjectPortfolioRow, today: string, timeZone: string): un
     deadlines.available ? deadlines.overdueCount : noDates,
     burn.budgetAmount ?? noBudget,
     burn.actualToDate ?? noBudget,
+    // Blank unless the budget is the deliverables' own and some spending names none of them.
+    burn.unlinkedSpend,
     burn.burnPercent ?? noBudget,
     burn.basis ? STATUS_REPORT_BUDGET_BASIS[burn.basis] : noBudget,
     calendarDayOf(row.updatedAt, timeZone) ?? notAvailable("the date could not be read."),
