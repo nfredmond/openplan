@@ -13,6 +13,7 @@ import { CartographicSelectionLink } from "@/components/cartographic/cartographi
 import { navLabel } from "@/components/nav/nav-registry";
 import { ReportPacketCommandQueue } from "@/components/reports/report-packet-command-queue";
 import { ReportCreator, type ModelingCountyRunOption, type ProjectReportGuidance } from "@/components/reports/report-creator";
+import { Button } from "@/components/ui/button";
 import { FigureRow } from "@/components/ui/figure-row";
 import { PageHeader } from "@/components/ui/page-header";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -700,22 +701,33 @@ export default async function ReportsPage({
         description={projectFilterId
           ? `Project reports in ${workspace.name}. Your active workspace stays the same.`
           : "Report packets for your projects, and the evidence each one rests on."}
-        actions={canCreate ? (
-          // The id stays on this wrapper, which the page owns, so the empty
-          // state's link to #create-report still lands on the button.
-          <div id="create-report" className="scroll-mt-24">
-            <ReportCreator
-              key={projectFilterId ?? membership.workspace_id}
-              projects={projectsData ?? []}
-              projectsUnreadable={projectsReadFailed}
-              initialProjectId={planningContext.status === "active" ? planningContext.project.id : null}
-              runs={runsData ?? []}
-              modelingCountyRuns={modelingCountyRuns}
-              reportGuidanceByProject={reportGuidanceByProject}
-              safetyIngestOptionsByProject={safetyEvidenceRead.data ?? {}}
-            />
-          </div>
-        ) : undefined}
+        actions={
+          <>
+            {/* The report covers the active workspace, so one project's own
+                report list does not offer it. */}
+            {projectFilterId ? null : (
+              <Button asChild variant="outline">
+                <Link href="/reports/project-status">Project status report</Link>
+              </Button>
+            )}
+            {/* The id stays on this wrapper, which the page owns, so the empty
+                state's link to #create-report still lands on the button. */}
+            {canCreate ? (
+              <div id="create-report" className="scroll-mt-24">
+                <ReportCreator
+                  key={projectFilterId ?? membership.workspace_id}
+                  projects={projectsData ?? []}
+                  projectsUnreadable={projectsReadFailed}
+                  initialProjectId={planningContext.status === "active" ? planningContext.project.id : null}
+                  runs={runsData ?? []}
+                  modelingCountyRuns={modelingCountyRuns}
+                  reportGuidanceByProject={reportGuidanceByProject}
+                  safetyIngestOptionsByProject={safetyEvidenceRead.data ?? {}}
+                />
+              </div>
+            ) : null}
+          </>
+        }
       >
         <FigureRow
           label="Report figures"

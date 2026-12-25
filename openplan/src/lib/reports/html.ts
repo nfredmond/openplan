@@ -1124,6 +1124,24 @@ function projectRecordsProvenanceMarkup(data: ReportGenerationData): string {
 }
 
 /**
+ * How the drawing is coloured. Exported with the drawing so the one-page fact
+ * sheet prints the same map as the packet instead of a second copy of it.
+ */
+export const PACKET_GEOGRAPHY_SVG_STYLES = `      .geo-plate { fill: #fbf7ee; stroke: rgba(19, 34, 43, 0.16); stroke-width: 1; }
+      .geo-area { fill: rgba(21, 101, 58, 0.14); stroke: #15653a; stroke-width: 2; stroke-linejoin: round; }
+      .geo-extent-box { fill: none; stroke: #15653a; stroke-width: 2; stroke-dasharray: 9 7; stroke-linejoin: round; }
+      .geo-corridor-halo { fill: none; stroke: #fbf7ee; stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; }
+      .geo-corridor { fill: none; stroke: #9a3412; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+      .geo-marker-halo { fill: #fbf7ee; stroke: #13222b; stroke-width: 1.5; }
+      .geo-marker { fill: #13222b; }
+      .geo-badge-disc { fill: #9a3412; stroke: #fbf7ee; stroke-width: 1.5; }
+      .geo-badge-text { fill: #fffdf8; font: 700 11px/1 ui-sans-serif, system-ui, sans-serif; text-anchor: middle; }
+      .geo-chrome-plate { fill: rgba(251, 247, 238, 0.88); stroke: rgba(19, 34, 43, 0.14); stroke-width: 1; }
+      .geo-chrome-text { fill: #13222b; font: 600 11px/1 ui-sans-serif, system-ui, sans-serif; letter-spacing: 0.08em; }
+      .geo-north-arrow { fill: #13222b; }
+      .geo-scale-line { stroke: #13222b; stroke-width: 2; }`;
+
+/**
  * The drawing itself.
  *
  * Everything here is inline: no `<img>`, no tile request, no token. See
@@ -1132,7 +1150,7 @@ function projectRecordsProvenanceMarkup(data: ReportGenerationData): string {
  * text, because the built-in PDF typesetter discards `<svg>` wholesale and a
  * board reading that tier must not lose the content along with the picture.
  */
-function packetGeographySvg(figure: PacketGeographyFigure): string {
+export function packetGeographySvg(figure: PacketGeographyFigure): string {
   const width = figure.widthUnits;
   const height = figure.heightUnits;
 
@@ -2229,19 +2247,7 @@ const REPORT_DOCUMENT_STYLES = `
       .empty { color: #6d7479; font-style: italic; }
       .geo-figure { margin: 0; }
       .geo-svg { display: block; width: 100%; height: auto; border-radius: 18px; }
-      .geo-plate { fill: #fbf7ee; stroke: rgba(19, 34, 43, 0.16); stroke-width: 1; }
-      .geo-area { fill: rgba(21, 101, 58, 0.14); stroke: #15653a; stroke-width: 2; stroke-linejoin: round; }
-      .geo-extent-box { fill: none; stroke: #15653a; stroke-width: 2; stroke-dasharray: 9 7; stroke-linejoin: round; }
-      .geo-corridor-halo { fill: none; stroke: #fbf7ee; stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; }
-      .geo-corridor { fill: none; stroke: #9a3412; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
-      .geo-marker-halo { fill: #fbf7ee; stroke: #13222b; stroke-width: 1.5; }
-      .geo-marker { fill: #13222b; }
-      .geo-badge-disc { fill: #9a3412; stroke: #fbf7ee; stroke-width: 1.5; }
-      .geo-badge-text { fill: #fffdf8; font: 700 11px/1 ui-sans-serif, system-ui, sans-serif; text-anchor: middle; }
-      .geo-chrome-plate { fill: rgba(251, 247, 238, 0.88); stroke: rgba(19, 34, 43, 0.14); stroke-width: 1; }
-      .geo-chrome-text { fill: #13222b; font: 600 11px/1 ui-sans-serif, system-ui, sans-serif; letter-spacing: 0.08em; }
-      .geo-north-arrow { fill: #13222b; }
-      .geo-scale-line { stroke: #13222b; stroke-width: 2; }
+${PACKET_GEOGRAPHY_SVG_STYLES}
       .geo-figure figcaption { margin-top: 12px; font-size: 14px; line-height: 1.55; color: #3b4952; }
       .geo-figure figcaption p { margin: 6px 0 0; }
       .safety-network-map { margin: 14px 0; break-inside: avoid; }

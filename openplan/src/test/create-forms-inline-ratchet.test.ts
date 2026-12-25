@@ -114,6 +114,8 @@ const NOT_A_GUIDED_FLOW: Record<string, string> = {
   "src/components/programs/work-program/period-reporting.tsx": "R3 — reporting period workspace revisited for progress, review and corrected issues.",
   "src/components/safety/safety-workspace.tsx":
     "R1 — the project selector changes the crash map and its exact evidence context in place; hiding it in a sheet would separate the choice from the map and acquisition it controls.",
+  "src/components/measures/measure-fund-panel.tsx":
+    "R2 — the form edits one existing period's receipt and adopted forecast in place, opened by that row's Edit button and closed on save, beside the period table it changes.",
   /*
     MOVED 2026-08-14, not deleted. The `<form>` used to live inside
     `public-engagement-portal.tsx` as `SubmissionForm`, which made it the SECOND

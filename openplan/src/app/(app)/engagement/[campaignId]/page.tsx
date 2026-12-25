@@ -288,7 +288,11 @@ export default async function EngagementCampaignDetailPage({
   const surveyQuestions = await loadSurveyBuilderDefinition(supabase, campaign.id);
   // Survey RESULTS read the sensitive response tables → service-role (RLS proven
   // by the campaign membership check above). Reads stay confined to survey-responses.ts.
-  const surveyResults = await aggregateCampaignSurvey(createServiceRoleClient(), campaign.id);
+  const surveyResults = await aggregateCampaignSurvey(createServiceRoleClient(), campaign.id, campaign.configuration_version_id);
+  // A count that came back with an error is not a count. One failed read left
+  // "N approved responses" above "No active survey questions", and another
+  // took the whole panel away as if nobody had answered.
+  const surveyResultsUnreadable = reads.check("this campaign's survey results", surveyResults);
   // Close-loop entries are operator-authored (RLS client is fine — membership proven above).
   const closeLoopEntries = await loadCloseLoopEntries(supabase, campaign.id);
   // Operator inbox — engagement_notifications has a member SELECT policy, so the
@@ -788,6 +792,7 @@ export default async function EngagementCampaignDetailPage({
             campaignId={campaign.id}
             categories={builderCategories}
             initialQuestions={surveyQuestions}
+            canWrite={canManageContextLayers}
           />
         </section>
 
@@ -1090,7 +1095,24 @@ export default async function EngagementCampaignDetailPage({
           </article>
         )}
 
-        {surveyResults.approvedResponseCount > 0 ? (
+        {surveyResultsUnreadable ? (
+          <article className="module-section-surface">
+            <div className="module-section-header">
+              <div className="module-section-heading">
+                <p className="module-section-label">Survey results</p>
+                <h2 className="module-section-title">Response summary</h2>
+              </div>
+            </div>
+            <div className="mt-5">
+              <StateBlock
+                tone="danger"
+                title="Survey results unavailable"
+                description="OpenPlan could not read this campaign's survey answers, so no count is shown. Reload the page. If it keeps failing, the error is at the top of this page."
+                compact
+              />
+            </div>
+          </article>
+        ) : surveyResults.approvedResponseCount > 0 ? (
           <EngagementSurveyResults
             approvedResponseCount={surveyResults.approvedResponseCount}
             questions={surveyResults.questions}

@@ -8,6 +8,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { isValidElement, type ComponentPropsWithoutRef, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { REPORT_EVIDENCE_CASES } from "./helpers/report-evidence-cases";
+import { stubBrowserTimeZone } from "./helpers/browser-time-zone";
 
 const packetEvidencePatch = vi.fn<(db: Db) => Record<string, string> | void>();
 const packetProjectionMock = vi.fn();
@@ -88,7 +89,13 @@ const projectEqMock = vi.fn(() => ({ single: projectSingleMock, maybeSingle: pro
 const projectSelectMock = vi.fn(() => ({ eq: projectEqMock }));
 
 const workspaceSingleMock = vi.fn();
-const workspaceEqMock = vi.fn(() => ({ single: workspaceSingleMock }));
+// The workspace calendar read (time zone) asks for one row with maybeSingle.
+// Unanswered by default, which the loader treats as UTC.
+const workspaceCalendarMock = vi.fn(async (): Promise<{ data: unknown; error: { message: string } | null }> => ({
+  data: null,
+  error: { message: "Workspace calendar unavailable" },
+}));
+const workspaceEqMock = vi.fn(() => ({ single: workspaceSingleMock, maybeSingle: workspaceCalendarMock }));
 const workspaceSelectMock = vi.fn(() => ({ eq: workspaceEqMock }));
 
 const runsLimitMock = vi.fn();
@@ -3920,5 +3927,155 @@ describe("ProjectDetailPage", () => {
       expect(screen.getByText("First: INV-DUE-13")).toBeInTheDocument();
       expect(screen.queryByText(/^First: .*14/)).toBeNull();
     });
+  });
+
+  /**
+   * The lane reads stopped at 8 milestones and 6 risks, and the page cut
+   * deliverables to 6, so the header and board counted a window. These mocks
+   * HONOR `.limit()`: one that ignores it returns every row to a capped read
+   * and cannot see the cap.
+   */
+  describe("every record is counted, not a window of them", () => {
+    const pad = (n: number) => String(n).padStart(2, "0");
+    const milestones = Array.from({ length: 12 }, (_, index) => ({
+      id: `milestone-${index + 1}`,
+      title: index < 9 ? `Finished milestone ${index + 1}` : `Open milestone ${index + 1}`,
+      summary: null,
+      milestone_type: "schedule",
+      phase_code: "initiation",
+      status: index < 9 ? "complete" : "scheduled",
+      owner_label: null,
+      assignee_user_id: null,
+      target_date: index < 9 ? `2026-01-${pad(index + 1)}` : `2099-03-${pad(index + 1)}`,
+      actual_date: null,
+      notes: null,
+      created_at: "2025-12-01T00:00:00.000Z",
+    }));
+    const risks = Array.from({ length: 9 }, (_, index) => ({
+      id: `risk-${index + 1}`,
+      title: `Open risk ${index + 1}`,
+      description: null,
+      severity: "medium",
+      status: "open",
+      mitigation: null,
+      created_at: "2026-06-01T00:00:00.000Z",
+    }));
+    const deliverables = Array.from({ length: 8 }, (_, index) => ({
+      id: `deliverable-${index + 1}`,
+      title: `Deliverable ${index + 1}`,
+      summary: null,
+      owner_label: null,
+      assignee_user_id: null,
+      due_date: null,
+      status: "in_progress",
+      created_at: "2026-03-28T18:00:00.000Z",
+      budget_amount: null,
+      percent_complete: null,
+    }));
+
+    beforeEach(() => {
+      milestonesLimitMock.mockImplementation(async (limit: number) => ({ data: milestones.slice(0, limit), error: null }));
+      risksLimitMock.mockImplementation(async (limit: number) => ({ data: risks.slice(0, limit), error: null }));
+      deliverablesLimitMock.mockResolvedValue({ data: deliverables, error: null });
+    });
+
+    it("counts all 12 milestones and all 9 open risks", async () => {
+      await renderPage();
+
+      // The milestone figures come from the summary builder, which this file
+      // stubs, so what the page hands it is the thing to check.
+      expect(buildProjectControlsSummaryMock.mock.calls.at(-1)?.[0]).toHaveLength(12);
+      const openRisks = screen.getByText("Open risks").closest(".module-summary-card") as HTMLElement;
+      expect(within(openRisks).getByText("9")).toBeInTheDocument();
+    });
+
+    it("puts every milestone and deliverable on the delivery tab, open milestones first", async () => {
+      await renderPage("delivery");
+
+      const milestonePanel = document.getElementById("project-milestones") as HTMLElement;
+      expect(milestonePanel.querySelectorAll(".module-record-row")).toHaveLength(12);
+      for (const id of ["milestone-10", "milestone-11", "milestone-12"]) {
+        expect((document.getElementById(`project-milestone-${id}`) as HTMLElement).closest("details")).toBeNull();
+      }
+      // A My Work link to the last row behind the control has a row to land on.
+      expect(document.getElementById("project-milestone-milestone-9")).not.toBeNull();
+
+      const deliverablePanel = document.getElementById("project-deliverables") as HTMLElement;
+      expect(deliverablePanel.querySelectorAll(".module-record-row")).toHaveLength(8);
+    });
+  });
+
+  // 03:00 UTC on December 24 is December 23 in Honolulu. The board can only say
+  // so if the page hands it the workspace's zone, and two zones tell that apart
+  // from a board that always reads UTC.
+  it.each([
+    ["Pacific/Honolulu", "Sent Dec 23, 2026"],
+    ["Asia/Tokyo", "Sent Dec 24, 2026"],
+  ])("prints a submittal's sent day on the workspace's %s calendar", async (zone, label) => {
+    workspaceCalendarMock.mockResolvedValueOnce({ data: { time_zone: zone, home_country_code: null }, error: null });
+    submittalsLimitMock.mockResolvedValue({
+      data: [
+        {
+          id: "submittal-sent",
+          title: "Authorization packet",
+          submittal_type: "authorization_packet",
+          status: "submitted",
+          agency_label: null,
+          assignee_user_id: null,
+          reference_number: null,
+          due_date: "2026-12-31",
+          submitted_at: "2026-12-24T03:00:00.000Z",
+          review_cycle: 1,
+          notes: null,
+          created_at: "2026-12-01T00:00:00.000Z",
+        },
+      ],
+      error: null,
+    });
+
+    await renderPage("delivery");
+
+    expect(document.getElementById("project-submittal-submittal-sent")).toHaveTextContent(label);
+  });
+
+  // A US workspace has several zones, so until someone saves one its calendar
+  // is UTC, marked as a fallback. At 6 p.m. Pacific on December 24 that is
+  // already December 25. The page has to say the zone is a fallback, or the
+  // "Date sent" prompt offers tomorrow.
+  it("prefills the planner's own day, not UTC's, while the workspace has saved no time zone", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-25T02:00:00Z"));
+    const browserZone = stubBrowserTimeZone("America/Los_Angeles");
+    try {
+      workspaceCalendarMock.mockResolvedValueOnce({ data: { time_zone: null, home_country_code: "US" }, error: null });
+      submittalsLimitMock.mockResolvedValue({
+        data: [
+          {
+            id: "submittal-ready",
+            title: "Authorization packet",
+            submittal_type: "authorization_packet",
+            status: "internal_review",
+            agency_label: null,
+            assignee_user_id: null,
+            reference_number: null,
+            due_date: "2026-12-31",
+            submitted_at: null,
+            review_cycle: 1,
+            notes: null,
+            created_at: "2026-12-01T00:00:00.000Z",
+          },
+        ],
+        error: null,
+      });
+
+      await renderPage("delivery");
+
+      const row = document.getElementById("project-submittal-submittal-ready") as HTMLElement;
+      fireEvent.click(within(row).getByRole("button", { name: "Mark submitted" }));
+      expect(within(row).getByLabelText("Date sent")).toHaveValue("2026-12-24");
+    } finally {
+      browserZone.mockRestore();
+      vi.useRealTimers();
+    }
   });
 });
