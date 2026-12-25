@@ -6,6 +6,7 @@ const pushMock = vi.fn();
 const refreshMock = vi.fn();
 const signInWithPasswordMock = vi.fn();
 const resendMock = vi.fn();
+const getUserMock = vi.fn();
 const searchParamsValue = new URLSearchParams();
 
 vi.mock("next/navigation", () => ({
@@ -26,6 +27,7 @@ vi.mock("@/lib/supabase/client", () => ({
     auth: {
       signInWithPassword: signInWithPasswordMock,
       resend: resendMock,
+      getUser: getUserMock,
     },
   }),
 }));
@@ -40,6 +42,8 @@ describe("SignInPage", () => {
     signInWithPasswordMock.mockResolvedValue({ error: null });
     resendMock.mockReset();
     resendMock.mockResolvedValue({ error: null });
+    getUserMock.mockReset();
+    getUserMock.mockResolvedValue({ data: { user: null } });
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ workspaceId: "workspace-1" }), { status: 200 })));
     // SNAPSHOT THE KEYS BEFORE DELETING THEM.
     //
@@ -236,6 +240,8 @@ describe("SignInPage", () => {
  */
 describe("SignInPage link error copy", () => {
   beforeEach(() => {
+    getUserMock.mockReset();
+    getUserMock.mockResolvedValue({ data: { user: null } });
     for (const key of [...searchParamsValue.keys()]) searchParamsValue.delete(key);
   });
 
@@ -251,6 +257,25 @@ describe("SignInPage link error copy", () => {
     searchParamsValue.set("auth_error", "other-browser");
     render(<SignInPage />);
     expect(await screen.findByRole("alert")).toHaveTextContent(/browser where you asked for it/);
+  });
+
+  it("tells a person who is still signed in so, and offers no sign-in form", async () => {
+    getUserMock.mockResolvedValue({ data: { user: { id: "u1" } } });
+    searchParamsValue.set("auth_error", "expired");
+    render(<SignInPage />);
+
+    expect(await screen.findByRole("heading", { name: "You are already signed in" })).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent(/expired or was already used/);
+    expect(screen.getByRole("link", { name: "Go to your dashboard" })).toHaveAttribute("href", "/dashboard");
+    expect(screen.getByRole("link", { name: "Set a new password" })).toHaveAttribute("href", "/reset-password");
+    expect(screen.queryByLabelText(/^Password$/i)).not.toBeInTheDocument();
+  });
+
+  it("falls back to the form when the session cannot be checked", async () => {
+    getUserMock.mockRejectedValue(new Error("offline"));
+    searchParamsValue.set("auth_error", "expired");
+    render(<SignInPage />);
+    expect(await screen.findByLabelText(/^Password$/i)).toBeInTheDocument();
   });
 });
 
@@ -268,6 +293,8 @@ describe("SignInPage refused sign-in", () => {
     signInWithPasswordMock.mockReset();
     resendMock.mockReset();
     resendMock.mockResolvedValue({ error: null });
+    getUserMock.mockReset();
+    getUserMock.mockResolvedValue({ data: { user: null } });
     for (const key of [...searchParamsValue.keys()]) searchParamsValue.delete(key);
   });
 

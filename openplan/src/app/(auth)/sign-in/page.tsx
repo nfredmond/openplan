@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
@@ -43,6 +43,24 @@ function SignInForm() {
   const [failure, setFailure] = useState<SignInFailure | null>(null);
   const [loading, setLoading] = useState(false);
   const [resendState, setResendState] = useState<"idle" | "sending" | "sent" | "needs-email" | "failed">("idle");
+
+  // A failed link does not end a session the browser already has: pressing the
+  // button on a used link fails for someone who is signed in. Only a visit that
+  // carries a link failure asks.
+  const [session, setSession] = useState<"checking" | "none" | "signed-in">(authError ? "checking" : "none");
+  useEffect(() => {
+    if (!authError) return;
+    let active = true;
+    createClient()
+      .auth.getUser()
+      .then(
+        ({ data }) => active && setSession(data.user ? "signed-in" : "none"),
+        () => active && setSession("none"),
+      );
+    return () => {
+      active = false;
+    };
+  }, [authError]);
 
   // The right next step after a failed CONFIRMATION link, or a sign-in refused
   // because the address is not confirmed yet, is a new confirmation email, not
@@ -108,6 +126,37 @@ function SignInForm() {
           safeNextPath(redirectTarget);
     router.push(nextPath);
     router.refresh();
+  }
+
+  if (authError && session === "checking") {
+    return (
+      <section className="rounded-xl border border-border bg-card shadow-sm">
+        <div className="px-6 py-6 text-sm text-muted-foreground sm:px-7">Checking your sign-in…</div>
+      </section>
+    );
+  }
+
+  if (authError && session === "signed-in") {
+    return (
+      <section className="rounded-xl border border-border bg-card shadow-sm">
+        <header className="border-b border-border/60 px-6 py-5 sm:px-7">
+          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">You are already signed in</h1>
+        </header>
+        <div className="space-y-5 px-6 py-5 sm:px-7">
+          <p className={noticeClass("info")} role="alert">
+            {authError}
+          </p>
+          <div className="flex flex-col gap-3 sm:flex-row">
+            <Button asChild className="min-h-11 sm:flex-1">
+              <Link href="/dashboard">Go to your dashboard</Link>
+            </Button>
+            <Button asChild variant="outline" className="min-h-11 sm:flex-1">
+              <Link href="/reset-password">Set a new password</Link>
+            </Button>
+          </div>
+        </div>
+      </section>
+    );
   }
 
   const resendStatus = (

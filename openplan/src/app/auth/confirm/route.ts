@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { confirmDestination } from "@/lib/auth/callback-destination";
 import { classifyAuthLinkError, type AuthLinkError } from "@/lib/auth/link-errors";
+import { authLinkPageHtml } from "@/lib/auth/link-page";
 
 /**
  * Email-link confirmation that works on any device.
@@ -42,44 +43,31 @@ function pageFor(type: EmailOtpType) {
 }
 
 /**
- * Nothing from the link is written into the page: the form has no action, so
- * the browser posts to the address it is on. The site's Referrer-Policy is left
- * alone on purpose. Under `no-referrer` a browser sends `Origin: null` with a
- * form, and the POST below would refuse every real person; the site default
+ * Nothing from the link is written into the page. The site's Referrer-Policy is
+ * left alone on purpose. Under `no-referrer` a browser sends `Origin: null` with
+ * a form, and the POST below would refuse every real person; the site default
  * already keeps the token's address from other sites.
+ *
+ * Whether the link was already used is not known until the button is pressed.
+ * Someone who comes back to it signed in is told so and shown the way on; the
+ * button stays for a new link opened in a browser that has a session.
  */
-function buttonPage(type: EmailOtpType): Response {
+async function buttonPage(type: EmailOtpType): Promise<Response> {
   const { title, button } = pageFor(type);
-  const html = `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex">
-<title>${title} | OpenPlan</title>
-<style>
-:root { color-scheme: light dark; }
-body { font-family: system-ui, sans-serif; max-width: 26rem; margin: 4rem auto; padding: 0 1.25rem; }
-p { margin: 0; font-weight: 600; }
-h1 { font-size: 1.5rem; margin: 1.5rem 0; }
-button { width: 100%; min-height: 2.75rem; font: inherit; font-weight: 600; color: #fff; background: #1f5a45; border: 1px solid #6f9c8b; border-radius: 0.5rem; cursor: pointer; }
-button:focus-visible { outline: 3px solid Highlight; outline-offset: 2px; }
-button:disabled { opacity: 0.7; cursor: default; }
-</style>
-</head>
-<body onpageshow="if (event.persisted) location.reload()">
-<main>
-<p>OpenPlan</p>
-<h1>${title}</h1>
-<form method="post" onsubmit="const b = this.querySelector('button'); b.disabled = true; b.textContent = 'One moment…'">
-<button type="submit">${button}</button>
-</form>
-</main>
-</body>
-</html>`;
-  return new Response(html, {
+  const signedIn = (await isSignedIn()) ? (type === "recovery" ? "password" : "dashboard") : null;
+  return new Response(authLinkPageHtml({ title, button, signedIn }), {
     headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
   });
+}
+
+/** A session that cannot be read leaves the plain page, which still works. */
+async function isSignedIn(): Promise<boolean> {
+  try {
+    const supabase = await createClient();
+    return (await supabase.auth.getUser()).data.user !== null;
+  } catch {
+    return false;
+  }
 }
 
 /** 303, so a browser that POSTed follows with a GET. */
