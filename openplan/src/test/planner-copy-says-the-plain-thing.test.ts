@@ -215,7 +215,7 @@ const BASELINE: Readonly<Record<string, number>> = {
   durable: 1,
   entity: 0,
   geometry: 9,
-  "governance hold": 2,
+  "governance hold": 1,
   ingest: 6,
   input: 30,
   intake: 2,

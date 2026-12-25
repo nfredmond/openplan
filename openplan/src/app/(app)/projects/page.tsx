@@ -125,14 +125,17 @@ function fmtDate(value: string | null | undefined): string {
 function getProjectPacketCommandPriority(project: {
   reportSummary: {
     attentionCount: number;
-    governanceHoldCount: number;
     comparisonBackedCount: number;
   };
 }) {
   if (project.reportSummary.attentionCount > 0) return 0;
-  if (project.reportSummary.governanceHoldCount > 0) return 1;
-  if (project.reportSummary.comparisonBackedCount > 0) return 2;
-  return 3;
+  if (project.reportSummary.comparisonBackedCount > 0) return 1;
+  return 2;
+}
+
+/** Whether the saved evidence shows a required sign-off still blocking this report. */
+function isReportOnHold(report: { evidenceChainDigest: { blockedGateDetail: string | null } | null }) {
+  return Boolean(report.evidenceChainDigest?.blockedGateDetail);
 }
 
 /** What a card says when the reports read failed, in place of a count of zero. */
@@ -433,6 +436,11 @@ export default async function ProjectsPage({
       if (freshnessPriority !== 0) {
         return freshnessPriority;
       }
+      // A held report goes first among equals, so the first action names it.
+      const holdPriority = Number(isReportOnHold(right)) - Number(isReportOnHold(left));
+      if (holdPriority !== 0) {
+        return holdPriority;
+      }
 
       return (
         new Date(right.updated_at).getTime() - new Date(left.updated_at).getTime()
@@ -444,15 +452,19 @@ export default async function ProjectsPage({
     const noPacketCount = reports.filter(
       (report) => report.packetFreshness.label === PACKET_FRESHNESS_LABELS.NO_PACKET
     ).length;
-    const unassessedCount = reports.filter(
-      (report) => getReportPacketWorkStatus(report.packetFreshness.label).key === "review-evidence"
-    ).length;
     const evidenceUnavailable = reportsReadFailed || reports.some((report) => packetEvidenceUnavailable(packetsById.get(report.id)));
     const evidenceBackedCount = reports.filter((report) =>
       report.evidenceChainDigest?.hasEvidence === true
     ).length;
-    const governanceHoldCount = reports.filter((report) =>
-      Boolean(report.evidenceChainDigest?.blockedGateDetail)
+    const governanceHoldCount = reports.filter(isReportOnHold).length;
+    // Each report counts once, and a held report needs attention even when its
+    // packet is current. The project page counts the same way.
+    const attentionCount = reports.filter(
+      (report) =>
+        report.packetFreshness.label === PACKET_FRESHNESS_LABELS.REFRESH_RECOMMENDED ||
+        report.packetFreshness.label === PACKET_FRESHNESS_LABELS.NO_PACKET ||
+        getReportPacketWorkStatus(report.packetFreshness.label).key === "review-evidence" ||
+        isReportOnHold(report)
     ).length;
     const comparisonBackedCount = reports.filter((report) =>
       Boolean(report.comparisonDigest)
@@ -471,7 +483,7 @@ export default async function ProjectsPage({
       ...project,
       reportSummary: {
         totalCount: reports.length,
-        attentionCount: refreshRecommendedCount + noPacketCount + unassessedCount,
+        attentionCount,
         evidenceUnavailable,
         refreshRecommendedCount,
         noPacketCount,
@@ -674,8 +686,8 @@ export default async function ProjectsPage({
               note: reportCountsUnknown
                 ? "Reports could not be read, so unknown, not zero."
                 : projects.some((project) => project.reportSummary.evidenceUnavailable)
-                  ? "Governance holds unassessed until report evidence is readable."
-                  : `${governanceHoldReportCount} on governance hold`,
+                  ? "Reports on hold are unknown until report evidence can be read."
+                  : `${governanceHoldReportCount} ${governanceHoldReportCount === 1 ? "report" : "reports"} on hold`,
             },
             {
               label: "RTP-linked",
@@ -771,7 +783,7 @@ export default async function ProjectsPage({
                     badges.push({ label: "Comparison-backed", value: project.reportSummary.comparisonBackedCount });
                   }
                   if (project.reportSummary.governanceHoldCount > 0) {
-                    badges.push({ label: "Governance hold", value: project.reportSummary.governanceHoldCount });
+                    badges.push({ label: "On hold", value: project.reportSummary.governanceHoldCount });
                   }
                   return {
                     key: `queue-${project.id}`,
@@ -889,7 +901,7 @@ export default async function ProjectsPage({
                       <span className="module-record-chip"><span>Grant review</span><strong>{project.grantModelingReadiness.label}</strong></span>
                     ) : null}
                     {project.reportSummary.governanceHoldCount > 0 ? (
-                      <span className="module-record-chip"><span>Governance hold</span><strong>{project.reportSummary.governanceHoldCount}</strong></span>
+                      <span className="module-record-chip"><span>On hold</span><strong>{project.reportSummary.governanceHoldCount}</strong></span>
                     ) : null}
                     {project.aerialPosture && project.aerialPosture.missionCount > 0 ? (
                       <span className="module-record-chip">

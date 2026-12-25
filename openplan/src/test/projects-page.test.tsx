@@ -7,6 +7,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { REPORT_EVIDENCE_CASES } from "./helpers/report-evidence-cases";
 
 const createClientMock = vi.fn();
+/** Set to make every packet read as current, so only a hold can need attention. */
+const packets = vi.hoisted(() => ({ allCurrent: false }));
 vi.mock("@/lib/reports/packet-freshness-loader", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/reports/packet-freshness-loader")>();
   return { ...actual, loadReportPacketFreshness: async (_client: unknown, options: Parameters<typeof actual.loadReportPacketFreshness>[1]) => {
@@ -23,7 +25,10 @@ vi.mock("@/lib/reports/packet-freshness-loader", async (importOriginal) => {
       report_artifacts: (artifacts?.data ?? []).map((row: Record<string, unknown>, index: number) => ({ id: `artifact-${index}`, ...row })),
       safety_crash_ingests: [],
     };
-    return actual.loadReportPacketFreshness(createFakeSupabase(db, artifacts?.error ? { reports: artifacts.error.message } : {}).client, options);
+    const loaded = await actual.loadReportPacketFreshness(createFakeSupabase(db, artifacts?.error ? { reports: artifacts.error.message } : {}).client, options);
+    if (!packets.allCurrent) return loaded;
+    return { ...loaded, entries: loaded.entries.map((entry) => ({ ...entry,
+      freshness: { label: "Packet current" as const, tone: "success" as const, detail: "The packet matches the report." } })) };
   } };
 });
 
@@ -179,6 +184,7 @@ async function renderPage() {
 describe("ProjectsPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    packets.allCurrent = false;
 
     authGetUserMock.mockResolvedValue({
       data: {
@@ -469,7 +475,7 @@ describe("ProjectsPage", () => {
     expect(reportAttention).toBeTruthy();
     // One report changed and the second lacks a comparable jurisdiction baseline.
     expect(within(reportAttention).getByText("2")).toBeInTheDocument();
-    expect(within(reportAttention).getByText("1 on governance hold")).toBeInTheDocument();
+    expect(within(reportAttention).getByText("1 report on hold")).toBeInTheDocument();
 
     expect(screen.getAllByText(/^Next action$/i).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/Downtown Safety Packet/i).length).toBeGreaterThan(0);
@@ -478,7 +484,7 @@ describe("ProjectsPage", () => {
     // them is the wall of text this list used to be.
     const downtown = screen.getByRole("heading", { name: "Downtown Mobility Plan" }).closest("a") as HTMLElement;
     expect(within(downtown).getByText("First action: refresh Downtown Safety Packet")).toBeInTheDocument();
-    expect(within(downtown).getByText("Governance hold").parentElement).toHaveTextContent("Governance hold1");
+    expect(within(downtown).getByText("On hold").parentElement).toHaveTextContent("On hold1");
     expect(within(downtown).queryByText(/Next action: open this report and regenerate the packet\./i)).toBeNull();
     expect(within(downtown).queryByText(/Blocked gate: G02/i)).toBeNull();
     expect(within(downtown).queryByText(/Grant release review/i)).toBeNull();
@@ -486,6 +492,29 @@ describe("ProjectsPage", () => {
     expect(screen.queryByText(/Suggested Pursue/i)).not.toBeInTheDocument();
     expect(screen.getAllByText(/Modeling evidence unassessed/i).length).toBeGreaterThan(0);
     expect(screen.getByText("First action: create the first report")).toBeInTheDocument();
+  });
+
+  it("counts a report on hold as needing attention, and names that report", async () => {
+    packets.allCurrent = true;
+    // The held report is the older one, so the newest report is not the answer.
+    const { data } = await reportsOrderMock();
+    reportsOrderMock.mockClear();
+    reportsOrderMock.mockResolvedValue({
+      data: data.map((report: { id: string }) => report.id === "report-1" ? { ...report, updated_at: "2026-03-20T00:00:00.000Z" } : report),
+      error: null,
+    });
+    await renderPage();
+
+    const figure = screen
+      .getAllByText("Report attention")
+      .find((node) => node.className.includes("figure-row-label"))
+      ?.closest(".figure-row-item") as HTMLElement;
+    expect(within(figure).getByText("1")).toBeInTheDocument();
+    expect(within(figure).getByText("1 report on hold")).toBeInTheDocument();
+
+    const downtown = screen.getByRole("heading", { name: "Downtown Mobility Plan" }).closest("a") as HTMLElement;
+    expect(within(downtown).getByText("Need attention").parentElement).toHaveTextContent("Need attention1");
+    expect(within(downtown).getByText("First action: review governance hold in Downtown Safety Packet")).toBeInTheDocument();
   });
 
   it.each(REPORT_EVIDENCE_CASES)("counts actual report evidence on the project card: $label", async ({ metadata, supported }) => {
@@ -651,8 +680,8 @@ describe("ProjectsPage", () => {
         screen.getByText(/could not read report packets\./i)
       ).toBeInTheDocument();
       expect(screen.getAllByText(/The retained packet and its sources could not be checked/i).length).toBeGreaterThan(0);
-      expect(screen.getByText(/Governance holds unassessed/i)).toBeInTheDocument();
-      expect(screen.queryByText("0 on governance hold")).toBeNull();
+      expect(screen.getByText(/Reports on hold are unknown/i)).toBeInTheDocument();
+      expect(screen.queryByText("0 reports on hold")).toBeNull();
     });
   });
 });
