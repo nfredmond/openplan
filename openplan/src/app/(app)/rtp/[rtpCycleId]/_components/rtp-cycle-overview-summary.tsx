@@ -20,6 +20,7 @@ export function RtpCycleOverviewSummary({
   fundedProjectCount,
   likelyCoveredProjectCount,
   unfundedProjectCount,
+  needNotSetProjectCount,
   scenarioComparisonState,
   scenarioComparisonIndicatorCount,
   scenarioComparisonReadyCount,
@@ -36,6 +37,7 @@ export function RtpCycleOverviewSummary({
   fundedProjectCount: number;
   likelyCoveredProjectCount: number;
   unfundedProjectCount: number;
+  needNotSetProjectCount: number;
   scenarioComparisonState: SectionReadState;
   scenarioComparisonIndicatorCount: number;
   scenarioComparisonReadyCount: number;
@@ -101,7 +103,9 @@ export function RtpCycleOverviewSummary({
           <p className="module-summary-detail">
             {projectLinksState === "failed" || fundingReadFailed
               ? "Funding posture is unavailable because part of the funding record could not be read. This is not a finding that nothing is funded."
-              : `${likelyCoveredProjectCount} more look coverable from pursued funding, while ${unfundedProjectCount} still carry a remaining gap.`}
+              : `${likelyCoveredProjectCount} more likely covered, ${unfundedProjectCount} with a gap${
+                  needNotSetProjectCount > 0 ? `, ${needNotSetProjectCount} with no funding need set` : ""
+                }.`}
           </p>
         </div>
         <div className="module-summary-card">

@@ -35,7 +35,11 @@ import {
   buildRtpPriorityRationale,
   priorityAssessmentLabel,
 } from "@/lib/rtp/priority-scoring";
-import type { PortfolioFundingSnapshot, ProjectFundingProfileScan } from "@/lib/projects/funding";
+import {
+  portfolioNeedNotSetCount,
+  type PortfolioFundingSnapshot,
+  type ProjectFundingProfileScan,
+} from "@/lib/projects/funding";
 import { formatMoney } from "@/lib/money/format";
 
 export type RtpExportCycle = {
@@ -477,6 +481,7 @@ function fundingSourceContextMarkup(input: {
   const fundingSnapshot = input.fundingSnapshot ?? null;
   const fundingProfileScans = input.fundingProfileScans ?? [];
   const readiness = input.fundingSourceContextReadiness ?? null;
+  const needNotSetCount = fundingSnapshot ? portfolioNeedNotSetCount(fundingSnapshot) : 0;
 
   // No early return. An absent funding basis used to erase the whole block, so
   // the portfolio section ended without saying whether the plan's money had
@@ -495,7 +500,11 @@ function fundingSourceContextMarkup(input: {
           ? `<div class="grid">
               <div class="card"><strong>${esc(fundingSnapshot.comparableFunding ? `Recorded award ceilings: ${fundingSnapshot.comparableFunding.ceiling ?? "Unassessed"} ${fundingSnapshot.comparableFunding.currency ?? "currency unassessed"}; match ${fundingSnapshot.comparableFunding.match ?? "Unassessed"}. ${fundingSnapshot.comparableFunding.reasons.join("; ")}. Terms ${JSON.stringify(fundingSnapshot.comparableFunding.versions)}. Coverage unassessed without compatible cost basis.` : fundingSnapshot.label)}</strong><br/><span class="muted">${esc(fundingSnapshot.reason)}</span></div>
               <div class="card"><strong>${esc(fundingSnapshot.comparableFunding ? comparableFundingText(fundingSnapshot.comparableFunding) : formatRtpExportCurrency(fundingSnapshot.committedFundingAmount))}</strong><br/><span class="muted">recorded award ceilings captured</span></div>
-              <div class="card"><strong>${esc(formatRtpExportCurrency(fundingSnapshot.unfundedAfterLikelyAmount))}</strong><br/><span class="muted">uncovered after likely dollars</span></div>
+              <div class="card"><strong>${esc(formatRtpExportCurrency(fundingSnapshot.unfundedAfterLikelyAmount))}</strong><br/><span class="muted">uncovered after likely dollars${
+                needNotSetCount > 0
+                  ? `, not counting ${needNotSetCount} project${needNotSetCount === 1 ? "" : "s"} with no funding need set`
+                  : ""
+              }</span></div>
               <div class="card"><strong>${esc(fundingSnapshot.reimbursementLabel)}</strong><br/><span class="muted">${esc(fundingSnapshot.reimbursementReason)}</span></div>
             </div>`
           : '<p class="muted">No portfolio funding snapshot was captured.</p>'

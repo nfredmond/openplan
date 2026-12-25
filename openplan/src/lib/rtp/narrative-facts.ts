@@ -13,7 +13,7 @@ import { comparableFundingDisclosure } from "@/lib/grants/award-handoff";
 
 import { ENGAGEMENT_NARRATIVE_CAVEAT } from "@/lib/grants/engagement-evidence";
 import { buildNarrativeFactList, type NarrativeFact } from "@/lib/grants/narrative-grounding";
-import type { PortfolioFundingSnapshot } from "@/lib/projects/funding";
+import { portfolioNeedNotSetCount, type PortfolioFundingSnapshot } from "@/lib/projects/funding";
 import { type ReportModelingEvidence } from "@/lib/reports/modeling-evidence";
 import { modelingClaimStatusLabel } from "@/lib/models/evidence-backbone";
 import {
@@ -162,7 +162,11 @@ export function buildRtpChapterFacts(input: RtpChapterFactsInput): NarrativeFact
       ? `Linked-project funding posture: ${portfolioFunding.label}. ${portfolioFunding.reason}`
       : null,
     portfolioFunding && portfolioFunding.trackedProjectCount > 0
-      ? portfolioFunding.comparableFunding ? comparableFundingDisclosure(portfolioFunding.comparableFunding) : `Across ${portfolioFunding.trackedProjectCount} tracked project(s): ${formatAmount(portfolioFunding.committedFundingAmount)} committed, ${formatAmount(portfolioFunding.likelyFundingAmount)} pursued-likely, ${formatAmount(portfolioFunding.unfundedAfterLikelyAmount)} uncovered after likely dollars; ${portfolioFunding.fundedProjectCount} funded, ${portfolioFunding.gapProjectCount} with a funding gap.`
+      ? portfolioFunding.comparableFunding ? comparableFundingDisclosure(portfolioFunding.comparableFunding) : `Across ${portfolioFunding.trackedProjectCount} tracked project(s): ${formatAmount(portfolioFunding.committedFundingAmount)} committed, ${formatAmount(portfolioFunding.likelyFundingAmount)} pursued-likely, ${formatAmount(portfolioFunding.unfundedAfterLikelyAmount)} uncovered after likely dollars; ${portfolioFunding.fundedProjectCount} funded, ${portfolioFunding.gapProjectCount} with a funding gap${
+          portfolioNeedNotSetCount(portfolioFunding) > 0
+            ? `, ${portfolioNeedNotSetCount(portfolioFunding)} with no funding need set and left out of the uncovered amount`
+            : ""
+        }.`
       : null,
     engagement && engagement.campaignCount > 0
       ? `${engagement.campaignCount} engagement campaign(s) are attached to this cycle (${engagement.cycleLevelCampaignCount} cycle-level, ${engagement.chapterLevelCampaignCount} chapter-level) with ${engagement.totalItems} submitted comment(s): ${engagement.approvedCount} approved, ${engagement.readyForHandoffCount} ready for handoff, ${engagement.pendingCount} pending moderation. ${ENGAGEMENT_NARRATIVE_CAVEAT}`

@@ -571,6 +571,9 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
   const unfundedProjectCount = projectLinksWithFunding.filter(
     (link) => link.fundingStack.pipelineStatus === "unfunded" || link.fundingStack.pipelineStatus === "partially_covered"
   ).length;
+  const needNotSetProjectCount = projectLinksWithFunding.filter(
+    (link) => !link.fundingStack.comparableFunding && !link.fundingStack.hasTargetNeed
+  ).length;
   const paidReimbursementTotal = projectLinksWithFunding.reduce(
     (sum, link) => sum + link.fundingStack.paidReimbursementAmount,
     0
@@ -682,6 +685,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
           fundedProjectCount={fundedProjectCount}
           likelyCoveredProjectCount={likelyCoveredProjectCount}
           unfundedProjectCount={unfundedProjectCount}
+          needNotSetProjectCount={needNotSetProjectCount}
           scenarioComparisonState={scenarioComparisonState}
           scenarioComparisonIndicatorCount={scenarioComparisonIndicatorCount}
           scenarioComparisonReadyCount={scenarioComparisonReadyCount}
@@ -810,6 +814,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
               comparableFunding: link.fundingStack.comparableFunding,
               pipelineLabel: link.fundingStack.pipelineLabel,
               pipelineStatus: link.fundingStack.pipelineStatus,
+              hasTargetNeed: link.fundingStack.hasTargetNeed,
               committedFundingAmount: link.fundingStack.committedFundingAmount,
               unfundedAfterLikelyAmount: link.fundingStack.unfundedAfterLikelyAmount,
             },

@@ -88,10 +88,17 @@ export function ProjectPostureUnified({
               </p>
             </div>
             <p className="mt-2 text-sm font-medium leading-relaxed text-foreground">
-              {rtpPosture.comparableFunding ? comparableFundingDisclosure(rtpPosture.comparableFunding) : <>Committed {fmtCurrency(rtpPosture.committedFundingAmount)} · remaining gap{" "}
-              <span className={rtpWarm ? "text-amber-900 dark:text-amber-100" : undefined}>
-                {fmtCurrency(rtpPosture.remainingFundingGap)}
-              </span>{" "}
+              {rtpPosture.comparableFunding ? comparableFundingDisclosure(rtpPosture.comparableFunding) : <>Committed {fmtCurrency(rtpPosture.committedFundingAmount)} ·{" "}
+              {rtpPosture.fundingNeedAmount ? (
+                <>
+                  remaining gap{" "}
+                  <span className={rtpWarm ? "text-amber-900 dark:text-amber-100" : undefined}>
+                    {fmtCurrency(rtpPosture.remainingFundingGap)}
+                  </span>
+                </>
+              ) : (
+                "funding need not set"
+              )}{" "}
               · {rtpPosture.awardCount} award{rtpPosture.awardCount === 1 ? "" : "s"} on record</>}
             </p>
             <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">{rtpPosture.reason}</p>
