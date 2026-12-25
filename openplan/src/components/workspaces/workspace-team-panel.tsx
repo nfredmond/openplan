@@ -403,7 +403,7 @@ export function WorkspaceTeamPanel({ workspaceId, workspaceName, canManage }: Wo
 
       <form className="mt-4 flex flex-wrap items-end gap-3" onSubmit={invite}>
         <div className="min-w-56 flex-1 space-y-1">
-          <label htmlFor="invite-email" className="text-xs font-medium text-muted-foreground">
+          <label htmlFor="invite-email" className="block text-xs font-medium text-muted-foreground">
             Work email
           </label>
           <Input
@@ -416,7 +416,7 @@ export function WorkspaceTeamPanel({ workspaceId, workspaceName, canManage }: Wo
           />
         </div>
         <div className="space-y-1">
-          <label htmlFor="invite-role" className="text-xs font-medium text-muted-foreground">
+          <label htmlFor="invite-role" className="block text-xs font-medium text-muted-foreground">
             Role
           </label>
           <select

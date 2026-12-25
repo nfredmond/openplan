@@ -124,6 +124,20 @@ describe("WorkspaceTeamPanel members management", () => {
     }
   });
 
+  /**
+   * The role menu is not full width, so an inline label shared its line and
+   * sat to its left while "Work email" sat above its field.
+   */
+  it("puts both invite labels on their own line above the field", () => {
+    render(<WorkspaceTeamPanel workspaceId={WORKSPACE_ID} workspaceName="Foothill COG & Transit" canManage />);
+    for (const id of ["invite-email", "invite-role"]) {
+      const label = document.querySelector(`label[for="${id}"]`);
+      expect(label, id).not.toBeNull();
+      expect(label!.classList.contains("block"), id).toBe(true);
+      expect(label!.nextElementSibling, id).toBe(document.getElementById(id));
+    }
+  });
+
   it("offers Viewer in the invite role select with its one-line description", async () => {
     render(<WorkspaceTeamPanel workspaceId={WORKSPACE_ID} workspaceName="Foothill COG & Transit" canManage />);
     const select = screen.getByLabelText("Role");
