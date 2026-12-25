@@ -225,9 +225,16 @@ export function describeTransitAccess(core: TransitAccessCore): string {
   }
 
   if (core.truncated) {
+    // The row cap is on the read of the rectangle. A long diagonal corridor can
+    // reach it while holding few stops itself, so the sentence names the
+    // rectangle when the count is of the outline.
     parts.push(
-      `⚠️ More stops fall inside this study area than one screening run reads, so the count above is a floor ` +
-        `and the density understates the corridor. Draw a smaller study area for a complete count.`
+      core.method.areaBasis === "corridor"
+        ? `⚠️ More stops fall in the rectangle around this corridor than one screening run reads, so the count ` +
+            `inside the corridor is a floor and the density may understate it. Draw a shorter corridor for a ` +
+            `complete count.`
+        : `⚠️ More stops fall inside this study area than one screening run reads, so the count above is a floor ` +
+            `and the density understates the corridor. Draw a smaller study area for a complete count.`
     );
   }
 

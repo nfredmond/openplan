@@ -446,6 +446,44 @@ describe("a corridor's own outline, not the rectangle around it", () => {
     expect(stops.delta).toBe(-3);
     expect(deltas.find((delta) => delta.key === "accessibilityScore")!.delta).toBe(-12);
   });
+
+  it("names the rectangle, not the corridor, when the read of the rectangle hits its limit", async () => {
+    const tables = diagonalWorkspace();
+    // 6,200 stops x 5 weekdays = 31,000 rows in one corner of the rectangle, off the corridor.
+    for (let index = 0; index < 6_200; index += 1) {
+      tables.gtfs_stop_service_levels.push(
+        ...stopRows({
+          versionId: "ver-wide",
+          stopId: `cap-${String(index).padStart(5, "0")}`,
+          lat: 38.52,
+          lon: -121.72,
+          peakHeadwaySeconds: 600,
+        })
+      );
+    }
+
+    const summary = await fetchWith(tables, DIAGONAL_CORRIDOR).run();
+
+    expect(summary.truncated).toBe(true);
+    expect(summary.method.areaBasis).toBe("corridor");
+    expect(summary.totalStops).toBeLessThanOrEqual(3);
+    expect(summary.narrativeLine).toContain(
+      "More stops fall in the rectangle around this corridor than one screening run reads, so the count " +
+        "inside the corridor is a floor and the density may understate it."
+    );
+    expect(summary.narrativeLine).not.toContain("More stops fall inside this study area");
+    // A feed spans the area here, so the withheld share is not put down to its reach either.
+    expect(summary.method.frequencyWithheld).toBe("incomplete-read");
+    const sentences = withheldSentences(summary);
+    for (const sentence of Object.values(sentences)) {
+      expect(sentence).not.toMatch(/No (single ingested )?feed's stops/);
+    }
+    expect(sentences.detail).toContain(
+      "A feed spans the study area, but this run read only part of the stops around it, so the count is a " +
+        "floor and no frequency share is reported."
+    );
+    expect(sentences.tile).toMatch(/^This run read only part of the stops around its study area/);
+  });
 });
 
 describe("the tenant boundary on a service-role read", () => {
