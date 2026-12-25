@@ -8,6 +8,7 @@ import {
   gtfsServiceLevelMethod,
   resolveTransitMethod,
   transitComparabilityRefusal,
+  transitFrequencyHalfNote,
   transitMethodComparabilityKey,
   transitMethodLine,
   withTransitAreaBasis,
@@ -123,6 +124,36 @@ describe("the comparability key", () => {
     // A run stored before the area was recorded gains nothing it did not say.
     const old = resolveTransitMethod(metricsWith({ source: "gtfs-feed", observed: true, method: gtfsServiceLevelMethod(true) }));
     expect("areaBasis" in old).toBe(false);
+  });
+
+  it("puts a run whose stops have no peak headway on the scale of a run that reports a share", () => {
+    const withFrequency = transitMethodComparabilityKey(gtfsServiceLevelMethod(true));
+    const noHeadway = gtfsServiceLevelMethod(false, "no-peak-headway");
+    // Its frequency half is zero, which is what a share of zero scores.
+    expect(noHeadway.frequencyTermApplied).toBe(false);
+    expect(transitMethodComparabilityKey(noHeadway)).toBe(withFrequency);
+    expect(transitComparabilityRefusal(noHeadway, gtfsServiceLevelMethod(true))).toBeNull();
+
+    // A feed that does not span the area, and a read that stopped early, stay apart.
+    expect(gtfsServiceLevelMethod(false).frequencyWithheld).toBe("feed-does-not-span");
+    for (const reason of ["feed-does-not-span", "incomplete-read"] as const) {
+      const method = gtfsServiceLevelMethod(false, reason);
+      expect(transitMethodComparabilityKey(method)).toBe("gtfs-service-levels:density-only");
+      expect(transitComparabilityRefusal(method, gtfsServiceLevelMethod(true))).toMatch(/^Measured differently: /);
+    }
+  });
+
+  it("keeps a stored run that recorded no reason exactly as it was", () => {
+    const { frequencyWithheld: _reason, ...stored } = gtfsServiceLevelMethod(false);
+    const read = resolveTransitMethod(metricsWith({ source: "gtfs-feed", observed: true, method: stored }));
+    expect("frequencyWithheld" in read).toBe(false);
+    expect(transitMethodComparabilityKey(read)).toBe("gtfs-service-levels:density-only");
+    expect(transitFrequencyHalfNote(read)).toMatch(/^No single ingested feed's stops span this study area/);
+    // A reason this build does not know is not carried as one.
+    const odd = resolveTransitMethod(
+      metricsWith({ source: "gtfs-feed", observed: true, method: { ...stored, frequencyWithheld: "something-else" } })
+    );
+    expect("frequencyWithheld" in odd).toBe(false);
   });
 
   it("refuses across methods and permits within one", () => {

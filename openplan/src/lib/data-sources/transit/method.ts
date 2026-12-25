@@ -91,7 +91,27 @@ export type TransitAccessMethod = {
    * what every run did before this was recorded.
    */
   areaBasis?: TransitAreaBasis;
+  /**
+   * Why a GTFS run reports no frequency share. Absent when it reports one.
+   *
+   * A run stored before this was recorded has no value here and said its feed
+   * did not span the area, whichever of the three it was. It keeps that text.
+   */
+  frequencyWithheld?: TransitFrequencyWithheldReason;
 };
+
+/**
+ * The three reasons are three different facts about a run, and only the first
+ * is about the feed's reach.
+ *
+ *   - `feed-does-not-span`: no one ingested feed's stops span the study area.
+ *   - `incomplete-read`: a feed spans it, but the read stopped at its row cap.
+ *   - `no-peak-headway`: a feed spans it and was read whole, and no stop
+ *     counted has a peak headway. Zero stops counted is this case, which is the
+ *     ordinary one for a road-width corridor that runs between two stops.
+ */
+export const TRANSIT_FREQUENCY_WITHHELD_REASONS = ["feed-does-not-span", "incomplete-read", "no-peak-headway"] as const;
+export type TransitFrequencyWithheldReason = (typeof TRANSIT_FREQUENCY_WITHHELD_REASONS)[number];
 
 /** `corridor`: inside the corridor's outline. `rectangle`: the rectangle around it. */
 export type TransitAreaBasis = "corridor" | "rectangle";
@@ -116,28 +136,58 @@ export function withTransitAreaBasis(method: TransitAccessMethod, areaBasis: Tra
  * feed whose extent only partly reaches the study area cannot speak to how
  * frequent service is across the rest of it — see `gtfs-feed.ts` for why partial
  * coverage suppresses the term instead of scoring the uncovered part as zero.
+ *
+ * `withheld` says why there is no share, and is read only when there is none.
+ * It defaults to the feed's reach because that is what a withheld share meant
+ * before the reason was recorded.
  */
-export function gtfsServiceLevelMethod(frequencyTermApplied: boolean): TransitAccessMethod {
-  return {
-    id: "gtfs-service-levels",
-    label: "Ingested GTFS service levels",
-    detail: frequencyTermApplied
-      ? `Stop counts and frequency come from the GTFS feeds this workspace has ingested. The accessibility ` +
+export function gtfsServiceLevelMethod(
+  frequencyTermApplied: boolean,
+  withheld: TransitFrequencyWithheldReason = "feed-does-not-span"
+): TransitAccessMethod {
+  if (frequencyTermApplied) {
+    return {
+      id: "gtfs-service-levels",
+      label: "Ingested GTFS service levels",
+      detail:
+        `Stop counts and frequency come from the GTFS feeds this workspace has ingested. The accessibility ` +
         `score's transit term is half stop density and half the share of ALL the stops counted meeting a ` +
         `${FREQUENT_SERVICE_HEADWAY_MINUTES}-minute peak headway; a stop with no derivable peak headway on ` +
         `a representative service day counts as not meeting it. Feeds this workspace has not ingested are ` +
         `not counted, so an operator whose feed is missing is absent from these figures rather than absent ` +
-        `from the corridor.`
-      : `Stop counts come from the GTFS feeds this workspace has ingested. No feed's stops reach across the ` +
-        `whole study area, so no frequency share is reported for it. A share taken over part of an area ` +
-        `would describe that part, not the area. The frequency half of the transit term is scored as ZERO ` +
-        `rather than credited back as stop density, because an unmeasured half is not an earned one: ` +
-        `handing it back made a partly-covered corridor outscore a fully-covered one. This run's ` +
-        `accessibility score is therefore on a different scale from a run whose feed spans its area, and ` +
-        `the two are not subtracted. Feeds this workspace has not ingested are not counted.`,
+        `from the corridor.`,
+      frequencyTermApplied,
+    };
+  }
+
+  return {
+    id: "gtfs-service-levels",
+    label: "Ingested GTFS service levels",
+    detail:
+      `Stop counts come from the GTFS feeds this workspace has ingested. ${GTFS_WITHHELD_DETAILS[withheld]} ` +
+      `Feeds this workspace has not ingested are not counted.`,
     frequencyTermApplied,
+    frequencyWithheld: withheld,
   };
 }
+
+const GTFS_WITHHELD_DETAILS: Record<TransitFrequencyWithheldReason, string> = {
+  "feed-does-not-span":
+    `No feed's stops reach across the ` +
+    `whole study area, so no frequency share is reported for it. A share taken over part of an area ` +
+    `would describe that part, not the area. The frequency half of the transit term is scored as ZERO ` +
+    `rather than credited back as stop density, because an unmeasured half is not an earned one: ` +
+    `handing it back made a partly-covered corridor outscore a fully-covered one. This run's ` +
+    `accessibility score is therefore on a different scale from a run whose feed spans its area, and ` +
+    `the two are not subtracted.`,
+  "incomplete-read":
+    `A feed spans the study area, but this run read only part of the stops around it, so the count is a ` +
+    `floor and no frequency share is reported. The frequency half of the transit term is scored as zero.`,
+  "no-peak-headway":
+    `A feed spans the study area, but no stop counted has a peak headway on a representative service day, ` +
+    `so no frequency share is reported. The frequency half of the transit term is scored as zero, which is ` +
+    `what a share of zero scores.`,
+};
 
 /**
  * The method an OpenStreetMap-backed run records.
@@ -194,6 +244,7 @@ type MethodLike = {
   detail?: unknown;
   frequencyTermApplied?: unknown;
   areaBasis?: unknown;
+  frequencyWithheld?: unknown;
 };
 
 type TransitSnapshotLike = { source?: unknown; method?: unknown } | null | undefined;
@@ -221,6 +272,9 @@ export function resolveTransitMethod(metrics: MetricsLike): TransitAccessMethod 
       frequencyTermApplied: recorded.frequencyTermApplied === true,
       ...(recorded.areaBasis === "corridor" || recorded.areaBasis === "rectangle"
         ? { areaBasis: recorded.areaBasis }
+        : {}),
+      ...(TRANSIT_FREQUENCY_WITHHELD_REASONS.includes(recorded.frequencyWithheld as TransitFrequencyWithheldReason)
+        ? { frequencyWithheld: recorded.frequencyWithheld as TransitFrequencyWithheldReason }
         : {}),
     };
   }
@@ -253,10 +307,16 @@ export function resolveTransitMethod(metrics: MetricsLike): TransitAccessMethod 
  *   - the same id counted inside the corridor's outline rather than the
  *     rectangle around it counts fewer stops over a smaller area. A run that
  *     recorded no area counted the rectangle, so its key is unchanged.
+ *
+ * A run whose feed spans its area and whose counted stops have no peak headway
+ * shares the key of a run that reports a share. Its frequency half is zero,
+ * which is exactly what a share of zero scores, so the two are on one scale.
+ * Zero stops inside a corridor beside one stop inside it is that pair.
  */
 export function transitMethodComparabilityKey(method: TransitAccessMethod): string {
+  const frequencyScale = method.frequencyTermApplied || method.frequencyWithheld === "no-peak-headway";
   return (
-    `${method.id}:${method.frequencyTermApplied ? "with-frequency" : "density-only"}` +
+    `${method.id}:${frequencyScale ? "with-frequency" : "density-only"}` +
     (method.areaBasis === "corridor" ? ":corridor-area" : "")
   );
 }
@@ -345,6 +405,21 @@ export function transitFrequencyHalfNote(method: TransitAccessMethod): string {
       "Share of ALL the stops counted above whose median peak headway on a representative service day meets " +
       "this threshold. A stop with no derivable peak headway that day counts as not meeting it. Half the " +
       "accessibility score's transit term."
+    );
+  }
+
+  if (method.frequencyWithheld === "no-peak-headway") {
+    return (
+      "No stop counted has a peak headway on a representative service day, so no frequency share is reported. " +
+      "The frequency half of the accessibility score's transit term is scored as zero, which is what a share " +
+      "of zero scores."
+    );
+  }
+
+  if (method.frequencyWithheld === "incomplete-read") {
+    return (
+      "This run read only part of the stops around its study area, so no frequency share is reported. The " +
+      "frequency half of the accessibility score's transit term is scored as zero."
     );
   }
 

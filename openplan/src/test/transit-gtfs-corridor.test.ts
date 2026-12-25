@@ -8,7 +8,11 @@ vi.mock("@/lib/data-sources/http", () => ({
 
 import { fetchTransitAccessForBbox } from "@/lib/data-sources/transit";
 import { bboxAreaSquareMiles } from "@/lib/data-sources/transit/bbox";
-import { gtfsServiceLevelMethod } from "@/lib/data-sources/transit/method";
+import {
+  gtfsServiceLevelMethod,
+  resolveTransitMethod,
+  transitFrequencyHalfNote,
+} from "@/lib/data-sources/transit/method";
 import { buildMetricDeltas } from "@/lib/analysis/compare";
 import {
   GROUPABLE_SERVICE_LEVEL_FIELDS,
@@ -336,6 +340,111 @@ describe("a corridor's own outline, not the rectangle around it", () => {
     expect(reversed.find((delta) => delta.key === "totalTransitStops")!.incomparableReason).toMatch(
       /^Counted over different areas: the baseline counted stops inside the corridor's outline, this run counted stops in the rectangle around it\./
     );
+  });
+
+  /** The diagonal workspace with its three on-corridor stops changed or removed. */
+  function diagonalWorkspaceWith(onCorridor: "removed" | "no-headway") {
+    const tables = diagonalWorkspace();
+    tables.gtfs_stop_service_levels = tables.gtfs_stop_service_levels
+      .filter((row) => onCorridor !== "removed" || !String(row.stop_id).startsWith("in-"))
+      .map((row) => (String(row.stop_id).startsWith("in-") ? { ...row, peak_headway_seconds: null } : row));
+    return tables;
+  }
+
+  /** Every place a planner reads why a run has no frequent-service share. */
+  function withheldSentences(summary: Awaited<ReturnType<ReturnType<typeof fetchWith>["run"]>>) {
+    // The results tile reads the method back off the stored run.
+    const stored = resolveTransitMethod({ sourceSnapshots: { transit: summary.sourceSnapshot } });
+    expect(stored).toEqual(summary.method);
+    return {
+      narrative: summary.narrativeLine,
+      detail: summary.method.detail,
+      sourceCard: String(summary.sourceSnapshot.note),
+      tile: transitFrequencyHalfNote(stored),
+    };
+  }
+
+  it("does not blame the feed's reach when the outline holds no stop", async () => {
+    const tables = diagonalWorkspaceWith("removed");
+    const summary = await fetchWith(tables, DIAGONAL_CORRIDOR).run();
+
+    expect(summary.totalStops).toBe(0);
+    expect(summary.frequentServiceShare).toBeNull();
+    expect(summary.method.frequencyTermApplied).toBe(false);
+    expect(summary.method.frequencyWithheld).toBe("no-peak-headway");
+    // The same feed over the rectangle reports a share, so it does span the area.
+    const rectangle = await fetchWith(tables).run();
+    expect(rectangle.totalStops).toBe(3);
+    expect(rectangle.frequentServiceShare).toBe(1);
+
+    const sentences = withheldSentences(summary);
+    for (const sentence of Object.values(sentences)) {
+      expect(sentence).not.toMatch(/No (single ingested )?feed's stops/);
+      expect(sentence).not.toMatch(/ten points|different scale/);
+    }
+    expect(sentences.narrative).toContain(
+      "A frequent-service share is not reported for this study area. No stops were counted, so there is no " +
+        "share to state. The frequency half of the accessibility score's transit term is scored as zero, " +
+        "which is what a share of zero scores."
+    );
+    expect(sentences.detail).toContain(
+      "A feed spans the study area, but no stop counted has a peak headway on a representative service day, " +
+        "so no frequency share is reported."
+    );
+    expect(sentences.detail).toContain("Stops are counted inside the corridor's outline");
+    expect(sentences.sourceCard).toBe(sentences.detail);
+    expect(sentences.tile).toBe(
+      "No stop counted has a peak headway on a representative service day, so no frequency share is reported. " +
+        "The frequency half of the accessibility score's transit term is scored as zero, which is what a share " +
+        "of zero scores."
+    );
+  });
+
+  it("says the stops inside have no peak headway when that is why there is no share", async () => {
+    const summary = await fetchWith(diagonalWorkspaceWith("no-headway"), DIAGONAL_CORRIDOR).run();
+
+    expect(summary.totalStops).toBe(3);
+    expect(summary.frequentServiceShare).toBeNull();
+    expect(summary.method.frequencyWithheld).toBe("no-peak-headway");
+    const sentences = withheldSentences(summary);
+    expect(sentences.narrative).toContain(
+      "None of those stops has a peak headway on a representative service day, so there is no share to state."
+    );
+    expect(sentences.narrative).not.toMatch(/No single ingested feed's stops/);
+  });
+
+  it("still says the feed does not span the area when it does not", async () => {
+    const tables = diagonalWorkspace();
+    // Without its two far anchors the feed's stops stop short of the rectangle's corners.
+    tables.gtfs_stop_service_levels = tables.gtfs_stop_service_levels.filter(
+      (row) => !String(row.stop_id).startsWith("outside-")
+    );
+    const summary = await fetchWith(tables, DIAGONAL_CORRIDOR).run();
+
+    expect(summary.totalStops).toBe(3);
+    expect(summary.method.frequencyWithheld).toBe("feed-does-not-span");
+    const sentences = withheldSentences(summary);
+    expect(sentences.narrative).toContain("No single ingested feed's stops span it");
+    expect(sentences.detail).toContain("No feed's stops reach across the whole study area");
+    expect(sentences.tile).toMatch(/^No single ingested feed's stops span this study area/);
+  });
+
+  it("subtracts a run with no stop inside from a run with stops inside, over the same feed and outline", async () => {
+    const none = await fetchWith(diagonalWorkspaceWith("removed"), DIAGONAL_CORRIDOR).run();
+    const three = await fetchWith(diagonalWorkspace(), DIAGONAL_CORRIDOR).run();
+    const run = (summary: typeof none, accessibilityScore: number) => ({
+      accessibilityScore,
+      totalTransitStops: summary.totalStops,
+      sourceSnapshots: { transit: summary.sourceSnapshot },
+    });
+
+    // Nothing about how transit was measured differs, so there is nothing to refuse.
+    const deltas = buildMetricDeltas(run(none, 40), run(three, 52));
+    const stops = deltas.find((delta) => delta.key === "totalTransitStops")!;
+    expect(stops.incomparable).toBe(false);
+    expect(stops.incomparableReason).toBeNull();
+    expect(stops.delta).toBe(-3);
+    expect(deltas.find((delta) => delta.key === "accessibilityScore")!.delta).toBe(-12);
   });
 });
 

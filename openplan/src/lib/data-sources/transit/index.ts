@@ -190,6 +190,23 @@ export function describeTransitAccess(core: TransitAccessCore): string {
           `headway on a representative service day. A stop with no derivable peak headway that day is counted ` +
           `as not meeting it, so this is a share of every stop above and not of some smaller subset.`
       );
+    } else if (core.method.frequencyWithheld === "no-peak-headway") {
+      // The feed spans the area. Saying otherwise sends a planner to look for a
+      // missing feed when the corridor simply holds no stop with a peak headway.
+      parts.push(
+        `A frequent-service share is not reported for this study area. ` +
+          (core.totalStops === 0
+            ? `No stops were counted`
+            : `None of those stops has a peak headway on a representative service day`) +
+          `, so there is no share to state. The frequency half of the accessibility score's transit term is ` +
+          `scored as zero, which is what a share of zero scores.`
+      );
+    } else if (core.method.frequencyWithheld === "incomplete-read") {
+      parts.push(
+        `A frequent-service share is not reported for this study area. This run read only part of the stops ` +
+          `around it, so a share would describe the part that was read. The frequency half of the ` +
+          `accessibility score's transit term is scored as zero.`
+      );
     } else {
       parts.push(
         `A frequent-service share is not reported for this study area. No single ingested feed's stops span ` +

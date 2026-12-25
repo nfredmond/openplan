@@ -547,9 +547,18 @@ export function summarizeContributions(
   const { frequentStops, stopsWithHeadway } = countFrequentStops(byStop);
 
   // Three conditions, each of which alone makes a frequency share a claim about
-  // something other than this study area: partial coverage, no derivable headway
-  // anywhere, and a truncated read.
-  const frequencyKnown = covered && stopsWithHeadway > 0 && !truncated;
+  // something other than this study area: partial coverage, a truncated read,
+  // and no derivable headway anywhere. They are three different facts, so the
+  // run records which one it was. Only the first is about the feed's reach, and
+  // a corridor's outline that holds no stop is the last, not the first.
+  const frequencyWithheld = !covered
+    ? ("feed-does-not-span" as const)
+    : truncated
+      ? ("incomplete-read" as const)
+      : stopsWithHeadway === 0
+        ? ("no-peak-headway" as const)
+        : null;
+  const frequencyKnown = frequencyWithheld === null;
   // THE DENOMINATOR IS EVERY STOP COUNTED, not the stops a headway could be
   // derived for. The narrative, the report table and the results-board tile all
   // present this as a share of the corridor's stops, and it used to be a share of
@@ -560,6 +569,9 @@ export function summarizeContributions(
   // makes the share MONOTONE: measuring one more stop can raise it and can never
   // lower it.
   const frequentServiceShare = frequencyKnown ? frequentStops / totalStops : null;
+
+  const serviceLevelMethod =
+    frequencyWithheld === null ? gtfsServiceLevelMethod(true) : gtfsServiceLevelMethod(false, frequencyWithheld);
 
   const contributingSources: TransitContributingSource[] = contributions.map((contribution) => ({
     id: contribution.feed.id,
@@ -602,8 +614,8 @@ export function summarizeContributions(
     frequentServiceHeadwayMinutes: frequencyKnown ? FREQUENT_SERVICE_HEADWAY_MINUTES : null,
     truncated,
     method: studyArea.areaBasis
-      ? withTransitAreaBasis(gtfsServiceLevelMethod(frequencyKnown), studyArea.areaBasis)
-      : gtfsServiceLevelMethod(frequencyKnown),
+      ? withTransitAreaBasis(serviceLevelMethod, studyArea.areaBasis)
+      : serviceLevelMethod,
     contributingSources,
     caveats,
   };
