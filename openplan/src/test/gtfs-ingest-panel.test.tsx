@@ -966,6 +966,40 @@ describe("GtfsIngestPanel — what a planner is shown after a write", () => {
     expect(within(outcome).queryByText(/NOT kept/i)).toBeNull();
   });
 
+  it("stops text that is not a web address beside the field, and sends nothing", async () => {
+    await renderPanel();
+    await click(screen.getByRole("tab", { name: /Paste a feed address/i }));
+    const address = screen.getByRole("textbox", { name: /GTFS feed address/i });
+    await typeInto(address, "not a link");
+    await click(screen.getByRole("button", { name: /Fetch and read this feed/i }));
+
+    expect(address).toHaveAttribute("aria-invalid", "true");
+    expect(document.getElementById(String(address.getAttribute("aria-describedby")))).toHaveTextContent(
+      "Enter a full web address, such as https://example.org/gtfs.zip."
+    );
+    expect(address).toHaveValue("not a link");
+    expect(requests.filter((request) => request.method === "POST")).toHaveLength(0);
+    expect(screen.queryByTestId("gtfs-ingest-outcome")).toBeNull();
+
+    // Correcting the address clears the sentence and the request goes.
+    respond("POST", /\/api\/gtfs\/feeds$/, () => ({ status: 201, body: { feedId: "feed-1" } }));
+    await typeInto(address, "https://transit.example.org/gtfs.zip");
+    expect(address).not.toHaveAttribute("aria-invalid");
+    await click(screen.getByRole("button", { name: /Fetch and read this feed/i }));
+    await waitFor(() => expect(requests.filter((request) => request.method === "POST")).toHaveLength(1));
+  });
+
+  it("says where to add a feed without naming a door", async () => {
+    handlers = [];
+    respond("GET", /\/api\/gtfs\/feeds\?/, () => ({ status: 200, body: registryBody([], []) }));
+    await renderPanel();
+
+    expect(
+      screen.getByText("No transit feed added yet. Search the catalog, paste an address or upload a file below.")
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/three doors/i)).toBeNull();
+  });
+
   it("re-reads the registry after a FAILED ingest too, and says so", async () => {
     let reads = 0;
     handlers = [];
@@ -991,6 +1025,9 @@ describe("GtfsIngestPanel — what a planner is shown after a write", () => {
     expect(within(outcome).getByText(/could not be ingested/i)).toBeInTheDocument();
     expect(within(outcome).getByText(/Failure code: fetch_failed\./i)).toBeInTheDocument();
     expect(within(outcome).getByText(/re-read after the failure/i)).toBeInTheDocument();
+    // No feed is listed, so the outcome may not point at a list "above".
+    expect(within(outcome).getByText(/No transit feed is stored\./)).toBeInTheDocument();
+    expect(within(outcome).queryByText(/feed list above/i)).toBeNull();
     expect(reads).toBeGreaterThanOrEqual(2);
   });
 

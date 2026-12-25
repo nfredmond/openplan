@@ -7,6 +7,7 @@ import { describeGtfsServiceWindow } from "@/lib/transit/feed-registry-card";
 import { failureMessage, ManagedGtfsImports, type ManagedGtfsImportsHandle } from "./managed-gtfs-imports";
 import type { GtfsManagedClientMode } from "@/lib/gtfs/managed-ui-config";
 import type { GtfsClientIntent } from "@/lib/gtfs/managed-client";
+import { FEED_ADDRESS_PROBLEM, isHttpAddress } from "@/lib/data-sources/record-input";
 
 /** Read workspace feeds and per-feed history through their scoped APIs. Catalog
  * search uses geometry from the shared study-area picker and keeps each result
@@ -142,9 +143,13 @@ type Outcome = {
   lines: string[];
   /** Set when a refetch was withheld for collapse, so adoption can be offered. */
   collapsedFeedId?: string;
+  /** A failed write: the feed list was read again, and the outcome says what it found. */
+  rereadAfterFailure?: boolean;
 };
 
 type Door = "catalog" | "url" | "upload";
+
+const FEED_URL_INPUT_ID = "gtfs-feed-address";
 
 /**
  * Every ingest attempt on ONE feed, read from `/api/gtfs/feeds/[feedId]`.
@@ -287,6 +292,8 @@ export function GtfsIngestPanel({
   >({ status: "idle" });
 
   const [feedUrl, setFeedUrl] = useState("");
+  /** What is wrong with the typed address, shown beside it. Nothing is sent while it is set. */
+  const [feedUrlProblem, setFeedUrlProblem] = useState<string | null>(null);
   const [feedLabel, setFeedLabel] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [uploadLabel, setUploadLabel] = useState("");
@@ -374,11 +381,11 @@ export function GtfsIngestPanel({
       if (response.status === 413 && typeof body.maxBytes === "number") {
         lines.push(`This deployment accepts uploads up to ${(body.maxBytes / (1024 * 1024)).toFixed(0)} MB.`);
       }
-      lines.push("The feed list above was re-read after the failure, so it shows what is actually stored.");
       setOutcome({
         tone: "bad",
         headline: body.error || `${what} failed (${response.status}).`,
         lines,
+        rereadAfterFailure: true,
       });
       return;
     }
@@ -648,6 +655,13 @@ export function GtfsIngestPanel({
   async function ingestFromUrl(): Promise<void> {
     const url = feedUrl.trim();
     if (!url) return;
+    // Checked here, beside the field, because the server can only answer with a
+    // message under the whole panel.
+    if (!isHttpAddress(url)) {
+      setFeedUrlProblem(FEED_ADDRESS_PROBLEM);
+      document.getElementById(FEED_URL_INPUT_ID)?.focus();
+      return;
+    }
     if (managed.enabled) { await submitManaged({ source: "url", workspaceId, url, ...(feedLabel.trim() ? { label: feedLabel.trim() } : {}) }, "url"); return; }
     setBusy("url");
     setOutcome(null);
@@ -826,7 +840,7 @@ export function GtfsIngestPanel({
 
         {registry.status === "ready" && registry.feeds.length === 0 && (
           <p className="text-sm text-muted-foreground">
-            No transit feed has been ingested for this workspace yet. Use one of the three doors below.
+            No transit feed added yet. Search the catalog, paste an address or upload a file below.
           </p>
         )}
 
@@ -1064,6 +1078,13 @@ export function GtfsIngestPanel({
               {line}
             </p>
           ))}
+          {outcome.rereadAfterFailure && registry.status === "ready" ? (
+            <p className="mt-1 text-muted-foreground">
+              {registry.feeds.length > 0
+                ? "The feed list above was re-read after the failure, so it shows what is actually stored."
+                : "The feed list was re-read after the failure. No transit feed is stored."}
+            </p>
+          ) : null}
           {outcome.collapsedFeedId && !readOnly && (
             <button
               type="button"
@@ -1177,13 +1198,28 @@ export function GtfsIngestPanel({
           <label className="block text-sm">
             <span className="text-muted-foreground">GTFS feed address</span>
             <input
+              id={FEED_URL_INPUT_ID}
               type="url"
               className="mt-1 w-full rounded-[0.4rem] border px-3 py-2 text-sm"
               placeholder="https://example.org/gtfs.zip"
               value={feedUrl}
-              onChange={(event) => setFeedUrl(event.target.value)}
+              aria-invalid={feedUrlProblem ? true : undefined}
+              aria-describedby={feedUrlProblem ? `${FEED_URL_INPUT_ID}-problem` : undefined}
+              onChange={(event) => {
+                setFeedUrl(event.target.value);
+                setFeedUrlProblem(null);
+              }}
             />
           </label>
+          {feedUrlProblem ? (
+            <p
+              id={`${FEED_URL_INPUT_ID}-problem`}
+              role="alert"
+              className="text-compact font-medium text-red-700 dark:text-red-300"
+            >
+              {feedUrlProblem}
+            </p>
+          ) : null}
           <label className="block text-sm">
             <span className="text-muted-foreground">What to call it until the feed names itself (optional)</span>
             <input

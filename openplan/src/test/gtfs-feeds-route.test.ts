@@ -573,6 +573,28 @@ describe("POST /api/gtfs/feeds", () => {
     expect(serviceQueries("gtfs_feeds")).toHaveLength(0);
   });
 
+  it("tells a planner how to write the address when it is not one", async () => {
+    const response = await POST(
+      createRequest({ source: "url", workspaceId: WORKSPACE_ID, url: "not a link" })
+    );
+
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toEqual({
+      error: "Enter a full web address, such as https://example.org/gtfs.zip.",
+      field: "url",
+    });
+    expect(runGtfsIngestMock).not.toHaveBeenCalled();
+  });
+
+  it("does not blame the address for a request the page built wrongly", async () => {
+    const response = await POST(createRequest({ source: "url", workspaceId: "not-a-workspace", url: SOURCE_URL }));
+
+    expect(response.status).toBe(400);
+    const body = await response.json();
+    expect(body.error).toBe("This feed request could not be read. Reload the page and try again.");
+    expect(body.field).toBeUndefined();
+  });
+
   it("refuses an address that is not http(s), before anything tries to fetch it", async () => {
     const response = await POST(
       createRequest({ source: "url", workspaceId: WORKSPACE_ID, url: "ftp://transit.example.gov/g.zip" })
