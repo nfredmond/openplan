@@ -148,9 +148,12 @@ export function RtpProgrammeLists({
   readFailed,
   fundingReadFailed = false,
   addProjects = null,
+  canAddProjects = false,
 }: {
   /** The "Add projects" control, for a member who may change the plan. Absent for a viewer. */
   addProjects?: ReactNode;
+  /** True only when that control shows its button: there is at least one project to add. */
+  canAddProjects?: boolean;
   cycleId: string;
   entries: readonly RtpProgrammeListEntry[];
   bands: readonly RtpProgrammeListBand[];
@@ -197,7 +200,7 @@ export function RtpProgrammeLists({
         <EmptyState
           title="No projects linked"
           description={
-            addProjects
+            canAddProjects
               ? "Use Add projects above. Then record what each one costs in this plan and which period pays for it."
               : "No projects are in this plan yet."
           }

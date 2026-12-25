@@ -1159,4 +1159,45 @@ describe("a planner adds projects from the plan's own page", () => {
     expect(screen.queryByText(/already in this plan/i)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Add projects" })).not.toBeInTheDocument();
   });
+
+  it("tells a new agency with no projects to make one, not to press a button that is not there", async () => {
+    tableResults.projects = { data: [], error: null };
+    tableResults.project_rtp_cycle_links = { data: [], error: null };
+    await renderDetail("projects");
+
+    expect(screen.getByText(/This workspace has no projects yet\./)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open Projects" })).toHaveAttribute("href", "/projects");
+    expect(screen.queryByText(/already in this plan/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add projects" })).not.toBeInTheDocument();
+    expect(screen.getByText("No projects linked")).toBeInTheDocument();
+    expect(screen.queryByText(/Use Add projects above/)).not.toBeInTheDocument();
+  });
+
+  it("does not point at the Add projects button when the workspace's projects could not be loaded", async () => {
+    tableResults.projects = { data: null, error: { message: "permission denied for table projects" } };
+    tableResults.project_rtp_cycle_links = { data: [], error: null };
+    await renderDetail("projects");
+
+    expect(screen.getByText(/list of projects to add could not be loaded/i)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add projects" })).not.toBeInTheDocument();
+    expect(screen.getByText("No projects linked")).toBeInTheDocument();
+    expect(screen.queryByText(/Use Add projects above/)).not.toBeInTheDocument();
+  });
+
+  it("points at the Add projects button when it is there and the plan lists nothing", async () => {
+    tableResults.project_rtp_cycle_links = { data: [], error: null };
+    await renderDetail("projects");
+
+    expect(screen.getByRole("button", { name: "Add projects" })).toBeInTheDocument();
+    expect(screen.getByText(/Use Add projects above/)).toBeInTheDocument();
+  });
+
+  it("says the periods could not be loaded in the sheet, not that the plan has none", async () => {
+    tableResults.rtp_horizon_bands = { data: null, error: { message: "permission denied" } };
+    await renderDetail("projects");
+    fireEvent.click(screen.getByRole("button", { name: "Add projects" }));
+
+    const period = screen.getByLabelText("Period") as HTMLSelectElement;
+    expect([...period.options].map((option) => option.text)).toEqual(["Periods could not be loaded"]);
+  });
 });

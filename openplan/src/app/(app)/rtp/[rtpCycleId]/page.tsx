@@ -829,12 +829,15 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
           bands={financialElement.bands}
           readFailed={projectLinksState === "failed"}
           fundingReadFailed={fundingReadFailed}
+          canAddProjects={(addableProjects?.projects.length ?? 0) > 0}
           addProjects={
             addableProjects ? (
               <RtpAddProjects
                 rtpCycleId={cycle.id}
                 projects={addableProjects.projects}
+                workspaceProjectCount={addableProjects.workspaceProjectCount}
                 bands={financialElement.bands}
+                bandsLoadFailed={horizonBandsState === "failed"}
                 loadFailed={Boolean(addableProjects.error)}
                 adopted={cycle.status === "adopted"}
               />

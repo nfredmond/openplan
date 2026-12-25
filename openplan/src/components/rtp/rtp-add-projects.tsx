@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -24,6 +25,32 @@ function projectCount(count: number) {
   return `${count} project${count === 1 ? "" : "s"}`;
 }
 
+/** What one press did, besides the projects that failed. */
+type Outcome = { added: number; already: number };
+
+/**
+ * A project someone added first is in the plan, on the list and period that
+ * person chose. Counting it as added would say this press set them.
+ */
+function OutcomeLines({ outcome }: { outcome: Outcome }) {
+  return (
+    <>
+      {outcome.added > 0 ? (
+        <p role="status" className="text-sm text-emerald-700 dark:text-emerald-300">
+          Added {projectCount(outcome.added)}.
+        </p>
+      ) : null}
+      {outcome.already > 0 ? (
+        <p role="status" className="text-sm text-muted-foreground">
+          {outcome.already === 1
+            ? "1 was already in this plan. Its list and period did not change."
+            : `${outcome.already} were already in this plan. Their lists and periods did not change.`}
+        </p>
+      ) : null}
+    </>
+  );
+}
+
 /**
  * Add several projects to this plan in one go, all on one list and one period.
  *
@@ -36,14 +63,20 @@ function projectCount(count: number) {
 export function RtpAddProjects({
   rtpCycleId,
   projects,
+  workspaceProjectCount,
   bands,
+  bandsLoadFailed = false,
   loadFailed,
   adopted = false,
 }: {
   rtpCycleId: string;
   /** Projects in this plan's workspace that the plan does not list yet. */
   projects: readonly RtpAddProjectsOption[];
+  /** Every project in the workspace. Zero is "none exist", not "all are in the plan". */
+  workspaceProjectCount: number;
   bands: readonly RtpAddProjectsBand[];
+  /** True when the plan's periods could not be read. Not the same as a plan with none. */
+  bandsLoadFailed?: boolean;
   /** True when the project list could not be read. Not the same as nothing left to add. */
   loadFailed: boolean;
   adopted?: boolean;
@@ -53,7 +86,7 @@ export function RtpAddProjects({
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [, startRefresh] = useTransition();
-  const [addedCount, setAddedCount] = useState<number | null>(null);
+  const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [failures, setFailures] = useState<Failure[]>([]);
 
   const needle = search.trim().toLowerCase();
@@ -86,7 +119,10 @@ export function RtpAddProjects({
     });
   }
 
-  async function addOne(project: RtpAddProjectsOption, values: AddProjectsValues): Promise<Failure | null> {
+  async function addOne(
+    project: RtpAddProjectsOption,
+    values: AddProjectsValues
+  ): Promise<"added" | "already" | Failure> {
     try {
       const response = await fetch(`/api/projects/${project.id}/rtp-links`, {
         method: "POST",
@@ -97,8 +133,9 @@ export function RtpAddProjects({
           horizonBandId: values.bandId || undefined,
         }),
       });
-      // 409: someone added it first. It is in the plan, which is what was asked.
-      if (response.ok || response.status === 409) return null;
+      if (response.ok) return "added";
+      // 409: someone added it first. It is in the plan, so nothing to try again.
+      if (response.status === 409) return "already";
       const payload = (await response.json().catch(() => null)) as { error?: string } | null;
       return { id: project.id, name: project.name, reason: payload?.error || "It could not be added." };
     } catch {
@@ -111,6 +148,8 @@ export function RtpAddProjects({
     title: "Add projects",
     submitLabel: chosen.length > 0 ? `Add ${projectCount(chosen.length)}` : "Add selected projects",
     initialValues: { role: "candidate", bandId: "" },
+    // Ticks are work too, and they are not among the flow's own values.
+    alwaysConfirmClose: chosen.length > 0,
     steps: [
       {
         id: "projects",
@@ -180,9 +219,11 @@ export function RtpAddProjects({
                 </select>
               </GuidedFlowRow>
               <GuidedFlowRow flow={flowState} name="bandId" label="Period">
-                {/* A plan with no periods yet has none to pick, so the one choice is shown and held. */}
+                {/* With no periods to pick, the one choice is shown and held, and says which case this is. */}
                 <select {...flowState.text("bandId")} className={SELECT_CLASS} disabled={busy || bands.length === 0}>
-                  <option value="">No period yet</option>
+                  <option value="">
+                    {bandsLoadFailed && bands.length === 0 ? "Periods could not be loaded" : "No period yet"}
+                  </option>
                   {bands.map((band) => (
                     <option key={band.id} value={band.id}>
                       {band.label} ({band.startYear}–{band.endYear})
@@ -197,11 +238,7 @@ export function RtpAddProjects({
                 Adding {Math.min(progress.done + 1, progress.total)} of {progress.total}
               </p>
             ) : null}
-            {!progress && addedCount !== null && addedCount > 0 && failures.length > 0 ? (
-              <p role="status" className="text-sm text-emerald-700 dark:text-emerald-300">
-                Added {projectCount(addedCount)}.
-              </p>
-            ) : null}
+            {!progress && outcome && failures.length > 0 ? <OutcomeLines outcome={outcome} /> : null}
             {!progress && failures.length > 0 ? (
               <ul className="list-disc pl-5 text-sm text-muted-foreground">
                 {failures.map((failure) => (
@@ -218,9 +255,10 @@ export function RtpAddProjects({
     onSubmit: async (values) => {
       const queue = [...chosen];
       const failed: Failure[] = [];
+      let already = 0;
       let done = 0;
       let next = 0;
-      setAddedCount(null);
+      setOutcome(null);
       setFailures([]);
       setProgress({ done: 0, total: queue.length });
 
@@ -228,8 +266,9 @@ export function RtpAddProjects({
         while (next < queue.length) {
           const project = queue[next];
           next += 1;
-          const failure = await addOne(project, values);
-          if (failure) failed.push(failure);
+          const result = await addOne(project, values);
+          if (result === "already") already += 1;
+          else if (result !== "added") failed.push(result);
           done += 1;
           setProgress({ done, total: queue.length });
         }
@@ -238,7 +277,7 @@ export function RtpAddProjects({
 
       // In the order they are listed, whichever request finished first.
       setFailures(queue.flatMap((project) => failed.filter((failure) => failure.id === project.id)));
-      setAddedCount(queue.length - failed.length);
+      setOutcome({ added: queue.length - failed.length - already, already });
       // Only the ones that failed stay selected, so a second press sends only those.
       setSelected(new Set(failed.map((failure) => failure.id)));
       setProgress(null);
@@ -260,23 +299,36 @@ export function RtpAddProjects({
     );
   }
 
-  const justAdded = !flow.isOpen && addedCount !== null && addedCount > 0;
+  const justAdded = !flow.isOpen && outcome !== null && outcome.added + outcome.already > 0;
+
+  // A fresh sheet each time: the list and period start over, so the ticks, the
+  // search and the last press's results do too.
+  function openFresh() {
+    setSearch("");
+    setSelected(new Set());
+    setFailures([]);
+    setOutcome(null);
+    flow.open();
+  }
 
   return (
     <div className="flex flex-wrap items-center gap-3">
       {projects.length > 0 ? (
-        <Button type="button" variant="outline" onClick={flow.open}>
+        <Button type="button" variant="outline" onClick={openFresh}>
           <Plus className="h-4 w-4" />
           Add projects
         </Button>
-      ) : justAdded ? null : (
+      ) : justAdded ? null : workspaceProjectCount === 0 ? (
+        <p className="text-sm text-muted-foreground">
+          This workspace has no projects yet.{" "}
+          <Link href="/projects" className="module-inline-action">
+            Open Projects
+          </Link>
+        </p>
+      ) : (
         <p className="text-sm text-muted-foreground">Every project is already in this plan.</p>
       )}
-      {justAdded ? (
-        <p role="status" className="text-sm text-emerald-700 dark:text-emerald-300">
-          Added {projectCount(addedCount)}.
-        </p>
-      ) : null}
+      {justAdded ? <OutcomeLines outcome={outcome} /> : null}
       <GuidedFlow flow={flow} />
     </div>
   );

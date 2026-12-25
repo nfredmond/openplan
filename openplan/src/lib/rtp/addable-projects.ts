@@ -15,6 +15,12 @@ export type RtpAddableProject = { id: string; name: string; status: string | nul
 
 export type RtpAddableProjectsRead = {
   projects: RtpAddableProject[];
+  /**
+   * Every project in the workspace, in the plan or not. Zero means there is
+   * nothing to add anywhere, which is not "every project is already in this
+   * plan". Meaningless when `error` is set.
+   */
+  workspaceProjectCount: number;
   /** The read's error, or a stated reason when it stopped part way. Null when the list is complete. */
   error: { message: string } | null;
 };
@@ -35,9 +41,17 @@ export async function loadRtpAddableProjects(
   );
 
   if (!read.complete) {
-    return { projects: [], error: read.error ?? { message: "The project list could not be read in full." } };
+    return {
+      projects: [],
+      workspaceProjectCount: 0,
+      error: read.error ?? { message: "The project list could not be read in full." },
+    };
   }
 
   const linked = new Set(input.linkedProjectIds);
-  return { projects: read.rows.filter((project) => !linked.has(project.id)), error: null };
+  return {
+    projects: read.rows.filter((project) => !linked.has(project.id)),
+    workspaceProjectCount: read.rows.length,
+    error: null,
+  };
 }
