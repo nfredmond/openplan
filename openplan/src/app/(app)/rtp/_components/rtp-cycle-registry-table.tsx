@@ -53,6 +53,10 @@ type Props = {
   currentFundingReviewCount: number;
   currentFundingGapReviewCount: number;
   currentReimbursementFollowThroughCount: number;
+  /** plans.write: false leaves the create link out of the empty state. */
+  canCreateCycle: boolean;
+  /** reports.write: false leaves each row's packet action out. */
+  canWritePackets: boolean;
 };
 
 export function RtpCycleRegistryTable({
@@ -76,6 +80,8 @@ export function RtpCycleRegistryTable({
   currentFundingReviewCount,
   currentFundingGapReviewCount,
   currentReimbursementFollowThroughCount,
+  canCreateCycle,
+  canWritePackets,
 }: Props) {
   /**
    * ONE PLACE THAT SPELLS THE REGISTRY'S FILTER STATE.
@@ -344,10 +350,10 @@ export function RtpCycleRegistryTable({
             description={
               allCyclesCount > 0
                 ? "Try a different status, packet-attention, recent-work, queue-action, or trace-freshness filter to resume triage across the RTP registry."
-                : "Each cycle here is one update of your Regional Transportation Plan (RTP): its project lists, funding outlook, performance measures, and public review, kept together from kickoff to adoption. Create your first cycle to give the plan update one shared home."
+                : `Each cycle here is one update of your Regional Transportation Plan (RTP): its project lists, funding outlook, performance measures, and public review, kept together from kickoff to adoption.${canCreateCycle ? " Create your first cycle to give the plan update one shared home." : ""}`
             }
             action={
-              allCyclesCount > 0 ? undefined : (
+              allCyclesCount > 0 || !canCreateCycle ? undefined : (
                 <a href="#create-rtp-cycle" className="inline-flex items-center rounded border border-border px-3 py-1.5 text-sm font-medium text-foreground hover:bg-muted/40">
                   Create an RTP cycle
                 </a>
@@ -652,13 +658,15 @@ export function RtpCycleRegistryTable({
                       <ArrowRight className="h-4 w-4" />
                     </Link>
                   ) : null}
-                  <RtpRegistryPacketRowAction
-                    cycleId={cycle.id}
-                    reportId={cycle.packetReport?.id ?? null}
-                    packetAttention={cycle.packetAttention}
-                    needsFirstArtifact={cycle.packetFreshness.label === PACKET_FRESHNESS_LABELS.NO_PACKET}
-                    modelingCountyRunId={cycle.modelingCountyRunId}
-                  />
+                  {canWritePackets ? (
+                    <RtpRegistryPacketRowAction
+                      cycleId={cycle.id}
+                      reportId={cycle.packetReport?.id ?? null}
+                      packetAttention={cycle.packetAttention}
+                      needsFirstArtifact={cycle.packetFreshness.label === PACKET_FRESHNESS_LABELS.NO_PACKET}
+                      modelingCountyRunId={cycle.modelingCountyRunId}
+                    />
+                  ) : null}
                 </div>
               </article>
             ))}

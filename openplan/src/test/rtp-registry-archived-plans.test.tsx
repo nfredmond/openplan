@@ -111,6 +111,8 @@ function renderTable(overrides: Partial<Parameters<typeof RtpCycleRegistryTable>
       currentFundingReviewCount={0}
       currentFundingGapReviewCount={0}
       currentReimbursementFollowThroughCount={0}
+      canCreateCycle
+      canWritePackets
       {...overrides}
     />
   );

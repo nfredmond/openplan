@@ -875,6 +875,38 @@ describe("the RTP registry discloses a failed cycle read", () => {
   });
 });
 
+describe("a read-only member reads the plan registry without controls that would be refused", () => {
+  it.each([
+    { role: "viewer", writable: false, cycles: [CYCLE_ROW] },
+    { role: "viewer", writable: false, cycles: [] },
+    { role: "member", writable: true, cycles: [CYCLE_ROW] },
+    { role: "member", writable: true, cycles: [] },
+  ])("offers create and packet controls to a $role: $writable ($cycles.length cycles)", async ({ role, writable, cycles }) => {
+    loadCurrentWorkspaceMembershipMock.mockResolvedValue({
+      membership: { workspace_id: "workspace-1", role },
+      workspace: { id: "workspace-1", name: "Example Agency" },
+    });
+    tableResults.rtp_cycles = { data: cycles, error: null };
+
+    await renderRegistry();
+
+    const controls = [
+      ...screen.queryAllByTestId("rtp-cycle-creator"),
+      ...screen.queryAllByTestId("rtp-packet-row-action"),
+      ...screen.queryAllByTestId("rtp-queue-command-board"),
+      ...screen.queryAllByRole("link", { name: "Create an RTP cycle" }),
+    ];
+    if (writable) {
+      // The creator always, then the row action or the empty state's link.
+      expect(controls.length).toBeGreaterThanOrEqual(2);
+      expect(screen.queryByText("Your role has read-only access.")).toBeNull();
+    } else {
+      expect(controls).toHaveLength(0);
+      expect(screen.getAllByText("Your role has read-only access.")).toHaveLength(1);
+    }
+  });
+});
+
 // These drive the actual server pages and their rendered disclosures. Counts
 // are supplied only for exact-count selects; an explicit missing/null count is
 // retained so the mock cannot turn an incomplete read into a complete one.

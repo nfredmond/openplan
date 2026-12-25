@@ -2,7 +2,9 @@ import { assertCompleteFundingRead } from "@/lib/grants/award-handoff";
 import { redirect } from "next/navigation";
 import { StateBlock } from "@/components/ui/state-block";
 import { OperatorDetail } from "@/components/ui/read-failure-notice";
+import { ReadOnlyAccessNote } from "@/components/workspaces/read-only-access-note";
 import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-membership-required";
+import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import { buildProjectFundingStackSummary } from "@/lib/projects/funding";
 import { resolveRtpFundingFollowThrough } from "@/lib/operations/grants-links";
@@ -221,6 +223,11 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
       />
     );
   }
+
+  // The same checks the cycle and report routes make, so a read-only member is
+  // not offered a control that would be refused.
+  const canCreateCycle = canAccessWorkspaceAction("plans.write", membership.role);
+  const canWritePackets = canAccessWorkspaceAction("reports.write", membership.role);
 
   const [rtpCyclesResult, defaultModelingClaimResult] = await Promise.all([
     // Scoped to the active workspace — RLS grants ALL memberships, so the
@@ -870,9 +877,13 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
           // The id stays on this wrapper, which the page owns, so links to
           // #create-rtp-cycle from the registry table's empty state still land
           // on the button.
-          <div id="create-rtp-cycle" className="scroll-mt-24">
-            <RtpCycleCreator />
-          </div>
+          canCreateCycle ? (
+            <div id="create-rtp-cycle" className="scroll-mt-24">
+              <RtpCycleCreator />
+            </div>
+          ) : (
+            <ReadOnlyAccessNote />
+          )
         }
         cycleCount={typedCycles.length}
         draftCount={draftCount}
@@ -910,6 +921,8 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
           currentFundingReviewCount={currentFundingReviewCount}
           currentFundingGapReviewCount={currentFundingGapReviewCount}
           currentReimbursementFollowThroughCount={currentReimbursementFollowThroughCount}
+          canCreateCycle={canCreateCycle}
+          canWritePackets={canWritePackets}
         />
 
         <div className="space-y-4">
@@ -918,6 +931,7 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
             href={largestCurrentViewAction ? actionHrefByKey[largestCurrentViewAction.key] : null}
           />
 
+          {canWritePackets ? (
           <RtpQueueOperationsBoard
             packetAttentionCounts={packetAttentionCounts}
             resetCycleIds={allCycles.filter((cycle) => cycle.packetAttention === "reset").map((cycle) => cycle.id)}
@@ -952,6 +966,7 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
               .filter((reportId): reportId is string => Boolean(reportId))}
             modelingCountyRunId={defaultModelingCountyRunId}
           />
+          ) : null}
         </div>
       </div>
     </section>
