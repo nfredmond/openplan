@@ -70,7 +70,7 @@ function harness({
         {
           id: "send",
           title: "Who is sending it?",
-          fields: [{ name: "nickname", label: "a name" }],
+          fields: [{ name: "nickname", label: "a name", maxLength: 10 }],
           render: (flow) => (
             <GuidedFlowRow flow={flow} name="nickname" label="Your name">
               <Input {...flow.text("nickname")} />
@@ -242,6 +242,31 @@ describe("guided flow — one write per press", () => {
     expect(screen.getByTestId("guided-flow-test-flow")).toHaveAttribute("open");
     // The answers are still there to correct.
     expect(screen.getByLabelText("Your comment")).toHaveValue("Once");
+    // The disabled submit button dropped the keyboard; it lands on the reason.
+    expect(screen.getByTestId("guided-flow-test-flow-error")).toHaveFocus();
+  });
+
+  it("names an answer that is too long before writing anything, and keeps every character", async () => {
+    const onSubmit = vi.fn(async () => {});
+    harness({ onSubmit });
+    openFlow();
+    fireEvent.change(screen.getByLabelText("Your comment"), { target: { value: "Fix the crossing" } });
+    fireEvent.click(screen.getByRole("button", { name: "Who is sending it?" }));
+    fireEvent.change(await screen.findByLabelText("Your name"), { target: { value: " Eleven char " } });
+    fireEvent.click(screen.getByRole("button", { name: "Send it" }));
+
+    await waitFor(() =>
+      expect(screen.getByTestId("guided-flow-test-flow-problems")).toHaveTextContent(
+        "Name: use 10 characters or fewer. It has 11 now."
+      )
+    );
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Your name")).toHaveValue(" Eleven char ");
+    expect(screen.getByLabelText("Your name")).toHaveAttribute("aria-invalid", "true");
+
+    fireEvent.change(screen.getByLabelText("Your name"), { target: { value: " Ten chars. " } });
+    fireEvent.click(screen.getByRole("button", { name: "Send it" }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
   });
 });
 

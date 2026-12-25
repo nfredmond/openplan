@@ -51,6 +51,7 @@ import {
   defaultReportTitle,
   type ReportType,
 } from "@/lib/reports/catalog";
+import { REPORT_SUMMARY_MAX_LENGTH, REPORT_TITLE_MAX_LENGTH } from "@/lib/reports/text-limits";
 import { selectInitialPlanningProjectId } from "@/lib/projects/planning-context";
 import { modelingClaimStatusLabel } from "@/lib/models/evidence-backbone";
 import type { ReportSafetyIngestOption } from "@/lib/reports/safety-evidence-selection";
@@ -357,8 +358,8 @@ export function ReportCreator({
         hint: "The type decides which sections the packet starts with. You can leave the name to us.",
         fields: [
           { name: "reportType", label: "Report type", required: true },
-          { name: "title", label: "Title" },
-          { name: "summary", label: "Summary" },
+          { name: "title", label: "Title", maxLength: REPORT_TITLE_MAX_LENGTH },
+          { name: "summary", label: "Summary", maxLength: REPORT_SUMMARY_MAX_LENGTH },
         ],
         render: (flowState) => {
           const suggested = suggestedTitleFor(flowState.values);

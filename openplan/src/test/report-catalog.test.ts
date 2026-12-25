@@ -2,6 +2,8 @@ import { buildReportRegistryDriftSummary } from "@/lib/reports/report-registry-f
 import { describeReportSourceReviewPosture } from "@/lib/reports/source-review-posture";
 import { describe, expect, it } from "vitest";
 import {
+  defaultReportTitle,
+  defaultTargetedReportTitle,
   describeFundingSnapshot,
   describeComparisonSnapshotAggregate,
   describeEvidenceChainSummary,
@@ -21,6 +23,13 @@ import {
   resolveReportPacketSourceUpdatedAt,
 } from "@/lib/reports/catalog";
 import { expectProvenanceLanguageOnly } from "./provenance-language-guards";
+
+it.each([defaultReportTitle, defaultTargetedReportTitle])("suggests a title the report can be saved with, whatever the project is called", (suggest) => {
+  expect(suggest("Main Street", "project_status")).toBe("Main Street Project Status");
+  const long = suggest("Main Street ".repeat(30), "project_status");
+  expect(long.length).toBeLessThanOrEqual(160);
+  expect(long).toMatch(/^Main Street .*… Project Status$/);
+});
 
 it("retains the recorded modeling-only evidence and its claim limit", () => {
   const summary = parseStoredEvidenceChainSummary({

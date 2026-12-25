@@ -108,6 +108,7 @@ export function FundingOpportunityCreator({
           {
             name: "opportunityTitle",
             label: "a name",
+            maxLength: 160,
             required: true,
             requiredMessage: "Give the opportunity a name before you log it.",
           },
@@ -152,7 +153,7 @@ export function FundingOpportunityCreator({
         title: "Solicitation reference",
         hint: "Optional, from the solicitation document itself.",
         when: (values) => values.pursuitKind === "proposal",
-        fields: [{ name: "solicitationNumber", label: "a solicitation number" }],
+        fields: [{ name: "solicitationNumber", label: "a solicitation number", maxLength: 160 }],
         render: (flow) => (
           <GuidedFlowRow flow={flow} name="solicitationNumber" label="Solicitation number">
             <Input {...flow.text("solicitationNumber")} placeholder="RFP-2026-014" />
@@ -166,8 +167,8 @@ export function FundingOpportunityCreator({
         fields: [
           { name: "programId", label: "a program" },
           { name: "projectId", label: "a project" },
-          { name: "agencyName", label: "an agency" },
-          { name: "ownerLabel", label: "an owner" },
+          { name: "agencyName", label: "an agency", maxLength: 160 },
+          { name: "ownerLabel", label: "an owner", maxLength: 160 },
         ],
         render: (flow) => (
           <>
@@ -209,11 +210,11 @@ export function FundingOpportunityCreator({
         hint: "All optional, and easy to fill in from the opportunity's own page later.",
         fields: [
           { name: "expectedAwardAmount", label: "an expected award" },
-          { name: "cadenceLabel", label: "a cadence" },
+          { name: "cadenceLabel", label: "a cadence", maxLength: 160 },
           { name: "opensAt", label: "an opening date" },
           { name: "closesAt", label: "a closing date" },
           { name: "decisionDueAt", label: "a decision date" },
-          { name: "summary", label: "a summary" },
+          { name: "summary", label: "a summary", maxLength: 4000 },
         ],
         check: (values) => {
           const raw = values.expectedAwardAmount.trim();

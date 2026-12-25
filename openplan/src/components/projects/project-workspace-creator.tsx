@@ -95,8 +95,9 @@ export function ProjectWorkspaceCreator() {
             label: "a name",
             required: true,
             requiredMessage: "Give the project a name before you start it.",
+            maxLength: 120,
           },
-          { name: "summary", label: "a summary" },
+          { name: "summary", label: "a summary", maxLength: 2000 },
         ],
         render: (flow) => (
           <>

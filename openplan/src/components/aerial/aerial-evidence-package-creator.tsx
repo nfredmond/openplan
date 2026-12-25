@@ -83,6 +83,7 @@ export function AerialEvidencePackageCreator({
           {
             name: "title",
             label: "a name",
+            maxLength: 200,
             required: true,
             requiredMessage: "Give the package a name before you log it.",
           },
@@ -123,7 +124,7 @@ export function AerialEvidencePackageCreator({
         fields: [
           { name: "status", label: "a status" },
           { name: "verificationReadiness", label: "a verification readiness" },
-          { name: "notes", label: "notes" },
+          { name: "notes", label: "notes", maxLength: 4000 },
         ],
         render: (flow) => (
           <>

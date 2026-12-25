@@ -1,6 +1,7 @@
 import { comparableFundingDisclosure, readComparableFunding } from "@/lib/grants/award-handoff";
 import { isDateOnly } from "@/lib/time/workspace-calendar";
 import { type EvidenceChainSummary } from "@/lib/reports/evidence-chain";
+import { fitReportTitle } from "@/lib/reports/text-limits";
 import {
   PACKET_FRESHNESS_DETAIL,
   PACKET_FRESHNESS_LABELS,
@@ -772,12 +773,12 @@ export function createDefaultTargetedReportSections(
 
 export function defaultReportTitle(projectName: string, reportType: ReportType): string {
   const label = formatReportTypeLabel(reportType).replace(/\s+Packet$/i, "").trim();
-  return `${projectName} ${label}`;
+  return fitReportTitle(projectName, label);
 }
 
 export function defaultTargetedReportTitle(targetTitle: string, reportType: ReportType): string {
   const label = formatReportTypeLabel(reportType).replace(/\s+Packet$/i, "").trim();
-  return `${targetTitle} ${label}`;
+  return fitReportTitle(targetTitle, label);
 }
 
 export function describeReportSectionKey(sectionKey: string | null | undefined): string {

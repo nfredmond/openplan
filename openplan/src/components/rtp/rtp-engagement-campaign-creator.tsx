@@ -135,6 +135,7 @@ export function RtpEngagementCampaignCreator({ rtpCycleId, chapterOptions }: Pro
           {
             name: "title",
             label: "Title",
+            maxLength: 160,
             required: true,
             requiredMessage: "Give the campaign a title. This is what residents see first.",
           },
@@ -232,7 +233,7 @@ export function RtpEngagementCampaignCreator({ rtpCycleId, chapterOptions }: Pro
         hint: "Draft keeps it to your team. You can change this any time from the campaign's page.",
         fields: [
           { name: "status", label: "Status", required: true },
-          { name: "summary", label: "Summary" },
+          { name: "summary", label: "Summary", maxLength: 2000 },
         ],
         render: (flowState) => (
           <>
