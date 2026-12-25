@@ -96,6 +96,8 @@ export function rtpProjectListCsvFilename(document: ProjectListDocument, now: Da
   const slug =
     document.cycle.title
       .normalize("NFKD")
+      // The accents NFKD split off, so "Cañon" is "canon" and not "can-on".
+      .replace(/\p{M}+/gu, "")
       .replace(/[^a-z0-9]+/gi, "-")
       .replace(/^-+|-+$/g, "")
       .toLowerCase() || "plan";
