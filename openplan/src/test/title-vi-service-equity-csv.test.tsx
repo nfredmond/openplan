@@ -21,8 +21,10 @@ const TRACTS: TractServiceRow[] = [
   { geoid: "rest", populationTotal: 2000, populationWhiteNonHispanic: 1800, raceUniverse: 2000, populationBelowPoverty: 100, povertyUniverse: 2000, stopsInTract: 5, stopEventsPerDay: 80, bestPeakHeadwaySeconds: 900, bestSpanSeconds: 54000, routesServing: 2 },
 ];
 
-function compare(policy: TitleViPolicy, serviceDay = "saturday") {
-  const result = compareServiceEquity({ serviceDay, tracts: TRACTS, policy, tractServiceComputed: true });
+const FEED = { versionId: "feed-version-7", computedAt: "2026-12-20T18:05:09.123+00:00" };
+
+function compare(policy: TitleViPolicy, tracts = TRACTS) {
+  const result = compareServiceEquity({ serviceDay: "saturday", tracts, policy, tractServiceComputed: true });
   if (!result.ok) throw new Error(result.refusal.message);
   return result.comparison;
 }
@@ -31,7 +33,7 @@ const measureRow = (rows: string[][], group: string, measure: string) => rows.fi
 
 describe("the service equity file", () => {
   const comparison = compare(POLICY);
-  const rows = rowsOf(buildServiceEquityCsv(comparison, POLICY));
+  const rows = rowsOf(buildServiceEquityCsv(comparison, POLICY, FEED));
 
   it("carries each measure as computed, with the adopted policy and the limits", () => {
     for (const [group, measures] of [["Minority tracts", comparison.minorityMeasures], ["Low-income tracts", comparison.lowIncomeMeasures]] as const) {
@@ -45,7 +47,9 @@ describe("the service equity file", () => {
     expect(rows).toContainEqual(["Policy adopted on", "2026-01-15"]);
     expect(rows).toContainEqual(["Disparate-impact threshold (%)", "20"]);
     expect(rows).toContainEqual(["Minority tracts", "At or above 50%"]);
-    expect(rows).toContainEqual(["Minority tracts", "1", "1000", "1", "1000"]);
+    expect(rows).toContainEqual(["Minority tracts", "1", "1000", "1", "1000", ""]);
+    expect(rows).toContainEqual(["Transit feed version", "feed-version-7"]);
+    expect(rows).toContainEqual(["Service by tract computed", "2026-12-20 18:05 UTC"]);
     expect(rows.find((row) => row[0] === "Not a finding")?.[1]).toMatch(/does not determine that a disparate impact/);
     expect(rows.filter((row) => row[0] === "Limit").map((row) => row[1])).toEqual(comparison.disclosures);
   });
@@ -59,6 +63,22 @@ describe("the service equity file", () => {
     expect(events.at(-1)).toBe("");
   });
 
+  it("leaves group sizes blank for a half that was not classified, and keeps a real 0", () => {
+    const sizes = (policy: TitleViPolicy, tracts = TRACTS) =>
+      rowsOf(buildServiceEquityCsv(compare(policy, tracts), policy, FEED))
+        .filter((row) => row.length === 6 && /low-income/i.test(row[0]));
+
+    expect(sizes(POLICY, TRACTS.map((tract) => ({ ...tract, populationBelowPoverty: null, povertyUniverse: null })))).toEqual([
+      ["Low-income tracts", "", "", "", "", "Not measurable"],
+      ["Rest of service area, low-income comparison", "", "", "", "", "Not measurable"],
+    ]);
+    // Measured, and no tract reaches 90%.
+    expect(sizes({ ...POLICY, lowIncomeDefinitionMethod: "fixed_threshold", lowIncomeThresholdPct: 90 })).toEqual([
+      ["Low-income tracts", "0", "0", "0", "0", ""],
+      ["Rest of service area, low-income comparison", "2", "3000", "1", "1000", ""],
+    ]);
+  });
+
   it("says no threshold is adopted for the half that has none", () => {
     expect(rows).toContainEqual(["Disproportionate-burden threshold (%)", "No threshold adopted"]);
     for (const row of rows.filter((candidate) => candidate[0] === "Low-income tracts" && candidate.length === 11)) {
@@ -67,7 +87,7 @@ describe("the service equity file", () => {
   });
 
   it("keeps a typed formula or comma as text", () => {
-    const csv = buildServiceEquityCsv(comparison, { ...POLICY, adoptedBy: "=SUM(1,2)", boardActionReference: "Res. 4, as amended" });
+    const csv = buildServiceEquityCsv(comparison, { ...POLICY, adoptedBy: "=SUM(1,2)", boardActionReference: "Res. 4, as amended" }, FEED);
     expect(csv).toContain(`"'=SUM(1,2)"`);
     expect(rowsOf(csv)).toContainEqual(["Board action", "Res. 4, as amended"]);
   });
@@ -100,13 +120,13 @@ describe("downloading it from the panel", () => {
   it("saves the comparison on screen, under the policy it was measured with", async () => {
     show();
     expect(button()).toBeNull();
-    await answerNext(0, { serviceDay: "saturday", policy: POLICY, result: { ok: true, comparison: compare(POLICY) } });
+    await answerNext(0, { serviceDay: "saturday", feedVersionId: FEED.versionId, tractServiceComputedAt: FEED.computedAt, policy: POLICY, result: { ok: true, comparison: compare(POLICY) } });
     // The half with no adopted threshold says so on screen too.
     expect(screen.getAllByText("No threshold adopted")).toHaveLength(5);
     fireEvent.click(button()!);
     expect(names).toEqual(["title-vi-service-equity-saturday.csv"]);
     const text = await blobs[0].text();
-    expect(text).toBe(buildServiceEquityCsv(compare(POLICY), POLICY));
+    expect(text).toBe(buildServiceEquityCsv(compare(POLICY), POLICY, FEED));
 
     // A newly picked day has nothing to download until its comparison arrives.
     fireEvent.change(screen.getByLabelText("Service day"), { target: { value: "sunday" } });

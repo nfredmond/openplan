@@ -5,6 +5,7 @@ import { Download, Scale } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 
+import { downloadText } from "@/lib/export/download";
 import type {
   MeasureComparison,
   ServiceEquityComparison,
@@ -44,6 +45,8 @@ type PolicyBody = { policy: TitleViPolicy | null; gaps: string[]; canEdit: boole
 type EquityBody = {
   serviceDay: string;
   availableServiceDays: string[];
+  /** The transit feed version measured. Absent when no feed is ready. */
+  feedVersionId?: string | null;
   tractServiceComputedAt: string | null;
   /** The adopted policy the result was measured under. */
   policy?: TitleViPolicy | null;
@@ -132,24 +135,27 @@ function MeasureTable({
   );
 }
 
-function downloadComparison(comparison: ServiceEquityComparison, policy: TitleViPolicy) {
-  const url = URL.createObjectURL(
-    new Blob([buildServiceEquityCsv(comparison, policy)], { type: "text/csv;charset=utf-8" })
-  );
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  // The day of the comparison on screen, not the day picked in the menu.
-  anchor.download = `title-vi-service-equity-${comparison.serviceDay}.csv`;
-  anchor.click();
-  URL.revokeObjectURL(url);
-}
-
-function Comparison({ comparison, policy }: { comparison: ServiceEquityComparison; policy: TitleViPolicy }) {
+function Comparison({
+  comparison,
+  policy,
+  feed,
+}: {
+  comparison: ServiceEquityComparison;
+  policy: TitleViPolicy;
+  feed: { versionId: string | null; computedAt: string | null };
+}) {
+  const download = () =>
+    downloadText(
+      buildServiceEquityCsv(comparison, policy, feed),
+      // The day of the comparison on screen, not the day picked in the menu.
+      `title-vi-service-equity-${comparison.serviceDay}.csv`,
+      "text/csv;charset=utf-8"
+    );
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <p className="min-w-0 max-w-3xl text-sm text-muted-foreground">{comparison.classificationBasis}</p>
-        <Button type="button" variant="outline" size="sm" onClick={() => downloadComparison(comparison, policy)}>
+        <Button type="button" variant="outline" size="sm" onClick={download}>
           <Download className="h-4 w-4" />
           Download CSV
         </Button>
@@ -576,7 +582,11 @@ export function TitleViServiceEquityPanel({
       </div>
 
       {result?.ok && equity?.policy ? (
-        <Comparison comparison={result.comparison} policy={equity.policy} />
+        <Comparison
+          comparison={result.comparison}
+          policy={equity.policy}
+          feed={{ versionId: equity.feedVersionId ?? null, computedAt: equity.tractServiceComputedAt }}
+        />
       ) : result && !result.ok ? (
         <p className="rounded-[0.5rem] border border-border/60 bg-muted/30 p-3 text-sm">
           {result.refusal.message}

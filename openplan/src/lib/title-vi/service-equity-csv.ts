@@ -1,6 +1,6 @@
 import { csvCellForValue } from "@/lib/export/csv";
 import type { TitleViPolicy } from "@/lib/title-vi/policy";
-import type { MeasureComparison, ServiceEquityComparison } from "@/lib/title-vi/service-equity";
+import type { GroupProfile, MeasureComparison, ServiceEquityComparison } from "@/lib/title-vi/service-equity";
 
 /** Printed on the screen and in the file, so neither can be read as a finding. */
 export const SERVICE_EQUITY_NOT_A_FINDING =
@@ -25,10 +25,25 @@ function tractDefinition(method: TitleViPolicy["minorityDefinitionMethod"], fixe
 /**
  * The comparison on screen as a file for a Title VI program or board packet.
  * `policy` must be the one the comparison was measured under. A value that
- * could not be measured is an empty cell with a note, never 0.
+ * could not be measured is an empty cell with a note, never 0. `feed` names
+ * the transit feed version measured, so the file can still be traced after the
+ * feed is replaced.
  */
-export function buildServiceEquityCsv(comparison: ServiceEquityComparison, policy: TitleViPolicy): string {
+export function buildServiceEquityCsv(
+  comparison: ServiceEquityComparison,
+  policy: TitleViPolicy,
+  feed: { versionId: string | null; computedAt: string | null },
+): string {
   const threshold = (pct: number | null) => pct ?? "No threshold adopted";
+  // No tract on either side means the half was never classified. One empty side is a real 0.
+  const groupRows = (group: string, focus: GroupProfile, rest: GroupProfile) => {
+    const classified = focus.tracts + rest.tracts > 0;
+    return ([[`${group} tracts`, focus], [`Rest of service area, ${group.toLowerCase()} comparison`, rest]] as const).map(([label, profile]) =>
+      classified
+        ? [label, profile.tracts, profile.population, profile.tractsWithNoService, profile.populationWithNoService, null]
+        : [label, null, null, null, null, "Not measurable"],
+    );
+  };
   const measureRows = (group: string, measures: MeasureComparison[], adoptedThresholdPct: number | null) =>
     measures.map((entry) => [
       group,
@@ -48,6 +63,8 @@ export function buildServiceEquityCsv(comparison: ServiceEquityComparison, polic
     ["Title VI service equity comparison"],
     ["Not a finding", SERVICE_EQUITY_NOT_A_FINDING],
     ["Service day", comparison.serviceDay[0].toUpperCase() + comparison.serviceDay.slice(1)],
+    ["Transit feed version", feed.versionId ?? "Not recorded"],
+    ["Service by tract computed", feed.computedAt ? `${new Date(feed.computedAt).toISOString().slice(0, 16).replace("T", " ")} UTC` : "Not recorded"],
     ["Policy adopted on", policy.adoptedOn],
     ["Policy adopted by", policy.adoptedBy],
     ["Board action", policy.boardActionReference ?? "Not recorded"],
@@ -58,13 +75,9 @@ export function buildServiceEquityCsv(comparison: ServiceEquityComparison, polic
     ["Service-area minority share (%)", comparison.serviceAreaMinoritySharePct ?? "Not measurable"],
     ["Service-area low-income share (%)", comparison.serviceAreaLowIncomeSharePct ?? "Not measurable"],
     [],
-    ["Group", "Tracts", "Residents", "Tracts with no stop", "Residents in tracts with no stop"],
-    ...([
-      ["Minority tracts", comparison.minorityFocus],
-      ["Rest of service area, minority comparison", comparison.minorityComparison],
-      ["Low-income tracts", comparison.lowIncomeFocus],
-      ["Rest of service area, low-income comparison", comparison.lowIncomeComparison],
-    ] as const).map(([group, profile]) => [group, profile.tracts, profile.population, profile.tractsWithNoService, profile.populationWithNoService]),
+    ["Group", "Tracts", "Residents", "Tracts with no stop", "Residents in tracts with no stop", "Note"],
+    ...groupRows("Minority", comparison.minorityFocus, comparison.minorityComparison),
+    ...groupRows("Low-income", comparison.lowIncomeFocus, comparison.lowIncomeComparison),
     [],
     [
       "Group", "Measure", "Unit", "Direction", "Group value", "Rest of service area",
