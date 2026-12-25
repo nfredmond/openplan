@@ -29,7 +29,7 @@ function SignInForm() {
   // Set by /auth/callback or /auth/confirm when an emailed link could not be
   // redeemed. Only fixed codes are shown, never text from the URL. The route
   // does not say WHICH kind of link failed, a confirmation link or a password
-  // reset link, so the notice below covers both.
+  // reset link, so the notice below offers the next step for both.
   const authError = authLinkErrorMessage(searchParams.get("auth_error"));
   const inviteToken = searchParams.get("invite");
   const signUpHref = useMemo(() => {
@@ -140,35 +140,23 @@ function SignInForm() {
       <div className="space-y-4 px-6 py-5 sm:px-7">
         {authError ? (
           <article className={noticeClass("warning")} role="alert">
-            <p className="font-semibold">The link from your email did not work.</p>
+            <p className="font-semibold">{authError}</p>
             <p className="mt-1.5">
-              {authError}
+              Sign in below,{" "}
+              <button
+                type="button"
+                onClick={resendConfirmation}
+                disabled={resendState === "sending"}
+                className="font-semibold underline underline-offset-4"
+              >
+                {resendState === "sending" ? "Sending…" : "send a new confirmation email"}
+              </button>{" "}
+              or{" "}
+              <Link href="/forgot-password" className="font-semibold underline underline-offset-4">
+                reset your password
+              </Link>
+              .
             </p>
-            <ul className="mt-2 list-disc space-y-1.5 pl-5">
-              <li>
-                If you were confirming a new account and already opened the link once, your account is confirmed.
-                Sign in below.
-              </li>
-              <li>
-                If your account is not confirmed yet, type your email below and{" "}
-                <button
-                  type="button"
-                  onClick={resendConfirmation}
-                  disabled={resendState === "sending"}
-                  className="font-semibold underline underline-offset-4"
-                >
-                  send a new confirmation email
-                </button>
-                .
-              </li>
-              <li>
-                If you were resetting your password,{" "}
-                <Link href="/forgot-password" className="font-semibold underline underline-offset-4">
-                  request a new reset link
-                </Link>
-                .
-              </li>
-            </ul>
             {failure === "unconfirmed" ? null : resendStatus}
           </article>
         ) : null}
