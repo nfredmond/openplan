@@ -416,6 +416,29 @@ describe("RtpPage", () => {
     expect(screen.queryByTestId("rtp-packet-row-action")).toBeNull();
   });
 
+  it("names every role a linked project holds, so the parts add up", async () => {
+    const roles = [...Array(6).fill("constrained"), "illustrative", "illustrative", "candidate"];
+    projectRtpLinksInMock.mockResolvedValue({
+      data: roles.map((portfolio_role, index) => ({
+        id: `link-${index}`, project_id: `project-${index}`, rtp_cycle_id: "rtp-1", portfolio_role,
+      })),
+      error: null,
+    });
+    const page = await renderPage();
+    expect(screen.getByText("9 linked: 6 constrained, 2 illustrative, 1 candidate")).toBeInTheDocument();
+    page.unmount();
+
+    projectRtpLinksInMock.mockResolvedValue({ data: [], error: null });
+    const empty = await renderPage();
+    expect(screen.getByText("None linked")).toBeInTheDocument();
+    empty.unmount();
+
+    projectRtpLinksInMock.mockResolvedValue({ data: null, error: { message: "permission denied" } });
+    await renderPage();
+    expect(screen.queryByText("None linked")).toBeNull();
+    expect(screen.getByText("Could not be loaded")).toBeInTheDocument();
+  });
+
   it("offers a new plan only to a role that can create one, and tells the others who can", async () => {
     rtpCyclesOrderMock.mockResolvedValue({ data: [], error: null });
     for (const [role, offered] of [["owner", true], ["admin", true], ["member", true], ["viewer", false]] as const) {

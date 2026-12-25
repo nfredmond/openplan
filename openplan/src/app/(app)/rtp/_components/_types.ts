@@ -50,8 +50,8 @@ export type RtpRegistryCycle = {
   created_at: string;
   updated_at: string;
   linkedProjectCount: number;
-  constrainedProjectCount: number;
-  illustrativeProjectCount: number;
+  /** "9 linked: 6 constrained, 2 illustrative, 1 candidate". The parts add up. */
+  linkedProjectSummary: string;
   fundedProjectCount: number;
   likelyCoveredProjectCount: number;
   unfundedProjectCount: number;

@@ -267,6 +267,24 @@ export function formatRtpPortfolioRoleLabel(value: string | null | undefined): s
   return RTP_PORTFOLIO_ROLE_OPTIONS.find((option) => option.value === value)?.label ?? titleizeRtpValue(value);
 }
 
+/**
+ * How many projects a plan links, and how many hold each role:
+ * "9 linked: 6 constrained, 2 illustrative, 1 candidate". Every role that is
+ * present is named, so the parts always add up to the total.
+ */
+export function summarizeRtpPortfolioRoles(roles: ReadonlyArray<string | null | undefined>): string {
+  if (roles.length === 0) return "None linked";
+  const counts = new Map<string, number>([["constrained", 0], ["illustrative", 0], ["candidate", 0]]);
+  for (const role of roles) {
+    const name = role?.trim() || "no role";
+    counts.set(name, (counts.get(name) ?? 0) + 1);
+  }
+  const parts = [...counts]
+    .filter(([, count]) => count > 0)
+    .map(([name, count]) => `${count} ${name === "no role" ? name : formatRtpPortfolioRoleLabel(name).toLowerCase()}`);
+  return `${roles.length} linked: ${parts.join(", ")}`;
+}
+
 export function formatRtpChapterStatusLabel(value: string | null | undefined): string {
   return RTP_CHAPTER_STATUS_OPTIONS.find((option) => option.value === value)?.label ?? titleizeRtpValue(value);
 }

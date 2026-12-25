@@ -18,6 +18,7 @@ import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import {
   buildRtpCycleReadiness,
   buildRtpCycleWorkflowSummary,
+  summarizeRtpPortfolioRoles,
 } from "@/lib/rtp/catalog";
 import { PACKET_FRESHNESS_LABELS } from "@/lib/reports/packet-labels";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
@@ -509,8 +510,9 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
       return {
         ...cycle,
         linkedProjectCount: cycleLinks.length,
-        constrainedProjectCount: cycleLinks.filter((link) => link.portfolio_role === "constrained").length,
-        illustrativeProjectCount: cycleLinks.filter((link) => link.portfolio_role === "illustrative").length,
+        linkedProjectSummary: projectRtpLinksResult.error
+          ? "Could not be loaded"
+          : summarizeRtpPortfolioRoles(cycleLinks.map((link) => link.portfolio_role)),
         fundedProjectCount: cycleFundingSummaries.filter((summary) => summary.status === "funded").length,
         likelyCoveredProjectCount: cycleFundingSummaries.filter(
           (summary) => summary.status !== "funded" && summary.pipelineStatus === "likely_covered"

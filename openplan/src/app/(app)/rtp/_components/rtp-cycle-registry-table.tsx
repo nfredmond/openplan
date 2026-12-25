@@ -282,10 +282,7 @@ export function RtpCycleRegistryTable({
                 </div>
                 <div>
                   <dt>Projects</dt>
-                  <dd>
-                    {cycle.linkedProjectCount} linked: {cycle.constrainedProjectCount} constrained,{" "}
-                    {cycle.illustrativeProjectCount} illustrative
-                  </dd>
+                  <dd>{cycle.linkedProjectSummary}</dd>
                 </div>
                 <div>
                   <dt>Funding</dt>
