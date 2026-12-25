@@ -4701,7 +4701,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
     // Project-scoped sections are left out, not printed empty or made up.
     expect(generatedHtml).not.toContain("Not applicable");
     expect(generatedHtml).not.toContain("Recent activity timeline");
-    expect(generatedHtml).not.toContain("No project activity is attached yet.");
+    expect(generatedHtml).not.toContain("No activity recorded to date.");
     const sourceContext = generatedArtifact?.metadata_json?.sourceContext as Record<string, unknown>;
     expect(sourceContext).toMatchObject({
       notApplicableSectionKeys: ["deliverables", "risks_issues", "activity_timeline"],

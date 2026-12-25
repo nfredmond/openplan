@@ -555,7 +555,7 @@ function timelineMarkup(data: ReportGenerationData): string {
     .slice(0, 12);
 
   if (items.length === 0) {
-    return `<p class="empty">No project activity is attached yet.</p>`;
+    return `<p class="empty">No activity recorded to date.</p>`;
   }
 
   return `<ol class="timeline">${items

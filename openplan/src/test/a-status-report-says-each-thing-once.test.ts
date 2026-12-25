@@ -73,6 +73,17 @@ describe("a project status report", () => {
     expect(text(doc.querySelector("#decisions_meetings"))).toContain("Ribbon cutting");
   });
 
+  it("does not call records that are still ahead missing", () => {
+    const ahead = statusReport({
+      deliverables: [{ id: "d1", title: "Traffic control plan", status: "not_started", at: "2027-01-22" }],
+      meetings: [{ id: "m2", title: "Ribbon cutting", at: "2027-06-01T15:00:00.000Z" }],
+    });
+    const activity = text(ahead.querySelector("#activity_timeline"));
+    expect(activity).toContain("No activity recorded to date.");
+    expect(activity).not.toContain("attached");
+    expect(text(ahead.querySelector("#deliverables"))).toContain("Traffic control plan");
+  });
+
   it("counts a stored date against the agency's day, not the UTC day", () => {
     // 03:00 UTC on December 25 is still December 24 in Chicago.
     const late = { generatedAt: "2026-12-25T03:00:00.000Z", deliverables: [{ id: "d", title: "Due Christmas Day", status: "in_progress", at: "2026-12-25" }] };
