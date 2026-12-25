@@ -1,3 +1,6 @@
+import { existsSync } from "node:fs";
+import path from "node:path";
+
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { ComponentPropsWithoutRef } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -133,8 +136,20 @@ describe("PublicLandingPage", () => {
 
   it("promises only the exports that exist, and shows the public no build notes", () => {
     render(<PrivacyPage />);
-    // There is no whole-workspace export; each module exports its own records.
-    expect(document.body).toHaveTextContent(/Each module exports its own records/);
+    // There is no whole-workspace export, and not every module has one of its
+    // own (Plans, Scenarios and Data hub do not), so the page may not say "each".
+    expect(document.body).toHaveTextContent(
+      /Some modules export their records, including projects, engagement campaigns and work programs\./,
+    );
+    expect(document.body).not.toHaveTextContent(/(?:each|every|all) modules? exports?/i);
+    // Each module the sentence names has an export route behind it.
+    for (const route of [
+      "projects/export/workbook",
+      "engagement/campaigns/[campaignId]/export",
+      "programs/[programId]/work-program/export",
+    ]) {
+      expect(existsSync(path.join(process.cwd(), "src/app/api", route, "route.ts")), route).toBe(true);
+    }
     expect(document.body).toHaveTextContent(/There is no single export of a whole workspace\./);
     expect(document.body).not.toHaveTextContent(/export their workspace data at any time/i);
     // The limit on screening results stays; the internal names for modules go.

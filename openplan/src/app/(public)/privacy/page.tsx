@@ -35,7 +35,7 @@ const aiContent = [
 
 const storagePosture = [
   "Workspaces are backed by Supabase (Postgres + PostGIS). Authentication, storage, and row-level security are enforced by the database. Access is scoped to workspace members invited by the owner.",
-  "Planning deliverables, aerial imagery, model inputs, and generated packets are stored inside the workspace's own storage buckets. Each module exports its own records, such as projects, engagement campaigns and work programs. There is no single export of a whole workspace.",
+  "Planning deliverables, aerial imagery, model inputs, and generated packets are stored inside the workspace's own storage buckets. Some modules export their records, including projects, engagement campaigns and work programs. There is no single export of a whole workspace.",
   "Production deployments run on Vercel. Runtime logs, error telemetry, and access records are retained for operational support and are not shared externally.",
 ];
 
