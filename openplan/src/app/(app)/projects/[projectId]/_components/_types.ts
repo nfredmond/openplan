@@ -134,6 +134,8 @@ export type MilestoneRow = {
   /** Set when an award's terms made this row: the award owns its title and dates. */
   handoff_origin_revision_id?: string | null;
   created_at: string;
+  /** What is stored, when the award's obligated date is what completes this milestone. */
+  recorded?: { status: string; actual_date: string | null };
 };
 
 export type SubmittalRow = {

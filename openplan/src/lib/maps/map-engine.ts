@@ -70,6 +70,20 @@ export function styleForEngine(engine: MapEngine, mapboxStyleUrl: string): strin
 }
 
 /**
+ * Mapbox, fetched when the first map starts. A page that has a map in a closed
+ * tab, or a form with an optional map, does not download the library before then.
+ */
+let mapboxLoad: Promise<MapLibrary> | null = null;
+export function loadMapbox(): Promise<MapLibrary> {
+  mapboxLoad ??= import("mapbox-gl").then((mapbox) => mapbox.default);
+  // As below: a failed chunk load must not stick.
+  mapboxLoad.catch(() => {
+    mapboxLoad = null;
+  });
+  return mapboxLoad;
+}
+
+/**
  * MapLibre, loaded only on a deployment that uses it, with the `pmtiles://`
  * protocol registered once so a style can point at a local `.pmtiles` file.
  */
@@ -95,27 +109,36 @@ export function loadMapLibre(): Promise<MapLibrary> {
   return mapLibreLoad;
 }
 
+type BuildMap = (gl: MapLibrary) => () => void;
+type OnCannotStart = (error: unknown) => void;
+
 /**
  * Build a map with whichever engine this deployment has, and say so if it
  * cannot start.
  *
- * Mapbox is built synchronously, as every caller always did. MapLibre is
- * fetched first and then built the same way. `build` constructs the map and
- * returns its teardown.
+ * The library is fetched first, so neither one is in the page's own code. A
+ * map-first screen that already imports Mapbox may pass it as `mapbox`, and
+ * then it is built at once. `build` constructs the map and returns its teardown.
  *
  * A construction failure goes to `onCannotStart` instead of the error boundary.
  * Both libraries throw from `new Map()` when the browser has no usable WebGL
  * (MapLibre 5 needs WebGL2), and a notice that says so is better than a broken
- * map or a crashed page. So does a MapLibre chunk that never arrives.
+ * map or a crashed page. So does a library chunk that never arrives.
  *
  * Returns the teardown for the effect that called it.
  */
+export function startMap(engine: MapEngine, build: BuildMap, onCannotStart: OnCannotStart): () => void;
 export function startMap(
   engine: MapEngine,
   mapbox: MapLibrary,
-  build: (gl: MapLibrary) => () => void,
-  onCannotStart: (error: unknown) => void,
+  build: BuildMap,
+  onCannotStart: OnCannotStart,
+): () => void;
+export function startMap(
+  engine: MapEngine,
+  ...rest: [BuildMap, OnCannotStart] | [MapLibrary, BuildMap, OnCannotStart]
 ): () => void {
+  const [mapbox, build, onCannotStart] = rest.length === 3 ? rest : ([null, ...rest] as const);
   if (engine.kind === "none") return () => undefined;
 
   const attempt = (gl: MapLibrary): (() => void) | null => {
@@ -128,7 +151,7 @@ export function startMap(
     }
   };
 
-  if (engine.kind === "mapbox") {
+  if (engine.kind === "mapbox" && mapbox) {
     mapbox.accessToken = engine.token;
     const stop = attempt(mapbox);
     return () => stop?.();
@@ -136,14 +159,15 @@ export function startMap(
 
   let cancelled = false;
   let stop: (() => void) | null = null;
-  loadMapLibre().then(
+  (engine.kind === "mapbox" ? loadMapbox() : loadMapLibre()).then(
     (gl) => {
       if (cancelled) return;
+      if (engine.kind === "mapbox") gl.accessToken = engine.token;
       stop = attempt(gl);
     },
     (error) => {
       if (cancelled) return;
-      console.error("[map] MapLibre could not load", error);
+      console.error("[map] the map library could not load", error);
       onCannotStart(error);
     },
   );

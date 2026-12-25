@@ -123,7 +123,7 @@ function DeadlineForm({ opportunityId, workspaceId, closesAt, decisionDueAt, onB
       <p className="text-sm">Browser time zone: {initial.zone ?? "unavailable"}. Enter local times to the minute. Unchanged dates keep their original precision. When clocks repeat an hour, edits use its first occurrence.</p>
       <dl className="space-y-1 text-sm">
         <div><dt className="font-semibold">Saved application closing</dt><dd className="break-all">{closesAt ?? "Not recorded"}</dd></div>
-        <div><dt className="font-semibold">Saved pursue-or-skip decision</dt><dd className="break-all">{decisionDueAt ?? "Not recorded"}</dd></div>
+        <div><dt className="font-semibold">Saved grant decision</dt><dd className="break-all">{decisionDueAt ?? "Not recorded"}</dd></div>
       </dl>
       {access === "checking" ? <p role="status">Checking your permission to edit dates.</p> : null}
       {access === "readOnly" ? <p role="status">Your current access does not allow date changes.</p> : null}

@@ -1,4 +1,4 @@
-import { compareMoney, moneyPercent, type ExactMoneyAmount } from "@/lib/money/optional-amount";
+import { compareMoney, moneyPercent, subtractMoney, sumMoney, type ExactMoneyAmount } from "@/lib/money/optional-amount";
 /**
  * The portfolio table's shaping — one row per project, from the batched lanes
  * `./portfolio-queries.ts` read.
@@ -6,11 +6,10 @@ import { compareMoney, moneyPercent, type ExactMoneyAmount } from "@/lib/money/o
  * PURE. No I/O and no clock of its own (the caller passes `now`), so every rule
  * below is testable by calling a function.
  *
- * WHY A TABLE AT ALL, ABOVE THE CARDS THAT ALREADY EXIST. The /projects cards
- * answer "what is this project and what does its report packet need next"; they
- * cannot answer "which of my fourteen projects is closest to a cliff", because
- * that question is comparative and a card list is not. The table is that view,
- * and the cards stay: nothing about them was wrong.
+ * WHY A TABLE. "Which of my fourteen projects is closest to a cliff" is a
+ * comparative question, and a stack of cards cannot answer it. /projects had
+ * both until December 24, 2026; it now has one list that carries both sets of
+ * facts (`project-list-table.tsx`).
  *
  * ── EVERY COLUMN CARRIES THE OUTCOME OF THE LANES IT DEPENDS ON.
  *
@@ -42,6 +41,13 @@ import { compareMoney, moneyPercent, type ExactMoneyAmount } from "@/lib/money/o
  *   2. Otherwise the sum of deliverable budgets, and ONLY when
  *      `budgetCoverage === "complete"` — every deliverable carries one.
  *
+ * BOTH SIDES MUST COVER THE SAME WORK. A stated project budget covers all of
+ * the project's spending. Deliverable budgets cover only the spending linked to
+ * those deliverables, so basis 2 counts only that, and the rest is returned as
+ * `unlinkedSpend` for the table to state. Measuring all project spending against
+ * three deliverables' budgets printed "419.91%" for a project whose deliverables
+ * had no spending at all.
+ *
  * Anything else renders "—" with the reason, never a percentage. `coverage` is
  * returned alongside either way, so the table can flag a project whose
  * deliverable budgets are patchy even when a stated budget makes the percentage
@@ -62,15 +68,14 @@ import {
 } from "@/lib/projects/budget";
 import {
   laneAnswered,
-  PORTFOLIO_MAX_PROJECTS,
   type PortfolioLaneOutcome,
   type ProjectPortfolioInputs,
 } from "@/lib/projects/portfolio-queries";
 import {
   CLOSED_DELIVERABLE_STATUS,
   CLOSED_MILESTONE_STATUS,
-  CLOSED_SUBMITTAL_STATUS,
   isDeadlinePast,
+  submittalHolder,
 } from "@/lib/work/deadlines";
 
 /** The project facts the table shows that the page already has in hand. */
@@ -109,6 +114,12 @@ export type PortfolioBurnColumn = {
   actualToDate: ExactMoneyAmount | null;
   budgetAmount: ExactMoneyAmount | null;
   basis: PortfolioBurnBasis | null;
+  /**
+   * Project spending that no deliverable carries, when the percentage is
+   * measured against deliverable budgets. Null when there is none, and always
+   * null against a stated project budget, which covers it.
+   */
+  unlinkedSpend: ExactMoneyAmount | null;
   /**
    * Deliverable-budget coverage, whenever the deliverables lane answered —
    * including when a stated budget carried the percentage. It is what lets the
@@ -182,7 +193,8 @@ function buildDeadlineColumn(
     candidates.push({ kind: "milestone", title: row.title ?? "(untitled milestone)", dueOn: row.target_date });
   }
   for (const row of inputs.submittals.byProjectId.get(projectId) ?? []) {
-    if (row.status === CLOSED_SUBMITTAL_STATUS || !row.due_date) continue;
+    // A sent packet is with its reviewer, so its due date is no longer this agency's.
+    if (submittalHolder(row.status) !== "ours" || !row.due_date) continue;
     candidates.push({ kind: "submittal", title: row.title ?? "(untitled submittal)", dueOn: row.due_date });
   }
 
@@ -213,6 +225,7 @@ function unavailableBurn(reason: string, coverage: ProjectBudgetCoverage | null)
     actualToDate: null,
     budgetAmount: null,
     basis: null,
+    unlinkedSpend: null,
     coverage,
   };
 }
@@ -254,27 +267,29 @@ function buildBurnColumn(inputs: ProjectPortfolioInputs, projectId: string): Por
   if (!basisAmount) {
     const detail =
       coverage === "partial"
-        ? "Only some deliverables have a budget, so there is no project total to measure against."
-        : "No budget entered, so there is nothing to measure against.";
+        ? "Only some deliverables have a budget"
+        : "No budget entered";
     // What was spent is known even when there is no budget to measure it against.
     return { ...unavailableBurn(detail, coverage), actualToDate: snapshot.actualToDate };
   }
 
+  const againstDeliverables = basisAmount.basis === "deliverable_budgets";
+  const actualToDate = againstDeliverables
+    ? sumMoney(snapshot.deliverables.map((deliverable) => deliverable.actualToDate))
+    : snapshot.actualToDate;
+  const unlinkedSpend = againstDeliverables ? subtractMoney(snapshot.actualToDate, actualToDate) : null;
+
   return {
     available: true,
     unavailableReason: null,
-    burnPercent: moneyPercent(snapshot.actualToDate, basisAmount.amount),
-    actualToDate: snapshot.actualToDate,
+    burnPercent: moneyPercent(actualToDate, basisAmount.amount),
+    actualToDate,
     budgetAmount: basisAmount.amount,
     basis: basisAmount.basis,
+    unlinkedSpend: unlinkedSpend !== null && compareMoney(unlinkedSpend, 0) !== 0 ? unlinkedSpend : null,
     coverage,
   };
 }
-
-export const PORTFOLIO_BURN_BASIS_LABELS: Record<PortfolioBurnBasis, string> = {
-  stated_budget: "of the project budget",
-  deliverable_budgets: "of the deliverable budgets",
-};
 
 /**
  * One row per project, in the order the caller listed them.
@@ -324,6 +339,20 @@ export function comparePortfolioUrgency(left: ProjectPortfolioRow, right: Projec
   return leftGroup !== rightGroup ? leftGroup - rightGroup : leftValue - rightValue;
 }
 
+/**
+ * "Needs attention": late work first, then projects whose reports need a
+ * person, then the soonest deadline, then the rest. Ties keep the caller's
+ * order.
+ */
+export function comparePortfolioAttention(
+  left: { row: ProjectPortfolioRow; reportsNeedAttention: boolean },
+  right: { row: ProjectPortfolioRow; reportsNeedAttention: boolean }
+): number {
+  const group = ({ row, reportsNeedAttention }: typeof left) =>
+    row.deadlines.available && row.deadlines.overdueCount > 0 ? 0 : reportsNeedAttention ? 1 : 2;
+  return group(left) - group(right) || comparePortfolioUrgency(left.row, right.row);
+}
+
 /** A row's next due date as a time, or infinity when it has none that can be ordered. */
 function nextDueTime(row: ProjectPortfolioRow): number {
   const dueOn = row.deadlines.available ? row.deadlines.next?.dueOn : null;
@@ -347,24 +376,6 @@ export function comparePortfolioNextDue(left: ProjectPortfolioRow, right: Projec
 }
 
 /**
- * The table shows the first `maxRows` rows of an already ordered summary and
- * says how many it left to the list below.
- */
-export function limitPortfolioTable(
-  summary: ProjectPortfolioSummary,
-  maxRows: number = PORTFOLIO_MAX_PROJECTS
-): ProjectPortfolioSummary {
-  if (summary.rows.length <= maxRows) return summary;
-  return {
-    rows: summary.rows.slice(0, maxRows),
-    disclosures: [
-      `This table shows the first ${maxRows} of ${summary.rows.length} projects. Every project is in the list below.`,
-      ...summary.disclosures,
-    ],
-  };
-}
-
-/**
  * What the table says about its own limits — the caps, in the plain terms a
  * planner can act on.
  *
@@ -380,7 +391,7 @@ export function describePortfolioDisclosures(
 
   if (inputs.projectsTruncated) {
     disclosures.push(
-      `This table summarizes the ${renderedRowCount} most recently updated projects. Every project is still listed below.`
+      `Dates and budgets cover only the ${renderedRowCount} most recently updated projects.`
     );
   }
 

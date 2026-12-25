@@ -2,9 +2,8 @@ import { inBatches, readEveryPageAsResult } from "@/lib/supabase/paged-read";
 import { loadReportPacketFreshness, packetEvidenceUnavailable, UNASSESSED_PACKET_FRESHNESS } from "@/lib/reports/packet-freshness-loader";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ArrowRight, Download, FolderKanban } from "lucide-react";
+import { Download } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { CartographicSelectionLink } from "@/components/cartographic/cartographic-selection-link";
 import { navLabel } from "@/components/nav/nav-registry";
 import { ProjectWorkspaceCreator } from "@/components/projects/project-workspace-creator";
 import {
@@ -29,31 +28,34 @@ import {
   getReportPacketWorkStatus,
   parseStoredComparisonSnapshotAggregate,
   parseStoredEvidenceChainSummary,
+  titleize,
 } from "@/lib/reports/catalog";
 import { PACKET_FRESHNESS_LABELS } from "@/lib/reports/packet-labels";
 import { FigureRow } from "@/components/ui/figure-row";
 import { PageHeader } from "@/components/ui/page-header";
 import { StateBlock } from "@/components/ui/state-block";
 import { ProjectListSearch } from "@/components/projects/project-list-search";
-import { ProjectPortfolioTable } from "@/components/projects/project-portfolio-table";
+import { ProjectListTable } from "@/components/projects/project-list-table";
 import { WorkPlanTemplateApplier } from "@/components/projects/work-plan-template-applier";
 import {
   buildProjectPortfolioSummary,
+  comparePortfolioAttention,
   comparePortfolioNextDue,
-  comparePortfolioUrgency,
-  type ProjectPortfolioRow,
-  limitPortfolioTable,
 } from "@/lib/projects/portfolio";
 import {
   compareProjectNames,
   pageOfProjects,
   parseProjectListQuery,
+  PROJECT_LIST_ANCHOR,
+  PROJECT_RESULTS_ANCHOR,
   projectListHref,
   projectMatchesSearch,
+  type ProjectListSort,
 } from "@/lib/projects/project-list-filter";
 import { loadProjectPortfolioInputs } from "@/lib/projects/portfolio-queries";
 import { workPlanTemplateRegistry } from "@/lib/work-plans/built-in";
 import { createClient } from "@/lib/supabase/server";
+import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
 import { moduleMetadata } from "@/lib/ui/page-title";
@@ -106,21 +108,8 @@ type PortfolioImportBatchRow = {
     | null;
 };
 
-function titleize(value: string | null | undefined): string {
-  if (!value) return "Unknown";
-  return value
-    .replace(/[_-]+/g, " ")
-    .split(" ")
-    .filter(Boolean)
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(" ");
-}
-
-function fmtDate(value: string | null | undefined): string {
-  if (!value) return "Unknown";
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleDateString("en-US");
-}
+const DOWNLOAD_LINK =
+  "inline-flex min-h-11 items-center gap-1.5 font-semibold text-foreground underline-offset-2 hover:underline";
 
 function getProjectPacketCommandPriority(project: {
   reportSummary: {
@@ -135,7 +124,7 @@ function getProjectPacketCommandPriority(project: {
   return 3;
 }
 
-/** What a card says when the reports read failed, in place of a count of zero. */
+/** What a row says when the reports read failed, in place of a count of zero. */
 const REPORTS_UNREADABLE_DETAIL =
   "The reports linked to this project could not be read, so this is unavailable rather than empty. It is not a finding that the project has no reports.";
 
@@ -157,61 +146,52 @@ function describeProjectPacketCommand(
 ) {
   const report = project.reportSummary.recommendedReport;
 
-  // Checked before every packet rule below, because each of them reads an
-  // absence as a finding — "generate the first packet" over a project whose
-  // reports the database refused to hand over is a false instruction.
-  if (reportsReadFailed && !report) {
-    return {
-      label: "First action: unavailable (the linked reports could not be read)",
-      detail: REPORTS_UNREADABLE_DETAIL,
-    };
+  // No report to act on. A failed read is not the same as having none, so it
+  // never says so.
+  if (!report) {
+    return reportsReadFailed
+      ? { label: "Unavailable: the linked reports could not be read", detail: REPORTS_UNREADABLE_DETAIL }
+      : { label: "No reports yet", detail: "" };
   }
 
-  if (report?.packetFreshness.label === PACKET_FRESHNESS_LABELS.REFRESH_RECOMMENDED) {
+  if (report.packetFreshness.label === PACKET_FRESHNESS_LABELS.REFRESH_RECOMMENDED) {
     return {
-      label: `First action: refresh ${report.title}`,
+      label: `Refresh ${report.title}`,
       detail: report.packetFreshness.detail,
     };
   }
 
-  if (report?.packetFreshness.label === PACKET_FRESHNESS_LABELS.NO_PACKET) {
+  if (report.packetFreshness.label === PACKET_FRESHNESS_LABELS.NO_PACKET) {
     return {
-      label: `First action: generate ${report.title}`,
+      label: `Generate ${report.title}`,
       detail: report.packetFreshness.detail,
     };
   }
 
-  if (report && getReportPacketWorkStatus(report.packetFreshness.label).key === "review-evidence") {
+  if (getReportPacketWorkStatus(report.packetFreshness.label).key === "review-evidence") {
     return {
-      label: `First action: review ${report.title}`,
+      label: `Review ${report.title}`,
       detail: report.packetFreshness.detail,
     };
   }
 
-  if (project.reportSummary.governanceHoldCount > 0 && report) {
+  if (project.reportSummary.governanceHoldCount > 0) {
     return {
-      label: `First action: review governance hold in ${report.title}`,
+      label: `Review governance hold in ${report.title}`,
       detail: "A report backed by evidence exists, but at least one report is still waiting for sign-off.",
     };
   }
 
-  if (project.reportSummary.comparisonBackedCount > 0 && report) {
+  if (project.reportSummary.comparisonBackedCount > 0) {
     return {
-      label: `First action: review ${report.title}, which is backed by a comparison`,
+      label: `Review ${report.title}, which is backed by a comparison`,
       detail: `${project.reportSummary.comparisonBackedCount} report${project.reportSummary.comparisonBackedCount === 1 ? " carries" : "s carry"} saved comparison context that can support grant planning language or prioritization framing for this project. Treat it as planning support, not proof of award likelihood or a replacement for funding-source review.`,
     };
   }
 
-  if (report) {
-    return {
-      label: `First action: review ${report.title}`,
-      detail: report.packetFreshness.detail,
-    };
-  }
-
   return {
-    label: "First action: create the first report",
-    detail: "No reports linked yet. Open the project to write the first one.",
+    label: `Review ${report.title}`,
+    detail: report.packetFreshness.detail,
   };
 }
 
@@ -251,7 +231,7 @@ export default async function ProjectsPage({
   // per-card packet copy, which has its own false-absence sentence.
   const reads = new ReadFailureLog();
 
-  // Status and search narrow the list and the table. Every header figure stays
+  // Status and search narrow the list. Every header figure stays
   // a whole-workspace number.
   const listQuery = parseProjectListQuery(await searchParams);
   const statusFilter = listQuery.status;
@@ -327,6 +307,7 @@ export default async function ProjectsPage({
     packetLoad,
     { missions: aerialMissions, packages: aerialPackages },
     portfolioInputs,
+    { timeZone },
   ] = await Promise.all([
       Promise.all(
         inBatches(projectIds).map((ids) =>
@@ -339,7 +320,7 @@ export default async function ProjectsPage({
       loadReportPacketFreshness(supabase, { workspaceId, reportIds }),
       loadAerialPostureInputsForProjects(supabase, projectIds),
       /**
-       * THE PORTFOLIO TABLE'S OWN READS: six batched lanes, one per source, not
+       * THE LIST'S DATES AND BUDGETS: six batched lanes, one per source, not
        * one set of reads per project. Every MATCHING project is covered, not
        * only the first screenful: the lanes are read once for the workspace
        * however many projects are grouped from them, so a project far down the
@@ -351,6 +332,7 @@ export default async function ProjectsPage({
         projectIds: matchedProjectIds,
         maxProjects: Math.max(matchedProjectIds.length, 1),
       }),
+      loadWorkspaceCalendar(supabase, workspaceId),
     ]);
   const failedRtpLinkRead = projectRtpLinkResults.find((result) => result.error);
   const rtpLinksReadFailed = reads.check("RTP cycle links", failedRtpLinkRead ?? { error: null });
@@ -502,9 +484,13 @@ export default async function ProjectsPage({
       packetCommand.detail = projectRecord.grantModelingSupport.recommendedNextActionSummary;
     }
 
+    const report = projectRecord.reportSummary.recommendedReport;
     return {
       ...projectRecord,
-      packetCommand,
+      packetCommand: {
+        ...packetCommand,
+        href: report ? getReportNavigationHref(report.id, report.packetFreshness.label) : null,
+      },
     };
   }).sort((left, right) => {
     const commandPriority = getProjectPacketCommandPriority(left) - getProjectPacketCommandPriority(right);
@@ -517,10 +503,17 @@ export default async function ProjectsPage({
 
   const matchedProjects = projects.filter(matchesList);
 
-  const statusCounts = projects.reduce<Record<string, number>>((acc, project) => {
-    acc[project.status] = (acc[project.status] ?? 0) + 1;
-    return acc;
-  }, {});
+  // The number on a chip is what tapping it shows, so it counts the projects
+  // the search found. A status keeps its chip when the search finds none of it.
+  const searchedProjects = projects.filter((project) => projectMatchesSearch(project, listQuery.q));
+  const statusChips = [
+    { status: null, label: "All", count: searchedProjects.length },
+    ...[...new Set(projects.map((project) => project.status))].sort().map((status) => ({
+      status,
+      label: titleize(status),
+      count: searchedProjects.filter((project) => project.status === status).length,
+    })),
+  ];
 
   const activeCount = projects.filter((project) => project.status === "active").length;
   const scopingCount = projects.filter((project) => project.delivery_phase === "scoping").length;
@@ -570,33 +563,23 @@ export default async function ProjectsPage({
     now: new Date(),
   });
   const portfolioRowById = new Map(portfolioSummary.rows.map((row) => [row.id, row]));
-  const byUpdated = (left: { updated_at: string }, right: { updated_at: string }) =>
-    new Date(right.updated_at).getTime() - new Date(left.updated_at).getTime();
-  const byTableRow = (compare: (left: ProjectPortfolioRow, right: ProjectPortfolioRow) => number) =>
-    (left: { id: string }, right: { id: string }) => {
-      const leftRow = portfolioRowById.get(left.id);
-      const rightRow = portfolioRowById.get(right.id);
-      return leftRow && rightRow ? compare(leftRow, rightRow) : 0;
-    };
-  // One order for the list and the table. "Needs attention" keeps the list in
-  // report-attention order, as before, and the table with the most late work
-  // first. "Next due" is the date in the table's column, earliest first.
-  const filteredProjects =
-    listQuery.sort === "name"
-      ? [...matchedProjects].sort(compareProjectNames)
-      : listQuery.sort === "updated"
-        ? [...matchedProjects].sort(byUpdated)
-        : listQuery.sort === "due"
-          ? [...matchedProjects].sort(byTableRow(comparePortfolioNextDue))
-          : matchedProjects;
-  const tableProjects =
-    listQuery.sort === "attention"
-      ? [...matchedProjects].sort(byTableRow(comparePortfolioUrgency))
-      : filteredProjects;
-  const portfolioTable = limitPortfolioTable({
-    rows: tableProjects.flatMap((project) => portfolioRowById.get(project.id) ?? []),
-    disclosures: portfolioSummary.disclosures,
+  const listProjects = matchedProjects.flatMap((project) => {
+    const portfolio = portfolioRowById.get(project.id);
+    return portfolio ? [{ ...project, portfolio }] : [];
   });
+  type ListProject = (typeof listProjects)[number];
+  const withReports = (project: ListProject) => ({
+    row: project.portfolio,
+    reportsNeedAttention:
+      project.reportSummary.attentionCount > 0 || project.reportSummary.governanceHoldCount > 0,
+  });
+  const compareBySort: Record<ProjectListSort, (left: ListProject, right: ListProject) => number> = {
+    attention: (left, right) => comparePortfolioAttention(withReports(left), withReports(right)),
+    due: (left, right) => comparePortfolioNextDue(left.portfolio, right.portfolio),
+    name: compareProjectNames,
+    updated: (left, right) => new Date(right.updated_at).getTime() - new Date(left.updated_at).getTime(),
+  };
+  const filteredProjects = [...listProjects].sort(compareBySort[listQuery.sort]);
   const listPage = pageOfProjects(filteredProjects, listQuery.page);
   const listIsNarrowed = Boolean(statusFilter || listQuery.q);
   const workPlanTemplates = workPlanTemplateRegistry.list();
@@ -628,22 +611,6 @@ export default async function ProjectsPage({
               href="#import-project-list"
             >
               Import project list
-            </a>
-            <a
-              className="inline-flex min-h-11 items-center gap-2 rounded-md border border-border bg-background/70 px-4 py-2 text-sm font-semibold text-foreground no-underline transition-colors hover:bg-muted"
-              href="/api/projects/export/workbook"
-              download
-            >
-              <Download className="h-4 w-4" />
-              Download project workbook
-            </a>
-            <a
-              className="inline-flex min-h-11 items-center gap-2 rounded-md border border-border bg-background/70 px-4 py-2 text-sm font-semibold text-foreground no-underline transition-colors hover:bg-muted"
-              href="/api/projects/export/geojson"
-              download
-            >
-              <Download className="h-4 w-4" />
-              Download map layer
             </a>
             {/* The id stays on this wrapper, which the page owns, so the empty
                 state's link to #create-project still lands on the button. */}
@@ -686,55 +653,24 @@ export default async function ProjectsPage({
         />
       </PageHeader>
 
-      {/* ABOVE the cards, deliberately: the comparative view comes first, and
-          the cards below keep everything they always said. Both are skipped
-          when the portfolio read failed — a table of "—" over a list that
-          already says why would be noise. The table is also skipped when a
-          search or filter matches nothing: its empty text is about a
-          workspace with no projects, and the list below says what happened. */}
-      {projectsReadFailed || (projects.length > 0 && matchedProjects.length === 0) ? null : (
-        <ProjectPortfolioTable summary={portfolioTable} />
-      )}
-
-      <article className="module-section-surface">
-        <div className="module-section-header">
-          <div className="module-section-heading">
-            <h2 className="module-section-title">Project list</h2>
+      {/* One list, with its search, its sort and its status filter on top. */}
+      <article id={PROJECT_LIST_ANCHOR} className="module-section-surface scroll-mt-4">
+        <div className="module-section-header items-center">
+          <h2 className="module-section-title">Project list</h2>
+          {/* The files always hold every project, whatever is searched for or
+              filtered here, so the words beside them say so. */}
+          <div className="flex flex-wrap items-center gap-x-4 text-sm">
+            <span className="text-muted-foreground">Download all projects</span>
+            <a href="/api/projects/export/workbook" download aria-label="Download all projects as a workbook" className={DOWNLOAD_LINK}>
+              <Download className="h-4 w-4" aria-hidden="true" />
+              Workbook
+            </a>
+            <a href="/api/projects/export/geojson" download aria-label="Download all projects as a map layer" className={DOWNLOAD_LINK}>
+              <Download className="h-4 w-4" aria-hidden="true" />
+              Map layer
+            </a>
           </div>
-          <span className="module-record-chip">
-            <FolderKanban className="h-3.5 w-3.5" />
-            <span>Total</span>
-            <strong>{projects.length}</strong>
-          </span>
         </div>
-
-        {/* Status filter bar */}
-        <div className="mt-4 flex flex-wrap items-center gap-1.5 border-b border-border/60 pb-3 text-compact">
-          <Link
-            href={projectListHref({ q: listQuery.q, sort: listQuery.sort })}
-            className={cn(
-              "rounded px-2 py-0.5 transition-colors",
-              !statusFilter ? "bg-emerald-500/10 font-semibold text-emerald-700 dark:text-emerald-300" : "text-muted-foreground hover:text-foreground"
-            )}
-          >
-            All ({projects.length})
-          </Link>
-          {Object.entries(statusCounts)
-            .sort(([a], [b]) => a.localeCompare(b))
-            .map(([status, count]) => (
-              <Link
-                key={status}
-                href={projectListHref({ status, q: listQuery.q, sort: listQuery.sort })}
-                className={cn(
-                  "rounded px-2 py-0.5 transition-colors",
-                  statusFilter === status ? "bg-emerald-500/10 font-semibold text-emerald-700 dark:text-emerald-300" : "text-muted-foreground hover:text-foreground"
-                )}
-              >
-                {titleize(status)} ({count})
-              </Link>
-            ))}
-        </div>
-        {projectsReadFailed || projects.length === 0 ? null : <ProjectListSearch query={listQuery} />}
 
         {projectsReadFailed ? (
           /* Never "No project records yet" on a failed read: that sentence
@@ -757,50 +693,25 @@ export default async function ProjectsPage({
           </div>
         ) : (
           <>
-            <div className="mt-5">
-              <ReportPacketCommandQueue
-                title="Pending report reviews"
-                description="Review these reports before generating or sharing updated packets."
-                items={packetQueueProjects.slice(0, 5).map((project) => {
-                  const report = project.reportSummary.recommendedReport;
-                  const badges: Array<{ label: string; value?: string | number | null }> = [];
-                  if (project.reportSummary.attentionCount > 0) {
-                    badges.push({ label: "Attention", value: project.reportSummary.attentionCount });
-                  }
-                  if (project.reportSummary.comparisonBackedCount > 0) {
-                    badges.push({ label: "Comparison-backed", value: project.reportSummary.comparisonBackedCount });
-                  }
-                  if (project.reportSummary.governanceHoldCount > 0) {
-                    badges.push({ label: "Governance hold", value: project.reportSummary.governanceHoldCount });
-                  }
-                  return {
-                    key: `queue-${project.id}`,
-                    href: report
-                      ? getReportNavigationHref(report.id, report.packetFreshness.label)
-                      : `/projects/${project.id}`,
-                    title: project.name,
-                    subtitle: project.packetCommand.label,
-                    detail: project.packetCommand.detail,
-                    badges,
-                  };
-                })}
-                emptyLabel={
-                  reportsReadFailed
-                    ? "This is unavailable: the linked reports could not be read, so it is not a finding that nothing needs doing."
-                    : "No report work is waiting anywhere in your portfolio."
-                }
-              />
-            </div>
+            <ProjectListSearch query={listQuery} />
 
-            {listPage.total > 0 && (listIsNarrowed || listPage.pageCount > 1) ? (
-              <p className="mt-3 text-sm text-muted-foreground" role="status">
-                {listPage.pageCount > 1
-                  ? `${listPage.from} to ${listPage.to} of ${listPage.total}`
-                  : `${listPage.total} of ${projects.length} projects`}
-              </p>
-            ) : null}
+            <nav aria-label="Project status" className="mt-3 flex flex-wrap items-center gap-1.5 text-compact">
+              {statusChips.map(({ status, label, count }) => (
+                <Link
+                  key={label}
+                  href={projectListHref({ status, q: listQuery.q, sort: listQuery.sort })}
+                  aria-current={statusFilter === status ? "true" : undefined}
+                  className={cn(
+                    "inline-flex min-h-11 items-center rounded px-3 transition-colors",
+                    statusFilter === status ? "bg-emerald-500/10 font-semibold text-emerald-700 dark:text-emerald-300" : "text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  {label} ({count})
+                </Link>
+              ))}
+            </nav>
 
-            <div className="mt-4 module-record-list">
+            <div id={PROJECT_RESULTS_ANCHOR} className="mt-3 scroll-mt-4">
               {listPage.total === 0 ? (
                 <div className="module-empty-state text-sm" role="status">
                   {!listQuery.q
@@ -817,120 +728,28 @@ export default async function ProjectsPage({
                     {listQuery.q ? "Clear search" : "Clear filter"}
                   </Link>
                 </div>
-              ) : listPage.rows.map((project) => (
-                <CartographicSelectionLink
-                  key={project.id}
-                  href={`/projects/${project.id}`}
-                  className="module-record-row is-interactive group block"
-                  selection={{
-                    kind: "project",
-                    title: project.name,
-                    kicker: `${titleize(project.plan_type)} · ${titleize(project.delivery_phase)}`,
-                    avatarChar: project.name[0],
-                    meta: [
-                      { label: "status", value: titleize(project.status) },
-                      { label: "reports", value: String(project.reportSummary.totalCount) },
-                      ...(project.reportSummary.attentionCount > 0
-                        ? [{ label: "need attention", value: String(project.reportSummary.attentionCount), tone: "warn" as const }]
-                        : []),
-                      ...(project.rtpSummary.totalCount > 0
-                        ? [{ label: "RTP cycles", value: String(project.rtpSummary.totalCount) }]
-                        : []),
-                      ...(project.aerialPosture && project.aerialPosture.missionCount > 0
-                        ? [{ label: "missions", value: String(project.aerialPosture.missionCount) }]
-                        : []),
-                    ],
-                  }}
-                >
-                  <div className="module-record-head">
-                    <div className="module-record-main">
-                      <div className="module-record-kicker">
-                        <span className="module-record-chip"><span>Status</span><strong>{titleize(project.status)}</strong></span>
-                        <span className="module-record-chip"><span>Plan</span><strong>{titleize(project.plan_type)}</strong></span>
-                        <span className="module-record-chip"><span>Phase</span><strong>{titleize(project.delivery_phase)}</strong></span>
-                      </div>
-
-                      <div className="space-y-1">
-                        <div className="flex flex-wrap items-start justify-between gap-3">
-                          <h3 className="module-record-title transition group-hover:text-primary">
-                            {project.name}
-                          </h3>
-                          <p className="module-record-stamp shrink-0">Updated {fmtDate(project.updated_at)}</p>
-                        </div>
-                        <p className="module-record-summary line-clamp-2">
-                          {project.summary || "No summary yet."}
-                        </p>
-                      </div>
-                    </div>
-
-                    <ArrowRight className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground transition group-hover:text-primary" />
-                  </div>
-
-                  <div className="module-record-meta">
-                    <span className="module-record-chip"><span>Created</span><strong>{fmtDate(project.created_at)}</strong></span>
-                    {project.rtpSummary.totalCount > 0 ? (
-                      <span className="module-record-chip"><span>RTP cycles</span><strong>{project.rtpSummary.totalCount}</strong></span>
-                    ) : null}
-                    {project.rtpSummary.constrainedCount > 0 ? (
-                      <span className="module-record-chip"><span>Constrained</span><strong>{project.rtpSummary.constrainedCount}</strong></span>
-                    ) : null}
-                    {/* "—", not 0: the count is unknown when the read failed. */}
-                    <span className="module-record-chip"><span>Reports</span><strong>{reportsReadFailed ? "—" : project.reportSummary.totalCount}</strong></span>
-                    {project.reportSummary.attentionCount > 0 ? (
-                      <span className="module-record-chip"><span>Need attention</span><strong>{project.reportSummary.attentionCount}</strong></span>
-                    ) : null}
-                    {project.reportSummary.evidenceBackedCount > 0 ? (
-                      <span className="module-record-chip"><span>Evidence-backed</span><strong>{project.reportSummary.evidenceBackedCount}</strong></span>
-                    ) : null}
-                    {project.reportSummary.comparisonBackedCount > 0 ? (
-                      <span className="module-record-chip"><span>Comparison-backed</span><strong>{project.reportSummary.comparisonBackedCount}</strong></span>
-                    ) : null}
-                    {project.grantModelingReadiness ? (
-                      <span className="module-record-chip"><span>Grant review</span><strong>{project.grantModelingReadiness.label}</strong></span>
-                    ) : null}
-                    {project.reportSummary.governanceHoldCount > 0 ? (
-                      <span className="module-record-chip"><span>Governance hold</span><strong>{project.reportSummary.governanceHoldCount}</strong></span>
-                    ) : null}
-                    {project.aerialPosture && project.aerialPosture.missionCount > 0 ? (
-                      <span className="module-record-chip">
-                        <span>Aerial</span>
-                        <strong>{project.aerialPosture.missionCount} mission{project.aerialPosture.missionCount === 1 ? "" : "s"}</strong>
-                      </span>
-                    ) : null}
-                    {project.aerialPosture?.verificationReadiness === "ready" ? (
-                      <span className="module-record-chip"><span>Verification</span><strong>Ready</strong></span>
-                    ) : project.aerialPosture?.verificationReadiness === "partial" ? (
-                      <span className="module-record-chip"><span>Verification</span><strong>Partial</strong></span>
-                    ) : null}
-                  </div>
-
-                  {/* One line. The reasons, the evidence and the grant review are
-                      on the project page. The second line appears only when a
-                      read failed, because that is a warning, not detail. */}
-                  <div className="mt-3 border-t border-border/70 pt-3">
-                    <p className="text-label font-semibold text-muted-foreground">
-                      Next action
+              ) : (
+                <>
+                  {listIsNarrowed || listPage.pageCount > 1 ? (
+                    <p className="text-sm text-muted-foreground" role="status">
+                      {listPage.pageCount > 1
+                        ? `${listPage.from} to ${listPage.to} of ${listPage.total}`
+                        : `${listPage.total} of ${projects.length} projects`}
                     </p>
-                    <p className="mt-1 text-sm font-semibold text-foreground">
-                      {project.packetCommand.label}
-                    </p>
-                    {project.reportSummary.evidenceUnavailable ? (
-                      <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                        {project.reportSummary.recommendedReport
-                          ? project.packetCommand.detail
-                          : REPORTS_UNREADABLE_DETAIL}
-                      </p>
-                    ) : null}
-                  </div>
-                </CartographicSelectionLink>
-              ))}
+                  ) : null}
+                  {portfolioSummary.disclosures.map((sentence) => (
+                    <p key={sentence} className="mt-2 text-xs leading-relaxed text-muted-foreground">{sentence}</p>
+                  ))}
+                  <ProjectListTable projects={listPage.rows} reportsReadFailed={reportsReadFailed} timeZone={timeZone} />
+                </>
+              )}
             </div>
 
             {listPage.pageCount > 1 ? (
               <nav aria-label="Project list pages" className="mt-4 flex flex-wrap items-center gap-3 text-sm">
                 {listPage.page > 1 ? (
                   <Link
-                    href={projectListHref({ ...listQuery, page: listPage.page - 1 })}
+                    href={projectListHref({ ...listQuery, page: listPage.page - 1 }, PROJECT_RESULTS_ANCHOR)}
                     className="inline-flex min-h-11 items-center rounded-md border border-border px-4 font-semibold text-foreground no-underline hover:bg-muted"
                   >
                     Previous
@@ -941,7 +760,7 @@ export default async function ProjectsPage({
                 </span>
                 {listPage.page < listPage.pageCount ? (
                   <Link
-                    href={projectListHref({ ...listQuery, page: listPage.page + 1 })}
+                    href={projectListHref({ ...listQuery, page: listPage.page + 1 }, PROJECT_RESULTS_ANCHOR)}
                     className="inline-flex min-h-11 items-center rounded-md border border-border px-4 font-semibold text-foreground no-underline hover:bg-muted"
                   >
                     Next
@@ -952,6 +771,42 @@ export default async function ProjectsPage({
           </>
         )}
       </article>
+
+      {/* Report work across every project. It ignores the search and the filter
+          above, so it stays out from between them and their results. */}
+      {projectsReadFailed || projects.length === 0 ? null : (
+        <ReportPacketCommandQueue
+          title="Pending report reviews"
+          headingLevel="h2"
+          description="Review these reports before generating or sharing updated packets."
+          total={packetQueueProjects.length}
+          items={packetQueueProjects.slice(0, 5).map((project) => {
+            const badges: Array<{ label: string; value?: string | number | null }> = [];
+            if (project.reportSummary.attentionCount > 0) {
+              badges.push({ label: "Attention", value: project.reportSummary.attentionCount });
+            }
+            if (project.reportSummary.comparisonBackedCount > 0) {
+              badges.push({ label: "Comparison-backed", value: project.reportSummary.comparisonBackedCount });
+            }
+            if (project.reportSummary.governanceHoldCount > 0) {
+              badges.push({ label: "Governance hold", value: project.reportSummary.governanceHoldCount });
+            }
+            return {
+              key: `queue-${project.id}`,
+              href: project.packetCommand.href ?? `/projects/${project.id}`,
+              title: project.name,
+              subtitle: project.packetCommand.label,
+              detail: project.packetCommand.detail,
+              badges,
+            };
+          })}
+          emptyLabel={
+            reportsReadFailed
+              ? "This is unavailable: the linked reports could not be read, so it is not a finding that nothing needs doing."
+              : "No report work is waiting anywhere in your portfolio."
+          }
+        />
+      )}
 
       {/* Tools that act on many projects at once, after the list
           (October 10, 2026). The importer's own section keeps the

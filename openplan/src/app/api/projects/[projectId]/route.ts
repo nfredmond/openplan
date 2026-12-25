@@ -8,6 +8,9 @@ import { createApiAuditLogger } from "@/lib/observability/audit";
 import { loadProjectAccess } from "@/lib/programs/api";
 import { BODY_LIMITS, readJsonWithLimit } from "@/lib/http/body-limit";
 import { isWriteFailure, noRowsMatchedResponse, writeMatchedNoRows } from "@/lib/http/write-outcome";
+import { formatMoney } from "@/lib/money/format";
+import { compareMoney, parseOptionalMoney, subtractMoney, type ExactMoneyAmount } from "@/lib/money/optional-amount";
+import { formatRecordedMoment, instantFromWallClock, todayInWorkspace, UTC_TIME_ZONE } from "@/lib/time/workspace-calendar";
 import {
   projectDeliveryPhaseSchema,
   projectNameSchema,
@@ -72,6 +75,21 @@ const estimatedCostSchema = z.object({
   sourceDocumentId: z.string().uuid().nullable().optional(),
 });
 
+const BUDGET_AMOUNT_MESSAGE = "Enter a budget from 0 to 999,999,999,999.99 in whole cents.";
+
+/** NUMERIC(14,2). A fraction of a cent is refused, never rounded into a budget nobody entered. */
+const budgetAmountSchema = z
+  .number({ error: BUDGET_AMOUNT_MESSAGE })
+  .min(0, BUDGET_AMOUNT_MESSAGE)
+  .max(999_999_999_999.99, BUDGET_AMOUNT_MESSAGE)
+  .refine((value) => Number(value.toFixed(2)) === value, BUDGET_AMOUNT_MESSAGE);
+
+const budgetApprovedOnSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "Enter the approval date as a calendar day.")
+  // The floor catches a mistyped year such as 0202, which is otherwise a real date.
+  .refine((value) => value >= "1800-01-01" && instantFromWallClock(`${value}T12:00`, UTC_TIME_ZONE) !== null, "Enter a real approval date.");
+
 /**
  * Every field optional, at least one required. A PATCH that names no field is a
  * caller bug worth reporting rather than a no-op worth pretending succeeded.
@@ -85,11 +103,17 @@ const patchProjectSchema = z
     jurisdiction: projectJurisdictionInputSchema.optional(),
     expectedRevision: z.string().datetime({ offset: true }).optional(),
     name: projectNameSchema.optional(),
-    summary: z.union([projectSummarySchema, z.null()]).optional(),
+    summary: projectSummarySchema.nullable().optional(),
     status: projectStatusSchema.optional(),
     planType: projectPlanTypeSchema.optional(),
     deliveryPhase: projectDeliveryPhaseSchema.optional(),
     estimatedCost: z.union([estimatedCostSchema, z.null()]).optional(),
+    /** The stated project budget. Saved on its own; see `saveProjectBudget`. */
+    budgetAmount: budgetAmountSchema.nullable().optional(),
+    /** The budget the planner was looking at, or null when none was entered. */
+    budgetReplaces: z.string().regex(/^\d{1,12}(?:\.\d{1,2})?$/, "Send the budget this one replaces.").nullable().optional(),
+    budgetChangeReason: z.string().trim().min(1, "Enter the reason for the change.").max(2000, "Keep the reason to 2,000 characters.").optional(),
+    budgetApprovedOn: budgetApprovedOnSchema.optional(),
     /**
      * The area this project studies (20260728000009) — not its map marker,
      * which stays with `location/route.ts`.
@@ -125,6 +149,19 @@ const patchProjectSchema = z
   })
   .strict()
   .refine((value) => value.jurisdiction ? Boolean(value.expectedRevision && Object.keys(value).length === 2) : value.expectedRevision === undefined, { message: "Save jurisdiction separately with the expected project revision." })
+  .refine(
+    (value) => {
+      const { budgetAmount, budgetReplaces, budgetChangeReason, budgetApprovedOn, ...others } = value;
+      if (budgetAmount === undefined) {
+        return budgetReplaces === undefined && budgetChangeReason === undefined && budgetApprovedOn === undefined;
+      }
+      return Object.values(others).every((field) => field === undefined);
+    },
+    { message: "Save the project budget by itself." }
+  )
+  .refine((value) => value.budgetAmount === undefined || value.budgetReplaces !== undefined, {
+    message: "Send the budget this one replaces.",
+  })
   .refine((value) => Object.values(value).some((field) => field !== undefined), {
     message: "Provide at least one field to update.",
   });
@@ -166,6 +203,177 @@ async function resolveAccess(
   }
 
   return { access, userId: user.id, supabase };
+}
+
+type ProjectSupabase = Awaited<ReturnType<typeof createClient>>;
+
+function sameBudget(left: ExactMoneyAmount | null, right: ExactMoneyAmount | null): boolean {
+  return left === null || right === null ? left === right : compareMoney(left, right) === 0;
+}
+
+/** Not "someone else": it may be this planner's own save whose reply was lost. */
+function budgetChangedResponse() {
+  return NextResponse.json(
+    { error: "The project budget changed after you opened it. Check the current amount before saving yours." },
+    { status: 409 }
+  );
+}
+
+const BUDGET_SELECT = "id, budget_amount::text, updated_at";
+
+function readStoredBudget(supabase: ProjectSupabase, projectId: string) {
+  return supabase.from("projects").select(BUDGET_SELECT).eq("id", projectId).maybeSingle();
+}
+
+/** Write a budget only while the stored one is still `from`, so a concurrent change is never overwritten. */
+async function writeBudget(supabase: ProjectSupabase, projectId: string, from: string | null, to: string | null) {
+  const outcome = <T,>(written: { data: T; error: { code?: string; message: string } | null }) => ({
+    data: written.data,
+    error: isWriteFailure(written.error) ? written.error : null,
+    matchedNoRows: writeMatchedNoRows(written),
+  });
+  if (from === null) {
+    const entered = await supabase.from("projects").update({ budget_amount: to }).eq("id", projectId).is("budget_amount", null).select(BUDGET_SELECT).maybeSingle();
+    return outcome(entered);
+  }
+  const changed = await supabase.from("projects").update({ budget_amount: to }).eq("id", projectId).eq("budget_amount", from).select(BUDGET_SELECT).maybeSingle();
+  return outcome(changed);
+}
+
+/**
+ * Enter, change or clear the stated project budget.
+ *
+ * The request names the budget the planner was looking at. When that is no
+ * longer the stored one, nothing is saved: the recorded change would otherwise
+ * start from an amount nobody approved leaving.
+ *
+ * The first amount is simply stored. Every later change also leaves one
+ * approved project decision naming both amounts, the reason and the approval
+ * date. The budget is written first and put back if the decision cannot be
+ * saved. The reverse order would need to delete a decision, and
+ * `project_decisions` has no delete policy for members: the row would survive
+ * and claim an approved change that never took effect.
+ */
+async function saveProjectBudget({
+  supabase,
+  project,
+  userId,
+  role,
+  requested,
+  replaces,
+  reason,
+  approvedOn,
+  audit,
+  startedAt,
+}: {
+  supabase: ProjectSupabase;
+  project: { id: string; workspace_id: string };
+  userId: string;
+  role: string | null;
+  requested: number | null;
+  replaces: string | null;
+  reason: string | undefined;
+  approvedOn: string | undefined;
+  audit: ReturnType<typeof createApiAuditLogger>;
+  startedAt: number;
+}): Promise<NextResponse> {
+  const stored = await readStoredBudget(supabase, project.id);
+  if (stored.error || !stored.data) {
+    audit.error("project_budget_read_failed", { projectId: project.id, message: stored.error?.message ?? "no row" });
+    return NextResponse.json(
+      { error: "The current budget could not be read, so nothing was saved. Try again." },
+      { status: 500 }
+    );
+  }
+
+  const from: string | null = stored.data.budget_amount;
+  const to = requested === null ? null : requested.toFixed(2);
+  const previous = parseOptionalMoney(from);
+  if (!sameBudget(previous, replaces)) return budgetChangedResponse();
+  if (sameBudget(previous, requested)) return NextResponse.json({ project: stored.data }, { status: 200 });
+
+  let decision: Record<string, unknown> | null = null;
+  if (previous !== null) {
+    if (!reason || !approvedOn) {
+      return NextResponse.json(
+        { error: "Enter the reason for the change and the date it was approved." },
+        { status: 400 }
+      );
+    }
+    const calendar = await todayInWorkspace(supabase, project.workspace_id);
+    if (approvedOn > calendar.today) {
+      return NextResponse.json({ error: "The approval date cannot be in the future." }, { status: 400 });
+    }
+    const money = (value: number | string) => formatMoney(value, { precision: "cents" });
+    const approvedDay = formatRecordedMoment(approvedOn, UTC_TIME_ZONE);
+    const difference = requested === null ? null : subtractMoney(requested, previous);
+    decision = {
+      id: crypto.randomUUID(),
+      project_id: project.id,
+      title: requested === null
+        ? `Project budget of ${money(previous)} cleared`
+        : `Project budget changed from ${money(previous)} to ${money(requested)}`,
+      rationale: reason,
+      status: "approved",
+      // The date in words: the decision list prints decided_at with a time nobody entered.
+      impact_summary: `${difference === null
+        ? "No project budget is entered."
+        : compareMoney(difference, 0) > 0
+          ? `Increase of ${money(difference)}.`
+          : `Decrease of ${money(subtractMoney(0, difference))}.`} Approved ${approvedDay}.`,
+      // Midday on the workspace calendar, so the stored moment reads as that day.
+      decided_at: instantFromWallClock(`${approvedOn}T12:00`, calendar.timeZone),
+      created_by: userId,
+    };
+  }
+
+  const saved = await writeBudget(supabase, project.id, from, to);
+  if (saved.error) {
+    audit.error("project_budget_update_failed", { projectId: project.id, message: saved.error.message, code: saved.error.code ?? null });
+    return NextResponse.json({ error: "Failed to save the project budget. Try again." }, { status: 500 });
+  }
+  if (saved.matchedNoRows) {
+    const current = await readStoredBudget(supabase, project.id);
+    if (current.data && current.data.budget_amount !== from) {
+      return budgetChangedResponse();
+    }
+    audit.error("project_budget_update_matched_no_rows", { projectId: project.id, workspaceId: project.workspace_id, userId, role });
+    return noRowsMatchedResponse({ subject: "project budget", targetWasVerified: true });
+  }
+
+  if (decision) {
+    const recorded = await supabase.from("project_decisions").insert(decision).select("id").single();
+    if (recorded.error || !recorded.data) {
+      audit.error("project_budget_decision_failed", { projectId: project.id, message: recorded.error?.message ?? "no row" });
+      // A lost reply is not a lost row. Put the budget back only once the
+      // decision is known to be absent.
+      const check = await supabase.from("project_decisions").select("id").eq("id", decision.id).maybeSingle();
+      if (check.error || !check.data) {
+        const restored = check.error ? null : await writeBudget(supabase, project.id, to, from);
+        if (restored && !restored.error && !restored.matchedNoRows) {
+          return NextResponse.json(
+            { error: "The change could not be recorded, so the budget was not changed. Try again." },
+            { status: 500 }
+          );
+        }
+        audit.error("project_budget_changed_without_decision", { projectId: project.id, workspaceId: project.workspace_id, userId, from, to });
+        return NextResponse.json(
+          { error: "The budget may have changed without a record. Check the current amount and the project decisions." },
+          { status: 500 }
+        );
+      }
+    }
+  }
+
+  audit.info("project_updated", {
+    projectId: project.id,
+    workspaceId: project.workspace_id,
+    userId,
+    fields: ["budget_amount"],
+    decisionId: decision?.id ?? null,
+    durationMs: Date.now() - startedAt,
+  });
+  return NextResponse.json({ project: saved.data }, { status: 200 });
 }
 
 export async function PATCH(request: NextRequest, context: { params: Promise<{ projectId: string }> }) {
@@ -220,6 +428,25 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ p
       if (!saved.data) return NextResponse.json({ error: "The project changed. Keep your draft and reload to compare before saving." }, { status: 409 });
       audit.info("project_jurisdiction_updated", { projectId: project.id, workspaceId: project.workspace_id, userId });
       return NextResponse.json({ project: saved.data }, { headers: { "Cache-Control": "private, no-store" } });
+    }
+
+    if (payload.data.budgetAmount !== undefined) {
+      if (["x-openplan-assistant-execution-source", "x-openplan-assistant-input-hash", "x-openplan-assistant-approval-id"].some(key => request.headers.has(key))) {
+        return NextResponse.json({ error: "The project budget requires a human decision." }, { status: 403 });
+      }
+      return await saveProjectBudget({
+        supabase,
+        project,
+        userId,
+        role: access.membership?.role ?? null,
+        requested: payload.data.budgetAmount,
+        // The schema refuses a budget without it.
+        replaces: payload.data.budgetReplaces ?? null,
+        reason: payload.data.budgetChangeReason,
+        approvedOn: payload.data.budgetApprovedOn,
+        audit,
+        startedAt,
+      });
     }
 
     const updates: Record<string, unknown> = {};

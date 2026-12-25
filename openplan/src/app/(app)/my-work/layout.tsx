@@ -9,6 +9,7 @@ import {
 } from "@/lib/notifications/cron-heartbeat";
 import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
 import { loadWorkspaceContext } from "@/lib/workspaces/current";
+import { loadWorkspaceRoster, type RosterServiceClient } from "@/lib/workspaces/roster";
 import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import { loadWorkspaceReminderPreference } from "@/lib/notifications/reminder-preferences";
 import { ReminderPreferencesPanel } from "@/components/my-work/reminder-preferences";
@@ -47,7 +48,10 @@ export default async function MyWorkLayout({ children }: { children: ReactNode }
   // the way there would be noise. No read is attempted for nobody.
   if (!user) return children;
 
-  const inbox = await loadWorkNotifications(supabase, user.id);
+  // The roster helper checks this person's own membership before it reads anyone else.
+  const inbox = await loadWorkNotifications(supabase, user.id, {
+    loadRoster: (workspaceId) => loadWorkspaceRoster(createServiceRoleClient() as unknown as RosterServiceClient, user.id, workspaceId),
+  });
   const { membership } = await loadWorkspaceContext(supabase, user.id);
   const reminderPreference = membership
     ? await loadWorkspaceReminderPreference(supabase, membership.workspace_id)

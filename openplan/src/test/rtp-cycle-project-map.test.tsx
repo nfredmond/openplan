@@ -2,6 +2,7 @@ import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { RTP_PORTFOLIO_ROLE_OPTIONS } from "@/lib/rtp/catalog";
+import { mapLibraryLoaded } from "@/test/helpers/map-library";
 
 /**
  * The per-cycle project map, tested where it becomes SOMETHING A PLANNER SEES.
@@ -336,6 +337,7 @@ describe("RtpCycleProjectMap", () => {
     expect(screen.getByText(/NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN/).closest("details")).not.toBeNull();
     // The plan's own facts survive a missing basemap.
     expect(screen.getByText(/1 of the 3 projects loaded for this plan/i)).toBeTruthy();
+    await mapLibraryLoaded();
     expect(mapboxMocks.Map).not.toHaveBeenCalled();
     expect(screen.queryByTestId("rtp-cycle-project-map-canvas")).toBeNull();
   });
@@ -349,6 +351,7 @@ describe("RtpCycleProjectMap", () => {
     render(<RtpCycleProjectMap rtpCycleId={CYCLE_ID} />);
 
     expect(await screen.findByText(/is set but is not a public key/i)).toBeTruthy();
+    await mapLibraryLoaded();
     expect(mapboxMocks.Map).not.toHaveBeenCalled();
   });
 
@@ -409,6 +412,7 @@ describe("RtpCycleProjectMap", () => {
     expect(screen.getByText(/RTP financial schema is not available yet/i)).toBeTruthy();
     expect(screen.getByText(/20260805000003_rtp_financial_element\.sql/)).toBeTruthy();
     expect(screen.getByText(/not a finding that the plan has no projects/i)).toBeTruthy();
+    await mapLibraryLoaded();
     expect(mapboxMocks.Map).not.toHaveBeenCalled();
   });
 
@@ -812,6 +816,7 @@ describe("RTP fetch identity and audience transitions", () => {
     expect(screen.getByText(/1 linked project record could not be read/i)).toBeTruthy();
     expect(screen.getByTestId("rtp-cycle-project-map-canvas")).toBeTruthy();
     expect(global.fetch).toHaveBeenCalledTimes(1);
+    await mapLibraryLoaded();
     expect(mapboxMocks.Map).toHaveBeenCalledTimes(1);
     const map = mapboxMocks.instances[0];
     act(() => map.fire("load"));
@@ -842,6 +847,7 @@ describe("RTP engine choice and asynchronous lifecycle", () => {
     expect(screen.getByText(/has no map key set up/i)).toBeTruthy();
     expect(screen.getByText(/1 of the 3 projects loaded for this plan/i)).toBeTruthy();
     expect(screen.queryByTestId("rtp-cycle-project-map-canvas")).toBeNull();
+    await mapLibraryLoaded();
     expect(mapboxMocks.Map).not.toHaveBeenCalled();
     expect(maplibreMocks.Map).not.toHaveBeenCalled();
     expect(libraryLoad.requested).not.toHaveBeenCalled();
@@ -885,6 +891,7 @@ describe("RTP engine choice and asynchronous lifecycle", () => {
     const popup = maplibreMocks.Popup.mock.results[0].value;
     expect(popup.addTo).toHaveBeenCalledWith(map);
     expect(popup.setDOMContent.mock.calls[0][0].textContent).toContain("No cost recorded in this plan");
+    await mapLibraryLoaded();
     expect(mapboxMocks.Map).not.toHaveBeenCalled();
     expect(mapboxMocks.NavigationControl).not.toHaveBeenCalled();
     expect(mapboxMocks.AttributionControl).not.toHaveBeenCalled();
@@ -926,6 +933,7 @@ describe("RTP engine choice and asynchronous lifecycle", () => {
     const { RtpCycleProjectMap } = await importPanel();
     const gl = await import("mapbox-gl");
     render(<RtpCycleProjectMap collection={collection({ features: [feature()] })} audience="public" />);
+    await mapLibraryLoaded();
     expect(mapboxMocks.Map).toHaveBeenCalledTimes(1);
     expect(mapboxMocks.instances[0].options.style).toBe("mapbox://styles/mapbox/light-v11");
     expect(gl.default.accessToken).toBe(expected);
@@ -943,6 +951,7 @@ describe("RTP engine choice and asynchronous lifecycle", () => {
     render(<RtpCycleProjectMap collection={collection({ features: [feature()] })} audience="public" />);
     expect(screen.getByText(/is set but is not a public key/i)).toBeTruthy();
     expect(screen.queryByTestId("rtp-cycle-project-map-canvas")).toBeNull();
+    await mapLibraryLoaded();
     expect(mapboxMocks.Map).not.toHaveBeenCalled();
     expect(libraryLoad.requested).not.toHaveBeenCalled();
     expect(maplibreMocks.Map).not.toHaveBeenCalled();
@@ -1004,6 +1013,7 @@ describe("RTP engine choice and asynchronous lifecycle", () => {
     const { RtpCycleProjectMap } = await importPanel();
     vi.useFakeTimers();
     const view = render(<RtpCycleProjectMap collection={collection({ features: [feature()] })} audience="public" />);
+    await mapLibraryLoaded();
     const map = mapboxMocks.instances[0];
     expect(observe).toHaveBeenCalledWith(screen.getByTestId("rtp-cycle-project-map-canvas"));
     expect(vi.getTimerCount()).toBe(1);
@@ -1019,6 +1029,7 @@ describe("RTP engine choice and asynchronous lifecycle", () => {
   it("removes the active popup and delegated listeners on teardown", async () => {
     const { RtpCycleProjectMap } = await importPanel();
     const view = render(<RtpCycleProjectMap collection={collection({ features: [feature()] })} audience="public" />);
+    await mapLibraryLoaded();
     const map = mapboxMocks.instances[0];
     act(() => {
       map.fire("load");
@@ -1077,6 +1088,7 @@ describe("RTP engine choice and asynchronous lifecycle", () => {
     const { RtpCycleProjectMap } = await importPanel();
     vi.useFakeTimers();
     const view = render(<RtpCycleProjectMap collection={collection({ features: [feature()] })} audience="public" />);
+    await mapLibraryLoaded();
     const map = mapboxMocks.instances[0];
     const canvas = screen.getByTestId("rtp-cycle-project-map-canvas");
     act(() => vi.advanceTimersByTime(14_999));
@@ -1096,6 +1108,7 @@ describe("RTP engine choice and asynchronous lifecycle", () => {
     vi.stubEnv("NEXT_PUBLIC_OPENPLAN_MAP_STYLE_URL", OPEN_STYLE);
     const { RtpCycleProjectMap } = await importPanel();
     render(<RtpCycleProjectMap collection={collection({ features: [feature()] })} audience="public" />);
+    await mapLibraryLoaded();
     const map = mapboxMocks.instances[0];
     act(() => map.fire("error", { error: new Error("401 invalid or expired public token") }));
     expect(screen.getByText(/Map background unavailable/i)).toBeTruthy();

@@ -12,6 +12,24 @@ import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 import { requireWorkspaceWriteAccess } from "@/lib/auth/workspace-write-gate";
 import { refuseOutOfScopeAgentRequest } from "@/lib/assistant/agent-request-scope";
 import { isOnRoster, loadWorkspaceRoster, type RosterServiceClient } from "@/lib/workspaces/roster";
+import { instantFromWallClock, isDateOnly, loadWorkspaceCalendar, type WorkspaceCalendarReader } from "@/lib/time/workspace-calendar";
+
+/**
+ * When a decision was made or a meeting held, as stored. A date with no time
+ * (`2026-07-14`) is the start of that day on the workspace calendar. Sent as it
+ * is, Postgres reads it as midnight UTC, the evening before in the Americas.
+ */
+async function recordInstant(
+  supabase: WorkspaceCalendarReader,
+  workspaceId: string,
+  value: string | undefined
+): Promise<string | null> {
+  const text = value?.trim();
+  if (!text) return null;
+  if (!isDateOnly(text)) return text;
+  const { timeZone } = await loadWorkspaceCalendar(supabase, workspaceId);
+  return instantFromWallClock(`${text}T00:00`, timeZone) ?? text;
+}
 
 /**
  * ASSIGNING WORK TO A PERSON. Four of the seven record types carry an optional
@@ -357,7 +375,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
             rationale: parsed.data.rationale,
             status: parsed.data.status ?? "proposed",
             impact_summary: parsed.data.impactSummary?.trim() || null,
-            decided_at: parsed.data.decidedAt?.trim() || null,
+            decided_at: await recordInstant(supabase, project.workspace_id, parsed.data.decidedAt),
             created_by: user.id,
           })
           .select("id, title, rationale, status, impact_summary, decided_at, created_at")
@@ -372,7 +390,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
           project_id: project.id,
           title: parsed.data.title,
           notes: parsed.data.notes?.trim() || null,
-          meeting_at: parsed.data.meetingAt?.trim() || null,
+          meeting_at: await recordInstant(supabase, project.workspace_id, parsed.data.meetingAt),
           attendees_summary: parsed.data.attendeesSummary?.trim() || null,
           created_by: user.id,
         })

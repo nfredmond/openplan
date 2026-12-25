@@ -35,7 +35,7 @@ const BILLING = "c0fa4477-9d37-4d75-bccc-1630e2b28ab8";
 const item = (id: string, minute: number, title: string, status: string) => ({
   id, campaign_id: address.campaignId, category_id: null, title, status, source_type: "public",
   body: `SYNTHETIC words for ${title}`, submitted_by: "SYNTHETIC Resident Name", moderation_notes: status === "rejected" ? "SYNTHETIC off-topic reason" : null,
-  latitude: null, longitude: null, geometry: null, parent_item_id: null, configuration_version_id: null,
+  latitude: null, longitude: null, geometry: null, parent_item_id: null, metadata_json: {}, configuration_version_id: null,
   created_at: `2026-11-02T07:0${minute}:00Z`, updated_at: `2026-11-02T07:0${minute}:00Z`,
 });
 const ITEMS = [
@@ -111,14 +111,13 @@ function packetHtml(trace: ReportEngagementTrace) {
 const words = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&#39;/g, "'").replace(/\s+/g, " ");
 
 describe("the project packet carries the comment-to-decision trace", () => {
-  it("keeps the campaign and cited runs paired with their own labels on the cover", async () => {
+  it("keeps the campaign paired with its own label on the cover and leaves an empty run count off", async () => {
     const doc = new DOMParser().parseFromString(packetHtml(await loadedTrace()), "text/html");
     const facts = doc.querySelectorAll("header dl > div");
     expect(Array.from(facts, (item) => item.querySelector("dt")?.textContent)).toEqual([
-      "Engagement Campaign", "Report Type", "Created", "Generated", "Cited Runs",
+      "Engagement Campaign", "Report Type", "Created", "Generated",
     ]);
     expect(facts[0].querySelector("dd")?.textContent).toBe("Fifth Avenue listening");
-    expect(facts[4].querySelector("dd")?.textContent).toBe("0");
   });
 
   it("names the response, the contributions it answers, the staff review theme and the decision link", async () => {
@@ -201,9 +200,11 @@ describe("the project packet carries the comment-to-decision trace", () => {
 
     expect(text).toContain(`A contribution not approved for release (${BILLING}, rejected). Its words are left out of this packet.`);
     expect(text).toContain("A contribution no longer in this campaign's records (1b9c3f1e-0000-4000-8000-0000000000ff)");
-    for (const secret of ["Utility billing question", "SYNTHETIC words for", "SYNTHETIC Resident Name", "SYNTHETIC off-topic reason", refresh.actor_id, "SYNTHETIC private rationale"]) {
+    for (const secret of ["Utility billing question", "SYNTHETIC words for Utility", "SYNTHETIC Resident Name", "SYNTHETIC off-topic reason", refresh.actor_id, "SYNTHETIC private rationale"]) {
       expect(html).not.toContain(secret);
     }
+    // The approved comment's own words are what the packet is for.
+    expect(html).toContain("SYNTHETIC words for Near misses crossing Fifth at Cedar");
   });
 
   it("prints nothing when the packet path never read the trace", () => {

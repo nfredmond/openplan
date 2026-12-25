@@ -56,16 +56,14 @@ import {
   DEFAULT_PAGED_READ_SIZE,
   readEveryPage,
 } from "@/lib/supabase/paged-read";
+import { withAwardObligation } from "@/lib/projects/award-obligation";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 
 /**
- * How many rows the portfolio TABLE renders, and how many projects one batch
- * groups unless the caller asks for more with `maxProjects`. /projects asks for
- * every project its search and filter matched, so any of them can be ordered by
- * its next due date, and shows the first this-many. A workspace with more
- * projects still sees every one in the card list below; the table says how many
- * it shows.
+ * How many projects one batch groups unless the caller asks for more with
+ * `maxProjects`. /projects asks for every project its search and filter
+ * matched, so any of them can be ordered by its next due date.
  */
 export const PORTFOLIO_MAX_PROJECTS = 50;
 
@@ -226,7 +224,7 @@ const LANE_SPECS: readonly LaneSpec[] = [
   {
     id: "milestones",
     table: "project_milestones",
-    select: `id, project_id, title, status, target_date, ${PROJECT_EMBED}`,
+    select: `id, project_id, title, status, target_date, milestone_type, funding_awards(obligated_on), ${PROJECT_EMBED}`,
     workspaceFilterColumn: "projects.workspace_id",
     groupColumn: "project_id",
   },
@@ -388,7 +386,8 @@ export async function loadProjectPortfolioInputs(
     // not be read"), collect what is left.
     const pending = looksLikePendingSchema(result.error?.message);
     const failed = pending ? false : reads.check(readLabels[spec.id], result);
-    const rows = pending || failed ? [] : (result.data ?? []);
+    const read = pending || failed ? [] : (result.data ?? []);
+    const rows = spec.id === "milestones" ? read.map(withAwardObligation) : read;
     lanes.set(spec.id, {
       byProjectId: groupRows(rows, spec.groupColumn, keep),
       outcome: {

@@ -16,6 +16,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ParticipantContextLayer } from "@/lib/engagement/context-layers";
 import type { SafetyCrashCollection } from "@/lib/safety/client-types";
 import { lastFakeMap, resetFakeMaps } from "@/test/helpers/mapbox-gl-fake";
+import { mapLibraryLoaded } from "@/test/helpers/map-library";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
@@ -59,6 +60,7 @@ describe("the engagement geometry picker", () => {
   it("paints the campaign's layers after the tiles settle", async () => {
     const { GeometryPickerMap } = await import("@/components/engagement/geometry-picker-map");
     render(<GeometryPickerMap onGeometryChange={() => {}} contextLayers={{ layers: [CONTEXT_LAYER], readFailure: null }} />);
+    await mapLibraryLoaded();
     const map = lastFakeMap();
     act(() => map.loadStyleWhileTilesStream());
     expect(map.sourceIds()).not.toContain(CONTEXT_SOURCE);
@@ -69,6 +71,7 @@ describe("the engagement geometry picker", () => {
   it("draws a point placed while tiles stream", async () => {
     const { GeometryPickerMap } = await import("@/components/engagement/geometry-picker-map");
     render(<GeometryPickerMap onGeometryChange={() => {}} />);
+    await mapLibraryLoaded();
     const map = lastFakeMap();
     act(() => {
       map.loadStyle();
@@ -86,11 +89,28 @@ describe("the engagement location map", () => {
   it("paints the campaign's layers after the tiles settle", async () => {
     const { LocationDisplayMap } = await import("@/components/engagement/location-display-map");
     render(<LocationDisplayMap items={[]} contextLayers={{ layers: [CONTEXT_LAYER], readFailure: null }} />);
+    await mapLibraryLoaded();
     const map = lastFakeMap();
     act(() => map.loadStyleWhileTilesStream());
     expect(map.sourceIds()).not.toContain(CONTEXT_SOURCE);
     act(() => map.settleTiles());
     expect(map.sourceIds()).toContain(CONTEXT_SOURCE);
+  });
+
+  it("paints the campaign's layers again on the map a new comment rebuilds", async () => {
+    const { LocationDisplayMap } = await import("@/components/engagement/location-display-map");
+    const contextLayers = { layers: [CONTEXT_LAYER], readFailure: null };
+    const { rerender } = render(<LocationDisplayMap items={[]} contextLayers={contextLayers} />);
+    await mapLibraryLoaded();
+    const first = lastFakeMap();
+    act(() => first.loadStyle());
+    const comment = { id: "c1", title: null, body: "Here", latitude: 39.95, longitude: -82.95 };
+    rerender(<LocationDisplayMap items={[comment]} contextLayers={contextLayers} />);
+    await mapLibraryLoaded();
+    const second = lastFakeMap();
+    expect(second).not.toBe(first);
+    act(() => { second.loadStyleWhileTilesStream(); second.settleTiles(); });
+    expect(second.sourceIds()).toContain(CONTEXT_SOURCE);
   });
 });
 

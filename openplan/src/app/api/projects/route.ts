@@ -33,7 +33,7 @@ const createProjectSchema = z.object({
    * caller's current workspace; the workspace switcher passes it explicitly.
    * A project NEVER creates a workspace (see the POST handler).
    */
-  workspaceId: z.string().uuid().optional(),
+  workspaceId: z.string().uuid("Workspace is not valid.").optional(),
 });
 
 type InsertProjectRecordResult = {
@@ -103,7 +103,8 @@ export async function POST(request: NextRequest) {
 
     if (!parsed.success) {
       audit.warn("validation_failed", { issues: parsed.error.issues });
-      return NextResponse.json({ error: "Invalid input" }, { status: 400 });
+      // The first refusal names its field and the reason, as the edit route does.
+      return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Invalid input" }, { status: 400 });
     }
 
     const supabase = await createClient();

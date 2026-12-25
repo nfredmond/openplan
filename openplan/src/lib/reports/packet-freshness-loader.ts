@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 /** One source-aware packet decision for Reports, Projects and My Work. Reads write nothing. */
 
 import { getReportPacketFreshness, type ReportJurisdictionState, type ReportPacketFreshness } from "./catalog";
@@ -19,7 +20,7 @@ import {
   resolveTrackedReportSourceUpdatedAt,
 } from "./report-registry-freshness";
 import { packetSafetyStanding, type PacketSafetyStanding } from "./packet-safety-standing";
-import type { ReportDriftSummary } from "./source-review-posture";
+import { describeUncomparedSources, reportUncomparedSourceLabel, type ReportDriftSummary } from "./source-review-posture";
 import type { ProjectJurisdictionRow } from "@/lib/projects/project-jurisdiction";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
 import { readEveryPageAsResult } from "@/lib/supabase/paged-read";
@@ -81,7 +82,8 @@ export function evaluateRegistryPacketFreshness(input: {
   );
   const jurisdictionState: ReportJurisdictionState = input.artifactsReadFailed
     ? "unavailable"
-    : cycleOnly ? "not-applicable" : reportJurisdictionState(latestArtifact?.metadata_json, input.project);
+    // A campaign packet has no project either, so it has no baseline to have lost.
+    : !report.project_id ? "not-applicable" : reportJurisdictionState(latestArtifact?.metadata_json, input.project);
   const computedPacketFreshness = getReportPacketFreshness({
     latestArtifactKind: report.latest_artifact_kind,
     jurisdictionState,
@@ -168,6 +170,14 @@ export function evaluateRegistryPacketFreshness(input: {
     sourceReviewDriftSummary.totalCount = sourceReviewDriftSummary.labels.length;
   }
   sourceReviewDriftSummary.totalCount = sourceReviewDriftSummary.labels.length + (sourceReviewDriftSummary.unassessedLabels?.length ?? 0) + (sourceReviewDriftSummary.reviewLabels?.length ?? 0);
+  // No read here covers a campaign's comments or a land use plan, so the packet is not called current.
+  const uncomparedSource = reportUncomparedSourceLabel(report);
+  if (uncomparedSource && packetFreshness.label !== PACKET_FRESHNESS_LABELS.NO_PACKET) {
+    sourceReviewDriftSummary.uncomparedLabels = [uncomparedSource];
+    if (packetFreshness.label === PACKET_FRESHNESS_LABELS.CURRENT) {
+      packetFreshness = { label: "Source evidence unassessed", tone: "neutral", detail: describeUncomparedSources([uncomparedSource]) };
+    }
+  }
   return {
     packetGeneratedAt,
     safetyUpdatedAt,
@@ -190,12 +200,29 @@ export function evaluateRegistryPacketFreshness(input: {
 // Keep this projection literal so the schema scanner checks the report columns.
 // A separate test compares the embedded place fields with the project scope list.
 export const PACKET_FRESHNESS_REPORT_SELECT =
-  `id, workspace_id, project_id, rtp_cycle_id, engagement_campaign_id, title, report_type, status, generated_at, latest_artifact_kind, updated_at, metadata_json, rtp_basis_stale, rtp_basis_stale_reason, rtp_basis_stale_marked_at, rtp_cycles(id, workspace_id, updated_at), projects(id, workspace_id, name, updated_at, jurisdiction_context, place_source, place_kind, place_ref, place_label, place_country_code, place_subdivision_code, place_min_lon, place_min_lat, place_max_lon, place_max_lat, place_set_at), report_artifacts!report_id(id, generated_at, metadata_json)`;
+  `id, workspace_id, project_id, rtp_cycle_id, engagement_campaign_id, title, report_type, status, generated_at, latest_artifact_kind, updated_at, metadata_json, rtp_basis_stale, rtp_basis_stale_reason, rtp_basis_stale_marked_at, rtp_cycles(id, workspace_id, updated_at), projects(id, workspace_id, name, updated_at, jurisdiction_context, place_source, place_kind, place_ref, place_label, place_country_code, place_subdivision_code, place_min_lon, place_min_lat, place_max_lon, place_max_lat, place_set_at), report_artifacts!report_id(id, generated_at, sourceContext:metadata_json->sourceContext::text, generationWriteback:metadata_json->generationWriteback::text, guidedComparisonSelectionV1:metadata_json->guidedComparisonSelectionV1::text, safetyPlanSnapshotV1:metadata_json->safetyPlanSnapshotV1::text, safetyPlanSnapshotV2:metadata_json->safetyPlanSnapshotV2::text, dualDemandAgreementSnapshotsV1:metadata_json->dualDemandAgreementSnapshotsV1::text, aerialOrthoSnapshotsV1:metadata_json->aerialOrthoSnapshotsV1::text)`;
+
+/**
+ * Artifact metadata also holds the whole report document, which no list needs,
+ * so only the keys a reader uses are selected. Add a key above before reading
+ * it from an entry. Each is cast to text because the readers tell an explicit
+ * null from a missing key: the cast answers "null" for one and NULL for the other.
+ */
+const ARTIFACT_METADATA_KEYS = [...PACKET_FRESHNESS_REPORT_SELECT.matchAll(/(\w+):metadata_json->\1::text/g)].map((match) => match[1]);
+
+/** The selected keys the artifact stores, or null when it stores none of them. */
+function readArtifactMetadata(artifactRow: Record<string, unknown>): Record<string, unknown> | null {
+  const stored = ARTIFACT_METADATA_KEYS.flatMap((key) => {
+    const text = artifactRow[key];
+    return typeof text === "string" ? [[key, JSON.parse(text) as unknown]] : [];
+  });
+  return stored.length ? Object.fromEntries(stored) : null;
+}
 
 /** Selected-source comparisons need the acquisition identity and its statement revision. */
 export const PACKET_FRESHNESS_SAFETY_SELECT = "id, project_id, created_at, evidence_revision";
 
-/** Artifact metadata can be large, so report pages are small. */
+/** Retained source context can be large, so report pages are small. */
 const REPORT_PAGE_SIZE = 100;
 
 type ReadError = { message: string; code?: string | null };
@@ -203,6 +230,7 @@ type PageResult = { data: unknown[] | null; error: ReadError | null };
 type FreshnessQuery = PromiseLike<PageResult> & {
   eq(column: string, value: string): FreshnessQuery;
   in(column: string, values: readonly string[]): FreshnessQuery;
+  contains(column: string, value: Record<string, unknown>): FreshnessQuery;
   not(column: string, operator: string, value: unknown): FreshnessQuery;
   order(column: string, options: { ascending: boolean; referencedTable?: string }): FreshnessQuery;
   limit(count: number, options?: { referencedTable?: string }): FreshnessQuery;
@@ -276,7 +304,22 @@ async function readPaged(
  */
 export async function loadReportPacketFreshness(
   supabase: unknown,
-  options: { workspaceId: string; projectId?: string | null; reportIds?: readonly string[] }
+  options: PacketFreshnessScope
+): Promise<ReportPacketFreshnessLoad> {
+  return options.projectId || options.reportIds
+    ? readReportPacketFreshness(supabase, options)
+    : workspacePacketFreshnessForRequest(supabase, options.workspaceId);
+}
+
+type PacketFreshnessScope = { workspaceId: string; projectId?: string | null; reportIds?: readonly string[] };
+
+/** Dashboard and Grants ask about the whole workspace more than once per page. The client is part of the key, so no caller sees another's read. */
+const workspacePacketFreshnessForRequest = cache((supabase: unknown, workspaceId: string) =>
+  readReportPacketFreshness(supabase, { workspaceId }));
+
+async function readReportPacketFreshness(
+  supabase: unknown,
+  options: PacketFreshnessScope
 ): Promise<ReportPacketFreshnessLoad> {
   const client = supabase as PacketFreshnessClient;
   const projectId = options.projectId ?? null;
@@ -303,6 +346,21 @@ export async function loadReportPacketFreshness(
     reportRows.push(...read.rows);
   }
   const reportsRead = { rows: reportFailure ? [] : reportRows, failure: reportFailure };
+  // Stored metadata that is not an object answers no key at all, as an empty object does.
+  // Ask which it is, so an unreadable packet is never taken for one that recorded nothing.
+  const keylessArtifactIds = reportsRead.rows.flatMap((row) => {
+    const artifactRow = asRecord(row.report_artifacts);
+    return artifactRow && ARTIFACT_METADATA_KEYS.every((key) => typeof artifactRow[key] !== "string") ? [String(artifactRow.id)] : [];
+  });
+  const emptyObjectArtifactIds = new Set<unknown>();
+  let metadataFailure: PacketFreshnessReadFailure | null = null;
+  for (let offset = 0; offset < keylessArtifactIds.length && !metadataFailure; offset += REPORT_PAGE_SIZE) {
+    const ids = keylessArtifactIds.slice(offset, offset + REPORT_PAGE_SIZE);
+    const read = await readPaged("report packets", (from, to) => client.from("report_artifacts").select("id")
+      .in("id", ids).contains("metadata_json", {}).order("id", { ascending: true }).range(from, to));
+    metadataFailure = read.failure;
+    for (const row of read.rows) emptyObjectArtifactIds.add(row.id);
+  }
   const relevantProjectIds = [...new Set(reportsRead.rows.flatMap((row) => typeof row.project_id === "string" ? [row.project_id] : []))];
   const safetyRows: Array<Record<string, unknown>> = [];
   let safetyFailure: PacketFreshnessReadFailure | null = null;
@@ -316,7 +374,7 @@ export async function loadReportPacketFreshness(
     if (read.failure) { safetyFailure = read.failure; break; }
     safetyRows.push(...read.rows);
   }
-  const failures = [reportsRead.failure, safetyFailure].filter(
+  const failures = [reportsRead.failure, metadataFailure, safetyFailure].filter(
     (entry): entry is PacketFreshnessReadFailure => entry !== null
   );
 
@@ -327,8 +385,7 @@ export async function loadReportPacketFreshness(
       ? {
           id: asText(artifactRow.id) ?? undefined,
           generated_at: artifactRow.generated_at,
-          // Only PostgREST embeds can be arrays of rows. The stored metadata must be an object.
-          metadata_json: Array.isArray(artifactRow.metadata_json) ? null : asRecord(artifactRow.metadata_json),
+          metadata_json: readArtifactMetadata(artifactRow) ?? (emptyObjectArtifactIds.has(artifactRow.id) ? {} : null),
         }
       : null;
     const projectRow = asRecord(row.projects);

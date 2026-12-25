@@ -11,6 +11,7 @@ import {
   type ParticipantContextLayerSet,
 } from "@/lib/engagement/context-layers";
 import { contextLayerPaintIds, contextLayerSourceId, syncContextLayers } from "@/lib/engagement/context-layer-paint";
+import { mapLibraryLoaded } from "./helpers/map-library";
 import { loadSchemaInventory } from "./migrations/schema-inventory";
 
 /**
@@ -392,6 +393,7 @@ describe("the participant maps render the operator's layers and their legend", (
       />
     );
 
+    await mapLibraryLoaded();
     const map = mapboxMocks.instances.at(-1) as { addSource: ReturnType<typeof vi.fn> };
     expect(map.addSource).toHaveBeenCalledWith(contextLayerSourceId("a"), expect.objectContaining({ type: "geojson" }));
 
@@ -417,6 +419,7 @@ describe("the participant maps render the operator's layers and their legend", (
     // about it.
     expect(container.firstChild).not.toBeNull();
     expect(screen.getByText("Existing bike network")).toBeInTheDocument();
+    await mapLibraryLoaded();
     const map = mapboxMocks.instances.at(-1) as { addSource: ReturnType<typeof vi.fn> };
     expect(map.addSource).toHaveBeenCalledWith(contextLayerSourceId("a"), expect.objectContaining({ type: "geojson" }));
   });
@@ -481,6 +484,7 @@ describe("the public engagement portal", () => {
       readFailure: null,
     });
 
+    await mapLibraryLoaded();
     const map = mapboxMocks.instances.at(-1) as { addSource: ReturnType<typeof vi.fn> };
     expect(map.addSource).toHaveBeenCalledWith(contextLayerSourceId("a"), expect.objectContaining({ type: "geojson" }));
 
@@ -498,6 +502,7 @@ describe("the public engagement portal", () => {
       false
     );
 
+    await mapLibraryLoaded();
     const map = mapboxMocks.instances.at(-1) as { addSource: ReturnType<typeof vi.fn> };
     expect(map.addSource).toHaveBeenCalledWith(contextLayerSourceId("a"), expect.objectContaining({ type: "geojson" }));
     expect(screen.getByText("Existing bike network")).toBeInTheDocument();
@@ -521,6 +526,7 @@ describe("retained invalid drawings are not substituted with center points", () 
       {id:"valid",title:null,body:"Legacy point",latitude:2,longitude:1},
       {id:"invalid",title:null,body:"Collapsed route",latitude:2,longitude:1,geometry:{type:"LineString",coordinates:[[1,2],[1,2]]}},
     ]}/>);
+    await mapLibraryLoaded();
     const map = mapboxMocks.instances.at(-1) as {on:ReturnType<typeof vi.fn>};
     const load = map.on.mock.calls.find(call=>call[0]==="load")?.[1] as ()=>void;
     expect(load).toBeTypeOf("function"); act(()=>load());
@@ -544,6 +550,7 @@ it("opens complete staff detail for point and shape selection without a duplicat
     {id:"point",title:null,body:"Point body",latitude:2,longitude:1},
     {id:"route",title:null,body:"Route body",latitude:null,longitude:null,geometry:{type:"LineString",coordinates:[[1,2],[2,3]]}},
   ]}/>);
+  await mapLibraryLoaded();
   const map=mapboxMocks.instances.at(-1) as {on:ReturnType<typeof vi.fn>};
   act(()=>{const load=map.on.mock.calls.find(call=>call[0]==="load")?.[1] as ()=>void;load();});
   const marker=mapboxMocks.Marker.mock.results[0].value;

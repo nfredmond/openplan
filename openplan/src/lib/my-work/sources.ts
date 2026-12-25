@@ -1,5 +1,6 @@
 import { lookupStageGateInTemplate } from "@/lib/stage-gates/gate-vocabulary";
 import { fundingAwardObligationStanding } from "@/lib/programs/catalog";
+import { awardRowObligationMet, milestoneObligationMetOn } from "@/lib/projects/award-obligation";
 /**
  * MY WORK's source descriptors — one entry per table that can put something on
  * a planner's week, each declaring exactly how it is read and how its rows
@@ -41,18 +42,20 @@ import { classifyRunLiveness, stalenessMessage } from "@/lib/models/run-liveness
 import { isWorkerExecutedRunMode } from "@/lib/models/run-modes";
 import { isInterruptedModelRun } from "@/lib/models/run-status";
 import {
+  GRANT_DECISION_LABEL,
   isClosingSoonFundingOpportunity,
-  isOverdueFundingDecision,
-  isPendingFundingDecision,
+  isFundingDecisionOutstanding,
+  UNDECIDED_FUNDING_STATES,
 } from "@/lib/operations/funding-decision-status";
 import {
+  calendarDateInTimeZone,
   CLOSED_DELIVERABLE_STATUS,
   CLOSED_MILESTONE_STATUS,
-  CLOSED_SUBMITTAL_STATUS,
   formatWorkDeadlineDate,
   invoicePriority,
   isDeadlinePast,
   SETTLED_INVOICE_STATUSES,
+  SUBMITTAL_STATUSES_NOT_OURS,
 } from "@/lib/work/deadlines";
 
 import type { MyWorkBlockId, MyWorkItem, MyWorkSourceId } from "./types";
@@ -95,6 +98,7 @@ export type MyWorkStaticFilter =
   | { kind: "eq"; column: string; value: string }
   | { kind: "neq"; column: string; value: string }
   | { kind: "notNull"; column: string }
+  | { kind: "isNull"; column: string }
   | { kind: "in"; column: string; values: readonly string[] }
   | { kind: "notIn"; column: string; values: readonly string[] };
 
@@ -308,7 +312,7 @@ const milestonesSource: MyWorkSource = {
   block: "deadlines",
   table: "active_project_milestones",
   select:
-    "id, project_id, title, status, target_date, owner_label, assignee_user_id, milestone_type, phase_code, funding_award_id, projects!inner(id, name, workspace_id)",
+    "id, project_id, title, status, target_date, owner_label, assignee_user_id, milestone_type, phase_code, funding_award_id, funding_awards(obligated_on), projects!inner(id, name, workspace_id)",
   workspaceFilterColumn: "projects.workspace_id",
   assigneeColumn: "assignee_user_id",
   orderColumn: "target_date",
@@ -318,7 +322,8 @@ const milestonesSource: MyWorkSource = {
     { kind: "notNull", column: "target_date" },
   ],
   toItems: (rows, { now, timeZone }) =>
-    rows.map((row) => {
+    // Recording the award's obligated date finishes the milestone too.
+    rows.filter((row) => !milestoneObligationMetOn(row)).map((row) => {
       const project = embedded(row.projects);
       const dueOn = asString(row.target_date);
       const overdue = isDeadlinePast(dueOn, now);
@@ -364,7 +369,9 @@ const submittalsSource: MyWorkSource = {
   orderColumn: "due_date",
   orderAscending: true,
   staticFilters: [
-    { kind: "neq", column: "status", value: CLOSED_SUBMITTAL_STATUS },
+    // Accepted is closed and sent is with the reviewer. Neither is this
+    // agency's deadline, so neither takes a place under the per-source cap.
+    { kind: "notIn", column: "status", values: SUBMITTAL_STATUSES_NOT_OURS },
     { kind: "notNull", column: "due_date" },
   ],
   toItems: (rows, { now, timeZone }) =>
@@ -1107,7 +1114,10 @@ const grantDecisionsSource: MyWorkSource = {
   orderColumn: "decision_due_at",
   orderAscending: true,
   dueIsInstant: true,
-  staticFilters: [{ kind: "notNull", column: "decision_due_at" }],
+  staticFilters: [
+    { kind: "notNull", column: "decision_due_at" },
+    { kind: "in", column: "decision_state", values: UNDECIDED_FUNDING_STATES },
+  ],
   toItems: (rows, { now, timeZone }) =>
     rows
       .map((row) => {
@@ -1122,9 +1132,9 @@ const grantDecisionsSource: MyWorkSource = {
           closesAt: asString(row.closes_at),
           decisionDueAt: asString(row.decision_due_at),
         };
-        if (!isPendingFundingDecision(facts)) return null as MyWorkItem | null;
+        if (!isFundingDecisionOutstanding(facts)) return null as MyWorkItem | null;
         const project = embedded(row.projects);
-        const overdue = isOverdueFundingDecision(facts, now);
+        const overdue = isDeadlinePast(facts.decisionDueAt, now);
         const closingSoon = isClosingSoonFundingOpportunity(facts, now);
         const agency = asString(row.agency_name);
         return {
@@ -1141,7 +1151,7 @@ const grantDecisionsSource: MyWorkSource = {
           ownerLabel: null,
           badge: overdue
             ? { label: "Decision overdue", tone: "danger" }
-            : { label: "Pursue-or-skip decision", tone: "info" },
+            : { label: GRANT_DECISION_LABEL, tone: "info" },
           detail: [
             agency,
             closingSoon ? "closing soon" : null,
@@ -1228,19 +1238,25 @@ const awardObligationsSource: MyWorkSource = {
   label: "Award obligations",
   readLabel: "funding awards",
   block: "workspace_deadlines",
-  table: "legacy_calendar_funding_awards",
+  // The base table, not `legacy_calendar_funding_awards`: that view was created
+  // before `obligated_on` existed and does not carry it. The first filter below
+  // is the view's own rule.
+  table: "funding_awards",
   select:
-    "id, project_id, title, obligation_due_at, spending_status, closure_basis, closed_at, risk_flag, projects!inner(id, name)",
+    "id, project_id, title, obligation_due_at, spending_status, closure_basis, closed_at, risk_flag, project_milestones(milestone_type, status, actual_date), projects!inner(id, name)",
   workspaceFilterColumn: "workspace_id",
   assigneeColumn: null,
   orderColumn: "obligation_due_at",
   orderAscending: true,
   dueIsInstant: true,
   staticFilters: [
+    { kind: "isNull", column: "current_handoff_revision_id" },
     { kind: "notNull", column: "obligation_due_at" },
+    { kind: "isNull", column: "obligated_on" },
   ],
   toItems: (rows, { now, timeZone }) =>
     rows.flatMap((row) => {
+      if (awardRowObligationMet(row)) return [];
       const project = embedded(row.projects);
       const dueOn = asString(row.obligation_due_at);
       const risk = asString(row.risk_flag);
@@ -1280,6 +1296,90 @@ const awardObligationsSource: MyWorkSource = {
         // A milestone cannot replace the closure evidence warning.
         dedupKey: review ? null : `award:${String(row.id)}`,
       } satisfies MyWorkItem];
+    }),
+};
+
+// ── 10b. Award spend-by dates: the reminder sweep's rule, shown to everyone ──
+
+/** The one spending status with nothing left to lapse (the sweep's own filter). */
+const AWARD_FULLY_SPENT_STATUS = "fully_spent";
+
+/**
+ * The spend-by date as the queue should date it.
+ *
+ * The award form and the lapse date field on the project both store the day
+ * that was typed as midnight UTC, which read as an instant is the evening
+ * before anywhere west of Greenwich. A value at exactly midnight UTC is
+ * therefore kept as that calendar date, the day the project page and the
+ * reminder already show for it.
+ *
+ * Any other value is an instant on the workspace's calendar. Until December
+ * 24, 2026 the award form took a date and time and stored the instant, so an
+ * award recorded before then keeps the local day that was typed.
+ *
+ * Known limit: an older award whose typed time is exactly midnight UTC (5 p.m.
+ * Pacific daylight time, 4 p.m. Pacific standard time, 8 p.m. Eastern daylight
+ * time) cannot be told apart from a date, and reads as the next day here, as
+ * it already does on the project page and in the reminder. Setting its lapse
+ * date on the project corrects it.
+ *
+ * Second limit: a read bounded by days compares the stored instant, so a date
+ * stored as midnight UTC falls in the window of the evening before in a US
+ * workspace. The dashboard reads both sides of today, so the item still shows
+ * on its own day.
+ */
+function awardSpendByDue(value: string | null): string | null {
+  if (!value) return null;
+  const instant = new Date(value).getTime();
+  if (Number.isNaN(instant)) return value;
+  return instant % 86_400_000 === 0 ? calendarDateInTimeZone(new Date(instant), "UTC") : value;
+}
+
+const awardExpendituresSource: MyWorkSource = {
+  id: "award_expenditures",
+  label: "Award spend-by dates",
+  readLabel: "award spend-by dates",
+  block: "workspace_deadlines",
+  // The view leaves out an award whose dates now come from a reviewed award
+  // notice; those are project milestones and submittals, listed once above.
+  table: "legacy_calendar_funding_awards",
+  select: "id, project_id, title, expenditure_deadline_at, spending_status, risk_flag, projects!inner(id, name)",
+  workspaceFilterColumn: "workspace_id",
+  assigneeColumn: null,
+  orderColumn: "expenditure_deadline_at",
+  orderAscending: true,
+  dueIsInstant: true,
+  staticFilters: [
+    { kind: "notNull", column: "expenditure_deadline_at" },
+    { kind: "neq", column: "spending_status", value: AWARD_FULLY_SPENT_STATUS },
+  ],
+  toItems: (rows, { now, timeZone }) =>
+    rows.map((row) => {
+      const project = embedded(row.projects);
+      const dueOn = awardSpendByDue(asString(row.expenditure_deadline_at));
+      const overdue = isDeadlinePast(dueOn, now);
+      const risk = asString(row.risk_flag);
+      return {
+        sourceId: "award_expenditures",
+        block: "workspace_deadlines",
+        id: String(row.id),
+        title: asString(row.title) ?? "(untitled award)",
+        projectId: asString(row.project_id),
+        projectName: asString(project?.name) ?? PROJECT_UNAVAILABLE,
+        dueOn,
+        isOverdue: overdue,
+        // No assigneeUserId key: funding_awards has no assignee column.
+        ownerLabel: null,
+        badge: deadlineBadge("Spending", overdue),
+        detail: [
+          `Funds must be spent by ${formatWorkDeadlineDate(dueOn, timeZone)}`,
+          risk && risk !== "none" ? `risk flag: ${risk}` : null,
+        ]
+          .filter(Boolean)
+          .join(" · "),
+        href: projectHref(asString(row.project_id), "project-funding-opportunities"),
+        dedupKey: null,
+      } satisfies MyWorkItem;
     }),
 };
 
@@ -1374,5 +1474,6 @@ export const MY_WORK_SOURCES: readonly MyWorkSource[] = [
   grantDecisionsSource,
   grantApplicationDueSource,
   awardObligationsSource,
+  awardExpendituresSource,
   invoiceWindowsSource,
 ];

@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 
 import { MyWorkBoard } from "@/components/my-work/my-work-board";
 import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-membership-required";
+import { isReadOnlyWorkspaceRole } from "@/lib/auth/role-matrix";
 import { loadMyWork, loadOtherWorkspaceDecisionPackageWork } from "@/lib/my-work/query";
 import { normalizeMyWorkScope } from "@/lib/my-work/types";
 import { loadProjectAssigneeRoster } from "@/lib/projects/assignee-roster";
@@ -53,8 +54,8 @@ export default async function MyWorkPage({
   }
 
   const { membership, options: workspaceOptions } = await loadWorkspaceContext(supabase, user.id);
-  const participantWork=await loadParticipantWork(supabase);
   if (!membership) {
+    const participantWork=await loadParticipantWork(supabase);
     if(!participantWork.complete||participantWork.rows.length)return <ContractParticipantWork work={participantWork} standalone/>;
     return (
       <WorkspaceMembershipRequired
@@ -68,30 +69,29 @@ export default async function MyWorkPage({
   }
 
   const workspaceId = membership.workspace_id;
+  const isViewer = isReadOnlyWorkspaceRole(membership.role);
   const scope = normalizeMyWorkScope((await searchParams)?.scope);
 
   const reads = new ReadFailureLog();
-  const roster = await loadProjectAssigneeRoster(
-    createServiceRoleClient(),
-    user.id,
-    workspaceId,
-    reads
-  );
-
-  // Grant, award and plan dates land on the workspace's day, the same calendar
-  // the dashboard and the reminder digest use. A failed read answers UTC.
-  const { timeZone } = await loadWorkspaceCalendar(supabase, workspaceId);
-  const work = await loadMyWork(supabase, {
-    workspaceId,
-    userId: user.id,
-    scope,
-    roster,
-    timeZone,
-  });
-  const otherDecisionPackageWork = await loadOtherWorkspaceDecisionPackageWork(supabase, {
-    currentWorkspaceId: workspaceId,
-    workspaces: workspaceOptions,
-  });
+  const loadQueue = async () => {
+    const [roster, { timeZone }] = await Promise.all([
+      loadProjectAssigneeRoster(createServiceRoleClient(), user.id, workspaceId, reads),
+      // Grant, award and plan dates land on the workspace's day, the same calendar
+      // the dashboard and the reminder digest use. A failed read answers UTC.
+      loadWorkspaceCalendar(supabase, workspaceId),
+    ]);
+    const work = await loadMyWork(supabase, { workspaceId, userId: user.id, scope, roster, timeZone, readOnly: isViewer });
+    return { roster, timeZone, work };
+  };
+  // Only the queue needs the roster and the calendar, so nothing else waits for them.
+  const [{ roster, timeZone, work }, participantWork, otherDecisionPackageWork] = await Promise.all([
+    loadQueue(),
+    loadParticipantWork(supabase),
+    loadOtherWorkspaceDecisionPackageWork(supabase, {
+      currentWorkspaceId: workspaceId,
+      workspaces: workspaceOptions,
+    }),
+  ]);
 
   // See the header: one sentence, not two. `ReadFailureLog` has no merge, and
   // replaying is honest — the labels and messages are the queue's own.
@@ -112,7 +112,7 @@ export default async function MyWorkPage({
       readFailureSummary={reads.describe()}
       roster={roster}
       departedIncludedInUnassigned={work.departedIncludedInUnassigned}
-      isViewer={membership.role === "viewer"}
+      isViewer={isViewer}
       otherWorkspaceDecisionPackageWork={otherDecisionPackageWork.workspaces}
       timeZone={timeZone}
     />

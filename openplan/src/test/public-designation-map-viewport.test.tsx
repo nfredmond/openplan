@@ -2,6 +2,7 @@ import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { PublicDesignationMap } from "@/components/land-use-plans/public-designation-map";
+import { mapLibraryLoaded } from "@/test/helpers/map-library";
 
 const mocks = vi.hoisted(() => ({
   bounds: [-10, -20, 10, 20] as number[] | null,
@@ -36,7 +37,11 @@ const featureResponse = (id = "synthetic-current") => new Response(JSON.stringif
   tooDenseToDraw: false, legendField: null, coverageNotes: [],
   features: [{ type: "Feature", id, geometry: { type: "Point", coordinates: [0, 0] }, properties: { attributes: {} } }],
 }));
-const show = () => render(<PublicDesignationMap endpoint={endpoint} bbox={[-10, -20, 10, 20]} label="SYNTHETIC designation viewport" />);
+const show = async () => {
+  const view = render(<PublicDesignationMap endpoint={endpoint} bbox={[-10, -20, 10, 20]} label="SYNTHETIC designation viewport" />);
+  await mapLibraryLoaded();
+  return view;
+};
 const event = async (name: string) => { await act(async () => { await mocks.handlers[name](); }); };
 
 beforeEach(() => {
@@ -56,7 +61,7 @@ describe("designation camera viewport queries", () => {
     { bounds: [0, -12, 360, 34], query: "-180,-12,180,34" },
     { bounds: [170, -10, -180, 10], query: "170,-10,180,10" },
   ])("requests one complete canonical viewport for $bounds", async ({ bounds, query }) => {
-    mocks.bounds = bounds; show(); await event("load");
+    mocks.bounds = bounds; await show(); await event("load");
     await waitFor(() => expect(mocks.setData).toHaveBeenCalledWith(expect.objectContaining({
       features: [expect.objectContaining({ id: "synthetic-current" })],
     })));
@@ -71,7 +76,7 @@ describe("designation camera viewport queries", () => {
     { name: "invalid latitude", bounds: [170, -91, 190, 10], throws: false },
     { name: "throwing getter", bounds: null, throws: true },
   ])("clears earlier shapes for $name bounds without fetching the world", async ({ bounds, throws }) => {
-    show(); await event("load");
+    await show(); await event("load");
     await waitFor(() => expect(mocks.setData).toHaveBeenLastCalledWith(expect.objectContaining({
       features: [expect.objectContaining({ id: "synthetic-current" })],
     })));
@@ -82,14 +87,14 @@ describe("designation camera viewport queries", () => {
   });
 
   it("does not query a whole world when initial bounds are unavailable", async () => {
-    mocks.bounds = null; show(); await event("load");
+    mocks.bounds = null; await show(); await event("load");
     expect(mocks.fetch).not.toHaveBeenCalled();
     expect(mocks.setData).toHaveBeenLastCalledWith({ type: "FeatureCollection", features: [] });
     expect(screen.getByText(unavailable)).toBeVisible();
   });
 
   it("invalidates an older response and recovers on a later valid move", async () => {
-    show(); await event("load");
+    await show(); await event("load");
     await waitFor(() => expect(mocks.setData).toHaveBeenCalled());
     let resolveReply: ((value: Response) => void) | undefined;
     mocks.fetch.mockReturnValueOnce(new Promise<Response>(resolve => { resolveReply = resolve; }));

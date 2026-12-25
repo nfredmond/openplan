@@ -1,5 +1,5 @@
 /**
- * KI-2026-11-14-280: the plan, program, project and RTP cycle layouts answer a
+ * KI-2026-11-14-280: the campaign, plan, program, project and RTP cycle layouts answer a
  * real 404 for a record the reader cannot see, and the public portal layout
  * answers one for an address that reaches no campaign.
  *
@@ -106,6 +106,7 @@ vi.mock("@/lib/workspaces/current", () => ({
   }),
 }));
 
+import EngagementCampaignRecordLayout from "@/app/(app)/engagement/[campaignId]/layout";
 import PlanRecordLayout from "@/app/(app)/plans/[planId]/layout";
 import ProgramRecordLayout from "@/app/(app)/programs/[programId]/layout";
 import ProjectRecordLayout from "@/app/(app)/projects/[projectId]/layout";
@@ -134,6 +135,15 @@ const FAMILIES: Array<{
   children: string[];
   secondWorkspace: "renders" | "not found";
 }> = [
+  {
+    name: "engagement campaigns",
+    table: "engagement_campaigns",
+    param: "campaignId",
+    layout: EngagementCampaignRecordLayout as RecordLayout,
+    folder: "engagement/[campaignId]",
+    children: ["preview", "preview/about"],
+    secondWorkspace: "renders",
+  },
   {
     name: "plans",
     table: "plans",

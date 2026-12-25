@@ -84,7 +84,7 @@ export async function rebuildProjectRtpPosture({
 
   const awardsResult = await supabase
     .from("funding_awards")
-    .select("awarded_amount, match_amount, risk_flag, obligation_due_at, updated_at, created_at, id, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at", {count:"exact"})
+    .select("awarded_amount, match_amount, risk_flag, obligation_due_at, obligated_on, updated_at, created_at, id, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at", {count:"exact"})
     .eq("workspace_id", workspaceId)
     .eq("project_id", projectId);
 

@@ -257,6 +257,16 @@ describe("project record route", () => {
       expect(response.status).toBe(400);
     });
 
+    it.each([
+      [{ name: "n".repeat(121) }, "Project name is required and may contain at most 120 characters."],
+      [{ summary: "s".repeat(2001) }, "Project description may contain at most 2,000 characters."],
+      [{ status: "archived" }, "Project status must be one of: draft, active, on_hold, complete."],
+    ])("names the field and the reason when it refuses %j", async (body, error) => {
+      const response = await patchProject(patchRequest(body), params);
+      expect(response.status).toBe(400);
+      await expect(response.json()).resolves.toEqual({ error });
+    });
+
     it("accepts clearing the summary but not clearing a vocabulary field", async () => {
       expect((await patchProject(patchRequest({ summary: null }), params)).status).toBe(200);
       expect((await patchProject(patchRequest({ status: null }), params)).status).toBe(400);

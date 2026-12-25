@@ -35,13 +35,29 @@
 export const CRASH_ANALYSIS_YEAR_WINDOW = 4;
 
 /**
+ * The year counts a planner may ask Safety for, the shared default first.
+ *
+ * Five is as far as this goes. Timed on 2026-12-24 against the federal
+ * fatality files, with nothing kept from an earlier read, for a county-sized
+ * area outside California: 4 years took 29 seconds and returned every
+ * published year; 5 years took 38 seconds and returned every published year;
+ * 10 years took 42 seconds and returned two of nine years before the source's
+ * 40-second deadline. A choice that returns a quarter of what it names is not
+ * offered.
+ */
+export const CRASH_YEAR_WINDOW_CHOICES: readonly number[] = [CRASH_ANALYSIS_YEAR_WINDOW, 5];
+
+/**
  * The most recent complete calendar years, newest first.
  *
  * `now` is injectable so the behaviour is testable without freezing the clock,
  * and UTC is used deliberately: a local-timezone read would flip the window a
  * few hours early or late depending on where the server runs.
  */
-export function recentCrashYears(now: Date = new Date()): number[] {
+export function recentCrashYears(
+  now: Date = new Date(),
+  window: number = CRASH_ANALYSIS_YEAR_WINDOW
+): number[] {
   const mostRecentComplete = now.getUTCFullYear() - 1;
-  return Array.from({ length: CRASH_ANALYSIS_YEAR_WINDOW }, (_, index) => mostRecentComplete - index);
+  return Array.from({ length: window }, (_, index) => mostRecentComplete - index);
 }

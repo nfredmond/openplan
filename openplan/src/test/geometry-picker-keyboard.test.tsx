@@ -1,5 +1,6 @@
 import { render, fireEvent } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { mapLibraryLoaded } from "@/test/helpers/map-library";
 
 type MockMap = { keyboard: { disable: ReturnType<typeof vi.fn> }; [k: string]: unknown };
 
@@ -47,6 +48,7 @@ async function renderPicker(onChange: (g: unknown) => void) {
   vi.resetModules();
   const { GeometryPickerMap } = await import("@/components/engagement/geometry-picker-map");
   const utils = render(<GeometryPickerMap onGeometryChange={onChange} />);
+  await mapLibraryLoaded();
   return utils;
 }
 

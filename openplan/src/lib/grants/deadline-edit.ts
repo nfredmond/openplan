@@ -7,7 +7,7 @@ export type GrantDeadlinePatch = Partial<RecordedGrantDeadlines>;
 
 export const GRANT_DEADLINE_FIELDS = [
   { name: "closesAt", label: "Application closing deadline" },
-  { name: "decisionDueAt", label: "Pursue-or-skip decision deadline" },
+  { name: "decisionDueAt", label: "Grant decision deadline" },
 ] as const;
 
 /** Read the browser's declared zone without a jurisdiction or UTC fallback. */

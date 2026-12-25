@@ -19,21 +19,25 @@ function shortHash(checksum: string): string {
 }
 
 export function AerialOrthoLayersPanel({ compact = false }: { compact?: boolean }) {
-  const { catalogState, layers, notes, selected, failures, toggleSelected, requestFocus } = useAerialOrthoLayers();
+  const { loading, catalogState, layers, notes, selected, failures, toggleSelected, requestFocus } = useAerialOrthoLayers();
   const onCount = layers.filter((layer) => selected[layer.custodyId] === true).length;
 
   return (
     <section aria-label="Aerial imagery layers" data-testid="aerial-ortho-layers-panel">
       <div className={compact ? "mb-2 flex items-center justify-between gap-2" : "op-cart-layers__hd op-cart-layers__hd--sub"}>
         <h3>Aerial imagery</h3>
-        {compact ? (
+        {compact && !loading ? (
           <span className="rounded-full border px-2 py-0.5 text-xs text-muted-foreground">
             {layers.length === 0 ? "None ready" : `${onCount} of ${layers.length} on`}
           </span>
         ) : null}
       </div>
 
-      {catalogState === "unreadable" ? (
+      {loading ? (
+        <p className={compact ? "text-xs text-muted-foreground" : "op-cart-layer-item__note"} role="status">
+          Loading aerial imagery…
+        </p>
+      ) : catalogState === "unreadable" ? (
         <p className={compact ? "text-xs text-destructive" : "op-cart-layer-item__note"} role="alert">
           {notes[0]}
         </p>

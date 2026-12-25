@@ -87,6 +87,29 @@ export function isPendingFundingDecision(
   return (facts.decisionState ?? "") === "monitor";
 }
 
+/** The decision states that can still wait on a decision. The others record one. */
+export const UNDECIDED_FUNDING_STATES: readonly string[] = ["monitor", "under_review"];
+
+/**
+ * A decision still to come: ours to pursue or skip, or the funder's on an
+ * application under review. The grants page, My Work (and so the dashboard)
+ * and the daily reminders all list a decision date by this one rule. A call
+ * under review has usually closed, so only a call set aside or won ends it.
+ */
+export function isFundingDecisionOutstanding(
+  facts: Pick<FundingOpportunityDeadlineFacts, "opportunityStatus" | "decisionState">
+): boolean {
+  if (facts.decisionState === "under_review") return !["archived", "awarded"].includes(facts.opportunityStatus ?? "");
+  return isPendingFundingDecision(facts);
+}
+
+/**
+ * The one name for `decision_due_at`, whichever decision it is: ours to pursue
+ * or skip, or the funder's on an application under review. The date editor, My
+ * Work and every reminder use it, so one stored date has one name.
+ */
+export const GRANT_DECISION_LABEL = "Grant decision";
+
 /** A pending decision whose recorded decision_due_at has already passed. */
 export function isOverdueFundingDecision(
   facts: Pick<FundingOpportunityDeadlineFacts, "opportunityStatus" | "decisionState" | "decisionDueAt">,

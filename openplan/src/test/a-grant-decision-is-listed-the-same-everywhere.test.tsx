@@ -1,0 +1,116 @@
+import { render } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+// My Work reads report-packet freshness through a server-only module.
+vi.mock("server-only", () => ({}));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }) }));
+
+import { GrantsOpportunityRegistryCard } from "@/components/grants/grants-opportunity-registry-card";
+import { comingUpFromMyWork } from "@/lib/dashboard/coming-up";
+import { GRANT_DEADLINE_FIELDS } from "@/lib/grants/deadline-edit";
+import { DECISION_FILTERS, formatFilterLabel, normalizeDecisionFilter } from "@/lib/grants/page-helpers";
+import { describeDeadlineChange } from "@/lib/notifications/deadline-change-notice";
+import { sweepWorkDeadlines, type WorkSweepClient } from "@/lib/notifications/work";
+import { FUNDING_OPPORTUNITY_DECISION_OPTIONS } from "@/lib/programs/catalog";
+import { buildDb, loadSeededMyWork, ME, NOW, P1, WS_A } from "./helpers/fake-my-work-tables";
+import { FakeWorkDb } from "./helpers/fake-work-notification-tables";
+
+const ZONE = "America/Los_Angeles";
+const DAY = 86_400_000;
+const inDays = (days: number) => new Date(NOW.getTime() + days * DAY).toISOString();
+
+const grant = (decision: string, status: string, dueAt: string) => ({
+  id: "g-1", workspace_id: WS_A, project_id: P1, created_by: ME, title: "Safe streets", agency_name: null,
+  opportunity_status: status, decision_state: decision, closes_at: inDays(-30), decision_due_at: dueAt,
+  created_at: inDays(-90), updated_at: inDays(-1),
+});
+
+/** What each surface says about one grant's decision date. */
+async function surfaces(row: ReturnType<typeof grant>) {
+  const db = buildDb();
+  db.funding_opportunities = [row];
+  const { result } = await loadSeededMyWork({ db, scope: "all_projects", timeZone: ZONE });
+  const items = result.items.filter((item) => item.sourceId === "grant_decisions");
+
+  const sweepDb = new FakeWorkDb({ tables: { funding_opportunities: [row], workspaces: [{ id: WS_A, time_zone: ZONE }] } });
+  await sweepWorkDeadlines(sweepDb as unknown as WorkSweepClient, {
+    now: NOW,
+    loadRoster: async () => ({ ok: true as const, members: [{ userId: ME, email: null, role: "member" }] }),
+  });
+
+  const { container, unmount } = render(
+    <GrantsOpportunityRegistryCard
+      opportunity={{ ...row, program: null, project: null } as never}
+      activeFocusedOpportunityId={null}
+      projectGrantModelingEvidence={null}
+      timeZone={ZONE}
+    />
+  );
+  const grants = container.textContent ?? "";
+  unmount();
+  return {
+    myWork: items.map((item) => item.badge.label),
+    dashboard: comingUpFromMyWork(items, ZONE).map((item) => item.dueOn),
+    reminders: sweepDb.notifications.map((item) => String(item.body)),
+    grantsSoon: grants.includes("Decision due soon"),
+    grantsOverdue: grants.includes("Decision overdue"),
+    grants,
+  };
+}
+
+describe("a grant decision date", () => {
+  beforeEach(() => { vi.useFakeTimers({ now: NOW, toFake: ["Date"] }); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it("lists a grant under review on My Work, the dashboard, the reminders and Grants", async () => {
+    // 11 p.m. Pacific on August 14 is already the 15th in UTC.
+    const said = await surfaces(grant("under_review", "closed", "2026-08-15T06:00:00Z"));
+    expect(said).toMatchObject({ myWork: ["Grant decision"], dashboard: ["2026-08-14"], grantsSoon: true, grantsOverdue: false });
+    expect(said.reminders).toHaveLength(1);
+    expect(said.reminders[0]).toContain("Grant decision, due");
+    expect(said.grants).toContain("Decision due Aug 14, 2026");
+  });
+
+  it("calls the same decision overdue on every one of them", async () => {
+    const said = await surfaces(grant("under_review", "closed", inDays(-2)));
+    expect(said).toMatchObject({ myWork: ["Decision overdue"], grantsSoon: false, grantsOverdue: true });
+    expect(said.reminders[0]).toContain("is now overdue");
+  });
+
+  it("uses the same name for a call still being monitored", async () => {
+    const said = await surfaces(grant("monitor", "open", inDays(3)));
+    expect(said).toMatchObject({ myWork: ["Grant decision"], grantsSoon: true });
+    expect(said.reminders[0]).toContain("Grant decision, due");
+    // The date editor and the notice of a changed date say it too.
+    expect(GRANT_DEADLINE_FIELDS.find((field) => field.name === "decisionDueAt")!.label).toBe("Grant decision deadline");
+    expect(describeDeadlineChange({ field: "decision", previousAt: null, nextAt: inDays(3), actorUserId: ME }, ZONE, "you")).toMatch(/^Grant decision due /);
+  });
+
+  it.each([["pursue", "open"], ["skip", "open"], ["awarded", "closed"], ["denied", "closed"], ["under_review", "archived"], ["monitor", "closed"]])(
+    "lists no decision as due once it is recorded or set aside: %s, %s",
+    async (decision, status) => {
+      for (const due of [inDays(3), inDays(-2)]) {
+        expect(await surfaces(grant(decision, status, due))).toMatchObject({ myWork: [], dashboard: [], reminders: [], grantsSoon: false, grantsOverdue: false });
+      }
+    }
+  );
+
+  it("is not hidden by a long list of decisions already recorded", async () => {
+    const db = buildDb();
+    db.funding_opportunities = [
+      ...Array.from({ length: 5 }, (_, index) => ({ ...grant("denied", "closed", inDays(-60 - index)), id: `old-${index}` })),
+      grant("under_review", "closed", inDays(3)),
+    ];
+    const { result } = await loadSeededMyWork({ db, scope: "all_projects", limitPerSource: 5 });
+    expect(result.items.filter((item) => item.sourceId === "grant_decisions").map((item) => item.id)).toEqual(["g-1"]);
+  });
+});
+
+describe("the grants decision filter", () => {
+  it("offers every decision a grant can hold, by its own name", () => {
+    expect(DECISION_FILTERS.slice(1).sort()).toEqual(FUNDING_OPPORTUNITY_DECISION_OPTIONS.map((option) => option.value).sort());
+    expect(DECISION_FILTERS.map(formatFilterLabel)).toEqual(["All", "Monitor", "Pursue", "Under review", "Awarded", "Denied", "Skip"]);
+    expect(normalizeDecisionFilter("under_review")).toBe("under_review");
+    expect(normalizeDecisionFilter("nonsense")).toBe("all");
+  });
+});

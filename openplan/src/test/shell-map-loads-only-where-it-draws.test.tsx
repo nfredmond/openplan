@@ -12,34 +12,59 @@
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const state = vi.hoisted(() => ({ pathname: "/projects", backdropImported: 0 }));
+const state = vi.hoisted(() => ({
+  pathname: "/projects",
+  backdropImported: 0,
+  boundsRead: new Promise(() => {}) as Promise<unknown>,
+}));
 
 vi.mock("next/navigation", () => ({
   usePathname: () => state.pathname,
+  redirect: () => {},
 }));
 
-vi.mock("@/components/cartographic/cartographic-map-backdrop", () => {
+vi.mock("@/lib/supabase/server", () => ({
+  createClient: async () => ({
+    auth: { getUser: async () => ({ data: { user: { id: "user-1" } } }) },
+    from: () => ({ select: () => ({ eq: () => ({ maybeSingle: () => state.boundsRead }) }) }),
+  }),
+}));
+
+vi.mock("@/lib/workspaces/current", async (original) => ({
+  ...(await original<typeof import("@/lib/workspaces/current")>()),
+  loadWorkspaceContext: async () => ({ membership: { workspace_id: "ws-1", role: "owner" }, workspace: null, options: [] }),
+}));
+
+/** Registered again before each test: Vitest runs a mock's factory once, so a later test would count no import. */
+const countBackdropImports = () => vi.doMock("@/components/cartographic/cartographic-map-backdrop", () => {
   state.backdropImported += 1;
   return {
-    CartographicMapBackdrop: ({ workspaceId }: { workspaceId?: string | null }) => (
-      <div data-testid="shell-backdrop" data-workspace={workspaceId ?? ""} />
+    CartographicMapBackdrop: ({ workspaceId, homeMapView }: { workspaceId?: string | null; homeMapView?: unknown }) => (
+      <div data-testid="shell-backdrop" data-workspace={workspaceId ?? ""} data-home={JSON.stringify(homeMapView)} />
     ),
   };
 });
 
-async function renderLoader(pathname: string) {
+type HomeMapView = { center: [number, number]; zoom: number };
+
+async function renderLoader(pathname: string, homeMapView?: Promise<HomeMapView | null>) {
   state.pathname = pathname;
   const { CartographicMapBackdropLoader } = await import(
     "@/components/cartographic/cartographic-map-backdrop-loader"
   );
-  return render(<CartographicMapBackdropLoader workspaceId="ws-1" />);
+  let view!: ReturnType<typeof render>;
+  await act(async () => {
+    view = render(<CartographicMapBackdropLoader workspaceId="ws-1" homeMapView={homeMapView} />);
+  });
+  return view;
 }
 
 beforeEach(() => {
   vi.resetModules();
+  countBackdropImports();
   state.backdropImported = 0;
   delete document.body.dataset.mapOwner;
 });
@@ -68,6 +93,31 @@ describe("the shell map loader", () => {
     expect(await screen.findByTestId("shell-backdrop")).toHaveAttribute("data-workspace", "ws-1");
     expect(state.backdropImported).toBe(1);
     expect(document.body.dataset.mapOwner).toBeUndefined();
+  });
+
+  it("does not wait for the workspace's home area off a map route", async () => {
+    await renderLoader("/projects", new Promise(() => {}));
+    expect(document.body.dataset.mapOwner).toBe("true");
+    expect(screen.queryByTestId("cartographic-map-backdrop-placeholder")).toBeNull();
+  });
+
+  it("holds the map's place on the Aerial index until the home area answers, then frames it", async () => {
+    let answer!: (view: HomeMapView) => void;
+    await renderLoader("/aerial", new Promise((resolve) => { answer = resolve; }));
+    expect(screen.getByTestId("cartographic-map-backdrop-placeholder")).toBeInTheDocument();
+    expect(screen.queryByTestId("shell-backdrop")).toBeNull();
+    const view: HomeMapView = { center: [-90, 40], zoom: 9 };
+    await act(async () => answer(view));
+    expect(await screen.findByTestId("shell-backdrop")).toHaveAttribute("data-home", JSON.stringify(view));
+  });
+
+  it("lets the shell answer with its page while the home area is still being read", async () => {
+    const { CartographicShell } = await import("@/components/cartographic/cartographic-shell");
+    const shell = await Promise.race([
+      CartographicShell({ children: <p>Page</p> }),
+      new Promise((resolve) => setTimeout(() => resolve("still waiting"), 500)),
+    ]);
+    expect(shell).not.toBe("still waiting");
   });
 
   it("is what the shell mounts; the shell does not import the backdrop itself", () => {
