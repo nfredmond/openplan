@@ -146,6 +146,33 @@ describe("CommandPalette", () => {
     expect(labels()).toEqual([expect.stringContaining("Dashboard")]);
   });
 
+  it("finds a page by the short name planners use for it", () => {
+    render(<CommandPalette open onOpenChange={() => {}} />);
+    const labels = () => screen.queryAllByRole("option").map((option) => option.textContent ?? "");
+
+    // The registry listed "rtip" and "stip", and keywords match from the start
+    // of a word, so the plain "tip" found nothing.
+    for (const typed of ["tip", "ftip", "stip", "transportation improvement"]) {
+      type(typed);
+      expect(labels().some((label) => label.startsWith("Programming cycles")), typed).toBe(true);
+    }
+    for (const typed of ["mtp", "lrtp", "long range plan"]) {
+      type(typed);
+      expect(labels().some((label) => label.startsWith("Regional plan (RTP)")), typed).toBe(true);
+    }
+    type("nofo");
+    expect(labels()).toEqual([expect.stringContaining("Grants")]);
+    // The shortcut rows, through the box itself and not a copy of its filter.
+    for (const typed of ["OWP", "UPWP", "overall work program"]) {
+      type(typed);
+      expect(labels().some((label) => label.startsWith("Work programs (OWP/UPWP)")), typed).toBe(true);
+    }
+    for (const typed of ["measure", "sales tax"]) {
+      type(typed);
+      expect(labels().some((label) => label.startsWith("Local measure funds")), typed).toBe(true);
+    }
+  });
+
   it("opens the Main Street project, not Dashboard, when a planner types main", async () => {
     autoAnswer = null;
     const onOpenChange = vi.fn();
