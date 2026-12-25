@@ -139,6 +139,26 @@ describe("a measured zero survives the screen", () => {
   });
 });
 
+describe("the distance from baseline to target", () => {
+  it.each([
+    ["percent", 11.5, 6, "The target is 5.5 percentage points below the baseline."],
+    ["percent of lane miles in good condition", 60, 61, "The target is 1 percentage point above the baseline."],
+    ["Mode share (%)", "4.0", "7.5", "The target is 3.5 percentage points above the baseline."],
+    ["days above 90%", 12, 8, "The target is 4 days above 90% below the baseline."],
+    ["per year", 9, 6, "The target is 3 per year below the baseline."],
+  ])("describes a measure in %s", (unit, baselineValue, targetValue, sentence) => {
+    render(
+      <RtpPerformanceMeasureEditor
+        rtpCycleId={CYCLE_ID}
+        measures={[measure({ unit, baselineValue, targetValue })]}
+        canWrite={false}
+      />
+    );
+
+    expect(screen.getByText(sentence)).toBeInTheDocument();
+  });
+});
+
 describe("authoring a measure", () => {
   function openCreateForm() {
     render(<RtpPerformanceMeasureEditor rtpCycleId={CYCLE_ID} measures={[measure()]} canWrite />);
