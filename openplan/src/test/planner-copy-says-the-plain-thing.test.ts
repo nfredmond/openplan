@@ -206,7 +206,7 @@ const BASELINE: Readonly<Record<string, number>> = {
   basemap: 2,
   basis: 21,
   bootstrap: 0,
-  cadence: 2,
+  cadence: 1,
   campaign: 49,
   "claim tier": 1,
   compose: 1,
