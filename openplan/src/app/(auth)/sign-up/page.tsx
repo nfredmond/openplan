@@ -10,6 +10,13 @@ import { invitationPath } from "@/lib/workspaces/invitation-path";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
+/**
+ * The database gives every new account a workspace of its own and names it from
+ * `org_name`. An invited person is joining someone else's agency, so they are
+ * not asked for one and theirs gets this name.
+ */
+const INVITED_OWN_WORKSPACE_NAME = "Personal workspace";
+
 function noticeClass(tone: "info" | "success" | "danger") {
   const toneMap = {
     info: "border-sky-300/80 bg-sky-50/75 text-sky-950 dark:border-sky-900 dark:bg-sky-950/20 dark:text-sky-100",
@@ -36,6 +43,7 @@ function SignUpForm() {
   const redirectTarget =
     intent && baseRedirect === "/dashboard" ? `/dashboard?intent=${intent}` : baseRedirect;
   const inviteToken = searchParams.get("invite");
+  const invited = Boolean(inviteToken) || redirectTarget.startsWith("/invitations/");
   const signInHref = useMemo(() => {
     const params = new URLSearchParams();
     if (redirectTarget) params.set("redirect", redirectTarget);
@@ -79,7 +87,7 @@ function SignUpForm() {
       email,
       password,
       options: {
-        data: { org_name: orgName.trim() },
+        data: { org_name: invited ? INVITED_OWN_WORKSPACE_NAME : orgName.trim() },
         emailRedirectTo,
       },
     });
@@ -154,7 +162,7 @@ function SignUpForm() {
           </article>
         ) : null}
 
-        {inviteToken && !awaitingConfirmation ? (
+        {invited && !awaitingConfirmation ? (
           <article className={noticeClass("info")}>
             <p className="font-semibold">You were invited to a workspace.</p>
             <p className="mt-1.5">
@@ -165,20 +173,22 @@ function SignUpForm() {
 
         <form className="space-y-5" onSubmit={onSubmit}>
           <div className="grid gap-4">
-            <div className="space-y-2">
-              <label htmlFor="org-name" className="text-sm font-medium text-foreground">
-                Organization
-              </label>
-              <Input
-                id="org-name"
-                type="text"
-                autoComplete="organization"
-                placeholder="Regional Planning Commission"
-                value={orgName}
-                onChange={(e) => setOrgName(e.target.value)}
-                required
-              />
-            </div>
+            {invited ? null : (
+              <div className="space-y-2">
+                <label htmlFor="org-name" className="text-sm font-medium text-foreground">
+                  Organization
+                </label>
+                <Input
+                  id="org-name"
+                  type="text"
+                  autoComplete="organization"
+                  placeholder="Regional Planning Commission"
+                  value={orgName}
+                  onChange={(e) => setOrgName(e.target.value)}
+                  required
+                />
+              </div>
+            )}
             <div className="space-y-2">
               <label htmlFor="email" className="text-sm font-medium text-foreground">
                 Work email

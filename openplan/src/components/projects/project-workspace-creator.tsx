@@ -6,7 +6,11 @@ import { Plus } from "lucide-react";
 
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { PROJECT_PLAN_TYPE_OPTIONS } from "@/lib/projects/project-record-fields";
+import {
+  PROJECT_NAME_MAX_LENGTH,
+  PROJECT_PLAN_TYPE_OPTIONS,
+  PROJECT_SUMMARY_MAX_LENGTH,
+} from "@/lib/projects/project-record-fields";
 import {
   GuidedFlow,
   GuidedFlowRow,
@@ -98,10 +102,27 @@ export function ProjectWorkspaceCreator() {
           },
           { name: "summary", label: "a summary" },
         ],
+        // The server holds the same limits. Checked here so the planner hears
+        // about a long name on the screen that has the name field.
+        check: (values) =>
+          values.projectName.trim().length > PROJECT_NAME_MAX_LENGTH
+            ? { field: "projectName", message: `Shorten the project name to ${PROJECT_NAME_MAX_LENGTH} characters or fewer.` }
+            : values.summary.trim().length > PROJECT_SUMMARY_MAX_LENGTH
+              ? { field: "summary", message: `Shorten the description to ${PROJECT_SUMMARY_MAX_LENGTH.toLocaleString("en-US")} characters or fewer.` }
+              : null,
         render: (flow) => (
           <>
-            <GuidedFlowRow flow={flow} name="projectName" label="Project name">
-              <Input {...flow.text("projectName")} placeholder="Ridge Road safety improvements" />
+            <GuidedFlowRow
+              flow={flow}
+              name="projectName"
+              label="Project name"
+              hint={`Up to ${PROJECT_NAME_MAX_LENGTH} characters.`}
+            >
+              <Input
+                {...flow.text("projectName")}
+                maxLength={PROJECT_NAME_MAX_LENGTH}
+                placeholder="Ridge Road safety improvements"
+              />
             </GuidedFlowRow>
 
             <GuidedFlowRow
@@ -112,6 +133,7 @@ export function ProjectWorkspaceCreator() {
             >
               <Textarea
                 {...flow.text("summary")}
+                maxLength={PROJECT_SUMMARY_MAX_LENGTH}
                 placeholder="What this project is doing, where, and what it should change."
               />
             </GuidedFlowRow>

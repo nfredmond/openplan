@@ -397,8 +397,10 @@ export async function POST(request: NextRequest) {
         summary: "Auto-generated from funding award obligation deadline.",
         milestone_type: "obligation",
         phase_code: "programming",
-        status: "scheduled",
+        // An award entered as already obligated has met this deadline.
+        status: parsed.data.obligatedOn ? "complete" : "scheduled",
         target_date: obligationTargetDate,
+        ...(parsed.data.obligatedOn ? { actual_date: parsed.data.obligatedOn } : {}),
         created_by: user.id,
       });
 
