@@ -230,3 +230,16 @@ describe("the board threads the run lists through to the recorder", () => {
     expect(lastFetchBody()).toMatchObject({ modelRunId: MODEL_RUN_B.id });
   });
 });
+
+it("moves focus into the decision form, and Escape never discards a written rationale", () => {
+  renderRecorder(RUN_OPTIONS);
+  fireEvent.click(screen.getByRole("button", { name: "Record decision" }));
+  const pass = screen.getByRole("radio", { name: "Pass" });
+  expect(pass).toHaveFocus();
+  fireEvent.keyDown(pass, { key: "Escape" });
+  expect(screen.getByRole("button", { name: "Record decision" })).toHaveFocus();
+
+  openFormWithRationale();
+  fireEvent.keyDown(screen.getByRole("radio", { name: "Pass" }), { key: "Escape" });
+  expect(screen.getByPlaceholderText(/Why this gate passes/)).toHaveValue("Evidence run supports this gate.");
+});

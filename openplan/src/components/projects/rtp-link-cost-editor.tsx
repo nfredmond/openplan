@@ -18,6 +18,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
+import { useInlineFormFocus } from "@/components/projects/use-inline-form-focus";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { formatMoney } from "@/lib/money/format";
@@ -102,6 +103,10 @@ export function RtpLinkCostEditor({
     }
   }
 
+  const focus = useInlineFormFocus<HTMLButtonElement>(isOpen, () => {
+    if (!isSaving) setIsOpen(false);
+  });
+
   if (!isOpen) {
     return (
       <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -119,7 +124,7 @@ export function RtpLinkCostEditor({
           )}
         </span>
         {canWrite ? (
-          <Button type="button" variant="outline" size="sm" onClick={() => setIsOpen(true)}>
+          <Button ref={focus.triggerRef} type="button" variant="outline" size="sm" onClick={() => setIsOpen(true)}>
             {storedCost ? "Edit cost" : "Add cost"}
           </Button>
         ) : null}
@@ -128,7 +133,7 @@ export function RtpLinkCostEditor({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-3 rounded-[0.5rem] border border-border/60 bg-muted/20 p-3">
+    <form ref={focus.formRef} onKeyDown={focus.onKeyDown} onSubmit={handleSubmit} className="space-y-3 rounded-[0.5rem] border border-border/60 bg-muted/20 p-3">
       {error ? (
         <p role="alert" className="rounded-[0.4rem] border border-red-300/80 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300">
           {error}
