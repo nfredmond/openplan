@@ -47,6 +47,7 @@ import { countEngagementReview } from "@/lib/engagement/review-counts";
 import { PublicSubscribeForm } from "./public-subscribe-form";
 import { PortalSubmissionForm } from "./portal-submission-form";
 import { PortalPendingCopyNotice } from "./portal-pending-copy-notice";
+import { PORTAL_SECTIONS_ANCHOR, type PortalContextView } from "@/lib/engagement/portal-search-params";
 
 /**
  * WHAT IS STILL ENGLISH ON THIS SURFACE — the honest, and now short, list.
@@ -275,6 +276,7 @@ export function PublicEngagementPortal({
   locale,
   messages,
   renderLanguagePicker = false,
+  initialView = null,
   previewMode = false,
 }: {
   shareToken: string;
@@ -420,6 +422,12 @@ export function PublicEngagementPortal({
    * a different page.
    */
   previewMode?: boolean;
+  /**
+   * The part of the page the link asked for. A resident who pressed "Take the
+   * survey" lands on the survey, not on the comment form. Ignored when the
+   * campaign has no such part.
+   */
+  initialView?: PortalContextView | null;
 }) {
   const hasSurvey = surveyQuestions.length > 0;
   /*
@@ -430,7 +438,13 @@ export function PublicEngagementPortal({
   */
   const hasCloseLoop = closeLoopEntries.length > 0 || readFailures.closeLoop;
   const [activeTab, setActiveTab] = useState<"submit" | "feedback" | "survey" | "closeloop">(
-    acceptingSubmissions ? "submit" : "feedback"
+    initialView === "survey" && hasSurvey
+      ? "survey"
+      : initialView === "closeloop" && hasCloseLoop
+        ? "closeloop"
+        : acceptingSubmissions
+          ? "submit"
+          : "feedback"
   );
   const [sortOrder, setSortOrder] = useState<"newest" | "most_supported">("newest");
   const [supportedItemIds, setSupportedItemIds] = useState<Set<string>>(new Set());
@@ -795,7 +809,7 @@ export function PublicEngagementPortal({
             : "w-full max-w-3xl"
         }
       >
-        <div className="public-surface">
+        <div className="public-surface scroll-mt-4" id={PORTAL_SECTIONS_ANCHOR}>
           <div className="public-tab-strip">
             {acceptingSubmissions ? (
               <PortalTabButton
