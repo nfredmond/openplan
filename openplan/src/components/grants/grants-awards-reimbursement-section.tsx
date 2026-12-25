@@ -171,11 +171,14 @@ export function GrantsAwardsReimbursementSection({
             The same funding records shown on each project, brought together in one workspace view so you can see where award dollars are still uninvoiced, in flight, or fully reimbursed.
           </p>
         </div>
-        <StatusBadge tone={fundingProjectStacks.length > 0 ? "info" : "neutral"}>
-          {awardProjectsUnavailable
-            ? "Projects unavailable"
-            : `${fundingProjectStacks.length} project${fundingProjectStacks.length === 1 ? "" : "s"}`}
-        </StatusBadge>
+        <div className="flex flex-wrap items-center gap-3">
+          <Link href="/grants/deadlines" className="openplan-inline-label min-h-11">Deadline sheet</Link>
+          <StatusBadge tone={fundingProjectStacks.length > 0 ? "info" : "neutral"}>
+            {awardProjectsUnavailable
+              ? "Projects unavailable"
+              : `${fundingProjectStacks.length} project${fundingProjectStacks.length === 1 ? "" : "s"}`}
+          </StatusBadge>
+        </div>
       </div>
 
       {!managed && awards.length > 0 ? (

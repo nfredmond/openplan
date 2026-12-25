@@ -1,0 +1,223 @@
+import { render, screen, within } from "@testing-library/react";
+import { NextRequest } from "next/server";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+/**
+ * The award deadline sheet as a planner gets it: the real page and the real
+ * route over one fake database that applies the filters, the order and the page
+ * range it is asked for, so the workspace and the completeness are tested too.
+ */
+
+const createClientMock = vi.fn();
+const membershipMock = vi.fn();
+const audit = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
+
+vi.mock("@/lib/supabase/server", () => ({ createClient: () => createClientMock() }));
+vi.mock("@/lib/workspaces/current", () => ({
+  loadCurrentWorkspaceMembership: (...args: unknown[]) => membershipMock(...args),
+}));
+vi.mock("@/lib/observability/audit", () => ({ createApiAuditLogger: () => audit }));
+vi.mock("next/navigation", () => ({
+  redirect: (target: string) => {
+    throw new Error(`redirect:${target}`);
+  },
+}));
+
+import AwardDeadlinesPage from "@/app/(app)/grants/deadlines/page";
+import { GET } from "@/app/api/funding-awards/deadline-sheet/route";
+
+const WS = "22222222-2222-4222-8222-222222222222";
+const OTHER_WS = "33333333-3333-4333-8333-333333333333";
+type Row = Record<string, unknown>;
+type Db = Record<string, Row[]>;
+
+/** What this server returns at most, whatever range was asked for. */
+const SERVER_CAP = 200;
+
+function fakeClient(db: Db, failures: Record<string, string> = {}, user: { id: string } | null = { id: "user-1" }) {
+  const projectOf = (row: Row) => db.projects.find((project) => project.id === row.project_id);
+  const valueOf = (row: Row, column: string) =>
+    column.startsWith("projects.") ? projectOf(row)?.[column.slice("projects.".length)] : row[column];
+  return {
+    auth: { getUser: async () => ({ data: { user } }) },
+    from(table: string) {
+      const tests: Array<(row: Row) => boolean> = [];
+      let order = "id";
+      let range: [number, number] = [0, Infinity];
+      const read = () => {
+        if (failures[table]) return { data: null, error: { message: failures[table], code: "42501" } };
+        const rows = (db[table] ?? [])
+          .filter((row) => tests.every((test) => test(row)))
+          .sort((left, right) => (String(left[order]) < String(right[order]) ? -1 : 1))
+          .slice(range[0], Math.min(range[1] + 1, range[0] + SERVER_CAP));
+        return { data: rows.map((row) => ({ ...row, projects: projectOf(row) ?? null })), error: null };
+      };
+      const query = {
+        select: () => query,
+        eq: (column: string, value: unknown) => { tests.push((row) => valueOf(row, column) === value); return query; },
+        order: (column: string) => { order = column; return query; },
+        range: (from: number, to: number) => { range = [from, to]; return query; },
+        maybeSingle: async () => { const { data, error } = read(); return { data: data?.[0] ?? null, error }; },
+        then: (resolve: (value: unknown) => unknown) => Promise.resolve(read()).then(resolve),
+      };
+      return query;
+    },
+  };
+}
+
+const at = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString();
+
+function awardRow(id: string, overrides: Row = {}): Row {
+  return {
+    id, workspace_id: WS, project_id: "p1", title: `Award ${id}`, awarded_amount: 100000, match_amount: 25000,
+    match_posture: "secured", currency_code: null, obligation_due_at: null, obligated_on: null,
+    expenditure_deadline_at: null, spending_status: "active", closure_basis: null, closed_at: null,
+    risk_flag: "none", latest_handoff_revision_id: null, current_handoff_revision_id: null, notes: "Internal note",
+    ...overrides,
+  };
+}
+
+function database(): Db {
+  return {
+    workspaces: [{ id: WS, time_zone: "America/Los_Angeles", home_country_code: "US" }],
+    projects: [
+      { id: "p1", workspace_id: WS, name: "Main Street" },
+      { id: "p2", workspace_id: OTHER_WS, name: "Foreign project" },
+    ],
+    funding_awards: [
+      awardRow("late", { obligation_due_at: at(-10), risk_flag: "watch" }),
+      awardRow("soon", { obligation_due_at: at(30), awarded_amount: 50000 }),
+      awardRow("spend", { obligated_on: "2026-05-02", expenditure_deadline_at: at(60) }),
+      awardRow("spent", { spending_status: "fully_spent", expenditure_deadline_at: at(60), closed_at: at(-90) }),
+      awardRow("undated"),
+      awardRow("notice", { latest_handoff_revision_id: "r1", obligation_due_at: at(-10) }),
+      awardRow("foreign", { workspace_id: OTHER_WS, project_id: "p2", obligation_due_at: at(-10) }),
+    ],
+    project_milestones: [],
+  };
+}
+
+function use(db: Db, failures: Record<string, string> = {}) {
+  createClientMock.mockResolvedValue(fakeClient(db, failures));
+}
+
+async function csv() {
+  const response = await GET(new NextRequest("http://localhost/api/funding-awards/deadline-sheet"));
+  return { response, lines: response.ok ? (await response.text()).trimEnd().split("\n") : [] };
+}
+
+async function renderPage(months?: string) {
+  render(await AwardDeadlinesPage({ searchParams: Promise.resolve({ months }) }));
+}
+
+/** The awards in one list, without its heading and total rows. */
+const listed = (name: string) =>
+  within(screen.getByRole("table", { name })).getAllByRole("rowheader")
+    .map((cell) => cell.textContent)
+    .filter((text) => text?.startsWith("Award "));
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  membershipMock.mockResolvedValue({ membership: { workspace_id: WS, role: "viewer" }, workspace: { name: "Valley Agency" } });
+});
+
+describe("award deadline sheet page and file", () => {
+  it("shows this workspace's awards by deadline, with totals, and prints as one sheet", async () => {
+    use(database());
+    await renderPage();
+
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Award deadline sheet");
+    expect(listed("Must be obligated")).toEqual(["Award late", "Award soon"]);
+    expect(listed("Must be spent")).toEqual(["Award spend"]);
+    expect(listed("Check award conditions")).toEqual(["Award notice"]);
+    expect(listed("No deadline recorded")).toEqual(["Award undated"]);
+    expect(document.body.textContent).not.toMatch(/Foreign|Internal note|Award spent/);
+
+    const rows = within(screen.getByRole("table", { name: "Must be obligated" })).getAllByRole("row");
+    expect(rows[1]).toHaveTextContent("Overdue");
+    expect(rows[1]).toHaveTextContent("Watch");
+    expect(rows[2]).not.toHaveTextContent("Overdue");
+    expect(rows[3]).toHaveTextContent("Total$150,000$50,000");
+    expect(screen.getByRole("link", { name: "Award notice" })).toHaveAttribute("href", "/grants/award-conditions?awardId=notice");
+    // The shared print rules apply to a sheet directly inside the page.
+    expect(document.querySelector(".module-page > .safety-print-sheet table")).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Print" })).toBeInTheDocument();
+  });
+
+  it("offers the file its route serves, with the same awards", async () => {
+    use(database());
+    await renderPage();
+    const { response, lines } = await csv();
+    expect(screen.getByRole("link", { name: "Download all open awards (CSV)" })).toHaveAttribute("href", "/api/funding-awards/deadline-sheet");
+    expect(response.headers.get("content-disposition")).toMatch(/openplan-valley-agency-award-deadlines-\d{4}-\d{2}-\d{2}\.csv/);
+    expect(lines).toHaveLength(6);
+    expect(lines.join("\n")).not.toMatch(/foreign|Internal note|Award spent/i);
+  });
+
+  it("narrows to the months picked and says how many come later", async () => {
+    const db = database();
+    db.funding_awards.push(awardRow("far", { expenditure_deadline_at: at(150) }));
+    use(db);
+    await renderPage("3");
+    expect(listed("Must be spent")).toEqual(["Award spend"]);
+    expect(screen.getByText("1 more due later.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "3 months" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: "12 months" })).toHaveAttribute("href", "/grants/deadlines?months=12");
+  });
+
+  it("counts a completed obligation milestone as obligated", async () => {
+    const db = database();
+    const milestone = { project_id: "p1", milestone_type: "obligation", actual_date: "2026-11-02" };
+    db.project_milestones = [
+      { ...milestone, id: "m1", funding_award_id: "late", status: "complete" },
+      { ...milestone, id: "m2", funding_award_id: "soon", status: "scheduled" },
+    ];
+    use(db);
+    await renderPage();
+    expect(listed("Must be obligated")).toEqual(["Award soon"]);
+    expect((await csv()).lines.find((line) => line.includes("Award late"))).toContain(",2026-11-02,");
+  });
+
+  it("reads past the server's row limit", async () => {
+    const db = database();
+    db.funding_awards = Array.from({ length: 450 }, (_, index) => awardRow(String(index).padStart(3, "0")));
+    use(db);
+    expect((await csv()).lines).toHaveLength(451);
+  });
+
+  it.each(["funding_awards", "project_milestones", "workspaces"])("makes no sheet and no file when %s fails to read", async (table) => {
+    use(database(), { [table]: "permission denied" });
+    await renderPage();
+    const { response } = await csv();
+
+    expect(screen.getByRole("alert")).toHaveTextContent("no sheet was made");
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(screen.queryByRole("link", { name: /CSV/ })).toBeNull();
+    expect(document.body.textContent).not.toContain("permission denied");
+    expect(response.status).toBe(500);
+    await expect(response.json()).resolves.toMatchObject({ error: expect.stringContaining("no sheet was made") });
+    expect(audit.info).not.toHaveBeenCalled();
+  });
+
+  it("says there are no open awards", async () => {
+    const db = database();
+    db.funding_awards = [];
+    use(db);
+    await renderPage();
+    expect(screen.getByText("No open awards")).toBeInTheDocument();
+    expect(screen.queryByRole("table")).toBeNull();
+  });
+
+  it("refuses a visitor who is signed out or has no workspace", async () => {
+    createClientMock.mockResolvedValue(fakeClient(database(), {}, null));
+    expect((await csv()).response.status).toBe(401);
+    await expect(renderPage()).rejects.toThrow("redirect:/sign-in");
+
+    use(database());
+    membershipMock.mockResolvedValue({ membership: undefined, workspace: null });
+    expect((await csv()).response.status).toBe(404);
+    await renderPage();
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Grant workspace required");
+  });
+});

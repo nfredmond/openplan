@@ -1315,7 +1315,7 @@ const AWARD_FULLY_SPENT_STATUS = "fully_spent";
  * workspace. The dashboard reads both sides of today, so the item still shows
  * on its own day.
  */
-function awardSpendByDue(value: string | null): string | null {
+export function awardSpendByDue(value: string | null): string | null {
   if (!value) return null;
   const instant = new Date(value).getTime();
   if (Number.isNaN(instant)) return value;
