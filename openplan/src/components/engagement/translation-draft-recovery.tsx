@@ -63,14 +63,15 @@ export function useTranslationDrafts(scope: TranslationDraftScope) {
     const draft = old ? { ...old, text } : observed(snapshot, address, locale, text);
     remember({ ...value, entries: [...value.entries.filter(entry => translationDraftKey(entry) !== key), draft] });
   }
-  /** Fill many boxes with one stored write, so a loaded file is kept whole or reported as not kept. */
+  /**
+   * Fill many boxes with one stored write, so a loaded file is kept whole or reported as not kept.
+   * The caller has just checked every row against this snapshot, so each one starts from it. A draft
+   * begun under older wording would otherwise carry its old source into the save and refuse the batch.
+   */
   function setTexts(snapshot: TranslationSnapshot, rows: Array<{ address: TranslationAddress; text: string }>, locale: string): "kept" | "not_kept" | "not_ready" {
     const value = current.current; if (!ready || !value) return "not_ready";
     const entries = new Map(value.entries.map(entry => [translationDraftKey(entry), entry]));
-    for (const row of rows) {
-      const key = translationDraftKey({ ...row.address, locale }), old = entries.get(key);
-      entries.set(key, old ? { ...old, text: row.text } : observed(snapshot, row.address, locale, row.text));
-    }
+    for (const row of rows) entries.set(translationDraftKey({ ...row.address, locale }), observed(snapshot, row.address, locale, row.text));
     return remember({ ...value, entries: [...entries.values()] }) ? "kept" : "not_kept";
   }
   function clearConfirmed(pending: PendingTranslation) {

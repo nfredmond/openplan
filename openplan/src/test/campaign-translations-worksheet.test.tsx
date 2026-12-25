@@ -174,6 +174,31 @@ describe("translator worksheet in the translations panel", () => {
     expect(boxes()[0].value).toBe("SYNTHETIC corrected translation");
   });
 
+  it("starts a loaded row from the current wording when an older draft sits in its box", async () => {
+    const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({ kind: "conflict" }), { status: 409 }));
+    const view = render(<CampaignTranslationsPanel {...props()} />);
+    fireEvent.change(boxes()[1], { target: { value: "SYNTHETIC typed before the rewording" } });
+    view.unmount();
+
+    const reworded = campaign();
+    reworded.categories[0].label = "SYNTHETIC reworded topic";
+    render(<CampaignTranslationsPanel {...props(reworded)} />);
+    await waitFor(() => expect(boxes()[1].value).toBe("SYNTHETIC typed before the rewording"));
+    // This worksheet was downloaded after the rewording, so its row matches the page.
+    choose(filledWorksheet(downloaded("es", reworded), { [topicKey(0)]: "SYNTHETIC tema nuevo" }));
+    const region = await check();
+    expect(await region.findByText("1 will replace unsaved wording typed on this page.")).toBeVisible();
+    fireEvent.click(region.getByRole("button", { name: "Load 1 translation" }));
+    expect(boxes()[1].value).toBe("SYNTHETIC tema nuevo");
+
+    const [saveBox] = screen.getAllByRole("button", { name: "Save as our wording" }).filter((button) => !(button as HTMLButtonElement).disabled);
+    fireEvent.click(saveBox);
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    const body: TranslationWriteIntent = JSON.parse(String((fetch.mock.calls[0][1] as RequestInit).body));
+    expect(body.entries).toHaveLength(1);
+    expect(body.entries[0]).toMatchObject({ entityId: id(100), text: "SYNTHETIC tema nuevo", expectedSource: { text: "SYNTHETIC reworded topic" } });
+  });
+
   it("refuses a file with a key from another campaign and offers nothing to load", async () => {
     render(<CampaignTranslationsPanel {...props()} />);
     choose(filledWorksheet(downloaded(), tenWords, (records) => { records[4][0] = `category:${id(999)}:label`; }));
