@@ -21,7 +21,10 @@ import type { WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 const PACIFIC: WorkspaceCalendar = { timeZone: "America/Los_Angeles", source: "workspace_setting" };
 const NO_ZONE_SET: WorkspaceCalendar = { timeZone: "UTC", source: "utc_fallback" };
 
-function render(calendar: WorkspaceCalendar | null | undefined): string {
+function render(
+  calendar: WorkspaceCalendar | null | undefined,
+  cycle: Partial<RtpExportHtmlInput["cycle"]> = {}
+): string {
   const input: RtpExportHtmlInput = {
     priorityCriteria: [],
     cycle: {
@@ -39,6 +42,7 @@ function render(calendar: WorkspaceCalendar | null | undefined): string {
       public_review_close_at: "2027-05-21T06:59:00.000Z",
       summary: "A plan for the region.",
       updated_at: "2026-12-20T01:30:00.000Z",
+      ...cycle,
     },
     chapters: [],
     linkedProjects: [],
@@ -146,5 +150,38 @@ describe("the RTP document's words", () => {
     expect(text).toContain("Cycle status: Public Review This plan is not adopted yet.");
     expect(text).toContain("Adoption and compliance chapter: Missing This plan has no adoption or compliance chapter.");
     expect(text).toContain("Chapters: 0 of 0 complete or ready for review This plan has no chapters yet.");
+  });
+
+  it("says a setup item is not recorded, without telling staff to add it", () => {
+    const text = readerText(
+      render(PACIFIC, {
+        status: "draft",
+        adoption_target_date: null,
+        public_review_open_at: null,
+        public_review_close_at: null,
+      })
+    );
+    expect(text).toContain("In progress Not recorded: adoption target, public review window.");
+    expect(text).toContain("Setup still needed · Not recorded: adoption target, public review window.");
+    expect(text).toContain("Adoption target Not recorded");
+    expect(text).toContain("Public review window Not recorded");
+    // What is recorded still prints as it did.
+    expect(text).toContain("Geography label Ready Example region");
+    expect(text).toContain("Horizon years Ready 2027–2050");
+    for (const gone of [
+      "Add a target board adoption date",
+      "Add the dates public review opens and closes",
+      "Add the area this plan covers",
+      "Add the first and last year of the plan",
+    ]) {
+      expect(text, gone).not.toContain(gone);
+    }
+  });
+
+  it("still says the setup is complete when nothing is missing", () => {
+    const text = readerText(render(PACIFIC, { status: "draft" }));
+    expect(text).toContain("Setup complete The plan area, years and dates are set.");
+    expect(text).toContain("Ready to start · The plan area, years and dates are set.");
+    expect(text).not.toContain("Not recorded:");
   });
 });

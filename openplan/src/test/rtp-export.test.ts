@@ -159,7 +159,7 @@ describe("buildRtpExportHtml", () => {
 
     expect(html).toContain("Comment-response foundation ready");
     expect(html).toContain("5 approved comments are ready for packet handoff");
-    expect(html).toContain("1 cycle targets · 0 chapter targets · 5 ready comments · 0 pending comments");
+    expect(html).toContain("1 for the whole plan · 0 for one chapter · 5 ready comments · 0 pending comments");
   });
 
   it("exports captured RTP funding source context with explicit operator-review caveats", () => {

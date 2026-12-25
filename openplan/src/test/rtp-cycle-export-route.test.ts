@@ -293,7 +293,7 @@ describe("GET /api/rtp-cycles/[rtpCycleId]/export", () => {
     expect(html).toContain("Funding source context");
     expect(html).toContain("recorded award ceilings captured");
     // And the public-review posture card, which was also packet-only.
-    expect(html).toContain("cycle targets");
+    expect(html).toMatch(/\d+ for the whole plan · \d+ for one chapter · \d+ ready comments/);
   });
 
   /**

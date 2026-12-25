@@ -904,7 +904,7 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput): string {
   <section class="section">
     <h2>Engagement posture</h2>
     <p class="muted">${esc(`${stats.cycleTargetedCampaignCount} for the whole plan · ${stats.chapterTargetedCampaignCount} for one chapter`)}</p>
-    ${publicReviewSummary ? `<div class="card" style="margin-bottom:12px;"><h3>${esc(publicReviewSummary.label)}</h3><p>${esc(publicReviewSummary.detail)}</p><p class="muted">${esc(`${publicReviewSummary.cycleLevelCampaignCount ?? stats.cycleTargetedCampaignCount} cycle targets · ${publicReviewSummary.chapterLevelCampaignCount ?? stats.chapterTargetedCampaignCount} chapter targets · ${publicReviewSummary.readyCommentCount ?? 0} ready comments · ${publicReviewSummary.pendingCommentCount ?? 0} pending comments`)}</p></div>` : '<p class="muted">No public-review posture was supplied when this document was generated, so the comment counts below are the only account of the review period given here.</p>'}
+    ${publicReviewSummary ? `<div class="card" style="margin-bottom:12px;"><h3>${esc(publicReviewSummary.label)}</h3><p>${esc(publicReviewSummary.detail)}</p><p class="muted">${esc(`${publicReviewSummary.cycleLevelCampaignCount ?? stats.cycleTargetedCampaignCount} for the whole plan · ${publicReviewSummary.chapterLevelCampaignCount ?? stats.chapterTargetedCampaignCount} for one chapter · ${publicReviewSummary.readyCommentCount ?? 0} ready comments · ${publicReviewSummary.pendingCommentCount ?? 0} pending comments`)}</p></div>` : '<p class="muted">No public-review posture was supplied when this document was generated, so the comment counts below are the only account of the review period given here.</p>'}
     ${campaigns.length === 0 ? '<p class="muted">No RTP-linked engagement campaigns yet.</p>' : ""}
     <ul>
       ${campaigns
@@ -922,13 +922,21 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput): string {
   }
 
   if (enabledSectionKeys.includes("adoption_readiness")) {
+    // The shared readiness summary words a missing item as an instruction to
+    // staff ("Add a target board adoption date."). A board reads this document,
+    // so it states what is not recorded and lists no next steps.
+    const readinessReason = stats.readiness.ready
+      ? stats.readiness.reason
+      : `Not recorded: ${stats.readiness.missingCheckLabels.map((label) => label.toLowerCase()).join(", ")}.`;
+    const workflowDetail =
+      stats.workflow.detail === stats.readiness.reason ? readinessReason : stats.workflow.detail;
     sections.push(`
   <section class="section">
     <h2>Adoption readiness</h2>
     <div class="card" style="margin-bottom:12px;">
       <h3>${esc(stats.readiness.label)}</h3>
-      <p>${esc(stats.readiness.reason)}</p>
-      <p class="muted">${esc(stats.workflow.label)} · ${esc(stats.workflow.detail)}</p>
+      <p>${esc(readinessReason)}</p>
+      <p class="muted">${esc(stats.workflow.label)} · ${esc(workflowDetail)}</p>
     </div>
     <div class="card" style="margin-bottom:12px;">
       <h3>Adoption record checklist</h3>
@@ -943,21 +951,21 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput): string {
     <div class="grid">
       ${stats.readiness.checks
         .map((check) => {
+          // A missing check's own detail is an instruction to staff, so it is not printed.
+          if (!check.ready) return `<div class="card"><strong>${esc(check.label)}</strong><br/>Not recorded</div>`;
           // The shared readiness check prints its dates in the server's zone
           // with no zone named. This document prints them on the workspace
           // calendar, as everywhere else in it.
-          const detail = !check.ready
-            ? check.detail
-            : check.key === "adoption_target"
+          const detail =
+            check.key === "adoption_target"
               ? formatRtpExportDay(cycle.adoption_target_date, calendar)
               : check.key === "public_review_window"
                 ? formatRtpReviewWindow(cycle.public_review_open_at, cycle.public_review_close_at, calendar)
                 : check.detail;
-          return `<div class="card"><strong>${esc(check.label)}</strong><br/>${esc(check.ready ? "Ready" : "Missing")}<br/><span class="muted">${esc(detail)}</span></div>`;
+          return `<div class="card"><strong>${esc(check.label)}</strong><br/>Ready<br/><span class="muted">${esc(detail)}</span></div>`;
         })
         .join("")}
     </div>
-    ${stats.readiness.nextSteps.length > 0 ? `<ul>${stats.readiness.nextSteps.map((item) => `<li>${esc(item)}</li>`).join("")}</ul>` : ""}
   </section>`);
   }
 
