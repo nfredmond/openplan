@@ -226,11 +226,13 @@ function readStoredBudget(supabase: ProjectSupabase, projectId: string) {
 }
 
 /** Write a budget only while the stored one is still `from`, so a concurrent change is never overwritten. */
-function writeBudget(supabase: ProjectSupabase, projectId: string, from: string | null, to: string | null) {
-  const update = supabase.from("projects").update({ budget_amount: to }).eq("id", projectId);
-  return (from === null ? update.is("budget_amount", null) : update.eq("budget_amount", from))
-    .select(BUDGET_SELECT)
-    .maybeSingle();
+async function writeBudget(supabase: ProjectSupabase, projectId: string, from: string | null, to: string | null) {
+  if (from === null) {
+    const entered = await supabase.from("projects").update({ budget_amount: to }).eq("id", projectId).is("budget_amount", null).select(BUDGET_SELECT).maybeSingle();
+    return entered;
+  }
+  const changed = await supabase.from("projects").update({ budget_amount: to }).eq("id", projectId).eq("budget_amount", from).select(BUDGET_SELECT).maybeSingle();
+  return changed;
 }
 
 /**

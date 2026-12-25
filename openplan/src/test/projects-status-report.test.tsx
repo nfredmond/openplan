@@ -161,7 +161,7 @@ describe("project status report", () => {
     expect(budgeted).toHaveTextContent("$100,000");
     expect(budgeted).toHaveTextContent("$25,000");
     expect(budgeted).toHaveTextContent("25%");
-    expect(lines.find((line) => line.startsWith("Project 01,"))).toContain(",None,None,0,0,100000,25000,25,Project budget,2026-12-01,");
+    expect(lines.find((line) => line.startsWith("Project 01,"))).toContain(",None,None,0,0,100000,25000,,25,Project budget,2026-12-01,");
   });
 
   it("keeps spending visible on a project with no budget", async () => {
@@ -169,7 +169,7 @@ describe("project status report", () => {
     db.project_spend_entries.push({ id: "z", project_id: pid(3), deliverable_id: null, amount: "40.50", entry_date: "2026-01-01" });
     use(db);
     const { lines } = await csv();
-    expect(lines.find((line) => line.startsWith("Project 03,"))).toMatch(/"Not available: No budget entered[^"]*",40\.5,"Not available: No budget/);
+    expect(lines.find((line) => line.startsWith("Project 03,"))).toMatch(/Not available: No budget entered[^,]*,40\.5,,Not available: No budget/);
   });
 
   it("neutralizes a project name a spreadsheet would run", async () => {

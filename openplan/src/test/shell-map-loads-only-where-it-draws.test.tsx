@@ -38,7 +38,8 @@ vi.mock("@/lib/workspaces/current", async (original) => ({
   loadWorkspaceContext: async () => ({ membership: { workspace_id: "ws-1", role: "owner" }, workspace: null, options: [] }),
 }));
 
-vi.mock("@/components/cartographic/cartographic-map-backdrop", () => {
+/** Registered again before each test: Vitest runs a mock's factory once, so a later test would count no import. */
+const countBackdropImports = () => vi.doMock("@/components/cartographic/cartographic-map-backdrop", () => {
   state.backdropImported += 1;
   return {
     CartographicMapBackdrop: ({ workspaceId, homeMapView }: { workspaceId?: string | null; homeMapView?: unknown }) => (
@@ -63,6 +64,7 @@ async function renderLoader(pathname: string, homeMapView?: Promise<HomeMapView 
 
 beforeEach(() => {
   vi.resetModules();
+  countBackdropImports();
   state.backdropImported = 0;
   delete document.body.dataset.mapOwner;
 });
