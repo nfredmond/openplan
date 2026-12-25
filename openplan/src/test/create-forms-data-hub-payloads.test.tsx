@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DataHubRecordComposer } from "@/components/data-hub/data-hub-record-composer";
+import type { WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 /**
  * THE REQUEST BODY, FIELD FOR FIELD, ACROSS A PRESENTATION CHANGE.
@@ -17,7 +18,8 @@ import { DataHubRecordComposer } from "@/components/data-hub/data-hub-record-com
  *
  *   1. `rowCount` / `recordsWritten` go as NUMBERS or not at all, never as the
  *      empty string a blank number input actually holds;
- *   2. `startedAt` / `completedAt` are converted to ISO, and omitted when blank;
+ *   2. `startedAt` / `completedAt` are converted to ISO on the workspace's
+ *      clock, and omitted when blank;
  *   3. `relationshipType` is sent only when a project was chosen — otherwise it
  *      names a relationship to nothing;
  *   4. `thematicMetricKey` / `thematicMetricLabel` are sent only when the
@@ -50,13 +52,18 @@ const DATASET_ID = "44444444-4444-4444-8444-444444444444";
 
 const fetchMock = vi.fn();
 
-function renderComposer() {
+/** A zone that is neither UTC nor likely to be the machine's own, so a time read on the wrong clock shows. */
+const CENTRAL: WorkspaceCalendar = { timeZone: "America/Chicago", source: "workspace_setting" };
+
+function renderComposer(props: Partial<Parameters<typeof DataHubRecordComposer>[0]> = {}) {
   render(
     <DataHubRecordComposer
       workspaceId={WORKSPACE_ID}
       connectors={[{ id: CONNECTOR_ID, label: "Census ACS" }]}
       projects={[{ id: PROJECT_ID, label: "Downtown Mobility" }]}
       datasets={[{ id: DATASET_ID, label: "Equity indicators", connectorId: CONNECTOR_ID }]}
+      calendar={CENTRAL}
+      {...props}
     />
   );
 }
@@ -286,8 +293,8 @@ describe("Data Hub composer: the request body survived the move to guided flows"
     openSheet(/log a refresh run/i, "data-hub-refresh-job");
 
     type(/^job name$/i, "Weekly ACS refresh check");
-    type(/^connector \(optional\)$/i, CONNECTOR_ID);
-    type(/^dataset \(optional\)$/i, DATASET_ID);
+    type(/^connector$/i, CONNECTOR_ID);
+    type(/^dataset$/i, DATASET_ID);
     next();
 
     type(/job type/i, "backfill");
@@ -300,6 +307,8 @@ describe("Data Hub composer: the request body survived the move to guided flows"
     type(/finished at/i, "2026-08-01T10:15");
     type(/initiating user or process/i, "nightly cron");
     type(/failure details/i, "Upstream returned 503 twice.");
+    // The step names the clock the two times are read on.
+    expect(sheet(current).getByText(/Times use America\/Chicago\./)).toBeInTheDocument();
 
     submit(/add refresh job/i);
 
@@ -318,8 +327,26 @@ describe("Data Hub composer: the request body survived the move to guided flows"
     });
     // Zero is a real answer and must survive: "wrote nothing" is not "unknown".
     expect(body.recordsWritten).toBe(0);
-    expect(String(body.startedAt)).toMatch(/^\d{4}-\d{2}-\d{2}T.*Z$/);
-    expect(String(body.completedAt)).toMatch(/^\d{4}-\d{2}-\d{2}T.*Z$/);
+    // Read on the workspace's clock (Central, five hours behind UTC in
+    // August), not the browser's: 9:30 a.m. typed is 9:30 a.m. there.
+    expect(body.startedAt).toBe("2026-08-01T14:30:00.000Z");
+    expect(body.completedAt).toBe("2026-08-01T15:15:00.000Z");
+  });
+
+  it("reads run times as UTC, and says so, when the workspace calendar could not be read", async () => {
+    renderComposer({ calendar: null });
+    openSheet(/log a refresh run/i, "data-hub-refresh-job");
+
+    type(/^job name$/i, "Clockless");
+    type(/^dataset$/i, DATASET_ID);
+    next();
+    next();
+    type(/started at/i, "2026-08-01T09:30");
+    expect(sheet(current).getByText(/Times use UTC, workspace calendar unavailable\./)).toBeInTheDocument();
+
+    submit(/add refresh job/i);
+
+    expect((await sentBody()).startedAt).toBe("2026-08-01T09:30:00.000Z");
   });
 
   it("omits the times entirely when a run is recorded after the fact", async () => {
@@ -327,6 +354,7 @@ describe("Data Hub composer: the request body survived the move to guided flows"
     openSheet(/log a refresh run/i, "data-hub-refresh-job");
 
     type(/^job name$/i, "Recorded later");
+    type(/^dataset$/i, DATASET_ID);
     next();
     next();
 
@@ -379,5 +407,106 @@ describe("Data Hub composer: the request body survived the move to guided flows"
     expect(alert).toHaveTextContent("Data Hub schema is not available yet");
     expect(alert).toHaveTextContent("The connectors table does not exist in this deployment.");
     expect(alert).toHaveTextContent("Apply the latest Supabase migrations, then try again.");
+  });
+
+  /** The sentence under its own control, and again in the sheet's alert. */
+  function expectFieldProblem(label: RegExp, sentence: RegExp) {
+    const control = sheet(current).getByLabelText(label);
+    expect(control).toHaveAttribute("aria-invalid", "true");
+    const beside = document.getElementById(String(control.getAttribute("aria-describedby")));
+    expect(beside).toHaveTextContent(sentence);
+  }
+
+  it("stops a dataset with free text for an address or a negative row count, beside the field", async () => {
+    renderComposer();
+    openSheet(/add a dataset/i, "data-hub-dataset");
+    type(/^dataset name$/i, "Counts");
+    next();
+    next();
+    next();
+
+    type(/^source url$/i, "not a link");
+    type(/row count/i, "-5");
+    submit(/add dataset/i);
+    expectFieldProblem(/^source url$/i, /Enter a full web address, such as https:\/\/example\.org\/data\./);
+    expect(fetchMock).not.toHaveBeenCalled();
+    // What was typed is still there to correct.
+    expect(sheet(current).getByLabelText(/^source url$/i)).toHaveValue("not a link");
+
+    type(/^source url$/i, "https://example.org/counts.csv");
+    submit(/add dataset/i);
+    expectFieldProblem(/row count/i, /Row count must be a whole number, zero or more\./);
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    type(/row count/i, "5");
+    submit(/add dataset/i);
+    expect(await sentBody()).toMatchObject({ sourceUrl: "https://example.org/counts.csv", rowCount: 5 });
+  });
+
+  it("stops a map layer that does not fit the geographic level on its own step", async () => {
+    renderComposer();
+    openSheet(/add a dataset/i, "data-hub-dataset");
+    type(/^dataset name$/i, "Tract table");
+    next();
+    // Geographic level is left at Corridor.
+    next();
+
+    type(/map layer/i, "analysis_tracts");
+    type(/map color variable/i, "pctMinority");
+    next();
+
+    expectFieldProblem(/map layer/i, /Census tracts need the geographic level Tract\./);
+    expect(sheet(current).queryByLabelText(/^source url$/i)).toBeNull();
+  });
+
+  it("asks what a refresh run refreshed before leaving the first step", async () => {
+    renderComposer();
+    openSheet(/log a refresh run/i, "data-hub-refresh-job");
+    type(/^job name$/i, "Weekly check");
+    next();
+
+    expectFieldProblem(/^connector$/i, /Choose a connector or a dataset\./);
+    // Still on the step that holds both lists.
+    expect(sheet(current).queryByLabelText(/job status/i)).toBeNull();
+
+    type(/^dataset$/i, DATASET_ID);
+    next();
+    expect(sheet(current).getByLabelText(/job status/i)).toBeInTheDocument();
+  });
+
+  it("says to add a connector or dataset first when the workspace has neither", async () => {
+    renderComposer({ connectors: [], datasets: [] });
+    openSheet(/log a refresh run/i, "data-hub-refresh-job");
+    type(/^job name$/i, "Weekly check");
+    next();
+
+    expectFieldProblem(/^connector$/i, /Add a connector or a dataset first, then log the run\./);
+  });
+
+  it("refuses a run that finished before it started, and sends it once the times are in order", async () => {
+    renderComposer();
+    openSheet(/log a refresh run/i, "data-hub-refresh-job");
+    type(/^job name$/i, "Backwards");
+    type(/^connector$/i, CONNECTOR_ID);
+    next();
+    type(/rows written/i, "-1");
+    next();
+    expectFieldProblem(/rows written/i, /Rows written must be a whole number, zero or more\./);
+    type(/rows written/i, "12");
+    next();
+
+    type(/started at/i, "2026-12-20T10:00");
+    type(/finished at/i, "2026-12-10T10:00");
+    submit(/add refresh job/i);
+    expectFieldProblem(/finished at/i, /Finish time must be the same as or after the start time\./);
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    type(/finished at/i, "2026-12-20T10:00");
+    submit(/add refresh job/i);
+    expect(await sentBody()).toMatchObject({
+      startedAt: "2026-12-20T16:00:00.000Z",
+      completedAt: "2026-12-20T16:00:00.000Z",
+      recordsWritten: 12,
+    });
   });
 });

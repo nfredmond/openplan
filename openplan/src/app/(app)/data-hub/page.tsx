@@ -50,7 +50,11 @@ import {
 import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
 import { moduleMetadata } from "@/lib/ui/page-title";
 import { ReadFailureLog, type ReadResultLike } from "@/lib/ui/read-failures";
-import { todayInWorkspace } from "@/lib/time/workspace-calendar";
+import {
+  formatWorkspaceRecordTime,
+  todayInWorkspace,
+  type WorkspaceCalendar,
+} from "@/lib/time/workspace-calendar";
 
 export const metadata = moduleMetadata("Data hub");
 
@@ -151,10 +155,14 @@ function titleize(value: string | null | undefined): string {
     .join(" ");
 }
 
-function fmtDateTime(value: string | null | undefined): string {
-  if (!value) return "Unknown";
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString("en-US");
+/**
+ * A stored time on the workspace's clock, with the zone named. Formatting on
+ * the server's own clock showed 10:00 a.m. as 8:00 a.m. to a planner two zones
+ * east of the server, with nothing to say which clock it was.
+ */
+function recordTimeFormatter(calendar: WorkspaceCalendar | null) {
+  return (value: string | null | undefined): string =>
+    value ? formatWorkspaceRecordTime(value, calendar) : "Unknown";
 }
 
 function toneForConnectorStatus(status: string): "info" | "success" | "warning" | "danger" | "neutral" {
@@ -471,7 +479,14 @@ export default async function DataHubPage() {
    * whether the schedule in the adopted feed has expired.
    */
   // Whether a schedule has ended is judged on the workspace's calendar day.
-  const todayIso = (await todayInWorkspace(supabase, workspaceId)).today;
+  const loadedCalendar = await todayInWorkspace(supabase, workspaceId);
+  const todayIso = loadedCalendar.today;
+  // A calendar that could not be read is UTC and says so, in the list and in
+  // the run form alike.
+  const workspaceCalendar: WorkspaceCalendar | null = loadedCalendar.readError
+    ? null
+    : { timeZone: loadedCalendar.timeZone, source: loadedCalendar.source };
+  const fmtDateTime = recordTimeFormatter(workspaceCalendar);
   const transitFeedCard = describeTransitFeedRegistry({
     workspaceId,
     readFailed: Boolean(transitFeedsResult.error),
@@ -698,7 +713,7 @@ export default async function DataHubPage() {
                       <div className="space-y-1.5">
                         <div className="flex flex-wrap items-start justify-between gap-3">
                           <h3 className="module-record-title">{connector.display_name}</h3>
-                          <p className="module-record-stamp">Updated {fmtDateTime(connector.updated_at)}</p>
+                          <p className="module-record-stamp min-w-0 max-w-full shrink whitespace-normal [overflow-wrap:anywhere]">Updated {fmtDateTime(connector.updated_at)}</p>
                         </div>
                         <p className="module-record-summary line-clamp-2">
                           {connector.description || "No description yet."}
@@ -828,7 +843,7 @@ export default async function DataHubPage() {
                         <div className="space-y-1.5">
                           <div className="flex flex-wrap items-start justify-between gap-3">
                             <h3 className="module-record-title text-[1.04rem]">{dataset.name}</h3>
-                            <p className="module-record-stamp">Updated {fmtDateTime(dataset.updated_at)}</p>
+                            <p className="module-record-stamp min-w-0 max-w-full shrink whitespace-normal [overflow-wrap:anywhere]">Updated {fmtDateTime(dataset.updated_at)}</p>
                           </div>
                           <p className="module-record-summary line-clamp-2">
                             {dataset.coverage_summary || dataset.notes || "No description yet."}
@@ -981,7 +996,9 @@ export default async function DataHubPage() {
                         <div className="space-y-1.5">
                           <div className="flex flex-wrap items-start justify-between gap-3">
                             <h3 className="module-record-title">{job.job_name}</h3>
-                            <p className="module-record-stamp">Started {fmtDateTime(job.started_at || job.created_at)}</p>
+                            <p className="module-record-stamp min-w-0 max-w-full shrink whitespace-normal [overflow-wrap:anywhere]">
+                              {job.started_at ? "Started" : "Logged"} {fmtDateTime(job.started_at || job.created_at)}
+                            </p>
                           </div>
                           <p className="module-record-summary line-clamp-2">
                             {dataset
@@ -1046,6 +1063,7 @@ export default async function DataHubPage() {
                       connectorId: dataset.connector_id,
                     }))
               }
+              calendar={workspaceCalendar}
             />
           </div>
         )}

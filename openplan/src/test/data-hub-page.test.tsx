@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import type { ComponentPropsWithoutRef } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -283,6 +283,64 @@ describe("DataHubPage", () => {
     expect(screen.queryByText("Registry only")).toBeNull();
     expect(screen.queryByText("Manual dataset")).toBeNull();
     expect(screen.getByText("Connector unavailable")).toBeInTheDocument();
+  });
+
+  it("shows record times on the workspace's clock, names the zone, and hands it to the run form", async () => {
+    tableResults = {
+      workspaces: { data: { time_zone: "America/Chicago", home_country_code: "US" }, error: null },
+      data_connectors: {
+        data: [{ ...CONNECTOR, id: "c-1", display_name: "Census", updated_at: "2026-12-20T16:00:00.000Z" }],
+        error: null,
+      },
+      data_refresh_jobs: {
+        data: [
+          {
+            id: "j-1", job_name: "Weekly check", job_type: "refresh", status: "queued", refresh_mode: "manual",
+            dataset_id: null, connector_id: "c-1", started_at: "2026-12-20T16:00:00.000Z",
+            completed_at: "2026-12-20T17:30:00.000Z", created_at: "2026-12-21T00:00:00.000Z",
+          },
+          {
+            id: "j-2", job_name: "No start given", job_type: "refresh", status: "queued", refresh_mode: "manual",
+            dataset_id: null, connector_id: "c-1", started_at: null, completed_at: null,
+            created_at: "2026-12-21T06:00:00.000Z",
+          },
+        ],
+        error: null,
+      },
+    };
+
+    await renderPage();
+
+    // 16:00 UTC is 10:00 in Chicago in December, whatever clock the server runs on.
+    expect(screen.getByText("Updated December 20, 2026 at 10:00 (America/Chicago)")).toBeInTheDocument();
+    expect(screen.getByText("Started December 20, 2026 at 10:00 (America/Chicago)")).toBeInTheDocument();
+    expect(screen.getByText("Completed December 20, 2026 at 11:30 (America/Chicago)")).toBeInTheDocument();
+    // A run with no start time is not given one: the time shown is when it was logged.
+    expect(screen.getByText("Logged December 21, 2026 at 00:00 (America/Chicago)")).toBeInTheDocument();
+    expect(composerProps?.calendar).toEqual({ timeZone: "America/Chicago", source: "workspace_setting" });
+  });
+
+  it("labels times as UTC when the workspace has no time zone, or its calendar could not be read", async () => {
+    const connectors = {
+      data: [{ ...CONNECTOR, id: "c-1", display_name: "Census", updated_at: "2026-12-20T16:00:00.000Z" }],
+      error: null,
+    };
+    tableResults = { workspaces: { data: { time_zone: null, home_country_code: "US" }, error: null }, data_connectors: connectors };
+
+    await renderPage();
+
+    expect(screen.getByText("Updated December 20, 2026 at 16:00 (UTC, no workspace time zone set)")).toBeInTheDocument();
+    expect(composerProps?.calendar).toEqual({ timeZone: "UTC", source: "utc_fallback" });
+
+    cleanup();
+    tableResults = { workspaces: { data: null, error: { message: "timeout" } }, data_connectors: connectors };
+
+    await renderPage();
+
+    expect(
+      screen.getByText("Updated December 20, 2026 at 16:00 (UTC, workspace calendar unavailable)")
+    ).toBeInTheDocument();
+    expect(composerProps?.calendar).toBeNull();
   });
 
   it("keeps an uninstalled database update separate from a failed read", async () => {
