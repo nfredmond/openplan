@@ -491,15 +491,15 @@ const SECTION_TEMPLATES: Record<ReportType, ReportSectionTemplate[]> = {
 /** Exported so the section-drift guard can compare it with the exporter's own set. */
 export const RTP_SECTION_TEMPLATES: Partial<Record<ReportType, ReportSectionTemplate[]>> = {
   board_packet: [
-    { sectionKey: "cycle_overview", title: "Cycle overview", enabled: true, sortOrder: 0 },
-    { sectionKey: "chapter_digest", title: "Chapter digest", enabled: true, sortOrder: 1 },
+    { sectionKey: "cycle_overview", title: "Plan overview", enabled: true, sortOrder: 0 },
+    { sectionKey: "chapter_digest", title: "Chapters", enabled: true, sortOrder: 1 },
     { sectionKey: "financial_element", title: "Financial element", enabled: true, sortOrder: 2 },
     { sectionKey: "project_lists", title: "Project lists", enabled: true, sortOrder: 3 },
-    { sectionKey: "portfolio_posture", title: "Portfolio posture", enabled: true, sortOrder: 4 },
-    { sectionKey: "engagement_posture", title: "Engagement posture", enabled: true, sortOrder: 5 },
+    { sectionKey: "portfolio_posture", title: "Priorities and funding", enabled: true, sortOrder: 4 },
+    { sectionKey: "engagement_posture", title: "Public engagement", enabled: true, sortOrder: 5 },
     { sectionKey: "comment_response", title: "Comment-response record", enabled: true, sortOrder: 6 },
-    { sectionKey: "adoption_readiness", title: "Adoption readiness", enabled: true, sortOrder: 7 },
-    { sectionKey: "appendix_references", title: "Appendix and references", enabled: true, sortOrder: 8 },
+    { sectionKey: "adoption_readiness", title: "Adoption status", enabled: true, sortOrder: 7 },
+    { sectionKey: "appendix_references", title: "Appendix", enabled: true, sortOrder: 8 },
   ],
 };
 

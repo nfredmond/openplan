@@ -126,6 +126,12 @@ describe("the RTP document's words", () => {
       "completeness backstop",
       "chapter-targeted",
       "cycle-targeted",
+      "Operator",
+      "operator",
+      "artifact",
+      "packet",
+      "posture",
+      "claim-grade",
     ]) {
       expect(html, gone).not.toContain(gone);
     }
@@ -135,7 +141,7 @@ describe("the RTP document's words", () => {
     const text = readerText(render(PACIFIC));
     expect(text).toContain("At a glance");
     expect(text).toContain("0/0 chapters complete or ready");
-    expect(text).toContain("2 engagement targets attached");
+    expect(text).toContain("2 engagement campaigns");
     expect(text).toContain("1 for the whole plan · 1 for one chapter");
     expect(text).toMatch(/Draft plan open house · Open · Map Comment · for the whole plan/);
     expect(text).toMatch(/Transit chapter survey · Open · Survey · for one chapter/);
@@ -143,7 +149,7 @@ describe("the RTP document's words", () => {
 
   it("states what is missing from the adoption record without telling staff what to do", () => {
     const text = readerText(render(PACIFIC));
-    expect(text).toContain("Cycle status: Public Review This plan is not adopted yet.");
+    expect(text).toContain("Plan status: Public Review This plan is not adopted yet.");
     expect(text).toContain("Adoption and compliance chapter: Missing This plan has no adoption or compliance chapter.");
     expect(text).toContain("Chapters: 0 of 0 complete or ready for review This plan has no chapters yet.");
   });

@@ -2352,7 +2352,7 @@ function engagementSummaryMarkup(data: EngagementMarkupContext): string {
  * stays with what follows it. No rule forces a new page: the appendix once
  * did, and left a page holding one small box ahead of it.
  */
-const REPORT_DOCUMENT_STYLES = `
+export const REPORT_DOCUMENT_STYLES = `
       :root { color-scheme: light; }
       * { box-sizing: border-box; }
       body { margin: 0; background: #f3f0e8; color: #13222b; font-family: Georgia, "Times New Roman", serif; }

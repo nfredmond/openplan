@@ -388,7 +388,8 @@ export type RtpExportComposition =
     };
 
 export type RtpExportPresentation = {
-  titleSuffix: string;
+  /** The report's own title, or null when no report is behind the document. */
+  documentTitle: string | null;
   composition: RtpExportComposition;
 };
 
@@ -980,7 +981,7 @@ export async function buildRtpCycleExportInput(input: {
       options: {
         sectionKeys,
         composition: presentation.composition.kind,
-        titleSuffix: presentation.titleSuffix,
+        documentTitle: presentation.documentTitle,
         publicReviewSummary: {
           ...publicReviewSummary,
           cycleLevelCampaignCount,
@@ -990,8 +991,6 @@ export async function buildRtpCycleExportInput(input: {
         },
         modelingEvidence,
         fundingSnapshot: portfolioFundingSnapshot,
-        fundingProfileScans,
-        fundingSourceContextReadiness,
         fiscalConstraint,
         horizonBands: financialElement.bands,
         transcriptions,
