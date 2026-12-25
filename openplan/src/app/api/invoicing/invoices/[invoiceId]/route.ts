@@ -533,15 +533,16 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       // Both projections must compare the same invoice fields and confirm a
       // single changed row. A concurrent date edit also invalidates the review.
       const guardedUpdate = async (columns: typeof INVOICE_SELECT | typeof INVOICE_SELECT_LEGACY) => {
-        const update = supabase.from("billing_invoice_records").update(updatePayload)
+        const result = await supabase.from("billing_invoice_records").update(updatePayload)
           .eq("id", invoice.id)
           .filter("project_id", invoice.project_id == null ? "is" : "eq", invoice.project_id ?? null)
           .filter("funding_award_id", invoice.funding_award_id == null ? "is" : "eq", invoice.funding_award_id ?? null)
           .filter("status", invoice.status == null ? "is" : "eq", invoice.status ?? null)
           .filter("workspace_id", invoice.workspace_id == null ? "is" : "eq", invoice.workspace_id ?? null)
           .filter("amount", invoice.amount == null ? "is" : "eq", invoice.amount ?? null)
-          .filter("invoice_date", invoice.invoice_date == null ? "is" : "eq", invoice.invoice_date ?? null);
-        const result = await (editedFrom ? update.filter("updated_at", "eq", editedFrom) : update)
+          .filter("invoice_date", invoice.invoice_date == null ? "is" : "eq", invoice.invoice_date ?? null)
+          // An edit also has to match the version the planner was reading.
+          .match(editedFrom ? { updated_at: editedFrom } : {})
           .select(columns)
           .single();
         if (writeMatchedNoRows(result)) {

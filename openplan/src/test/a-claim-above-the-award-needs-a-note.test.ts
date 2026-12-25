@@ -75,6 +75,7 @@ function from(table: string) {
         const query = {
           eq(field: string, value: unknown) { updateFilter("eq", field, value); return this; },
           filter(field: string, operator: string, value: unknown) { updateFilter(operator, field, value); return this; },
+          match(values: Record<string, unknown>) { for (const [field, value] of Object.entries(values)) updateFilter("eq", field, value); return this; },
           select(columns: string) {
             updateSelect(columns);
             return { single: async () => ({ data: updateError || !updateMatched ? null : { ...invoiceRow, ...payload }, error: updateError }) };

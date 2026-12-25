@@ -87,7 +87,7 @@ describe("PATCH /api/invoicing/invoices/[invoiceId]", () => {
     createServiceRoleClientMock.mockReset();
     awardClaimsLimit.mockResolvedValue({ data: [], count: 0, error: null });
     calendarRead.mockResolvedValue({ data: { time_zone: "America/Los_Angeles", home_country_code: "US" }, error: null });
-    const conditions = { eq: billingInvoicesUpdateEqMock, filter: billingInvoicesUpdateFilterMock, select: billingInvoicesUpdateSelectMock };
+    const conditions = { eq: billingInvoicesUpdateEqMock, filter: billingInvoicesUpdateFilterMock, match: () => conditions, select: billingInvoicesUpdateSelectMock };
     billingInvoicesUpdateEqMock.mockReturnValue(conditions);
     billingInvoicesUpdateFilterMock.mockReturnValue(conditions);
     createApiAuditLoggerMock.mockReturnValue(mockAudit);
@@ -607,6 +607,10 @@ describe("PATCH /api/invoicing/invoices/[invoiceId]", () => {
           },
           filter(column: string, operator: string, value: unknown) {
             billingInvoicesUpdateFilterMock(column, operator, value); conditions.push([column, operator, value]); return this;
+          },
+          match(values: Record<string, unknown>) {
+            for (const [column, value] of Object.entries(values)) conditions.push([column, "eq", value]);
+            return this;
           },
           select(columns: string) {
             billingInvoicesUpdateSelectMock(columns);

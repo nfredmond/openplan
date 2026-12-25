@@ -73,6 +73,7 @@ function fixture(action: AssistantQuickLinkExecuteAction, existingProfile = fals
       select: (columns: string) => { selects.push({ table, columns }); return q; },
       eq: (column: string, value: unknown) => { if (write) filters.push([table, column, "eq", value]); return q; },
       filter: (column: string, operator: string, value: unknown) => { filters.push([table, column, operator, value]); return q; },
+      match: (values: Record<string, unknown>) => { for (const [column, value] of Object.entries(values)) filters.push([table, column, "eq", value]); return q; },
       insert: (value: Record<string, unknown>) => mutate("insert", value), upsert: (value: Record<string, unknown>) => mutate("upsert", value), update: (value: Record<string, unknown>) => mutate("update", value),
       single: async () => read(), maybeSingle: async () => read(),
     };
