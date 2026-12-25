@@ -214,6 +214,25 @@ function Comparison({
   );
 }
 
+/** The policy form's number boxes, in the order they appear, named as a refusal names them. */
+const POLICY_NUMBER_LABELS = {
+  minorityThresholdPct: "minority threshold",
+  lowIncomeThresholdPct: "low-income threshold",
+  disparateImpactThresholdPct: "disparate-impact threshold",
+  disproportionateBurdenThresholdPct: "disproportionate-burden threshold",
+  standardPeakHeadwayMinutes: "peak headway",
+  standardSpanHours: "span",
+} as const;
+type PolicyNumberField = keyof typeof POLICY_NUMBER_LABELS;
+const POLICY_NUMBER_FIELDS = Object.keys(POLICY_NUMBER_LABELS) as PolicyNumberField[];
+/** A tract threshold is sent only when its definition is a fixed percentage. */
+const FIXED_THRESHOLD_METHOD: Partial<Record<PolicyNumberField, "minorityDefinitionMethod" | "lowIncomeDefinitionMethod">> = {
+  minorityThresholdPct: "minorityDefinitionMethod",
+  lowIncomeThresholdPct: "lowIncomeDefinitionMethod",
+};
+// `parseFloat` read "1,000" as 1 and "20%" as 20.
+const PLAIN_NUMBER = /^(\d+\.?\d*|\.\d+)$/;
+
 export function TitleViServiceEquityPanel({
   workspaceId,
   today,
@@ -235,6 +254,7 @@ export function TitleViServiceEquityPanel({
   const invalidateEquity = useCallback(() => { equityGeneration.current++; }, []);
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [refusedEntry, setRefusedEntry] = useState<{ field: PolicyNumberField; text: string; message: string } | null>(null);
 
   const [form, setForm] = useState({
     adoptedOn: today,
@@ -302,14 +322,33 @@ export function TitleViServiceEquityPanel({
     return () => { active = false; invalidateEquity(); };
   }, [loadEquity, serviceDay, feedVersionRevision, invalidateEquity]);
 
-  const numberOrNull = (raw: string): number | null => {
-    const trimmed = raw.trim();
-    if (trimmed === "") return null;
-    const parsed = Number.parseFloat(trimmed);
-    return Number.isFinite(parsed) ? parsed : null;
-  };
+  // The refusal lasts until the planner changes the entry it names.
+  const refused = refusedEntry && form[refusedEntry.field] === refusedEntry.text ? refusedEntry : null;
 
   async function adopt() {
+    // Read every box first. A blank box means none is adopted. An entry that
+    // is not a number is refused: sent as blank, the new adoption would
+    // replace the current policy with no threshold and say nothing.
+    const read: Partial<Record<PolicyNumberField, number | null>> = {};
+    for (const field of POLICY_NUMBER_FIELDS) {
+      const method = FIXED_THRESHOLD_METHOD[field];
+      if (method && form[method] !== "fixed_threshold") {
+        read[field] = null;
+        continue;
+      }
+      const text = form[field].trim();
+      if (text !== "" && !PLAIN_NUMBER.test(text)) {
+        setRefusedEntry({
+          field,
+          text: form[field],
+          message: `Give the ${POLICY_NUMBER_LABELS[field]} as a plain number, with no commas or symbols.`,
+        });
+        document.getElementById(`title-vi-${field}`)?.focus();
+        return;
+      }
+      read[field] = text === "" ? null : Number(text);
+    }
+    setRefusedEntry(null);
     setSaving(true);
     setError(null);
     try {
@@ -322,19 +361,8 @@ export function TitleViServiceEquityPanel({
           adoptedBy: form.adoptedBy.trim(),
           boardActionReference: form.boardActionReference.trim() || null,
           minorityDefinitionMethod: form.minorityDefinitionMethod,
-          minorityThresholdPct:
-            form.minorityDefinitionMethod === "fixed_threshold"
-              ? numberOrNull(form.minorityThresholdPct)
-              : null,
           lowIncomeDefinitionMethod: form.lowIncomeDefinitionMethod,
-          lowIncomeThresholdPct:
-            form.lowIncomeDefinitionMethod === "fixed_threshold"
-              ? numberOrNull(form.lowIncomeThresholdPct)
-              : null,
-          disparateImpactThresholdPct: numberOrNull(form.disparateImpactThresholdPct),
-          disproportionateBurdenThresholdPct: numberOrNull(form.disproportionateBurdenThresholdPct),
-          standardPeakHeadwayMinutes: numberOrNull(form.standardPeakHeadwayMinutes),
-          standardSpanHours: numberOrNull(form.standardSpanHours),
+          ...read,
         }),
       });
       const body = (await response.json().catch(() => ({}))) as { error?: string; detail?: string };
@@ -462,6 +490,9 @@ export function TitleViServiceEquityPanel({
                 Minority threshold (%)
                 <input
                   className="mt-1 w-full rounded border border-border bg-background p-1.5 text-sm"
+                  id="title-vi-minorityThresholdPct"
+                  inputMode="decimal"
+                  aria-invalid={refused?.field === "minorityThresholdPct" || undefined}
                   value={form.minorityThresholdPct}
                   onChange={(event) =>
                     setForm((f) => ({ ...f, minorityThresholdPct: event.target.value }))
@@ -490,6 +521,9 @@ export function TitleViServiceEquityPanel({
                 Low-income threshold (%)
                 <input
                   className="mt-1 w-full rounded border border-border bg-background p-1.5 text-sm"
+                  id="title-vi-lowIncomeThresholdPct"
+                  inputMode="decimal"
+                  aria-invalid={refused?.field === "lowIncomeThresholdPct" || undefined}
                   value={form.lowIncomeThresholdPct}
                   onChange={(event) =>
                     setForm((f) => ({ ...f, lowIncomeThresholdPct: event.target.value }))
@@ -502,6 +536,9 @@ export function TitleViServiceEquityPanel({
               <input
                 className="mt-1 w-full rounded border border-border bg-background p-1.5 text-sm"
                 placeholder="Leave blank if none is adopted"
+                id="title-vi-disparateImpactThresholdPct"
+                inputMode="decimal"
+                aria-invalid={refused?.field === "disparateImpactThresholdPct" || undefined}
                 value={form.disparateImpactThresholdPct}
                 onChange={(event) =>
                   setForm((f) => ({ ...f, disparateImpactThresholdPct: event.target.value }))
@@ -513,6 +550,9 @@ export function TitleViServiceEquityPanel({
               <input
                 className="mt-1 w-full rounded border border-border bg-background p-1.5 text-sm"
                 placeholder="Leave blank if none is adopted"
+                id="title-vi-disproportionateBurdenThresholdPct"
+                inputMode="decimal"
+                aria-invalid={refused?.field === "disproportionateBurdenThresholdPct" || undefined}
                 value={form.disproportionateBurdenThresholdPct}
                 onChange={(event) =>
                   setForm((f) => ({ ...f, disproportionateBurdenThresholdPct: event.target.value }))
@@ -523,6 +563,9 @@ export function TitleViServiceEquityPanel({
               Service standard: peak headway (minutes)
               <input
                 className="mt-1 w-full rounded border border-border bg-background p-1.5 text-sm"
+                id="title-vi-standardPeakHeadwayMinutes"
+                inputMode="decimal"
+                aria-invalid={refused?.field === "standardPeakHeadwayMinutes" || undefined}
                 value={form.standardPeakHeadwayMinutes}
                 onChange={(event) =>
                   setForm((f) => ({ ...f, standardPeakHeadwayMinutes: event.target.value }))
@@ -533,6 +576,9 @@ export function TitleViServiceEquityPanel({
               Service standard: span (hours)
               <input
                 className="mt-1 w-full rounded border border-border bg-background p-1.5 text-sm"
+                id="title-vi-standardSpanHours"
+                inputMode="decimal"
+                aria-invalid={refused?.field === "standardSpanHours" || undefined}
                 value={form.standardSpanHours}
                 onChange={(event) =>
                   setForm((f) => ({ ...f, standardSpanHours: event.target.value }))
@@ -548,6 +594,11 @@ export function TitleViServiceEquityPanel({
               >
                 {saving ? "Recording…" : "Record this adoption"}
               </button>
+              {refused ? (
+                <p role="alert" className="mt-1 text-sm text-destructive">
+                  {refused.message}
+                </p>
+              ) : null}
               <p className="mt-1 text-xs text-muted-foreground">
                 Recording a new adoption supersedes the previous one and keeps it on the record, so a
                 finding stays reproducible against the policy it was measured under.

@@ -32,6 +32,7 @@ vi.mock("@/lib/operations/workspace-summary", () => ({
   loadWorkspaceOperationsSummaryForWorkspace: () => hold("operations summary", { nextCommand: null }),
 }));
 vi.mock("@/lib/invoicing/contracts/invoice-position-server", () => ({
+  assignmentInvoicePositionRestricted: async (engagementId: string) => engagementId === "contract-14",
   readAssignmentInvoicePosition: (engagementId: string) =>
     hold(engagementId, engagementId === "contract-14" ? null : invoices
       .filter((invoice) => invoice.engagement_id === engagementId)
@@ -77,10 +78,10 @@ describe("Invoices & Reimbursements loads its reads together", () => {
     expect(new Set(rounds.flat())).toEqual(new Set(contracts));
     expect(held.most).toBe(6);
     const cash = await reading;
-    // Order follows the invoices, and an unread contract or a changed invoice counts as missing.
+    // Order follows the invoices, and an unread contract or a changed invoice has no position. Only the refused contract is named as restricted.
     expect(cash.positions.map((position) => position.id)).toEqual(
       invoices.map((invoice) => invoice.id).filter((id) => id !== "invoice-3" && id !== "invoice-14")
     );
-    expect(cash).toMatchObject({ missing: 2, failed: false });
+    expect(cash).toMatchObject({ restrictedIds: ["invoice-14"], failed: false });
   });
 });

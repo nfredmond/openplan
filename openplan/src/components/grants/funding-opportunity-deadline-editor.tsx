@@ -6,42 +6,72 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { canAccessWorkspaceAction, normalizeWorkspaceRole } from "@/lib/auth/role-matrix";
 import {
+  DECISION_AFTER_CLOSING_NOTE,
   GRANT_DEADLINE_FIELDS,
   browserDeadlineTimeZone,
+  decisionFallsAfterClosing,
   grantDeadlineDraft,
   grantDeadlinePatch,
   type RecordedGrantDeadlines,
 } from "@/lib/grants/deadline-edit";
 
-type Props = RecordedGrantDeadlines & { opportunityId: string; workspaceId: string };
+type Props = RecordedGrantDeadlines & {
+  opportunityId: string;
+  workspaceId: string;
+  /** The saved decision. Once an application is in, the decision date is the funder's and may follow closing. */
+  decisionState?: string | null;
+};
 
-/** A changed record or refreshed date snapshot starts a separate editing session. */
-export function FundingOpportunityDeadlineEditor(props: Props) {
-  return <DeadlineRecord key={JSON.stringify([props.opportunityId, props.workspaceId, props.closesAt, props.decisionDueAt])} {...props} />;
+/** One record at one saved pair of dates. */
+function sessionOf(record: Pick<Props, "opportunityId" | "workspaceId">, dates: RecordedGrantDeadlines) {
+  return JSON.stringify([record.opportunityId, record.workspaceId, dates.closesAt, dates.decisionDueAt]);
 }
 
-function DeadlineRecord(props: Props) {
+export function FundingOpportunityDeadlineEditor(props: Props) {
+  const session = sessionOf(props, props);
+  const [current, setCurrent] = useState(session);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [recorded, setRecorded] = useState<RecordedGrantDeadlines>({ closesAt: props.closesAt, decisionDueAt: props.decisionDueAt });
-  const [message, setMessage] = useState<string | null>(null);
+  const [recorded, setRecorded] = useState<RecordedGrantDeadlines | null>(null);
+  // The page refresh that follows a save brings the saved dates back as a new
+  // session. The confirmation belongs to both, so it does not vanish with the old one.
+  const [saved, setSaved] = useState<{ sessions: string[]; message: string } | null>(null);
+  // A changed record or refreshed date snapshot starts a separate editing session.
+  if (current !== session) {
+    setCurrent(session);
+    setOpen(false);
+    setBusy(false);
+    setRecorded(null);
+  }
+  // Closing the form removes the button that had focus, so hand it to the summary.
+  const summary = useRef<HTMLElement>(null);
+  const close = () => {
+    setOpen(false);
+    summary.current?.focus();
+  };
   return (
     <>
       <details className="mt-4" open={open}>
-        <summary className="cursor-pointer text-sm font-semibold text-foreground" onClick={(event) => {
+        <summary ref={summary} className="cursor-pointer text-sm font-semibold text-foreground" onClick={(event) => {
           event.preventDefault();
-          if (!busy) { setMessage(null); setOpen(!open); }
+          if (!busy) { setSaved(null); setOpen(!open); }
         }}>Edit recorded dates</summary>
-        {open ? <DeadlineForm {...props} {...recorded} onBusy={setBusy} onCancel={() => setOpen(false)} onSaved={(values) => {
-          setRecorded(values); setBusy(false); setOpen(false); setMessage("Recorded dates saved.");
+        {open ? <DeadlineForm key={session} {...props} {...recorded} onBusy={setBusy} onCancel={close} onSaved={(values) => {
+          setRecorded(values); setBusy(false); close();
+          setSaved({
+            sessions: [session, sessionOf(props, values)],
+            message: decisionFallsAfterClosing(values, props.decisionState)
+              ? `Recorded dates saved. ${DECISION_AFTER_CLOSING_NOTE}`
+              : "Recorded dates saved.",
+          });
         }} /> : null}
       </details>
-      {message ? <p role="status" className="mt-3 text-sm text-emerald-700 dark:text-emerald-300">{message}</p> : null}
+      {saved?.sessions.includes(session) ? <p role="status" className="mt-3 text-sm text-emerald-700 dark:text-emerald-300">{saved.message}</p> : null}
     </>
   );
 }
 
-function DeadlineForm({ opportunityId, workspaceId, closesAt, decisionDueAt, onBusy, onCancel, onSaved }: Props & {
+function DeadlineForm({ opportunityId, workspaceId, closesAt, decisionDueAt, decisionState, onBusy, onCancel, onSaved }: Props & {
   onBusy: (busy: boolean) => void;
   onCancel: () => void;
   onSaved: (recorded: RecordedGrantDeadlines) => void;
@@ -139,6 +169,7 @@ function DeadlineForm({ opportunityId, workspaceId, closesAt, decisionDueAt, onB
           </div>
         ))}
       </div>
+      {decisionFallsAfterClosing(draft, decisionState) ? <p role="status" className="text-sm font-semibold text-amber-800 dark:text-amber-200">{DECISION_AFTER_CLOSING_NOTE}</p> : null}
       {error ? <p role="alert" className="break-words text-sm text-destructive">{error}</p> : null}
       <div className="flex flex-wrap gap-2">
         <Button type="button" disabled={access !== "write" || saving || !changed} onClick={() => void save()}>{saving ? "Saving dates…" : "Save dates"}</Button>

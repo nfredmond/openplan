@@ -208,7 +208,7 @@ const BASELINE: Readonly<Record<string, number>> = {
   // "Billing basis" field as the form that records one.
   basis: 22,
   bootstrap: 0,
-  cadence: 2,
+  cadence: 1,
   campaign: 49,
   "claim tier": 1,
   compose: 1,

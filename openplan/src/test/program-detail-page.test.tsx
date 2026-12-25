@@ -120,6 +120,7 @@ const fundingOpportunitiesEqMock = vi.fn((column: string) => {
   throw new Error(`Unexpected funding_opportunities eq column: ${column}`);
 });
 const fundingOpportunitiesSelectMock = vi.fn(() => ({ eq: fundingOpportunitiesEqMock }));
+const workspaceCalendarMock = vi.fn();
 
 const workspaceProgramsOrderMock = vi.fn();
 const projectFundingProfilesEqMock = vi.fn();
@@ -210,6 +211,9 @@ const fromMock = vi.fn((table: string) => {
   }
   if (table === "funding_opportunities") {
     return { select: fundingOpportunitiesSelectMock };
+  }
+  if (table === "workspaces") {
+    return { select: () => ({ eq: () => ({ maybeSingle: workspaceCalendarMock }) }) };
   }
   if (table === "project_funding_profiles") {
     return { select: projectFundingProfilesSelectMock };
@@ -392,6 +396,7 @@ describe("ProgramDetailPage", () => {
     campaignsWorkspaceOrderMock.mockResolvedValue({ data: [], error: null });
 
     fundingOpportunitiesProgramOrderMock.mockResolvedValue({ data: [], error: null });
+    workspaceCalendarMock.mockResolvedValue({ data: { time_zone: null, home_country_code: null }, error: null });
     fundingOpportunitiesWorkspaceOrderMock.mockResolvedValue({ data: [], error: null });
 
     workspaceProgramsOrderMock.mockResolvedValue({ data: [], error: null });
@@ -477,6 +482,44 @@ describe("ProgramDetailPage", () => {
 
     expect(screen.getByText("Queued").parentElement).toHaveTextContent("Queued6");
     expect(screen.getByText("Showing the first 4")).toBeInTheDocument();
+  });
+
+  // These dates printed on the server's clock with no zone named, so a 5 p.m.
+  // Central deadline read "11:00 PM" on a server that keeps UTC.
+  it("shows a linked opportunity's dates on the workspace's clock and names the zone", async () => {
+    workspaceCalendarMock.mockResolvedValue({ data: { time_zone: "America/Chicago", home_country_code: "US" }, error: null });
+    fundingOpportunitiesProgramOrderMock.mockResolvedValue({
+      data: [
+        {
+          id: "opportunity-1",
+          workspace_id: "workspace-1",
+          program_id: "program-1",
+          project_id: null,
+          title: "Safe streets call",
+          opportunity_status: "open",
+          decision_state: "monitor",
+          agency_name: null,
+          owner_label: null,
+          cadence_label: null,
+          expected_award_amount: null,
+          opens_at: "2027-02-01T15:00:00.000Z",
+          closes_at: "2027-03-04T23:00:00.000Z",
+          decision_due_at: "2027-02-20T06:30:00.000Z",
+          summary: null,
+          created_at: "2026-12-01T18:00:00.000Z",
+          updated_at: "2026-12-01T18:00:00.000Z",
+          programs: null,
+          projects: null,
+        },
+      ],
+      error: null,
+    });
+
+    await renderPage("funding");
+
+    expect(screen.getByText("Opens February 1, 2027 at 09:00 (America/Chicago)")).toBeInTheDocument();
+    expect(screen.getByText("Closes March 4, 2027 at 17:00 (America/Chicago)")).toBeInTheDocument();
+    expect(screen.getByText("Decision due February 20, 2027 at 00:30 (America/Chicago)")).toBeInTheDocument();
   });
 
   it("keeps artifact-backed linked reports in refresh posture when report generated_at is null", async () => {
