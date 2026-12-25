@@ -148,7 +148,7 @@ describe("GrantsOpportunityRegistryCard", () => {
     fireEvent.click(screen.getByText("Edit details"));
     fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Truck route update" } });
     expect(
-      screen.getByText(`With a new title, the catalog will stop showing ${program.name} as tracked.`)
+      screen.getByText(`With a new title, the catalog will no longer count this opportunity as ${program.name}.`)
     ).toBeInTheDocument();
   });
 

@@ -24,7 +24,10 @@ type Props = {
   details: OpportunityDetails;
   /** The title and agency still match a catalog program, which picks the application template. */
   fromCatalog: boolean;
-  /** The catalog program this title names. The catalog lists it as tracked by the title alone. */
+  /**
+   * The catalog program this title names. The catalog matches by title alone,
+   * and a program tracked for another project still shows as tracked.
+   */
   catalogProgramName?: string | null;
 };
 
@@ -253,7 +256,7 @@ function DetailsForm({
       </div>
       {leavesCatalog ? (
         <p role="status" className="text-muted-foreground">
-          With a new title, the catalog will stop showing {catalogProgramName} as tracked.
+          With a new title, the catalog will no longer count this opportunity as {catalogProgramName}.
         </p>
       ) : null}
       {losesTemplate ? (

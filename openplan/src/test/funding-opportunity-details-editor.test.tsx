@@ -123,10 +123,12 @@ describe("funding opportunity details editor", () => {
     expect(focus).toHaveBeenCalledTimes(2);
   });
 
-  // The catalog lists a program as tracked by the opportunity's title alone.
-  // Renamed, it showed as untracked and could be tracked for the same project twice.
+  // The catalog matches a program by the opportunity's title alone. Renamed,
+  // this record drops off and the program can be tracked for its project twice.
+  // The words are about this record: tracked for a second project, the program
+  // still shows as tracked, so "will stop showing it as tracked" was untrue.
   it("warns that a renamed opportunity drops off its catalog program", () => {
-    const warning = "With a new title, the catalog will stop showing Safe Streets Grant as tracked.";
+    const warning = "With a new title, the catalog will no longer count this opportunity as Safe Streets Grant.";
     const { unmount } = render(editor({ catalogProgramName: "Safe Streets Grant" }));
     fireEvent.click(screen.getByText("Edit details"));
     fireEvent.change(screen.getByLabelText("Agency"), { target: { value: "State DOT" } });
@@ -139,7 +141,7 @@ describe("funding opportunity details editor", () => {
     render(editor());
     fireEvent.click(screen.getByText("Edit details"));
     fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Truck route update" } });
-    expect(screen.queryByText(/catalog will stop showing/)).toBeNull();
+    expect(screen.queryByText(/catalog will no longer count/)).toBeNull();
   });
 
   it("warns that a renamed catalog program loses its template start", () => {
