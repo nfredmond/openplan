@@ -119,6 +119,18 @@ describe("/knowledge-base page wiring", () => {
     loadDocumentLibraryMock.mockResolvedValue(libraryResult());
   });
 
+  it.each([
+    { role: "viewer", canWrite: false },
+    { role: "member", canWrite: true },
+    { role: "owner", canWrite: true },
+  ])("tells the workspace whether a $role may change documents: $canWrite", async ({ role, canWrite }) => {
+    loadMembershipMock.mockResolvedValue({ membership: { workspace_id: WORKSPACE_ID, role } });
+
+    const element = await KnowledgeBasePage({ searchParams: Promise.resolve({}) });
+
+    expect((knowledgeWorkspaceElement(element)?.props as { canWrite: boolean }).canWrite).toBe(canWrite);
+  });
+
   it("loads the Document Library with the caller's RLS client and hands it to the workspace", async () => {
     const rlsClient = fakeSupabase();
     createClientMock.mockResolvedValue(rlsClient);
