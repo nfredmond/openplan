@@ -176,7 +176,7 @@ vi.mock("@/components/rtp/rtp-report-creator", () => ({
   RtpReportCreator: () => <div data-testid="rtp-report-creator" />,
 }));
 vi.mock("@/components/rtp/rtp-public-share-controls", () => ({
-  RtpPublicShareControls: () => <div data-testid="rtp-public-share-controls" />,
+  RtpPublicShareControls: ({ canWrite }: { canWrite: boolean }) => <div data-testid="rtp-public-share-controls" data-can-write={String(canWrite)} />,
 }));
 vi.mock("@/components/rtp/rtp-cycle-creator", () => ({
   RtpCycleCreator: () => <div data-testid="rtp-cycle-creator" />,
@@ -322,6 +322,47 @@ describe("the publish control is reachable for every state of the project list",
     await renderDetail("document");
 
     expect(screen.getByTestId("rtp-public-share-controls")).toBeInTheDocument();
+  });
+});
+
+describe("a read-only member reads the cycle without controls that would be refused", () => {
+  const WRITE_CONTROLS = [
+    "rtp-cycle-details-editor",
+    "rtp-cycle-phase-controls",
+    "rtp-report-creator",
+    "rtp-chapter-controls",
+    "rtp-engagement-campaign-creator",
+  ];
+
+  it.each([
+    { role: "viewer", writable: false },
+    { role: "member", writable: true },
+  ])("offers the write controls to a $role: $writable", async ({ role, writable }) => {
+    loadCurrentWorkspaceMembershipMock.mockResolvedValue({
+      membership: { workspace_id: "workspace-1", role },
+      workspace: { id: "workspace-1", name: "Example Agency" },
+    });
+    tableResults.rtp_cycle_chapters = {
+      data: [{ id: "chapter-1", chapter_key: "vision", title: "Vision and goals", section_type: "narrative", status: "in_progress", sort_order: 1, required: true, guidance: null, summary: null, content_markdown: null, updated_at: "2026-12-01T00:00:00Z" }],
+      error: null,
+    };
+
+    const offered = new Set<string>();
+    let notes = 0;
+    for (const tab of RTP_CYCLE_TABS) {
+      await renderDetail(tab);
+      for (const id of WRITE_CONTROLS) if (screen.queryByTestId(id)) offered.add(id);
+      notes += screen.queryAllByText("Your role has read-only access.").length;
+      if (tab === "document") {
+        expect(screen.getByText("Vision and goals")).toBeInTheDocument();
+        expect(screen.getByTestId("rtp-public-share-controls")).toHaveAttribute("data-can-write", String(writable));
+      }
+      cleanup();
+    }
+
+    expect([...offered].sort()).toEqual(writable ? [...WRITE_CONTROLS].sort() : []);
+    // One line, on every tab, for the viewer only.
+    expect(notes).toBe(writable ? 0 : RTP_CYCLE_TABS.length);
   });
 });
 

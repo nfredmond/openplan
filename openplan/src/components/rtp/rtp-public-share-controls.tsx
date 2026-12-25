@@ -9,10 +9,13 @@ export function RtpPublicShareControls({
   rtpCycleId,
   initialEnabled,
   initialToken,
+  canWrite,
 }: {
   rtpCycleId: string;
   initialEnabled: boolean;
   initialToken: string | null;
+  /** plans.write, as the share route checks. A read-only member keeps the link to a published page. */
+  canWrite: boolean;
 }) {
   const router = useRouter();
   const [enabled, setEnabled] = useState(initialEnabled);
@@ -60,6 +63,8 @@ export function RtpPublicShareControls({
     }
   }
 
+  if (!canWrite && !enabled) return null;
+
   return (
     <div className="rounded-[0.5rem] border border-border/70 bg-background/60 p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -67,21 +72,25 @@ export function RtpPublicShareControls({
           <Globe className="mt-0.5 h-4 w-4 text-muted-foreground" />
           <div>
             <h2 className="min-w-0 break-words [overflow-wrap:anywhere] text-sm font-semibold text-foreground">Public project priorities</h2>
-            <p className="text-xs text-muted-foreground">
-              Publish a read-only page showing the prioritized portfolio and the reasons behind it, to share with the community.
-            </p>
+            {canWrite ? (
+              <p className="text-xs text-muted-foreground">
+                Publish a read-only page showing the prioritized portfolio and the reasons behind it, to share with the community.
+              </p>
+            ) : null}
           </div>
         </div>
-        <Button
-          type="button"
-          size="sm"
-          variant={enabled ? "outline" : "default"}
-          onClick={() => void toggle(!enabled)}
-          disabled={saving}
-        >
-          {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-          {enabled ? "Unpublish" : "Publish public view"}
-        </Button>
+        {canWrite ? (
+          <Button
+            type="button"
+            size="sm"
+            variant={enabled ? "outline" : "default"}
+            onClick={() => void toggle(!enabled)}
+            disabled={saving}
+          >
+            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+            {enabled ? "Unpublish" : "Publish public view"}
+          </Button>
+        ) : null}
       </div>
 
       {enabled && publicUrl ? (

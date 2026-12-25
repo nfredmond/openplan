@@ -29,6 +29,7 @@ import { RtpReportCreator } from "@/components/rtp/rtp-report-creator";
 import { EmptyState, StateBlock } from "@/components/ui/state-block";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
+import { ReadOnlyAccessNote } from "@/components/workspaces/read-only-access-note";
 import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-membership-required";
 import { engagementStatusTone, titleizeEngagementValue } from "@/lib/engagement/catalog";
 import { renderChapterMarkdownToHtml } from "@/lib/markdown/render";
@@ -646,6 +647,8 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
         }
       />
 
+      {canWritePlans ? null : <ReadOnlyAccessNote />}
+
       {/*
         Disclosed, not logged. This is an internal page, so the database's own
         message is shown — an operator can act on it, and without it the notice
@@ -689,6 +692,8 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
           cycle={cycle}
         />
 
+        {canWritePlans ? (
+        <>
         <RtpCycleDetailsEditor
           rtpCycleId={cycle.id}
           initialTitle={cycle.title}
@@ -707,6 +712,8 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
           cycle={{ id: cycle.id, status: cycle.status }}
           linkedPacketReports={packetReports.map((report) => ({ id: report.id, title: report.title }))}
         />
+        </>
+        ) : null}
 
         <article className="module-section-surface">
           <div className="module-section-header">
@@ -722,12 +729,14 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
           </div>
 
           <div className="mt-4 grid gap-3 md:grid-cols-2">
-            <RtpReportCreator
-              rtpCycleId={cycle.id}
-              defaultTitle={`${cycle.title} Board / Binder`}
-              cycleStatus={cycle.status}
-              modelingCountyRunId={defaultModelingCountyRunId}
-            />
+            {canAccessWorkspaceAction("reports.write", membership.role) ? (
+              <RtpReportCreator
+                rtpCycleId={cycle.id}
+                defaultTitle={`${cycle.title} Board / Binder`}
+                cycleStatus={cycle.status}
+                modelingCountyRunId={defaultModelingCountyRunId}
+              />
+            ) : null}
             <Link href={`/rtp/${cycle.id}/document`} className="module-inline-action">
               Open digital RTP document
             </Link>
@@ -991,6 +1000,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
           rtpCycleId={cycle.id}
           initialEnabled={cycle.public_share_enabled ?? false}
           initialToken={cycle.public_share_token ?? null}
+          canWrite={canWritePlans}
         />
 
         <article className="module-section-surface">
@@ -1082,7 +1092,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
                       </div>
                     ) : null}
 
-                    {String(chapter.id).startsWith("template-") ? null : (
+                    {String(chapter.id).startsWith("template-") || !canWritePlans ? null : (
                       <RtpChapterControls
                         rtpCycleId={cycle.id}
                         chapter={{
@@ -1106,12 +1116,14 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
       <PageTabPanel tabKey="comments" active={activeTab === "comments"} className="mt-6 space-y-4">
         <RtpCommentResponseSection summary={commentResponseSummary} />
 
-        <RtpEngagementCampaignCreator
-          rtpCycleId={cycle.id}
-          chapterOptions={chapters
-            .filter((chapter) => !String(chapter.id).startsWith("template-"))
-            .map((chapter) => ({ id: chapter.id, title: chapter.title }))}
-        />
+        {canAccessWorkspaceAction("engagement.write", membership.role) ? (
+          <RtpEngagementCampaignCreator
+            rtpCycleId={cycle.id}
+            chapterOptions={chapters
+              .filter((chapter) => !String(chapter.id).startsWith("template-"))
+              .map((chapter) => ({ id: chapter.id, title: chapter.title }))}
+          />
+        ) : null}
 
         <article className="module-section-surface">
           <div className="module-section-header">
