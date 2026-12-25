@@ -20,7 +20,8 @@ const programsInsertSelectMock = vi.fn(() => ({ single: programsSingleMock }));
 const programsInsertMock = vi.fn(() => ({ select: programsInsertSelectMock }));
 
 const projectMaybeSingleMock = vi.fn();
-const projectEqMock = vi.fn(() => ({ maybeSingle: projectMaybeSingleMock }));
+const projectInMock = vi.fn();
+const projectEqMock = vi.fn(() => ({ maybeSingle: projectMaybeSingleMock, in: projectInMock }));
 const projectSelectMock = vi.fn(() => ({ eq: projectEqMock }));
 
 const membershipMaybeSingleMock = vi.fn();
@@ -423,6 +424,27 @@ describe("/api/programs", () => {
       })
     );
     expect(loadCurrentWorkspaceMembershipMock).not.toHaveBeenCalled();
+  });
+
+  it("POST accepts a program with 60 linked projects", async () => {
+    const ids = Array.from({ length: 60 }, (_, index) => `44444444-4444-4444-8444-${String(index).padStart(12, "0")}`);
+    projectInMock.mockImplementation(async (_column: string, batch: string[]) => ({
+      data: batch.map((id) => ({ id, workspace_id: WORKSPACE_ID, name: "Project" })),
+      error: null,
+    }));
+
+    const response = await postPrograms(
+      jsonRequest({
+        projectId: PROJECT_ID,
+        title: "2027 TIP",
+        programType: "rtip",
+        cycleName: "2027",
+        links: ids.map((linkedId) => ({ linkType: "project_record", linkedId })),
+      })
+    );
+
+    expect(response.status).toBe(201);
+    expect(programLinksInsertMock.mock.calls[0][0]).toHaveLength(60);
   });
 
   it("POST without projectId uses the helper-selected current workspace", async () => {

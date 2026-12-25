@@ -177,7 +177,15 @@ const workProgramRecordSelectMock = vi.fn((table: WorkProgramRecordTable, column
   return { eq: (column: string, value: string) => workProgramRecordEqMock(table, column, value) };
 });
 
+const membershipMaybeSingleMock = vi.fn();
+const membershipSelectMock = vi.fn(() => ({
+  eq: () => ({ eq: () => ({ maybeSingle: membershipMaybeSingleMock }) }),
+}));
+
 const fromMock = vi.fn((table: string) => {
+  if (table === "workspace_members") {
+    return { select: membershipSelectMock };
+  }
   if (table in workProgramRecordLimitMocks) {
     const recordTable = table as WorkProgramRecordTable;
     return { select: (columns: string) => workProgramRecordSelectMock(recordTable, columns) };
@@ -304,6 +312,7 @@ describe("ProgramDetailPage", () => {
     projectChoicesPaging.reset();
     readProgramProjectRowsMock.mockResolvedValue({ data: [], error: null });
     engagementItemsFixtureMock.mockResolvedValue({ data: [], error: null });
+    membershipMaybeSingleMock.mockResolvedValue({ data: { role: "member" }, error: null });
 
     authGetUserMock.mockResolvedValue({
       data: {
@@ -681,6 +690,24 @@ describe("ProgramDetailPage", () => {
     expect(screen.getByText(/the project list: statement timeout/)).toBeInTheDocument();
     expect(screen.queryByText("No linked projects")).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Download CSV" })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["a viewer", { data: { role: "viewer" }, error: null }],
+    ["a person whose role could not be read", { data: null, error: { message: "statement timeout" } }],
+  ])("hides the edit tab and the add link from %s", async (_name, membership) => {
+    membershipMaybeSingleMock.mockResolvedValue(membership);
+
+    await renderPage("linked");
+    expect(screen.getByText("No linked projects")).toBeInTheDocument();
+    expect(screen.queryByText("Add or remove projects")).not.toBeInTheDocument();
+    expect(screen.queryByText("Edit program")).not.toBeInTheDocument();
+    expect(screen.queryAllByText(/your role in this workspace: statement timeout/)).toHaveLength(membership.error ? 1 : 0);
+
+    // A saved link to the tab opens the overview instead.
+    cleanup();
+    await renderPage("edit");
+    expect(screen.queryByTestId("program-detail-controls")).not.toBeInTheDocument();
   });
 
   it("offers every project in the workspace past the 1,000-row cap", async () => {

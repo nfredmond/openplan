@@ -45,7 +45,15 @@ const COLUMNS: DataTableColumn<ProgramProjectRow>[] = [
 const ACTION_CLASS = "openplan-inline-label";
 
 /** `rows` is null when the list could not be read. */
-export function ProgramProjectList({ programId, rows }: { programId: string; rows: ProgramProjectRow[] | null }) {
+export function ProgramProjectList({
+  programId,
+  rows,
+  canEdit,
+}: {
+  programId: string;
+  rows: ProgramProjectRow[] | null;
+  canEdit: boolean;
+}) {
   const total = rows ? programProjectTotalText(rows) : null;
   return (
     <div>
@@ -54,9 +62,11 @@ export function ProgramProjectList({ programId, rows }: { programId: string; row
           <FolderKanban className="h-4 w-4" />
           Projects
         </h3>
-        <Link href={`/programs/${programId}?tab=edit#program-projects`} className={ACTION_CLASS}>
-          Add or remove projects
-        </Link>
+        {canEdit ? (
+          <Link href={`/programs/${programId}?tab=edit#program-projects`} className={ACTION_CLASS}>
+            Add or remove projects
+          </Link>
+        ) : null}
         {rows && rows.length > 0 ? (
           <a href={`/api/programs/${programId}/projects.csv`} download className={ACTION_CLASS}>
             <Download className="h-3.5 w-3.5" />
@@ -67,7 +77,10 @@ export function ProgramProjectList({ programId, rows }: { programId: string; row
       {rows === null ? (
         <ErrorState title="Project list unavailable" description="The projects in this program could not be read. Reload the page to try again." compact />
       ) : rows.length === 0 ? (
-        <EmptyState title="No linked projects" description="Add the projects this program covers." />
+        <EmptyState
+          title="No linked projects"
+          description={canEdit ? "Add the projects this program covers." : undefined}
+        />
       ) : (
         <>
           <DataTable caption="Projects in this program" columns={COLUMNS} rows={rows} getRowId={(row) => row.id} />

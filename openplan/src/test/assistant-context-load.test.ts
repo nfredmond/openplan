@@ -792,6 +792,26 @@ describe("loadAssistantContext", () => {
     expect(response.quickLinks?.some((link) => link.id === "program-advance-funding-opportunity")).toBe(false);
   });
 
+  it("counts a primary project that is also listed once", async () => {
+    const stub = createProgramSupabaseStub();
+    const links = ["project-1", "project-2"].map((linked_id) => ({
+      program_id: "program-1", link_type: "project_record", linked_id,
+    }));
+    const context = await loadAssistantContext(
+      {
+        ...stub,
+        from: (table: string) =>
+          table === "program_links"
+            ? { select: () => ({ eq: async () => ({ data: links, error: null }) }) }
+            : stub.from(table),
+      } as ReturnType<typeof createProgramSupabaseStub>,
+      "user-1",
+      { kind: "program", id: "program-1", workspaceId: "workspace-1", runId: null, baselineRunId: null }
+    );
+    if (context?.kind !== "program") throw new Error("Expected program context");
+    expect(context.linkageCounts.relatedProjects).toBe(2);
+  });
+
   it("prefers latest artifact timing in program packet posture", async () => {
     const context = await loadAssistantContext(createProgramSupabaseStub(), "user-1", {
       kind: "program",

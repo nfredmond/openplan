@@ -78,7 +78,7 @@ const readRows = async () => {
 
 describe("a program's project table and file", () => {
   it("put the same projects in the table and the file, the primary project once", async () => {
-    render(<ProgramProjectList programId={PROGRAM.id} rows={await readRows()} />);
+    render(<ProgramProjectList canEdit programId={PROGRAM.id} rows={await readRows()} />);
     const response = await download();
 
     expect(response.status).toBe(200);
@@ -99,7 +99,7 @@ describe("a program's project table and file", () => {
   });
 
   it("shows a recorded cost with its price year and never shows a blank one as zero", async () => {
-    render(<ProgramProjectList programId={PROGRAM.id} rows={await readRows()} />);
+    render(<ProgramProjectList canEdit programId={PROGRAM.id} rows={await readRows()} />);
 
     const priced = screen.getByRole("link", { name: "=Bridge, north" }).closest("tr");
     expect(priced).toHaveTextContent("1,250,000.50");
@@ -108,6 +108,14 @@ describe("a program's project table and file", () => {
     expect(blank).toHaveTextContent("Not recorded");
     expect(blank).not.toHaveTextContent("0.00");
     expect(screen.getByText(/^Total for the 1 of 131 projects with a recorded cost: .*1,250,000\.50 in 2026 prices$/)).toBeInTheDocument();
+  });
+
+  it("says a recorded cost is invalid in the file as well as the table", async () => {
+    db.tables.projects[1].estimated_cost_amount = "-5";
+    render(<ProgramProjectList canEdit programId={PROGRAM.id} rows={await readRows()} />);
+
+    expect(screen.getByRole("link", { name: "=Bridge, north" }).closest("tr")).toHaveTextContent("Invalid recorded estimate");
+    expect(await (await download()).text()).toContain('north",Active,Programming,Invalid recorded estimate,USD,2026,');
   });
 
   it.each(["program_links", "projects", "project_rtp_cycle_links"])(

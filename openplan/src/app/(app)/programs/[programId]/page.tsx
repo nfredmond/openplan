@@ -18,6 +18,7 @@ import { PageTabPanel } from "@/components/ui/page-tab-panel";
 import { RecordHubHeader } from "@/components/ui/record-hub-header";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { EmptyState, StateBlock } from "@/components/ui/state-block";
+import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import { createClient } from "@/lib/supabase/server";
 import { ProgramCycleMetadataCard, ProgramReadinessCard } from "./_components/program-overview-cards";
 import { resolvePageTab, unreadableLanes, type PageTabDefinition } from "@/lib/ui/page-tabs";
@@ -237,6 +238,18 @@ export default async function ProgramDetailPage({
   if (!program) {
     notFound();
   }
+
+  // The controls are hidden from a role the server would refuse. A failed read
+  // hides them too, and is named at the top of the page.
+  const membershipResult = await supabase
+    .from("workspace_members")
+    .select("role")
+    .eq("workspace_id", program.workspace_id)
+    .eq("user_id", user.id)
+    .maybeSingle();
+  const canEdit =
+    !reads.check("your role in this workspace", membershipResult) &&
+    canAccessWorkspaceAction("programs.write", membershipResult.data?.role);
 
   // The work program is offered on an Overall Work Program, and on any other
   // program that already holds work program records (an uploaded source, a
@@ -798,7 +811,8 @@ export default async function ProgramDetailPage({
       ]),
     },
   ];
-  const activeTab = resolvePageTab(programTabs, resolvedSearchParams.tab, "overview");
+  const offeredTabs = programTabs.filter((tab) => tab.key !== "edit" || canEdit);
+  const activeTab = resolvePageTab(offeredTabs, resolvedSearchParams.tab, "overview");
 
   return (
     <section className="module-page space-y-6">
@@ -828,7 +842,7 @@ export default async function ProgramDetailPage({
       ) : null}
 
       <PageTabNav
-        tabs={programTabs}
+        tabs={offeredTabs}
         activeKey={activeTab}
         basePath={`/programs/${program.id}`}
         searchParams={resolvedSearchParams}
@@ -1018,7 +1032,7 @@ export default async function ProgramDetailPage({
             </div>
 
             <div className="mt-5 space-y-5">
-              <ProgramProjectList programId={program.id} rows={projectListResult.data} />
+              <ProgramProjectList programId={program.id} rows={projectListResult.data} canEdit={canEdit} />
 
               <div>
                 <div className="mb-3 flex items-center gap-2">
@@ -1255,25 +1269,27 @@ export default async function ProgramDetailPage({
         </div>
       </PageTabPanel>
 
-      <PageTabPanel tabKey="edit" active={activeTab === "edit"}>
-        <ProgramDetailControls
-          // The form keeps its choices between reloads, so choices left empty by a failed read must not survive it.
-          key={linksUnreadable ? "links-unreadable" : "links-read"}
-          program={program}
-          projects={projectsResult.data ?? []}
-          projectsUnreadable={selectableProjectsUnreadable}
-          plans={(allPlansResult.data ?? []) as Array<{ id: string; title: string }>}
-          reports={(allReportsResult.data ?? []) as Array<{ id: string; title: string }>}
-          engagementCampaigns={(allCampaignsResult.data ?? []) as Array<{ id: string; title: string }>}
-          selectedLinks={{
-            plans: planLinkIds,
-            reports: reportLinkIds,
-            engagementCampaigns: campaignLinkIds,
-            relatedProjects: projectLinkIds,
-          }}
-          linksUnreadable={linksUnreadable}
-        />
-      </PageTabPanel>
+      {canEdit ? (
+        <PageTabPanel tabKey="edit" active={activeTab === "edit"}>
+          <ProgramDetailControls
+            // The form keeps its choices between reloads, so choices left empty by a failed read must not survive it.
+            key={linksUnreadable ? "links-unreadable" : "links-read"}
+            program={program}
+            projects={projectsResult.data ?? []}
+            projectsUnreadable={selectableProjectsUnreadable}
+            plans={(allPlansResult.data ?? []) as Array<{ id: string; title: string }>}
+            reports={(allReportsResult.data ?? []) as Array<{ id: string; title: string }>}
+            engagementCampaigns={(allCampaignsResult.data ?? []) as Array<{ id: string; title: string }>}
+            selectedLinks={{
+              plans: planLinkIds,
+              reports: reportLinkIds,
+              engagementCampaigns: campaignLinkIds,
+              relatedProjects: projectLinkIds,
+            }}
+            linksUnreadable={linksUnreadable}
+          />
+        </PageTabPanel>
+      ) : null}
     </section>
   );
 }

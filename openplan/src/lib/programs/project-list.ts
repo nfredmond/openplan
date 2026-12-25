@@ -2,7 +2,7 @@ import { csvCellForValue, escapeCsvField } from "@/lib/export/csv";
 import { formatMoney } from "@/lib/money/format";
 import { sumMoney } from "@/lib/money/optional-amount";
 import { titleizeProgramValue } from "@/lib/programs/catalog";
-import { formatProjectEstimate } from "@/lib/projects/estimated-cost";
+import { formatProjectEstimate, INVALID_RECORDED_ESTIMATE } from "@/lib/projects/estimated-cost";
 import { formatRtpPortfolioRoleLabel } from "@/lib/rtp/catalog";
 
 /**
@@ -86,6 +86,12 @@ export function programProjectCostText(row: ProgramProjectRow): string {
   return row.cost === null ? NOT_RECORDED : formatProjectEstimate(row.cost, row.currency ?? "");
 }
 
+/** The file keeps the plain number, and says what the table says when there is none to give. */
+function csvCost(row: ProgramProjectRow): string {
+  const shown = programProjectCostText(row);
+  return row.cost === null || shown === INVALID_RECORDED_ESTIMATE ? shown : row.cost;
+}
+
 /**
  * The line under the table. Costs are added only when they share one recorded
  * price year and one currency, and the line says how many projects it covers.
@@ -122,7 +128,7 @@ export function buildProgramProjectCsv(rows: readonly ProgramProjectRow[]): stri
       escapeCsvField(row.name),
       escapeCsvField(row.status),
       escapeCsvField(row.phase),
-      escapeCsvField(row.cost ?? NOT_RECORDED),
+      escapeCsvField(csvCost(row)),
       escapeCsvField(row.currency ?? NOT_RECORDED),
       csvCellForValue(row.priceYear ?? NOT_RECORDED),
       escapeCsvField(row.plans),
