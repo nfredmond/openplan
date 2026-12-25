@@ -1118,6 +1118,49 @@ describe("public RTP document page: a resident can send a comment while review i
     expect(screen.getByText(/could not read the comment page for this plan/)).toBeTruthy();
     expect(screen.getByText("The comment page could not be loaded. Try again shortly.")).toBeTruthy();
     expect(container.textContent ?? "").not.toContain("permission denied");
+    // A failed read is not "none": the page must not say there is no comment page.
+    expect(screen.queryByText(NO_COMMENT_PAGE)).toBeNull();
+  });
+
+  /*
+    The dead end: "Public review is open", the dates, and no way to comment.
+    A plan with no campaign taking comments now says so and says what to do.
+  */
+  const NO_COMMENT_PAGE = "This plan has no online comment page. To comment, contact the agency that published it.";
+
+  it.each([
+    ["has no campaign", []],
+    ["has only a closed campaign", [{ status: "closed" }]],
+    ["has only a view-only campaign", [{ allow_public_submissions: false }]],
+  ])("tells a resident how to comment when the plan %s", async (_name, overridesList) => {
+    tableData.engagement_campaigns = (overridesList as Record<string, unknown>[]).map((overrides) => campaign(overrides));
+
+    await renderPage();
+
+    expect(screen.getByText("Public review is open")).toBeTruthy();
+    expect(screen.getByText(NO_COMMENT_PAGE)).toBeTruthy();
+  });
+
+  it("does not say there is no comment page when there is one", async () => {
+    tableData.engagement_campaigns = [campaign()];
+
+    await renderPage();
+
+    expect(screen.getByRole("link", { name: "Send a comment" })).toBeTruthy();
+    expect(screen.queryByText(NO_COMMENT_PAGE)).toBeNull();
+  });
+
+  it.each([
+    ["closed", { public_review_open_at: LAST_MONTH, public_review_close_at: YESTERDAY }],
+    ["not open yet", { public_review_open_at: NEXT_MONTH, public_review_close_at: NEXT_YEAR }],
+    ["over because the plan is adopted", { status: "adopted" }],
+  ])("does not say it when review is %s", async (_name, fields) => {
+    tableData.engagement_campaigns = [];
+    setCycle(fields);
+
+    await renderPage();
+
+    expect(screen.queryByText(NO_COMMENT_PAGE)).toBeNull();
   });
 });
 

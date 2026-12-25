@@ -1091,3 +1091,79 @@ describe("cycle detail Projects withholds unavailable funding without hiding the
     expect(screen.queryByText("Funding records unavailable")).not.toBeInTheDocument();
   });
 });
+
+/*
+  The public plan page tells residents "Public review is open". When no campaign
+  of the plan is taking comments, that page now says there is no online comment
+  page, and staff are told here, on every tab, so they can fix it.
+*/
+describe("staff are told when an open review has nowhere to comment", () => {
+  const NOTICE = "Residents have nowhere to comment online";
+  const DAY = 24 * 60 * 60 * 1000;
+  const openReview = {
+    ...CYCLE_ROW,
+    status: "public_review",
+    public_review_open_at: new Date(Date.now() - 30 * DAY).toISOString(),
+    public_review_close_at: new Date(Date.now() + 30 * DAY).toISOString(),
+  };
+  const liveCampaign = {
+    id: "campaign-1",
+    title: "Plan review",
+    summary: null,
+    status: "active",
+    engagement_type: "comment_collection",
+    rtp_cycle_chapter_id: null,
+    updated_at: "2026-04-14T06:30:00.000Z",
+    projects: null,
+    workspace_id: CYCLE_ROW.workspace_id,
+    rtp_cycle_id: CYCLE_ROW.id,
+    share_token: "livecampaigntoken1",
+    allow_public_submissions: true,
+    submissions_closed_at: null,
+    participation_starts_at: null,
+    participation_ends_at: null,
+  };
+
+  it("says so, with a way to the Comments tab, when no campaign takes comments", async () => {
+    tableResults.rtp_cycles = { data: openReview, error: null };
+    tableResults.engagement_campaigns = { data: [{ ...liveCampaign, status: "closed" }], error: null };
+
+    await renderDetail();
+
+    expect(screen.getByText(NOTICE)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open Comments" })).toHaveAttribute(
+      "href",
+      `/rtp/${CYCLE_ROW.id}?tab=comments`
+    );
+  });
+
+  it("says nothing when a campaign is taking comments", async () => {
+    tableResults.rtp_cycles = { data: openReview, error: null };
+    tableResults.engagement_campaigns = { data: [liveCampaign], error: null };
+
+    await renderDetail();
+
+    expect(screen.queryByText(NOTICE)).not.toBeInTheDocument();
+  });
+
+  it("says nothing when the campaigns could not be read, because that is not none", async () => {
+    tableResults.rtp_cycles = { data: openReview, error: null };
+    tableResults.engagement_campaigns = { data: null, error: { message: "permission denied" } };
+
+    await renderDetail();
+
+    expect(screen.queryByText(NOTICE)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["has no review dates", { public_review_open_at: null, public_review_close_at: null }],
+    ["has closed its review", { public_review_close_at: new Date(Date.now() - DAY).toISOString() }],
+    ["is adopted", { status: "adopted" }],
+  ])("says nothing when the plan %s", async (_name, fields) => {
+    tableResults.rtp_cycles = { data: { ...openReview, ...fields }, error: null };
+
+    await renderDetail();
+
+    expect(screen.queryByText(NOTICE)).not.toBeInTheDocument();
+  });
+});
