@@ -105,7 +105,7 @@ describe("reviewing award suggestions in the reimbursement register", () => {
     sources.awards = [1,2,3,4].map((n) => ({ ...award, id: "a" + n, project_id: "p" + n }));
     sources.rows = [1,2,3,4].map((n) => invoice({ ...draft, id: "i" + n, project_id: "p" + n, invoice_number: "SYN-" + n }));
     render(await ReimbursementLane({ workspaceId: "w1", canWriteInvoices: true, resolvedParams: {} }));
-    expect(document.body).toHaveTextContent("4 invoice records have a possible award link in this register.");
+    expect(document.body).toHaveTextContent("4 requests with a possible award link. Review each before saving.");
     expect(within(document.body).getAllByText(/Review a possible award link/)).toHaveLength(3);
     expect(within(document.body).getAllByText("Review the suggested award")).toHaveLength(4);
     expect(document.body).toHaveTextContent("Project name unavailable");
@@ -129,8 +129,8 @@ describe("actual reimbursement register row",()=>{
   it("describes supporting document status and separately prepared funder forms", async () => {
     await row();
     const view = within(document.body);
-    expect(view.getByText("Review invoice amounts, retention, supporting document status and the award linked to each request.")).toBeInTheDocument();
-    expect(view.getByText("This register tracks invoice amounts, retention, supporting document status and staff notes. Staff prepare any required funder forms, exhibits and certified pay applications separately.")).toBeInTheDocument();
+    expect(view.getByText("Supporting documents: complete")).toBeInTheDocument();
+    expect(view.getByText("Staff prepare any required funder forms, exhibits and certified pay applications separately.")).toBeInTheDocument();
     expect(view.queryByText(/whether the backup documents are attached/)).toBeNull();
   });
   it("explains the recorded deferred-forms process instead of its internal label", async () => {
@@ -184,6 +184,18 @@ describe("actual reimbursement register row",()=>{
     expect(date).toHaveValue(day);expect(date).toHaveAttribute("max",day);
     expect(sources.composerCalendars).toEqual([{timeZone:timeZone??"UTC",source}]);
     expect(sources.selects).toContainEqual({table:"workspaces",columns:"time_zone, home_country_code"});
+  });
+  it("lets a writer correct a draft and update its documents from the row, with the version it read", async () => {
+    sources.rows = [invoice({ status: "draft", updated_at: "2026-12-20T18:00:00+00:00", period_start: "2026-10-01", period_end: null })];
+    render(await ReimbursementLane({ workspaceId: "w1", canWriteInvoices: true, resolvedParams: {} }));
+    const item = within(document.getElementById("invoice-record-i1")!);
+    expect(item.getByText("Period 2026-10-01 to end not recorded")).toBeInTheDocument();
+    expect(item.getByRole("button", { name: "Update document status" })).toBeInTheDocument();
+    fireEvent.click(item.getByRole("button", { name: "Edit Synthetic invoice" }));
+    expect(item.getByLabelText("Gross amount")).toHaveValue("100.01");
+    expect(item.getByLabelText("Period start")).toHaveValue("2026-10-01");
+    const columns = sources.selects.find((read) => read.table === "billing_invoice_records")!.columns.split(",").map((part) => part.trim());
+    for (const field of ["updated_at", "period_start", "period_end", "retention_percent", "consultant_name"]) expect(columns).toContain(field);
   });
   it.each(["error","missing","invalid"])("blocks payment for an unavailable %s calendar",async(kind)=>{
     sources.calendarRow=kind==="missing"?null:kind==="invalid"?{time_zone:"Invalid/Unknown",home_country_code:"US"}:{};
