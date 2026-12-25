@@ -169,13 +169,29 @@ export type ServiceDayGroupSummary = {
   peakHours: number[];
 };
 
-function median(values: number[]): number | null {
+/** The median, to one decimal place. Null for an empty list. */
+export function median(values: number[]): number | null {
   if (values.length === 0) return null;
   const sorted = [...values].sort((a, b) => a - b);
   const middle = sorted.length >> 1;
   const value = sorted.length % 2 === 1 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
   return Math.round(value * 10) / 10;
 }
+
+/**
+ * The fields `groupServiceDays` reads. A stored row can supply these honestly;
+ * it cannot rebuild a whole `GtfsServiceLevel`, so the function asks for no more.
+ */
+export type GroupableServiceDay = Pick<
+  GtfsServiceLevel,
+  | "serviceDay"
+  | "tripsPerDay"
+  | "firstDepartureSeconds"
+  | "lastDepartureSeconds"
+  | "peakHeadwayMinutes"
+  | "frequentServiceTierMinutes"
+  | "peakHour"
+>;
 
 /**
  * Roll a set of per-day service levels into a profile's groups.
@@ -186,10 +202,10 @@ function median(values: number[]): number | null {
  * `parseGtfsFeed`, which emits at most one row per (entity, day).
  */
 export function groupServiceDays(
-  rows: readonly GtfsServiceLevel[],
+  rows: readonly GroupableServiceDay[],
   profile: ServiceDayGroupingProfile = DEFAULT_SERVICE_DAY_GROUPING_PROFILE,
 ): ServiceDayGroupSummary[] {
-  const byDay = new Map<GtfsServiceDayName, GtfsServiceLevel>();
+  const byDay = new Map<GtfsServiceDayName, GroupableServiceDay>();
   for (const row of rows) byDay.set(row.serviceDay, row);
 
   return profile.groups.map((group) => {

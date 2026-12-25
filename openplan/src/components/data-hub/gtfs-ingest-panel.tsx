@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { StudyAreaPicker } from "@/components/models/study-area-picker";
 import { summarizeCorridorText } from "@/lib/models/study-area";
 import { describeGtfsServiceWindow } from "@/lib/transit/feed-registry-card";
+import { GtfsRouteFrequency } from "./gtfs-route-frequency";
 import { failureMessage, ManagedGtfsImports, type ManagedGtfsImportsHandle } from "./managed-gtfs-imports";
 import type { GtfsManagedClientMode } from "@/lib/gtfs/managed-ui-config";
 import type { GtfsClientIntent } from "@/lib/gtfs/managed-client";
@@ -892,6 +893,16 @@ export function GtfsIngestPanel({
                       ))}
                     </ul>
                   </details>
+                )}
+
+                {/* A read, so viewers get it too. Own feeds only, as for the history below. */}
+                {isOwn && version && (
+                  <GtfsRouteFrequency
+                    key={version.id}
+                    workspaceId={workspaceId}
+                    feedId={feed.id}
+                    feedName={(feed.agency_name ?? "").trim() || "Unnamed feed"}
+                  />
                 )}
 
                 {/*
