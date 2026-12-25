@@ -168,9 +168,18 @@ const surveyQuestionsChain = {
 };
 const surveyQuestionsSelectMock = vi.fn(() => surveyQuestionsChain);
 
-// loadSurveyDefinition — options: select → eq(campaign) → eq(is_active) → order.
-const surveyOptionsOrderMock = vi.fn().mockResolvedValue({ data: [], error: null });
-const surveyOptionsEqActiveMock = vi.fn(() => ({ order: surveyOptionsOrderMock }));
+// loadSurveyDefinition, options: select → eq(campaign) → eq(is_active) → order
+// (position) → order (added) → order (id). The double records each key and
+// answers when awaited, so a dropped tie-breaker shows up as a missing call.
+const surveyOptionsOrderMock = vi.fn((key: string) => {
+  void key;
+  return surveyOptionsOrderChain;
+});
+const surveyOptionsOrderChain: { order: typeof surveyOptionsOrderMock; then: PromiseLike<unknown>["then"] } = {
+  order: surveyOptionsOrderMock,
+  then: (resolve, reject) => Promise.resolve({ data: [], error: null }).then(resolve, reject),
+};
+const surveyOptionsEqActiveMock = vi.fn(() => surveyOptionsOrderChain);
 const surveyOptionsEqCampaignMock = vi.fn(() => ({ eq: surveyOptionsEqActiveMock }));
 const surveyOptionsSelectMock = vi.fn(() => ({ eq: surveyOptionsEqCampaignMock }));
 
@@ -627,6 +636,15 @@ describe("PublicEngagementPage", () => {
     const filters = surveyQuestionsEqMock.mock.calls.map((call) => call as unknown as [string, unknown]);
     expect(filters).toContainEqual(["is_active", true]);
     expect(filters).toContainEqual(["status", "published"]);
+  });
+
+  it("asks for answer options in one fixed order", async () => {
+    // Options added before the builder sent a position all hold position 0.
+    // Ordered by position alone, residents could see those choices in a
+    // different order after any edit to one of them.
+    await renderPage();
+
+    expect(surveyOptionsOrderMock.mock.calls.map(([key]) => key)).toEqual(["sort_order", "created_at", "id"]);
   });
 
   it("says nothing about translation on the page it is written in", async () => {

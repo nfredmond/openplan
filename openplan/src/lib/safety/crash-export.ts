@@ -178,7 +178,7 @@ export function describeCrashExportFilters(selection: CrashFilterSelection): str
   if (from !== undefined || to !== undefined) {
     lines.push(
       from !== undefined && to !== undefined
-        ? `Collision year: ${from}–${to}`
+        ? `Collision year: ${from} to ${to}`
         : from !== undefined
           ? `Collision year: ${from} onward`
           : `Collision year: up to ${to}`
@@ -340,10 +340,12 @@ export function buildCrashExportGeoJson(input: CrashExportInput): string {
   );
 }
 
-export type CrashExportFormat = "csv" | "geojson";
+/** `history` is the year-by-severity table in `crash-history-table.ts`. */
+export type CrashExportFormat = "csv" | "geojson" | "history";
 
 /** A filename that says what the file is without the planner renaming it. */
 export function crashExportFilename(format: CrashExportFormat, generatedAt: string): string {
   const stamp = generatedAt.slice(0, 10);
-  return `openplan-crashes-${stamp}.${format === "csv" ? "csv" : "geojson"}`;
+  if (format === "history") return `openplan-crash-history-${stamp}.csv`;
+  return `openplan-crashes-${stamp}.${format}`;
 }

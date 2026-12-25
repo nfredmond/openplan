@@ -13,7 +13,7 @@ import {
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 import { isWriteFailure, noRowsMatchedResponse, writeMatchedNoRows } from "@/lib/http/write-outcome";
 import { type AwardCeilingReview, checkClaimAgainstAwardCeiling } from "@/lib/invoicing/award-ceiling";
-import { isActiveInvoiceStatus, isClaimedInvoiceStatus } from "@/lib/invoicing/invoice-records";
+import { fixedAwardLinkMessage, invoiceAwardLinkIsFixed, isActiveInvoiceStatus, isClaimedInvoiceStatus } from "@/lib/invoicing/invoice-records";
 import { loadWorkspaceCalendar, todayIn } from "@/lib/time/workspace-calendar";
 import { requestDate } from "@/lib/invoicing/request-date-schema";
 import { formatMoney } from "@/lib/money/format";
@@ -215,6 +215,23 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         message: invoiceError?.message ?? null,
       });
       return NextResponse.json({ error: "Invoice is not available in the requested workspace" }, { status: 404 });
+    }
+
+    // KI-2026-11-17-011: unlinking or moving an approved or paid request would
+    // change both awards' paid coverage after the fact. Refused here for every
+    // caller of this route. The database does not hold this rule yet.
+    if (
+      parsed.data.fundingAwardId !== undefined &&
+      parsed.data.fundingAwardId !== invoice.funding_award_id &&
+      invoiceAwardLinkIsFixed(invoice.status, invoice.funding_award_id)
+    ) {
+      audit.warn("fixed_award_link_refused", {
+        invoiceId: invoice.id,
+        workspaceId: parsed.data.workspaceId,
+        userId: user.id,
+        status: invoice.status,
+      });
+      return NextResponse.json({ error: fixedAwardLinkMessage(invoice.status) }, { status: 409 });
     }
 
     const reviewedLink = parsed.data.reviewedLink;

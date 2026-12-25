@@ -348,7 +348,7 @@ const UNVERIFIED_CALLER_WRITES: Record<string, number> = {
   // 6 -> 0: generation-writeback observes all returned revisions and handles zero rows.
   "src/app/api/reports/[reportId]/route.ts": 4,
   "src/app/api/rtp-cycles/[rtpCycleId]/public-share/route.ts": 1,
-  "src/app/api/rtp-cycles/packet-presets/route.ts": 2,
+  "src/app/api/rtp-cycles/packet-presets/route.ts": 1,
   "src/app/api/scenarios/[scenarioSetId]/entries/[entryId]/route.ts": 2,
   "src/app/api/scenarios/[scenarioSetId]/route.ts": 1,
   "src/lib/api/link-replacement.ts": 2,

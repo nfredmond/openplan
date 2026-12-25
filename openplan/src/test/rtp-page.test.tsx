@@ -1,5 +1,5 @@
 import { exactCountResult } from "./helpers/exact-count-result";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ComponentPropsWithoutRef } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -51,6 +51,8 @@ const transcriptionCandidatesLimitMock = vi.fn();
 const transcriptionCandidatesInMock = vi.fn(() => ({ limit: transcriptionCandidatesLimitMock }));
 const transcriptionCandidatesSelectMock = vi.fn(() => ({ in: transcriptionCandidatesInMock }));
 
+const workspaceMaybeSingleMock = vi.fn();
+
 const modelingClaimLimitMock = vi.fn();
 const modelingClaimOrderMock = vi.fn(() => ({ limit: modelingClaimLimitMock }));
 const modelingClaimNotMock = vi.fn(() => ({ order: modelingClaimOrderMock }));
@@ -91,6 +93,9 @@ const fromMock = vi.fn((table: string) => {
   if (table === "modeling_claim_decisions") {
     return { select: modelingClaimSelectMock };
   }
+  if (table === "workspaces") {
+    return { select: () => ({ eq: () => ({ maybeSingle: workspaceMaybeSingleMock }) }) };
+  }
   if (table === "rtp_extraction_candidates") {
     return { select: transcriptionCandidatesSelectMock };
   }
@@ -99,6 +104,7 @@ const fromMock = vi.fn((table: string) => {
 });
 
 vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),
   redirect: (...args: unknown[]) => redirectMock(...args),
 }));
 
@@ -129,26 +135,11 @@ vi.mock("@/components/ui/state-block", () => ({
       <p>{description}</p>
     </div>
   ),
+  StateBlock: ({ title }: { title: string }) => <div role="alert">{title}</div>,
 }));
 
 vi.mock("@/components/rtp/rtp-cycle-creator", () => ({
   RtpCycleCreator: () => <div data-testid="rtp-cycle-creator" />,
-}));
-
-vi.mock("@/components/rtp/rtp-registry-packet-bulk-generate-actions", () => ({
-  RtpRegistryPacketBulkGenerateActions: () => <div data-testid="rtp-bulk-generate" />,
-}));
-
-vi.mock("@/components/rtp/rtp-registry-packet-bulk-refresh-actions", () => ({
-  RtpRegistryPacketBulkRefreshActions: () => <div data-testid="rtp-bulk-refresh" />,
-}));
-
-vi.mock("@/components/rtp/rtp-registry-packet-bulk-actions", () => ({
-  RtpRegistryPacketBulkActions: () => <div data-testid="rtp-bulk-actions" />,
-}));
-
-vi.mock("@/components/rtp/rtp-registry-packet-queue-command-board", () => ({
-  RtpRegistryPacketQueueCommandBoard: () => <div data-testid="rtp-queue-command-board" />,
 }));
 
 vi.mock("@/components/rtp/rtp-registry-packet-row-action", () => ({
@@ -156,9 +147,10 @@ vi.mock("@/components/rtp/rtp-registry-packet-row-action", () => ({
 }));
 
 import RtpPage from "@/app/(app)/rtp/page";
+import { createDefaultTargetedReportSections } from "@/lib/reports/catalog";
 
-async function renderPage() {
-  render(await RtpPage({ searchParams: Promise.resolve({}) }));
+async function renderPage(searchParams: Record<string, string> = {}) {
+  return render(await RtpPage({ searchParams: Promise.resolve(searchParams) }));
 }
 
 describe("RtpPage", () => {
@@ -269,6 +261,11 @@ describe("RtpPage", () => {
       error: null,
     });
 
+    workspaceMaybeSingleMock.mockResolvedValue({
+      data: { time_zone: "America/Los_Angeles", home_country_code: "US" },
+      error: null,
+    });
+
     createClientMock.mockResolvedValue({
       auth: { getUser: authGetUserMock },
       from: fromMock,
@@ -279,21 +276,170 @@ describe("RtpPage", () => {
     await renderPage();
 
     expect(screen.getAllByText("Nevada County RTP 2050").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("Funding gap review").length).toBeGreaterThan(0);
+    expect(screen.getByText(/0 funded, 0 likely, 1 with a gap/, { selector: "dd:not(.figure-row-note)" })).toBeInTheDocument();
 
     const grantsLink = screen.getByRole("link", { name: /Open gap resolution/i });
     expect(grantsLink).toHaveAttribute("href", "/grants#grants-gap-resolution-lane");
   });
 
-  it("names the first packet action in one line instead of a sidebar of queue lanes", async () => {
+  function plan(id: string, title: string, status: string, updatedAt = "2026-04-14T06:30:00.000Z") {
+    return {
+      id, workspace_id: "workspace-1", title, status, geography_label: null, horizon_start_year: null,
+      horizon_end_year: null, adoption_target_date: null, public_review_open_at: null, public_review_close_at: null,
+      summary: null, created_at: "2026-04-01T18:00:00.000Z", updated_at: updatedAt,
+    };
+  }
+  function packet(cycleId: string, generatedAt: string | null) {
+    return {
+      id: `report-${cycleId}`, rtp_cycle_id: cycleId, title: "Board packet", report_type: "board_packet",
+      status: "generated", generated_at: generatedAt, latest_artifact_kind: generatedAt ? "html" : null,
+      updated_at: "2026-04-15T00:00:00.000Z",
+    };
+  }
+  const listed = () => screen.queryAllByRole("heading", { level: 3 }).map((heading) => heading.textContent);
+
+  it("offers stage and board packet filters that show what their counts promise", async () => {
+    rtpCyclesOrderMock.mockResolvedValue({
+      data: [
+        plan("a", "Draft, no packet", "draft"),
+        plan("b", "Draft, made", "draft"),
+        plan("c", "Adopted, changed since", "adopted"),
+        plan("d", "Draft, never finished", "draft"),
+        plan("e", "Old plan", "archived"),
+      ],
+      error: null,
+    });
+    projectRtpLinksInMock.mockResolvedValue({ data: [], error: null });
+    reportsOrderMock.mockResolvedValue({
+      data: [packet("b", "2026-04-14T07:00:00.000Z"), packet("c", "2026-04-13T07:00:00.000Z"), packet("d", null)],
+      error: null,
+    });
+
+    const all = await renderPage();
+    const stage = within(screen.getByRole("group", { name: "Stage" }));
+    expect(stage.getAllByRole("link").map((link) => link.textContent)).toEqual([
+      "All (4)", "Draft (3)", "Public review (0)", "Adopted (1)",
+    ]);
+    const packets = within(screen.getByRole("group", { name: "Board packet" }));
+    expect(packets.getAllByRole("link").map((link) => link.textContent)).toEqual([
+      "All (4)", "Not made yet (2)", "Out of date (1)", "Made (1)",
+    ]);
+    expect(packets.getByRole("link", { name: /Out of date/ })).toHaveAttribute("href", "/rtp?packet=outdated");
+    expect(listed()).not.toContain("Old plan");
+    // The removed queue filters and their vocabulary stay gone from the page.
+    expect(document.body.textContent).not.toMatch(/queue|trace|preset|artifact|posture|triage|cadence|\blanes?\b/i);
+    all.unmount();
+
+    const none = await renderPage({ packet: "none" });
+    expect(listed()).toEqual(["Draft, no packet", "Draft, never finished"]);
+    none.unmount();
+    const drafts = await renderPage({ status: "draft", packet: "made" });
+    expect(listed()).toEqual(["Draft, made"]);
+    drafts.unmount();
+    await renderPage({ status: "archived" });
+    expect(listed()).toEqual(["Old plan"]);
+  });
+
+  /** Four plans whose packets each need something different, and one archived plan with none. */
+  function plansNeedingPackets() {
+    rtpCyclesOrderMock.mockResolvedValue({
+      data: [
+        plan("missing", "No packet", "draft"),
+        plan("started", "No file yet", "draft"),
+        plan("old", "Changed since", "draft"),
+        plan("custom", "Changed since, own layout", "draft"),
+        plan("archived", "Old plan", "archived"),
+      ],
+      error: null,
+    });
+    projectRtpLinksInMock.mockResolvedValue({ data: [], error: null });
+    const before = "2026-04-13T07:00:00.000Z";
+    reportsOrderMock.mockResolvedValue({
+      data: [packet("started", null), packet("old", before), packet("custom", before)],
+      error: null,
+    });
+    reportSectionsInMock.mockResolvedValue({
+      data: createDefaultTargetedReportSections("board_packet", "rtp_cycle", { rtpCycleStatus: "draft" }).map(
+        (section, index) => ({
+          id: `section-${index}`, report_id: "report-old", section_key: section.sectionKey,
+          enabled: section.enabled, sort_order: index,
+        })
+      ),
+      error: null,
+    });
+  }
+
+  it("gives each plan the packet work it needs, and resets only a changed layout", async () => {
+    plansNeedingPackets();
+    const fetchMock = vi.fn(async (_url: string, _init: RequestInit) => ({ ok: true, json: async () => ({ reportId: "report-new" }) }));
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      await renderPage({ archived: "1" });
+      expect(screen.getByText(/2 board packets not made yet\. 2 board packets out of date\. 1 will go back/)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Update all board packets" }));
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(6));
+    } finally {
+      vi.unstubAllGlobals();
+    }
+
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      "/api/reports",
+      "/api/rtp-cycles/packet-presets",
+      "/api/reports/report-started/generate",
+      "/api/reports/report-new/generate",
+      "/api/reports/report-old/generate",
+      "/api/reports/report-custom/generate",
+    ]);
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1].body))).toMatchObject({ rtpCycleId: "missing" });
+    expect(JSON.parse(String(fetchMock.mock.calls[1][1].body))).toEqual({ cycleIds: ["custom"] });
+  });
+
+  it("does not reset a layout it could not read", async () => {
+    plansNeedingPackets();
+    reportSectionsInMock.mockResolvedValue({ data: null, error: { message: "permission denied for table report_sections" } });
     await renderPage();
 
-    const nextStep = screen.getByTestId("rtp-registry-next-step");
-    const link = within(nextStep).getByRole("link");
-    expect(link).toHaveTextContent(/\(\d+ cycles?\)/);
-    expect(link.getAttribute("href")).toMatch(/^\/rtp\?/);
-    // The removed sidebar's vocabulary stays gone from the whole page.
-    expect(document.body.textContent).not.toMatch(/\blanes?\b|Dominant share|Reset and regenerate packets/i);
+    expect(screen.getByText(/2 board packets out of date/)).toBeInTheDocument();
+    expect(screen.queryByText(/standard layout/)).toBeNull();
+  });
+
+  it("offers no packet buttons to a role that cannot write reports", async () => {
+    plansNeedingPackets();
+    loadCurrentWorkspaceMembershipMock.mockResolvedValue({
+      membership: { workspace_id: "workspace-1", role: "viewer" },
+      workspace: { id: "workspace-1", name: "OpenPlan QA", plan: "pilot" },
+    });
+    await renderPage();
+
+    expect(listed()).toContain("No packet");
+    expect(screen.queryByRole("button", { name: "Update all board packets" })).toBeNull();
+    expect(screen.queryByTestId("rtp-packet-row-action")).toBeNull();
+  });
+
+  it("shows a new workspace a short invitation and no figures, filters or packets", async () => {
+    rtpCyclesOrderMock.mockResolvedValue({ data: [], error: null });
+    await renderPage();
+
+    expect(screen.getByRole("heading", { name: "No regional plans yet" })).toBeInTheDocument();
+    expect(screen.getByTestId("rtp-cycle-creator")).toBeInTheDocument();
+    expect(screen.queryByRole("group")).toBeNull();
+    expect(screen.queryByText("Reimbursement outstanding")).toBeNull();
+    expect(screen.queryByText("Your plans")).toBeNull();
+  });
+
+  it("shows one plan without filters", async () => {
+    await renderPage();
+    expect(screen.queryByRole("group", { name: "Stage" })).toBeNull();
+    expect(screen.getByText("Not made yet")).toBeInTheDocument();
+  });
+
+  it("does not call a packet missing, or offer to make one, when the packets could not be read", async () => {
+    reportsOrderMock.mockResolvedValue({ data: null, error: { message: "permission denied for table reports" } });
+    await renderPage();
+
+    expect(screen.getByText("Could not be loaded")).toBeInTheDocument();
+    expect(screen.queryByText("Not made yet")).toBeNull();
+    expect(screen.queryByTestId("rtp-packet-row-action")).toBeNull();
   });
 
   it("does not treat the packet report self-write as stale immediately after generation", async () => {
@@ -307,12 +453,6 @@ describe("RtpPage", () => {
           status: "generated",
           generated_at: "2026-04-14T07:00:00.000Z",
           latest_artifact_kind: "html",
-          metadata_json: {
-            queueTrace: {
-              action: "generate_first_artifact",
-              actedAt: "2026-04-14T07:00:00.000Z",
-            },
-          },
           updated_at: "2026-04-14T07:00:01.000Z",
         },
       ],
@@ -321,8 +461,10 @@ describe("RtpPage", () => {
 
     await renderPage();
 
-    const packetLink = screen.getByRole("link", { name: /Open linked packet/i });
+    const packetLink = screen.getByRole("link", { name: /Open board packet/i });
     expect(packetLink).toHaveAttribute("href", "/reports/report-1#packet-release-review");
-    expect(screen.getAllByText("Packet current").length).toBeGreaterThan(0);
+    // 07:00 UTC is midnight in the workspace, and the time names its zone.
+    expect(screen.getByText("Made April 14, 2026 at 00:00 (America/Los_Angeles)")).toBeInTheDocument();
+    expect(screen.getByText("Updated April 13, 2026 at 23:30 (America/Los_Angeles)")).toBeInTheDocument();
   });
 });

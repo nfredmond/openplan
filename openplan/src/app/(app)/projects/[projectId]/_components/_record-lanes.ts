@@ -58,6 +58,8 @@ export type ProjectRecordLanes = {
   issuesReadFailed: boolean;
   decisionsReadFailed: boolean;
   meetingsReadFailed: boolean;
+  /** Lanes holding more rows than one read returns. Their counts are floors. */
+  truncated: { risks: boolean; issues: boolean; decisions: boolean; meetings: boolean };
 };
 
 /**
@@ -90,24 +92,36 @@ const LANES = {
   },
 } as const;
 
-/** The display window each lane has always used. */
-const LANE_LIMIT = 6;
+/**
+ * How many rows one lane read returns. Every lane is read in full so a count
+ * is a count of the project, not of a display window: these lanes used to stop
+ * at 6 or 8 rows, and the Open risks, Overdue and Pending figures were counted
+ * from what was left. A lane past this bound says so (`truncated`) and its
+ * counts read "at least".
+ */
+export const PROJECT_LANE_READ_BOUND = 500;
+
+/** Asks for one row past the bound, which is how a full lane is told from a cut one. */
+function boundRows<Row>(rows: Row[] | null): { rows: Row[]; truncated: boolean } {
+  const all = rows ?? [];
+  return { rows: all.slice(0, PROJECT_LANE_READ_BOUND), truncated: all.length > PROJECT_LANE_READ_BOUND };
+}
 
 async function loadLane(
   supabase: ProjectRecordLaneSupabaseLike,
   projectId: string,
   reads: ReadFailureLog,
   lane: (typeof LANES)[keyof typeof LANES]
-): Promise<{ rows: unknown[]; failed: boolean }> {
+): Promise<{ rows: unknown[]; failed: boolean; truncated: boolean }> {
   const result = await supabase
     .from(lane.table)
     .select(lane.columns)
     .eq("project_id", projectId)
     .order("updated_at", { ascending: false })
-    .limit(LANE_LIMIT);
+    .limit(PROJECT_LANE_READ_BOUND + 1);
 
   const failed = reads.check(lane.label, result);
-  return { rows: failed ? [] : result.data ?? [], failed };
+  return { ...boundRows(failed ? [] : result.data), failed };
 }
 
 export async function loadProjectRecordLanes(
@@ -116,7 +130,7 @@ export async function loadProjectRecordLanes(
   reads: ReadFailureLog
 ): Promise<ProjectRecordLanes> {
   // Sequential, matching the order the page read them in before this was
-  // extracted — these are small capped reads and the page already awaits a
+  // extracted — these are small bounded reads and the page already awaits a
   // long chain, so parallelising them would change failure ordering in the
   // disclosure sentence for no measurable gain.
   const risks = await loadLane(supabase, projectId, reads, LANES.risks);
@@ -133,6 +147,12 @@ export async function loadProjectRecordLanes(
     issuesReadFailed: issues.failed,
     decisionsReadFailed: decisions.failed,
     meetingsReadFailed: meetings.failed,
+    truncated: {
+      risks: risks.truncated,
+      issues: issues.truncated,
+      decisions: decisions.truncated,
+      meetings: meetings.truncated,
+    },
   };
 }
 
@@ -144,18 +164,16 @@ export async function loadProjectRecordLanes(
  * they belonged anyway: beside the other record projections, in the module
  * whose header explains why a `.select()` string is kept as a greppable
  * literal. Their shape differs from the four lanes above — each is ordered by
- * its own date, capped at 8, and tolerates a PENDING MIGRATION separately from
- * a failed read — so they get their own loader rather than another LANES entry.
+ * its own date and tolerates a PENDING MIGRATION separately from a failed read
+ * — so they get their own loader rather than another LANES entry.
  *
  * Three outcomes per lane, and the page renders different words for each:
  * pending (apply the migration), failed (say so), or an answer.
  */
-const SCHEDULE_LANE_LIMIT = 8;
-
 const MILESTONE_COLUMNS =
-  "id, title, summary, milestone_type, phase_code, status, owner_label, assignee_user_id, target_date, actual_date, notes, created_at";
+  "id, title, summary, milestone_type, phase_code, status, owner_label, assignee_user_id, target_date, actual_date, notes, handoff_origin_revision_id, created_at";
 const SUBMITTAL_COLUMNS =
-  "id, title, submittal_type, status, agency_label, assignee_user_id, reference_number, due_date, submitted_at, review_cycle, notes, created_at";
+  "id, title, submittal_type, status, agency_label, assignee_user_id, reference_number, due_date, submitted_at, review_cycle, notes, handoff_origin_revision_id, created_at";
 
 export type ProjectScheduleLanes = {
   milestones: MilestoneRow[];
@@ -164,6 +182,8 @@ export type ProjectScheduleLanes = {
   submittals: SubmittalRow[];
   submittalsPending: boolean;
   submittalsReadFailed: boolean;
+  /** Lanes holding more rows than one read returns. Their counts are floors. */
+  truncated: { milestones: boolean; submittals: boolean };
 };
 
 export async function loadProjectScheduleLanes(
@@ -176,7 +196,7 @@ export async function loadProjectScheduleLanes(
     .select(MILESTONE_COLUMNS)
     .eq("project_id", projectId)
     .order("target_date", { ascending: true })
-    .limit(SCHEDULE_LANE_LIMIT);
+    .limit(PROJECT_LANE_READ_BOUND + 1);
   const milestonesPending = looksLikePendingSchema(milestoneResult.error?.message);
   const milestonesReadFailed = milestonesPending
     ? false
@@ -187,18 +207,22 @@ export async function loadProjectScheduleLanes(
     .select(SUBMITTAL_COLUMNS)
     .eq("project_id", projectId)
     .order("due_date", { ascending: true })
-    .limit(SCHEDULE_LANE_LIMIT);
+    .limit(PROJECT_LANE_READ_BOUND + 1);
   const submittalsPending = looksLikePendingSchema(submittalResult.error?.message);
   const submittalsReadFailed = submittalsPending
     ? false
     : reads.check("this project's submittals", submittalResult);
 
+  const milestones = boundRows(milestonesPending ? [] : (milestoneResult.data as MilestoneRow[] | null));
+  const submittals = boundRows(submittalsPending ? [] : (submittalResult.data as SubmittalRow[] | null));
+
   return {
-    milestones: milestonesPending ? [] : ((milestoneResult.data ?? []) as MilestoneRow[]),
+    milestones: milestones.rows,
     milestonesPending,
     milestonesReadFailed,
-    submittals: submittalsPending ? [] : ((submittalResult.data ?? []) as SubmittalRow[]),
+    submittals: submittals.rows,
     submittalsPending,
     submittalsReadFailed,
+    truncated: { milestones: milestones.truncated, submittals: submittals.truncated },
   };
 }

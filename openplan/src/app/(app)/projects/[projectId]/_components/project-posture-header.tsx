@@ -32,6 +32,7 @@ import {
 } from "@/lib/reports/catalog";
 import { PACKET_FRESHNESS_LABELS } from "@/lib/reports/packet-labels";
 import { fmtDateTime, titleize, toneForStatus } from "./_helpers";
+import { atLeast } from "./record-rows";
 import type {
   AvailableModelRun,
   ExistingRtpLink,
@@ -96,6 +97,8 @@ type ProjectPostureHeaderProps = {
    */
   openRiskCount: number | null;
   openIssueCount: number | null;
+  /** Lanes holding more rows than were read: their counts print as "At least". */
+  countsTruncated?: { milestones: boolean; submittals: boolean; risks: boolean; issues: boolean };
   /** Knowledge Base documents attached to this project; null when the count is unavailable (schema pending / read failed). */
   kbDocumentCount: number | null;
   reportRecordCount: number;
@@ -135,6 +138,7 @@ export function ProjectPostureHeader({
   deliverableReadState = "readable",
   openRiskCount,
   openIssueCount,
+  countsTruncated,
   kbDocumentCount,
   reportRecordCount,
   reportListReadState = "readable",
@@ -221,7 +225,7 @@ export function ProjectPostureHeader({
             </div>
             <div className="module-summary-card">
               <p className="module-summary-label">Open risks</p>
-              <p className="module-summary-value">{openRiskCount ?? "—"}</p>
+              <p className="module-summary-value">{openRiskCount === null ? "—" : atLeast(openRiskCount, countsTruncated?.risks)}</p>
               <p className="module-summary-detail">
                 {openRiskCount === null
                   ? "Risk count unavailable: the risk register could not be read, so this is not zero."
@@ -230,7 +234,7 @@ export function ProjectPostureHeader({
             </div>
             <div className="module-summary-card">
               <p className="module-summary-label">Open issues</p>
-              <p className="module-summary-value">{openIssueCount ?? "—"}</p>
+              <p className="module-summary-value">{openIssueCount === null ? "—" : atLeast(openIssueCount, countsTruncated?.issues)}</p>
               <p className="module-summary-detail">
                 {openIssueCount === null
                   ? "Issue count unavailable: the issue log could not be read, so this is not zero."
@@ -239,12 +243,12 @@ export function ProjectPostureHeader({
             </div>
             <div className="module-summary-card">
               <p className="module-summary-label">Milestones</p>
-              <p className="module-summary-value">{projectControlsSummary.milestoneCount}</p>
+              <p className="module-summary-value">{atLeast(projectControlsSummary.milestoneCount, countsTruncated?.milestones)}</p>
               <p className="module-summary-detail">Phase checkpoints and deadlines on the record.</p>
             </div>
             <div className="module-summary-card">
               <p className="module-summary-label">Pending submittals</p>
-              <p className="module-summary-value">{projectControlsSummary.pendingSubmittalCount}</p>
+              <p className="module-summary-value">{atLeast(projectControlsSummary.pendingSubmittalCount, countsTruncated?.submittals)}</p>
               <p className="module-summary-detail">Packets still in draft, in review, or sent and awaiting a reply.</p>
             </div>
             <div className="module-summary-card">

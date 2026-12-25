@@ -16,6 +16,21 @@ function pctText(pct: number): string {
   return `${(pct * 100).toFixed(0)}%`;
 }
 
+/** Written answers listed before the rest fold behind "Show all". */
+const WRITTEN_ANSWERS_SHOWN = 10;
+/** The most written answers one card puts on the page. The export has the rest. */
+const WRITTEN_ANSWERS_ON_PAGE = 500;
+
+/**
+ * Where a card stands against the survey as it is today. One question keeps
+ * one card until its wording, settings or choices change; answers given before
+ * such a change stay on their own card, and this says which one that is.
+ */
+const ASKED_NOTE: Partial<Record<NonNullable<SurveyQuestionAggregation["asked"]>, string>> = {
+  changed: "Answers from before this question was changed.",
+  removed: "This question is no longer on the survey.",
+};
+
 function QuestionResult({ q }: { q: SurveyQuestionAggregation }) {
   const def = SURVEY_QUESTION_TYPES[q.questionType];
   const agg = q.aggregation as Agg;
@@ -28,11 +43,11 @@ function QuestionResult({ q }: { q: SurveyQuestionAggregation }) {
         <StatusBadge tone="neutral">{q.answeredCount} response{q.answeredCount === 1 ? "" : "s"}</StatusBadge>
       </div>
       <p className="mt-1 font-medium text-foreground">{q.prompt}</p>
-      <p className="mt-1 break-all text-xs text-muted-foreground">{q.configurationVersionId ? `Questions when submitted: ${q.configurationVersionId}` : "Historical definition unavailable"}</p>
+      {q.asked && ASKED_NOTE[q.asked] ? <p className="mt-1 text-xs text-muted-foreground">{ASKED_NOTE[q.asked]}</p> : null}
 
       {lowN ? (
         <p className="mt-2 rounded-[0.5rem] border border-amber-300/70 bg-amber-50/70 px-3 py-2 text-xs text-amber-950 dark:border-amber-900/60 dark:bg-amber-950/20 dark:text-amber-200">
-          Based on {agg.n} response{agg.n === 1 ? "" : "s"}: screening input, not a statistically representative sample (below {SURVEY_SMALL_SAMPLE_N}).
+          Only {agg.n} response{agg.n === 1 ? "" : "s"}. Fewer than {SURVEY_SMALL_SAMPLE_N} is too few to show a pattern.
         </p>
       ) : null}
 
@@ -42,7 +57,7 @@ function QuestionResult({ q }: { q: SurveyQuestionAggregation }) {
 }
 
 function renderBody(q: SurveyQuestionAggregation) {
-  if (q.interpretationUnavailable) return <p>Saved answers remain available in the review files. The original scale and choices are unavailable, so no aggregate interpretation is shown.</p>;
+  if (q.interpretationUnavailable) return <p className="text-sm text-muted-foreground">The scale and choices these answers were given against were not kept, so they are not counted here. The answers are still in the review files.</p>;
   switch (q.questionType) {
     case "single_choice":
     case "multiple_choice": {
@@ -57,30 +72,38 @@ function renderBody(q: SurveyQuestionAggregation) {
       );
     }
     case "likert": {
-      const a = q.aggregation as { mean: number | null; distribution: Record<number, number>; topBoxPct: number | null };
+      const a = q.aggregation as { mean: number | null; distribution: Record<number, number>; topBoxPct: number | null; labels?: string[] | null };
       const total = Object.values(a.distribution).reduce((s, c) => s + c, 0) || 1;
+      const points = Object.keys(a.distribution);
+      // The name staff typed for a point, as residents saw it, after its number.
+      const pointName = (point: string) => {
+        const typed = a.labels?.[Number(point) - 1]?.trim();
+        return typed ? `${point} · ${typed}` : point;
+      };
+      const highest = a.labels?.[points.length - 1]?.trim();
       return (
         <>
-          <p className="text-sm text-muted-foreground">Mean <span className="font-semibold text-foreground">{a.mean?.toFixed(2) ?? "—"}</span>{a.topBoxPct !== null ? ` · top-box ${pctText(a.topBoxPct)}` : ""}</p>
+          <p className="text-sm text-muted-foreground">Average <span className="font-semibold text-foreground">{a.mean?.toFixed(2) ?? "—"}</span>{a.topBoxPct !== null ? ` · ${pctText(a.topBoxPct)} chose ${highest ? `“${highest}”` : "the highest point"}` : ""}</p>
           {Object.entries(a.distribution).map(([point, count]) => (
-            <Bar key={point} label={`Point ${point}`} value={String(count)} pct={count / total} muted={count === 0} />
+            <Bar key={point} label={pointName(point)} value={String(count)} pct={count / total} muted={count === 0} />
           ))}
         </>
       );
     }
     case "rating": {
       const a = q.aggregation as { mean: number | null; min: number | null; max: number | null };
-      return <p className="text-sm text-muted-foreground">Mean <span className="font-semibold text-foreground">{a.mean?.toFixed(2) ?? "—"}</span>{a.min !== null ? ` · range ${a.min}–${a.max}` : ""}</p>;
+      return <p className="text-sm text-muted-foreground">Average <span className="font-semibold text-foreground">{a.mean?.toFixed(2) ?? "—"}</span>{a.min !== null ? ` · lowest ${a.min}, highest ${a.max}` : ""}</p>;
     }
     case "ranking": {
       const a = q.aggregation as { rows: { option_id: string; label: string; bordaScore: number; meanRank: number | null; timesRanked: number }[]; partialCoverage: boolean };
       const maxScore = Math.max(1, ...a.rows.map((r) => r.bordaScore));
       return (
         <>
+          <p className="text-xs text-muted-foreground">A higher score means ranked higher more often.</p>
           {a.rows.map((r) => (
-            <Bar key={r.option_id} label={r.label} value={`Borda ${r.bordaScore}${r.meanRank !== null ? ` · avg rank ${r.meanRank.toFixed(1)}` : ""}`} pct={r.bordaScore / maxScore} muted={r.timesRanked === 0} />
+            <Bar key={r.option_id} label={r.label} value={`Score ${r.bordaScore}${r.meanRank !== null ? ` · average rank ${r.meanRank.toFixed(1)}` : ""}`} pct={r.bordaScore / maxScore} muted={r.timesRanked === 0} />
           ))}
-          {a.partialCoverage ? <p className="text-xs text-muted-foreground">Some ballots ranked only a subset; Borda credits unranked options 0.</p> : null}
+          {a.partialCoverage ? <p className="text-xs text-muted-foreground">Some people ranked only part of the list. An option they left out gets no score from them.</p> : null}
         </>
       );
     }
@@ -97,16 +120,31 @@ function renderBody(q: SurveyQuestionAggregation) {
     }
     case "map_point": {
       const a = q.aggregation as { points: [number, number][]; clusterCount: number };
-      return <p className="text-sm text-muted-foreground">{a.points.length} mapped point{a.points.length === 1 ? "" : "s"} in {a.clusterCount} approximate cluster{a.clusterCount === 1 ? "" : "s"} (screening-grade, ~0.5&nbsp;km grid).</p>;
+      return <p className="text-sm text-muted-foreground">{a.points.length} mapped point{a.points.length === 1 ? "" : "s"} in {a.clusterCount} area{a.clusterCount === 1 ? "" : "s"}, each about a third of a mile across.</p>;
     }
     case "free_text":
     case "file_upload": {
-      const a = q.aggregation as { answered: number; sample: string[] };
+      const a = q.aggregation as { answered: number; sample: string[]; texts?: string[] };
+      // Every approved answer, when the summary carries them; older summaries
+      // carry only the first ten.
+      const all = a.texts ?? a.sample;
+      const first = all.slice(0, WRITTEN_ANSWERS_SHOWN);
+      const rest = all.slice(WRITTEN_ANSWERS_SHOWN, WRITTEN_ANSWERS_ON_PAGE);
+      const notOnPage = a.answered - first.length - rest.length;
+      const item = (text: string, i: number) => <li key={i} className="break-words rounded-md border border-border/50 px-2 py-1">{text}</li>;
       return (
-        <ul className="space-y-1 text-sm text-muted-foreground">
-          {a.sample.length === 0 ? <li>No responses yet.</li> : a.sample.map((text, i) => <li key={i} className="rounded-md border border-border/50 px-2 py-1">{text}</li>)}
-          {a.answered > a.sample.length ? <li className="text-xs">…and {a.answered - a.sample.length} more.</li> : null}
-        </ul>
+        <div className="space-y-1 text-sm text-muted-foreground">
+          <ul className="space-y-1">{first.length === 0 ? <li>No responses yet.</li> : first.map(item)}</ul>
+          {rest.length > 0 ? (
+            <details>
+              <summary className="cursor-pointer py-1 text-sm font-medium text-foreground">
+                {notOnPage > 0 ? `Show the first ${first.length + rest.length} of ${a.answered}` : `Show all ${a.answered}`}
+              </summary>
+              <ul className="mt-1 space-y-1">{rest.map((text, i) => item(text, i + first.length))}</ul>
+            </details>
+          ) : null}
+          {notOnPage > 0 ? <p className="text-xs">{notOnPage} more in Export survey answers.</p> : null}
+        </div>
       );
     }
     default:
@@ -128,7 +166,7 @@ export function EngagementSurveyResults({
           <p className="module-section-label">Survey results</p>
           <h2 className="module-section-title">Response summary</h2>
           <p className="module-section-description">
-            {approvedResponseCount} approved response{approvedResponseCount === 1 ? "" : "s"}. Screening-grade tallies of moderated-in survey answers, not a statistically representative sample.
+            {approvedResponseCount} approved response{approvedResponseCount === 1 ? "" : "s"}. These are the people who chose to answer, not a sample of the whole community.
           </p>
         </div>
       </div>

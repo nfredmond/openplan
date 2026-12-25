@@ -149,11 +149,16 @@ export function highInjuryNetworkMeasureLabel(basis: HighInjuryNetworkBasis, met
 
 /** List sparse selections without implying that the intervening years were selected. */
 export function describeHighInjuryNetworkYears(years: readonly number[]): string {
+  return years.length === 0
+    ? "Requested crash years not recorded"
+    : `Requested crash years: ${joinCrashYears(years, "–", ", ")}`;
+}
+
+/** Consecutive years as first and last. A gap lists every year, so it never reads as a range. */
+export function joinCrashYears(years: readonly number[], range: string, list: string): string {
   const sorted = [...new Set(years)].sort((a, b) => a - b);
-  if (sorted.length === 0) return "Requested crash years not recorded";
-  const contiguous = sorted.every((year, index) => index === 0 || year === sorted[index - 1] + 1);
-  const label = sorted.length > 1 && contiguous ? `${sorted[0]}–${sorted[sorted.length - 1]}` : sorted.join(", ");
-  return `Requested crash years: ${label}`;
+  const consecutive = sorted.length > 1 && sorted.every((year, index) => index === 0 || year === sorted[index - 1] + 1);
+  return consecutive ? `${sorted[0]}${range}${sorted[sorted.length - 1]}` : sorted.join(list);
 }
 
 /** One sentence on how the ranking was built. */

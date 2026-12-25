@@ -43,10 +43,11 @@ vi.mock("@/lib/supabase/server", () => ({
     from: () => ({
       insert: insertMock,
       select: () => {
-        const link: Record<string, unknown> = {
-          order: () => ({ order: async () => ({ data: [], error: null }) }),
-        };
-        link.eq = () => link;
+        // An empty survey, however many times the read is filtered or ordered.
+        const link = Object.assign(Promise.resolve({ data: [], error: null }), {
+          eq: () => link,
+          order: () => link,
+        });
         return link;
       },
     }),

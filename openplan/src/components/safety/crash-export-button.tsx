@@ -8,6 +8,9 @@ import {
   crashExportFilename,
   type CrashExportFormat,
 } from "@/lib/safety/crash-export";
+import { buildCrashHistoryCsv, crashHistoryRefusal } from "@/lib/safety/crash-history-table";
+import { readCrashStudyAreaCoverage } from "@/lib/safety/crash-study-area";
+import { downloadText } from "@/lib/export/download";
 import { crashFilterSearchParams, type CrashFilterSelection } from "@/lib/safety/crash-filters";
 import {
   SAFETY_CRASH_DATA_CAVEAT,
@@ -15,10 +18,19 @@ import {
   SAFETY_SCREENING_CAVEAT,
   SAFETY_UNCLASSIFIED_SEVERITY_CAVEAT,
 } from "@/lib/safety/caveats";
-import type { SafetyCrashFeature } from "@/lib/safety/client-types";
+import type { SafetyCrashFeature, SafetyLiveCrashRead } from "@/lib/safety/client-types";
+
+const FORMAT_LABELS: Record<CrashExportFormat, string> = {
+  csv: "Download CSV",
+  geojson: "Download GeoJSON",
+  history: "Crash history table (CSV)",
+};
+
+const DOWNLOAD_FAILED = "The file could not be downloaded. Try again.";
 
 /**
- * Download the collisions on screen — CSV for a spreadsheet, GeoJSON for GIS.
+ * Download the collisions on screen — CSV for a spreadsheet, GeoJSON for GIS —
+ * or the year-by-severity table made from them.
  *
  * TWO LANES, ONE FILE FORMAT, and the split is the whole reason this component
  * is not just a link.
@@ -47,8 +59,7 @@ export function CrashExportButton({
   filters,
   studyAreaLabel,
   liveFeatures,
-  liveSourceLabel,
-  liveAttribution,
+  liveRead,
   disabledReason,
 }: {
   workspaceId: string;
@@ -64,12 +75,16 @@ export function CrashExportButton({
    * lane described above.
    */
   liveFeatures: readonly SafetyCrashFeature[] | null;
-  liveSourceLabel: string | null;
-  liveAttribution: string | null;
+  /** The live read those features came from: its source and what it covers. */
+  liveRead: SafetyLiveCrashRead | null;
   /** Why the control is unavailable, stated rather than left as a greyed-out mystery. */
   disabledReason: string | null;
 }) {
   const [downloading, setDownloading] = useState<CrashExportFormat | null>(null);
+  // Kept with the request it was about, so changing the filters, area or data clears it.
+  const request = JSON.stringify([filters, bbox, projectId, ingestId ?? null, liveRead?.retrievedAt ?? null]);
+  const [failure, setFailure] = useState<{ message: string; request: string } | null>(null);
+  const fail = (message: string) => setFailure({ message, request });
 
   function downloadLive(format: CrashExportFormat) {
     if (!liveFeatures) return;
@@ -79,8 +94,8 @@ export function CrashExportButton({
       selection: filters,
       provenance: {
         lane: "live" as const,
-        sourceLabel: liveSourceLabel,
-        attribution: liveAttribution,
+        sourceLabel: liveRead?.sourceLabel ?? null,
+        attribution: liveRead?.attribution ?? null,
         ingestId: null,
         // The live lane exports exactly the features it holds, so matched and
         // exported are the same number and the header says nothing misleading
@@ -100,6 +115,36 @@ export function CrashExportButton({
       generatedAt,
     };
 
+    if (format === "history") {
+      if (!liveRead) return;
+      const refusal = crashHistoryRefusal({
+        truncated: liveRead.truncated,
+        matchedCount: liveFeatures.length,
+        readCount: liveFeatures.length,
+        unusableCount: 0,
+        limit: null,
+      });
+      if (refusal) {
+        fail(refusal);
+        return;
+      }
+      const table = buildCrashHistoryCsv({
+        ...input,
+        sourceId: liveRead.sourceId ?? null,
+        severityCompleteness: liveRead.severityCompleteness,
+        studyArea: liveRead.studyArea ?? readCrashStudyAreaCoverage(null),
+        yearsRequested: liveRead.yearsRequested,
+        // A live read joins no person records.
+        involvementBasis: null,
+        reportedCount: liveRead.crashCount,
+        geocodedCount: liveRead.geocodedCount,
+        publishedThrough: liveRead.publishedThrough ?? null,
+        publishedThroughProvenance: liveRead.publishedThroughProvenance ?? null,
+      });
+      downloadText(table, crashExportFilename(format, generatedAt), "text/csv;charset=utf-8");
+      return;
+    }
+
     const body = format === "csv" ? buildCrashExportCsv(input) : buildCrashExportGeoJson(input);
     const blob = new Blob([body], {
       type: format === "csv" ? "text/csv;charset=utf-8" : "application/geo+json;charset=utf-8",
@@ -112,7 +157,7 @@ export function CrashExportButton({
     URL.revokeObjectURL(url);
   }
 
-  function downloadStored(format: CrashExportFormat) {
+  async function downloadStored(format: CrashExportFormat) {
     if (!bbox) return;
     const params = new URLSearchParams({
       workspaceId,
@@ -128,16 +173,36 @@ export function CrashExportButton({
     // Serialized from the same declaration the route parses back, so the file's
     // stated filters and the query that produced it cannot diverge.
     for (const [key, value] of crashFilterSearchParams(filters)) params.set(key, value);
+    const href = `/api/safety/crashes/export?${params.toString()}`;
+    if (format === "history") {
+      // Fetched rather than navigated to: a refused table has to say why here,
+      // not replace the page with the refusal.
+      const response = await fetch(href, { cache: "no-store" });
+      if (!response.ok) {
+        const body = (await response.json().catch(() => null)) as { error?: unknown } | null;
+        fail(typeof body?.error === "string" ? body.error : DOWNLOAD_FAILED);
+        return;
+      }
+      downloadText(
+        await response.text(),
+        crashExportFilename(format, new Date().toISOString()),
+        "text/csv;charset=utf-8"
+      );
+      return;
+    }
     // This endpoint returns a file attachment, so it needs a browser download rather than Next.js page routing.
     // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-    window.location.href = `/api/safety/crashes/export?${params.toString()}`;
+    window.location.href = href;
   }
 
-  function download(format: CrashExportFormat) {
+  async function download(format: CrashExportFormat) {
+    setFailure(null);
     setDownloading(format);
     try {
       if (liveFeatures) downloadLive(format);
-      else downloadStored(format);
+      else await downloadStored(format);
+    } catch {
+      fail(DOWNLOAD_FAILED);
     } finally {
       setDownloading(null);
     }
@@ -147,12 +212,12 @@ export function CrashExportButton({
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      {(["csv", "geojson"] as const).map((format) => (
+      {(["csv", "geojson", "history"] as const).map((format) => (
         <button
           key={format}
           type="button"
           onClick={() => download(format)}
-          disabled={Boolean(unavailable)}
+          disabled={Boolean(unavailable) || downloading !== null}
           className="inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs disabled:opacity-50"
         >
           {downloading === format ? (
@@ -160,9 +225,12 @@ export function CrashExportButton({
           ) : (
             <Download className="h-3.5 w-3.5" />
           )}
-          Download {format === "csv" ? "CSV" : "GeoJSON"}
+          {FORMAT_LABELS[format]}
         </button>
       ))}
+      {failure && failure.request === request ? (
+        <p role="alert" className="w-full text-xs text-destructive">{failure.message}</p>
+      ) : null}
       <p className="text-xs text-muted-foreground">
         {unavailable ??
           (liveFeatures

@@ -202,6 +202,45 @@ describe("InvoiceFundingAwardLinker", () => {
     expect(refreshMock).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["approved_for_payment", "This request is approved for payment, so it stays on its award."],
+    ["paid", "This request is paid, so it stays on its award."],
+  ])("holds a %s request on its saved award", async (requestStatus, message) => {
+    const fetchMock = mockHandoffs();
+    render(<InvoiceFundingAwardLinker {...baseProps} fundingAwards={[openAward, otherAward]} currentFundingAwardId={openAward.id} requestStatus={requestStatus} />);
+
+    const select = screen.getByLabelText("Funding award link");
+    expect(select).toBeDisabled();
+    expect(select).toHaveValue(openAward.id);
+    expect(screen.getByText(message)).toBeInTheDocument();
+    expect(screen.queryByText(/This award is closed/)).toBeNull();
+
+    fireEvent.change(select, { target: { value: "" } });
+    expect(select).toHaveValue(openAward.id);
+    const save = screen.getByRole("button", { name: "Save funding link" });
+    expect(save).toBeDisabled();
+    fireEvent.click(save);
+    expect(fetchMock.mock.calls.filter(([url]) => !String(url).endsWith("/handoff"))).toEqual([]);
+  });
+
+  it.each([
+    ["submitted", openAward.id],
+    ["paid", null],
+  ])("leaves the award choice open for a %s request on award %s", async (requestStatus, currentFundingAwardId) => {
+    mockHandoffs();
+    render(<InvoiceFundingAwardLinker {...baseProps} fundingAwards={[openAward, otherAward]} currentFundingAwardId={currentFundingAwardId} requestStatus={requestStatus} />);
+
+    expect(screen.getByLabelText("Funding award link")).toBeEnabled();
+    expect(screen.queryByText(/so it stays on its award/)).toBeNull();
+  });
+
+  it("is given the request's status where a linked request can be shown", async () => {
+    const { readFileSync } = await import("node:fs");
+    const lane = readFileSync("src/app/(app)/invoicing/_components/reimbursement-lane.tsx", "utf8");
+    const call = lane.slice(lane.indexOf("<InvoiceFundingAwardLinker"));
+    expect(call.slice(0, call.indexOf("/>"))).toContain("requestStatus={invoice.status}");
+  });
+
   it("filters award options to the linked project and patches the invoice link", async () => {
     const fetchMock = vi.fn(async (url: string) => {
       if (url === "/api/funding-awards/award-1/handoff") return {

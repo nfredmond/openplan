@@ -80,7 +80,7 @@ function ResetPasswordForm() {
   if (sessionState === "checking") {
     return (
       <section className="rounded-xl border border-border bg-card shadow-sm">
-        <div className="px-6 py-6 text-sm text-muted-foreground sm:px-7">Checking your reset link…</div>
+        <div className="px-6 py-6 text-sm text-muted-foreground sm:px-7">Checking your sign-in…</div>
       </section>
     );
   }

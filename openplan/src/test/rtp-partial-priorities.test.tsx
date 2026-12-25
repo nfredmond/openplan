@@ -127,6 +127,13 @@ describe("partial ratings on the public portfolio", () => {
     expect(screen.queryByText(/average score/i)).toBeNull();
   });
 
+  it("links the plan document without calling an adopted plan a draft", async () => {
+    rows.rtp_cycles = { ...cycle, status: "adopted" };
+    await renderPublic();
+    expect(screen.getByRole("link", { name: "Read the full plan" }).getAttribute("href")).toBe(`/plan/${TOKEN}/document`);
+    expect(screen.queryByText(/full draft plan/i)).toBeNull();
+  });
+
   it("keeps the share gate and workspace scope when partial scores are present", async () => {
     rows.project_rtp_cycle_links = [link("partial", partial), link("private foreign project", full, "other-workspace")];
     await renderPublic();

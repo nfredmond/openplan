@@ -473,6 +473,92 @@ describe("PATCH /api/invoicing/invoices/[invoiceId]", () => {
     expect(body.code).toBe("duplicate_invoice_number");
   });
 
+  /**
+   * KI-2026-11-17-011. An approved or paid request counts toward its award's
+   * paid coverage, so removing or replacing that award rewrites two awards'
+   * ledgers after the fact.
+   */
+  describe("an approved or paid request stays on its award", () => {
+    const savedAward = "66666666-6666-4666-8666-666666666666";
+    const otherAward = "77777777-7777-4777-8777-777777777777";
+    const project = "11111111-1111-4111-8111-111111111111";
+
+    function requestIs(status: string, fundingAwardId: string | null) {
+      billingInvoicesSingleMock.mockResolvedValueOnce({
+        data: {
+          id: "99999999-9999-4999-8999-999999999999",
+          workspace_id: workspace.workspaceId,
+          project_id: project,
+          funding_award_id: fundingAwardId,
+          invoice_date: null,
+          status,
+          amount: "400.00",
+        },
+        error: null,
+      });
+    }
+
+    it.each([
+      ["approved_for_payment", null, "This request is approved for payment, so it stays on its award."],
+      ["approved_for_payment", otherAward, "This request is approved for payment, so it stays on its award."],
+      ["paid", null, "This request is paid, so it stays on its award."],
+      ["paid", otherAward, "This request is paid, so it stays on its award."],
+    ])("refuses a %s request changing its award to %s", async (status, fundingAwardId, message) => {
+      requestIs(status, savedAward);
+      const response = await patchInvoice(jsonRequest({ ...workspace, fundingAwardId }), invoiceParams);
+      expect(response.status).toBe(409);
+      expect(await response.json()).toEqual({ error: message });
+      expect(fundingAwardsSelectMock).not.toHaveBeenCalled();
+      expect(billingInvoicesUpdateMock).not.toHaveBeenCalled();
+      expect(mockAudit.warn).toHaveBeenCalledWith("fixed_award_link_refused", expect.objectContaining({ status }));
+    });
+
+    it("refuses the change even when a reviewed link and a status move come with it", async () => {
+      requestIs("approved_for_payment", savedAward);
+      const response = await patchInvoice(
+        jsonRequest({
+          ...workspace,
+          fundingAwardId: null,
+          status: "rejected",
+          rejectionReason: "Wrong award",
+          reviewedLink: { projectId: project, fundingAwardId: savedAward, awardProjectId: null },
+        }),
+        invoiceParams
+      );
+      expect(response.status).toBe(409);
+      expect((await response.json()).error).toBe("This request is approved for payment, so it stays on its award.");
+      expect(billingInvoicesUpdateMock).not.toHaveBeenCalled();
+    });
+
+    it.each(["draft", "internal_review", "submitted", "rejected"])("still lets a %s request be unlinked", async (status) => {
+      requestIs(status, savedAward);
+      const response = await patchInvoice(jsonRequest({ ...workspace, fundingAwardId: null }), invoiceParams);
+      expect(response.status).toBe(200);
+      expect(billingInvoicesUpdateMock).toHaveBeenCalledWith(expect.objectContaining({ funding_award_id: null }));
+    });
+
+    it("still lets a paid request with no award be linked for the first time", async () => {
+      requestIs("paid", null);
+      const response = await patchInvoice(jsonRequest({ ...workspace, fundingAwardId: otherAward }), invoiceParams);
+      expect(response.status).toBe(200);
+      expect(billingInvoicesUpdateMock).toHaveBeenCalledWith(expect.objectContaining({ funding_award_id: otherAward }));
+    });
+
+    it("still marks an approved request paid when the award it is already on is sent with the move", async () => {
+      requestIs("approved_for_payment", savedAward);
+      fundingAwardsSingleMock.mockResolvedValueOnce({
+        data: { id: savedAward, workspace_id: workspace.workspaceId, project_id: project, awarded_amount: "1000.00", latest_handoff_revision_id: null },
+        error: null,
+      });
+      const response = await patchInvoice(
+        jsonRequest({ ...workspace, fundingAwardId: savedAward, status: "paid", paidDate: "2026-11-01" }),
+        invoiceParams
+      );
+      expect(response.status).toBe(200);
+      expect(billingInvoicesUpdateMock).toHaveBeenCalledWith(expect.objectContaining({ status: "paid", paid_date: "2026-11-01" }));
+    });
+  });
+
   describe("invoice link review and concurrent changes", () => {
     const awardId = "77777777-7777-4777-8777-777777777777";
     const projectId = "11111111-1111-4111-8111-111111111111";

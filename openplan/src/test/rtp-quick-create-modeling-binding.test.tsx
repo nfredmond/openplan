@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const pushMock = vi.fn();
 const refreshMock = vi.fn();
@@ -24,7 +24,7 @@ vi.mock("@/lib/reports/client", async () => {
 });
 
 import { RtpReportCreator } from "@/components/rtp/rtp-report-creator";
-import { RtpRegistryPacketQueueCommandBoard } from "@/components/rtp/rtp-registry-packet-queue-command-board";
+import { RtpBoardPacketsUpdate } from "@/components/rtp/rtp-board-packets-update";
 import { RtpRegistryPacketRowAction } from "@/components/rtp/rtp-registry-packet-row-action";
 import { buildAssistantOperations } from "@/lib/assistant/operations";
 import type { RtpAssistantContext, RtpRegistryAssistantContext } from "@/lib/assistant/context";
@@ -75,6 +75,11 @@ describe("RTP quick-create modeling evidence binding", () => {
       warningCount: 0,
     });
     generateReportArtifactMock.mockResolvedValue({ warningCount: 0 });
+    refreshMock.mockReset();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
   it("binds the RTP detail quick-create button to the default modeling county run", async () => {
@@ -105,30 +110,120 @@ describe("RTP quick-create modeling evidence binding", () => {
     expect(refreshMock).toHaveBeenCalled();
   });
 
-  it("passes modeling evidence through the queue command board when creating missing packet records", async () => {
+  it("makes missing packets with modeling evidence, updates old ones, and says what it did", async () => {
     render(
-      <RtpRegistryPacketQueueCommandBoard
-        resetCycleIds={[]}
+      <RtpBoardPacketsUpdate
         missingCycleIds={["rtp-1"]}
-        generateFirstReportIds={[]}
-        refreshReportIds={[]}
-        resetCount={0}
-        missingCount={1}
+        resetCycleIds={[]}
+        makeReportIds={["report-2"]}
+        updateReportIds={["report-3"]}
         modelingCountyRunId="county-run-1"
       />
     );
+    expect(screen.getByText("2 board packets not made yet. 1 board packet out of date.")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: /Clear packet queue/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Update all board packets" }));
 
-    await waitFor(() => {
-      expect(createRtpPacketRecordMock).toHaveBeenCalledWith(
-        expect.objectContaining({
-          rtpCycleId: "rtp-1",
-          modelingCountyRunId: "county-run-1",
-        })
-      );
+    expect(await screen.findByText("Made 2 board packets. Updated 1 board packet.")).toBeInTheDocument();
+    expect(createRtpPacketRecordMock).toHaveBeenCalledExactlyOnceWith({
+      rtpCycleId: "rtp-1",
+      modelingCountyRunId: "county-run-1",
     });
-    expect(generateReportArtifactMock).toHaveBeenCalledWith("report-1");
+    expect(generateReportArtifactMock.mock.calls.map(([id]) => id)).toEqual(["report-2", "report-1", "report-3"]);
+  });
+
+  it("says how far it got when one fails, and refreshes so a second try does not repeat the finished ones", async () => {
+    generateReportArtifactMock
+      .mockResolvedValueOnce({ warningCount: 0 })
+      .mockRejectedValueOnce(new Error("Failed to generate report artifact"));
+    // The refreshed list has not arrived yet.
+    let finishRefresh = () => {};
+    refreshMock.mockReturnValue(new Promise<void>((resolve) => { finishRefresh = resolve; }));
+    render(
+      <RtpBoardPacketsUpdate
+        missingCycleIds={[]}
+        resetCycleIds={[]}
+        makeReportIds={[]}
+        updateReportIds={["report-1", "report-2"]}
+      />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Update all board packets" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Stopped after 1 of 2. Try again to finish the rest."
+    );
+    expect(screen.getByRole("alert")).not.toHaveTextContent("artifact");
+    expect(refreshMock).toHaveBeenCalled();
+    expect(screen.getByRole("button")).toBeDisabled();
+    finishRefresh();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Update all board packets" })).toBeEnabled());
+  });
+
+  it("resets changed layouts once, before it makes any file", async () => {
+    const fetchMock = vi.fn(async (_url: string, _init: RequestInit) => ({ ok: true }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(
+      <RtpBoardPacketsUpdate
+        missingCycleIds={[]}
+        resetCycleIds={["rtp-1", "rtp-2"]}
+        makeReportIds={[]}
+        updateReportIds={["report-1", "report-2"]}
+      />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Update all board packets" }));
+    expect(await screen.findByText("Updated 2 board packets.")).toBeInTheDocument();
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect([url, init.method, JSON.parse(String(init.body))]).toEqual([
+      "/api/rtp-cycles/packet-presets", "POST", { cycleIds: ["rtp-1", "rtp-2"] },
+    ]);
+    expect(fetchMock.mock.invocationCallOrder[0]).toBeLessThan(generateReportArtifactMock.mock.invocationCallOrder[0]);
+  });
+
+  it("makes no file when a layout could not be reset", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: false })));
+    render(
+      <RtpBoardPacketsUpdate missingCycleIds={[]} resetCycleIds={["rtp-1"]} makeReportIds={[]} updateReportIds={["report-1", "report-2"]} />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Update all board packets" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Stopped after 0 of 2.");
+    expect(generateReportArtifactMock).not.toHaveBeenCalled();
+  });
+
+  it("reloads the row when its packet was started but not finished, so a second try cannot start another", async () => {
+    createRtpPacketRecordMock.mockRejectedValueOnce(new Error("Failed to generate report artifact"));
+    let finishRefresh = () => {};
+    refreshMock.mockReturnValue(new Promise<void>((resolve) => { finishRefresh = resolve; }));
+    render(<RtpRegistryPacketRowAction cycleId="rtp-1" reportId={null} packetAttention="missing" />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Make board packet" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("The board packet was not finished. Try again.");
+    expect(refreshMock).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button")).toBeDisabled();
+    finishRefresh();
+    await waitFor(() => expect(screen.getByRole("button")).toBeEnabled());
+  });
+
+  it("warns before a changed layout goes back to the standard one, and stays away for a single packet", () => {
+    const { rerender, container } = render(
+      <RtpBoardPacketsUpdate
+        missingCycleIds={[]}
+        resetCycleIds={["rtp-1"]}
+        makeReportIds={[]}
+        updateReportIds={["report-1", "report-2"]}
+      />
+    );
+    expect(screen.getByText(/1 will go back to the standard layout/)).toBeInTheDocument();
+
+    rerender(
+      <RtpBoardPacketsUpdate missingCycleIds={["rtp-1"]} resetCycleIds={[]} makeReportIds={[]} updateReportIds={[]} />
+    );
+    expect(container).toBeEmptyDOMElement();
   });
 
   it("passes modeling evidence through row-level missing-packet creation", async () => {
@@ -141,7 +236,7 @@ describe("RTP quick-create modeling evidence binding", () => {
       />
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /Create/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Make board packet" }));
 
     await waitFor(() => {
       expect(createRtpPacketRecordMock).toHaveBeenCalledWith(

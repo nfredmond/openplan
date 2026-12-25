@@ -72,7 +72,11 @@ export async function GET(request: NextRequest, context: RouteContext) {
       .select(OPTION_SELECT)
       .eq("campaign_id", access.campaign.id)
       .eq("question_id", routeParams.data.questionId)
-      .order("sort_order", { ascending: true });
+      // Same keys as the builder and public reads in survey-responses.ts: the
+      // builder re-reads this list after a failed reorder.
+      .order("sort_order", { ascending: true })
+      .order("created_at", { ascending: true })
+      .order("id", { ascending: true });
 
     // `{ options: [] }` is the builder's evidence that this question offers
     // nothing to choose from — the state an operator fixes by adding options,
