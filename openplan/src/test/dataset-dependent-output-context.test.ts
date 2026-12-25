@@ -19,7 +19,7 @@ describe("dataset dependent output context", () => {
 
     expect(context).toMatchObject({
       level: "output_ready",
-      label: "Output-ready",
+      label: "Ready for reports",
       dependentOutputCount: 4,
       needs: [],
     });
@@ -39,9 +39,9 @@ describe("dataset dependent output context", () => {
     });
 
     expect(context.level).toBe("registry_only");
-    expect(context.label).toBe("Registry only");
-    expect(context.needs).toContain("Project linkage");
-    expect(context.needs).toContain("Report appendix");
+    expect(context.label).toBe("No linked project");
+    expect(context.needs).toContain("A linked project");
+    expect(context.needs).toContain("Report-ready details");
     expect(toneForDatasetDependentOutputLevel(context.level)).toBe("neutral");
   });
 
@@ -55,9 +55,9 @@ describe("dataset dependent output context", () => {
     });
 
     expect(context.level).toBe("review_ready");
-    expect(context.label).toBe("Handoff review");
+    expect(context.label).toBe("Needs details");
     expect(context.hints.find((hint) => hint.key === "report_appendix")?.ready).toBe(false);
-    expect(context.needs).toEqual(expect.arrayContaining(["Thematic map", "Report appendix"]));
+    expect(context.needs).toEqual(expect.arrayContaining(["A map layer and color variable", "Report-ready details"]));
     expect(toneForDatasetDependentOutputLevel(context.level)).toBe("warning");
   });
 
@@ -68,8 +68,8 @@ describe("dataset dependent output context", () => {
     });
 
     expect(context.level).toBe("blocked");
-    expect(context.label).toBe("Output blocked");
-    expect(context.detail).toContain("Latest refresh");
+    expect(context.label).toBe("Do not use yet");
+    expect(context.detail).toContain("The latest refresh failed or was cancelled");
     expect(toneForDatasetDependentOutputLevel(context.level)).toBe("danger");
   });
 
@@ -86,8 +86,8 @@ describe("dataset dependent output context", () => {
     });
 
     expect(staleContext.level).toBe("review_ready");
-    expect(staleContext.label).toBe("Refresh review");
+    expect(staleContext.label).toBe("Check the refresh");
     expect(runningContext.level).toBe("review_ready");
-    expect(runningContext.label).toBe("Refresh review");
+    expect(runningContext.label).toBe("Check the refresh");
   });
 });

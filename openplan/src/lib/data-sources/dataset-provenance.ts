@@ -34,16 +34,16 @@ export function resolveDatasetTrustLabel(dataset: DatasetProvenanceInput): Datas
     !hasOrigin ? "source" : null,
     !hasCitation ? "citation" : null,
     !hasLicense ? "license" : null,
-    !hasVersion ? "version/vintage" : null,
+    !hasVersion ? "version or vintage" : null,
     !hasIntegrity ? "checksum" : null,
-    !hasRefresh ? "refresh timestamp" : null,
+    !hasRefresh ? "refresh date" : null,
   ].filter((item): item is string => Boolean(item));
 
   if (hasOrigin && hasCitation && hasLicense && hasVersion && hasIntegrity && hasRefresh) {
     return {
       level: "verified",
-      label: "Verified provenance",
-      detail: "Source, citation, license, version, checksum, and refresh timestamp are captured.",
+      label: "Source verified",
+      detail: "Source, citation, license, version, checksum and refresh date are recorded.",
       missing,
     };
   }
@@ -51,8 +51,8 @@ export function resolveDatasetTrustLabel(dataset: DatasetProvenanceInput): Datas
   if (hasOrigin && (hasCitation || hasLicense) && hasVersion && (hasIntegrity || hasRefresh)) {
     return {
       level: "traceable",
-      label: "Traceable provenance",
-      detail: `Operationally traceable; add ${missing.slice(0, 2).join(" and ")} to complete audit readiness.`,
+      label: "Source traceable",
+      detail: `Add ${missing.slice(0, 2).join(" and ")} to complete the source record.`,
       missing,
     };
   }
@@ -60,16 +60,16 @@ export function resolveDatasetTrustLabel(dataset: DatasetProvenanceInput): Datas
   if (hasOrigin || hasCitation || hasLicense || hasVersion || hasIntegrity || hasRefresh) {
     return {
       level: "partial",
-      label: "Partial provenance",
-      detail: `Some source metadata is captured; missing ${missing.slice(0, 3).join(", ")}.`,
+      label: "Source partly recorded",
+      detail: `Missing ${missing.slice(0, 3).join(", ")}.`,
       missing,
     };
   }
 
   return {
     level: "unverified",
-    label: "Unverified provenance",
-    detail: "No source, citation, license, version, checksum, or refresh metadata has been captured yet.",
+    label: "Source not recorded",
+    detail: "No source, citation, license, version, checksum or refresh date is recorded.",
     missing,
   };
 }

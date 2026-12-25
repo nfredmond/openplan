@@ -533,8 +533,8 @@ export default async function DataHubPage() {
         transitFeedCard.state === "feed-present"
           ? null
           : transitFeedCard.state === "read-failed"
-            ? "Registry could not be read"
-            : "No feed ingested yet. Add one below",
+            ? "Could not be read"
+            : "No feed added yet",
     },
     {
       label: "Crash / safety inputs",
@@ -826,9 +826,9 @@ export default async function DataHubPage() {
                           <StatusBadge tone={toneForDatasetStatus(dataset.status)}>{titleize(dataset.status)}</StatusBadge>
                           <StatusBadge tone="info">{titleize(dataset.geography_scope)}</StatusBadge>
                           <StatusBadge tone={overlayReady ? "success" : "neutral"}>
-                            {overlayReady ? "Overlay-ready" : "Coverage-only"}
+                            {overlayReady ? "Can be mapped" : "Not mapped"}
                           </StatusBadge>
-                          {thematicReady ? <StatusBadge tone="warning">Thematic-ready</StatusBadge> : null}
+                          {thematicReady ? <StatusBadge tone="warning">Can color a map</StatusBadge> : null}
                           <StatusBadge tone={toneForDatasetTrustLevel(trustLabel.level)}>{trustLabel.label}</StatusBadge>
                           <StatusBadge tone={toneForDatasetLineageReadiness(lineageReadiness.level)}>
                             {lineageReadiness.label}
@@ -867,7 +867,7 @@ export default async function DataHubPage() {
                         <span className="module-record-chip">Rows {dataset.row_count.toLocaleString("en-US")}</span>
                       ) : null}
                       {dataset.geometry_attachment !== "none" ? (
-                        <span className="module-record-chip">Geometry {titleize(dataset.geometry_attachment)}</span>
+                        <span className="module-record-chip">Map layer {titleize(dataset.geometry_attachment)}</span>
                       ) : null}
                       {dataset.thematic_metric_key ? (
                         <span className="module-record-chip">
@@ -903,7 +903,7 @@ export default async function DataHubPage() {
                       <summary>Source, outputs and refresh details</summary>
                     <div className="module-record-detail-grid cols-3 mt-3">
                       <div className="module-note text-sm">
-                        <p className="font-medium text-foreground">Linked output requirements</p>
+                        <p className="font-medium text-foreground">Use in reports and maps</p>
                         <p className="mt-2">
                           {dependentOutputContext?.detail ?? "Project links or refreshes could not be read."}
                         </p>
@@ -913,23 +913,23 @@ export default async function DataHubPage() {
                           </p>
                         ) : null}
                         <p className="mt-2 text-xs text-muted-foreground">
-                          Map availability: {thematicReady
+                          Maps: {thematicReady
                             ? dataset.geometry_attachment === "analysis_corridor"
-                              ? `Thematic-ready via ${dataset.thematic_metric_label || titleize(dataset.thematic_metric_key)} on analysis corridor geometry.`
+                              ? `colors the analysis corridor by ${dataset.thematic_metric_label || titleize(dataset.thematic_metric_key)}.`
                               : dataset.geometry_attachment === "analysis_crash_points"
-                                ? `Thematic-ready via ${dataset.thematic_metric_label || titleize(dataset.thematic_metric_key)} on analysis crash-point geometry.`
-                                : `Thematic-ready via ${dataset.thematic_metric_label || titleize(dataset.thematic_metric_key)} on analysis tracts.`
+                                ? `colors crash points by ${dataset.thematic_metric_label || titleize(dataset.thematic_metric_key)}.`
+                                : `colors census tracts by ${dataset.thematic_metric_label || titleize(dataset.thematic_metric_key)}.`
                             : overlayReady
-                              ? "Drawable in Corridor analysis as a coverage footprint."
-                              : "Registry only for now; not drawable in Corridor analysis yet."}
+                              ? "drawn in Corridor analysis as a coverage area."
+                              : "not drawn in Corridor analysis yet."}
                         </p>
                       </div>
                       <div className="module-note text-sm">
-                        <p className="font-medium text-foreground">Provenance</p>
-                        <p className="mt-2">{dataset.citation_text || dataset.source_url || "No provenance note captured yet."}</p>
+                        <p className="font-medium text-foreground">Source</p>
+                        <p className="mt-2 [overflow-wrap:anywhere]">{dataset.citation_text || dataset.source_url || "No citation or source address yet."}</p>
                         <p className="mt-2 text-xs text-muted-foreground">{trustLabel.detail}</p>
                         <p className="mt-1 text-xs text-muted-foreground">
-                          Lineage readiness: {lineageReadiness.readyCount}/{lineageReadiness.totalCount} fields captured.
+                          Details recorded: {lineageReadiness.readyCount} of {lineageReadiness.totalCount}.
                           {lineageReadiness.missing.length > 0 ? ` Missing ${lineageReadiness.missing.join(", ")}.` : ""}
                         </p>
                       </div>
@@ -1022,8 +1022,6 @@ export default async function DataHubPage() {
                       ) : null}
                       {job.triggered_by_label ? <span className="module-record-chip">Triggered by {job.triggered_by_label}</span> : null}
                     </div>
-
-                    <p className="text-xs text-muted-foreground">{statusDescriptor.caveat}</p>
 
                     {job.error_summary ? (
                       <p className="text-sm text-amber-800 dark:text-amber-200">{job.error_summary}</p>

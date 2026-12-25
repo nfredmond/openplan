@@ -74,31 +74,31 @@ export function resolveDatasetDependentOutputContext(
   const hints: DatasetDependentOutputHint[] = [
     makeHint(
       "project_link",
-      "Project linkage",
+      "A linked project",
       hasProjectLink,
-      `${pluralize(linkedProjectCount, "project")} can see this dataset from the shared spine.`,
-      "Link at least one project before treating this as dependent planning evidence."
+      `${pluralize(linkedProjectCount, "project")} linked.`,
+      "Link at least one project before citing this as evidence."
     ),
     makeHint(
       "analysis_overlay",
-      "Analysis overlay",
+      "A mappable geography",
       input.overlayReady,
-      "Analysis Studio can draw this dataset as a coverage or geography layer.",
-      "Attach supported geography before presenting this as a map-ready source."
+      "Corridor analysis can draw this dataset as a coverage area.",
+      "Mark it ready and give it a geography before showing it on a map."
     ),
     makeHint(
       "thematic_map",
-      "Thematic map",
+      "A map layer and color variable",
       input.thematicReady,
-      "A metric and supported analysis geometry are present for thematic mapping.",
-      "Add a supported metric plus analysis geometry before using this for thematic claims."
+      "A map layer and a color variable are set.",
+      "Choose a map layer and a color variable before coloring a map by it."
     ),
     makeHint(
       "report_appendix",
-      "Report appendix",
+      "Report-ready details",
       reportAppendixReady,
-      "Lineage and project linkage are strong enough for a supervised report appendix handoff.",
-      "Needs ready status, usable lineage, and at least one linked project before report appendix handoff."
+      "Enough is recorded to cite this in a report appendix after review.",
+      "Needs ready status, most details recorded and a linked project before a report cites it."
     ),
   ];
 
@@ -108,10 +108,10 @@ export function resolveDatasetDependentOutputContext(
   if (statusBlocked || refreshBlocked) {
     return {
       level: "blocked",
-      label: "Output blocked",
+      label: "Do not use yet",
       detail: refreshBlocked
-        ? "Latest refresh did not complete cleanly; dependent reports and maps need operator review before reuse."
-        : "Dataset is in an error state; do not use it for dependent planning outputs until repaired.",
+        ? "The latest refresh failed or was cancelled. Check the data before reports or maps use it."
+        : "This dataset is marked as an error. Fix it before reports or maps use it.",
       dependentOutputCount,
       needs,
       hints,
@@ -121,8 +121,8 @@ export function resolveDatasetDependentOutputContext(
   if (!hasProjectLink) {
     return {
       level: "registry_only",
-      label: "Registry only",
-      detail: "Dataset is documented, but no project currently depends on it in the shared planning spine.",
+      label: "No linked project",
+      detail: "No project is linked to this dataset.",
       dependentOutputCount,
       needs,
       hints,
@@ -132,8 +132,8 @@ export function resolveDatasetDependentOutputContext(
   if (reportAppendixReady && (input.thematicReady || input.overlayReady) && !statusNeedsReview) {
     return {
       level: "output_ready",
-      label: "Output-ready",
-      detail: "Project linkage, lineage, and map posture are strong enough for supervised reports or analysis handoff.",
+      label: "Ready for reports",
+      detail: "Linked to a project, with enough recorded to use in reports and maps after review.",
       dependentOutputCount,
       needs,
       hints,
@@ -142,10 +142,10 @@ export function resolveDatasetDependentOutputContext(
 
   return {
     level: "review_ready",
-    label: statusNeedsReview ? "Refresh review" : "Handoff review",
+    label: statusNeedsReview ? "Check the refresh" : "Needs details",
     detail: statusNeedsReview
-      ? "A dependent project exists, but refresh posture needs review before maps or report appendices rely on it."
-      : "A dependent project exists; close the missing output context before treating this as appendix-ready evidence.",
+      ? "A project uses this dataset, but its refresh is unfinished or out of date. Check it before maps or reports rely on it."
+      : "A project uses this dataset. Add what is listed under Needs before a report cites it.",
     dependentOutputCount,
     needs,
     hints,

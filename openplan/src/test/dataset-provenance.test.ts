@@ -14,7 +14,7 @@ describe("dataset provenance trust labels", () => {
 
     expect(trust).toMatchObject({
       level: "verified",
-      label: "Verified provenance",
+      label: "Source verified",
       missing: [],
     });
     expect(toneForDatasetTrustLevel(trust.level)).toBe("success");

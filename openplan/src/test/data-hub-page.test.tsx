@@ -280,7 +280,7 @@ describe("DataHubPage", () => {
     await renderPage();
 
     expect(screen.getByText(/could not read source connections and project links/i)).toBeInTheDocument();
-    expect(screen.queryByText("Registry only")).toBeNull();
+    expect(screen.queryByText("No linked project")).toBeNull();
     expect(screen.queryByText("Manual dataset")).toBeNull();
     expect(screen.getByText("Connector unavailable")).toBeInTheDocument();
   });
@@ -341,6 +341,35 @@ describe("DataHubPage", () => {
       screen.getByText("Updated December 20, 2026 at 16:00 (UTC, workspace calendar unavailable)")
     ).toBeInTheDocument();
     expect(composerProps?.calendar).toBeNull();
+  });
+
+  it("describes a dataset and a logged refresh in plain words", async () => {
+    tableResults = {
+      data_datasets: { data: [{ ...DATASET, id: "d-1", name: "Tracts", thematic_metric_key: "pctMinority" }], error: null },
+      projects: { data: [{ id: "p-1", name: "Main Street", status: "active", delivery_phase: null, updated_at: "2026-08-01T00:00:00.000Z" }], error: null },
+      data_dataset_project_links: {
+        data: [{ dataset_id: "d-1", project_id: "p-1", relationship_type: "reference", linked_at: "2026-08-01T00:00:00.000Z" }],
+        error: null,
+      },
+      data_refresh_jobs: {
+        data: [{
+          id: "j-1", job_name: "Weekly check", job_type: "refresh", status: "queued", refresh_mode: "manual",
+          dataset_id: null, connector_id: null, created_at: "2026-08-01T00:00:00.000Z",
+        }],
+        error: null,
+      },
+    };
+
+    await renderPage();
+
+    for (const badge of ["Can be mapped", "Can color a map", "Source not recorded", "Few details recorded", "Needs details", "Recorded as planned"]) {
+      expect(screen.getByText(badge)).toBeInTheDocument();
+    }
+    expect(screen.getByText("Details recorded: 2 of 10. Missing Citation, Source URL, License, Vintage, Schema, Checksum, Row count, Refresh date.")).toBeInTheDocument();
+    const page = document.body.textContent ?? "";
+    for (const internal of [/provenance/i, /lineage/i, /overlay/i, /thematic/i, /handoff/i, /spine/i, /runner/i, /registry only/i]) {
+      expect(page).not.toMatch(internal);
+    }
   });
 
   it("keeps an uninstalled database update separate from a failed read", async () => {
@@ -406,7 +435,9 @@ describe("DataHubPage", () => {
     // The claim that became a lie, pinned so it cannot come back.
     expect(screen.queryByText(/does not have a feed upload path yet/i)).toBeNull();
     expect(screen.queryByText(/Schema only — no ingest path yet/i)).toBeNull();
-    expect(screen.getByText(/No feed ingested yet. Add one below/i)).toBeInTheDocument();
+    expect(screen.getByText("No feed added yet")).toBeInTheDocument();
+    // The feed panel is above this card, so it may not send the planner down.
+    expect(screen.queryByText(/Add one below/i)).toBeNull();
   });
 
   /**
