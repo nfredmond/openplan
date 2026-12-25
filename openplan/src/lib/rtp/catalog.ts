@@ -518,7 +518,8 @@ export function buildRtpCycleWorkflowSummary({
   if (!readiness.ready) {
     return {
       label: "Setup still needed",
-      detail: readiness.reason,
+      // The action items name what is missing, so this gives the count.
+      detail: `${readiness.missingCheckCount} of ${readiness.totalCheckCount} plan details still missing.`,
       tone: readiness.tone,
       actionItems: readiness.nextSteps.slice(0, 3),
     };

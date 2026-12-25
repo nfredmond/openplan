@@ -447,7 +447,7 @@ export default async function ProgramsPage({
       const explicitPlanCount = links.filter((link) => link.link_type === "plan").length;
       const explicitReportCount = links.filter((link) => link.link_type === "report").length;
       const explicitCampaignCount = links.filter((link) => link.link_type === "engagement_campaign").length;
-      const explicitProjectCount = links.filter((link) => link.link_type === "project_record").length;
+      const explicitProjectCount = links.filter((link) => link.link_type === "project_record" && link.linked_id !== program.project_id).length;
       const planCount = explicitPlanCount + (program.project_id ? planCountsByProject.get(program.project_id) ?? 0 : 0);
       const reportCount = explicitReportCount + (program.project_id ? reportCountsByProject.get(program.project_id) ?? 0 : 0);
       const engagementCampaignCount =
@@ -854,7 +854,12 @@ export default async function ProgramsPage({
                     {formatProgramFundingClassificationLabel(program.funding_classification)}
                   </span>
                   <span className="module-record-chip">Window {formatFiscalWindow(program.fiscal_year_start, program.fiscal_year_end)}</span>
-                  <span className="module-record-chip">Project {program.project?.name ?? "No primary project"}</span>
+                  {program.project ? (
+                    <span className="module-record-chip">Project {program.project.name}</span>
+                  ) : null}
+                  {rowBasisUnreadable || (program.project && program.linkageCounts.relatedProjects === 1) ? null : (
+                    <span className="module-record-chip">Projects {program.linkageCounts.relatedProjects}</span>
+                  )}
                   <span className="module-record-chip">Owner {program.owner_label ?? "Unassigned"}</span>
                   <span className="module-record-chip">Cadence {program.cadence_label ?? "Not set"}</span>
                   {rowBasisUnreadable ? (

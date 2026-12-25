@@ -67,4 +67,19 @@ describe("the regional plan overview", () => {
     expect(container).toHaveTextContent("0 more likely covered, 2 with a gap, 7 with no funding need set.");
     expect(container.textContent).not.toMatch(INTERNAL_WORDS);
   });
+
+  it("counts missing plan details in the summary and names each one once", () => {
+    const readiness = buildRtpCycleReadiness({
+      geographyLabel: null,
+      horizonStartYear: 2027,
+      horizonEndYear: 2050,
+      adoptionTargetDate: null,
+      publicReviewOpenAt: null,
+      publicReviewCloseAt: null,
+    });
+    const workflow = buildRtpCycleWorkflowSummary({ status: "draft", readiness });
+
+    expect(workflow.detail).toBe("3 of 4 plan details still missing.");
+    expect(new Set([workflow.detail, ...workflow.actionItems]).size).toBe(4);
+  });
 });
