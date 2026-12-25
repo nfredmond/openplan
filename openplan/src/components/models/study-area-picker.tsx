@@ -29,7 +29,7 @@ const GeometryPickerMap = dynamic(
   }),
   {
     ssr: false,
-    loading: () => <div className="h-[300px] w-full animate-pulse rounded-xl border border-border bg-muted/20" />,
+    loading: () => <div className="h-[300px] w-full animate-pulse rounded-xl border border-border bg-placeholder" />,
   },
 );
 

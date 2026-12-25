@@ -57,6 +57,10 @@
      --muted, the muted TEXT grey, so each bg-muted tint darkened toward that grey
      and muted text on it fell to 4.1:1 (KI-2026-11-14-111, KI-2026-11-17-032). */
   --color-muted: var(--secondary);
+  /* bg-placeholder paints shapes that never hold text: loading bars, the empty
+     track of a progress bar, a map's loading box. bg-muted is a text surface
+     and sits within 1.04:1 of the panel in dark (KI-2026-11-17-070). */
+  --color-placeholder: var(--placeholder-fill);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-secondary: var(--secondary);
   --color-primary-foreground: var(--primary-foreground);
@@ -179,6 +183,9 @@
   --secondary: var(--map-1);
   --secondary-foreground: var(--ink);
   --muted-foreground: var(--muted);
+  /* The text ink at low strength, so the fill follows every palette and shows
+     on the page and on a panel. placeholder-fill-is-visible.test.ts measures it. */
+  --placeholder-fill: color-mix(in srgb, var(--foreground) 14%, transparent);
   --accent-foreground: #ffffff;
   --destructive: var(--urgent);
   --destructive-foreground: #ffffff;
@@ -279,6 +286,7 @@
   --secondary: var(--map-1);
   --secondary-foreground: var(--ink);
   --muted-foreground: var(--muted);
+  --placeholder-fill: color-mix(in srgb, var(--foreground) 20%, transparent);
   --accent-foreground: #1a1a1a;
   --destructive: var(--urgent);
   /* Dark `--urgent` is a light coral; white on it is 2.7:1. Dark ink is 6.7:1. */
