@@ -1,6 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import type { ComponentPropsWithoutRef } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { pagingFake } from "./helpers/paging-fake";
 
 const createClientMock = vi.fn();
 const redirectMock = vi.fn((..._args: unknown[]) => {
@@ -36,7 +37,9 @@ const projectFundingProfilesInMock = vi.fn();
 const projectFundingProfilesSelectMock = vi.fn(() => ({ eq: projectFundingProfilesEqMock, in: projectFundingProfilesInMock }));
 
 const programLinksInMock = vi.fn();
-const programLinksSelectMock = vi.fn(() => ({ in: programLinksInMock }));
+// Paged, through a fake that slices like PostgREST and holds its 1,000-row cap.
+const programLinksPaging = pagingFake(() => programLinksInMock(), { serverCap: 1000 });
+const programLinksSelectMock = vi.fn(() => programLinksPaging.chain);
 
 const campaignsInMock = vi.fn();
 const campaignsSelectMock = vi.fn(() => ({ in: campaignsInMock }));
@@ -191,6 +194,7 @@ describe("ProgramsPage", () => {
       error: null,
     });
 
+    programLinksPaging.reset();
     programLinksInMock.mockResolvedValue({ data: [], error: null });
     projectsOrderMock.mockResolvedValue({ data: [], error: null });
     fundingOpportunitiesOrderMock.mockResolvedValue({ data: [], error: null });
