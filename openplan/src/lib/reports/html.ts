@@ -1192,7 +1192,7 @@ function projectRecordsProvenanceMarkup(data: ReportGenerationData): string {
             <p>${
               value.latestTitle
                 ? `Latest: ${esc(value.latestTitle)}${
-                    value.latestAt ? ` • ${esc(formatDateTime(value.latestAt))}` : ""
+                    value.latestAt ? ` • ${esc(formatRecordDate(value.latestAt))}` : ""
                   }`
                 : "No attached records in this snapshot."
             }</p>

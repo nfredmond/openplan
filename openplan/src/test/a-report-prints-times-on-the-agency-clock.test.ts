@@ -60,6 +60,24 @@ describe("a project status report for an agency on Central time", () => {
     expect(text(doc.body)).not.toContain("UTC");
   });
 
+  it("prints the same dated record the same way in the appendix", () => {
+    const none = { count: 0, latestTitle: null, latestAt: null };
+    const doc = statusReport({
+      timeZone: "America/Chicago",
+      projectRecordsSnapshot: {
+        deliverables: none, risks: none, issues: none,
+        decisions: { count: 1, latestTitle: "Build the north side first", latestAt: "2026-07-14T05:00:00+00:00" },
+        meetings: { count: 1, latestTitle: "Downtown business owners", latestAt: MEETING },
+      },
+    });
+    // The project-record snapshot is one of the blocks after the appendix heading.
+    const appendix = text(
+      [...doc.querySelectorAll("#records-appendix ~ section")].find((section) => text(section.querySelector("h2")) === "Project records provenance") ?? null
+    );
+    expect(appendix).toMatch(/Latest: Build the north side first • Jul 14, 2026(?!,)/);
+    expect(appendix).toContain("Latest: Downtown business owners • Oct 8, 2026, 18:30 CDT");
+  });
+
   it("prints UTC, as before, for a workspace with no time zone, and one report's zone does not reach the next", () => {
     statusReport({ timeZone: "America/Chicago" });
     const doc = statusReport({});
