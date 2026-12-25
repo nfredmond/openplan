@@ -30,8 +30,14 @@ const COLUMNS = {
   original: "Original text",
   translation: "Translation",
   status: "Has a translation now",
+  /**
+   * The saved wording on download day, a second copy the translator leaves
+   * alone. It is how the reader tells a cell nobody edited from a correction,
+   * and whether the saved wording moved while the file was away.
+   */
+  downloaded: "Translation at download (do not change)",
 } as const;
-const REQUIRED = [COLUMNS.key, COLUMNS.language, COLUMNS.original, COLUMNS.translation];
+const REQUIRED = [COLUMNS.key, COLUMNS.language, COLUMNS.original, COLUMNS.translation, COLUMNS.downloaded];
 const APOSTROPHES_BEFORE_FORMULA = /^'+[=+\-@\t\r]/;
 
 function writeCell(text: string): string {
@@ -66,7 +72,7 @@ export function buildWorksheet(
     if (field.available === false) continue;
     const entry = saved.get(field.key);
     const status = !entry ? "No" : `${entry.source === "machine" ? "Machine" : "Yes"}${entry.stale ? " (original changed since)" : ""}`;
-    lines.push([field.key, locale, `${field.groupLabel}: ${field.label}`, field.sourceText, entry?.text ?? "", status].map(writeCell).join(","));
+    lines.push([field.key, locale, `${field.groupLabel}: ${field.label}`, field.sourceText, entry?.text ?? "", status, entry?.text ?? ""].map(writeCell).join(","));
   }
   // The byte-order mark is what makes Excel read Arabic, Khmer and Chinese as UTF-8.
   return `\ufeff${lines.join("\r\n")}\r\n`;
@@ -82,7 +88,12 @@ export function decodeWorksheet(bytes: ArrayBuffer): string | null {
 }
 
 export type WorksheetRow = { row: number; key: string; label: string; text: string };
-export type WorksheetSkip = { row: number; label: string; reason: "changed" | "removed" };
+/**
+ * `changed`: the file's original text is not the campaign's. `removed`: the string
+ * left the public page. `saved`: the saved translation is not the one the file
+ * was downloaded with, so the translator worked from wording that has moved.
+ */
+export type WorksheetSkip = { row: number; label: string; reason: "changed" | "removed" | "saved" };
 export type WorksheetReading =
   | { ok: false; problems: string[] }
   | {
@@ -93,7 +104,13 @@ export type WorksheetReading =
       blank: number;
       /** Rows that already match the box. */
       unchanged: number;
-      /** Rows whose original wording is no longer what the campaign says. Never applied. */
+      /**
+       * Rows whose translation is still the copy taken at download while the box
+       * now holds something else. Nobody edited them, so they are never applied:
+       * loading one would put download-day wording back over newer wording.
+       */
+      untouched: number;
+      /** Rows that cannot be matched to the campaign's wording as it is now. Never applied. */
       stale: WorksheetSkip[];
     };
 
@@ -116,8 +133,9 @@ function verb(rows: number[], one: string, many: string): string {
  *
  * Refuses the whole file, naming rows, when it cannot be matched safely: a
  * missing column, another language, a key this campaign does not use, a key
- * given twice, or a translation too long to save. A row whose original wording
- * has changed is reported and never applied.
+ * given twice, or a translation too long to save. A row whose original text or
+ * saved translation is not what the file was downloaded with is reported and
+ * never applied, and a row nobody edited is left out.
  */
 export function parseWorksheet(
   text: string,
@@ -126,6 +144,8 @@ export function parseWorksheet(
     locale: string;
     /** What the box for a field holds right now, draft or saved. */
     current: (fieldKey: string) => string;
+    /** The saved translation for a field right now, empty when there is none. */
+    saved: (fieldKey: string) => string;
   }
 ): WorksheetReading {
   const body = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
@@ -153,7 +173,7 @@ export function parseWorksheet(
   const seen = new Set<string>();
   const noKey: number[] = [], otherLanguage: number[] = [], unknown: number[] = [], repeated: number[] = [], tooLong: number[] = [];
   const languages = new Set<string>();
-  const reading: Extract<WorksheetReading, { ok: true }> = { ok: true, apply: [], blank: 0, unchanged: 0, stale: [] };
+  const reading: Extract<WorksheetReading, { ok: true }> = { ok: true, apply: [], blank: 0, unchanged: 0, untouched: 0, stale: [] };
 
   records.slice(1).forEach((record, index) => {
     if (record.every((value) => value.trim() === "")) return;
@@ -168,11 +188,17 @@ export function parseWorksheet(
     seen.add(key);
     const translation = readCell(cell(record, COLUMNS.translation)).replace(/\r\n?/g, "\n");
     if ([...translation].length > WORKSHEET_TRANSLATION_MAX) { tooLong.push(row); return; }
+    const downloaded = readCell(cell(record, COLUMNS.downloaded)).replace(/\r\n?/g, "\n");
+    const savedNow = options.saved(key);
     const label = `${field.groupLabel}: ${field.label}`;
     if (translation.trim() === "") reading.blank += 1;
     else if (translation === options.current(key).replace(/\r\n?/g, "\n")) reading.unchanged += 1;
+    // Compared cell to cell, so a spreadsheet that rewrote both copies alike still reads as untouched.
+    else if (translation === downloaded) reading.untouched += 1;
     else if (field.available === false) reading.stale.push({ row, label, reason: "removed" });
     else if (!sameWording(readCell(cell(record, COLUMNS.original)), field.sourceText)) reading.stale.push({ row, label, reason: "changed" });
+    // With nothing saved now there is no newer wording for the row to replace.
+    else if (savedNow.trim() !== "" && !sameWording(downloaded, savedNow)) reading.stale.push({ row, label, reason: "saved" });
     else reading.apply.push({ row, key, label, text: translation });
   });
 

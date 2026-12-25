@@ -296,17 +296,19 @@ export function CampaignTranslationsPanel({
     for (const draft of draftRecord?.entries ?? []) {
       if (draft.locale === locale) drafts.set(`${draft.entityType}:${draft.entityId}:${draft.field}`, draft.text);
     }
-    return { unsaved: drafts, of: (key: string) => drafts.get(key) ?? entryByKey.get(key)?.text ?? "" };
+    return (key: string) => drafts.get(key) ?? entryByKey.get(key)?.text ?? "";
   }, [draftRecord, entryByKey, locale]);
   const unsavedKeys = fields
     .filter((field) => {
-      const value = boxText.of(field.key);
+      const value = boxText(field.key);
       return field.available !== false && value.trim().length > 0 && value !== (entryByKey.get(field.key)?.text ?? "");
     })
     .map((field) => field.key);
   const worksheetReading = useMemo(
-    () => (worksheet && worksheet.locale === locale ? parseWorksheet(worksheet.text, { fields, locale, current: boxText.of }) : null),
-    [worksheet, locale, fields, boxText]
+    () => (worksheet && worksheet.locale === locale
+      ? parseWorksheet(worksheet.text, { fields, locale, current: boxText, saved: (key) => entryByKey.get(key)?.text ?? "" })
+      : null),
+    [worksheet, locale, fields, boxText, entryByKey]
   );
 
   const machineKeys = fields.filter((field) => field.available !== false && entryByKey.get(field.key)?.source === "machine").map((f) => f.key);
@@ -792,6 +794,18 @@ export function CampaignTranslationsPanel({
                     </li>
                     {worksheetReading.blank > 0 ? <li>{worksheetReading.blank} left blank. Those boxes stay as they are.</li> : null}
                     {worksheetReading.unchanged > 0 ? <li>{worksheetReading.unchanged} already {worksheetReading.unchanged === 1 ? "matches" : "match"}.</li> : null}
+                    {worksheetReading.untouched > 0 ? (
+                      <li>
+                        {worksheetReading.untouched} not edited in the file.{" "}
+                        {worksheetReading.untouched === 1 ? "That box stays as it is." : "Those boxes stay as they are."}
+                      </li>
+                    ) : null}
+                    {worksheetReading.apply.some((row) => entryByKey.has(row.key)) ? (
+                      <li>
+                        {worksheetReading.apply.filter((row) => entryByKey.has(row.key)).length} will replace saved wording when
+                        you save.
+                      </li>
+                    ) : null}
                     {worksheetReading.apply.some((row) => unsavedKeys.includes(row.key)) ? (
                       <li>
                         {worksheetReading.apply.filter((row) => unsavedKeys.includes(row.key)).length} will replace unsaved
@@ -801,12 +815,15 @@ export function CampaignTranslationsPanel({
                   </ul>
                   {worksheetReading.stale.length > 0 ? (
                     <div className="rounded-[0.5rem] border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-foreground">
-                      <p>{worksheetReading.stale.length} will not load. Type {worksheetReading.stale.length === 1 ? "it" : "them"} in below, or download a new worksheet.</p>
+                      <p>{worksheetReading.stale.length} will not load. Type {worksheetReading.stale.length === 1 ? "it" : "them"} in below.</p>
                       <ul role="list" className="mt-1 space-y-1">
                         {worksheetReading.stale.map((skipped) => (
                           <li key={skipped.row}>
                             Row {skipped.row}: {skipped.label}.{" "}
-                            {skipped.reason === "changed" ? "The original wording changed." : "No longer on the public page."}
+                            {/* Only what was compared. A spreadsheet can rewrite a cell by itself, so no cause is named. */}
+                            {skipped.reason === "changed" ? "The original text in the file does not match this page."
+                              : skipped.reason === "saved" ? "The saved translation is not the one in this file."
+                              : "No longer on the public page."}
                           </li>
                         ))}
                       </ul>

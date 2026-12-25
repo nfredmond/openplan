@@ -30,6 +30,13 @@ function downloaded(locale = "es", snapshot = campaign()) {
   const state = campaignTranslationStateFromSnapshot(snapshot);
   return buildWorksheet(state.fields, state.entries, locale);
 }
+const titleKey = `campaign:${id(1)}:title`;
+/** The same campaign after a colleague corrected and saved the Spanish title. */
+function correctedSince() {
+  const snapshot = campaign();
+  snapshot.translations[0] = { ...snapshot.translations[0], translated_text: "SYNTHETIC corrected translation", revision: 4 };
+  return snapshot;
+}
 const tenWords = Object.fromEntries(Array.from({ length: 10 }, (_, index) => [topicKey(index), `SYNTHETIC tema ${index + 1}`]));
 function choose(csv: string, name = "completed.csv") {
   fireEvent.change(screen.getByLabelText("Load completed worksheet"), { target: { files: [new File([csv], name, { type: "text/csv" })] } });
@@ -53,7 +60,7 @@ describe("translator worksheet in the translations panel", () => {
     expect(content).toBe(downloaded());
     const records = openedWorksheet(content);
     expect(records).toHaveLength(1 + 1 + TOPICS);
-    expect(records[1].slice(4)).toEqual([rawOriginalTranslation, "Yes"]);
+    expect(records[1].slice(4)).toEqual([rawOriginalTranslation, "Yes", rawOriginalTranslation]);
   });
 
   it("fills ten boxes as unsaved wording and sends nothing until staff save", async () => {
@@ -109,11 +116,62 @@ describe("translator worksheet in the translations panel", () => {
     choose(filledWorksheet(downloaded(), tenWords));
     const region = await check();
     expect(await region.findByText("9 translations will fill the boxes below.")).toBeVisible();
-    expect(region.getByText("1 will not load. Type it in below, or download a new worksheet.")).toBeVisible();
-    expect(region.getByText(/^Row 5: .*Topic name\. The original wording changed\.$/)).toBeVisible();
+    expect(region.getByText("1 will not load. Type it in below.")).toBeVisible();
+    expect(region.getByText(/^Row 5: .*Topic name\. The original text in the file does not match this page\.$/)).toBeVisible();
     fireEvent.click(region.getByRole("button", { name: "Load 9 translations" }));
     expect(boxes()[3].value).toBe("");
     expect(boxes().filter((box) => box.value.startsWith("SYNTHETIC tema"))).toHaveLength(9);
+  });
+
+  it("does not say the campaign was reworded when a spreadsheet turned a short answer into a date", async () => {
+    const ranges = campaign();
+    ranges.categories[2].label = "1-2";
+    render(<CampaignTranslationsPanel {...props(ranges)} />);
+    // Excel opens "1-2" as a date and saves "2-Jan". Nobody edited the campaign.
+    choose(filledWorksheet(downloaded("es", ranges), tenWords, (records) => { records[4][3] = "2-Jan"; }));
+    const region = await check();
+    expect(await region.findByText("1 will not load. Type it in below.")).toBeVisible();
+    expect(region.getByText(/^Row 5: .*Topic name\. The original text in the file does not match this page\.$/)).toBeVisible();
+    expect(region.queryByText(/wording changed|new worksheet/)).not.toBeInTheDocument();
+    expect(region.getByRole("button", { name: "Load 9 translations" })).toBeVisible();
+  });
+
+  it("does not put download-day wording back over a translation saved since", async () => {
+    const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({ kind: "conflict" }), { status: 409 }));
+    render(<CampaignTranslationsPanel {...props(correctedSince())} />);
+    // Downloaded before the correction. The translator filled ten topics and left the title row alone.
+    choose(filledWorksheet(downloaded(), tenWords));
+    const region = await check();
+    expect(await region.findByText("10 translations will fill the boxes below.")).toBeVisible();
+    expect(region.getByText("1 not edited in the file. That box stays as it is.")).toBeVisible();
+    expect(region.queryByText(/will replace saved wording/)).not.toBeInTheDocument();
+    fireEvent.click(region.getByRole("button", { name: "Load 10 translations" }));
+    expect(boxes()[0].value).toBe("SYNTHETIC corrected translation");
+
+    fireEvent.click(screen.getByRole("button", { name: "Save 10 translations as our wording" }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    const body: TranslationWriteIntent = JSON.parse(String((fetch.mock.calls[0][1] as RequestInit).body));
+    expect(body.entries.map((entry) => entry.entityId)).toEqual(Array.from({ length: 10 }, (_, index) => id(100 + index)));
+  });
+
+  it("counts a changed row that will replace saved wording, and lists it instead when that wording has moved", async () => {
+    const retitled = filledWorksheet(downloaded(), { ...tenWords, [titleKey]: "SYNTHETIC translator title" });
+    const view = render(<CampaignTranslationsPanel {...props()} />);
+    choose(retitled);
+    let region = await check();
+    expect(await region.findByText("11 translations will fill the boxes below.")).toBeVisible();
+    expect(region.getByText("1 will replace saved wording when you save.")).toBeVisible();
+    view.unmount();
+
+    render(<CampaignTranslationsPanel {...props(correctedSince())} />);
+    choose(retitled);
+    region = await check();
+    expect(await region.findByText("10 translations will fill the boxes below.")).toBeVisible();
+    expect(region.getByText("1 will not load. Type it in below.")).toBeVisible();
+    expect(region.getByText(/^Row 2: .*\. The saved translation is not the one in this file\.$/)).toBeVisible();
+    expect(region.queryByText(/will replace saved wording/)).not.toBeInTheDocument();
+    fireEvent.click(region.getByRole("button", { name: "Load 10 translations" }));
+    expect(boxes()[0].value).toBe("SYNTHETIC corrected translation");
   });
 
   it("refuses a file with a key from another campaign and offers nothing to load", async () => {
