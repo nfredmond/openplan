@@ -15,6 +15,7 @@ import { guidedReportSelectionFixture, reportId } from "@/test/fixtures/guided-r
 import { guidedReportDigest } from "@/lib/reports/guided-comparison-binding";
 import { readAgreementCorridorSelections } from "@/lib/reports/dual-demand-agreement";
 import { summarizeScenarioSources } from "@/app/(app)/reports/[reportId]/_components/_helpers";
+import { summarizeEngagementItems } from "@/lib/engagement/summary";
 vi.mock("server-only", () => ({}));
 const guidedPageMocks = vi.hoisted(() => ({ verify: vi.fn(), bytes: vi.fn(), controls: vi.fn(), realControls: false }));
 const savedEvidencePageMocks = vi.hoisted(() => ({ agreement: vi.fn() }));
@@ -1827,6 +1828,54 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
         }
       }
       expectNoGuidedWorkerReads();
+    });
+
+  it.each(["unchanged", "comments added", "campaign unreadable", "older packet"] as const)(
+    "compares a report-builder campaign packet with the campaign's live comments: %s", async (state) => {
+      // The report builder saves the counts the packet was made from, and no handoff snapshot.
+      const at = "2026-03-28T18:00:00Z";
+      const campaign = (await campaignMaybeSingleMock()).data;
+      const comment = (await engagementItemsOrderMock()).data[0];
+      const categories = (await engagementCategoriesOrderCreatedMock()).data;
+      const saved = summarizeEngagementItems(categories, [comment]);
+      if (state === "comments added") engagementItemsOrderMock.mockResolvedValue({ error: null,
+        data: [comment, { ...comment, id: "item-2", status: "pending" }, { ...comment, id: "item-3", status: "pending" }] });
+      if (state === "campaign unreadable") campaignMaybeSingleMock.mockResolvedValue({ data: null, error: null });
+      reportMaybeSingleMock.mockResolvedValueOnce({ data: { id: "72000000-0000-4000-8000-000000000001", workspace_id: "workspace-1", project_id: null,
+        title: "What we heard", report_type: "analysis_summary", status: "generated", summary: null,
+        engagement_campaign_id: "campaign-1", rtp_cycle_id: null, metadata_json: {}, latest_artifact_kind: "html", generated_at: at,
+        updated_at: at, created_at: at }, error: null });
+      artifactsOrderMock.mockResolvedValueOnce({ data: [{ id: "artifact-1", artifact_kind: "html", generated_at: at,
+        metadata_json: { generationWriteback: { schema: "openplan.report-generation-writeback.v1", reportUpdatedAt: at },
+          sourceContext: { reportOrigin: "report_builder", engagementCampaignId: "campaign-1",
+            ...(state === "older packet" ? {} : { engagementCampaignTitle: campaign.title, engagementCampaignStatus: campaign.status,
+              engagementCampaignUpdatedAt: campaign.updated_at, engagementItemCount: saved.totalItems,
+              engagementReadyForHandoffCount: saved.moderationQueue.readyForHandoffCount }) } } }], error: null });
+      guidedPageMocks.realControls = true;
+      await renderReport("packet");
+      expect(projectSelectMock).not.toHaveBeenCalled();
+      const controls = document.getElementById("report-controls")!;
+      const packet = screen.getByText("Generated file status").parentElement!;
+      expect(document.body).not.toHaveTextContent(/historically untracked|historical packet did not track/i);
+      if (state === "unchanged") {
+        // The saved counts and campaign revision match the live ones, so this is a checked answer.
+        expect(packet).toHaveTextContent("Packet current");
+        expect(within(controls).getByText("Current / ready")).toBeInTheDocument();
+      } else if (state === "comments added") {
+        expect(packet).toHaveTextContent("Refresh recommended");
+        expect(packet).not.toHaveTextContent("Packet current");
+        expect(within(controls).getByText("Changed sources: Engagement handoff.")).toBeInTheDocument();
+        expect(within(controls).queryByText("Current / ready")).not.toBeInTheDocument();
+      } else {
+        // Nothing was compared, so the page claims neither a change nor none.
+        expect(packet).toHaveTextContent("Source evidence unassessed");
+        expect(packet).toHaveTextContent("Campaign comments not compared with this packet");
+        expect(packet).not.toHaveTextContent(/Packet current|Refresh recommended|regenerat/i);
+        // A packet with no saved counts already says it holds no evidence.
+        expect(within(controls).getByText(state === "older packet" ? "No evidence is linked yet" : "Sources not compared here")).toBeInTheDocument();
+        expect(within(controls).queryByText(/Current \/ ready|No source changes found/)).not.toBeInTheDocument();
+        expect(screen.queryByText("Context captured")).not.toBeInTheDocument();
+      }
     });
 
   it("keeps the retained failed crash-read History row unassessed", async () => {

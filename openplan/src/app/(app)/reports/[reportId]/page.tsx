@@ -1,5 +1,5 @@
 import { assertCompleteFundingRead } from "@/lib/grants/award-handoff";
-import { completeReportSourceReviewSummary } from "@/lib/reports/source-review-posture";
+import { completeReportSourceReviewSummary, reportUncomparedSourceLabel, unassessedSourceLabels } from "@/lib/reports/source-review-posture";
 import { reportJurisdictionState } from "@/lib/reports/jurisdiction-freshness";
 import { objectRecord, type GuidedComparisonSelectionV1 } from "@/lib/reports/guided-comparison";
 import { readScopedGuidedComparisonBinding } from "@/lib/reports/guided-comparison-binding";
@@ -1062,12 +1062,10 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
   if (safetyDriftItem) driftItems.push(safetyDriftItem);
 
   const engagementDriftItem = buildEngagementDriftItem({
-    campaign: engagementCampaign,
-    snapshot: engagementCampaignSnapshot,
-    snapshotCapturedAt: engagementSnapshotCapturedAt,
-    snapshotTotalItems: engagementSnapshotTotalItems,
-    snapshotReadyForHandoff: engagementSnapshotReadyForHandoff,
-    liveCounts: liveEngagementCounts,
+    campaign: engagementCampaign, snapshot: engagementCampaignSnapshot, snapshotCapturedAt: engagementSnapshotCapturedAt,
+    snapshotTotalItems: engagementSnapshotTotalItems, snapshotReadyForHandoff: engagementSnapshotReadyForHandoff, liveCounts: liveEngagementCounts,
+    // A campaign report made in the report builder has no handoff snapshot, only what its packet recorded.
+    packetRecord: report.engagement_campaign_id && sourceContext?.engagementCampaignId === report.engagement_campaign_id ? sourceContext : null,
   });
   if (engagementDriftItem) driftItems.push(engagementDriftItem);
 
@@ -1201,7 +1199,10 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
     ...(citationLinksUnreadable ? ["Saved run citations unavailable"] : []),
     ...(projectRecordReadFailures.size ? ["Live project records unavailable"] : []), ...(liveEngagementReadFailure ? ["Live engagement evidence unavailable"] : []), ...(liveScenarioReadFailure ? ["Live scenario evidence unavailable"] : []),
   ] });
-  const sourceUnassessedLabels = sourceReviewSummary.unassessedLabels ?? [];
+  // A campaign or land use plan packet whose source this page did not compare is not called current.
+  const uncomparedSource = !artifactsUnreadable && (latestArtifact?.generated_at ?? report.generated_at) && !engagementDriftItem && !liveEngagementReadFailure ? reportUncomparedSourceLabel(report) : null;
+  if (uncomparedSource) sourceReviewSummary.uncomparedLabels = [uncomparedSource];
+  const sourceUnassessedLabels = unassessedSourceLabels(sourceReviewSummary);
   const jurisdictionFreshness = getReportPacketFreshness({ latestArtifactKind: report.latest_artifact_kind,
     generatedAt: latestArtifact?.generated_at ?? report.generated_at, updatedAt: null, jurisdictionState });
   const jurisdictionNeedsRefresh = jurisdictionFreshness.label === PACKET_FRESHNESS_LABELS.REFRESH_RECOMMENDED;

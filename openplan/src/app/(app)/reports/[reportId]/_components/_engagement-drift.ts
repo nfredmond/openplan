@@ -1,5 +1,5 @@
 import { titleize } from "@/lib/reports/catalog";
-import { formatCompactDateTime } from "./_helpers";
+import { asEngagementCampaignSnapshot, asNullableNumber, formatCompactDateTime } from "./_helpers";
 import type {
   DriftItem,
   DriftStatus,
@@ -14,25 +14,37 @@ export function buildEngagementDriftItem(input: {
   snapshotTotalItems: number | null;
   snapshotReadyForHandoff: number | null;
   liveCounts: { totalItems: number; moderationQueue: { readyForHandoffCount: number } } | null;
+  /** The packet's own source record for this campaign. Read only when no handoff snapshot was saved. */
+  packetRecord?: Record<string, unknown> | null;
 }): DriftItem | null {
   const { campaign, liveCounts } = input;
+  const handoffRecorded = Boolean(input.snapshot || input.snapshotCapturedAt) ||
+    input.snapshotTotalItems !== null || input.snapshotReadyForHandoff !== null;
+  // The report builder saves the campaign revision and comment counts a packet was made from.
+  const packet = handoffRecorded ? null : input.packetRecord ?? null;
+  const snapshot = input.snapshot ?? asEngagementCampaignSnapshot(packet && {
+    id: packet.engagementCampaignId, title: packet.engagementCampaignTitle,
+    status: packet.engagementCampaignStatus, updatedAt: packet.engagementCampaignUpdatedAt,
+  });
+  const snapshotTotalItems = input.snapshotTotalItems ?? asNullableNumber(packet?.engagementItemCount);
+  const snapshotReadyForHandoff = input.snapshotReadyForHandoff ?? asNullableNumber(packet?.engagementReadyForHandoffCount);
   if (
     !campaign ||
     !liveCounts ||
-    (!input.snapshot &&
+    (!snapshot &&
       !input.snapshotCapturedAt &&
-      input.snapshotTotalItems === null &&
-      input.snapshotReadyForHandoff === null)
+      snapshotTotalItems === null &&
+      snapshotReadyForHandoff === null)
   ) return null;
 
-  const snapshotStatus = input.snapshot?.status ?? null;
-  const snapshotUpdatedAt = input.snapshot?.updatedAt ?? input.snapshotCapturedAt;
+  const snapshotStatus = snapshot?.status ?? null;
+  const snapshotUpdatedAt = snapshot?.updatedAt ?? input.snapshotCapturedAt;
   const liveReadyForHandoff = liveCounts.moderationQueue.readyForHandoffCount;
   const status: DriftStatus =
-    input.snapshotTotalItems !== null &&
-    input.snapshotReadyForHandoff !== null &&
-    (input.snapshotTotalItems !== liveCounts.totalItems ||
-      input.snapshotReadyForHandoff !== liveReadyForHandoff)
+    snapshotTotalItems !== null &&
+    snapshotReadyForHandoff !== null &&
+    (snapshotTotalItems !== liveCounts.totalItems ||
+      snapshotReadyForHandoff !== liveReadyForHandoff)
       ? "count changed"
       : snapshotStatus !== null && snapshotStatus !== campaign.status
         ? "updated"
@@ -45,7 +57,7 @@ export function buildEngagementDriftItem(input: {
     label: "Engagement handoff",
     status,
     detail:
-      `Snapshot ${snapshotStatus ? `${titleize(snapshotStatus)} · ` : ""}${input.snapshotReadyForHandoff ?? 0} ready / ${input.snapshotTotalItems ?? 0} items · ${formatCompactDateTime(snapshotUpdatedAt)}. ` +
+      `Snapshot ${snapshotStatus ? `${titleize(snapshotStatus)} · ` : ""}${snapshotReadyForHandoff ?? 0} ready / ${snapshotTotalItems ?? 0} items · ${formatCompactDateTime(snapshotUpdatedAt)}. ` +
       `Live ${titleize(campaign.status)} · ${liveReadyForHandoff} ready / ${liveCounts.totalItems} items · ${formatCompactDateTime(campaign.updated_at)}.`,
   };
 }

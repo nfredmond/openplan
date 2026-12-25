@@ -12,7 +12,7 @@ import {
   describeReportSourceReviewPosture,
   ReportDetailControls,
 } from "@/components/reports/report-detail-controls";
-import { reportRecordsProjectEvidence } from "@/lib/reports/source-review-posture";
+import { reportRecordsProjectEvidence, reportUncomparedSourceLabel } from "@/lib/reports/source-review-posture";
 
 const generatedReport = {
   id: "report-1", title: "Saved guided comparison", summary: null,
@@ -310,6 +310,7 @@ describe("ReportDetailControls", () => {
     expect(reportRecordsProjectEvidence({ project_id: null, rtp_cycle_id: "cycle-1" })).toBe(false);
     expect(reportRecordsProjectEvidence({ project_id: null })).toBe(false);
     const packet = { hasGeneratedArtifact: true, evidenceSummary: null, evidenceChainApplies: false };
+    // A regional plan packet whose cycle was compared and matched.
     expect(describeReportSourceReviewPosture({ ...packet, driftSummary: { changedCount: 0, totalCount: 0, labels: [] } }))
       .toMatchObject({ state: "ready", headline: "No source changes found" });
     // A real change is still reported.
@@ -319,6 +320,18 @@ describe("ReportDetailControls", () => {
       .toMatchObject({ state: "unassessed", headline: "Source comparison is incomplete" });
     // Nothing compared is not a finding that nothing changed.
     expect(describeReportSourceReviewPosture(packet).state).toBe("unassessed");
+    // Only a project packet and a regional plan packet have a source the registry compares.
+    expect(reportUncomparedSourceLabel({ project_id: "project-1", engagement_campaign_id: "campaign-1" })).toBeNull();
+    expect(reportUncomparedSourceLabel({ project_id: null, rtp_cycle_id: "cycle-1" })).toBeNull();
+    expect(reportUncomparedSourceLabel({ project_id: null, engagement_campaign_id: "campaign-1" })).toBe("Campaign comments");
+    expect(reportUncomparedSourceLabel({ project_id: null })).toBe("This report's source records");
+    for (const evidenceSummary of [null, { headline: "Evidence", detail: "Linked", hasEvidence: true }]) {
+      const uncompared = describeReportSourceReviewPosture({ ...packet, evidenceSummary,
+        driftSummary: { changedCount: 0, totalCount: 0, labels: [], uncomparedLabels: ["Campaign comments"] } });
+      expect(uncompared).toMatchObject({ state: "unassessed", headline: "Sources not compared here",
+        detail: "Campaign comments were not compared with this packet, so a change cannot be ruled out." });
+      expect(`${uncompared.label} ${uncompared.headline} ${uncompared.detail}`).not.toMatch(/current|no source changes|regenerat|historical/i);
+    }
     // No packet at all still says so.
     expect(describeReportSourceReviewPosture({ ...packet, hasGeneratedArtifact: false }).headline).toBe("No generated packet yet");
   });

@@ -119,30 +119,41 @@ describe("loadReportPacketFreshness", () => {
     }
   });
 
-  it("does not ask a campaign packet for a project jurisdiction baseline", async () => {
+  it("does not ask a campaign packet for a project baseline, or call its comments unchanged", async () => {
     // What a new campaign packet records: its own sources, and no project fingerprint.
     const metadata = { sourceContext: { engagementCampaignId: "campaign-1", engagementItemCount: 4 },
       generationWriteback: { schema: "openplan.report-generation-writeback.v1", reportUpdatedAt: GENERATED } };
     const db = buildFreshnessDb();
     db.reports.push({ ...db.reports[0], id: "r-campaign", project_id: null, engagement_campaign_id: "campaign-1" },
+      // An adopted land use plan packet names no project, cycle or campaign.
+      { ...db.reports[0], id: "r-plan", project_id: null, report_type: "land_use_plan_packet" },
       // The same packet on a project report is still an old packet with no baseline.
       { ...db.reports[0], id: "r-project-no-baseline" });
     db.report_artifacts.push({ id: "a-campaign", report_id: "r-campaign", generated_at: GENERATED, metadata_json: metadata },
+      { id: "a-plan", report_id: "r-plan", generated_at: GENERATED, metadata_json: { generationWriteback: metadata.generationWriteback } },
       { id: "a-project-no-baseline", report_id: "r-project-no-baseline", generated_at: GENERATED, metadata_json: metadata });
     const { byId } = await load(db);
     const campaign = byId.get("r-campaign")!;
     expect(campaign.evaluation.jurisdictionState).toBe("not-applicable");
-    expect(campaign.freshness.label).toBe(PACKET_FRESHNESS_LABELS.CURRENT);
-    expect(campaign.evaluation.sourceReviewDriftSummary.unassessedLabels).toEqual([]);
+    // This read never opens the campaign or its comments. Fifty comments since the
+    // packet would look the same here, so the packet is not called current.
+    expect(campaign.evaluation.sourceReviewDriftSummary).toMatchObject({ changedCount: 0, unassessedLabels: [], uncomparedLabels: ["Campaign comments"] });
+    expect(campaign.freshness).toEqual({ label: "Source evidence unassessed", tone: "neutral",
+      detail: "Campaign comments were not compared with this packet, so a change cannot be ruled out." });
+    expect(campaign.standing.state).toBe("unassessed");
     const posture = describeReportSourceReviewPosture({ hasGeneratedArtifact: true, evidenceSummary: null,
       evidenceChainApplies: reportRecordsProjectEvidence(campaign.report),
       driftSummary: campaign.evaluation.sourceReviewDriftSummary });
-    expect(posture).toMatchObject({ state: "ready", headline: "No source changes found" });
-    expect(posture.detail).not.toMatch(/regenerate|historical/i);
+    expect(posture).toMatchObject({ state: "unassessed", headline: "Sources not compared here" });
+    expect(`${posture.headline} ${posture.detail}`).not.toMatch(/no source changes|regenerat|historical/i);
+    const plan = byId.get("r-plan")!;
+    expect(plan.evaluation.sourceReviewDriftSummary.uncomparedLabels).toEqual(["This report's source records"]);
+    expect(plan.freshness.label).toBe("Source evidence unassessed");
 
     const project = byId.get("r-project-no-baseline")!;
     expect(project.evaluation.jurisdictionState).toBe("untracked");
     expect(project.freshness.label).toBe("Source evidence unassessed");
+    expect(project.evaluation.sourceReviewDriftSummary.uncomparedLabels).toBeUndefined();
     expect(describeReportSourceReviewPosture({ hasGeneratedArtifact: true, evidenceSummary: null,
       evidenceChainApplies: reportRecordsProjectEvidence(project.report),
       driftSummary: project.evaluation.sourceReviewDriftSummary }).headline).toBe("No evidence chain captured");

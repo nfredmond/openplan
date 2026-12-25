@@ -596,7 +596,8 @@ describe("ReportsPage", () => {
     expect(screen.getByText("Governance holds").closest(".figure-row-item")?.querySelector("[data-figure]")).toHaveTextContent(/^0$/);
   });
 
-  it("does not tell a new campaign packet to regenerate or call it historical", async () => {
+  it("does not tell a new campaign packet to regenerate, call it historical, or call its comments unchanged", async () => {
+    // The list never reads the campaign, so comments added after 20:00 would not show here.
     const at = "2026-03-28T20:00:00Z";
     reportsOrderMock.mockResolvedValueOnce({ data: [{
       id: "report-1", workspace_id: "workspace-1", project_id: null, rtp_cycle_id: null, engagement_campaign_id: "campaign-1",
@@ -610,7 +611,13 @@ describe("ReportsPage", () => {
     } }], error: null });
     await renderPage();
     expect(screen.getByRole("heading", { name: "What we heard" })).toBeInTheDocument();
-    expect(screen.getByText("No source changes found")).toBeInTheDocument();
+    expect(screen.getByText("Sources not compared here")).toBeInTheDocument();
+    expect(screen.getAllByText("Campaign comments were not compared with this packet, so a change cannot be ruled out.").length).toBeGreaterThan(0);
+    const row = screen.getByRole("heading", { name: "What we heard" }).closest("a")!;
+    expect(row).toHaveTextContent("Source evidence unassessed");
+    expect(row).not.toHaveTextContent(/No source changes found|Packet current|Current \/ ready/);
+    // The count of current packets on the page leaves this one out.
+    expect(screen.getByRole("link", { name: /Packet current/ })).toHaveTextContent(/Packet current\s*0$/);
     expect(screen.queryByText("No evidence chain captured")).toBeNull();
     expect(screen.queryByText(/Regenerate it before citing|historical packet did not track/)).toBeNull();
   });
