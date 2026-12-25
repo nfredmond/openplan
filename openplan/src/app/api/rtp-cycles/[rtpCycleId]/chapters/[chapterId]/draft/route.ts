@@ -42,6 +42,7 @@ import { buildRtpCycleReadiness, buildRtpCycleWorkflowSummary } from "@/lib/rtp/
 import { buildRtpChapterFacts } from "@/lib/rtp/narrative-facts";
 import { loadRtpFinancialElement } from "@/lib/rtp/financial-element-queries";
 import { buildRtpFiscalConstraint } from "@/lib/rtp/fiscal-constraint";
+import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 /**
  * RTP chapter draft assist.
@@ -269,7 +270,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
       }
 
       // Deterministic cycle context — the same summaries the RTP packet renders.
-      const [cycleResult, linksResult, campaignsResult, countyRunsResult] = await Promise.all([
+      const [cycleResult, linksResult, campaignsResult, countyRunsResult, loadedCalendar] = await Promise.all([
         supabase
           .from("rtp_cycles")
           .select(
@@ -301,6 +302,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
           .eq("workspace_id", chapter.workspace_id)
           .order("updated_at", { ascending: false })
           .limit(3),
+        loadWorkspaceCalendar(supabase, chapter.workspace_id),
       ]);
 
       if (cycleResult.error || !cycleResult.data) {
@@ -598,6 +600,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
       const facts = buildRtpChapterFacts({
         chapter,
         cycle,
+        calendar: loadedCalendar.readError ? null : loadedCalendar,
         readiness,
         workflow,
         linkedProjects,

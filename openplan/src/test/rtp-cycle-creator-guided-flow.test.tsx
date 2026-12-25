@@ -42,7 +42,7 @@ function next() {
 }
 
 function openToArea(name = "2050 Regional Transportation Plan") {
-  render(<RtpCycleCreator />);
+  render(<RtpCycleCreator timeZone="America/Denver" />);
   fireEvent.click(screen.getByTestId("rtp-cycle-creator-open"));
   fireEvent.change(screen.getByLabelText("Plan name"), { target: { value: name } });
   next();
@@ -73,10 +73,21 @@ describe("the plan cycle creator", () => {
     expect(body.title).toBe("2050 Regional Transportation Plan");
     expect(body.status).toBe("draft");
     expect(body.horizonStartYear).toBe(2028);
-    expect(body.publicReviewOpenAt).toBe(new Date("2027-01-05T09:00").toISOString());
+    // 9 a.m. on the workspace's clock, whatever zone the browser is in.
+    expect(body.publicReviewOpenAt).toBe("2027-01-05T16:00:00.000Z");
     for (const key of ["geographyLabel", "anchorLatitude", "anchorLongitude", "summary"]) {
       expect(key in body, `${key} should be absent when blank`).toBe(false);
     }
+  });
+
+  it("says who can create a plan when the role was refused", async () => {
+    fetchMock.mockResolvedValue({ ok: false, status: 403, json: async () => ({ error: "Forbidden" }) });
+    openToArea();
+    next();
+    fireEvent.click(screen.getByRole("button", { name: "Create the plan" }));
+
+    expect((await screen.findAllByText("Your role cannot create plans. An owner, admin or member can.")).length).toBeGreaterThan(0);
+    expect(screen.queryByText("Forbidden")).toBeNull();
   });
 
   it("refuses half a map pin, beside the two fields it is about", () => {

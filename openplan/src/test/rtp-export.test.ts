@@ -560,3 +560,34 @@ describe("export assessment coverage", () => {
     expect(html).not.toContain("Priority 0/100");
   });
 });
+
+describe("the dates and times in an exported plan", () => {
+  const exportWith = (calendar: { timeZone: string; source: "workspace_setting" | "utc_fallback" } | null) =>
+    buildRtpExportHtml({
+      priorityCriteria: CA_CRITERIA,
+      cycle: {
+        id: "cycle-1", workspace_id: "workspace-1", title: "2050 RTP", status: "public_review", geography_label: null,
+        horizon_start_year: 2027, horizon_end_year: 2050, adoption_target_date: "2026-10-01",
+        // 11 p.m. on June 15 in Denver.
+        public_review_open_at: "2026-05-01T15:00:00+00:00", public_review_close_at: "2026-06-16T05:00:00+00:00",
+        summary: null, updated_at: "2026-04-24T02:30:00+00:00",
+      },
+      chapters: [], linkedProjects: [], campaigns: [], options: { calendar },
+    });
+
+  it("use the workspace's zone and name it beside every time", () => {
+    const html = exportWith({ timeZone: "America/Denver", source: "workspace_setting" });
+    expect(html).toContain("October 1, 2026");
+    expect(html).toContain("May 1, 2026 to June 15, 2026");
+    expect(html).not.toContain("June 16, 2026");
+    expect(html).toContain("April 23, 2026 at 20:30 (America/Denver)");
+    expect(html).toMatch(/Generated \w+ \d{1,2}, \d{4} at \d{2}:\d{2} \(America\/Denver\)/);
+    expect(html).not.toMatch(/\d:\d{2}:\d{2} [AP]M/);
+    expect(html).not.toContain("time zone");
+  });
+
+  it("say once why they are in UTC", () => {
+    expect(exportWith({ timeZone: "UTC", source: "utc_fallback" }).match(/No workspace time zone is set\. Times are in UTC\./g)).toHaveLength(1);
+    expect(exportWith(null)).toContain("The workspace time zone could not be read. Times are in UTC.");
+  });
+});

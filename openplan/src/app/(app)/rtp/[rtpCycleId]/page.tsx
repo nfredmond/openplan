@@ -28,6 +28,7 @@ import { RtpEngagementCampaignCreator } from "@/components/rtp/rtp-engagement-ca
 import { RtpReportCreator } from "@/components/rtp/rtp-report-creator";
 import { EmptyState, StateBlock } from "@/components/ui/state-block";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { WorkspaceTimeZoneNote } from "@/components/workspaces/workspace-time-zone-note";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-membership-required";
 import { engagementStatusTone, titleizeEngagementValue } from "@/lib/engagement/catalog";
@@ -41,7 +42,6 @@ import {
   buildRtpPublicReviewSummary,
   formatRtpChapterStatusLabel,
   formatRtpCycleStatusLabel,
-  formatRtpDateTime,
   RTP_CHAPTER_TEMPLATES,
   rtpChapterStatusTone,
   rtpCycleStatusTone,
@@ -85,6 +85,7 @@ import {
 } from "@/lib/rtp/comment-response";
 import { formatMoney, ROUNDED_MONEY_NOTE_RECONCILES_TO_LEDGER } from "@/lib/money/format";
 import { createClient } from "@/lib/supabase/server";
+import { formatWorkspaceTime, loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
 import { PageTabNav } from "@/components/ui/page-tab-nav";
 import { PageTabPanel } from "@/components/ui/page-tab-panel";
@@ -191,7 +192,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
   // presenting the gaps as findings. See src/lib/ui/read-failures.ts.
   const reads = new ReadFailureLog();
 
-  const [chaptersResult, projectLinksResult, campaignsResult, packetReportsResult, defaultModelingClaimResult] = await Promise.all([
+  const [chaptersResult, projectLinksResult, campaignsResult, packetReportsResult, defaultModelingClaimResult, loadedCalendar] = await Promise.all([
     supabase
       .from("rtp_cycle_chapters")
       .select("id, chapter_key, title, section_type, status, sort_order, required, guidance, summary, content_markdown, updated_at")
@@ -222,7 +223,10 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
       .not("county_run_id", "is", null)
       .order("decided_at", { ascending: false })
       .limit(1),
+    loadWorkspaceCalendar(supabase, membership.workspace_id),
   ]);
+  const { timeZone } = loadedCalendar;
+  const calendar = loadedCalendar.readError ? null : loadedCalendar;
   classifyRead(reads, "the default modeling run for this workspace", defaultModelingClaimResult);
   const defaultModelingCountyRunId = defaultModelingClaimResult.error
     ? null
@@ -492,6 +496,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
     adoptionTargetDate: cycle.adoption_target_date,
     publicReviewOpenAt: cycle.public_review_open_at,
     publicReviewCloseAt: cycle.public_review_close_at,
+    timeZone,
   });
   const workflow = buildRtpCycleWorkflowSummary({ status: cycle.status, readiness });
   const publicReviewSummary = buildRtpPublicReviewSummary({
@@ -614,6 +619,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
     requiredChaptersCompleteCount: requiredChapterCompleteCount,
     packetRecordCount: packetReportsWithComparison.length,
     generatedPacketCount,
+    timeZone,
   });
 
   const cycleTabs = buildRtpCycleTabs({
@@ -672,6 +678,11 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
         <p className="text-sm text-muted-foreground">You can view this plan but not change it.</p>
       )}
 
+      <WorkspaceTimeZoneNote
+        calendar={calendar}
+        canSet={canAccessWorkspaceAction("workspace.configure", membership.role)}
+      />
+
       <PageTabNav tabs={cycleTabs} activeKey={activeTab} basePath={`/rtp/${cycle.id}`} searchParams={resolvedSearchParams} ariaLabel="RTP cycle sections" />
 
       <PageTabPanel tabKey="overview" active={activeTab === "overview"} className="mt-6 space-y-4">
@@ -691,6 +702,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
           scenarioComparisonReadyCount={scenarioComparisonReadyCount}
           workflow={workflow}
           cycle={cycle}
+          timeZone={timeZone}
         />
 
         {canWritePlans ? (
@@ -707,6 +719,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
               initialSummary={cycle.summary}
               initialAnchorLatitude={toOptionalNumber(cycle.anchor_latitude)}
               initialAnchorLongitude={toOptionalNumber(cycle.anchor_longitude)}
+              timeZone={timeZone}
             />
 
             <RtpCyclePhaseControls
@@ -771,8 +784,8 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
                         <p className="text-sm font-semibold text-foreground">{report.title}</p>
                         <p className="mt-1 text-xs text-muted-foreground">
                           {report.generatedAt
-                            ? `Latest packet generated ${formatRtpDateTime(report.generatedAt)}`
-                            : `Report updated ${formatRtpDateTime(report.updated_at)}`}
+                            ? `Latest packet generated ${formatWorkspaceTime(report.generatedAt, calendar)}`
+                            : `Report updated ${formatWorkspaceTime(report.updated_at, calendar)}`}
                         </p>
                       </div>
                       <div className="flex flex-wrap gap-2">
@@ -1045,7 +1058,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
                         <p className="mt-1 text-sm text-muted-foreground">{chapter.guidance?.trim() || "No guidance yet."}</p>
                       </div>
                       <div className="text-right text-xs text-muted-foreground">
-                        <div>Updated {formatRtpDateTime(chapter.updated_at)}</div>
+                        <div>Updated {formatWorkspaceTime(chapter.updated_at, calendar)}</div>
                         <div>Key {chapter.chapter_key}</div>
                       </div>
                     </div>

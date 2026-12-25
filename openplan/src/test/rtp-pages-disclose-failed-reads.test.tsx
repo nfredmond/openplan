@@ -314,6 +314,52 @@ describe("the publish control is reachable for every state of the project list",
   });
 });
 
+describe("the plan's pages show times the way the plan list does", () => {
+  const PACKET = {
+    id: "report-1", title: "Board packet", report_type: "board_packet", rtp_cycle_id: CYCLE_ROW.id,
+    status: "generated", generated_at: "2026-04-14T07:00:00.000Z", latest_artifact_kind: "html",
+    updated_at: "2026-04-14T07:00:00.000Z",
+  };
+  const LIST_TIME = "April 14, 2026 at 07:00 (UTC)";
+
+  beforeEach(() => {
+    tableResults.workspaces = { data: { time_zone: null, home_country_code: "US" }, error: null };
+    tableResults.reports = { data: [PACKET], error: null };
+  });
+
+  it("gives one packet the same time on the list and on the plan, and says once why it is in UTC", async () => {
+    tableResults.rtp_cycles = { data: [CYCLE_ROW], error: null };
+    await renderRegistry();
+    expect(screen.getByText(new RegExp(LIST_TIME.replace(/[()]/g, "\\$&")))).toBeInTheDocument();
+    cleanup();
+
+    tableResults.rtp_cycles = { data: CYCLE_ROW, error: null };
+    await renderDetail();
+    expect(screen.getByText(`Report updated ${LIST_TIME}`)).toBeInTheDocument();
+    expect(document.body.textContent?.match(/time zone is set/g)).toHaveLength(1);
+    expect(screen.getByRole("link", { name: "Set the time zone" })).toBeInTheDocument();
+    cleanup();
+
+    await renderDocument();
+    expect(screen.getByText("Last changed April 14, 2026 at 06:30 (UTC)")).toBeInTheDocument();
+    expect(document.body.textContent?.match(/time zone is set/g)).toHaveLength(1);
+  });
+
+  it("uses the workspace's zone, and then says nothing about it", async () => {
+    tableResults.workspaces = { data: { time_zone: "America/Chicago" }, error: null };
+    await renderDetail();
+    expect(screen.getByText("Report updated April 14, 2026 at 02:00 (America/Chicago)")).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/time zone/i);
+  });
+
+  it("does not call an unreadable time zone an unset one", async () => {
+    tableResults.workspaces = { data: null, error: { message: "permission denied" } };
+    await renderDetail();
+    expect(screen.getByText("The workspace time zone could not be read. Times are in UTC.")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Set the time zone" })).toBeNull();
+  });
+});
+
 describe("a viewer reads the plan page without buttons that would be refused", () => {
   const CONTROLS = [
     ["overview", "rtp-cycle-details-editor"],

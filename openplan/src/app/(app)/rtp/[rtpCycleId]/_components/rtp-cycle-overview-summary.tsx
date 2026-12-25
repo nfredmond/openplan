@@ -1,5 +1,5 @@
 import { ShieldCheck } from "lucide-react";
-import { formatRtpDate } from "@/lib/rtp/catalog";
+import { formatRtpDate, formatRtpReviewWindow } from "@/lib/rtp/catalog";
 
 type SectionReadState = "ok" | "pending_schema" | "failed";
 
@@ -25,6 +25,7 @@ export function RtpCycleOverviewSummary({
   scenarioComparisonReadyCount,
   workflow,
   cycle,
+  timeZone,
 }: {
   chaptersState: SectionReadState;
   chapterCount: number;
@@ -48,6 +49,8 @@ export function RtpCycleOverviewSummary({
     public_review_open_at: string | null;
     public_review_close_at: string | null;
   };
+  /** The workspace's zone, which decides the days public review opens and closes. */
+  timeZone: string;
 }) {
   return (
     <>
@@ -154,9 +157,7 @@ export function RtpCycleOverviewSummary({
           <div className="module-metric-card">
             <p className="module-metric-label">Public review</p>
             <p className="module-metric-value text-sm">
-              {cycle.public_review_open_at && cycle.public_review_close_at
-                ? `${formatRtpDate(cycle.public_review_open_at)} → ${formatRtpDate(cycle.public_review_close_at)}`
-                : "Not set"}
+              {formatRtpReviewWindow(cycle.public_review_open_at, cycle.public_review_close_at, timeZone)}
             </p>
           </div>
         </div>

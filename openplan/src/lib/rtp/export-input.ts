@@ -64,6 +64,7 @@ import {
   type RtpExportNormalizedLinkedProject,
 } from "@/lib/rtp/export";
 import { buildRtpFiscalConstraint } from "@/lib/rtp/fiscal-constraint";
+import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import {
   loadRtpFinancialElement,
   type RtpFinancialElementSupabaseLike,
@@ -533,7 +534,7 @@ export async function buildRtpCycleExportInput(input: {
     auditEventPrefix: "rtp_modeling",
   });
 
-  const [chaptersResult, linksResult, campaignsResult] = await Promise.all([
+  const [chaptersResult, linksResult, campaignsResult, loadedCalendar] = await Promise.all([
     supabase
       .from("rtp_cycle_chapters")
       .select(RTP_EXPORT_CHAPTER_COLUMNS)
@@ -549,7 +550,11 @@ export async function buildRtpCycleExportInput(input: {
       .select(RTP_EXPORT_CAMPAIGN_COLUMNS)
       .eq("rtp_cycle_id", cycle.id)
       .order("updated_at", { ascending: false }),
+    loadWorkspaceCalendar(supabase, cycle.workspace_id),
   ]);
+
+  // Unread, the document still goes out, and says its times are in UTC and why.
+  const calendar = loadedCalendar.readError ? null : loadedCalendar;
 
   const sourceError = [chaptersResult.error, linksResult.error, campaignsResult.error].find(Boolean);
   if (sourceError) {
@@ -947,6 +952,7 @@ export async function buildRtpCycleExportInput(input: {
         fiscalConstraint,
         horizonBands: financialElement.bands,
         transcriptions,
+        calendar,
         commentResponse: buildRtpCommentResponseRecord({
           campaigns: commentResponseLoad.campaigns,
           comments: commentResponseLoad.comments,

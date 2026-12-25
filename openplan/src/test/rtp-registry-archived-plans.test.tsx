@@ -82,6 +82,7 @@ function renderTable(overrides: Partial<Parameters<typeof RtpCycleRegistryTable>
       packetsUnavailable={false}
       canMakePackets
       calendar={null}
+      canSetTimeZone={false}
       transcriptionCountsUnavailable={false}
       transcriptionCountsTruncated={false}
       {...overrides}
@@ -110,7 +111,7 @@ describe("archived plans in the registry", () => {
     expect(screen.getByText("2020 Regional Transportation Plan")).toBeInTheDocument();
     // Both plans need a packet. The archived one is not swept into the shared button.
     expect(screen.getAllByRole("button", { name: "Make board packet" })).toHaveLength(2);
-    expect(screen.queryByRole("button", { name: "Update all board packets" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /\d+ board packets?$/ })).toBeNull();
   });
 
   it("does not say archived plans are included when a filter leaves none in the list", () => {
@@ -162,6 +163,7 @@ describe("money that cannot be compared is never totaled", () => {
         packetsUnavailable={false}
         canMakePackets
         calendar={null}
+      canSetTimeZone={false}
         transcriptionCountsUnavailable={false}
         transcriptionCountsTruncated={false}
       />

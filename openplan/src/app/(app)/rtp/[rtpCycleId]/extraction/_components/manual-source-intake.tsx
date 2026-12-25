@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { z } from "zod";
 import { RTP_EXTRACTION_TARGET_KINDS, RTP_EXTRACTION_TARGETS, type RtpExtractionTargetKind } from "@/lib/rtp/extraction/contract";
+import { formatWorkspaceTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { retainedPageSchema, type RetainedSourcePage } from "@/lib/rtp/extraction/source-pages";
 
 const fieldLabels: Record<string, string> = {
@@ -31,8 +32,10 @@ const initialDraft: Draft = { requestId: "", kbDocumentId: "", documentExtractio
 const versionsSchema = z.object({ extractions: z.array(z.object({ id: z.string().uuid(), created_at: z.string(), page_count: z.number() })),
   workerConfigured: z.boolean(), latestJob: z.object({ status: z.string(), failure_detail: z.string().nullable().optional() }).nullable() });
 
-export function ManualSourceIntake({ rtpCycleId, actorId, documents, canWrite }: {
+export function ManualSourceIntake({ rtpCycleId, actorId, documents, canWrite, calendar }: {
   rtpCycleId: string; actorId: string; documents: Array<{ id: string; title: string }>; canWrite: boolean;
+  /** The workspace's clock for version times. Null when it could not be read. */
+  calendar: WorkspaceCalendar | null;
 }) {
   const router = useRouter();
   const [draft, setDraft] = useState<Draft>(initialDraft);
@@ -120,7 +123,7 @@ export function ManualSourceIntake({ rtpCycleId, actorId, documents, canWrite }:
       </select></label>
       <button type="button" className="module-inline-action" disabled={!draft.kbDocumentId} onClick={loadVersions}>Load retained versions</button>
       <label className="block">Retained text version<select className="mt-1 block w-full rounded border bg-background p-2" value={draft.documentExtractionId} onChange={(event) => { update({ documentExtractionId: event.target.value }); setSource(null); }}>
-        <option value="">Choose a version</option>{versions.map((version) => <option key={version.id} value={version.id}>{new Date(version.created_at).toLocaleString("en-US")} · {version.page_count} pages · {version.id}</option>)}
+        <option value="">Choose a version</option>{versions.map((version) => <option key={version.id} value={version.id}>{formatWorkspaceTime(version.created_at, calendar)} · {version.page_count} pages · {version.id}</option>)}
       </select></label>
       <label className="block">PDF page number<input className="mt-1 block w-full rounded border bg-background p-2" type="number" min={1} value={draft.sourcePage} onChange={(event) => { const page = Number(event.target.value); if (Number.isInteger(page) && page > 0) update({ sourcePage: page }); setSource(null); }} /></label>
       <button type="button" className="module-inline-action" disabled={!draft.documentExtractionId} onClick={openPage}>Open retained page</button>

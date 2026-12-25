@@ -13,12 +13,15 @@ describe("buildRtpAdoptionRecordProofSummary", () => {
       requiredChaptersCompleteCount: 5,
       packetRecordCount: 1,
       generatedPacketCount: 1,
+      timeZone: "America/Los_Angeles",
     });
 
     expect(summary.ready).toBe(true);
     expect(summary.label).toBe("Record assembly ready");
     expect(summary.tone).toBe("success");
     expect(summary.readyCheckCount).toBe(4);
+    // Midnight UTC is the evening before in the workspace.
+    expect(summary.checks[1].detail).toBe("Review window recorded: April 19, 2026 to May 19, 2026.");
     expect(summary.detail).toContain("Operator review is still required");
     expect(summary.detail).not.toMatch(/certif|compliance finding/i);
     expect(summary.checks.map((check) => check.key)).toEqual([
@@ -40,6 +43,7 @@ describe("buildRtpAdoptionRecordProofSummary", () => {
       requiredChaptersCompleteCount: 2,
       packetRecordCount: 1,
       generatedPacketCount: 0,
+      timeZone: "America/Los_Angeles",
     });
 
     expect(summary.ready).toBe(false);
@@ -65,6 +69,7 @@ describe("buildRtpAdoptionRecordProofSummary", () => {
       requiredChaptersCompleteCount: 7,
       packetRecordCount: 0,
       generatedPacketCount: 0,
+      timeZone: "America/Los_Angeles",
     });
 
     expect(summary.ready).toBe(false);

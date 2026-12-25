@@ -452,6 +452,54 @@ describe("RtpPage", () => {
     expect(screen.getByText("Could not be loaded")).toBeInTheDocument();
   });
 
+  it("says once that no time zone is set, and links the setting only for someone who can change it", async () => {
+    workspaceMaybeSingleMock.mockResolvedValue({ data: { time_zone: null, home_country_code: "US" }, error: null });
+    rtpCyclesOrderMock.mockResolvedValue({ data: [plan("a", "One", "draft"), plan("b", "Two", "draft")], error: null });
+    reportsOrderMock.mockResolvedValue({ data: [packet("a", "2026-04-14T07:00:00.000Z")], error: null });
+
+    const owner = await renderPage();
+    expect(document.body.textContent?.match(/time zone is set/g)).toHaveLength(1);
+    expect(screen.getByRole("link", { name: "Set the time zone" })).toHaveAttribute("href", "/workspace#workspace-time-zone");
+    expect(screen.getByText("Made April 14, 2026 at 07:00 (UTC)")).toBeInTheDocument();
+    owner.unmount();
+
+    loadCurrentWorkspaceMembershipMock.mockResolvedValue({
+      membership: { workspace_id: "workspace-1", role: "member" },
+      workspace: { id: "workspace-1", name: "OpenPlan QA", plan: "pilot" },
+    });
+    const member = await renderPage();
+    expect(screen.getByText(/An owner or admin can set it\./)).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Set the time zone" })).toBeNull();
+    member.unmount();
+
+    workspaceMaybeSingleMock.mockResolvedValue({ data: { time_zone: "America/Los_Angeles" }, error: null });
+    await renderPage();
+    expect(document.body.textContent).not.toMatch(/time zone/i);
+  });
+
+  it("dates the plan on the workspace calendar, and says Not set for an empty adoption target", async () => {
+    rtpCyclesOrderMock.mockResolvedValue({
+      data: [
+        {
+          ...plan("a", "One", "public_review"),
+          adoption_target_date: "2026-10-01",
+          public_review_open_at: "2026-05-01T16:00:00+00:00",
+          // 11 p.m. on June 15 in the workspace.
+          public_review_close_at: "2026-06-16T06:00:00+00:00",
+        },
+      ],
+      error: null,
+    });
+    const dated = await renderPage();
+    expect(screen.getByText("October 1, 2026")).toBeInTheDocument();
+    expect(screen.getByText("May 1, 2026 to June 15, 2026")).toBeInTheDocument();
+    dated.unmount();
+
+    rtpCyclesOrderMock.mockResolvedValue({ data: [plan("b", "Two", "draft")], error: null });
+    await renderPage();
+    expect(screen.getByText("Adoption target").nextElementSibling).toHaveTextContent("Not set");
+  });
+
   it("offers a new plan only to a role that can create one, and tells the others who can", async () => {
     rtpCyclesOrderMock.mockResolvedValue({ data: [], error: null });
     for (const [role, offered] of [["owner", true], ["admin", true], ["member", true], ["viewer", false]] as const) {
