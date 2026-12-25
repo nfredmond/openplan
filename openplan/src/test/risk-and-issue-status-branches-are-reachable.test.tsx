@@ -340,16 +340,18 @@ describe("PATCH /api/projects/[projectId]/records/[recordId] — risks and issue
     }
   });
 
-  // A transition route is narrow on purpose. Severity, mitigation text and the
-  // issue owner are editing, and the register's severity is what a stage gate
-  // and the project header read — a status control must not be able to change it.
-  it("writes only the status, even when the body carries more", async () => {
+  // A status move writes the status and nothing beside it. Severity, mitigation
+  // and the title became editable on their own (project-record-edit-route.test.ts
+  // pins those), each written only when named, so a status move still cannot
+  // change the severity a stage gate and the project header read. Fields a risk
+  // does not have are dropped.
+  it("writes only the status when only the status is named, and drops fields a risk does not have", async () => {
     await patch(RISK_ID, {
       recordType: "risk",
       status: "closed",
-      severity: "low",
-      mitigation: "handled",
-      title: "renamed",
+      assigneeUserId: "66666666-6666-4666-8666-666666666666",
+      note: "handled",
+      budgetAmount: 5,
     });
 
     const payload = (risksChain.update.mock.calls[0] as unknown[])[0] as Record<string, unknown>;

@@ -447,13 +447,10 @@ async function main() {
     await page.goto(`${productionBaseUrl}/rtp`, { waitUntil: 'networkidle' });
     await page.getByText(cycleTitle, { exact: false }).first().waitFor({ timeout: 30000 });
     const cycleRow = page.locator('article').filter({ has: page.getByRole('link', { name: new RegExp(cycleTitle, 'i') }) }).first();
-    await cycleRow.getByText(/Funding-backed release review/i).first().waitFor({ timeout: 30000 });
-    await cycleRow.getByText(/Funding gap review|Award follow-through pending|Reimbursement in flight|Pipeline-backed review/i).first().waitFor({ timeout: 30000 });
-    await page.getByText(/Funding review/i).first().waitFor({ timeout: 30000 });
-    await page.getByRole('link', { name: /Review current packets for release/i }).waitFor({ timeout: 30000 });
-    const reviewCurrentPacketLink = page.getByRole('link', { name: /Review current packet/i }).first();
+    await cycleRow.getByText(/\d+ funded, \d+ likely, \d+ with a gap/i).first().waitFor({ timeout: 30000 });
+    const reviewCurrentPacketLink = cycleRow.getByRole('link', { name: /Open board packet/i }).first();
     await reviewCurrentPacketLink.waitFor({ timeout: 30000 });
-    notes.push('Production RTP registry rendered the release-review next step, the row-level current-packet action, and funding-backed release-review cues before opening the packet detail.');
+    notes.push('Production RTP list rendered the funding counts and the board packet link before opening the packet detail.');
     await screenshot('prod-rtp-release-review-01-registry');
 
     await Promise.all([

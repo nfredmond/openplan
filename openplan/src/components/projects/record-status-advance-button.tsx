@@ -44,6 +44,10 @@ export function RecordStatusAdvanceButton({
   recordType,
   currentStatus,
   completeNeedsDate = false,
+  completionDateRecorded = false,
+  reviewCycle,
+  sentOn = null,
+  today,
 }: {
   projectId: string;
   recordId: string;
@@ -54,12 +58,29 @@ export function RecordStatusAdvanceButton({
    * the award was obligated (KI-2026-11-16-140), which the Funding scan reads.
    */
   completeNeedsDate?: boolean;
+  /** A milestone that already carries its completion date is not asked again. */
+  completionDateRecorded?: boolean;
+  /** A submittal's current review cycle. Sending it back after revisions adds one. */
+  reviewCycle?: number;
+  /**
+   * The day a submittal's recorded sent date falls on. Setting an accepted
+   * packet back to Submitted is a correction, so that day is shown and kept.
+   */
+  sentOn?: string | null;
+  /**
+   * Today on the workspace's calendar, when the workspace has one of its own.
+   * Left out while the calendar is the UTC fallback: UTC turns over in the
+   * afternoon across the Americas, and the prefilled day would be tomorrow.
+   * The browser's day stands in then.
+   */
+  today?: string;
 }) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
-  const [askingDate, setAskingDate] = useState(false);
+  /** The status waiting on a date, while the date form is open. */
+  const [askingFor, setAskingFor] = useState<string | null>(null);
   const [actualDate, setActualDate] = useState("");
 
   const nextStatus = nextProjectRecordStatus(recordType, currentStatus);
@@ -67,13 +88,44 @@ export function RecordStatusAdvanceButton({
   const statuses = projectRecordStatuses(recordType);
   const recordLabel = projectRecordLabel(recordType);
 
-  async function applyStatus(status: string, date?: string) {
+  /**
+   * The moves that record when something happened. A click on "Mark submitted"
+   * or "Mark complete" used to save the status and no date, so nobody could
+   * later say when the packet went out or the milestone was met.
+   */
+  function datePromptFor(status: string): { label: string; submitLabel: string; required: boolean } | null {
+    if (recordType === "milestone" && status === "complete") {
+      if (completeNeedsDate) return { label: "Date obligated", submitLabel: "Save date and complete", required: true };
+      if (!completionDateRecorded) return { label: "Date completed (optional)", submitLabel: "Mark complete", required: false };
+    }
+    if (recordType === "submittal" && status === "submitted") {
+      return { label: "Date sent", submitLabel: resubmitting(status) ? "Mark resubmitted" : "Mark submitted", required: true };
+    }
+    return null;
+  }
+
+  function resubmitting(status: string): boolean {
+    return recordType === "submittal" && currentStatus === "revise_and_resubmit" && status === "submitted";
+  }
+
+  /** The sent day already on record. Sending a returned packet again is a new sending, so it starts from today. */
+  function recordedSentDay(status: string): string | null {
+    return recordType === "submittal" && status === "submitted" && !resubmitting(status) ? sentOn : null;
+  }
+
+  const datePrompt = askingFor ? datePromptFor(askingFor) : null;
+  /** One day for the prefill and for the latest date the obligation prompt accepts, so the prefill is always valid. */
+  const promptDay = today ?? browserToday();
+
+  async function applyStatus(status: string, date?: string, dateAnswered = false) {
     if (status === currentStatus) return;
-    if (completeNeedsDate && status === "complete" && !date) {
-      setActualDate(browserToday());
-      setAskingDate(true);
+    if (datePromptFor(status) && !dateAnswered) {
+      setActualDate(recordedSentDay(status) ?? promptDay);
+      setError(null);
+      setAskingFor(status);
       return;
     }
+    const nextReviewCycle = resubmitting(status) && reviewCycle !== undefined && reviewCycle < 99 ? reviewCycle + 1 : null;
 
     setError(null);
     setMessage(null);
@@ -88,7 +140,10 @@ export function RecordStatusAdvanceButton({
         body: JSON.stringify({
           recordType,
           status,
-          ...(date ? { actualDate: date } : {}),
+          ...(date && recordType === "milestone" ? { actualDate: date } : {}),
+          // An unchanged recorded day is not sent, so the stored time stays as it was.
+          ...(date && recordType === "submittal" && date !== recordedSentDay(status) ? { submittedOn: date } : {}),
+          ...(nextReviewCycle ? { reviewCycle: nextReviewCycle } : {}),
         }),
       });
 
@@ -98,7 +153,7 @@ export function RecordStatusAdvanceButton({
       }
 
       setMessage(`${recordLabel} moved to ${status.replace(/[_-]+/g, " ")}.`);
-      setAskingDate(false);
+      setAskingFor(null);
       router.refresh();
     } catch (submitError) {
       setError(submitError instanceof Error ? submitError.message : `Failed to update ${recordType} status`);
@@ -110,7 +165,7 @@ export function RecordStatusAdvanceButton({
   return (
     <div className="flex flex-col gap-1.5">
       <div className="module-record-actions justify-start">
-        {nextStatus && actionLabel ? (
+        {nextStatus && actionLabel && !askingFor ? (
           <Button type="button" variant="outline" size="sm" onClick={() => void applyStatus(nextStatus)} disabled={isSaving}>
             {isSaving ? (
               <span className="inline-flex items-center gap-2">
@@ -136,24 +191,36 @@ export function RecordStatusAdvanceButton({
           ))}
         </select>
       </div>
-      {askingDate ? (
+      {askingFor && datePrompt ? (
         <form
           className="flex flex-wrap items-end gap-2"
           onSubmit={(event) => {
             event.preventDefault();
-            if (!actualDate) return setError("Enter the date the award was obligated.");
-            void applyStatus("complete", actualDate);
+            if (datePrompt.required && !actualDate) {
+              return setError(completeNeedsDate ? "Enter the date the award was obligated." : "Enter the date it was sent.");
+            }
+            void applyStatus(askingFor, actualDate || undefined, true);
           }}
         >
-          <label className="flex flex-col gap-1 text-xs font-semibold text-muted-foreground" htmlFor={`obligated-date-${recordId}`}>
-            Date obligated
-            <Input id={`obligated-date-${recordId}`} type="date" required value={actualDate} max={browserToday()} onChange={(event) => setActualDate(event.target.value)} />
+          <label className="flex flex-col gap-1 text-xs font-semibold text-muted-foreground" htmlFor={`status-date-${recordId}`}>
+            {datePrompt.label}
+            <Input
+              id={`status-date-${recordId}`}
+              type="date"
+              required={datePrompt.required}
+              value={actualDate}
+              max={completeNeedsDate ? promptDay : undefined}
+              disabled={isSaving}
+              onChange={(event) => setActualDate(event.target.value)}
+            />
           </label>
-          <Button type="submit" size="sm" disabled={isSaving}>Save date and complete</Button>
-          <Button type="button" variant="ghost" size="sm" disabled={isSaving} onClick={() => setAskingDate(false)}>Cancel</Button>
-          <p className="basis-full text-xs text-muted-foreground">
-            The date the funder obligated the award. The award&apos;s &quot;Obligated on&quot; date on the Funding tab marks when eligible costs start; it is usually the same day.
-          </p>
+          <Button type="submit" size="sm" disabled={isSaving}>{isSaving ? "Saving…" : datePrompt.submitLabel}</Button>
+          <Button type="button" variant="ghost" size="sm" disabled={isSaving} onClick={() => setAskingFor(null)}>Cancel</Button>
+          {completeNeedsDate ? (
+            <p className="basis-full text-xs text-muted-foreground">
+              The date the funder obligated the award. The award&apos;s &quot;Obligated on&quot; date on the Funding tab marks when eligible costs start; it is usually the same day.
+            </p>
+          ) : null}
         </form>
       ) : null}
       {message ? <p role="status" className="text-xs text-emerald-700 dark:text-emerald-300">{message}</p> : null}

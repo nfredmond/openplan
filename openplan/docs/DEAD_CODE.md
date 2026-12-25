@@ -171,3 +171,35 @@ was read before the old code went.
 `lib/models/charts/road-class-bars.ts` and `published-vmt-shares.ts` look the
 same but are unfinished work. The modeling worker still records
 `vmt_by_road_class` for them. Keep them until that figure is wired up.
+
+## Functions nothing called, not even a test (removed 2026-12-24)
+
+| Removed | Note |
+|---|---|
+| `runABMSample` and `exportTripsToCSV` in `lib/models/sketch-abm/abm-runner.ts` | The sampler drew households with unseeded `Math.random()`. `runABM` is the only entry point and is unchanged. |
+| `generateStopPattern` in `tour-generation.ts` | Also unseeded. The runner never asked for stop purposes. |
+| `sampleDestinations` in `destination-choice.ts` | A loop around `chooseDestination`, which stays. |
+| `getTypicalDepartureTime` and `checkTourFeasibility` in `time-of-day-choice.ts` | `scheduleTours` does the scheduling. |
+| `getOperatorControlProfile` in `lib/stage-gates/operator-controls.ts` | The stage-gate summary looks profiles up by evidence id. |
+
+No function the sketch model runs was edited, so its seeded results are the same.
+
+Kept on purpose. Except where noted, a search found no caller in a page, route or
+script. Three read like rules that should be live. A test still exercises each
+of the others.
+
+- `touchScenarioLinkedReportPackets` in `lib/reports/scenario-writeback.ts`.
+  Open question: should a changed scenario mark its reports stale?
+- `isPassingCountyRunGateStatus` and `transitFeedStampViolation`. The same kind
+  of question. Their callers were not searched in this pass, so check before
+  deleting.
+- `generateTourFrequency`, `getMaxToursPerDay`, `calculateAccessibility`,
+  `getTopDestinations`, `formatTime` and `DEFAULT_SKETCH_REFERENCE_BENCHMARKS`
+  in the sketch model. The model audit counts in
+  `src/test/foundation-audit-ratchet.test.ts` were measured with these tests in
+  place, so removing them needs those counts measured again.
+- `computeNpvFromCashFlows`, `runBcaSensitivity` and `bcaFactBlocks` in
+  `lib/bca`, `atpGrantFactBlocks` and `ceqaVmtFactBlocks` in `lib/planner-pack`,
+  `buildPlannerReadableModelingEvidenceSummary` in `lib/reports`,
+  `deleteVersionRows` in `lib/gtfs/persist.ts`, and the other three functions
+  in `operator-controls.ts`.

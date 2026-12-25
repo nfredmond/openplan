@@ -124,7 +124,7 @@ describe("workspace invitation accept/decline routes", () => {
     });
     expect(invitationUpdateMock).not.toHaveBeenCalled();
     // 1b: the teammate is landed IN the workspace they accepted, not their own
-    // newest-first personal one.
+    // personal one.
     expect(writeActiveWorkspaceIdMock).toHaveBeenCalledWith("11111111-1111-4111-8111-111111111111");
   });
 

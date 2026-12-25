@@ -253,6 +253,20 @@ export function invoiceNeedsAwardRelink(status: string, fundingAwardId: string |
   return !fundingAwardId && status !== "paid" && status !== "rejected";
 }
 
+/**
+ * A request that is approved for payment or paid counts toward its award's
+ * paid coverage, so it can no longer be unlinked or moved to another award
+ * (KI-2026-11-17-011). A request with no award yet can still be linked.
+ */
+export function invoiceAwardLinkIsFixed(status: string | null | undefined, fundingAwardId: string | null | undefined): boolean {
+  return Boolean(fundingAwardId) && (status === "approved_for_payment" || status === "paid");
+}
+
+/** The one sentence a planner reads when that link is refused. */
+export function fixedAwardLinkMessage(status: string | null | undefined): string {
+  return `This request is ${status === "paid" ? "paid" : "approved for payment"}, so it stays on its award.`;
+}
+
 function hasReliableIdentifier(value: string | null | undefined): value is string {
   return typeof value === "string" && value.trim().length > 0 && value === value.trim();
 }
