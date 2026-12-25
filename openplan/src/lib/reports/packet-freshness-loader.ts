@@ -19,7 +19,7 @@ import {
   resolveTrackedReportSourceUpdatedAt,
 } from "./report-registry-freshness";
 import { packetSafetyStanding, type PacketSafetyStanding } from "./packet-safety-standing";
-import type { ReportDriftSummary } from "./source-review-posture";
+import { describeUncomparedSources, reportUncomparedSourceLabel, type ReportDriftSummary } from "./source-review-posture";
 import type { ProjectJurisdictionRow } from "@/lib/projects/project-jurisdiction";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
 import { readEveryPageAsResult } from "@/lib/supabase/paged-read";
@@ -81,7 +81,8 @@ export function evaluateRegistryPacketFreshness(input: {
   );
   const jurisdictionState: ReportJurisdictionState = input.artifactsReadFailed
     ? "unavailable"
-    : cycleOnly ? "not-applicable" : reportJurisdictionState(latestArtifact?.metadata_json, input.project);
+    // A campaign packet has no project either, so it has no baseline to have lost.
+    : !report.project_id ? "not-applicable" : reportJurisdictionState(latestArtifact?.metadata_json, input.project);
   const computedPacketFreshness = getReportPacketFreshness({
     latestArtifactKind: report.latest_artifact_kind,
     jurisdictionState,
@@ -168,6 +169,14 @@ export function evaluateRegistryPacketFreshness(input: {
     sourceReviewDriftSummary.totalCount = sourceReviewDriftSummary.labels.length;
   }
   sourceReviewDriftSummary.totalCount = sourceReviewDriftSummary.labels.length + (sourceReviewDriftSummary.unassessedLabels?.length ?? 0) + (sourceReviewDriftSummary.reviewLabels?.length ?? 0);
+  // No read here covers a campaign's comments or a land use plan, so the packet is not called current.
+  const uncomparedSource = reportUncomparedSourceLabel(report);
+  if (uncomparedSource && packetFreshness.label !== PACKET_FRESHNESS_LABELS.NO_PACKET) {
+    sourceReviewDriftSummary.uncomparedLabels = [uncomparedSource];
+    if (packetFreshness.label === PACKET_FRESHNESS_LABELS.CURRENT) {
+      packetFreshness = { label: "Source evidence unassessed", tone: "neutral", detail: describeUncomparedSources([uncomparedSource]) };
+    }
+  }
   return {
     packetGeneratedAt,
     safetyUpdatedAt,

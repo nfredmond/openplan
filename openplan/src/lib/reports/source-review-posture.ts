@@ -18,8 +18,20 @@ export type ReportDriftSummary = {
   labels: string[];
   unassessedLabels?: string[];
   reviewLabels?: string[];
+  /** Sources this page never read, such as a campaign's comments. Not a failed read and not a finding. */
+  uncomparedLabels?: string[];
   jurisdictionState?: ReportJurisdictionState;
 };
+
+/** Failed reads and sources never compared, as one list for a page that leaves both unassessed. */
+export function unassessedSourceLabels(summary: ReportDriftSummary) {
+  return [...(summary.unassessedLabels ?? []), ...(summary.uncomparedLabels ?? []).map((label) => `${label} not compared with this packet`)];
+}
+
+/** One sentence for a source nobody compared. It claims neither a change nor none. */
+export function describeUncomparedSources(labels: string[]) {
+  return `${formatDriftLabelList(labels)} were not compared with this packet, so a change cannot be ruled out.`;
+}
 
 /** Add separately assessed sources without turning missing evidence into drift. */
 export function completeReportSourceReviewSummary(
@@ -36,6 +48,28 @@ export function completeReportSourceReviewSummary(
   return { ...summary, changedCount: labels.length, labels, unassessedLabels, reviewLabels,
     totalCount: summary.totalCount + labels.length - summary.labels.length + unassessedLabels.length - (summary.unassessedLabels?.length ?? 0) + reviewLabels.length - (summary.reviewLabels?.length ?? 0),
     jurisdictionState: input.jurisdictionState };
+}
+
+/**
+ * Only a project packet records an evidence chain and a jurisdiction baseline.
+ * A regional plan or campaign packet records its own sources instead, so a
+ * missing chain there is not a packet that needs regenerating.
+ */
+export function reportRecordsProjectEvidence(report: { project_id: string | null; rtp_cycle_id?: string | null }) {
+  return Boolean(report.project_id) && !report.rtp_cycle_id;
+}
+
+/**
+ * The registry compares a project packet's evidence and a regional plan
+ * packet's cycle. It reads nothing a campaign or land use plan packet was
+ * made from, so those sources are named as not compared.
+ */
+export function reportUncomparedSourceLabel(report: {
+  project_id: string | null; rtp_cycle_id?: string | null; engagement_campaign_id?: string | null;
+}) {
+  if (report.project_id) return null;
+  if (report.engagement_campaign_id) return "Campaign comments";
+  return report.rtp_cycle_id ? null : "This report's source records";
 }
 
 export type ReportEvidenceSummary = {
@@ -57,12 +91,15 @@ export function describeReportSourceReviewPosture({
   hasGeneratedArtifact,
   packetMetadataUnavailable = false,
   evidenceSummary,
+  evidenceChainApplies = true,
   driftSummary,
   guidedComparison,
 }: {
   hasGeneratedArtifact: boolean;
   packetMetadataUnavailable?: boolean;
   evidenceSummary?: ReportEvidenceSummary;
+  /** False for a report type that records no project evidence chain. */
+  evidenceChainApplies?: boolean;
   driftSummary?: ReportDriftSummary;
   guidedComparison?: { liveEvidenceStatus?: "unassessed"; problem: string | null };
 }): ReportSourceReviewPosture {
@@ -90,7 +127,7 @@ export function describeReportSourceReviewPosture({
     };
   }
 
-  if (!evidenceSummary) {
+  if (!evidenceSummary && evidenceChainApplies) {
     return {
       state: "missing",
       label: "Missing evidence",
@@ -101,7 +138,7 @@ export function describeReportSourceReviewPosture({
     };
   }
 
-  if (evidenceSummary.hasEvidence === false) {
+  if (evidenceSummary?.hasEvidence === false) {
     return {
       state: "missing",
       label: "Empty evidence chain",
@@ -157,6 +194,22 @@ export function describeReportSourceReviewPosture({
       headline: "Source comparison is incomplete",
       detail: `${formatDriftLabelList(driftSummary.unassessedLabels)} cannot be fully compared with the retained packet. Review the unavailable inputs or historical baselines before release use. Missing evidence does not establish zero, a change or unchanged evidence.`,
       changedSourceText: null };
+  }
+
+  if (driftSummary?.uncomparedLabels?.length) {
+    return { state: "unassessed", label: "Source evidence unassessed", headline: "Sources not compared here",
+      detail: describeUncomparedSources(driftSummary.uncomparedLabels),
+      changedSourceText: null };
+  }
+
+  if (!evidenceSummary) {
+    return driftSummary
+      ? { state: "ready", label: "Current / ready", headline: "No source changes found",
+          detail: "No tracked source has changed since this packet was generated. This report type keeps no project evidence chain.",
+          changedSourceText: null }
+      : { state: "unassessed", label: "Source evidence unassessed", headline: "Sources not compared here",
+          detail: "This report type keeps no project evidence chain, and its sources were not compared on this page.",
+          changedSourceText: null };
   }
 
   return {

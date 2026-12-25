@@ -464,6 +464,7 @@ export function RtpReportDetail({
               status: report.status,
               hasGeneratedArtifact: Boolean(report.latest_artifact_kind),
             }}
+            evidenceChainApplies={false}
             reviewSummary={{
               headline: releaseReviewSummary.label,
               detail: releaseReviewSummary.detail,

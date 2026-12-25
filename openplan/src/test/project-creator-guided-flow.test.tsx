@@ -115,6 +115,34 @@ describe("starting a project", () => {
     );
   });
 
+  it("states the name limit and stops a longer name on the screen that has the field", () => {
+    start("n".repeat(121));
+
+    // Still on the first question, with the name field and the reason in view.
+    const name = screen.getByLabelText("Project name");
+    expect(name).toHaveAttribute("maxlength", "120");
+    expect(screen.getByText("Up to 120 characters.")).toBeInTheDocument();
+    expect(screen.getAllByText("Shorten the project name to 120 characters or fewer.").length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByLabelText("Project type")).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    // The typed name is kept, and a name at the limit moves on.
+    expect(name).toHaveValue("n".repeat(121));
+    fireEvent.change(name, { target: { value: "n".repeat(120) } });
+    fireEvent.click(screen.getByRole("button", { name: /^Next/ }));
+    expect(screen.getByLabelText("Project type")).toBeInTheDocument();
+  });
+
+  it("stops a description over its limit on the first screen", () => {
+    render(<ProjectWorkspaceCreator />);
+    fireEvent.click(screen.getByTestId("project-workspace-creator-open"));
+    fireEvent.change(screen.getByLabelText("Project name"), { target: { value: "Ridge Road safety" } });
+    fireEvent.change(screen.getByLabelText("Project description"), { target: { value: "s".repeat(2001) } });
+    fireEvent.click(screen.getByRole("button", { name: /^Next/ }));
+    expect(screen.getAllByText("Shorten the description to 2,000 characters or fewer.").length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByLabelText("Project type")).toBeNull();
+  });
+
   it("will not start a project with no name", () => {
     render(<ProjectWorkspaceCreator />);
     fireEvent.click(screen.getByTestId("project-workspace-creator-open"));

@@ -510,6 +510,38 @@ describe("the burn column", () => {
     expect(p2?.burn.basis).toBe("deliverable_budgets");
     expect(p2?.burn.budgetAmount).toBe(40000);
     expect(p2?.burn.burnPercent).toBe(0);
+    expect(p2?.burn.unlinkedSpend).toBeNull();
+  });
+
+  it("measures deliverable budgets against the spending linked to those deliverables", async () => {
+    const db = buildDb();
+    db.project_deliverables = db.project_deliverables.map((row) =>
+      row.id === "d4" ? { ...row, budget_amount: "30000.00" } : row
+    );
+    db.project_spend_entries.push(
+      { id: "sp-linked", project_id: P2, deliverable_id: "d3", amount: "4000.00", entry_date: "2026-07-01" },
+      // Project-level spending no deliverable carries, and a link to a deliverable since removed.
+      { id: "sp-unlinked", project_id: P2, deliverable_id: null, amount: "153265.75", entry_date: "2026-07-02" },
+      { id: "sp-stale", project_id: P2, deliverable_id: "d-removed", amount: "0.25", entry_date: "2026-07-03" },
+    );
+    const p2 = (await summarize(db)).summary.rows.find((row) => row.id === P2);
+    // $4,000 of the $40,000 the deliverables are budgeted for. Not $157,266 of it.
+    expect(p2?.burn.basis).toBe("deliverable_budgets");
+    expect(p2?.burn.actualToDate).toBe(4000);
+    expect(p2?.burn.budgetAmount).toBe(40000);
+    expect(p2?.burn.burnPercent).toBe(10);
+    // The rest is stated, to the cent, never dropped.
+    expect(p2?.burn.unlinkedSpend).toBe(153266);
+  });
+
+  it("still measures all project spending against a stated project budget", async () => {
+    const db = buildDb();
+    db.project_spend_entries.push({ id: "sp-unlinked", project_id: P1, deliverable_id: null, amount: "10000.00", entry_date: "2026-07-02" });
+    const p1 = (await summarize(db)).summary.rows.find((row) => row.id === P1);
+    expect(p1?.burn.basis).toBe("stated_budget");
+    expect(p1?.burn.actualToDate).toBe(25000);
+    expect(p1?.burn.burnPercent).toBe(25);
+    expect(p1?.burn.unlinkedSpend).toBeNull();
   });
 
   it("refuses when a money lane could not be read, rather than understating spend", async () => {

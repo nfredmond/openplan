@@ -62,6 +62,7 @@ import {
 import { PACKET_FRESHNESS_LABELS } from "@/lib/reports/packet-labels";
 import {
   describeReportSourceReviewPosture,
+  reportRecordsProjectEvidence,
 } from "@/lib/reports/source-review-posture";
 import { resolveRtpFundingFollowThrough } from "@/lib/operations/grants-links";
 import {
@@ -337,6 +338,7 @@ export default async function ReportsPage({
         hasGeneratedArtifact,
         packetMetadataUnavailable,
         evidenceSummary: evidenceChainDigest,
+        evidenceChainApplies: reportRecordsProjectEvidence(report),
         driftSummary: sourceReviewDriftSummary,
         guidedComparison,
       });

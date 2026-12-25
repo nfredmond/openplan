@@ -86,10 +86,23 @@ describe("POST /api/projects", () => {
     checkWorkspaceMembershipMock.mockResolvedValue({ ok: true, role: "owner" });
   });
 
-  it("returns 400 for invalid payload", async () => {
-    const response = await postProject(jsonRequest({ summary: "no name" }));
+  it.each([
+    ["a missing name", { summary: "no name" }, "Project name is required and may contain at most 120 characters."],
+    ["a blank name", { projectName: "   " }, "Project name is required and may contain at most 120 characters."],
+    ["a 121-character name", { projectName: "n".repeat(121) }, "Project name is required and may contain at most 120 characters."],
+    ["a 2,001-character description", { projectName: "Main Street", summary: "s".repeat(2001) }, "Project description may contain at most 2,000 characters."],
+    ["an unknown status", { projectName: "Main Street", status: "paused" }, "Project status must be one of: draft, active, on_hold, complete."],
+    ["an unknown phase", { projectName: "Main Street", deliveryPhase: "closeout" }, "Delivery phase must be one of: scoping, analysis, engagement, programming, delivery, complete."],
+  ])("refuses %s and names the field and the reason", async (_label, body, error) => {
+    const response = await postProject(jsonRequest(body));
     expect(response.status).toBe(400);
-    expect(await response.json()).toMatchObject({ error: "Invalid input" });
+    expect(await response.json()).toEqual({ error });
+    expect(projectInsertMock).not.toHaveBeenCalled();
+  });
+
+  it("accepts a name and description at their limits", async () => {
+    const response = await postProject(jsonRequest({ projectName: ` ${"n".repeat(120)} `, summary: "s".repeat(2000) }));
+    expect(response.status).toBe(201);
   });
 
   it("returns 401 when unauthenticated", async () => {
