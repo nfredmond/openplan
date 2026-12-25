@@ -6,11 +6,11 @@ import {
   ClipboardList,
   Database,
   FileStack,
-  FolderKanban,
   MessagesSquare,
 } from "lucide-react";
 import { FundingOpportunityCreator } from "@/components/programs/funding-opportunity-creator";
 import { ProgramDetailControls } from "@/components/programs/program-detail-controls";
+import { ProgramProjectList } from "@/components/programs/program-project-list";
 import { ReportPacketCommandQueue } from "@/components/reports/report-packet-command-queue";
 import { MetaItem, MetaList } from "@/components/ui/meta-item";
 import { PageTabNav } from "@/components/ui/page-tab-nav";
@@ -34,7 +34,6 @@ import {
   fundingOpportunityDecisionTone,
   fundingOpportunityStatusTone,
   programStatusTone,
-  titleizeProgramValue,
 } from "@/lib/programs/catalog";
 import {
   buildModelWorkspaceSummary,
@@ -55,6 +54,7 @@ import {
 import { PACKET_FRESHNESS_LABELS } from "@/lib/reports/packet-labels";
 import { formatMoney } from "@/lib/money/format";
 import { readLinkedRecords } from "@/lib/programs/links";
+import { readProgramProjectRows } from "@/lib/programs/project-list-read";
 import { readEveryPageAsResult } from "@/lib/supabase/paged-read";
 import { CAMPAIGN_ITEM_STATUS_COLUMNS, readEveryCampaignItem } from "@/lib/engagement/campaign-item-reads";
 import { isUuid } from "@/lib/uuid";
@@ -396,7 +396,7 @@ export default async function ProgramDetailPage({
     ])
   );
 
-  const [engagementItemsResult, reportArtifactsResult] = await Promise.all([
+  const [engagementItemsResult, reportArtifactsResult, projectListResult] = await Promise.all([
     // Paged: a single read stops at PostgREST's 1,000-row cap with no error.
     readEveryCampaignItem<{ campaign_id: string; status: string | null }>(
       supabase,
@@ -410,10 +410,12 @@ export default async function ProgramDetailPage({
           .in("report_id", reportIds)
           .order("generated_at", { ascending: false })
       : Promise.resolve({ data: [], error: null }),
+    readProgramProjectRows(supabase, program),
   ]);
 
   const engagementItemsUnreadable = reads.check("engagement items", engagementItemsResult);
   const reportArtifactsUnreadable = reads.check("stored report artifacts", reportArtifactsResult);
+  const projectListUnreadable = reads.check("the project list", projectListResult);
 
   // A section is untrustworthy if ANY read feeding it failed — including the
   // link set, because a program's records arrive through two doors (the primary
@@ -773,7 +775,7 @@ export default async function ProgramDetailPage({
       key: "linked",
       label: "Linked work",
       unreadable: unreadableLanes([
-        ["projects", linkedProjectsUnreadable],
+        ["projects", projectListUnreadable],
         ["plans", linkedPlansUnreadable],
         ["supporting models", supportingModelsUnreadable],
         ["supporting model link sets", supportingModelLinksUnreadable],
@@ -1016,40 +1018,7 @@ export default async function ProgramDetailPage({
             </div>
 
             <div className="mt-5 space-y-5">
-              <div>
-                <div className="mb-3 flex items-center gap-2">
-                  <FolderKanban className="h-4 w-4 text-muted-foreground" />
-                  <h3 className="text-sm font-semibold text-muted-foreground">Projects</h3>
-                </div>
-                {linkedProjectsUnreadable ? (
-                  <SectionReadFailure title="Project links unavailable" noun="linked project records" />
-                ) : linkedProjects.length === 0 ? (
-                  <EmptyState title="No linked projects" description="Attach a primary or related project to anchor the package." />
-                ) : (
-                  <div className="space-y-3">
-                    {linkedProjects.map((project) => (
-                      <Link key={project.id} href={`/projects/${project.id}`} className="module-record-row is-interactive group block">
-                        <div className="module-record-head">
-                          <div className="module-record-main">
-                            <div className="module-record-kicker">
-                              <span className="module-record-chip"><span>Type</span><strong>{titleizeProgramValue(project.plan_type)}</strong></span>
-                              <span className="module-record-chip"><span>Phase</span><strong>{titleizeProgramValue(project.delivery_phase)}</strong></span>
-                            </div>
-                            <div className="space-y-1.5">
-                              <h4 className="module-record-title text-[1.02rem] transition group-hover:text-primary">
-                                {project.name ?? "Unknown project"}
-                              </h4>
-                              <p className="module-record-summary line-clamp-2">
-                                {project.summary || "No summary on file for this project record."}
-                              </p>
-                            </div>
-                          </div>
-                        </div>
-                      </Link>
-                    ))}
-                  </div>
-                )}
-              </div>
+              <ProgramProjectList programId={program.id} rows={projectListResult.data} />
 
               <div>
                 <div className="mb-3 flex items-center gap-2">

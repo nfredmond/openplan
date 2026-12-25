@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import type { ComponentPropsWithoutRef } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -254,6 +254,11 @@ vi.mock("@/lib/operations/workspace-summary", async () => {
   };
 });
 
+const readProgramProjectRowsMock = vi.fn();
+vi.mock("@/lib/programs/project-list-read", () => ({
+  readProgramProjectRows: (...args: unknown[]) => readProgramProjectRowsMock(...args),
+}));
+
 vi.mock("@/components/programs/program-detail-controls", () => ({
   ProgramDetailControls: ({ projects, linksUnreadable }: { projects: unknown[]; linksUnreadable: boolean }) => (
     <div data-testid="program-detail-controls" data-links-unreadable={linksUnreadable}>
@@ -270,6 +275,7 @@ vi.mock("@/components/operations/workspace-runtime-cue", () => ({
   WorkspaceRuntimeCue: () => <div data-testid="workspace-runtime-cue" />,
 }));
 
+import { buildProgramProjectRows } from "@/lib/programs/project-list";
 import ProgramDetailPage from "@/app/(app)/programs/[programId]/page";
 
 /**
@@ -296,6 +302,7 @@ describe("ProgramDetailPage", () => {
     vi.clearAllMocks();
     engagementItemsPaging.reset();
     projectChoicesPaging.reset();
+    readProgramProjectRowsMock.mockResolvedValue({ data: [], error: null });
     engagementItemsFixtureMock.mockResolvedValue({ data: [], error: null });
 
     authGetUserMock.mockResolvedValue({
@@ -540,6 +547,11 @@ describe("ProgramDetailPage", () => {
         data: null,
         error: { message: "relation program_links does not exist" },
       });
+      // The project list reads the same table, so it fails too.
+      readProgramProjectRowsMock.mockResolvedValue({
+        data: null,
+        error: { message: "relation program_links does not exist" },
+      });
 
       // The readiness verdict lives on the "overview" tab.
       await renderPage("overview");
@@ -629,6 +641,46 @@ describe("ProgramDetailPage", () => {
       expect(screen.queryByText(/linkage counts unavailable/)).not.toBeInTheDocument();
       expect(screen.queryByText(/No readiness verdict is shown for this model/)).not.toBeInTheDocument();
     });
+  });
+
+  it("lists the program's projects with a file and a way to change them", async () => {
+    readProgramProjectRowsMock.mockResolvedValue({
+      data: buildProgramProjectRows({
+        projectIds: ["project-1"],
+        projects: [
+          {
+            id: "project-1", name: "Downtown Mobility Plan", status: "active", delivery_phase: "analysis",
+            estimated_cost_amount: null, estimated_cost_currency: null, estimated_cost_basis_year: null,
+          },
+        ],
+        planLinks: [],
+      }),
+      error: null,
+    });
+
+    await renderPage("linked");
+
+    const table = screen.getByRole("table", { name: "Projects in this program" });
+    expect(within(table).getByRole("link", { name: "Downtown Mobility Plan" })).toHaveAttribute("href", "/projects/project-1");
+    expect(within(table).getByText("Not recorded")).toBeInTheDocument();
+    expect(within(table).getByText("Not found in a plan here")).toBeInTheDocument();
+    const program = "/programs/73000000-0000-4000-8000-000000000001";
+    expect(screen.getByRole("link", { name: "Download CSV" })).toHaveAttribute("href", `/api${program}/projects.csv`);
+    expect(screen.getByRole("link", { name: "Add or remove projects" })).toHaveAttribute(
+      "href",
+      `${program}?tab=edit#program-projects`
+    );
+  });
+
+  it("offers no file and claims no empty list when the project list could not be read", async () => {
+    readProgramProjectRowsMock.mockResolvedValue({ data: null, error: { message: "statement timeout" } });
+
+    await renderPage("linked");
+
+    expect(screen.getByText("Project list unavailable")).toBeInTheDocument();
+    expect(screen.getByText(/the project list: statement timeout/)).toBeInTheDocument();
+    expect(screen.queryByText("No linked projects")).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Download CSV" })).not.toBeInTheDocument();
   });
 
   it("offers every project in the workspace past the 1,000-row cap", async () => {
