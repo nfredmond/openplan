@@ -407,7 +407,7 @@ function TrafficRunMap({ modelId, runs }: { modelId: string; runs: ManagedModelR
     <div className="mt-4 space-y-3">
       <div className="flex flex-wrap items-end justify-between gap-3">
         {runs.length > 1 ? (
-          <div className="min-w-0 flex-1 space-y-1.5 sm:max-w-md">
+          <div className="min-w-0 flex-1 basis-full space-y-1.5 sm:max-w-md sm:basis-64">
             <label htmlFor="traffic-map-run" className="text-compact font-semibold">Run on the map</label>
             <select
               id="traffic-map-run"
