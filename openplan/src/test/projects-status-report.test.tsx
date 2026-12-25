@@ -169,7 +169,10 @@ describe("project status report", () => {
     db.project_spend_entries.push({ id: "z", project_id: pid(3), deliverable_id: null, amount: "40.50", entry_date: "2026-01-01" });
     use(db);
     const { lines } = await csv();
-    expect(lines.find((line) => line.startsWith("Project 03,"))).toMatch(/"Not available: No budget entered[^"]*",40\.5,"Not available: No budget/);
+    // The reason is short enough to need no quotes; a longer one with a comma would be quoted.
+    expect(lines.find((line) => line.startsWith("Project 03,"))).toMatch(
+      /,"?Not available: No budget entered[^"]*"?,40\.5,"?Not available: No budget/
+    );
   });
 
   it("neutralizes a project name a spreadsheet would run", async () => {
