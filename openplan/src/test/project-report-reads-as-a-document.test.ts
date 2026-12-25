@@ -114,7 +114,8 @@ it("holds a campaign report to the same rules", () => {
     citedModelRuns: [{ id: "m1", run_title: "Model run", engine_key: "aequilibrae", status: "succeeded", result_summary_json: { vmt: 1200 } }],
   } as CampaignReportGenerationData), "text/html");
   expect(text(doc.querySelector("#key_metrics"))).toContain("Model run");
-  expect(text(doc.querySelector("#artifacts_context"))).toBe("Attached map and artifact context No map view is saved with the runs in this report.");
+  // A campaign report cites model runs, which save no map, so the map section is left out.
+  expect(doc.querySelector("#artifacts_context")).toBeNull();
   expect(doc.querySelectorAll('a[href^="/"]')).toHaveLength(0);
   expect(text(doc.querySelector("header"))).toContain("GeneratedDec 1, 2026, 09:30 UTC");
 });

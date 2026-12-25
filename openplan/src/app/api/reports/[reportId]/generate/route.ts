@@ -75,7 +75,12 @@ import {
   buildProjectFundingSnapshot,
   buildProjectFundingStackSummary,
 } from "@/lib/projects/funding";
-import { getRtpPacketPresetAlignment } from "@/lib/reports/catalog";
+import {
+  CAMPAIGN_HEARD_SECTION_KEY,
+  CAMPAIGN_NOT_APPLICABLE_SECTION_KEYS,
+  campaignReportAddsHeardSection,
+  getRtpPacketPresetAlignment,
+} from "@/lib/reports/catalog";
 import {
   looksLikePendingStageGateProjectScope,
   readProjectStageGateDecisions,
@@ -96,11 +101,8 @@ import {
 } from "@/lib/reports/engagement";
 import { loadReportEngagementTrace } from "@/lib/reports/engagement-trace";
 import { readEveryPage } from "@/lib/supabase/paged-read";
-import {
-  buildCampaignReportHtml,
-  buildReportHtml,
-  CAMPAIGN_NOT_APPLICABLE_SECTION_KEYS,
-} from "@/lib/reports/html";
+import { resolveWorkspaceTimeZone } from "@/lib/time/workspace-calendar";
+import { buildCampaignReportHtml, buildReportHtml } from "@/lib/reports/html";
 import { renderReportPdf, type ReportPdfEngine } from "@/lib/reports/pdf";
 import { buildEvidenceChainSummary } from "@/lib/reports/evidence-chain";
 import { loadSentimentHotspots, negativeItemIdsFromSyntheses } from "@/lib/engagement/hotspots";
@@ -283,7 +285,7 @@ async function readEveryReportEngagementItem(
       supabase
         .from("engagement_items")
         .select(
-          "id, campaign_id, category_id, title, status, source_type, latitude, longitude, moderation_notes, created_at, updated_at"
+          "id, campaign_id, parent_item_id, category_id, title, body, status, source_type, metadata_json, latitude, longitude, moderation_notes, created_at, updated_at"
         )
         .eq("campaign_id", campaignId)
         .order("updated_at", { ascending: false })
@@ -1015,7 +1017,8 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
     if (campaignTargetId) {
       const [workspaceResult, campaignResult, sectionsResult, campaignReportRunsResult] = await Promise.all([
-        supabase.from("workspaces").select("id, name").eq("id", report.workspace_id).maybeSingle(),
+        // The calendar columns set the zone the report's times print in.
+        supabase.from("workspaces").select("id, name, time_zone, home_country_code").eq("id", report.workspace_id).maybeSingle(),
         supabase
           .from("engagement_campaigns")
           // demographics_enabled is the campaign's own opt-in switch, and it has
@@ -1252,15 +1255,19 @@ export async function POST(request: NextRequest, context: RouteContext) {
         config_json: Record<string, unknown> | null;
       }>;
       const engagementProvenance = extractEngagementHandoffProvenance(sections);
-      const enabledSectionKeys = sections
-        .filter((section) => section.enabled)
-        .map((section) => section.section_key);
+      // What was printed: the enabled rows, and "what we heard" when the
+      // report added it to a saved list that has no row for it.
+      const enabledSectionKeys = [
+        ...sections.filter((section) => section.enabled).map((section) => section.section_key),
+        ...(campaignReportAddsHeardSection(sections) ? [CAMPAIGN_HEARD_SECTION_KEY] : []),
+      ];
 
       const generatedAt = new Date().toISOString();
       const html = buildCampaignReportHtml({
         report,
         generatedAt,
         workspace: workspaceResult.data,
+        timeZone: resolveWorkspaceTimeZone(workspaceResult.data).timeZone,
         engagement,
         sections,
         citedModelRuns,
@@ -1344,8 +1351,8 @@ export async function POST(request: NextRequest, context: RouteContext) {
           })),
           enabledSectionCount: enabledSectionKeys.length,
           enabledSectionKeys,
-          // Sections the campaign packet disclosed as not applicable, so the
-          // record can answer "why is this section a notice" later.
+          // Sections the campaign report left out because they read a
+          // project record, so the record can answer "where did it go" later.
           notApplicableSectionKeys: enabledSectionKeys.filter((key) =>
             CAMPAIGN_NOT_APPLICABLE_SECTION_KEYS.has(key)
           ),
@@ -1514,7 +1521,9 @@ export async function POST(request: NextRequest, context: RouteContext) {
         // area of its own ("anything that needs a place falls back to …"). It is
         // never drawn and never inherited by the figure: the packet must not
         // show the agency's home county as if it were this project's extent.
-        .select(`id, name, home_geography_label, ${STAGE_GATE_BINDING_WORKSPACE_COLUMNS}`)
+        // `time_zone` for the report's printed times; the home country, the
+        // calendar's other input, is among the binding columns.
+        .select(`id, name, home_geography_label, time_zone, ${STAGE_GATE_BINDING_WORKSPACE_COLUMNS}`)
         .eq("id", report.workspace_id)
         .maybeSingle(),
       supabase
@@ -2588,6 +2597,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
       // interpolated from STAGE_GATE_BINDING_WORKSPACE_COLUMNS), which the
       // client's string-parser cannot type.
       workspace: workspaceResult.data as { id: string; name: string } | null,
+      timeZone: resolveWorkspaceTimeZone(workspaceResult.data as { time_zone?: unknown; home_country_code?: unknown } | null).timeZone,
       project: { ...projectRow, estimated_cost_source_title: estimatedCostSourceTitle },
       jurisdictionReadiness,
       runs: linkedRuns,

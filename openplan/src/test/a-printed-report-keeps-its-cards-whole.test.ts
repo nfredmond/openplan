@@ -1,0 +1,81 @@
+/**
+ * A report is printed. The funding box, the deliverables list and the timeline
+ * were cut across pages, and "Where this project is" sat alone at the foot of a
+ * page, because the only print rules covered the safety map and table rows.
+ * jsdom lays nothing out, so this checks the next best thing: that the real
+ * markup of a status report is matched by the rules that keep it whole.
+ */
+import { describe, expect, it } from "vitest";
+import { createDefaultReportSections } from "@/lib/reports/catalog";
+import { buildReportHtml, type ReportGenerationData } from "@/lib/reports/html";
+import { safetyReportData } from "./fixtures/grants/safety-exports";
+
+function statusReport(): Document {
+  const data = safetyReportData();
+  const html = buildReportHtml({
+    ...data,
+    generatedAt: "2026-12-24T22:05:00.000Z",
+    safetyActionPlan: null,
+    safetyActionPlanSupport: null,
+    sections: createDefaultReportSections("project_status").map((section, index) => ({
+      id: `s${index}`, section_key: section.sectionKey, title: section.title, enabled: true, sort_order: section.sortOrder, config_json: {},
+    })),
+    deliverables: [{ id: "d1", title: "Property owner letters", status: "complete", at: "2026-10-02" }],
+    decisions: [{ id: "c1", title: "Build the north side first", status: "approved", at: "2026-07-14T15:00:00.000Z" }],
+    projectFundingSnapshot: {
+      label: "Partially funded", pipelineLabel: "Gap remains", reimbursementLabel: "Reimbursement in flight", reason: "One award.",
+      awardCount: 1, pursuedOpportunityCount: 0, committedFundingAmount: 1472000, fundingNeedAmount: 1840000,
+      unfundedAfterLikelyAmount: 368000, remainingFundingGap: 368000, uninvoicedAwardAmount: 0, latestSourceUpdatedAt: null,
+    } as unknown as ReportGenerationData["projectFundingSnapshot"],
+  });
+  return new DOMParser().parseFromString(html, "text/html");
+}
+
+/** The selectors of every style rule that carries a declaration. */
+function selectorsWith(doc: Document, declaration: RegExp): string[] {
+  const css = doc.querySelector("style")?.textContent ?? "";
+  return [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+    .filter(([, , body]) => declaration.test(body))
+    .flatMap(([, selectors]) => selectors.split(",").map((selector) => selector.trim()))
+    .filter((selector) => selector && !selector.startsWith("@"));
+}
+
+const coveredBy = (element: Element, selectors: string[]) => selectors.some((selector) => element.matches(selector));
+/** The innermost element holding the words: a wrapper around a card is allowed to break between cards. */
+const withText = (doc: Document, selector: string, words: string) =>
+  [...doc.querySelectorAll(selector)].filter((element) => (element.textContent ?? "").includes(words)).pop();
+
+describe("a printed project status report", () => {
+  it("keeps each card and list entry on one page", () => {
+    const doc = statusReport();
+    const whole = selectorsWith(doc, /break-inside:\s*avoid/);
+    const pieces = {
+      "funding box": withText(doc, "#project_overview div", "Funding posture at generation"),
+      "status figure": doc.querySelector("#status_snapshot .metrics-grid > div"),
+      "deliverable": withText(doc, "#deliverables li", "Property owner letters"),
+      "timeline entry": withText(doc, "#activity_timeline li", "Build the north side first"),
+      "how to read box": withText(doc, "#assumptions_provenance div", "How to read this report"),
+    };
+    for (const [name, element] of Object.entries(pieces)) {
+      expect(element, name).toBeTruthy();
+      expect(coveredBy(element!, whole), `${name} may be cut across pages`).toBe(true);
+    }
+    // The section itself must stay breakable, or a long one could never start on the page it belongs to.
+    expect(coveredBy(doc.querySelector("#deliverables")!, whole)).toBe(false);
+  });
+
+  it("keeps a heading with what follows it", () => {
+    const doc = statusReport();
+    const kept = selectorsWith(doc, /break-after:\s*avoid/);
+    for (const heading of doc.querySelectorAll("main h2, main h3")) {
+      expect(coveredBy(heading, kept), `${heading.textContent} may be left at the foot of a page`).toBe(true);
+    }
+  });
+
+  it("forces no new page, so no page is left nearly empty ahead of the appendix", () => {
+    const doc = statusReport();
+    expect(doc.querySelector("#records-appendix h2")?.textContent).toBe("Appendix: OpenPlan records behind this report");
+    expect(selectorsWith(doc, /break-(before|after):\s*(page|always)/)).toEqual([]);
+    expect(doc.documentElement.outerHTML).not.toMatch(/page-break-(before|after):\s*always/);
+  });
+});
