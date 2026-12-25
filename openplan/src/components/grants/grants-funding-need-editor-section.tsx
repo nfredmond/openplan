@@ -5,7 +5,8 @@ import { formatCurrency } from "@/lib/grants/page-helpers";
 export type FundingNeedEditorProjectContext = {
   project: { id: string; name: string };
   opportunityCount: number;
-  localMatchNeedAmount: number;
+  /** Null when nobody has entered one, so saving the form cannot record it as zero. */
+  localMatchNeedAmount: number | null;
   notes: string | null;
 };
 
@@ -20,7 +21,7 @@ export function GrantsFundingNeedEditorSection({
 }) {
   const isFocused = activeFocusedProjectId === fundingNeedEditorProject.project.id;
   const anchorLabel =
-    fundingNeedAnchorProjectsCount === 1 ? "1 missing anchor" : `${fundingNeedAnchorProjectsCount} missing anchors`;
+    fundingNeedAnchorProjectsCount === 1 ? "1 project without a funding need" : `${fundingNeedAnchorProjectsCount} projects without a funding need`;
 
   return (
     <div
@@ -36,7 +37,7 @@ export function GrantsFundingNeedEditorSection({
           <div className="module-section-heading">
             <h2 className="module-section-title">{`Funding need for ${fundingNeedEditorProject.project.name}`}</h2>
             <p className="module-section-description">
-              Record the target funding need and local match so grant sourcing, gap review, and award coverage can run against recorded project amounts.
+              OpenPlan needs this amount to work out the funding gap.
             </p>
           </div>
           <StatusBadge tone="warning">{anchorLabel}</StatusBadge>
@@ -49,15 +50,11 @@ export function GrantsFundingNeedEditorSection({
         />
         {isFocused ? (
           <div className="mt-3 rounded-2xl border border-sky-400/35 bg-sky-400/10 px-4 py-3 text-sm text-sky-950 dark:text-sky-100">
-            <p className="font-semibold">Selected workspace priority</p>
-            <p className="mt-1">
-              {fundingNeedEditorProject.project.name} already has linked opportunities but still needs a recorded
-              funding-need anchor before funding gaps and award coverage can be calculated.
-            </p>
+            <p className="font-semibold">Selected</p>
             <p className="mt-1 text-xs font-medium">
               {fundingNeedEditorProject.opportunityCount} linked opportunit
               {fundingNeedEditorProject.opportunityCount === 1 ? "y" : "ies"}
-              {fundingNeedEditorProject.localMatchNeedAmount > 0
+              {fundingNeedEditorProject.localMatchNeedAmount !== null && fundingNeedEditorProject.localMatchNeedAmount > 0
                 ? ` · Local match ${formatCurrency(fundingNeedEditorProject.localMatchNeedAmount)}`
                 : ""}
             </p>

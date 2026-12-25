@@ -217,16 +217,16 @@ const BASELINE: Readonly<Record<string, number>> = {
   geometry: 9,
   "governance hold": 2,
   ingest: 6,
-  input: 30,
+  input: 29,
   intake: 2,
   lane: 0,
   legible: 1,
   migration: 0,
   mode: 10,
   "moderation queue": 1,
-  operator: 28,
+  operator: 25,
   // M2d.3 uses Nathaniel's requested reimbursement packet terminology for retained funder files.
-  packet: 95,
+  packet: 88,
   payload: 2,
   populate: 1,
   posture: 12,
@@ -237,12 +237,12 @@ const BASELINE: Readonly<Record<string, number>> = {
   // 232 on 2026-11-02, not new copy: an `&mdash;` in rtp-horizon-band-editor.tsx
   // put a `;` in that paragraph, so LOOKS_LIKE_CODE skipped it. Without the dash
   // the scan reads it, and its two uses ("nowhere to record revenue") are the verb.
-  record: 226,
+  record: 218,
   registry: 9,
   resolve: 2,
   scaffold: 3,
   schema: 2,
-  signal: 4,
+  signal: 3,
   spine: 2,
   "study area": 20,
   submission: 3,
@@ -251,7 +251,7 @@ const BASELINE: Readonly<Record<string, number>> = {
   upstream: 0,
   // The cross-workspace package notice uses the real membership object three
   // times: where work waits, what is active, and what the caller can switch.
-  workspace: 105,
+  workspace: 99,
 };
 
 describe("planner copy says the plain thing", () => {

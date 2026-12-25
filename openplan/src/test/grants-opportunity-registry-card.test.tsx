@@ -97,7 +97,7 @@ describe("GrantsOpportunityRegistryCard", () => {
       "data-opportunity-id",
       "op-1"
     );
-    expect(screen.queryByText("Selected workspace priority")).not.toBeInTheDocument();
+    expect(screen.queryByText("Selected")).not.toBeInTheDocument();
     expect(screen.queryByText("Modeling-backed")).not.toBeInTheDocument();
   });
 
@@ -183,7 +183,7 @@ describe("GrantsOpportunityRegistryCard", () => {
       />
     );
 
-    expect(screen.getByText("Selected workspace priority")).toBeInTheDocument();
+    expect(screen.getByText("Selected")).toBeInTheDocument();
     expect(container.querySelector(".ring-2")).not.toBeNull();
   });
 
@@ -197,7 +197,7 @@ describe("GrantsOpportunityRegistryCard", () => {
       />
     );
 
-    expect(screen.queryByText("Selected workspace priority")).not.toBeInTheDocument();
+    expect(screen.queryByText("Selected")).not.toBeInTheDocument();
     expect(container.querySelector(".ring-2")).toBeNull();
   });
 

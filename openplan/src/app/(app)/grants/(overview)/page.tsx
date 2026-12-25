@@ -583,7 +583,8 @@ export default async function GrantsPage({
       return {
         project,
         opportunityCount: projectOpportunities.length,
-        localMatchNeedAmount: Number(fundingProfile?.local_match_need_amount ?? 0),
+        localMatchNeedAmount:
+          fundingProfile?.local_match_need_amount == null ? null : Number(fundingProfile.local_match_need_amount),
         notes: fundingProfile?.notes ?? null,
       };
     })

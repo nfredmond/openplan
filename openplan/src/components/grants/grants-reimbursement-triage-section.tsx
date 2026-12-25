@@ -86,7 +86,7 @@ export function GrantsReimbursementTriageSection({
         <div className="module-section-heading">
           <h2 className="module-section-title">Reimbursement follow-up</h2>
           <p className="module-section-description">
-            This list shows up to five invoice follow-ups, including unlinked drafts and possible award matches. Counts cover all invoices loaded for this page. Suggested matches still need a link. Drafts do not count as claims.
+            Up to five invoices to deal with first. The counts cover every invoice loaded.
           </p>
         </div>
         <StatusBadge tone={reimbursementPriorityQueue.length > 0 ? "warning" : "success"}>
@@ -162,8 +162,8 @@ export function GrantsReimbursementTriageSection({
                     {overdue ? <StatusBadge tone="danger">Overdue</StatusBadge> : null}
                     {entry.isExactRelink ? <StatusBadge tone="info">Possible award link</StatusBadge> : null}
                     {award ? <StatusBadge tone="info" className="max-w-full whitespace-normal">{award.title}</StatusBadge> : null}
-                    {isFocusedRow ? <StatusBadge tone="info">Focused from triage</StatusBadge> : null}
-                    {isJustRelinkedRow && invoice.funding_award_id ? <StatusBadge tone="success">Relink just saved</StatusBadge> : null}
+                    {isFocusedRow ? <StatusBadge tone="info">Selected</StatusBadge> : null}
+                    {isJustRelinkedRow && invoice.funding_award_id && !award ? <StatusBadge tone="success">Award link saved</StatusBadge> : null}
                   </div>
 
                   <div className="space-y-1.5">

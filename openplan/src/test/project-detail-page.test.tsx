@@ -3290,6 +3290,15 @@ describe("ProjectDetailPage", () => {
       expect(screen.queryByText(/days? overdue/)).toBeNull();
     });
 
+    it("shows an obligation deadline on the workspace's clock and offers the award's editor to its owner", async () => {
+      seedOverdueAward();
+      await renderPage("funding");
+      expect(screen.getAllByText(/Obligation deadline March 31, 2026 at 17:00 \(UTC/)).toHaveLength(1);
+      expect(screen.getByText(/^Obligation due March 31, 2026 at 17:00 \(UTC/)).toBeInTheDocument();
+      fireEvent.click(screen.getByText("Edit award"));
+      expect(screen.getByLabelText("Award amount")).toHaveValue("200000");
+    });
+
     it("reads the award's obligated-on date on the card, the scan and the award row when the two dates differ (review 95)", async () => {
       seedOverdueAward();
       const [awardFixture] = (await fundingAwardsLimitMock()).data as Array<Record<string, unknown>>;

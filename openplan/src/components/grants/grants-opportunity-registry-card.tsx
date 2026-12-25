@@ -141,7 +141,7 @@ export function GrantsOpportunityRegistryCard({
           <StatusBadge tone={fundingOpportunityDecisionTone(opportunity.decision_state)}>
             {formatFundingOpportunityDecisionLabel(opportunity.decision_state)}
           </StatusBadge>
-          {isFocused ? <StatusBadge tone="info">Selected workspace priority</StatusBadge> : null}
+          {isFocused ? <StatusBadge tone="info">Selected</StatusBadge> : null}
           {closesSoon ? <StatusBadge tone="warning">Closing soon</StatusBadge> : null}
           {decisionSoon ? <StatusBadge tone="warning">Decision due soon</StatusBadge> : null}
           {projectGrantModelingEvidence ? <StatusBadge tone="info">Modeling-backed</StatusBadge> : null}
@@ -261,7 +261,7 @@ export function GrantsOpportunityRegistryCard({
 
         {projectGrantDualDemandAgreementEvidence ? (
           <div className="mt-4 border-t border-border/60 pt-4 text-sm">
-            <p className="font-semibold text-foreground">Frozen dual-model agreement evidence</p>
+            <p className="font-semibold text-foreground">Two-model comparison</p>
             <p className="mt-1 text-muted-foreground">
               {projectGrantDualDemandAgreementEvidence.leadReport.title} carries {projectGrantDualDemandAgreementEvidence.leadReport.agreements.length} verified comparison{projectGrantDualDemandAgreementEvidence.leadReport.agreements.length === 1 ? "" : "s"}. {AGREEMENT_METHOD_SENSITIVITY_STATEMENT}
             </p>
@@ -319,8 +319,8 @@ export function GrantsOpportunityRegistryCard({
           )
         ) : null}
 
-        {pursuitKind === "grant" && opportunity.project ? <Link className="text-sm font-semibold underline" href={`/grants/award-conditions?opportunityId=${opportunity.id}`}>Save award conditions</Link> : null}
-        {opportunity.has_source_backed_issuance ? <p className="text-sm">Source-backed award issuance is documented. Pursuit and administrative status remain separate.</p> : null}
+        {pursuitKind === "grant" && opportunity.project ? <Link className="text-sm font-semibold underline" href={`/grants/award-conditions?opportunityId=${opportunity.id}`}>Award conditions</Link> : null}
+        {opportunity.has_source_backed_issuance ? <p className="text-sm">An award notice is on file. It does not change the status or decision above.</p> : null}
         <FundingOpportunityApplicationWorkspace
           opportunityId={opportunity.id}
           pursuitKind={pursuitKind}

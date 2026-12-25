@@ -301,7 +301,7 @@ export function ProjectFundingPanel({
           <div className="module-section-heading">
             <h2 className="module-section-title">Funding needs and awards</h2>
             <p className="module-section-description">
-              Compare funding needs with commitments and candidate opportunities. Record whether to pursue, monitor or skip each opportunity and explain the decision.
+              What the project needs, what is committed and what you are pursuing.
             </p>
           </div>
         </div>
@@ -326,32 +326,29 @@ export function ProjectFundingPanel({
               <p className="module-summary-label">Funding need</p>
               {/* A need nobody entered is not a zero need (lane 84). */}
               <p className="module-summary-value text-base leading-tight">{fundingStackSummary.comparableFunding || projectFundingProfile?.funding_need_amount != null ? fmtCurrency(fundingNeedAmount) : "Not recorded"}</p>
-              <p className="module-summary-detail">Current project-level target need for funding stack planning.</p>
             </div>
             <div className="module-summary-card">
               <p className="module-summary-label">Committed awards</p>
               <p className="module-summary-value text-base leading-tight">{fmtCurrency(committedFundingAmount)}</p>
-              <p className="module-summary-detail">Awarded dollars already attached to this project.</p>
             </div>
             <div className="module-summary-card">
               <p className="module-summary-label">Likely pursued</p>
               <p className="module-summary-value text-base leading-tight">{fmtCurrency(likelyFundingAmount)}</p>
-              <p className="module-summary-detail">Expected dollars tied to opportunities currently marked pursue.</p>
+              <p className="module-summary-detail">Expected from opportunities marked pursue, with no award yet.</p>
             </div>
             <div className="module-summary-card">
               <p className="module-summary-label">Still unfunded</p>
               <p className="module-summary-value text-base leading-tight">{fundingStackSummary.comparableFunding || projectFundingProfile?.funding_need_amount != null ? fmtCurrency(remainingFundingGap) : "Not assessed"}</p>
-              <p className="module-summary-detail">Gap still remaining after committed awards and likely pursued dollars.</p>
+              <p className="module-summary-detail">After committed awards and likely dollars.</p>
             </div>
             <div className="module-summary-card">
               <p className="module-summary-label">Match tracked</p>
               <p className="module-summary-value text-base leading-tight">{fmtCurrency(committedMatchAmount)}</p>
-              <p className="module-summary-detail">Local or partner match currently attached to awards.</p>
             </div>
             <div className="module-summary-card">
               <p className="module-summary-label">Award risk</p>
               <p className="module-summary-value">{awardWatchCount}</p>
-              <p className="module-summary-detail">Award record(s) flagged watch or critical.</p>
+              <p className="module-summary-detail">Flagged watch or critical.</p>
             </div>
           </div>
 
@@ -478,12 +475,6 @@ export function ProjectFundingPanel({
             <div className="module-note mt-5 text-sm">Funding notes: {projectFundingProfile.notes}</div>
           ) : null}
 
-          {unlinkedProjectInvoices.length > 0 ? (
-            <div className="module-alert mt-5 text-sm">
-              {unlinkedProjectInvoices.length} project invoice record{unlinkedProjectInvoices.length === 1 ? " is" : "s are"} not yet linked to a funding award. The figures above only count invoices linked to an award, so check the register below and connect them.
-            </div>
-          ) : null}
-
           {fundingAwards.length === 0 ? (
             <div className="module-empty-state mt-5 text-sm">No funding awards are recorded for this project yet.</div>
           ) : (
@@ -529,7 +520,7 @@ export function ProjectFundingPanel({
                       <div className="space-y-1.5">
                         <div className="flex flex-wrap items-start justify-between gap-3">
                           <h3 className="module-record-title">{award.title}</h3>
-                          <Link className="text-sm underline" href={`/grants/award-conditions?awardId=${award.id}`}>Save award conditions and view history</Link>
+                          <Link className="text-sm underline" href={`/grants/award-conditions?awardId=${award.id}`}>Award conditions</Link>
                           <p className="module-record-stamp">Updated {fmtDateTime(award.updated_at)}</p>
                         </div>
                         <p className="module-record-summary">{award.notes || "No award notes recorded yet."}</p>
@@ -551,7 +542,7 @@ export function ProjectFundingPanel({
                         and silence about that is indistinguishable from having
                         one.
                       */}
-                      {award.latest_handoff_revision_id ? <Link className="text-sm underline" href={`/grants/award-conditions?awardId=${award.id}`}>Review source-defined obligation, expenditure and report clocks</Link> : <AwardExpenditureDeadlineControl
+                      {award.latest_handoff_revision_id ? <Link className="text-sm underline" href={`/grants/award-conditions?awardId=${award.id}`}>Obligation, spending and report dates</Link> : <AwardExpenditureDeadlineControl
                         awardId={award.id}
                         expenditureDeadlineAt={award.expenditure_deadline_at}
                         canWrite={canWriteAwards}
@@ -659,17 +650,14 @@ export function ProjectFundingPanel({
             <div className="module-summary-card">
               <p className="module-summary-label">Tracked</p>
               <p className="module-summary-value">{fundingOpportunities.length}</p>
-              <p className="module-summary-detail">Open and upcoming opportunities linked to this project.</p>
             </div>
             <div className="module-summary-card">
               <p className="module-summary-label">Pursue</p>
               <p className="module-summary-value">{pursueFundingCount}</p>
-              <p className="module-summary-detail">Opportunities the team intends to actively package.</p>
             </div>
             <div className="module-summary-card">
               <p className="module-summary-label">Monitor</p>
               <p className="module-summary-value">{monitorFundingCount}</p>
-              <p className="module-summary-detail">Watchlist opportunities not yet fully committed.</p>
             </div>
             <div className="module-summary-card">
               <p className="module-summary-label">Likely dollars</p>
@@ -679,12 +667,10 @@ export function ProjectFundingPanel({
             <div className="module-summary-card">
               <p className="module-summary-label">Skip</p>
               <p className="module-summary-value">{skipFundingCount}</p>
-              <p className="module-summary-detail">Intentionally declined opportunities with rationale recorded.</p>
             </div>
             <div className="module-summary-card">
               <p className="module-summary-label">Open now</p>
               <p className="module-summary-value">{openFundingCount}</p>
-              <p className="module-summary-detail">Current calls that can move into active pursuit.</p>
             </div>
           </div>
 
