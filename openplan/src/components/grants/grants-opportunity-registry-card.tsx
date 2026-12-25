@@ -171,7 +171,7 @@ export function GrantsOpportunityRegistryCard({
           <span className="module-record-chip">Likely {formatMoney(opportunity.expected_award_amount, { precision: "whole", absent: "Not set" })}</span>
           <span className="module-record-chip">Opens {formatDeadline(opportunity.opens_at, "opens", timeZone)}</span>
           <span className="module-record-chip">Closes {formatDeadline(opportunity.closes_at, "closes", timeZone)}</span>
-          <span className="module-record-chip">Decision due {formatWorkDeadlineDate(opportunity.decision_due_at, timeZone) ?? "Not set"}</span>
+          <span className="module-record-chip">Decision due {formatDeadline(opportunity.decision_due_at, "decision", timeZone)}</span>
           {projectGrantModelingEvidence ? (
             <>
               <span className="module-record-chip">

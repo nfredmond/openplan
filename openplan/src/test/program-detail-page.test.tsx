@@ -482,7 +482,7 @@ describe("ProgramDetailPage", () => {
 
     expect(screen.getByText("Opens February 1, 2027 at 09:00 (America/Chicago)")).toBeInTheDocument();
     expect(screen.getByText("Closes March 4, 2027 at 17:00 (America/Chicago)")).toBeInTheDocument();
-    expect(screen.getByText("Decision due Feb 20, 2027")).toBeInTheDocument();
+    expect(screen.getByText("Decision due February 20, 2027 at 00:30 (America/Chicago)")).toBeInTheDocument();
   });
 
   it("keeps artifact-backed linked reports in refresh posture when report generated_at is null", async () => {

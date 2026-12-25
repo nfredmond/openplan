@@ -21,7 +21,6 @@ import { EmptyState, StateBlock } from "@/components/ui/state-block";
 import { createClient } from "@/lib/supabase/server";
 import { formatDeadline } from "@/lib/grants/page-helpers";
 import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
-import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 import { ProgramCycleMetadataCard, ProgramReadinessCard } from "./_components/program-overview-cards";
 import { resolvePageTab, unreadableLanes, type PageTabDefinition } from "@/lib/ui/page-tabs";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
@@ -982,7 +981,7 @@ export default async function ProgramDetailPage({
                               <MetaItem>Likely {formatMoney(opportunity.expected_award_amount, { precision: "whole", absent: "Not set" })}</MetaItem>
                               <MetaItem>Opens {formatDeadline(opportunity.opens_at, "opens", calendar.timeZone)}</MetaItem>
                               <MetaItem>Closes {formatDeadline(opportunity.closes_at, "closes", calendar.timeZone)}</MetaItem>
-                              <MetaItem>Decision due {formatWorkDeadlineDate(opportunity.decision_due_at, calendar.timeZone) ?? "Not set"}</MetaItem>
+                              <MetaItem>Decision due {formatDeadline(opportunity.decision_due_at, "decision", calendar.timeZone)}</MetaItem>
                               {opportunity.project?.name ? <MetaItem>Project {opportunity.project.name}</MetaItem> : null}
                             </MetaList>
                           </div>

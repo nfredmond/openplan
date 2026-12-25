@@ -55,6 +55,19 @@ describe("formatDeadline", () => {
     expect(formatDeadline("2026-07-06T00:00:00.000Z", "opens", "America/Los_Angeles")).toBe("Jul 6, 2026");
   });
 
+  // Entered as January 20, 6:00 PM in Chicago. As a day alone it read
+  // "Jan 21, 2027" in a workspace with no saved zone, a day late and unmarked.
+  it("shows a decision date with its time and zone, and names UTC when that is the clock", () => {
+    const sixPmChicago = "2027-01-21T00:00:00.000Z";
+    expect(formatDeadline(sixPmChicago, "decision", "America/Chicago")).toBe(
+      "January 20, 2027 at 18:00 (America/Chicago)"
+    );
+    // Midnight UTC is a real entered time here, never a date-only sentinel.
+    expect(formatDeadline(sixPmChicago, "decision")).toBe("January 21, 2027 at 00:00 (UTC)");
+    expect(formatDeadline("2027-01-20T23:59:59.000Z", "decision")).toBe("January 20, 2027 at 23:59 (UTC)");
+    expect(formatDeadline(null, "decision", "America/Chicago")).toBe("Not set");
+  });
+
   it("handles null and unparseable values like formatDateTime", () => {
     expect(formatDeadline(null, "closes")).toBe("Not set");
     expect(formatDeadline(undefined, "opens")).toBe("Not set");

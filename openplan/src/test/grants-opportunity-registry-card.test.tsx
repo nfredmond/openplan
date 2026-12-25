@@ -124,7 +124,9 @@ describe("GrantsOpportunityRegistryCard", () => {
     expect(screen.getByText("Opens February 1, 2027 at 09:00 (America/Chicago)")).toBeInTheDocument();
     expect(screen.getByText("Closes March 4, 2027 at 17:00 (America/Chicago)")).toBeInTheDocument();
     // 02:00 UTC on the 20th is still the 19th in Chicago, and so is the stamp's evening.
-    expect(screen.getByText("Decision due Feb 19, 2027")).toBeInTheDocument();
+    // The decision date carries its time and zone like the other two, so a
+    // workspace with no saved zone reads "(UTC)" instead of an unexplained day.
+    expect(screen.getByText("Decision due February 19, 2027 at 20:00 (America/Chicago)")).toBeInTheDocument();
     expect(screen.getByText("Updated Jan 9, 2027")).toBeInTheDocument();
   });
 
