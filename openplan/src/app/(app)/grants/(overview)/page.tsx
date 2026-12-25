@@ -845,6 +845,7 @@ export default async function GrantsPage({
             projectLinkOptions={canWritePrograms ? projectOptions : null}
             recordedAwardOpportunityIds={fundingAwardOpportunityIds}
             timeZone={calendar.timeZone}
+            viewerId={user.id}
             decisionCommandCallout={
               leadDecisionCommand ? (
                 <GrantsQueueCallout kind="decision" command={leadDecisionCommand} />

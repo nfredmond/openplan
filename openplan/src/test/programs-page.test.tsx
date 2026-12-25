@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import type { ComponentPropsWithoutRef } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -20,6 +20,11 @@ const projectsSelectMock = vi.fn(() => ({ eq: projectsEqMock }));
 const fundingOpportunitiesOrderMock = vi.fn();
 const fundingOpportunitiesEqMock = vi.fn(() => ({ order: fundingOpportunitiesOrderMock }));
 const fundingOpportunitiesSelectMock = vi.fn(() => ({ eq: fundingOpportunitiesEqMock }));
+
+// Awards naming the pursued calls: select, workspace, then the call ids.
+const fundingAwardLinksInMock = vi.fn();
+const fundingAwardLinksEqMock = vi.fn(() => ({ in: fundingAwardLinksInMock }));
+const fundingAwardsSelectMock = vi.fn(() => ({ eq: fundingAwardLinksEqMock }));
 
 const workspacePlansOrderMock = vi.fn();
 const workspacePlansEqMock = vi.fn(() => ({ order: workspacePlansOrderMock }));
@@ -61,6 +66,9 @@ const fromMock = vi.fn((table: string) => {
   }
   if (table === "funding_opportunities") {
     return { select: fundingOpportunitiesSelectMock };
+  }
+  if (table === "funding_awards") {
+    return { select: fundingAwardsSelectMock };
   }
   if (table === "program_links") {
     return { select: programLinksSelectMock };
@@ -194,6 +202,7 @@ describe("ProgramsPage", () => {
     programLinksInMock.mockResolvedValue({ data: [], error: null });
     projectsOrderMock.mockResolvedValue({ data: [], error: null });
     fundingOpportunitiesOrderMock.mockResolvedValue({ data: [], error: null });
+    fundingAwardLinksInMock.mockResolvedValue({ data: [], error: null, count: 0 });
     workspacePlansOrderMock.mockResolvedValue({ data: [], error: null });
     workspaceReportsOrderMock.mockResolvedValue({ data: [], error: null });
     workspacePlansEqMock.mockReturnValue({ order: workspacePlansOrderMock });
@@ -319,6 +328,68 @@ describe("ProgramsPage", () => {
       // The program catalog read succeeded, so it still renders its real rows.
       expect(screen.getAllByText(/2027 RTIP/i).length).toBeGreaterThan(0);
       expect(screen.queryByText("Programming cycles unavailable")).not.toBeInTheDocument();
+    });
+  });
+
+  describe("likely dollars", () => {
+    const PROGRAM_ID = "program-1";
+    const pursuedCall = {
+      id: "call-1",
+      workspace_id: "workspace-1",
+      program_id: PROGRAM_ID,
+      project_id: null,
+      title: "Pursued call",
+      opportunity_status: "open",
+      decision_state: "pursue",
+      has_source_backed_issuance: false,
+      agency_name: null,
+      owner_label: null,
+      cadence_label: null,
+      expected_award_amount: 1000000,
+      opens_at: null,
+      closes_at: null,
+      decision_due_at: null,
+      summary: null,
+      created_at: "2026-03-28T18:00:00.000Z",
+      updated_at: "2026-03-28T21:10:00.000Z",
+      programs: null,
+      projects: null,
+    };
+    const likelyDollars = () => screen.getByText("Likely dollars").parentElement as HTMLElement;
+
+    beforeEach(() => {
+      fundingOpportunitiesOrderMock.mockResolvedValue({ data: [pursuedCall], error: null });
+    });
+
+    it("counts a pursued call with no award", async () => {
+      await renderPage();
+      expect(likelyDollars()).toHaveTextContent("$1,000,000");
+      expect(likelyDollars()).toHaveTextContent("For pursued calls with no award yet.");
+      // Only awards in this workspace that name a pursued call are read.
+      expect(fundingAwardsSelectMock).toHaveBeenCalledWith("funding_opportunity_id", { count: "exact" });
+      expect(fundingAwardLinksEqMock).toHaveBeenCalledWith("workspace_id", "workspace-1");
+      expect(fundingAwardLinksInMock).toHaveBeenCalledWith("funding_opportunity_id", ["call-1"]);
+    });
+
+    it("leaves out a pursued call once an award is recorded for it, as the project page does", async () => {
+      fundingAwardLinksInMock.mockResolvedValue({ data: [{ funding_opportunity_id: "call-1" }], error: null, count: 1 });
+      await renderPage();
+      expect(likelyDollars()).toHaveTextContent("$0");
+      expect(likelyDollars()).not.toHaveTextContent("$1,000,000");
+    });
+
+    it("shows no figure when the award read fails or comes back cut short", async () => {
+      fundingAwardLinksInMock.mockResolvedValue({ data: null, error: { message: "permission denied for table funding_awards" }, count: null });
+      await renderPage();
+      expect(likelyDollars()).toHaveTextContent("Unavailable while awards cannot be read.");
+      expect(likelyDollars()).not.toHaveTextContent("$");
+      expect(screen.getByText(/awards recorded for funding calls: permission denied/)).toBeInTheDocument();
+
+      cleanup();
+      fundingAwardLinksInMock.mockResolvedValue({ data: [], error: null, count: 3 });
+      await renderPage();
+      expect(likelyDollars()).toHaveTextContent("Unavailable while awards cannot be read.");
+      expect(likelyDollars()).not.toHaveTextContent("$");
     });
   });
 

@@ -11,6 +11,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { EmptyState, StateBlock } from "@/components/ui/state-block";
 import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-membership-required";
+import { likelyFundingOpportunities, sumLikelyFunding } from "@/lib/projects/funding";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import { createClient } from "@/lib/supabase/server";
 import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
@@ -104,6 +105,7 @@ type ProgramReportArtifactRow = {
 };
 
 type FundingOpportunityRow = {
+  has_source_backed_issuance?: boolean;
   id: string;
   workspace_id: string;
   program_id: string | null;
@@ -195,7 +197,7 @@ export default async function ProgramsPage({
     supabase
       .from("funding_opportunities")
       .select(
-        "id, workspace_id, program_id, project_id, title, opportunity_status, decision_state, agency_name, owner_label, cadence_label, expected_award_amount, opens_at, closes_at, decision_due_at, summary, created_at, updated_at, programs(id, title, funding_classification), projects(id, name)"
+        "id, workspace_id, program_id, project_id, title, opportunity_status, decision_state, agency_name, owner_label, cadence_label, expected_award_amount, opens_at, closes_at, decision_due_at, summary, created_at, updated_at, has_source_backed_issuance, programs(id, title, funding_classification), projects(id, name)"
       )
       .eq("workspace_id", membership.workspace_id)
       .order("updated_at", { ascending: false }),
@@ -642,12 +644,22 @@ export default async function ProgramsPage({
     });
   const openOpportunityCount = fundingOpportunities.filter((opportunity) => opportunity.opportunity_status === "open").length;
   const upcomingOpportunityCount = fundingOpportunities.filter((opportunity) => opportunity.opportunity_status === "upcoming").length;
-  const likelyOpportunityAmount = fundingOpportunities.reduce((sum, opportunity) => {
-    if (opportunity.decision_state !== "pursue" || opportunity.opportunity_status === "awarded" || opportunity.opportunity_status === "archived") {
-      return sum;
-    }
-    return sum + Number(opportunity.expected_award_amount ?? 0);
-  }, 0);
+  // A pursued call with a recorded award is committed money, not likely money, the
+  // same as on the project page. Only awards naming a pursued call can change the total.
+  const pursuedCallIds = likelyFundingOpportunities(fundingOpportunities, []).map((opportunity) => opportunity.id);
+  const awardLinksResult =
+    pursuedCallIds.length > 0 && !fundingOpportunitiesUnreadable
+      ? await supabase
+          .from("funding_awards")
+          .select("funding_opportunity_id", { count: "exact" })
+          .eq("workspace_id", membership.workspace_id)
+          .in("funding_opportunity_id", pursuedCallIds)
+      : { data: [], error: null, count: 0 };
+  // A failed or cut-short read cannot say which calls have an award.
+  const awardLinksUnreadable =
+    reads.check("awards recorded for funding calls", awardLinksResult) ||
+    awardLinksResult.count !== (awardLinksResult.data ?? []).length;
+  const likelyOpportunityAmount = sumLikelyFunding(fundingOpportunities, awardLinksResult.data ?? []);
 
   return (
     <section className="module-page">
@@ -942,10 +954,12 @@ export default async function ProgramsPage({
                 {
                   // A failed read used to print $0 here, which reads as a finding.
                   label: "Likely dollars",
-                  value: fundingOpportunitiesUnreadable ? "—" : formatCurrency(likelyOpportunityAmount),
+                  value: fundingOpportunitiesUnreadable || awardLinksUnreadable ? "—" : formatCurrency(likelyOpportunityAmount),
                   note: fundingOpportunitiesUnreadable
                     ? "Unavailable while funding calls cannot be read."
-                    : `For calls you are pursuing. ${ROUNDED_MONEY_NOTE}`,
+                    : awardLinksUnreadable
+                      ? "Unavailable while awards cannot be read."
+                      : `For pursued calls with no award yet. ${ROUNDED_MONEY_NOTE}`,
                 },
                 {
                   label: "Missing a report",

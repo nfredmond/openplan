@@ -10,6 +10,7 @@ import {
   MessagesSquare,
 } from "lucide-react";
 import { FundingOpportunityCreator } from "@/components/programs/funding-opportunity-creator";
+import { likelyFundingOpportunities, sumLikelyFunding } from "@/lib/projects/funding";
 import { ProgramDetailControls } from "@/components/programs/program-detail-controls";
 import { ReportPacketCommandQueue } from "@/components/reports/report-packet-command-queue";
 import { MetaItem, MetaList } from "@/components/ui/meta-item";
@@ -669,12 +670,22 @@ export default async function ProgramDetailPage({
     ...item,
     project: Array.isArray(item.projects) ? (item.projects[0] ?? null) : item.projects ?? null,
   }));
-  const likelyOpportunityAmount = fundingOpportunities.reduce((sum, opportunity) => {
-    if (opportunity.has_source_backed_issuance || opportunity.decision_state !== "pursue" || opportunity.opportunity_status === "awarded" || opportunity.opportunity_status === "archived") {
-      return sum;
-    }
-    return sum + Number(opportunity.expected_award_amount ?? 0);
-  }, 0);
+  // A pursued call with a recorded award is committed money, not likely money, the
+  // same as on the project page. Only awards naming a pursued call can change the total.
+  const pursuedCallIds = likelyFundingOpportunities(fundingOpportunities, []).map((opportunity) => opportunity.id);
+  const awardLinksResult =
+    pursuedCallIds.length > 0 && !fundingOpportunitiesUnreadable
+      ? await supabase
+          .from("funding_awards")
+          .select("funding_opportunity_id", { count: "exact" })
+          .eq("workspace_id", program.workspace_id)
+          .in("funding_opportunity_id", pursuedCallIds)
+      : { data: [], error: null, count: 0 };
+  // A failed or cut-short read cannot say which calls have an award.
+  const awardLinksUnreadable =
+    reads.check("awards recorded for these calls", awardLinksResult) ||
+    awardLinksResult.count !== (awardLinksResult.data ?? []).length;
+  const likelyOpportunityAmount = sumLikelyFunding(fundingOpportunities, awardLinksResult.data ?? []);
 
   // The readiness checklist and the workflow verdict are computed FROM those
   // counts. A zero that came from a failed read produces a confident "nothing is
@@ -918,12 +929,14 @@ export default async function ProgramDetailPage({
               <div className="module-summary-card">
                 <p className="module-summary-label">Likely dollars</p>
                 <p className="module-summary-value text-base leading-tight">
-                  {fundingOpportunitiesUnreadable ? UNKNOWN_COUNT : formatCurrency(likelyOpportunityAmount)}
+                  {fundingOpportunitiesUnreadable || awardLinksUnreadable ? UNKNOWN_COUNT : formatCurrency(likelyOpportunityAmount)}
                 </p>
                 <p className="module-summary-detail">
                   {fundingOpportunitiesUnreadable
                     ? "A dollar total cannot be shown when the opportunities behind it could not be read. A $0 here would read as a finding."
-                    : "Expected dollars attached to pursue decisions within this cycle."}
+                    : awardLinksUnreadable
+                      ? "Unknown. The awards recorded for these calls could not be read."
+                      : "Expected dollars for pursued calls with no award yet."}
                 </p>
               </div>
             </div>

@@ -668,7 +668,7 @@ export function ProjectFundingPanel({
             <div className="module-summary-card">
               <p className="module-summary-label">Likely dollars</p>
               <p className="module-summary-value text-base leading-tight">{fmtCurrency(pursuedFundingAmount)}</p>
-              <p className="module-summary-detail">Expected dollars attached to pursue decisions.</p>
+              <p className="module-summary-detail">Pursued calls with no award yet.</p>
             </div>
             <div className="module-summary-card">
               <p className="module-summary-label">Skip</p>
