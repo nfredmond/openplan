@@ -244,3 +244,13 @@ describe("the project page actually selects the lapse column", () => {
     expect(awardSelect).toContain("expenditure_deadline_at");
   });
 });
+
+describe("editing an award from the funding panel", () => {
+  it("offers the editor only to a member who may write programs", () => {
+    const { unmount } = renderPanel({ expenditureDeadlineAt: null });
+    expect(screen.getByText("Edit award")).toBeInTheDocument();
+    unmount();
+    renderPanel({ expenditureDeadlineAt: null, canWriteAwards: false });
+    expect(screen.queryByText("Edit award")).toBeNull();
+  });
+});

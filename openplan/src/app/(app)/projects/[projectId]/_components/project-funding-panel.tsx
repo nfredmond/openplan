@@ -10,9 +10,11 @@ import { ProjectFundingAwardCreator } from "@/components/projects/project-fundin
 import { ProjectFundingProfileEditor } from "@/components/projects/project-funding-profile-editor";
 import { ReimbursementWorksheetDownload } from "@/components/invoicing/reimbursement-worksheet-download";
 import { AwardExpenditureDeadlineControl } from "@/components/projects/award-expenditure-deadline-control";
+import { AwardDetailsEditor } from "@/components/projects/award-details-editor";
 import { AwardObligatedOnControl } from "@/components/projects/award-obligated-on-control";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { buildFocusedGrantsAwardConversionHref } from "@/lib/grants/page-helpers";
+import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import type { BillingInvoiceSummary } from "@/lib/invoicing/invoice-records";
 import {
   FUNDING_AWARD_CLOSED_SPENDING_STATUS,
@@ -179,6 +181,8 @@ type ProjectFundingPanelProps = {
   awardInvoiceTotalsWithheldReason?: string | null;
   /** Owner or admin (awards.close): may record an award as already closed. */
   canCloseAwards?: boolean;
+  /** Null when the workspace's time zone could not be read. */
+  workspaceCalendar?: WorkspaceCalendar | null;
   /** Set when the project invoice read failed or came back short: the unlinked total is withheld with this reason. */
   projectInvoiceTotalsWithheldReason?: string | null;
 };
@@ -228,13 +232,14 @@ export function ProjectFundingPanel({
   awardInvoiceTotalsWithheldReason = null,
   projectInvoiceTotalsWithheldReason = null,
   canCloseAwards = false,
+  workspaceCalendar = null,
 }: ProjectFundingPanelProps) {
   const { obligationMetCount, latestObligationMetOn, awardCount, comparableFunding } = fundingStackSummary;
   const allObligated = obligationMetCount > 0 && obligationMetCount === awardCount;
   const obligationTitle = comparableFunding ? "Review award conditions"
     : nextObligationAward?.title ?? (allObligated ? "Obligated" : obligationMetCount > 0 ? "Date missing" : "No obligation date recorded");
   const obligationDetail = comparableFunding ? "Check the obligation dates for each award version."
-    : nextObligationAward ? `Obligation due ${fmtDateTime(nextObligationAward.obligation_due_at)}.`
+    : nextObligationAward ? `Obligation due ${formatWorkspaceRecordTime(nextObligationAward.obligation_due_at, workspaceCalendar)}.`
     : allObligated ? `${awardCount === 1 ? "Obligated" : "All obligated, latest"} on ${latestObligationMetOn}. No obligation deadline is ahead.`
     : obligationMetCount > 0 ? `${obligationMetCount} of ${awardCount} awards obligated. Check the missing obligation date.`
     : "Add obligation dates to your awards and this will warn you before a deadline passes.";
@@ -532,7 +537,7 @@ export function ProjectFundingPanel({
 
                       {award.latest_handoff_revision_id ? <AwardFundingFacts awards={[award]}/> : <p className="mt-1.5 text-label text-muted-foreground">
                         Awarded {fmtCurrency(award.awarded_amount)} · Match {awardMatchText(award.match_amount, award.match_posture)} · {awardInvoiceTotalsWithheldReason ? "Reimbursed and outstanding withheld" : `Reimbursed ${fmtCurrency(awardInvoiceSummary?.paidNetAmount ?? 0)} · Outstanding ${fmtCurrency(awardInvoiceSummary?.outstandingNetAmount ?? 0)}`}
-                        {award.obligation_due_at ? ` · Obligation deadline ${fmtDateTime(award.obligation_due_at)}` : ""}
+                        {award.obligation_due_at ? ` · Obligation deadline ${formatWorkspaceRecordTime(award.obligation_due_at, workspaceCalendar)}` : ""}
                         {award.opportunity?.title ? ` · ${award.opportunity.title}` : ""}
                       </p>}
 
@@ -552,6 +557,7 @@ export function ProjectFundingPanel({
                         canWrite={canWriteAwards}
                       />}
                       <AwardObligatedOnControl awardId={award.id} obligatedOn={award.obligated_on} canWrite={canWriteAwards} />
+                      {canWriteAwards ? <AwardDetailsEditor award={award} workspaceCalendar={workspaceCalendar} /> : null}
 
                       {/*
                         Gross claimed beside net paid, each labelled, because

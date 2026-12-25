@@ -44,6 +44,7 @@ import { loadEngagementCampaignsCoveringProject } from "@/lib/engagement/campaig
 import { compareDateValues, invoicePriority, latestKnownDate, milestonePriority, submittalPriority } from "./_components/_ordering";
 import { isDeadlinePast } from "@/lib/work/deadlines";
 import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
+import { loadWorkspaceCalendar, verifiedWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { loadProjectAssigneeRoster } from "@/lib/projects/assignee-roster";
 import { resolveRtpPriorityFrameworkForWorkspace } from "@/lib/rtp/priority-framework-binding";
 import { loadRtpHorizonBandsByCycle } from "@/lib/rtp/financial-element-queries";
@@ -581,6 +582,7 @@ export default async function ProjectDetailPage({
   // decide whether a planner ever sees the real answer. On a deployment behind
   // this migration the read fails the pending-schema test below, which is the
   // page's existing disclosed degrade rather than a silent empty list.
+  const workspaceCalendar = verifiedWorkspaceCalendar(await loadWorkspaceCalendar(supabase, project.workspace_id));
   const fundingAwardsResult = await supabase
     .from("funding_awards")
     .select(
@@ -1305,6 +1307,7 @@ export default async function ProjectDetailPage({
             workspaceId={project.workspace_id}
             canWriteAwards={canAccessWorkspaceAction("programs.write", projectRole)}
             canCloseAwards={canAccessWorkspaceAction("awards.close", projectRole)}
+            workspaceCalendar={workspaceCalendar}
             projectFundingProfile={projectFundingProfile}
             projectFundingProfilePending={projectFundingProfilePending}
             fundingAwardsPending={fundingAwardsPending}

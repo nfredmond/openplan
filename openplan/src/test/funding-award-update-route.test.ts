@@ -29,7 +29,8 @@ const USER_ID = "22222222-2222-4222-8222-222222222222";
 const awardMaybeSingleMock = vi.fn();
 const awardUpdateMaybeSingleMock = vi.fn();
 const awardUpdateSelectMock = vi.fn(() => ({ maybeSingle: awardUpdateMaybeSingleMock }));
-const awardUpdateEqSecondMock = vi.fn(() => ({ select: awardUpdateSelectMock }));
+const awardUpdateNeqMock = vi.fn(() => ({ select: awardUpdateSelectMock }));
+const awardUpdateEqSecondMock = vi.fn(() => ({ select: awardUpdateSelectMock, neq: awardUpdateNeqMock }));
 const awardUpdateEqFirstMock = vi.fn(() => ({ eq: awardUpdateEqSecondMock }));
 const awardUpdateMock = vi.fn(() => ({ eq: awardUpdateEqFirstMock }));
 const invoicesEqSecondMock = vi.fn();
@@ -46,6 +47,11 @@ const milestonesEqSecondMock = vi.fn(() => ({ eq: milestonesEqThirdMock }));
 const milestonesEqFirstMock = vi.fn(() => ({ eq: milestonesEqSecondMock }));
 const milestonesSelectMock = vi.fn(() => ({ eq: milestonesEqFirstMock }));
 const milestonesInsertMock = vi.fn();
+/** Every filter on a milestone update, in order, ending in its result. */
+const milestoneUpdateResultMock = vi.fn();
+const milestoneUpdateMock = vi.fn();
+const milestoneFilterMock = vi.fn();
+const workspaceRowMock = vi.fn();
 const closeoutCommandMock = vi.fn();
 
 const mockAudit = {
@@ -141,6 +147,8 @@ describe("PATCH /api/funding-awards/[awardId]", () => {
     invoicesEqSecondMock.mockResolvedValue({ data: [], error: null });
     milestonesLimitMock.mockResolvedValue({ data: [], error: null });
     milestonesInsertMock.mockResolvedValue({ error: null });
+    milestoneUpdateResultMock.mockResolvedValue({ data: [], error: null });
+    workspaceRowMock.mockReturnValue({ data: { time_zone: null, home_country_code: null }, error: null });
     closeoutCommandMock.mockResolvedValue({ outcome: "done", result: { status: "closed", closedAt: "2026-11-17T03:00:00.000Z", reopenedAt: "2026-11-17T03:00:00.000Z" } });
     rebuildProjectRtpPostureMock.mockResolvedValue({
       posture: { status: "funded", pipelineStatus: "funded" },
@@ -164,11 +172,20 @@ describe("PATCH /api/funding-awards/[awardId]", () => {
           return {
             select: milestonesSelectMock,
             insert: (...args: unknown[]) => milestonesInsertMock(...args),
+            update: (patch: unknown) => {
+              milestoneUpdateMock(patch);
+              const chain = {
+                eq: (...args: unknown[]) => (milestoneFilterMock("eq", ...args), chain),
+                neq: (...args: unknown[]) => (milestoneFilterMock("neq", ...args), chain),
+                select: () => milestoneUpdateResultMock(),
+              };
+              return chain;
+            },
           };
         }
         if (table === "workspaces") {
           return { select: vi.fn(() => ({ eq: vi.fn(() => ({
-            maybeSingle: async () => ({ data: { time_zone: null, home_country_code: null }, error: null }),
+            maybeSingle: async () => workspaceRowMock(),
           })) })) };
         }
         throw new Error(`Unexpected table: ${table}`);
@@ -305,6 +322,135 @@ describe("PATCH /api/funding-awards/[awardId]", () => {
 
     await patchFundingAward(patchRequest({ awardedAmount: 1_250_000 }), context());
     expect(rebuildProjectRtpPostureMock).toHaveBeenCalledTimes(1);
+  });
+
+  describe("correcting the award amount and match", () => {
+    const claims = (...rows: Array<[status: string, amount: number]>) =>
+      invoicesEqSecondMock.mockResolvedValue({ data: rows.map(([status, amount]) => ({ status, amount })), error: null });
+
+    it("saves a higher amount and match, and only while the award is open", async () => {
+      claims(["paid", 90_000]);
+      const response = await patchFundingAward(patchRequest({ awardedAmount: 110_000, matchAmount: 12_000 }), context());
+      expect(response.status).toBe(200);
+      expect(lastUpdatePatch()).toEqual({ awarded_amount: 110_000, match_amount: 12_000 });
+      expect(awardUpdateNeqMock).toHaveBeenCalledWith("spending_status", "fully_spent");
+      expect(rebuildProjectRtpPostureMock).toHaveBeenCalled();
+    });
+
+    it("names both amounts and saves nothing when the new amount is below gross claims", async () => {
+      // Drafts and rejected requests are not claims.
+      claims(["paid", 60_000], ["submitted", 30_000], ["draft", 5_000], ["rejected", 7_000]);
+      const response = await patchFundingAward(patchRequest({ awardedAmount: 80_000 }), context());
+      expect(response.status).toBe(409);
+      expect(await response.json()).toMatchObject({
+        code: "amount_below_claims",
+        error: "$80,000.00 is less than the $90,000.00 already claimed on this award.",
+        awardedAmount: 80_000,
+        claimedAmount: 90_000,
+      });
+      expect(awardUpdateMock).not.toHaveBeenCalled();
+    });
+
+    it("saves the lower amount once that claimed figure is confirmed, and asks again if it changed", async () => {
+      claims(["paid", 90_000]);
+      const confirmed = { awardedAmount: 80_000, confirmedClaimedAmount: 90_000 };
+      expect((await patchFundingAward(patchRequest(confirmed), context())).status).toBe(200);
+      expect(lastUpdatePatch()).toEqual({ awarded_amount: 80_000 });
+
+      awardUpdateMock.mockClear();
+      claims(["paid", 90_000], ["submitted", 1_000]);
+      const stale = await patchFundingAward(patchRequest(confirmed), context());
+      expect(stale.status).toBe(409);
+      expect(await stale.json()).toMatchObject({ claimedAmount: 91_000 });
+      expect(awardUpdateMock).not.toHaveBeenCalled();
+    });
+
+    it("accepts an amount equal to gross claims without asking", async () => {
+      claims(["paid", 90_000]);
+      expect((await patchFundingAward(patchRequest({ awardedAmount: 90_000 }), context())).status).toBe(200);
+    });
+
+    it.each([
+      ["the read fails", { data: null, error: { message: "down" } }],
+      ["the read is short", { data: [], count: 1, error: null }],
+    ])("changes nothing when claims cannot be checked because %s", async (_name, result) => {
+      invoicesEqSecondMock.mockResolvedValue(result);
+      const response = await patchFundingAward(patchRequest({ awardedAmount: 110_000 }), context());
+      expect(response.status).toBe(500);
+      expect(awardUpdateMock).not.toHaveBeenCalled();
+    });
+
+    it.each([{ awardedAmount: 110_000 }, { matchAmount: 1 }, { matchPosture: "secured" }])(
+      "refuses %o on a closed award",
+      async (edit) => {
+        awardMaybeSingleMock.mockResolvedValue({
+          data: awardRow({ spending_status: "fully_spent", closure_basis: "earned_coverage" }),
+          error: null,
+        });
+        const response = await patchFundingAward(patchRequest({ ...edit, notes: "With a note" }), context());
+        expect(response.status).toBe(409);
+        expect((await response.json()).error).toBe("Reopen the award first.");
+        expect(awardUpdateMock).not.toHaveBeenCalled();
+      }
+    );
+
+    it("still saves a title and notes on a closed award", async () => {
+      awardMaybeSingleMock.mockResolvedValue({
+        data: awardRow({ spending_status: "fully_spent", closure_basis: "earned_coverage" }),
+        error: null,
+      });
+      const response = await patchFundingAward(patchRequest({ title: "Renamed", notes: "Audit letter filed" }), context());
+      expect(response.status).toBe(200);
+      expect(lastUpdatePatch()).toEqual({ title: "Renamed", notes: "Audit letter filed" });
+      expect(awardUpdateNeqMock).not.toHaveBeenCalled();
+    });
+
+    it("says to reload when the award closed after it was read", async () => {
+      awardUpdateMaybeSingleMock.mockResolvedValue({ data: null, error: null });
+      const response = await patchFundingAward(patchRequest({ matchAmount: 12_000 }), context());
+      expect(response.status).toBe(409);
+      expect((await response.json()).details).toContain("Reload the page");
+    });
+
+    it.each([100.005, 1_000_000_000_000])("refuses %s, which the database would round or reject", async (awardedAmount) => {
+      expect((await patchFundingAward(patchRequest({ awardedAmount }), context())).status).toBe(400);
+      expect(awardUpdateMock).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("moving the obligation date", () => {
+    beforeEach(() => {
+      workspaceRowMock.mockReturnValue({ data: { time_zone: "America/Los_Angeles", home_country_code: "US" }, error: null });
+      awardMaybeSingleMock.mockResolvedValue({ data: awardRow({ obligation_due_at: "2027-01-31T01:00:00.000Z" }), error: null });
+    });
+
+    it("moves the unfinished milestone that still shows the old day, on the workspace's calendar", async () => {
+      const response = await patchFundingAward(patchRequest({ obligationDueAt: "2027-03-01T01:00:00.000Z" }), context());
+      expect(response.status).toBe(200);
+      expect(await response.json()).not.toHaveProperty("warning");
+      expect(milestoneUpdateMock).toHaveBeenCalledWith({ target_date: "2027-02-28" });
+      expect(milestoneFilterMock.mock.calls).toEqual([
+        ["eq", "project_id", PROJECT_ID],
+        ["eq", "funding_award_id", AWARD_ID],
+        ["eq", "milestone_type", "obligation"],
+        ["eq", "target_date", "2027-01-30"],
+        ["neq", "status", "complete"],
+      ]);
+    });
+
+    it("says so when the milestone could not be moved", async () => {
+      milestoneUpdateResultMock.mockResolvedValue({ data: null, error: { message: "refused" } });
+      const response = await patchFundingAward(patchRequest({ obligationDueAt: null }), context());
+      expect(response.status).toBe(200);
+      expect((await response.json()).warning).toContain("may still show the old date");
+    });
+
+    it("does not guess a day when the workspace calendar cannot be read", async () => {
+      workspaceRowMock.mockReturnValue({ data: null, error: { message: "down" } });
+      const response = await patchFundingAward(patchRequest({ obligationDueAt: null }), context());
+      expect((await response.json()).warning).toBeTruthy();
+      expect(milestoneUpdateMock).not.toHaveBeenCalled();
+    });
   });
 
   it("refuses to close an award that its paid invoices have not covered", async () => {

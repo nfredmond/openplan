@@ -336,6 +336,13 @@ export async function loadWorkspaceCalendar(
   }
 }
 
+/** The calendar to show or edit dates on, or null when the read failed or the saved zone is not valid. */
+export function verifiedWorkspaceCalendar(calendar: LoadedWorkspaceCalendar): WorkspaceCalendar | null {
+  return !calendar.readError && (!calendar.setting || calendar.source === "workspace_setting")
+    ? { timeZone: calendar.timeZone, source: calendar.source }
+    : null;
+}
+
 /** Today in the workspace's zone, with the zone and its source. */
 export async function todayInWorkspace(
   supabase: WorkspaceCalendarReader,
