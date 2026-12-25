@@ -419,7 +419,7 @@ describe("RtpCycleProjectMap", () => {
     render(<RtpCycleProjectMap rtpCycleId={CYCLE_ID} />);
 
     expect(await screen.findByText(/No projects linked/i)).toBeTruthy();
-    expect(screen.getByText(/Attach projects to this cycle from a project's own page/i)).toBeTruthy();
+    expect(screen.getByText(/Add projects to this plan, then record where each one is/i)).toBeTruthy();
   });
 
   /**
