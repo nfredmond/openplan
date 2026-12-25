@@ -109,8 +109,8 @@ describe("a saved record reads the way its menu did", () => {
       const db = buildDb();
       db.project_submittals = [{ ...db.project_submittals[0], submittal_type: value }];
       const { result } = await loadSeededMyWork({ db });
-      for (const detail of [controls.deadlineSummary.nextDeadline?.detail, result.items.find((item) => item.id === "s-mine")?.detail]) {
-        expect(detail?.startsWith(label), detail).toBe(true);
+      for (const detail of [controls.deadlineSummary.nextDeadline?.detail ?? "", result.items.find((item) => item.id === "s-mine")?.detail ?? ""]) {
+        expect(detail.startsWith(label), detail).toBe(true);
         expect(detail).not.toMatch(/packet packet|package packet/i);
       }
     }

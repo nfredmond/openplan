@@ -39,6 +39,7 @@ import {
 } from "@/lib/rtp/priority-scoring";
 import type { PortfolioFundingSnapshot, ProjectFundingProfileScan } from "@/lib/projects/funding";
 import { formatMoney } from "@/lib/money/format";
+import { esc } from "@/lib/export/html-escape";
 
 export type RtpExportCycle = {
   id: string;
@@ -200,15 +201,6 @@ export function normalizeRtpLinkedProjects(
     ...link,
     project: Array.isArray(link.projects) ? (link.projects[0] ?? null) : link.projects,
   }));
-}
-
-function esc(value: string): string {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;");
 }
 
 function formatRtpExportDate(value: string | null | undefined, timeZone?: string): string {

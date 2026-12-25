@@ -43,6 +43,11 @@ function confirmRequest(confirmToken = CONFIRM_TOKEN) {
   );
 }
 
+/** What the visitor reads: the page parsed as a browser parses it, quotes and all. */
+async function pageText(response: Response): Promise<string> {
+  return new DOMParser().parseFromString(await response.text(), "text/html").body.textContent ?? "";
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   campaignMaybeSingle.mockResolvedValue({ data: { id: "c1", title: "Downtown" }, error: null });
@@ -54,11 +59,23 @@ describe("GET /api/engage/[shareToken]/subscribe/confirm", () => {
     const response = await GET(confirmRequest(), ctx);
 
     expect(response.status).toBe(200);
-    expect(await response.text()).toContain("You're subscribed");
+    expect(await pageText(response)).toContain("You're subscribed");
     expect(confirmSubscription).toHaveBeenCalledWith(
       fakeSupabase,
       expect.objectContaining({ campaignId: "c1", token: CONFIRM_TOKEN })
     );
+  });
+
+  it("prints a campaign title as text, never as markup", async () => {
+    const title = `Main & 1st <img src=x onerror="a('b')">`;
+    campaignMaybeSingle.mockResolvedValue({ data: { id: "c1", title }, error: null });
+
+    const html = await (await GET(confirmRequest(), ctx)).text();
+    const page = new DOMParser().parseFromString(html, "text/html");
+
+    expect(page.querySelector("img")).toBeNull();
+    expect(page.body.textContent).toContain(title);
+    expect(html).toContain("&quot;a(&#39;b&#39;)&quot;&gt;");
   });
 
   it("says the link expired only when the read SUCCEEDED and found no campaign", async () => {
@@ -66,7 +83,7 @@ describe("GET /api/engage/[shareToken]/subscribe/confirm", () => {
 
     const response = await GET(confirmRequest(), ctx);
 
-    expect(await response.text()).toContain("Confirmation link expired");
+    expect(await pageText(response)).toContain("Confirmation link expired");
     expect(confirmSubscription).not.toHaveBeenCalled();
   });
 
@@ -77,12 +94,12 @@ describe("GET /api/engage/[shareToken]/subscribe/confirm", () => {
     });
 
     const response = await GET(confirmRequest(), ctx);
-    const html = await response.text();
+    const page = await pageText(response);
 
     expect(response.status).toBe(500);
-    expect(html).not.toContain("Confirmation link expired");
-    expect(html).not.toMatch(/may have expired/i);
-    expect(html).toContain("We couldn't confirm you just now");
+    expect(page).not.toContain("Confirmation link expired");
+    expect(page).not.toMatch(/may have expired/i);
+    expect(page).toContain("We couldn't confirm you just now");
     // Fail closed: nothing is written on the strength of a campaign we could not read.
     expect(confirmSubscription).not.toHaveBeenCalled();
   });
@@ -94,10 +111,10 @@ describe("GET /api/engage/[shareToken]/subscribe/confirm", () => {
     });
 
     const response = await GET(confirmRequest(), ctx);
-    const html = await response.text();
+    const page = await pageText(response);
 
     expect(response.status).toBe(503);
-    expect(html).not.toContain("Confirmation link expired");
+    expect(page).not.toContain("Confirmation link expired");
     expect(confirmSubscription).not.toHaveBeenCalled();
   });
 
@@ -105,11 +122,11 @@ describe("GET /api/engage/[shareToken]/subscribe/confirm", () => {
     confirmSubscription.mockResolvedValue({ ok: false, found: false });
 
     const response = await GET(confirmRequest(), ctx);
-    const html = await response.text();
+    const page = await pageText(response);
 
     expect(response.status).toBe(500);
-    expect(html).toContain("We couldn't confirm you just now");
-    expect(html).not.toMatch(/already have been used/i);
+    expect(page).toContain("We couldn't confirm you just now");
+    expect(page).not.toMatch(/already have been used/i);
   });
 
   it("reports an unrecognized confirm token without claiming a failure", async () => {
@@ -118,13 +135,13 @@ describe("GET /api/engage/[shareToken]/subscribe/confirm", () => {
     const response = await GET(confirmRequest(), ctx);
 
     expect(response.status).toBe(200);
-    expect(await response.text()).toContain("Confirmation link not recognized");
+    expect(await pageText(response)).toContain("Confirmation link not recognized");
   });
 
   it("refuses a malformed link before reading anything", async () => {
     const response = await GET(confirmRequest(""), ctx);
 
-    expect(await response.text()).toContain("Invalid confirmation link");
+    expect(await pageText(response)).toContain("Invalid confirmation link");
     expect(fakeSupabase.from).not.toHaveBeenCalled();
   });
 });
