@@ -314,6 +314,45 @@ describe("the publish control is reachable for every state of the project list",
   });
 });
 
+describe("a viewer reads the plan page without buttons that would be refused", () => {
+  const CONTROLS = [
+    ["overview", "rtp-cycle-details-editor"],
+    ["overview", "rtp-cycle-phase-controls"],
+    ["overview", "rtp-report-creator"],
+    ["document", "rtp-chapter-controls"],
+    ["comments", "rtp-engagement-campaign-creator"],
+  ] as const;
+
+  it.each(CONTROLS)("on the %s tab, %s shows for a member and not for a viewer", async (tab, control) => {
+    tableResults.rtp_cycle_chapters = {
+      data: [
+        {
+          id: "chapter-1", chapter_key: "vision", title: "Vision", section_type: "policy", status: "not_started",
+          sort_order: 1, required: true, guidance: null, summary: null, content_markdown: null,
+          updated_at: "2026-04-14T06:30:00.000Z",
+        },
+      ],
+      error: null,
+    };
+    const as = (role: string) =>
+      loadCurrentWorkspaceMembershipMock.mockResolvedValue({
+        membership: { workspace_id: "workspace-1", role },
+        workspace: { id: "workspace-1", name: "Example Agency" },
+      });
+
+    as("member");
+    await renderDetail(tab);
+    expect(screen.getByTestId(control)).toBeInTheDocument();
+    expect(screen.queryByText("You can view this plan but not change it.")).toBeNull();
+
+    cleanup();
+    as("viewer");
+    await renderDetail(tab);
+    expect(screen.queryByTestId(control)).toBeNull();
+    expect(screen.getByText("You can view this plan but not change it.")).toBeInTheDocument();
+  });
+});
+
 describe("a planner can correct a cycle's own details after creating it", () => {
   /**
    * PATCH /api/rtp-cycles/[rtpCycleId] has validated and authorized ten fields

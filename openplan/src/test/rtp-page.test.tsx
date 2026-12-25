@@ -416,6 +416,20 @@ describe("RtpPage", () => {
     expect(screen.queryByTestId("rtp-packet-row-action")).toBeNull();
   });
 
+  it("offers a new plan only to a role that can create one, and tells the others who can", async () => {
+    rtpCyclesOrderMock.mockResolvedValue({ data: [], error: null });
+    for (const [role, offered] of [["owner", true], ["admin", true], ["member", true], ["viewer", false]] as const) {
+      loadCurrentWorkspaceMembershipMock.mockResolvedValue({
+        membership: { workspace_id: "workspace-1", role },
+        workspace: { id: "workspace-1", name: "OpenPlan QA", plan: "pilot" },
+      });
+      const page = await renderPage();
+      expect(screen.queryAllByTestId("rtp-cycle-creator")).toHaveLength(offered ? 1 : 0);
+      expect(screen.queryAllByText("An owner, admin or member can start one.")).toHaveLength(offered ? 0 : 1);
+      page.unmount();
+    }
+  });
+
   it("shows a new workspace a short invitation and no figures, filters or packets", async () => {
     rtpCyclesOrderMock.mockResolvedValue({ data: [], error: null });
     await renderPage();

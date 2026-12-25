@@ -668,6 +668,10 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
         />
       ) : null}
 
+      {canWritePlans ? null : (
+        <p className="text-sm text-muted-foreground">You can view this plan but not change it.</p>
+      )}
+
       <PageTabNav tabs={cycleTabs} activeKey={activeTab} basePath={`/rtp/${cycle.id}`} searchParams={resolvedSearchParams} ariaLabel="RTP cycle sections" />
 
       <PageTabPanel tabKey="overview" active={activeTab === "overview"} className="mt-6 space-y-4">
@@ -689,24 +693,28 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
           cycle={cycle}
         />
 
-        <RtpCycleDetailsEditor
-          rtpCycleId={cycle.id}
-          initialTitle={cycle.title}
-          initialGeographyLabel={cycle.geography_label}
-          initialHorizonStartYear={cycle.horizon_start_year}
-          initialHorizonEndYear={cycle.horizon_end_year}
-          initialAdoptionTargetDate={cycle.adoption_target_date}
-          initialPublicReviewOpenAt={cycle.public_review_open_at}
-          initialPublicReviewCloseAt={cycle.public_review_close_at}
-          initialSummary={cycle.summary}
-          initialAnchorLatitude={toOptionalNumber(cycle.anchor_latitude)}
-          initialAnchorLongitude={toOptionalNumber(cycle.anchor_longitude)}
-        />
+        {canWritePlans ? (
+          <>
+            <RtpCycleDetailsEditor
+              rtpCycleId={cycle.id}
+              initialTitle={cycle.title}
+              initialGeographyLabel={cycle.geography_label}
+              initialHorizonStartYear={cycle.horizon_start_year}
+              initialHorizonEndYear={cycle.horizon_end_year}
+              initialAdoptionTargetDate={cycle.adoption_target_date}
+              initialPublicReviewOpenAt={cycle.public_review_open_at}
+              initialPublicReviewCloseAt={cycle.public_review_close_at}
+              initialSummary={cycle.summary}
+              initialAnchorLatitude={toOptionalNumber(cycle.anchor_latitude)}
+              initialAnchorLongitude={toOptionalNumber(cycle.anchor_longitude)}
+            />
 
-        <RtpCyclePhaseControls
-          cycle={{ id: cycle.id, status: cycle.status }}
-          linkedPacketReports={packetReports.map((report) => ({ id: report.id, title: report.title }))}
-        />
+            <RtpCyclePhaseControls
+              cycle={{ id: cycle.id, status: cycle.status }}
+              linkedPacketReports={packetReports.map((report) => ({ id: report.id, title: report.title }))}
+            />
+          </>
+        ) : null}
 
         <article className="module-section-surface">
           <div className="module-section-header">
@@ -722,12 +730,14 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
           </div>
 
           <div className="mt-4 grid gap-3 md:grid-cols-2">
-            <RtpReportCreator
-              rtpCycleId={cycle.id}
-              defaultTitle={`${cycle.title} Board / Binder`}
-              cycleStatus={cycle.status}
-              modelingCountyRunId={defaultModelingCountyRunId}
-            />
+            {canAccessWorkspaceAction("reports.write", membership.role) ? (
+              <RtpReportCreator
+                rtpCycleId={cycle.id}
+                defaultTitle={`${cycle.title} Board / Binder`}
+                cycleStatus={cycle.status}
+                modelingCountyRunId={defaultModelingCountyRunId}
+              />
+            ) : null}
             <Link href={`/rtp/${cycle.id}/document`} className="module-inline-action">
               Open digital RTP document
             </Link>
@@ -991,6 +1001,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
           rtpCycleId={cycle.id}
           initialEnabled={cycle.public_share_enabled ?? false}
           initialToken={cycle.public_share_token ?? null}
+          canWrite={canWritePlans}
         />
 
         <article className="module-section-surface">
@@ -1080,7 +1091,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
                       </div>
                     ) : null}
 
-                    {String(chapter.id).startsWith("template-") ? null : (
+                    {String(chapter.id).startsWith("template-") || !canWritePlans ? null : (
                       <RtpChapterControls
                         rtpCycleId={cycle.id}
                         userId={user.id}
@@ -1106,12 +1117,14 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
       <PageTabPanel tabKey="comments" active={activeTab === "comments"} className="mt-6 space-y-4">
         <RtpCommentResponseSection summary={commentResponseSummary} />
 
-        <RtpEngagementCampaignCreator
-          rtpCycleId={cycle.id}
-          chapterOptions={chapters
-            .filter((chapter) => !String(chapter.id).startsWith("template-"))
-            .map((chapter) => ({ id: chapter.id, title: chapter.title }))}
-        />
+        {canAccessWorkspaceAction("engagement.write", membership.role) ? (
+          <RtpEngagementCampaignCreator
+            rtpCycleId={cycle.id}
+            chapterOptions={chapters
+              .filter((chapter) => !String(chapter.id).startsWith("template-"))
+              .map((chapter) => ({ id: chapter.id, title: chapter.title }))}
+          />
+        ) : null}
 
         <article className="module-section-surface">
           <div className="module-section-header">
@@ -1280,7 +1293,11 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
           ) : cycleLevelCampaigns.length === 0 ? (
             <EmptyState
               title="No whole-cycle campaigns yet"
-              description="Create one above if you want a planwide comment or review target for this RTP update."
+              description={
+                canWritePlans
+                  ? "Create one above if you want a planwide comment or review target for this RTP update."
+                  : undefined
+              }
             />
           ) : (
             <div className="space-y-3">

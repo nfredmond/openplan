@@ -296,6 +296,12 @@ export function RtpCycleCreator() {
         }),
       });
 
+      // The button is not offered to a viewer. This is a role changed while the
+      // form was open.
+      if (response.status === 403) {
+        throw new Error("Your role cannot create plans. An owner, admin or member can.");
+      }
+
       const payload = (await response.json()) as CreateResponse;
       if (!response.ok) {
         throw new Error(payload.error || "The plan was not created. Try again.");

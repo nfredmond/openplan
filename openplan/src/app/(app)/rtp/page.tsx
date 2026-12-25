@@ -575,6 +575,7 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
   );
   const uninvoicedAwardTotal = typedCycles.reduce((sum, cycle) => sum + cycle.uninvoicedAwardAmount, 0);
   const noPlansYet = !rtpCyclesReadFailed && allCycles.length === 0;
+  const canCreatePlans = canAccessWorkspaceAction("plans.write", membership.role);
 
   return (
     <section className="module-page">
@@ -631,9 +632,11 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
 
       <RtpRegistryOverview
         actions={
-          <div id="create-rtp-cycle" className="scroll-mt-24">
-            <RtpCycleCreator />
-          </div>
+          canCreatePlans ? (
+            <div id="create-rtp-cycle" className="scroll-mt-24">
+              <RtpCycleCreator />
+            </div>
+          ) : null
         }
         showFigures={!noPlansYet}
         cycleCount={typedCycles.length}
@@ -653,7 +656,7 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
       {noPlansYet ? (
         <EmptyState
           title="No regional plans yet"
-          description="Start one with a name."
+          description={canCreatePlans ? "Start one with a name." : "An owner, admin or member can start one."}
         />
       ) : rtpCyclesReadFailed ? null : (
         <RtpCycleRegistryTable
