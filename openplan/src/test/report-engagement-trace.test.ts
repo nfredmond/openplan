@@ -35,7 +35,7 @@ const BILLING = "c0fa4477-9d37-4d75-bccc-1630e2b28ab8";
 const item = (id: string, minute: number, title: string, status: string) => ({
   id, campaign_id: address.campaignId, category_id: null, title, status, source_type: "public",
   body: `SYNTHETIC words for ${title}`, submitted_by: "SYNTHETIC Resident Name", moderation_notes: status === "rejected" ? "SYNTHETIC off-topic reason" : null,
-  latitude: null, longitude: null, geometry: null, parent_item_id: null, configuration_version_id: null,
+  latitude: null, longitude: null, geometry: null, parent_item_id: null, metadata_json: {}, configuration_version_id: null,
   created_at: `2026-11-02T07:0${minute}:00Z`, updated_at: `2026-11-02T07:0${minute}:00Z`,
 });
 const ITEMS = [

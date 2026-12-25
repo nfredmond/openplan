@@ -280,7 +280,7 @@ async function readEveryReportEngagementItem(
       supabase
         .from("engagement_items")
         .select(
-          "id, campaign_id, category_id, title, body, status, source_type, latitude, longitude, moderation_notes, created_at, updated_at"
+          "id, campaign_id, parent_item_id, category_id, title, body, status, source_type, metadata_json, latitude, longitude, moderation_notes, created_at, updated_at"
         )
         .eq("campaign_id", campaignId)
         .order("updated_at", { ascending: false })

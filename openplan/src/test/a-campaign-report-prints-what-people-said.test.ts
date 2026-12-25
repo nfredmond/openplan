@@ -3,7 +3,7 @@
  * report list took a project's sections, so it printed two "not applicable"
  * boxes, three empty run sections and no comment at all. It now prints the
  * approved comments, leaves out what cannot apply, and never carries the
- * words of a comment staff have not approved.
+ * words of a comment staff have not approved, a private item or a staff note.
  */
 import { describe, expect, it } from "vitest";
 import { createDefaultReportSections, createDefaultTargetedReportSections } from "@/lib/reports/catalog";
@@ -22,7 +22,7 @@ const CATEGORIES = [
 function item(id: string, status: string, body: string | undefined, extra: Partial<ReportEngagementItemRecord> = {}): ReportEngagementItemRecord {
   return {
     id, campaign_id: "campaign-1", category_id: "cat-crossings", title: null, body, status, source_type: "public",
-    latitude: null, longitude: null, moderation_notes: null, created_at: "2026-11-01T00:00:00.000Z", updated_at: "2026-11-01T00:00:00.000Z", ...extra,
+    parent_item_id: null, metadata_json: {}, latitude: null, longitude: null, moderation_notes: null, created_at: "2026-11-01T00:00:00.000Z", updated_at: "2026-11-01T00:00:00.000Z", ...extra,
   };
 }
 
@@ -105,6 +105,71 @@ describe("a campaign report holding a project's sections", () => {
     expect(heard).toContain(`The newest ${REPORT_APPROVED_COMMENT_LIMIT} of ${REPORT_APPROVED_COMMENT_LIMIT + 3} approved comments. Open the campaign to read the rest.`);
     expect(heard).toContain(`Comment number ${REPORT_APPROVED_COMMENT_LIMIT + 2}.`);
     expect(heard).not.toContain("Comment number 2.");
+  });
+
+  describe("an approved item that is not a resident's comment for release", () => {
+    const withheld = (extra: Partial<ReportEngagementItemRecord>) =>
+      campaignReport({}, [
+        item("a", "approved", "Cars do not stop at the school crosswalk."),
+        item("x", "approved", "WITHHELD WORDS", { title: "WITHHELD TITLE", ...extra }),
+      ]);
+
+    it.each([
+      ["marked visibility private", { metadata_json: { visibility: "private" } }],
+      ["marked visibility Private, with spaces", { metadata_json: { visibility: " Private " } }],
+      ["marked a private note", { metadata_json: { private_note: true } }],
+      ["marked a private note as text", { metadata_json: { private_note: "true" } }],
+      ["marked an internal note", { metadata_json: { internal_note: true } }],
+      ["a staff note, the entry form's default source", { source_type: "internal" }],
+      ["an item with no source", { source_type: null }],
+      ["an item with a blank source", { source_type: " " }],
+    ] as Array<[string, Partial<ReportEngagementItemRecord>]>)("leaves out one %s, and does not count it", (_, extra) => {
+      const doc = withheld(extra);
+      expect(doc.documentElement.outerHTML).not.toContain("WITHHELD");
+      const heard = text(doc.querySelector("#engagement_summary"));
+      expect(heard).toContain("1 approved comment.");
+      expect(heard).toContain("Crossings (1) Cars do not stop at the school crosswalk.");
+    });
+
+    it("prints a comment taken at a meeting or sent by email, and one whose marking is not private", () => {
+      const doc = campaignReport({}, [
+        item("m", "approved", "Said at the open house.", { source_type: "meeting" }),
+        item("e", "approved", "Sent to the project inbox.", { source_type: "email" }),
+        item("p", "approved", "Marked for everyone.", { metadata_json: { visibility: "public", private_note: false } }),
+        item("n", "approved", "Saved with no marking.", { metadata_json: null }),
+      ]);
+      const heard = text(doc.querySelector("#engagement_summary"));
+      expect(heard).toContain("4 approved comments.");
+      for (const kept of ["Said at the open house.", "Sent to the project inbox.", "Marked for everyone.", "Saved with no marking."]) expect(heard).toContain(kept);
+    });
+
+    it("leaves out a reply unless the comment it answers is approved, not private and not itself a reply", () => {
+      const reply = (id: string, parent: string) => item(id, "approved", `REPLY TO ${parent}`, { parent_item_id: parent });
+      const doc = campaignReport({}, [
+        item("open", "approved", "An approved comment."),
+        item("pending", "pending", "PENDING WORDS"),
+        item("private", "approved", "PRIVATE WORDS", { metadata_json: { private_note: true } }),
+        item("staff", "approved", "STAFF WORDS", { source_type: "internal" }),
+        item("elsewhere", "approved", "ANOTHER CAMPAIGN", { campaign_id: "campaign-2" }),
+        reply("r1", "open"), reply("r2", "pending"), reply("r3", "private"), reply("r4", "gone"), reply("r5", "r1"), reply("r6", "elsewhere"),
+        // A resident's reply to an approved staff note is still the resident's.
+        reply("r7", "staff"),
+      ]);
+      const heard = text(doc.querySelector("#engagement_summary"));
+      expect(heard).toContain("REPLY TO open");
+      expect(heard).toContain("REPLY TO staff");
+      for (const parent of ["pending", "private", "gone", "r1", "elsewhere"]) expect(heard).not.toContain(`REPLY TO ${parent}`);
+      expect(heard).not.toContain("PRIVATE WORDS");
+      expect(heard).not.toContain("STAFF WORDS");
+    });
+
+    it("stays silent when the private marking or the parent was not read", () => {
+      for (const unread of [{ metadata_json: undefined }, { parent_item_id: undefined }]) {
+        const heard = text(campaignReport({}, [item("a", "approved", "UNCHECKED WORDS", unread)]).querySelector("#engagement_summary"));
+        expect(heard).not.toContain("UNCHECKED WORDS");
+        expect(heard).not.toContain("Approved comments");
+      }
+    });
   });
 
   it("says so when nothing is approved, and stays silent when comment text was not read", () => {

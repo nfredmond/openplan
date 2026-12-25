@@ -1,3 +1,4 @@
+import { hasPrivateEngagementMetadata } from "@/lib/engagement/comment-matrix";
 import { summarizeEngagementItems } from "@/lib/engagement/summary";
 import type { HotspotAnalysis } from "@/lib/engagement/hotspots";
 import type { ReportEngagementTrace } from "@/lib/reports/engagement-trace";
@@ -53,6 +54,10 @@ export type ReportEngagementItemRecord = {
   body?: string | null;
   status: string | null;
   source_type: string | null;
+  /** Set on a reply. A reply is printed only when the comment it answers may be. */
+  parent_item_id?: string | null;
+  /** Carries staff's private marking. Approval is not consent to print a private item. */
+  metadata_json?: Record<string, unknown> | null;
   latitude: number | null;
   longitude: number | null;
   moderation_notes: string | null;
@@ -64,7 +69,7 @@ export type ReportEngagementItemRecord = {
 export const REPORT_APPROVED_COMMENT_LIMIT = 100;
 
 type ReportApprovedComments = {
-  /** Every approved comment that has words. */
+  /** Every approved comment from a resident that has words. Private items and staff notes are not counted. */
   total: number;
   /** How many of them are in `groups`: the newest, up to the limit. */
   printed: number;
@@ -338,21 +343,64 @@ export function extractEngagementHandoffProvenance(
 
 const UNCATEGORIZED_COMMENTS_LABEL = "No category";
 
+/** Approved, and not marked private. The rule the public page uses for a comment and for the comment a reply answers. */
+function isApprovedForRelease(item: ReportEngagementItemRecord): boolean {
+  return item.status === "approved" && !hasPrivateEngagementMetadata(item.metadata_json);
+}
+
+/**
+ * Whether an approved item is something a resident said that a report may
+ * print. Staff approve their own records too, so approval alone is not enough:
+ *
+ * - an item marked private stays out, whatever its status;
+ * - an item with the staff source, or none, is a staff note. "Internal" is the
+ *   entry form's default, and printing it under what residents said puts
+ *   staff's words in a resident's mouth. A comment taken at a meeting or sent
+ *   by email is a resident's and stays;
+ * - a reply stays out unless the comment it answers is itself approved, not
+ *   private and not a reply.
+ */
+function isReportableComment(
+  item: ReportEngagementItemRecord,
+  itemById: ReadonlyMap<string, ReportEngagementItemRecord>
+): boolean {
+  if (!isApprovedForRelease(item)) return false;
+  const source = (item.source_type ?? "").trim();
+  if (source === "" || source === "internal") return false;
+  if (!item.parent_item_id) return true;
+  const parent = itemById.get(item.parent_item_id);
+  return (
+    parent !== undefined &&
+    parent.campaign_id === item.campaign_id &&
+    !parent.parent_item_id &&
+    isApprovedForRelease(parent)
+  );
+}
+
 /**
  * The approved comments a report prints. Pending, flagged and rejected
- * comments never leave this function, so no later step can print their words.
- * Undefined when any approved comment came without its text: the caller did
- * not read it, and a partial list would pass as everything that was said.
+ * comments, private items and staff notes never leave this function, so no
+ * later step can print their words.
+ * Undefined when any approved item came without its text, its private marking
+ * or its parent: the caller did not read them, and a list built without them
+ * could be partial or could print a private note.
  */
 function buildReportApprovedComments(
   categories: ReadonlyArray<Pick<ReportEngagementCategoryRecord, "id" | "label">>,
   items: ReadonlyArray<ReportEngagementItemRecord>
 ): ReportApprovedComments | undefined {
   const approved = items.filter((item) => item.status === "approved");
-  if (approved.some((item) => typeof item.body !== "string")) return undefined;
+  if (
+    approved.some(
+      (item) => typeof item.body !== "string" || item.metadata_json === undefined || item.parent_item_id === undefined
+    )
+  ) {
+    return undefined;
+  }
 
+  const itemById = new Map(items.map((item) => [item.id, item]));
   const withWords = approved
-    .filter((item) => (item.body as string).trim())
+    .filter((item) => isReportableComment(item, itemById) && (item.body as string).trim())
     .sort(
       (left, right) =>
         (right.created_at ?? "").localeCompare(left.created_at ?? "") || left.id.localeCompare(right.id)

@@ -4351,8 +4351,10 @@ describe("POST /api/reports/[reportId]/generate", () => {
   describe("a campaign with more comments than the server returns in one response", () => {
     const CAMPAIGN_ID = "99999999-9999-4999-8999-999999999999";
     // `title` names an approved contribution in the comment-to-decision trace.
+    // `metadata_json` and `parent_item_id` are what keep a private item, and a
+    // reply to one, out of the approved comments a packet prints.
     const ITEM_COLUMNS =
-      "id, campaign_id, category_id, title, body, status, source_type, latitude, longitude, moderation_notes, created_at, updated_at";
+      "id, campaign_id, parent_item_id, category_id, title, body, status, source_type, metadata_json, latitude, longitude, moderation_notes, created_at, updated_at";
 
     // 1,234 comments: past PostgREST's 1,000-row cap, so a read that stops
     // after one request counts 1,000 and reports no error.
@@ -4511,9 +4513,9 @@ describe("POST /api/reports/[reportId]/generate", () => {
     const BILLING = "c0fa4477-9d37-4d75-bccc-1630e2b28ab8";
     const traceItems = [
       { id: CROSSING, campaign_id: traceAddress.campaignId, category_id: "category-1", title: "Near misses crossing Fifth at Cedar", body: "SYNTHETIC approved words", status: "approved",
-        source_type: "public", latitude: null, longitude: null, moderation_notes: null, created_at: "2026-11-02T07:01:00Z", updated_at: "2026-11-02T07:10:00Z" },
+        source_type: "public", parent_item_id: null, metadata_json: {}, latitude: null, longitude: null, moderation_notes: null, created_at: "2026-11-02T07:01:00Z", updated_at: "2026-11-02T07:10:00Z" },
       { id: BILLING, campaign_id: traceAddress.campaignId, category_id: null, title: "Utility billing question", body: "SYNTHETIC rejected words", status: "rejected",
-        source_type: "public", latitude: null, longitude: null, moderation_notes: "SYNTHETIC off-topic reason", created_at: "2026-11-02T07:05:00Z", updated_at: "2026-11-02T07:12:00Z" },
+        source_type: "public", parent_item_id: null, metadata_json: {}, latitude: null, longitude: null, moderation_notes: "SYNTHETIC off-topic reason", created_at: "2026-11-02T07:05:00Z", updated_at: "2026-11-02T07:12:00Z" },
     ];
     const published = {
       id: traceAddress.responseId, campaign_id: traceAddress.campaignId, category_id: null, theme_title: "Walking safety on Fifth Avenue",
@@ -4592,7 +4594,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
       expect(rpcMock).toHaveBeenCalledWith("read_engagement_response_snapshot", { p_campaign: traceAddress.campaignId, p_published_only: false });
       expect(rpcMock).toHaveBeenCalledWith("read_engagement_decision_links", { p_campaign: traceAddress.campaignId });
       expect(engagementItemsSelectMock).toHaveBeenCalledWith(
-        "id, campaign_id, category_id, title, body, status, source_type, latitude, longitude, moderation_notes, created_at, updated_at"
+        "id, campaign_id, parent_item_id, category_id, title, body, status, source_type, metadata_json, latitude, longitude, moderation_notes, created_at, updated_at"
       );
       expect(text).toContain("2 contributions: 1 approved, 1 withheld, 0 pending, 0 flagged. 1 published staff response. 1 decision-link action");
       expect(text).toContain(`Walking safety on Fifth Avenue Response ${traceAddress.responseId}`);
