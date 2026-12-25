@@ -523,7 +523,12 @@ export async function POST(request: NextRequest) {
         // a `let` declared for the catch block and is therefore `string |
         // undefined` inside this closure, and a workspace filter that could be
         // undefined is the one thing this argument must never be.
-        fetchTransitAccessForBbox(bbox, { workspaceId: parsedWorkspaceId, client: supabase }),
+        // The corridor polygon bounds the stops too, not its rectangle.
+        fetchTransitAccessForBbox(bbox, {
+          workspaceId: parsedWorkspaceId,
+          client: supabase,
+          boundary: corridorGeojson,
+        }),
         // The corridor polygon bounds the crashes, not its rectangle.
         fetchCrashesForStudyArea({
           bbox,

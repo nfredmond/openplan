@@ -10,6 +10,7 @@ import {
   transitComparabilityRefusal,
   transitMethodComparabilityKey,
   transitMethodLine,
+  withTransitAreaBasis,
 } from "@/lib/data-sources/transit/method";
 
 /**
@@ -103,6 +104,25 @@ describe("the comparability key", () => {
     // Same method, same key: two runs of the same corridor a month apart are the
     // ordinary case and must stay subtractable.
     expect(transitMethodComparabilityKey(gtfsServiceLevelMethod(true))).toBe(withFrequency);
+  });
+
+  it("separates a count inside the corridor's outline from one in the rectangle, and keeps old keys", () => {
+    const osmKey = transitMethodComparabilityKey(OSM_STOP_INVENTORY_METHOD);
+    // Every stored run has this key, so it must not move.
+    expect(osmKey).toBe("osm-stop-inventory:density-only");
+    expect(transitMethodComparabilityKey(withTransitAreaBasis(OSM_STOP_INVENTORY_METHOD, "corridor"))).not.toBe(osmKey);
+    // A run that was given an outline it could not read counted the rectangle.
+    expect(transitMethodComparabilityKey(withTransitAreaBasis(OSM_STOP_INVENTORY_METHOD, "rectangle"))).toBe(osmKey);
+  });
+
+  it("reads the recorded area back off a stored run", () => {
+    const stored = withTransitAreaBasis(gtfsServiceLevelMethod(true), "corridor");
+    const read = resolveTransitMethod(metricsWith({ source: "gtfs-feed", observed: true, method: stored }));
+    expect(read).toEqual(stored);
+    expect(read.areaBasis).toBe("corridor");
+    // A run stored before the area was recorded gains nothing it did not say.
+    const old = resolveTransitMethod(metricsWith({ source: "gtfs-feed", observed: true, method: gtfsServiceLevelMethod(true) }));
+    expect("areaBasis" in old).toBe(false);
   });
 
   it("refuses across methods and permits within one", () => {

@@ -35,7 +35,7 @@ import type {
 } from "./types";
 
 export type { TransitAccessSummary, TransitContributingSource, TransitSourceAdapter } from "./types";
-export type { TransitAccessMethod, TransitAccessMethodId, TransitSourceId } from "./method";
+export type { TransitAccessMethod, TransitAccessMethodId, TransitAreaBasis, TransitSourceId } from "./method";
 export {
   NOT_MEASURED_METHOD,
   NOT_RECORDED_METHOD,
@@ -46,6 +46,7 @@ export {
   transitFrequencyHalfNote,
   transitMethodComparabilityKey,
   transitMethodLine,
+  withTransitAreaBasis,
 } from "./method";
 export { TRANSIT_SOURCE_ADAPTERS, getTransitSourceById } from "./registry";
 export { TRANSIT_UNAVAILABLE_REASON } from "./osm-overpass";

@@ -89,8 +89,8 @@ import {
 import { FREQUENT_SERVICE_HEADWAY_MINUTES } from "@/lib/gtfs/service-levels";
 import type { GtfsServiceDayName, GtfsServiceLevel } from "@/lib/gtfs/types";
 import type { StudyAreaBbox } from "@/lib/models/study-area";
-import { bboxAreaSquareMiles, bboxContains, bboxesIntersect } from "./bbox";
-import { gtfsServiceLevelMethod } from "./method";
+import { bboxContains, bboxesIntersect, clipStopsToStudyArea } from "./bbox";
+import { gtfsServiceLevelMethod, withTransitAreaBasis } from "./method";
 import {
   classifyTransitAccessTier,
   type TransitAccessCore,
@@ -119,11 +119,14 @@ import {
  * in this repository parses it. A surface that needs stop geometry reads the
  * `gtfs_stops_map` view, which converts it in the database. A corridor score
  * needs no geometry at all — the bbox predicate is on the plain
- * latitude/longitude columns the geometry is generated FROM.
+ * latitude/longitude columns the geometry is generated FROM. Those two columns
+ * are read so a stop can be placed inside or outside the corridor's outline.
  */
 export const GTFS_CORRIDOR_STOP_COLUMNS = [
   "stop_id",
   "service_day",
+  "latitude",
+  "longitude",
   "trips_per_day",
   "first_departure_seconds",
   "last_departure_seconds",
@@ -180,6 +183,8 @@ type VersionRow = {
 type StopDayRow = {
   stop_id: string;
   service_day: string;
+  latitude: number;
+  longitude: number;
   trips_per_day: number | null;
   first_departure_seconds: number | null;
   last_departure_seconds: number | null;
@@ -482,7 +487,7 @@ export const gtfsFeedAdapter: TransitSourceAdapter = {
       };
     }
 
-    return { kind: "answered", core: summarizeContributions(context.bbox, contributions) };
+    return { kind: "answered", core: summarizeContributions(context.bbox, contributions, context.boundary) };
   },
 };
 
@@ -500,23 +505,35 @@ export const gtfsFeedAdapter: TransitSourceAdapter = {
  */
 export function summarizeContributions(
   bbox: StudyAreaBbox,
-  contributions: VersionContribution[]
+  contributions: VersionContribution[],
+  boundary?: unknown
 ): TransitAccessCore {
-  const area = bboxAreaSquareMiles(bbox);
+  // The rectangle was the database filter. The corridor's outline, when one was
+  // given, decides which of those stops count and what area divides them.
+  const studyArea = clipStopsToStudyArea(
+    contributions.flatMap((contribution) =>
+      contribution.rows.map((row) => ({
+        feedId: contribution.version.feed_id,
+        row,
+        latitude: row.latitude,
+        longitude: row.longitude,
+      }))
+    ),
+    bbox,
+    boundary
+  );
 
   const byStop = new Map<string, GroupableStopServiceDay[]>();
-  for (const contribution of contributions) {
-    for (const row of contribution.rows) {
-      const key = `${contribution.version.feed_id}:${row.stop_id}`;
-      const existing = byStop.get(key);
-      const level = toGroupableServiceDay(row);
-      if (existing) existing.push(level);
-      else byStop.set(key, [level]);
-    }
+  for (const { feedId, row } of studyArea.stops) {
+    const key = `${feedId}:${row.stop_id}`;
+    const existing = byStop.get(key);
+    const level = toGroupableServiceDay(row);
+    if (existing) existing.push(level);
+    else byStop.set(key, [level]);
   }
 
   const totalStops = byStop.size;
-  const stopsPerSqMile = Math.round((totalStops / area) * 10) / 10;
+  const stopsPerSqMile = Math.round((totalStops / studyArea.areaSquareMiles) * 10) / 10;
   const truncated = contributions.some((contribution) => contribution.truncated);
 
   // FULL means one feed's own stops span the whole study area. A union of
@@ -584,7 +601,9 @@ export function summarizeContributions(
     frequentServiceStops: frequencyKnown ? frequentStops : null,
     frequentServiceHeadwayMinutes: frequencyKnown ? FREQUENT_SERVICE_HEADWAY_MINUTES : null,
     truncated,
-    method: gtfsServiceLevelMethod(frequencyKnown),
+    method: studyArea.areaBasis
+      ? withTransitAreaBasis(gtfsServiceLevelMethod(frequencyKnown), studyArea.areaBasis)
+      : gtfsServiceLevelMethod(frequencyKnown),
     contributingSources,
     caveats,
   };

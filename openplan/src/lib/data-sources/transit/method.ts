@@ -83,7 +83,31 @@ export type TransitAccessMethod = {
    * corridor. See `transitMethodComparabilityKey`.
    */
   frequencyTermApplied: boolean;
+  /**
+   * The area the stops were counted in and the density divides by.
+   *
+   * Recorded only when a run was given its corridor's outline. A run with no
+   * value here counted stops in the rectangle around its study area, which is
+   * what every run did before this was recorded.
+   */
+  areaBasis?: TransitAreaBasis;
 };
+
+/** `corridor`: inside the corridor's outline. `rectangle`: the rectangle around it. */
+export type TransitAreaBasis = "corridor" | "rectangle";
+
+const TRANSIT_AREA_BASIS_SENTENCES: Record<TransitAreaBasis, string> = {
+  corridor: "Stops are counted inside the corridor's outline, and density divides by its area.",
+  rectangle: "The corridor's outline could not be read, so stops are counted in the rectangle around it.",
+};
+
+/**
+ * The same method, with the area it was counted over recorded on it and said
+ * in its detail. Called by an adapter only when it was given an outline.
+ */
+export function withTransitAreaBasis(method: TransitAccessMethod, areaBasis: TransitAreaBasis): TransitAccessMethod {
+  return { ...method, detail: `${method.detail} ${TRANSIT_AREA_BASIS_SENTENCES[areaBasis]}`, areaBasis };
+}
 
 /**
  * The method a GTFS-backed run records.
@@ -164,7 +188,13 @@ export const TRANSIT_TIER_HEADWAYS = [
   BASIC_SERVICE_HEADWAY_MINUTES,
 ] as const;
 
-type MethodLike = { id?: unknown; label?: unknown; detail?: unknown; frequencyTermApplied?: unknown };
+type MethodLike = {
+  id?: unknown;
+  label?: unknown;
+  detail?: unknown;
+  frequencyTermApplied?: unknown;
+  areaBasis?: unknown;
+};
 
 type TransitSnapshotLike = { source?: unknown; method?: unknown } | null | undefined;
 
@@ -189,6 +219,9 @@ export function resolveTransitMethod(metrics: MetricsLike): TransitAccessMethod 
       label: typeof recorded.label === "string" && recorded.label ? recorded.label : recorded.id,
       detail: typeof recorded.detail === "string" ? recorded.detail : "",
       frequencyTermApplied: recorded.frequencyTermApplied === true,
+      ...(recorded.areaBasis === "corridor" || recorded.areaBasis === "rectangle"
+        ? { areaBasis: recorded.areaBasis }
+        : {}),
     };
   }
 
@@ -217,9 +250,15 @@ export function resolveTransitMethod(metrics: MetricsLike): TransitAccessMethod 
  *     "+412 stops (+38%)" states that service grew.
  *   - the same id with the frequency half withheld puts the accessibility score
  *     on a different scale, so its delta describes the formula.
+ *   - the same id counted inside the corridor's outline rather than the
+ *     rectangle around it counts fewer stops over a smaller area. A run that
+ *     recorded no area counted the rectangle, so its key is unchanged.
  */
 export function transitMethodComparabilityKey(method: TransitAccessMethod): string {
-  return `${method.id}:${method.frequencyTermApplied ? "with-frequency" : "density-only"}`;
+  return (
+    `${method.id}:${method.frequencyTermApplied ? "with-frequency" : "density-only"}` +
+    (method.areaBasis === "corridor" ? ":corridor-area" : "")
+  );
 }
 
 /**
@@ -261,6 +300,23 @@ export function transitComparabilityRefusal(
   }
 
   if (transitMethodComparabilityKey(current) === transitMethodComparabilityKey(baseline)) return null;
+
+  // The same measurement over two different areas. Naming the method twice
+  // would read as no difference at all, so this case has its own sentence.
+  const currentInCorridor = current.areaBasis === "corridor";
+  if (
+    current.id === baseline.id &&
+    current.frequencyTermApplied === baseline.frequencyTermApplied &&
+    currentInCorridor !== (baseline.areaBasis === "corridor")
+  ) {
+    const inside = currentInCorridor ? "this run" : "the baseline";
+    const around = currentInCorridor ? "the baseline" : "this run";
+    return (
+      `Counted over different areas: ${inside} counted stops inside the corridor's outline, ${around} counted ` +
+      `stops in the rectangle around it. A difference between them is a change in the area counted, not a ` +
+      `change in the corridor, so no delta is shown.`
+    );
+  }
 
   return (
     `Measured differently: this run used ${current.label.toLowerCase()}, the baseline used ` +

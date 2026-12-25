@@ -605,6 +605,16 @@ describe("/api/analysis records the transit measurement on the run", () => {
     );
   });
 
+  it("hands the transit registry the corridor's own outline", async () => {
+    await persistedMetrics(TRANSIT_FIXTURE);
+
+    // Without it the stops are counted in the rectangle around the corridor.
+    expect(fetchTransitAccessForBboxMock).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ boundary: VALID_BODY.corridorGeojson })
+    );
+  });
+
   /**
    * A road-width corridor is counted by the tracts it touches. The run says so
    * in its summary and on its census snapshot, and does not carry the county
