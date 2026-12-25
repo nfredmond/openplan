@@ -34,6 +34,16 @@ describe("fixing a mission's details", () => {
     await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
     expect(sent()).toEqual({ url: "/api/aerial/missions/mission-1", method: "PATCH", body: { title: "Corridor survey" } });
     expect(screen.queryByLabelText("Mission name")).toBeNull();
+    expect(screen.getByRole("button", { name: "Edit details" })).toHaveFocus();
+  });
+
+  it("gives the keyboard its place back after Cancel, and takes it only then", () => {
+    const details = { title: "Corridor survey", geographyLabel: null, notes: null };
+    render(<MissionDetailsEditor missionId="mission-1" details={details} />);
+    expect(screen.getByRole("button", { name: "Edit details" })).not.toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "Edit details" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByRole("button", { name: "Edit details" })).toHaveFocus();
   });
 
   it("clears a place or note that was emptied", async () => {

@@ -101,7 +101,7 @@ export function AerialEvidencePackageCreator({
             </GuidedFlowRow>
 
             <GuidedFlowRow flow={flow} name="title" label="Package name">
-              <Input {...flow.text("title")} placeholder="SR 49 orthomosaic and volumes" />
+              <Input {...flow.text("title")} placeholder="Main Street orthomosaic and volumes" />
             </GuidedFlowRow>
 
             <GuidedFlowRow flow={flow} name="packageType" label="Package type">

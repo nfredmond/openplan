@@ -17,12 +17,20 @@ export function MissionDetailsEditor({ missionId, details }: { missionId: string
   const saved = { title: details.title, geographyLabel: details.geographyLabel ?? "", notes: details.notes ?? "" };
   // Null while closed. What was on record at opening travels with the draft.
   const [draft, setDraft] = useState<{ from: typeof saved; to: typeof saved } | null>(null);
+  // The button leaves the page while the form is open, so it takes focus back on return.
+  const [wasOpened, setWasOpened] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   if (!draft) {
     return (
-      <Button type="button" variant="outline" size="sm" onClick={() => { setError(null); setDraft({ from: saved, to: saved }); }}>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        autoFocus={wasOpened}
+        onClick={() => { setError(null); setWasOpened(true); setDraft({ from: saved, to: saved }); }}
+      >
         <Pencil className="h-4 w-4" />
         Edit details
       </Button>
