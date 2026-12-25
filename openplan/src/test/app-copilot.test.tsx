@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ComponentPropsWithoutRef } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AssistantPreview, AssistantQuickLink, AssistantResponse } from "@/lib/assistant/catalog";
 const navigation = vi.hoisted(() => ({ pathname: "/" }));
@@ -19,7 +19,7 @@ vi.mock("next/link", () => ({
   ),
 }));
 
-import { AppCopilot } from "@/components/assistant/app-copilot";
+import { AppCopilot, preloadAppCopilotPanel } from "@/components/assistant/app-copilot";
 
 const WORKSPACE_ID = "22222222-2222-4222-8222-222222222222";
 
@@ -93,6 +93,14 @@ describe("AppCopilot", () => {
   const fetchMock = vi.fn();
   let chatRoute: FetchRoute;
 
+  // The drawer's code is fetched apart from the button. These tests press the
+  // button and read the drawer in the same tick, which is what a planner gets
+  // once hover or focus has warmed it. The cold press is covered in
+  // app-copilot-launcher.test.tsx.
+  beforeAll(async () => {
+    await preloadAppCopilotPanel();
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
     navigation.pathname = "/";
@@ -107,7 +115,7 @@ describe("AppCopilot", () => {
     fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (url.startsWith("/api/assistant/context")) {
-        return jsonResponse({ preview: previewFixture });
+        return jsonResponse({ preview: previewFixture, chatAvailable: true });
       }
       if (url.startsWith("/api/assistant/chat")) {
         const routed = await chatRoute(url, init);
@@ -211,6 +219,165 @@ describe("AppCopilot", () => {
     expect(input).toHaveValue("New case question");
   });
 
+  describe("loading the page summary", () => {
+    const contextCalls = () => fetchMock.mock.calls.filter((call) => String(call[0]).startsWith("/api/assistant/context"));
+    const closeDrawer = () => fireEvent.click(screen.getByRole("button", { name: "Close Planner Agent" }));
+    // A new element each time: handing React the same one again skips the render, and the page change with it.
+    const copilot = () => <AppCopilot workspaceId={WORKSPACE_ID} workspaceName="Foothill COG" />;
+
+    function deferContext(when: (url: string) => boolean) {
+      let release!: (response: Response) => void;
+      const pending = new Promise<Response>((resolve) => { release = resolve; });
+      const baseFetch = fetchMock.getMockImplementation()!;
+      fetchMock.mockImplementation((input, init) => {
+        const url = String(input);
+        return url.startsWith("/api/assistant/context") && when(url) ? pending : baseFetch(input, init);
+      });
+      return release;
+    }
+
+    it("asks for nothing until the drawer is opened, then once, and keeps the conversation across a close", async () => {
+      const view = render(copilot());
+      for (const pathname of ["/rtp", "/plans/plan-1"]) {
+        navigation.pathname = pathname;
+        view.rerender(copilot());
+      }
+      await act(async () => { await Promise.resolve(); });
+      expect(fetchMock, "a closed drawer sends no request on any page").not.toHaveBeenCalled();
+
+      const launcher = screen.getByRole("button", { name: "Planner Agent" });
+      fireEvent.click(launcher);
+      await screen.findAllByText("Grounded workspace summary.");
+      expect(contextCalls()).toHaveLength(1);
+      expect(String(contextCalls()[0][0]), "the open drawer loads the page the planner is on").toContain("kind=plan&id=plan-1");
+
+      fireEvent.change(screen.getByPlaceholderText(/Ask about project status/), { target: { value: "Where should I focus?" } });
+      fireEvent.click(screen.getByRole("button", { name: /Send/ }));
+      await screen.findByText("Here is a grounded AI reply.");
+
+      closeDrawer();
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      fireEvent.click(launcher);
+      expect(screen.getByText("Here is a grounded AI reply.")).toBeInTheDocument();
+      expect(screen.getByText("Where should I focus?")).toBeInTheDocument();
+      expect(contextCalls(), "reopening on the same page asks again for nothing").toHaveLength(1);
+    });
+
+    it("never shows the last page's summary after the planner moves on with the drawer closed", async () => {
+      const releaseRtp = deferContext((url) => url.includes("kind=rtp_registry"));
+      const view = render(copilot());
+      const launcher = screen.getByRole("button", { name: "Planner Agent" });
+      fireEvent.click(launcher);
+      await screen.findAllByText("Grounded workspace summary.");
+      closeDrawer();
+
+      navigation.pathname = "/rtp";
+      view.rerender(copilot());
+      await act(async () => { await Promise.resolve(); });
+      expect(contextCalls(), "moving on with the drawer closed asks for nothing").toHaveLength(1);
+
+      fireEvent.click(launcher);
+      expect(screen.queryByText("Grounded workspace summary.")).not.toBeInTheDocument();
+      expect(screen.getByText(/Loading Planner Agent context/)).toBeInTheDocument();
+      expect(contextCalls()).toHaveLength(2);
+      await act(async () => releaseRtp(jsonResponse({ preview: { ...previewFixture, kind: "rtp_registry", summary: "Two plan cycles are open." } })));
+      expect(screen.getAllByText("Two plan cycles are open.").length).toBeGreaterThan(0);
+      expect(screen.queryByText("Grounded workspace summary.")).not.toBeInTheDocument();
+    });
+
+    it("drops a summary that arrives for a page the planner has already left", async () => {
+      const releaseHome = deferContext((url) => url.includes("kind=workspace"));
+      const view = render(copilot());
+      const launcher = screen.getByRole("button", { name: "Planner Agent" });
+      fireEvent.click(launcher);
+      closeDrawer();
+      navigation.pathname = "/rtp";
+      view.rerender(copilot());
+      await act(async () => releaseHome(jsonResponse({ preview: { ...previewFixture, summary: "Late summary of the page left behind." } })));
+
+      fireEvent.click(launcher);
+      expect(screen.queryByText("Late summary of the page left behind."), "not even while the new page loads").not.toBeInTheDocument();
+      await screen.findAllByText("Grounded workspace summary.");
+      expect(screen.queryByText("Late summary of the page left behind.")).not.toBeInTheDocument();
+    });
+
+    it.each([
+      { way: "an AI reply", key: true, path: "/api/assistant/chat", late: () => textReplyResponse("Late reply for the page left behind."), lateText: "Late reply for the page left behind." },
+      { way: "a standard summary", key: false, path: "/api/assistant", late: () => jsonResponse({ response: deterministicResponse }), lateText: "Deterministic workspace brief" },
+      { way: "a suggested question", key: true, path: "/api/assistant", late: () => jsonResponse({ response: deterministicResponse }), lateText: "Deterministic workspace brief" },
+    ])("drops $way that arrives for a page the planner has already left, and keeps what they typed since", async ({ way, key, path, late, lateText }) => {
+      let release!: (response: Response) => void;
+      const pending = new Promise<Response>((resolve) => { release = resolve; });
+      const preview = { ...previewFixture, suggestedActions: [{ id: "workspace-overview", label: "Summarize this workspace", description: "", prompt: "Summarize this workspace." }] };
+      const baseFetch = fetchMock.getMockImplementation()!;
+      fetchMock.mockImplementation((input, init) => {
+        const url = String(input);
+        if (url.startsWith("/api/assistant/context")) return Promise.resolve(jsonResponse({ preview, chatAvailable: key }));
+        return url === path && init?.method === "POST" ? pending : baseFetch(input, init);
+      });
+      const view = render(copilot());
+      fireEvent.click(screen.getByRole("button", { name: "Planner Agent" }));
+      await screen.findAllByText("Grounded workspace summary.");
+      const input = screen.getByPlaceholderText(/Ask about project status/);
+      const send = screen.getByRole("button", { name: /Send/ });
+
+      if (way === "a suggested question") {
+        fireEvent.click(screen.getByRole("button", { name: "Summarize this workspace" }));
+      } else {
+        fireEvent.change(input, { target: { value: "Asked on the page left behind" } });
+        fireEvent.click(send);
+      }
+      await waitFor(() => expect(fetchMock.mock.calls.some((call) => String(call[0]) === path)).toBe(true));
+
+      navigation.pathname = "/rtp";
+      view.rerender(copilot());
+      await waitFor(() => expect(contextCalls()).toHaveLength(2));
+      await screen.findAllByText("Grounded workspace summary.");
+      fireEvent.change(input, { target: { value: "Typed on the new page" } });
+
+      await act(async () => release(late()));
+      await waitFor(() => expect(send, "the wait for the old reply is over").not.toBeDisabled());
+      expect(screen.queryByText(lateText)).not.toBeInTheDocument();
+      expect(screen.queryByText("Asked on the page left behind")).not.toBeInTheDocument();
+      expect(input).toHaveValue("Typed on the new page");
+    });
+
+    it("finishes a load the planner closed the drawer on", async () => {
+      const release = deferContext(() => true);
+      render(copilot());
+      const launcher = screen.getByRole("button", { name: "Planner Agent" });
+      fireEvent.click(launcher);
+      expect(screen.getByText(/Loading Planner Agent context/)).toBeInTheDocument();
+      closeDrawer();
+      await act(async () => release(jsonResponse({ preview: previewFixture })));
+
+      fireEvent.click(launcher);
+      expect(screen.getAllByText("Grounded workspace summary.").length).toBeGreaterThan(0);
+      expect(contextCalls()).toHaveLength(1);
+    });
+
+    it("tries again on the next open after a load fails", async () => {
+      const baseFetch = fetchMock.getMockImplementation()!;
+      let failed = false;
+      fetchMock.mockImplementation(async (input, init) => {
+        if (failed || !String(input).startsWith("/api/assistant/context")) return baseFetch(input, init);
+        failed = true;
+        return jsonResponse({ error: "The summary could not be read." }, 500);
+      });
+      render(copilot());
+      const launcher = screen.getByRole("button", { name: "Planner Agent" });
+      fireEvent.click(launcher);
+      expect(await screen.findByText("The summary could not be read.")).toBeInTheDocument();
+      expect(contextCalls()).toHaveLength(1);
+
+      closeDrawer();
+      fireEvent.click(launcher);
+      await screen.findAllByText("Grounded workspace summary.");
+      expect(screen.queryByText("The summary could not be read.")).not.toBeInTheDocument();
+      expect(contextCalls()).toHaveLength(2);
+    });
+  });
+
   it("streams a free-text reply into the chat area", async () => {
     await openPanel();
 
@@ -234,38 +401,127 @@ describe("AppCopilot", () => {
     expect(chatBody.kind).toBe("workspace");
     // The server dates the agent's "today" in this zone, not in UTC.
     expect(chatBody.timeZone).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone);
-    expect(screen.queryByText(/no AI key is set up/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/get a standard summary until/)).not.toBeInTheDocument();
+    expect(screen.getByText(/Typed questions go to the AI/)).toBeInTheDocument();
   });
 
-  it("shows the offline state and falls back to the deterministic response on 503 ai_offline", async () => {
-    chatRoute = () => jsonResponse({ error: "ai_offline" }, 503);
-
-    await openPanel();
-
-    fireEvent.change(screen.getByPlaceholderText(/Ask about project status/), {
-      target: { value: "Where should I focus this week?" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: /Send/ }));
-
-    await waitFor(() => {
-      expect(
-        screen.getByText(/The Planner Agent can't chat yet because no AI key is set up/)
-      ).toBeInTheDocument();
-    });
-    // The honest state links straight to the dashboard step where an
-    // owner/admin adds the key — not to a dead end.
-    expect(
-      screen.getByRole("link", { name: /Turn on your AI assistant from the dashboard checklist/ })
-    ).toHaveAttribute("href", "/dashboard#workspace-ai-key");
-
-    await waitFor(() => {
-      expect(screen.getByText("Deterministic workspace brief")).toBeInTheDocument();
-    });
-
-    const deterministicCall = fetchMock.mock.calls.find(
-      (call) => String(call[0]) === "/api/assistant" && (call[1] as RequestInit | undefined)?.method === "POST"
+  describe("a workspace with no AI key", () => {
+    const calls = (path: string) => fetchMock.mock.calls.filter(
+      (call) => String(call[0]) === path && (call[1] as RequestInit | undefined)?.method === "POST"
     );
-    expect(deterministicCall).toBeDefined();
+    const ask = (question: string) => {
+      fireEvent.change(screen.getByPlaceholderText(/Ask about project status/), { target: { value: question } });
+      fireEvent.click(screen.getByRole("button", { name: /Send/ }));
+    };
+    const keyNote = () => screen.queryByText(/Typed questions here get a standard summary until an owner or admin/);
+    const contextCalls = () => fetchMock.mock.calls.filter((call) => String(call[0]).startsWith("/api/assistant/context"));
+    const closeDrawer = () => fireEvent.click(screen.getByRole("button", { name: "Close Planner Agent" }));
+    // jsdom cannot follow a link. The drawer's own handler still runs.
+    const follow = (link: HTMLElement) => {
+      link.addEventListener("click", (event) => event.preventDefault(), { once: true });
+      fireEvent.click(link);
+    };
+
+    it("says so before any question and sends each typed question once, to the standard summary", async () => {
+      const baseFetch = fetchMock.getMockImplementation()!;
+      fetchMock.mockImplementation(async (input, init) => String(input).startsWith("/api/assistant/context")
+        ? jsonResponse({ preview: previewFixture, chatAvailable: false })
+        : baseFetch(input, init));
+
+      await openPanel();
+
+      expect(keyNote(), "the note is there before anything is asked").toBeInTheDocument();
+      expect(screen.queryByText(/Typed questions go to the AI/)).not.toBeInTheDocument();
+      // It claims nothing about other saved connections, which "Ask with a saved API" can still use.
+      expect(screen.queryByText(/no AI key/)).not.toBeInTheDocument();
+      // The link lands on the section of the workspace page that holds the key form.
+      expect(screen.getByRole("link", { name: "adds an Anthropic key" })).toHaveAttribute("href", "/workspace#workspace-integrations");
+      expect(keyNote()!.className, "a quiet line, not a warning").not.toMatch(/status-warn|status-urgent/);
+      expect(fetchMock.mock.calls.some((call) => String(call[0]).startsWith("/api/assistant/chat"))).toBe(false);
+
+      ask("Where should I focus this week?");
+      await screen.findByText("Deterministic workspace brief");
+      expect(calls("/api/assistant")).toHaveLength(1);
+      expect(JSON.parse(String(calls("/api/assistant")[0][1]?.body)).question).toBe("Where should I focus this week?");
+      expect(calls("/api/assistant/chat"), "no request the server would only refuse").toHaveLength(0);
+      expect(screen.getByPlaceholderText(/Ask about project status/)).toHaveValue("");
+    });
+
+    it.each(["adds an Anthropic key", "Action log"])("closes the drawer when the %s link is followed, so the page it opens can be used", async (name) => {
+      const baseFetch = fetchMock.getMockImplementation()!;
+      fetchMock.mockImplementation(async (input, init) => String(input).startsWith("/api/assistant/context")
+        ? jsonResponse({ preview: previewFixture, chatAvailable: false })
+        : baseFetch(input, init));
+      await openPanel();
+      expect(screen.getByRole("dialog")).toBeInTheDocument();
+
+      follow(screen.getByRole("link", { name }));
+      expect(screen.queryByRole("dialog"), "the drawer covers a phone screen, and blocks the page on any screen").not.toBeInTheDocument();
+    });
+
+    it("asks again when reopened, so a key an owner just added is used without a reload", async () => {
+      let keySaved = false;
+      const baseFetch = fetchMock.getMockImplementation()!;
+      fetchMock.mockImplementation(async (input, init) => String(input).startsWith("/api/assistant/context")
+        ? jsonResponse({ preview: previewFixture, chatAvailable: keySaved })
+        : baseFetch(input, init));
+      const copilot = () => <AppCopilot workspaceId={WORKSPACE_ID} workspaceName="Foothill COG" />;
+      navigation.pathname = "/dashboard";
+      const view = render(copilot());
+      const launcher = screen.getByRole("button", { name: "Planner Agent" });
+      fireEvent.click(launcher);
+      await screen.findAllByText("Grounded workspace summary.");
+      ask("Where should I focus this week?");
+      await screen.findByText("Deterministic workspace brief");
+      expect(calls("/api/assistant/chat")).toHaveLength(0);
+
+      // Still no key: reopening asks, keeps the line and keeps the conversation.
+      closeDrawer();
+      fireEvent.click(launcher);
+      await waitFor(() => expect(contextCalls()).toHaveLength(2));
+      expect(keyNote()).toBeInTheDocument();
+      expect(screen.getByText("Deterministic workspace brief")).toBeInTheDocument();
+
+      // The owner follows the link to the workspace page, which has the same target, and saves a key there.
+      follow(screen.getByRole("link", { name: "adds an Anthropic key" }));
+      navigation.pathname = "/workspace";
+      view.rerender(copilot());
+      keySaved = true;
+      fireEvent.click(launcher);
+      await waitFor(() => expect(keyNote()).not.toBeInTheDocument());
+      expect(screen.getByText(/Typed questions go to the AI/)).toBeInTheDocument();
+      expect(contextCalls()).toHaveLength(3);
+      expect(screen.getByText("Deterministic workspace brief"), "the conversation is kept").toBeInTheDocument();
+
+      ask("And with the AI?");
+      await screen.findByText("Here is a grounded AI reply.");
+      expect(calls("/api/assistant/chat")).toHaveLength(1);
+      expect(calls("/api/assistant")).toHaveLength(1);
+
+      // With a key, reopening asks for nothing.
+      closeDrawer();
+      fireEvent.click(launcher);
+      await act(async () => { await Promise.resolve(); });
+      expect(contextCalls()).toHaveLength(3);
+    });
+
+    it("falls back when the key goes away after the page loaded, and stops asking the chat route", async () => {
+      chatRoute = () => jsonResponse({ error: "ai_offline" }, 503);
+
+      await openPanel();
+      expect(keyNote()).not.toBeInTheDocument();
+      expect(screen.getByText(/Typed questions go to the AI/)).toBeInTheDocument();
+
+      ask("Where should I focus this week?");
+      await screen.findByText("Deterministic workspace brief");
+      expect(keyNote()).toBeInTheDocument();
+      expect(calls("/api/assistant/chat")).toHaveLength(1);
+      expect(calls("/api/assistant")).toHaveLength(1);
+
+      ask("And next week?");
+      await waitFor(() => expect(calls("/api/assistant")).toHaveLength(2));
+      expect(calls("/api/assistant/chat"), "the refusal is remembered").toHaveLength(1);
+    });
   });
 
   it("shows a retry affordance when the stream fails mid-reply", async () => {
