@@ -23,7 +23,7 @@ describe("buildRtpExportHtml", () => {
     expect(render(zero)).toContain('<strong>0 USD</strong><br/><span class="muted">recorded award ceilings captured</span>');
   });
 
-  it("adds a release-review scan summary before packet sections", () => {
+  it("opens with the plan at a glance before its sections", () => {
     const html = buildRtpExportHtml({
       priorityCriteria: CA_CRITERIA,
       cycle: {
@@ -80,11 +80,12 @@ describe("buildRtpExportHtml", () => {
       options: { sectionKeys: ["cycle_overview", "adoption_readiness"] },
     });
 
-    expect(html).toContain("Release-review scan summary");
-    expect(html).toContain("Use this packet summary for a quick completeness pass");
+    expect(html).toContain('<p class="eyebrow">At a glance</p>');
+    // A note to staff does not belong on a board copy.
+    expect(html).not.toContain("completeness pass");
     expect(html).toContain("1/1</strong><span>chapters complete or ready");
     expect(html).toContain("Included sections:</strong> Cycle Overview · Adoption Readiness");
-    expect(html.indexOf("Release-review scan summary")).toBeLessThan(html.indexOf("Cycle overview"));
+    expect(html.indexOf("At a glance")).toBeLessThan(html.indexOf("Cycle overview"));
   });
 
   it("renders public review loop posture when provided", () => {
@@ -422,7 +423,7 @@ describe("buildRtpExportHtml", () => {
     expect(html).toContain("regenerate the packet if county-run evidence");
   });
 
-  it("renders a scan-friendly adoption record checklist in adoption readiness", () => {
+  it("renders the adoption record checklist in adoption readiness", () => {
     const html = buildRtpExportHtml({
       priorityCriteria: CA_CRITERIA,
       cycle: {
@@ -457,10 +458,12 @@ describe("buildRtpExportHtml", () => {
     });
 
     expect(html).toContain("Adoption record checklist");
-    expect(html).toContain("Board packet readiness, public-review dates");
-    expect(html).toContain("<strong>Adoption/compliance chapter:</strong> Ready for Review");
-    expect(html).toContain("Adoption package and compliance appendix is present in the chapter record.");
-    expect(html).toContain("<strong>Chapter record:</strong> 1/1 complete or ready");
+    expect(html).not.toContain("Board packet readiness, public-review dates");
+    expect(html).toContain(
+      '<strong>Adoption and compliance chapter:</strong> Ready for Review<br/><span class="muted">Adoption package and compliance appendix</span>'
+    );
+    // A row with nothing missing prints its value and no sentence under it.
+    expect(html).toContain("<li><strong>Chapters:</strong> 1 of 1 complete or ready for review</li>");
   });
 
   it("renders structured priority scores + generated rationale in the portfolio posture packet", () => {

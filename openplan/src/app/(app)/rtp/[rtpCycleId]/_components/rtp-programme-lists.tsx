@@ -23,7 +23,7 @@ import { comparableFundingDisclosure, type ComparableFunding } from "@/lib/grant
  *     they are labelled rather than merged.
  */
 import Link from "next/link";
-import { FolderKanban } from "lucide-react";
+import { Download, FolderKanban } from "lucide-react";
 import { EmptyState, StateBlock } from "@/components/ui/state-block";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { parseOptionalAmount } from "@/lib/money/optional-amount";
@@ -141,11 +141,13 @@ function subtotalLine(group: Group): string {
 }
 
 export function RtpProgrammeLists({
+  cycleId,
   entries,
   bands,
   readFailed,
   fundingReadFailed = false,
 }: {
+  cycleId: string;
   entries: readonly RtpProgrammeListEntry[];
   bands: readonly RtpProgrammeListBand[];
   readFailed: boolean;
@@ -168,6 +170,15 @@ export function RtpProgrammeLists({
           <FolderKanban className="h-5 w-5" />
         </span>
       </div>
+
+      {!readFailed && entries.length > 0 ? (
+        <div className="mb-4 flex flex-wrap items-center gap-3">
+          <a href={`/api/rtp-cycles/${cycleId}/export?format=csv`} download className="module-inline-action w-fit">
+            <Download className="h-4 w-4" />
+            Download project list (CSV)
+          </a>
+        </div>
+      ) : null}
 
       {readFailed ? (
         <StateBlock
