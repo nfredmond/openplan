@@ -4705,7 +4705,44 @@ describe("POST /api/reports/[reportId]/generate", () => {
     const sourceContext = generatedArtifact?.metadata_json?.sourceContext as Record<string, unknown>;
     expect(sourceContext).toMatchObject({
       notApplicableSectionKeys: ["deliverables", "risks_issues", "activity_timeline"],
+      // The record names the section the report added, since it was printed.
+      enabledSectionKeys: ["project_overview", "deliverables", "risks_issues", "activity_timeline", "engagement_summary"],
+      enabledSectionCount: 5,
     });
+  });
+
+  it("leaves what we heard out of a campaign packet whose section is switched off, and out of its record", async () => {
+    reportMaybeSingleMock.mockResolvedValueOnce({
+      data: {
+        id: "11111111-1111-4111-8111-111111111111", workspace_id: "33333333-3333-4333-8333-333333333333", project_id: null,
+        rtp_cycle_id: null, engagement_campaign_id: "99999999-9999-4999-8999-999999999999", title: "Campaign packet", summary: null,
+        report_type: "project_status", status: "draft", created_at: "2026-03-14T00:00:00.000Z",
+      },
+      error: null,
+    });
+    sectionsOrderMock.mockResolvedValueOnce({
+      data: [
+        { id: "section-1", section_key: "project_overview", title: "Campaign overview", enabled: true, sort_order: 0, config_json: {} },
+        { id: "section-2", section_key: "engagement_summary", title: "What we heard", enabled: false, sort_order: 1, config_json: {} },
+      ],
+      error: null,
+    });
+    reportRunsOrderMock.mockResolvedValueOnce({ data: [], error: null });
+
+    const response = await postGenerate(
+      new NextRequest("http://localhost/api/reports/1/generate", {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ format: "html" }),
+      }),
+      { params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }) }
+    );
+
+    expect(response.status).toBe(200);
+    const generatedArtifact = artifactsInsertMock.mock.calls.at(-1)?.[0];
+    const generatedHtml = String(generatedArtifact?.metadata_json?.htmlContent ?? "");
+    expect(generatedHtml).toContain("Campaign overview");
+    expect(generatedHtml).not.toContain("What we heard");
+    expect(generatedHtml).not.toContain('id="engagement_summary"');
+    expect(generatedArtifact?.metadata_json?.sourceContext).toMatchObject({ enabledSectionKeys: ["project_overview"], enabledSectionCount: 1 });
   });
 
   it("renders cited typed runs on a campaign packet", async () => {

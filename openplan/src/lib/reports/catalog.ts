@@ -748,6 +748,15 @@ export function campaignHeardSectionIndex(sectionKeys: readonly string[]): numbe
   return index;
 }
 
+/**
+ * Whether a campaign report adds "What we heard" to its saved section list. It
+ * does when the list has no row for it at all, as a list made before campaigns
+ * had their own has none. A row that is there and switched off stays off.
+ */
+export function campaignReportAddsHeardSection(sections: ReadonlyArray<{ section_key: string }>): boolean {
+  return !sections.some((section) => section.section_key === CAMPAIGN_HEARD_SECTION_KEY);
+}
+
 /** A report type's sections for a campaign: what applies, plus what we heard. */
 function buildCampaignSectionTemplates(reportType: ReportType): ReportSectionTemplate[] {
   const applicable = SECTION_TEMPLATES[reportType]

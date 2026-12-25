@@ -75,7 +75,12 @@ import {
   buildProjectFundingSnapshot,
   buildProjectFundingStackSummary,
 } from "@/lib/projects/funding";
-import { CAMPAIGN_NOT_APPLICABLE_SECTION_KEYS, getRtpPacketPresetAlignment } from "@/lib/reports/catalog";
+import {
+  CAMPAIGN_HEARD_SECTION_KEY,
+  CAMPAIGN_NOT_APPLICABLE_SECTION_KEYS,
+  campaignReportAddsHeardSection,
+  getRtpPacketPresetAlignment,
+} from "@/lib/reports/catalog";
 import {
   looksLikePendingStageGateProjectScope,
   readProjectStageGateDecisions,
@@ -1259,9 +1264,12 @@ export async function POST(request: NextRequest, context: RouteContext) {
         config_json: Record<string, unknown> | null;
       }>;
       const engagementProvenance = extractEngagementHandoffProvenance(sections);
-      const enabledSectionKeys = sections
-        .filter((section) => section.enabled)
-        .map((section) => section.section_key);
+      // What was printed: the enabled rows, and "what we heard" when the
+      // report added it to a saved list that has no row for it.
+      const enabledSectionKeys = [
+        ...sections.filter((section) => section.enabled).map((section) => section.section_key),
+        ...(campaignReportAddsHeardSection(sections) ? [CAMPAIGN_HEARD_SECTION_KEY] : []),
+      ];
 
       const generatedAt = new Date().toISOString();
       const html = buildCampaignReportHtml({

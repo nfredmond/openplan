@@ -172,6 +172,18 @@ describe("a campaign report holding a project's sections", () => {
     });
   });
 
+  it("leaves what we heard out when staff switched that section off", () => {
+    const saved = (enabled: boolean) => [
+      { id: "s0", section_key: "project_overview", title: "Campaign overview", enabled: true, sort_order: 0, config_json: {} },
+      { id: "s1", section_key: "engagement_summary", title: "What we heard", enabled, sort_order: 1, config_json: {} },
+      { id: "s2", section_key: "methods_assumptions", title: "Methods and assumptions", enabled: true, sort_order: 2, config_json: {} },
+    ];
+    const off = campaignReport({ sections: saved(false) });
+    expect(sectionIds(off)).toEqual(["project_overview", "methods_assumptions"]);
+    expect(text(off.body)).not.toContain("Cars do not stop at the school crosswalk.");
+    expect(sectionIds(campaignReport({ sections: saved(true) }))).toEqual(["project_overview", "engagement_summary", "methods_assumptions"]);
+  });
+
   it("says so when nothing is approved, and stays silent when comment text was not read", () => {
     const none = text(campaignReport({}, [item("d", "pending", "PENDING WORDS")]).querySelector("#engagement_summary"));
     expect(none).toContain("No comments have been approved yet.");

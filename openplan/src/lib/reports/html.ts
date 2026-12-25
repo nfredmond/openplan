@@ -20,6 +20,7 @@ import {
   CAMPAIGN_NOT_APPLICABLE_SECTION_KEYS,
   CAMPAIGN_OVERVIEW_SECTION_TITLE,
   campaignHeardSectionIndex,
+  campaignReportAddsHeardSection,
   formatReportTypeLabel,
   titleize,
 } from "@/lib/reports/catalog";
@@ -2590,9 +2591,10 @@ function campaignSectionMarkup(sectionKey: string, data: CampaignReportGeneratio
 
 /**
  * The sections a campaign report prints, in order. Sections that read a
- * project record are left out, and what was heard is always in: a report made
- * before campaigns had their own section list holds a project's sections and
- * no engagement section, and printed nothing anyone said.
+ * project record are left out. What was heard is added to a list with no row
+ * for it: a report made before campaigns had their own section list holds a
+ * project's sections, and printed nothing anyone said. A row staff switched
+ * off stays off.
  */
 function campaignReportSections(
   sections: CampaignReportGenerationData["sections"]
@@ -2605,7 +2607,9 @@ function campaignReportSections(
         ? { ...section, title: CAMPAIGN_OVERVIEW_SECTION_TITLE }
         : section
     );
-  if (printed.some((section) => section.section_key === CAMPAIGN_HEARD_SECTION_KEY)) return printed;
+  // Asked of the saved list, not the printed one: a row staff switched off is
+  // gone from `printed`, and must not come back as though it were never there.
+  if (!campaignReportAddsHeardSection(sections)) return printed;
 
   const heardAt = campaignHeardSectionIndex(printed.map((section) => section.section_key));
   const heard: CampaignReportGenerationData["sections"][number] = {
