@@ -523,6 +523,27 @@ export async function loadSurveyResponseSessions(
   });
 }
 
+/**
+ * How many survey responses wait for a staff decision: pending and flagged.
+ *
+ * The campaign page counted waiting comments only, so "Review queue 0" stood
+ * above survey responses nobody had reviewed, and the place survey results
+ * would be was blank with no reason given. Each count is a complete read or an
+ * error, never a part count.
+ */
+export async function countSurveyResponsesAwaitingReview(
+  supabase: QueryClient,
+  campaignId: string
+): Promise<{ pending: number; flagged: number; error: { message: string } | null }> {
+  const [pending, flagged] = await Promise.all([
+    loadSurveyResponseSessions(supabase, campaignId, { status: "pending" }),
+    loadSurveyResponseSessions(supabase, campaignId, { status: "flagged" }),
+  ]);
+  const error = pending.error ?? flagged.error;
+  if (error) return { pending: 0, flagged: 0, error };
+  return { pending: pending.rows.length, flagged: flagged.rows.length, error: null };
+}
+
 /** Approved answers for a campaign (SENSITIVE, campaign_id-scoped, inner-joined
  * to approved sessions so only moderated-in responses feed aggregation). */
 export async function loadApprovedSurveyAnswers(
