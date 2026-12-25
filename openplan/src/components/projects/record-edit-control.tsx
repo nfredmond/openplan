@@ -6,6 +6,8 @@ import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { useInlineFormFocus } from "@/components/projects/use-inline-form-focus";
+import { browserToday } from "@/lib/time/workspace-calendar";
 
 /**
  * Edit the wording and dates of a saved project record.
@@ -113,6 +115,7 @@ export function RecordEditControl({
   values,
   canWrite,
   awardManaged = false,
+  today,
 }: {
   projectId: string;
   recordId: string;
@@ -123,6 +126,8 @@ export function RecordEditControl({
   canWrite: boolean;
   /** A milestone or submittal made from an award's terms: the award owns its title and dates. */
   awardManaged?: boolean;
+  /** Today on the workspace's own calendar. Left out when it has none, and the browser's day stands in. */
+  today?: string;
 }) {
   const router = useRouter();
   const fields = FIELDS[recordType].filter((field) => (field.outcome ? values[field.key] !== undefined : !awardManaged));
@@ -133,6 +138,10 @@ export function RecordEditControl({
   const [draft, setDraft] = useState(initial);
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+
+  const focus = useInlineFormFocus<HTMLButtonElement>(open, () => {
+    if (!isSaving) setOpen(false);
+  });
 
   if (!canWrite) return null;
   const awardNote = awardManaged ? (
@@ -148,6 +157,7 @@ export function RecordEditControl({
         {awardNote}
         <div className="mt-3">
           <Button
+            ref={focus.triggerRef}
             type="button"
             variant="ghost"
             size="sm"
@@ -218,7 +228,7 @@ export function RecordEditControl({
   return (
     <>
       {awardNote}
-      <form onSubmit={save} className="mt-3 grid gap-3 rounded-[0.5rem] border border-border/70 bg-background/80 p-3 sm:grid-cols-2">
+      <form ref={focus.formRef} onKeyDown={focus.onKeyDown} onSubmit={save} className="mt-3 grid gap-3 rounded-[0.5rem] border border-border/70 bg-background/80 p-3 sm:grid-cols-2">
         {fields.map((field) => {
           const id = `record-edit-${recordId}-${field.key}`;
           const set = (value: string) => setDraft((current) => ({ ...current, [field.key]: value }));
@@ -242,6 +252,8 @@ export function RecordEditControl({
                   id={id}
                   type={field.kind === "date" ? "date" : "text"}
                   maxLength={field.maxLength}
+                  // A later day already on record does not hold up a change to another field.
+                  max={field.outcome && changed(field.key) ? today ?? browserToday() : undefined}
                   value={draft[field.key] ?? ""}
                   disabled={isSaving}
                   onChange={(event) => set(event.target.value)}

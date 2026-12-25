@@ -237,6 +237,62 @@ describe("RecordEditControl", () => {
     expect(lastRequest().body).toEqual({ recordType: "submittal", submittedOn: "2026-11-30" });
   });
 
+  it("moves focus into the form, and back to Edit on Escape, Cancel or save", async () => {
+    renderMilestone();
+    const edit = () => screen.getByRole("button", { name: "Edit Final design" });
+
+    fireEvent.click(edit());
+    expect(screen.getByLabelText("Title")).toHaveFocus();
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Thrown away" } });
+    fireEvent.keyDown(screen.getByLabelText("Title"), { key: "Escape" });
+    expect(screen.queryByLabelText("Title")).toBeNull();
+    expect(edit()).toHaveFocus();
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    fireEvent.click(edit());
+    expect(screen.getByLabelText("Title")).toHaveValue("Final design");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(edit()).toHaveFocus();
+
+    fireEvent.click(edit());
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Design 2" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(edit()).toHaveFocus());
+  });
+
+  it("takes no focus when the page first loads", () => {
+    renderMilestone();
+    expect(document.body).toHaveFocus();
+  });
+
+  it("keeps the form open on Escape while the save is on its way", async () => {
+    let answer: (value: unknown) => void = () => {};
+    fetchMock.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+    renderMilestone();
+    fireEvent.click(screen.getByRole("button", { name: "Edit Final design" }));
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Design 2" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    fireEvent.keyDown(screen.getByLabelText("Title"), { key: "Escape" });
+    expect(screen.getByLabelText("Title")).toHaveValue("Design 2");
+    answer({ ok: true, json: async () => ({}) });
+    await waitFor(() => expect(screen.queryByLabelText("Title")).toBeNull());
+  });
+
+  it("takes no completion date after today, and does not hold up another change over an old one", () => {
+    renderMilestone({ values: { ...milestoneValues, actualDate: "2031-01-01" }, today: "2026-12-24" });
+    fireEvent.click(screen.getByRole("button", { name: "Edit Final design" }));
+    const date = screen.getByLabelText("Date completed") as HTMLInputElement;
+    expect(date.checkValidity()).toBe(true);
+
+    fireEvent.change(date, { target: { value: "2026-12-25" } });
+    expect(date.checkValidity()).toBe(false);
+    fireEvent.change(date, { target: { value: "2026-12-24" } });
+    expect(date.checkValidity()).toBe(true);
+    // A target date is a plan and may be any day.
+    fireEvent.change(screen.getByLabelText("Target date"), { target: { value: "2031-01-01" } });
+    expect((screen.getByLabelText("Target date") as HTMLInputElement).checkValidity()).toBe(true);
+  });
+
   it("offers a viewer nothing", () => {
     const { container } = renderMilestone({ canWrite: false });
     expect(container).toBeEmptyDOMElement();
