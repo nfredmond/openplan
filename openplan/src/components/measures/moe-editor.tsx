@@ -246,7 +246,7 @@ export function MoeEditor({
                 (!requiredAmount.trim() && !reportedAmount.trim())
               }
             >
-              {state.busy ? "Recording…" : "Record"}
+              Record
             </Button>
             {refused ? (
               <p role="alert" className="text-sm text-destructive">
