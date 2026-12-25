@@ -6,8 +6,10 @@ import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { MeasureField, MeasureSubmitFeedback, useMeasureSubmit } from "./measure-form-shell";
+import { useReimbursementCalendarDay } from "@/components/invoicing/use-reimbursement-calendar-day";
 import type { MeasureReceiptLedger } from "@/lib/measures/receipts";
 import { formatMoney } from "@/lib/money/format";
+import { timeZoneInputLabel, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 /**
  * The fund's periods: what arrived, what did not, and applying the ordinance.
@@ -101,10 +103,15 @@ function isAmount(typed: string): boolean {
  * `receivedAmount` is set here from a non-blank box or not at all, so a blank
  * draft cannot reach the route as a cleared amount. An unchanged receipt is
  * left out too, which keeps its recorder when only the forecast is edited.
+ *
+ * `today` is the workspace's calendar day, or "" when it is not known. Only a
+ * date typed now is held to it: a later date saved earlier is left as it is,
+ * so the rest of that period can still be edited.
  */
 export function measurePeriodEdit(
   period: MeasurePanelPeriod,
-  draft: PeriodDraft
+  draft: PeriodDraft,
+  today = ""
 ): { changes: Record<string, string | null> | null; problem: string | null } {
   const amount = draft.amount.trim();
   const forecast = draft.forecast.trim();
@@ -120,6 +127,9 @@ export function measurePeriodEdit(
   }
   if ((amount !== "" && !isAmount(amount)) || (forecast !== "" && !isAmount(forecast))) {
     return { changes: null, problem: "Enter amounts of zero or more." };
+  }
+  if (today && draft.on > today && draft.on !== (period.receivedOn ?? "")) {
+    return { changes: null, problem: "The date received is in the future." };
   }
 
   const changes: Record<string, string | null> = {};
@@ -144,12 +154,15 @@ export function MeasureFundPanel({
   ledger,
   periods,
   canWrite,
+  workspaceCalendar = null,
 }: {
   measureId: string;
   currencyCode: string;
   ledger: MeasureReceiptLedger;
   periods: MeasurePanelPeriod[];
   canWrite: boolean;
+  /** Absent when the workspace calendar could not be read. The server then decides whether a date is in the future. */
+  workspaceCalendar?: WorkspaceCalendar | null;
 }) {
   const { state, submit } = useMeasureSubmit();
   const [openingPeriod, setOpeningPeriod] = useState(false);
@@ -173,7 +186,9 @@ export function MeasureFundPanel({
 
   const editingPeriod =
     editing && periods.some((period) => period.id === editing.period.id) ? editing.period : null;
-  const edit = editing && editingPeriod ? measurePeriodEdit(editingPeriod, editing.draft) : null;
+  // The workspace's day, followed only while the edit form is open.
+  const { today, refreshToday } = useReimbursementCalendarDay(canWrite ? workspaceCalendar : null, editing !== null);
+  const edit = editing && editingPeriod ? measurePeriodEdit(editingPeriod, editing.draft, today) : null;
   const outcomeInForm = Boolean(editing?.acted && editingPeriod && canWrite);
   const editingPeriodId = editingPeriod?.id ?? null;
 
@@ -384,11 +399,18 @@ export function MeasureFundPanel({
               onChange={(event) => setDraft({ amount: event.target.value })}
             />
           </MeasureField>
-          <MeasureField label="Date received" htmlFor="edit-received-on">
+          <MeasureField
+            label="Date received"
+            htmlFor="edit-received-on"
+            hint={workspaceCalendar ? `Today or earlier (${timeZoneInputLabel(workspaceCalendar)}).` : undefined}
+          >
             <Input
               id="edit-received-on"
               type="date"
+              // No limit beside a later date saved earlier, or the browser would hold back every other change.
+              max={today && (editingPeriod.receivedOn ?? "") <= today ? today : undefined}
               value={editing.draft.on}
+              onFocus={refreshToday}
               onChange={(event) => setDraft({ on: event.target.value })}
             />
           </MeasureField>

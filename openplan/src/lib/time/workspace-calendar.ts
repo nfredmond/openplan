@@ -346,6 +346,22 @@ export async function todayInWorkspace(
   return { ...calendar, today: todayIn(calendar.timeZone, now) };
 }
 
+/**
+ * Today on the workspace calendar, or null when that calendar cannot be
+ * verified: the read failed, or the saved zone is one `Intl` rejects. A route
+ * refusing a future date asks this, so an unreadable calendar is never read
+ * as UTC and a planner ahead of UTC is not told today is the future.
+ */
+export async function verifiedTodayInWorkspace(
+  supabase: WorkspaceCalendarReader,
+  workspaceId: string,
+  now: Date = new Date()
+): Promise<string | null> {
+  const calendar = await loadWorkspaceCalendar(supabase, workspaceId);
+  if (calendar.readError !== null || (calendar.setting && calendar.source !== "workspace_setting")) return null;
+  return todayIn(calendar.timeZone, now);
+}
+
 /** Today in the browser's own zone. For client code stamping a date the planner submits. */
 export function browserToday(now: Date = new Date()): string {
   const zone = validTimeZone(Intl.DateTimeFormat("en-US").resolvedOptions().timeZone) ?? UTC_TIME_ZONE;

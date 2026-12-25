@@ -58,7 +58,7 @@ import {
 import { claimWriteFailure, duplicateClaimReference } from "@/lib/measures/claim-write-failure";
 import { checkClaimFiling } from "@/lib/measures/claim-filing";
 import { authorizeMeasureWrite } from "@/lib/measures/write-authorization";
-import { todayInWorkspace } from "@/lib/time/workspace-calendar";
+import { todayInWorkspace, verifiedTodayInWorkspace } from "@/lib/time/workspace-calendar";
 
 const paramsSchema = z.object({ measureId: z.string().uuid(), claimId: z.string().uuid() });
 
@@ -255,6 +255,23 @@ export async function PATCH(
           },
           { status: 400 }
         );
+      }
+
+      // A payment cannot have been made on a day the workspace has not reached.
+      if (nextStatus === "paid" && payload.data.paidOn) {
+        const today = await verifiedTodayInWorkspace(supabase, authorization.workspaceId);
+        if (today === null) {
+          return NextResponse.json(
+            { error: "Could not verify the workspace calendar. Check the time zone and try again." },
+            { status: 503 }
+          );
+        }
+        if (payload.data.paidOn > today) {
+          return NextResponse.json(
+            { error: "The payment date is in the future on the workspace calendar." },
+            { status: 400 }
+          );
+        }
       }
 
       updates.status = nextStatus;

@@ -38,6 +38,7 @@ import { readFundAllocations, readFundRecipients, readFundRules, readMeasureLink
 import { buildMeasureReceiptLedger, toMeasureFundPeriodRead } from "@/lib/measures/receipts";
 import { measurePurposeResolver } from "@/lib/measures/statement-purposes";
 import { createClient } from "@/lib/supabase/server";
+import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
 import { isUuid } from "@/lib/uuid";
@@ -188,7 +189,7 @@ export default async function MeasureFundPage({ params }: PageProps) {
     period_start: string;
     period_end: string;
   };
-  const [periodsResult, recipientsResult, rulesResult, allocationsResult, claimsResult, moeResult] = await Promise.all([
+  const [periodsResult, recipientsResult, rulesResult, allocationsResult, claimsResult, moeResult, calendar] = await Promise.all([
     readMeasureRows<Period>((from, to) => supabase
       .from("measure_fund_periods")
       .select(MEASURE_FUND_PERIOD_COLUMNS, { count: "exact" })
@@ -207,7 +208,13 @@ export default async function MeasureFundPage({ params }: PageProps) {
       .select(MEASURE_MOE_COLUMNS, { count: "exact" })
       .eq("measure_fund_id", fund.id)
       .order("id").range(from, to)),
+    // Only people who can enter a date need the workspace's day.
+    canWrite || canDecide ? loadWorkspaceCalendar(supabase, program.workspace_id) : null,
   ]);
+  // The date fields limit to the workspace day only when that day is known. The routes check again.
+  const workspaceCalendar = calendar && !calendar.readError && (!calendar.setting || calendar.source === "workspace_setting")
+    ? { timeZone: calendar.timeZone, source: calendar.source }
+    : null;
 
   reads.check("the fund's periods", periodsResult);
   reads.check("the recipients", recipientsResult);
@@ -406,6 +413,7 @@ export default async function MeasureFundPage({ params }: PageProps) {
           currencyCode={currencyCode}
           ledger={receiptLedgerResult.ledger}
           canWrite={canWrite}
+          workspaceCalendar={workspaceCalendar}
           periods={receiptLedgerResult.ledger.lines.map((line) => {
             // The ledger keeps only whether a source was noted. The edit form
             // needs the words, so they come from the period row itself.
@@ -586,6 +594,7 @@ export default async function MeasureFundPage({ params }: PageProps) {
                   currencyCode={currencyCode}
                   canDecide={canDecide && !claimDocumentsResult.error && !attachableDocumentsResult.error}
                   canWrite={canWrite && !claimDocumentsResult.error && !attachableDocumentsResult.error}
+                  workspaceCalendar={workspaceCalendar}
                   attachableDocuments={
                     ((attachableDocumentsResult.data as Array<{ id: string; title: string }> | null) ?? []).map(
                       (document) => ({ id: document.id, title: document.title })

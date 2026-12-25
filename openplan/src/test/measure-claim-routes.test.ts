@@ -902,6 +902,50 @@ describe("the date a claim is stamped with", () => {
     expect(filtersOn("workspaces")).toEqual([]);
   });
 
+  const APPROVED_CLAIM = {
+    id: CLAIM_ID,
+    status: "approved",
+    amount: "100.00",
+    measure_fund_id: MEASURE_ID,
+    retention_percent: 0,
+    retention_amount: 0,
+    updated_at: "2026-10-12T00:00:00+00:00",
+    recipient_id: RECIPIENT_ID,
+    period_id: PERIOD_ID,
+    category_id: "transit",
+    fiscal_year_label: "FY26",
+    submitted_on: "2026-10-01",
+  };
+
+  it.each([
+    ["America/Los_Angeles", "2026-10-12", "2026-10-13"],
+    ["Asia/Tokyo", "2026-10-13", "2026-10-14"],
+  ])("refuses a payment dated after today in %s", async (timeZone, today, tomorrow) => {
+    scenario.role = "admin";
+    scenario.workspace = { time_zone: timeZone, home_country_code: null };
+    scenario.claim = APPROVED_CLAIM;
+
+    const refused = await patchClaim(patch({ status: "paid", paidOn: tomorrow }), claimContext());
+    expect(refused.status).toBe(400);
+    expect(((await refused.json()) as { error: string }).error).toBe(
+      "The payment date is in the future on the workspace calendar."
+    );
+    expect(capturedUpdates).toHaveLength(0);
+
+    const accepted = await patchClaim(patch({ status: "paid", paidOn: today }), claimContext());
+    expect(accepted.status).toBe(200);
+    expect(capturedUpdates[0].paid_on).toBe(today);
+  });
+
+  it("does not guess the day for a payment when the workspace calendar cannot be read", async () => {
+    scenario.role = "admin";
+    scenario.workspace = "unreadable";
+    scenario.claim = APPROVED_CLAIM;
+    const response = await patchClaim(patch({ status: "paid", paidOn: "2026-10-01" }), claimContext());
+    expect(response.status).toBe(503);
+    expect(capturedUpdates).toHaveLength(0);
+  });
+
   it("dates a draft leaving draft on the workspace's calendar day", async () => {
     scenario.workspace = { time_zone: "America/Los_Angeles", home_country_code: "US" };
     scenario.claim = {
