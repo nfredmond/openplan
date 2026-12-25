@@ -16,7 +16,9 @@ import { navLabel } from "@/components/nav/nav-registry";
 import { PlanCreator } from "@/components/plans/plan-creator";
 import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState, StateBlock } from "@/components/ui/state-block";
+import { ReadOnlyAccessNote } from "@/components/workspaces/read-only-access-note";
 import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-membership-required";
+import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import { createClient } from "@/lib/supabase/server";
 import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
@@ -95,6 +97,9 @@ export default async function PlansPage({
       />
     );
   }
+
+  // plans.write, as the plan create route checks.
+  const canWritePlans = canAccessWorkspaceAction("plans.write", membership.role);
 
   // Scoped to the active workspace — RLS grants ALL memberships, so without
   // the filter a multi-workspace member saw every workspace's plans merged,
@@ -269,9 +274,13 @@ export default async function PlansPage({
         actions={
           // The id stays on this wrapper, which the page owns, so links to
           // #create-plan from the empty state still land on the button.
-          <div id="create-plan" className="scroll-mt-24">
-            <PlanCreator projects={projectsData ?? []} />
-          </div>
+          canWritePlans ? (
+            <div id="create-plan" className="scroll-mt-24">
+              <PlanCreator projects={projectsData ?? []} />
+            </div>
+          ) : (
+            <ReadOnlyAccessNote />
+          )
         }
       >
         <div className="module-summary-grid cols-3">
@@ -372,12 +381,12 @@ title="Plan records unavailable"
           <div className="mt-5">
             <EmptyState
               title="No plans yet"
-              description="Plans is the list of your agency's planning documents (general plans, corridor plans, active transportation plans) with what each one covers and where it stands, in one place. Add your first plan to connect it to the projects that carry it out."
-              action={
+              description={`Plans is the list of your agency's planning documents (general plans, corridor plans, active transportation plans) with what each one covers and where it stands, in one place.${canWritePlans ? " Add your first plan to connect it to the projects that carry it out." : ""}`}
+              action={canWritePlans ? (
                 <a href="#create-plan" className="inline-flex items-center rounded border border-border px-3 py-1.5 text-sm font-medium text-foreground hover:bg-muted/40">
                   Add a plan
                 </a>
-              }
+              ) : undefined}
             />
           </div>
         ) : (
