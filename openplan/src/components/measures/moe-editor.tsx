@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { StatusBadge } from "@/components/ui/status-badge";
 import type { MeasureMoeSummary } from "@/lib/measures/claims";
 import { formatMoney } from "@/lib/money/format";
+import { readTypedAmount } from "@/lib/money/typed-amount";
 import { MeasureField, MeasureSubmitFeedback, useMeasureSubmit } from "./measure-form-shell";
 import { browserToday } from "@/lib/time/workspace-calendar";
 
@@ -53,6 +54,9 @@ export function MoeEditor({
   const [requiredAmount, setRequiredAmount] = useState("");
   const [reportedAmount, setReportedAmount] = useState("");
   const [basisNote, setBasisNote] = useState("");
+  const [refused, setRefused] = useState<{ box: "required" | "reported"; message: string } | null>(null);
+  const requiredInput = useRef<HTMLInputElement>(null);
+  const reportedInput = useRef<HTMLInputElement>(null);
 
   const nameById = new Map(recipients.map((recipient) => [recipient.id, recipient.name]));
   // Maintenance-of-effort figures are compared against a required amount a
@@ -61,7 +65,19 @@ export function MoeEditor({
   const money = (value: number | null) =>
     formatMoney(value, { precision: "cents", currency: currencyCode });
 
+  function refuse(box: "required" | "reported", message: string) {
+    setRefused({ box, message });
+    (box === "required" ? requiredInput : reportedInput).current?.focus();
+  }
+
   async function record() {
+    // A wrong entry is refused here. Read as blank it would be sent as a
+    // withdrawal and erase the saved figure.
+    const required = readTypedAmount(requiredAmount, "required amount");
+    if (!required.ok) return refuse("required", required.message);
+    const reported = readTypedAmount(reportedAmount, "reported amount");
+    if (!reported.ok) return refuse("reported", reported.message);
+    setRefused(null);
     const saved = await submit({
       url: `/api/measures/${measureId}/moe`,
       method: "POST",
@@ -69,10 +85,10 @@ export function MoeEditor({
       body: {
         recipientId,
         fiscalYearLabel,
-        // "" reaches the route as null. Either side may be left for later —
-        // they arrive months apart.
-        requiredAmount,
-        reportedAmount,
+        // A blank side is left out, so the route keeps the figure already
+        // saved for it. The two arrive months apart.
+        ...(required.value === null ? {} : { requiredAmount: required.value }),
+        ...(reported.value === null ? {} : { reportedAmount: reported.value }),
         basisNote,
         statedOn: browserToday(),
       },
@@ -189,22 +205,28 @@ export function MoeEditor({
           <MeasureField label="Required" htmlFor="moe-required" hint="Leave empty until the ordinance figure is known.">
             <Input
               id="moe-required"
-              type="number"
-              min="0"
-              step="0.01"
+              ref={requiredInput}
+              inputMode="decimal"
               value={requiredAmount}
-              onChange={(event) => setRequiredAmount(event.target.value)}
+              aria-invalid={refused?.box === "required" || undefined}
+              onChange={(event) => {
+                setRequiredAmount(event.target.value);
+                setRefused(null);
+              }}
             />
           </MeasureField>
 
           <MeasureField label="Reported" htmlFor="moe-reported" hint="Leave empty until the recipient reports.">
             <Input
               id="moe-reported"
-              type="number"
-              min="0"
-              step="0.01"
+              ref={reportedInput}
+              inputMode="decimal"
               value={reportedAmount}
-              onChange={(event) => setReportedAmount(event.target.value)}
+              aria-invalid={refused?.box === "reported" || undefined}
+              onChange={(event) => {
+                setReportedAmount(event.target.value);
+                setRefused(null);
+              }}
             />
           </MeasureField>
 
@@ -216,11 +238,23 @@ export function MoeEditor({
             <Button
               type="button"
               onClick={record}
-              disabled={state.busy || !recipientId || !fiscalYearLabel || !basisNote.trim()}
+              disabled={
+                state.busy ||
+                !recipientId ||
+                !fiscalYearLabel ||
+                !basisNote.trim() ||
+                (!requiredAmount.trim() && !reportedAmount.trim())
+              }
             >
-              Record
+              {state.busy ? "Recording…" : "Record"}
             </Button>
-            <MeasureSubmitFeedback state={state} />
+            {refused ? (
+              <p role="alert" className="text-sm text-destructive">
+                {refused.message}
+              </p>
+            ) : (
+              <MeasureSubmitFeedback state={state} />
+            )}
           </div>
         </div>
       ) : null}
