@@ -17,9 +17,11 @@ import { CartographicHeader } from "@/components/cartographic/cartographic-heade
  * It was a hand-built overlay with `role="dialog"`: focus could leave it, and
  * moving the highlight with the arrow keys changed a background colour and told
  * a screen reader nothing. Then it only listed pages. These tests hold the parts
- * a sighted mouse user never notices are missing, and the three ways a name
- * search goes wrong quietly: an old answer replacing a newer one, a failed
- * search reading as "nothing found", and Enter opening a row that just moved.
+ * a sighted mouse user never notices are missing, and the ways a name search
+ * goes wrong quietly: an old answer replacing a newer one or holding its rows
+ * above a better match, a failed search reading as "nothing found", Enter
+ * opening a row that just moved, and pages crowding out the record that was
+ * typed.
  *
  * Blind category: jsdom has no top layer and no real focus trap, so this cannot
  * show that focus is held inside the dialog or returned on close. That is the
@@ -262,46 +264,131 @@ describe("CommandPalette", () => {
     expect(screen.getByRole("option", { name: /Main Street paving/ })).toBeInTheDocument();
   });
 
-  it("keeps pages first and rows in place when names arrive late", async () => {
+  it("puts the best match for the text now in the box first when one search replaces another", async () => {
     autoAnswer = null;
     render(<CommandPalette open onOpenChange={() => {}} />);
     const input = screen.getByRole("combobox");
+    const labels = () => screen.queryAllByRole("option").map((option) => option.textContent ?? "");
+    const STATUS_REPORT = { kind: "report", title: "K-9 resurfacing status", href: "/reports/r1" };
 
-    type("report");
-    const pagesBefore = screen.getAllByRole("option").map((option) => option.textContent);
-    expect(pagesBefore.length).toBeGreaterThan(0);
-    const highlighted = input.getAttribute("aria-activedescendant");
+    type("status");
+    await act(async () => (await requestFor("status")).answer({ results: [STATUS_REPORT], unsearched: [] }));
+    await screen.findByRole("option", { name: /K-9 resurfacing status/ });
 
-    const asked = await requestFor("report");
+    // The row still matches, so it stays while the next answer is on its way,
+    // but it was ranked for other text: nothing is highlighted and Enter waits.
+    type("k-9");
+    expect(labels()).toEqual([expect.stringContaining("K-9 resurfacing status")]);
+    expect(input.getAttribute("aria-activedescendant")).toBeNull();
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(pushMock).not.toHaveBeenCalled();
+
     await act(async () =>
-      asked.answer({ results: [{ kind: "report", title: "Annual report", href: "/reports/r1" }], unsearched: [] })
+      (await requestFor("k-9")).answer({
+        results: [{ kind: "project", title: "K-9 freight corridor resurfacing", href: "/projects/p1" }, STATUS_REPORT],
+        unsearched: [],
+      })
     );
 
-    const after = screen.getAllByRole("option").map((option) => option.textContent);
-    expect(after.slice(0, pagesBefore.length)).toEqual(pagesBefore);
-    expect(after.at(-1)).toContain("Annual report");
-    expect(input.getAttribute("aria-activedescendant")).toBe(highlighted);
+    await waitFor(() =>
+      expect(labels()).toEqual([
+        expect.stringContaining("K-9 freight corridor resurfacing"),
+        expect.stringContaining("K-9 resurfacing status"),
+      ])
+    );
+    expect(input.getAttribute("aria-activedescendant")).toBe(screen.getAllByRole("option")[0].id);
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(pushMock).toHaveBeenCalledWith("/projects/p1");
+  });
 
-    // Typing on narrows the rows already shown at once, and the next answer
-    // adds below them instead of reordering what is on screen.
-    type("annual rep");
-    expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
-      expect.stringContaining("Annual report"),
-    ]);
-    const next = await requestFor("annual rep");
+  it("lists a matching record before pages unless the page's own name matches better", async () => {
+    autoAnswer = null;
+    render(<CommandPalette open onOpenChange={() => {}} />);
+    const input = screen.getByRole("combobox");
+    const labels = () => screen.queryAllByRole("option").map((option) => option.textContent ?? "");
+    const place = (name: string) => labels().findIndex((label) => label.startsWith(name));
+
+    type("plan");
+    const pagesAlone = labels().length;
+    expect(pagesAlone).toBeGreaterThan(5);
+
     await act(async () =>
-      next.answer({
+      (await requestFor("plan")).answer({
+        // Best first, as the server ranks them: starts with it, starts a word, inside a word.
         results: [
-          { kind: "plan", title: "Annual reporting plan", href: "/plans/p9" },
-          { kind: "report", title: "Annual report", href: "/reports/r1" },
+          { kind: "plan", title: "Plan for downtown", href: "/plans/a" },
+          { kind: "project", title: "Bike plan update", href: "/projects/b" },
+          { kind: "report", title: "Floodplain memo", href: "/reports/c" },
         ],
         unsearched: [],
       })
     );
-    expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
-      expect.stringContaining("Annual report"),
-      expect.stringContaining("Annual reporting plan"),
-    ]);
+
+    await waitFor(() => expect(labels()).toHaveLength(pagesAlone + 3));
+    // A record leads a page that matches no better ("Plans" also starts with it).
+    expect(place("Plan for downtown")).toBe(0);
+    expect(input.getAttribute("aria-activedescendant")).toBe(screen.getAllByRole("option")[0].id);
+    expect(place("Plans")).toBeLessThan(place("Bike plan update"));
+    expect(place("Bike plan update")).toBeLessThan(place("Land use plans"));
+    expect(place("Land use plans")).toBeLessThan(place("Floodplain memo"));
+    // Pages found only by a keyword or their group come after every name.
+    expect(place("Floodplain memo")).toBeLessThan(place("Programming cycles"));
+    expect(place("Floodplain memo")).toBeLessThan(place("Documents"));
+  });
+
+  it("opens a page named exactly what was typed at once, and keeps it first when names arrive", async () => {
+    autoAnswer = null;
+    render(<CommandPalette open onOpenChange={() => {}} />);
+    const input = screen.getByRole("combobox");
+
+    type("reports");
+    const first = screen.getAllByRole("option")[0];
+    expect(first.textContent).toContain("Reports");
+    expect(input.getAttribute("aria-activedescendant")).toBe(first.id);
+
+    await act(async () =>
+      (await requestFor("reports")).answer({
+        results: [{ kind: "plan", title: "Reports", href: "/plans/named-reports" }],
+        unsearched: [],
+      })
+    );
+
+    const options = await screen.findAllByRole("option");
+    expect(options.slice(0, 2).map((option) => option.textContent)).toEqual(["ReportsWorkspace", "ReportsPlan"]);
+    expect(input.getAttribute("aria-activedescendant")).toBe(options[0].id);
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(pushMock).toHaveBeenCalledWith("/reports");
+    expect(pushMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("highlights nothing while names are on their way, so Enter never opens a row that then moves", async () => {
+    autoAnswer = null;
+    render(<CommandPalette open onOpenChange={() => {}} />);
+    const input = screen.getByRole("combobox");
+
+    // "Reports" is first for now, but a record that starts with "report" will lead it.
+    type("report");
+    expect(screen.getAllByRole("option")[0].textContent).toContain("Reports");
+    expect(input.getAttribute("aria-activedescendant")).toBeNull();
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(pushMock).not.toHaveBeenCalled();
+
+    // A row the planner picks is followed wherever the answer moves it.
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    await act(async () =>
+      (await requestFor("report")).answer({
+        results: [{ kind: "report", title: "Report on transit", href: "/reports/r1" }],
+        unsearched: [],
+      })
+    );
+
+    const options = await screen.findAllByRole("option");
+    expect(options[0].textContent).toContain("Report on transit");
+    expect(options[1].textContent).toContain("Reports");
+    expect(input.getAttribute("aria-activedescendant")).toBe(options[1].id);
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(pushMock).toHaveBeenCalledWith("/reports");
+    expect(pushMock).toHaveBeenCalledTimes(1);
   });
 
   it("says a search failed instead of saying nothing was found, keeps the text, and can try again", async () => {
