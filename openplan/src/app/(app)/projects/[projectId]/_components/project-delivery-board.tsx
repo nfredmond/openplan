@@ -195,7 +195,7 @@ export function ProjectDeliveryBoard({
           <div className="module-summary-card">
             <p className="module-summary-label">Pending submittals</p>
             <p className="module-summary-value">{atLeast(projectControlsSummary.pendingSubmittalCount, truncated?.submittals)}</p>
-            <p className="module-summary-detail">{projectControlsSummary.overdueSubmittalCount} overdue for review or agency response.</p>
+            <p className="module-summary-detail">{projectControlsSummary.overdueSubmittalCount} overdue to send.</p>
           </div>
           <div className="module-summary-card">
             <p className="module-summary-label">Overdue controls</p>
@@ -211,7 +211,10 @@ export function ProjectDeliveryBoard({
             <p className="module-summary-label">Control deadlines</p>
             <p className="module-summary-value">{projectControlsSummary.deadlineSummary.totalCount}</p>
             <p className="module-summary-detail">
-              {projectControlsSummary.deadlineSummary.overdueCount} overdue · {projectControlsSummary.deadlineSummary.upcomingCount} upcoming.
+              {projectControlsSummary.deadlineSummary.overdueCount} overdue · {projectControlsSummary.deadlineSummary.upcomingCount} upcoming
+              {projectControlsSummary.deadlineSummary.withReviewerCount > 0
+                ? ` · ${projectControlsSummary.deadlineSummary.withReviewerCount} with reviewer`
+                : ""}.
             </p>
           </div>
         </div>
@@ -344,7 +347,10 @@ export function ProjectDeliveryBoard({
               <StatusBadge tone={projectControlsSummary.deadlineSummary.overdueCount > 0 ? "danger" : "info"}>
                 {projectControlsSummary.deadlineSummary.overdueCount > 0
                   ? `${projectControlsSummary.deadlineSummary.overdueCount} overdue`
-                  : `${projectControlsSummary.deadlineSummary.upcomingCount} upcoming`}
+                  : projectControlsSummary.deadlineSummary.upcomingCount === 0 &&
+                      projectControlsSummary.deadlineSummary.withReviewerCount > 0
+                    ? `${projectControlsSummary.deadlineSummary.withReviewerCount} with reviewer`
+                    : `${projectControlsSummary.deadlineSummary.upcomingCount} upcoming`}
               </StatusBadge>
             </div>
             <div className="mt-4 space-y-3">

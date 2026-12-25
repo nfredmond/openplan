@@ -54,8 +54,8 @@ export default async function MyWorkPage({
   }
 
   const { membership, options: workspaceOptions } = await loadWorkspaceContext(supabase, user.id);
-  const participantWork=await loadParticipantWork(supabase);
   if (!membership) {
+    const participantWork=await loadParticipantWork(supabase);
     if(!participantWork.complete||participantWork.rows.length)return <ContractParticipantWork work={participantWork} standalone/>;
     return (
       <WorkspaceMembershipRequired
@@ -73,28 +73,25 @@ export default async function MyWorkPage({
   const scope = normalizeMyWorkScope((await searchParams)?.scope);
 
   const reads = new ReadFailureLog();
-  const roster = await loadProjectAssigneeRoster(
-    createServiceRoleClient(),
-    user.id,
-    workspaceId,
-    reads
-  );
-
-  // Grant, award and plan dates land on the workspace's day, the same calendar
-  // the dashboard and the reminder digest use. A failed read answers UTC.
-  const { timeZone } = await loadWorkspaceCalendar(supabase, workspaceId);
-  const work = await loadMyWork(supabase, {
-    workspaceId,
-    userId: user.id,
-    scope,
-    roster,
-    timeZone,
-    readOnly: isViewer,
-  });
-  const otherDecisionPackageWork = await loadOtherWorkspaceDecisionPackageWork(supabase, {
-    currentWorkspaceId: workspaceId,
-    workspaces: workspaceOptions,
-  });
+  const loadQueue = async () => {
+    const [roster, { timeZone }] = await Promise.all([
+      loadProjectAssigneeRoster(createServiceRoleClient(), user.id, workspaceId, reads),
+      // Grant, award and plan dates land on the workspace's day, the same calendar
+      // the dashboard and the reminder digest use. A failed read answers UTC.
+      loadWorkspaceCalendar(supabase, workspaceId),
+    ]);
+    const work = await loadMyWork(supabase, { workspaceId, userId: user.id, scope, roster, timeZone, readOnly: isViewer });
+    return { roster, timeZone, work };
+  };
+  // Only the queue needs the roster and the calendar, so nothing else waits for them.
+  const [{ roster, timeZone, work }, participantWork, otherDecisionPackageWork] = await Promise.all([
+    loadQueue(),
+    loadParticipantWork(supabase),
+    loadOtherWorkspaceDecisionPackageWork(supabase, {
+      currentWorkspaceId: workspaceId,
+      workspaces: workspaceOptions,
+    }),
+  ]);
 
   // See the header: one sentence, not two. `ReadFailureLog` has no merge, and
   // replaying is honest — the labels and messages are the queue's own.

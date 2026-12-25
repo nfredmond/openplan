@@ -51,6 +51,27 @@ function buildNavGroups(): CartographicRailGroup[] {
   }));
 }
 
+/**
+ * Opening camera for the shell backdrop when the workspace has no mapped
+ * features to frame yet. Read here so the client backdrop never fetches
+ * geography ad hoc, and only the bbox columns are selected — the stored
+ * boundary geometry can be megabytes and would ride the RSC payload of every
+ * (app) page for a camera that needs four numbers. An error (column missing
+ * because the migration has not been applied) frames neutrally.
+ */
+async function readHomeMapView(supabase: Awaited<ReturnType<typeof createClient>>, workspaceId: string) {
+  const { data, error } = await supabase
+    .from("workspaces")
+    .select("home_geography_source, home_min_lon, home_min_lat, home_max_lon, home_max_lat")
+    .eq("id", workspaceId)
+    .maybeSingle();
+  if (error) return null;
+  // Derived against the helper's reference viewport rather than the real
+  // backdrop size, which is unknowable on the server. It errs wide, so the
+  // whole home geography stays on screen instead of being cropped.
+  return deriveHomeMapView(parseWorkspaceHomeGeography(data));
+}
+
 export async function CartographicShell({ children }: { children: React.ReactNode }) {
   const supabase = await createClient();
   const {
@@ -67,26 +88,8 @@ export async function CartographicShell({ children }: { children: React.ReactNod
     isAuthenticated: Boolean(user),
   });
 
-  // Opening camera for the shell backdrop when the workspace has no mapped
-  // features to frame yet. Read here so the client backdrop never fetches
-  // geography ad hoc, and only the bbox columns are selected — the stored
-  // boundary geometry can be megabytes and would ride the RSC payload of every
-  // (app) page for a camera that needs four numbers. An error (column missing
-  // because the migration has not been applied) leaves `data` null, which
-  // parses to null, which frames neutrally.
-  const homeGeographyRow = membership
-    ? (
-        await supabase
-          .from("workspaces")
-          .select("home_geography_source, home_min_lon, home_min_lat, home_max_lon, home_max_lat")
-          .eq("id", membership.workspace_id)
-          .maybeSingle()
-      ).data
-    : null;
-  // Derived against the helper's reference viewport rather than the real
-  // backdrop size, which is unknowable on the server. It errs wide, so the
-  // whole home geography stays on screen instead of being cropped.
-  const homeMapView = deriveHomeMapView(parseWorkspaceHomeGeography(homeGeographyRow));
+  // Not awaited: only the Aerial map uses it, so no other page waits for it.
+  const homeMapView = membership ? readHomeMapView(supabase, membership.workspace_id) : null;
 
   const membershipPending = shellState.membershipStatus === "not_provisioned";
   // A first-run user with no workspace gets a focused self-serve onboarding
