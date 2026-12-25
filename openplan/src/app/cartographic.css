@@ -949,6 +949,23 @@ html.dark .op-cart-zoom button:hover {
 .op-cart-account__signout:hover {
   color: var(--ink);
 }
+.op-cart-account__actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+.op-cart-account__actions .op-cart-account__signout {
+  display: inline-flex;
+  align-items: center;
+}
+/* The header of a narrow window has no width to spare, so the two actions
+   stack inside its 64px. */
+.op-cart-mobile-account .op-cart-account__actions {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
+}
 
 /* The desktop account card is hidden on narrow screens. Keep its action
    reachable beside the appearance controls instead. */
@@ -1417,7 +1434,7 @@ body[data-surface-wide="true"] .op-cart-legend:focus-within {
     display: block;
   }
   .op-cart-mobile-account .op-cart-account__signout {
-    min-height: 40px;
+    min-height: 28px;
   }
 }
 
@@ -2605,5 +2622,46 @@ body[data-page-flush="true"] .op-cart-shell .op-cart-surface__body > .analysis-e
   .portal-map-layout > section:has(#portal-sheet-toggle:checked) {
     max-height: none;
     overflow: visible;
+  }
+}
+
+/* A printed sheet that is its page's own content (Project status report). On
+   screen the surface is fixed and scrolls inside itself, so paper got the first
+   screenful and nothing after it. In print the sheet goes back into the normal
+   flow, in black on white, and runs to as many pages as it needs. */
+@media print {
+  body:has(.module-page > .safety-print-sheet) {
+    background: #ffffff !important;
+  }
+  body:has(.module-page > .safety-print-sheet) .op-cart-shell > :not(.op-cart-surface),
+  body:has(.module-page > .safety-print-sheet) .op-cart-surface > :not(.op-cart-surface__body),
+  body:has(.module-page > .safety-print-sheet) .module-page > :not(.safety-print-sheet) {
+    display: none !important;
+  }
+  body:has(.module-page > .safety-print-sheet) :is(.op-cart-shell, .op-cart-surface, .op-cart-surface__body, .module-page, .safety-print-sheet) {
+    display: block !important;
+    position: static !important;
+    min-height: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    backdrop-filter: none !important;
+  }
+  .module-page > .safety-print-sheet * {
+    color: #000000 !important;
+    background-color: transparent !important;
+    border-color: #999999 !important;
+    box-shadow: none !important;
+  }
+  .module-page > .safety-print-sheet :is(.module-section-surface, [class*="overflow-x-"]) {
+    padding: 0;
+    border: 0;
+    overflow: visible;
+  }
+  .module-page > .safety-print-sheet table {
+    min-width: 0;
+    font-size: 9pt;
+  }
+  .module-page > .safety-print-sheet tr {
+    break-inside: avoid;
   }
 }

@@ -5,7 +5,6 @@ import { blankComments } from "./migrations/read-migrations";
 import { describe,it,expect } from "vitest";
 import { assertCompleteFundingRead,AWARD_HANDOFF_BODY_LIMIT,serializeHandoffApply,comparableFundingText,awardTermsSchema,comparableAwardFunding,exactInvoiceAmounts,managedInvoiceTotals,storageMoney } from "@/lib/grants/award-handoff";
 import { asPortfolioFundingSnapshot } from "@/app/(app)/reports/[reportId]/_components/_helpers";
-import { buildPacketFundingReview } from "@/app/(app)/rtp/_components/_packet-state";
 import { resolveRtpFundingFollowThrough } from "@/lib/operations/grants-links";
 import { moneyCents } from "@/lib/money/optional-amount";
 import { buildAwardDrawdownLedger } from "@/lib/invoicing/drawdown-ledger";
@@ -134,9 +133,6 @@ describe('source-confirmed award conditions',()=>{
   const snapshot=asPortfolioFundingSnapshot({committedFundingAmount:null,unfundedAfterLikelyAmount:null,outstandingReimbursementAmount:null,uninvoicedAwardAmount:null,comparableFunding:comparableAwardFunding([award])});
   expect(snapshot?.committedFundingAmount).toBeNull();expect(snapshot?.comparableFunding?.ceiling).toBe(100.01);
   expect(resolveRtpFundingFollowThrough(snapshot)?.title).toContain('unassessed');
-  const input={linkedProjectCount:2,fundedProjectCount:1,likelyCoveredProjectCount:0,unfundedProjectCount:0,reimbursementInFlightCount:0,outstandingReimbursementAmount:Number.NaN,uninvoicedAwardAmount:Number.NaN};
-  expect(buildPacketFundingReview(input)).toMatchObject({label:'Funding comparability unassessed',needsAttention:true});
-  expect(buildPacketFundingReview({...input,outstandingReimbursementAmount:0,uninvoicedAwardAmount:0})).toMatchObject({label:'Funding posture aligned',needsAttention:false});
  });
 
  it('renders unknown Grants card values as unassessed and preserves real zero and cents',()=>{

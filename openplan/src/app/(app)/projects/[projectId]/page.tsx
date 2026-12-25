@@ -60,6 +60,7 @@ import {
   type ProjectRecordLaneSupabaseLike,
 } from "./_components/_record-lanes";
 import { ProjectUnreadableNotice } from "./_components/project-unreadable-notice";
+import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { ProjectBudgetPanel } from "./_components/project-budget-panel";
 import { ProjectFundingPanel } from "./_components/project-funding-panel";
 import { ProjectDeliveryBoard } from "./_components/project-delivery-board";
@@ -150,7 +151,7 @@ export default async function ProjectDetailPage({
   // restricts this SELECT to workspaces the caller is a member of, so a
   // non-member gets no row and falls through to notFound() below. There is no
   // separate "must equal my CURRENT workspace" check — that older gate stranded
-  // every project outside the newest-first current workspace (all of a
+  // every project outside the current workspace (all of a
   // multi-workspace member's other projects, and every project created before
   // the workspace-per-project fork was removed). Access = membership of the
   // project's own workspace, which RLS enforces; the page scopes every
@@ -414,6 +415,7 @@ export default async function ProjectDetailPage({
     submittals,
     submittalsPending: projectSubmittalsPending,
     submittalsReadFailed: projectSubmittalsReadFailed,
+    truncated: scheduleTruncated,
   } = await loadProjectScheduleLanes(
     supabase as unknown as ProjectRecordLaneSupabaseLike,
     project.id,
@@ -442,9 +444,8 @@ export default async function ProjectDetailPage({
       .filter((summary): summary is DeliverableBudgetSummary & { deliverableId: string } => Boolean(summary.deliverableId))
       .map((summary) => [summary.deliverableId, summary])
   );
-  // The board and timeline keep their original six-row recency window; the
-  // budget snapshot above deliberately sees the full deliverable list.
-  const deliverables = budgetInputs.deliverables.slice(0, 6);
+  // The board lists every deliverable and the timeline takes its own window.
+  const deliverables = budgetInputs.deliverables;
   const deliverableReadState = projectDeliverableReadState(budgetInputs);
 
   // WHO IS ON THIS TEAM, so an assignee id on a deliverable, milestone,
@@ -471,6 +472,7 @@ export default async function ProjectDetailPage({
     issuesReadFailed,
     decisionsReadFailed,
     meetingsReadFailed,
+    truncated: recordTruncated,
   } = await loadProjectRecordLanes(
     supabase as unknown as ProjectRecordLaneSupabaseLike,
     project.id,
@@ -1233,6 +1235,7 @@ export default async function ProjectDetailPage({
             deliverableReadState,
             openRiskCount,
             openIssueCount,
+            countsTruncated: { ...scheduleTruncated, ...recordTruncated },
             kbDocumentCount: documentsLane.kbCount,
             reportRecordCount,
             reportListReadState: projectReportsPending ? "pending" : projectReportLane.failed ? "unreadable" : "readable",
@@ -1293,6 +1296,8 @@ export default async function ProjectDetailPage({
             submittals={submittals}
             submittalsReadFailed={projectSubmittalsReadFailed}
             prioritizedSubmittals={prioritizedSubmittals}
+            truncated={scheduleTruncated}
+            calendar={await loadWorkspaceCalendar(supabase, project.workspace_id)}
             invoicesReadFailed={projectInvoicesReadFailed}
             deliverables={deliverables}
             deliverableReadState={deliverableReadState}
@@ -1407,6 +1412,7 @@ export default async function ProjectDetailPage({
             issuesReadFailed={issuesReadFailed}
             decisionsReadFailed={decisionsReadFailed}
             meetingsReadFailed={meetingsReadFailed}
+            truncated={recordTruncated}
             assigneeRoster={assigneeRoster}
           />
 
