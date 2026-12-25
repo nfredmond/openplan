@@ -60,11 +60,13 @@ describe("who may see a contract's invoice balances", () => {
 
 describe("the balance under an invoice", () => {
   const render = async () => renderToStaticMarkup(await InvoiceBalance({ engagementId: "engagement-1", invoiceId: "invoice-1" }));
+  const settlementLink = '<a href="/invoicing/engagements/engagement-1?tab=settlement">Review invoice settlement</a>';
 
   it("shows money the way the rest of the page does", async () => {
     mocks.contractAccess.mockResolvedValue(allowed("finance"));
     const html = await render();
     expect(html).toContain("Documented open balance $4,032.45; currently due $1,000.00; retained $403.25; disputed $0.00.");
+    expect(html).toContain(settlementLink);
     expect(html).not.toContain("USD");
   });
 
@@ -76,17 +78,21 @@ describe("the balance under an invoice", () => {
     expect(html).not.toContain("$");
   });
 
-  it("tells a person without access that it is access", async () => {
-    mocks.contractAccess.mockResolvedValue(refused);
-    const html = await render();
-    expect(html).toContain("You do not have access to this contract&#x27;s invoice balance.");
-    expect(html).not.toContain("unassessed");
-  });
+  it.each([["a refused reader", refused], ["a member without a finance role on the contract", allowed("staff")]])(
+    "tells %s that it is access, and offers no settlement link", async (_label, access) => {
+      mocks.contractAccess.mockResolvedValue(access);
+      const html = await render();
+      expect(html).toContain("You do not have access to this contract&#x27;s invoice balance.");
+      expect(html).not.toContain("unassessed");
+      // The settlement page answers a refused reader with a 404.
+      expect(html).not.toContain("<a");
+    });
 
   it("says unassessed only when that is the reason", async () => {
     mocks.contractAccess.mockResolvedValue(failed);
     const html = await render();
     expect(html).toContain("Documented settlement balance is unassessed.");
+    expect(html).toContain(settlementLink);
     expect(html).not.toContain("access");
   });
 });
