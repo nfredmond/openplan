@@ -481,7 +481,7 @@ describe("participation heat map", () => {
   it("keeps the Mapbox style when a key is set", async () => {
     useMapboxKey();
     await renderMap();
-    expectMapbox(lastFakeMap(), MAPBOX_DARK);
+    expectMapbox(await waitForMap(), MAPBOX_DARK);
   });
 
   it("says the browser could not start it when MapLibre fails", async () => {
