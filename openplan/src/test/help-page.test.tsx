@@ -75,6 +75,22 @@ describe("HelpPage", () => {
     }
   });
 
+  it("does not say the dashboard checklist tracks every step listed here", () => {
+    const checklist = readFileSync(
+      path.join(process.cwd(), "src/components/onboarding/first-run-checklist.tsx"),
+      "utf8",
+    );
+    // The checklist has no report step, so "the same steps" would be untrue.
+    const untracked = NEW_WORKSPACE_GETTING_STARTED_STEPS.filter(
+      (step) => !checklist.includes(`"${step.href}"`),
+    ).map((step) => step.href);
+    expect(untracked).toEqual(["/reports"]);
+
+    render(<HelpPage />);
+    expect(screen.getByText("In order. The dashboard checklist tracks the main ones.")).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(/tracks (?:the same|all|every|each)/i);
+  });
+
   it("links the operator guides on GitHub", () => {
     render(<HelpPage />);
 

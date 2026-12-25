@@ -73,7 +73,7 @@ export default function HelpPage() {
           <div className="module-section-heading">
             <h2 className="module-section-title">Getting started</h2>
             <p className="module-section-description">
-              In order. The dashboard checklist tracks the same steps.
+              In order. The dashboard checklist tracks the main ones.
             </p>
           </div>
         </div>
