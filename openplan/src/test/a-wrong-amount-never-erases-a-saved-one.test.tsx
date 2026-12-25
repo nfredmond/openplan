@@ -131,15 +131,31 @@ describe("a project's funding need", () => {
     );
     expect(need).toHaveValue("2,600,000");
     expect(need).toHaveAttribute("aria-invalid", "true");
+    expect(need).toHaveFocus();
     expect(screen.getByLabelText("Local match need")).not.toHaveAttribute("aria-invalid");
   });
 
   it("refuses a negative local match on its own", () => {
     mount();
-    fireEvent.change(screen.getByLabelText("Local match need"), { target: { value: "-1" } });
+    const match = screen.getByLabelText("Local match need");
+    fireEvent.change(match, { target: { value: "-1" } });
     save();
     expect(transport).not.toHaveBeenCalled();
     expect(screen.getByRole("alert")).toHaveTextContent("The local match need cannot be less than zero.");
+    expect(match).toHaveFocus();
+  });
+
+  it("gives both reasons when both amounts are wrong, and focuses the first", () => {
+    mount();
+    const need = screen.getByLabelText("Funding need");
+    fireEvent.change(need, { target: { value: "$2600000" } });
+    fireEvent.change(screen.getByLabelText("Local match need"), { target: { value: "-1" } });
+    save();
+    expect(transport).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Give the funding need as a plain number, with no commas or currency sign. The local match need cannot be less than zero."
+    );
+    expect(need).toHaveFocus();
   });
 
   it("saves a plain figure and still clears a box the planner emptied", async () => {

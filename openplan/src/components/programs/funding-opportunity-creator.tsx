@@ -69,11 +69,10 @@ type OpportunityValues = {
  * opening the flow already picks up today's defaults. An effect that copies a
  * prop into state is exactly what a flow that seeds at open time does not need.
  *
- * AN AMOUNT THAT IS NOT A NUMBER NOW SAYS SO. `toOptionalNumber` returns
- * `undefined` for anything unparseable or negative, which is correct for the
- * payload and was silent on the screen: a planner typing "1,000,000" got a
- * saved opportunity with NO expected award and nothing telling them why. The
- * step checks it before submitting; the payload helper is unchanged.
+ * AN AMOUNT THAT IS NOT A NUMBER SAYS SO. The step reads the box with
+ * `readTypedAmount` and refuses a wrong entry before submitting. Read loosely,
+ * "1,000,000" was once saved with no expected award and later as 1, with
+ * nothing telling the planner. The payload carries the same reading.
  */
 export function FundingOpportunityCreator({
   programs,

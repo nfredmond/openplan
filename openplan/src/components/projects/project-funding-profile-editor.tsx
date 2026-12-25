@@ -51,7 +51,9 @@ export function ProjectFundingProfileEditor({
     const match = readTypedAmount(localMatchNeedAmount, "local match need");
     setRefused({ need: !need.ok, match: !match.ok });
     if (!need.ok || !match.ok) {
-      setError(!need.ok ? need.message : !match.ok ? match.message : null);
+      // Both reasons when both are wrong, and the keyboard goes to the first.
+      setError([need, match].flatMap((amount) => (amount.ok ? [] : [amount.message])).join(" "));
+      document.getElementById(need.ok ? "project-local-match-need-amount" : "project-funding-need-amount")?.focus();
       return;
     }
     setIsSaving(true);
