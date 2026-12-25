@@ -138,8 +138,8 @@ export function InvitationDecision({
       </dl>
 
       <p className="mt-4 text-sm leading-6 text-muted-foreground">
-        Accepting adds your account to this workspace with the role above. Nothing is shared with the
-        workspace until you accept.
+        Accepting adds your account to this workspace with the role above. Nothing is shared with it
+        until you accept.
       </p>
 
       {error ? (
