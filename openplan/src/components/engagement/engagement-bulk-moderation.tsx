@@ -12,6 +12,7 @@ export type BulkItem = {
   campaign_id: string;
   category_id: string | null;
   title: string | null;
+  body?: string | null;
   status: string;
   source_type: string;
   updated_at: string;
@@ -21,6 +22,67 @@ type CategoryOption = {
   id: string;
   label: string;
 };
+
+/** Longer than this, or on several lines, and the two-line preview hides some of the comment. */
+const PREVIEW_CHARS = 80;
+
+/** What a reviewer recognizes a comment by: its title, else what the resident wrote. */
+function commentText(item: BulkItem): string {
+  return item.title?.trim() || item.body?.trim() || "No comment text";
+}
+
+function commentName(item: BulkItem): string {
+  const text = commentText(item).replace(/\s+/g, " ");
+  return text.length > PREVIEW_CHARS ? `${text.slice(0, PREVIEW_CHARS).trimEnd()}…` : text;
+}
+
+function BulkRow({
+  item,
+  topic,
+  selected,
+  onToggle,
+}: {
+  item: BulkItem;
+  topic: string;
+  selected: boolean;
+  onToggle: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const headline = commentText(item);
+  const body = item.title?.trim() ? item.body?.trim() ?? "" : "";
+  const hidesText = [headline, body].some((text) => text.length > PREVIEW_CHARS || text.includes("\n"));
+  const textClass = `min-w-0 break-words ${open ? "whitespace-pre-wrap" : "line-clamp-2"}`;
+
+  return (
+    <li className={`border-b border-border/40 px-3 py-2 text-sm transition last:border-b-0 hover:bg-accent/30 ${selected ? "bg-primary/5" : ""}`}>
+      <label className="flex cursor-pointer items-start gap-3">
+        <input type="checkbox" checked={selected} onChange={onToggle} className="mt-1 h-3.5 w-3.5 shrink-0 rounded border-border" />
+        <span dir="auto" className={`flex-1 ${textClass}`}>{headline}</span>
+        <StatusBadge tone={engagementStatusTone(item.status)} className="shrink-0">
+          {titleizeEngagementValue(item.status)}
+        </StatusBadge>
+      </label>
+      {/* Outside the label, so reading a comment never selects it. */}
+      <div className="pl-7">
+        {body ? <p dir="auto" className={`text-muted-foreground ${textClass}`}>{body}</p> : null}
+        <div className="flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground">
+          <span>{topic}</span>
+          {hidesText ? (
+            <button
+              type="button"
+              aria-expanded={open}
+              aria-label={`${open ? "Show less of" : "Read all of"} ${commentName(item)}`}
+              onClick={() => setOpen(!open)}
+              className="py-1 font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {open ? "Show less" : "Read all"}
+            </button>
+          ) : null}
+        </div>
+      </div>
+    </li>
+  );
+}
 
 export function EngagementBulkModeration({
   campaignId,
@@ -38,6 +100,7 @@ export function EngagementBulkModeration({
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<string | null>(null);
+  const [failures, setFailures] = useState<{ id: string; name: string; message: string }[]>([]);
 
   const pendingItems = items.filter((i) => i.status === "pending");
   const flaggedItems = items.filter((i) => i.status === "flagged");
@@ -74,13 +137,16 @@ export function EngagementBulkModeration({
     }
     setError(null);
     setResult(null);
+    setFailures([]);
     setIsProcessing(true);
 
     let successCount = 0;
-    let failCount = 0;
+    const failed: { id: string; name: string; message: string }[] = [];
 
     // Process in serial to avoid overwhelming the API
     for (const itemId of selectedIds) {
+      const item = items.find((candidate) => candidate.id === itemId);
+      const fail = (message: string) => failed.push({ id: itemId, name: item ? commentName(item) : "A comment", message });
       try {
         const response = await fetch(`/api/engagement/campaigns/${campaignId}/items/${itemId}`, {
           method: "PATCH",
@@ -91,20 +157,22 @@ export function EngagementBulkModeration({
         if (response.ok) {
           successCount++;
         } else {
-          failCount++;
+          const payload = (await response.json().catch(() => null)) as { error?: string } | null;
+          fail(payload?.error || "This change was not saved. Try again.");
         }
       } catch {
-        failCount++;
+        fail("The server did not answer. Check this comment before trying again.");
       }
     }
 
     setIsProcessing(false);
-    setResult(`Updated ${successCount} item${successCount === 1 ? "" : "s"} to ${titleizeEngagementValue(newStatus)}.${failCount > 0 ? ` ${failCount} failed.` : ""}`);
+    setResult(`Updated ${successCount} item${successCount === 1 ? "" : "s"} to ${titleizeEngagementValue(newStatus)}.${failed.length > 0 ? ` ${failed.length} failed.` : ""}`);
+    setFailures(failed);
     setSelectedIds(new Set());
     router.refresh();
   }
 
-  if (pendingItems.length === 0 && flaggedItems.length === 0) {
+  if (pendingItems.length === 0 && flaggedItems.length === 0 && !result) {
     return null;
   }
 
@@ -148,32 +216,17 @@ export function EngagementBulkModeration({
         )}
       </div>
 
-      <div className="mt-4 max-h-64 overflow-y-auto rounded-xl border border-border/70">
+      <ul className="mt-4 max-h-96 overflow-y-auto rounded-xl border border-border/70">
         {[...pendingItems, ...flaggedItems].map((item) => (
-          <label
+          <BulkRow
             key={item.id}
-            className={`flex cursor-pointer items-center gap-3 border-b border-border/40 px-3 py-2 text-sm transition last:border-b-0 hover:bg-accent/30 ${
-              selectedIds.has(item.id) ? "bg-primary/5" : ""
-            }`}
-          >
-            <input
-              type="checkbox"
-              checked={selectedIds.has(item.id)}
-              onChange={() => toggleItem(item.id)}
-              className="h-3.5 w-3.5 rounded border-border"
-            />
-            <StatusBadge tone={engagementStatusTone(item.status)} className="shrink-0">
-              {titleizeEngagementValue(item.status)}
-            </StatusBadge>
-            <span className="truncate">
-              {item.title || "Untitled"}
-            </span>
-            <span className="ml-auto shrink-0 text-xs text-muted-foreground">
-              {item.category_id ? categories.find((c) => c.id === item.category_id)?.label ?? "Categorized" : "Uncategorized"}
-            </span>
-          </label>
+            item={item}
+            topic={item.category_id ? categories.find((c) => c.id === item.category_id)?.label ?? "Categorized" : "Uncategorized"}
+            selected={selectedIds.has(item.id)}
+            onToggle={() => toggleItem(item.id)}
+          />
         ))}
-      </div>
+      </ul>
 
       {selectedIds.size > 0 && (
         <div className="mt-4 flex flex-wrap gap-2">
@@ -214,6 +267,13 @@ export function EngagementBulkModeration({
       )}
       {result && (
         <p role="status" className="mt-3 text-sm text-[color:var(--pine)]">{result}</p>
+      )}
+      {failures.length > 0 && (
+        <ul aria-label="Comments that were not updated" className="mt-2 space-y-1 text-sm text-destructive">
+          {failures.map((failure) => (
+            <li key={failure.id} className="break-words">{failure.name}: {failure.message}</li>
+          ))}
+        </ul>
       )}
     </article>
   );
