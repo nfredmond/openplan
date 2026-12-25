@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Copy, FileText, Globe, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useBrowserOrigin } from "@/lib/ui/use-browser-origin";
 
 /**
  * PUBLISH THE OVERSIGHT RECORD, and download a year of it.
@@ -49,8 +50,8 @@ export function MeasurePublicShareControl({
   const [statementYear, setStatementYear] = useState(fiscalYearLabels[0] ?? "");
 
   const publicPath = token ? `/measure/${token}` : null;
-  const publicUrl =
-    publicPath && typeof window !== "undefined" ? `${window.location.origin}${publicPath}` : publicPath;
+  const origin = useBrowserOrigin();
+  const publicUrl = publicPath ? `${origin}${publicPath}` : null;
 
   async function toggle(next: boolean) {
     setSaving(true);

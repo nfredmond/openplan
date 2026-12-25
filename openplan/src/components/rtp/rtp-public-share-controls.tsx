@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Copy, Globe, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useBrowserOrigin } from "@/lib/ui/use-browser-origin";
 
 export function RtpPublicShareControls({
   rtpCycleId,
@@ -25,7 +26,8 @@ export function RtpPublicShareControls({
   const [error, setError] = useState<string | null>(null);
 
   const publicPath = token ? `/plan/${token}` : null;
-  const publicUrl = publicPath && typeof window !== "undefined" ? `${window.location.origin}${publicPath}` : publicPath;
+  const origin = useBrowserOrigin();
+  const publicUrl = publicPath ? `${origin}${publicPath}` : null;
   // The two public surfaces the same token opens. Both are emitted here because
   // this component is the ONLY producer of a public plan URL in the product —
   // a page nothing links to is a page nobody can reach, however complete it is.
