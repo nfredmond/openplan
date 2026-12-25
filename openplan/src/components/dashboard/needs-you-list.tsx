@@ -14,12 +14,14 @@ export function NeedsYouList({
   failedSentence,
   incompleteSentence,
   moreHref,
+  emptySentence = "Nothing is waiting on anyone here.",
 }: {
   items: readonly NeedsYouItem[];
   limit: number;
   failedSentence: string | null;
   incompleteSentence: string | null;
   moreHref: string;
+  emptySentence?: string;
 }) {
   const shown = items.slice(0, limit);
   const remaining = items.length - shown.length;
@@ -50,7 +52,7 @@ export function NeedsYouList({
           ) : null}
         </>
       ) : failedSentence || incompleteSentence ? null : (
-        <p className="dashboard-empty">Nothing is waiting on anyone here.</p>
+        <p className="dashboard-empty">{emptySentence}</p>
       )}
 
       {incompleteSentence ? <p className="dashboard-note">{incompleteSentence}</p> : null}

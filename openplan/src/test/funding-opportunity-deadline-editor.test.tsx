@@ -16,7 +16,7 @@ const props = {
   closesAt: "2026-10-19T18:23:45.123456Z", decisionDueAt: "2026-10-20T13:15:32.654321Z",
 };
 const closing = "Application closing deadline";
-const decision = "Pursue-or-skip decision deadline";
+const decision = "Grant decision deadline";
 const response = (body: unknown, status = 200) => ({ ok: status >= 200 && status < 300, status, json: async () => body });
 const saved = (values = props) => ({ id: values.opportunityId, workspace_id: values.workspaceId, closes_at: values.closesAt, decision_due_at: values.decisionDueAt });
 let membership = { workspaceId: props.workspaceId, role: "member" };

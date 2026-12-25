@@ -35,7 +35,7 @@ describe("award reader fixture contracts", () => {
     expect(db.funding_awards.some((row) => row.id === AWARD_MIRRORED)).toBe(true);
     expect(selects.active_project_milestones).toContain("projects!inner");
     expect(selects.active_project_submittals).toContain("projects!inner");
-    expect(selects.legacy_calendar_funding_awards).toContain("closure_basis");
+    expect(selects.funding_awards).toContain("closure_basis");
   });
 
   it("can fail the active milestone view independently of its retained base table", async () => {

@@ -15,8 +15,11 @@ import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import {
   PROJECT_DELIVERY_PHASES,
   PROJECT_DELIVERY_PHASE_LABELS,
+  PROJECT_NAME_MAX_LENGTH,
+  PROJECT_PLAN_TYPE_MAX_LENGTH,
   PROJECT_STATUSES,
   PROJECT_PLAN_TYPE_OPTIONS,
+  PROJECT_SUMMARY_MAX_LENGTH,
   PROJECT_STATUS_LABELS,
   projectPlanTypeLabel,
   type ProjectDeliveryPhase,
@@ -397,7 +400,7 @@ export function ProjectIdentityEditor({
               id="project-name"
               value={name}
               onChange={(event) => setName(event.target.value)}
-              maxLength={120}
+              maxLength={PROJECT_NAME_MAX_LENGTH}
               required
             />
           </div>
@@ -410,7 +413,7 @@ export function ProjectIdentityEditor({
               id="project-summary"
               value={summary}
               onChange={(event) => setSummary(event.target.value)}
-              maxLength={2000}
+              maxLength={PROJECT_SUMMARY_MAX_LENGTH}
               rows={3}
             />
           </div>
@@ -460,7 +463,7 @@ export function ProjectIdentityEditor({
               value={planType}
               onChange={(event) => setPlanType(event.target.value)}
               list="project-plan-type-options"
-              maxLength={80}
+              maxLength={PROJECT_PLAN_TYPE_MAX_LENGTH}
             />
             {/* Suggestions, not a closed list: the column has no CHECK because
                 the kinds of plan an agency runs vary by agency and country. */}

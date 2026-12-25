@@ -7,6 +7,7 @@ import {
   useAerialOrthoLayers,
 } from "@/components/cartographic/aerial-ortho-layer-context";
 import { AerialOrthoLayersPanel } from "@/components/cartographic/aerial-ortho-layers-panel";
+import { useAerialOrthoMapBinding } from "@/components/cartographic/use-aerial-ortho-map-binding";
 import type { AerialOrthoCatalog } from "@/lib/aerial/ortho-map-layers";
 
 const WORKSPACE_ID = "11111111-1111-4111-8111-111111111111";
@@ -57,6 +58,12 @@ function FocusProbe() {
   return <output data-testid="aerial-focus-request">{focusRequest?.custodyId ?? "none"}</output>;
 }
 
+/** The public portal preview draws a map inside the signed-in shell, without workspace imagery. */
+function MapWithoutPrivateImagery() {
+  useAerialOrthoMapBinding({ mapRef: { current: null }, ready: false, enabled: false, resolveAnchorLayerId: () => undefined });
+  return null;
+}
+
 describe("aerial orthophoto layer selection", () => {
   beforeEach(() => {
     window.localStorage.clear();
@@ -65,6 +72,76 @@ describe("aerial orthophoto layer selection", () => {
 
   afterEach(() => {
     global.fetch = ORIGINAL_FETCH;
+  });
+
+  it("reads the catalog only once something on the page shows aerial imagery", async () => {
+    const OTHER_WORKSPACE_ID = "22222222-2222-4222-8222-222222222222";
+    // Two readers, as a map and its layers panel are on one page.
+    const shell = (workspaceId: string, page: "records" | "map without private imagery" | "imagery") => (
+      <AerialOrthoLayerProvider key={workspaceId} workspaceId={workspaceId}>
+        {page === "map without private imagery" ? <MapWithoutPrivateImagery /> : null}
+        {page === "imagery" ? <><AerialOrthoLayersPanel compact /><FocusProbe /></> : null}
+      </AerialOrthoLayerProvider>
+    );
+
+    const { rerender } = render(shell(WORKSPACE_ID, "records"));
+    rerender(shell(WORKSPACE_ID, "map without private imagery"));
+    expect(global.fetch).not.toHaveBeenCalled();
+
+    rerender(shell(WORKSPACE_ID, "imagery"));
+    await screen.findByRole("checkbox", { name: /River crossing survey/ });
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+
+    // Leaving the page and coming back reuses the answer.
+    rerender(shell(WORKSPACE_ID, "records"));
+    rerender(shell(WORKSPACE_ID, "imagery"));
+    expect(screen.getByRole("checkbox", { name: /River crossing survey/ })).toBeVisible();
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+
+    rerender(shell(OTHER_WORKSPACE_ID, "records"));
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    rerender(shell(OTHER_WORKSPACE_ID, "imagery"));
+    await screen.findByRole("checkbox", { name: /River crossing survey/ });
+    expect(global.fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ["verified", catalog()],
+    ["absent", { state: "absent", layers: [], notes: [] } satisfies AerialOrthoCatalog],
+  ])("does not say there is no imagery before the catalog answers (%s)", async (state, payload) => {
+    let answer = () => {};
+    global.fetch = vi.fn(
+      () => new Promise((resolve) => { answer = () => resolve({ ok: true, json: async () => payload }); }),
+    ) as unknown as typeof fetch;
+    render(
+      <AerialOrthoLayerProvider workspaceId={WORKSPACE_ID}>
+        <AerialOrthoLayersPanel compact />
+      </AerialOrthoLayerProvider>,
+    );
+
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("status")).toHaveTextContent("Loading aerial imagery");
+    expect(screen.queryByText(/No map-ready aerial preview yet/)).not.toBeInTheDocument();
+    expect(screen.queryByText("None ready")).not.toBeInTheDocument();
+
+    answer();
+    await waitFor(() => expect(screen.queryByRole("status")).not.toBeInTheDocument());
+    if (state === "verified") {
+      expect(screen.getByRole("checkbox", { name: /River crossing survey/ })).toBeVisible();
+    } else {
+      expect(screen.getByText(/No map-ready aerial preview yet/)).toBeVisible();
+      expect(screen.getByText("None ready")).toBeVisible();
+    }
+  });
+
+  it("does not wait for a catalog when there is no workspace", () => {
+    render(
+      <AerialOrthoLayerProvider workspaceId={null}>
+        <AerialOrthoLayersPanel compact />
+      </AerialOrthoLayerProvider>,
+    );
+    expect(screen.getByText("None ready")).toBeVisible();
+    expect(global.fetch).not.toHaveBeenCalled();
   });
 
   it("starts every new preview off and saves only the planner's explicit choice", async () => {
