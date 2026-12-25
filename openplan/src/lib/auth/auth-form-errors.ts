@@ -70,6 +70,13 @@ export const SIGN_IN_FAILURE_COPY: Record<SignInFailure, string> = {
   failed: "Could not sign in. Try again.",
 };
 
+/**
+ * The reply for an address that already has an account and for any failure
+ * with no better reason. The sign-up page follows it with links to sign in and
+ * to reset the password, as the sign-in page does for a wrong password.
+ */
+export const SIGN_UP_FAILED = "Could not create the account.";
+
 export function signUpFailureMessage(error: ProviderError): string {
   const { code, message } = parts(error);
   if (isWeakPassword(error)) return weakPasswordMessage(error);
@@ -80,7 +87,7 @@ export function signUpFailureMessage(error: ProviderError): string {
   if (code === "email_address_invalid" || /email address .*invalid|invalid email/.test(message)) {
     return "Check the email address and try again.";
   }
-  return "Could not create the account. If you already have one, sign in or reset your password.";
+  return SIGN_UP_FAILED;
 }
 
 /** The reset link's session is gone, so no retry of this form can work. */
