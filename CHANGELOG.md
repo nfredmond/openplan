@@ -34,6 +34,10 @@ No database change. Deploy as usual.
 - Search the project list by name or summary, and sort it by what needs attention, next due date, name or most recent change. The list shows 25 projects a page, and the total is right past 1,000 projects.
 - The deadlines table covers every project that matches the search, not only the 50 most recently updated.
 - "Download map layer" gives every project's site, study area and corridors as one GeoJSON file for QGIS, ArcGIS or a web map.
+- A project lists and counts every milestone, submittal, deliverable, risk, issue, decision and meeting. It used to stop at six or eight. Open work comes first, and the rest sits behind "Show all".
+- Edit a saved milestone, submittal, deliverable, risk or issue, including its dates, owner and agency. Records made from award terms keep their title and dates.
+- Marking a submittal as sent or a milestone as complete asks for the date and starts on today. Sending a returned packet again raises its review cycle by one.
+- A project has a one-page fact sheet, as a PDF or a web page. It prints only what the record holds and names what is not recorded yet.
 
 **Grants and awards**
 
@@ -42,17 +46,47 @@ No database change. Deploy as usual.
 - Track the same grant program for a second project from its catalog card.
 - OpenPlan refuses an award that names an opportunity from another project or workspace, and says why.
 
+**Invoicing and local measures**
+
+- Saving a measure period without typing can no longer erase a recorded receipt. Removing one is its own step with a confirmation.
+- Record your agency's adopted forecast and its source for each period. The period shows how far receipts are over or under it.
+- "Mark sent" and "Mark paid" on a client invoice ask for the date. Dates that are in the future or out of order are refused.
+- A reimbursement request that is approved for payment or paid stays on its award.
+
+**Regional plans**
+
+- A chapter keeps text you have not saved if you reload or follow a link in the same tab. If a colleague saved after you opened it, OpenPlan shows their version and keeps yours instead of replacing either.
+- The plan list has two plain filters, stage and board packet, and one button that updates every board packet that needs it.
+- The public plan document follows the plan's recorded status instead of always saying draft. While review is open it links to the plan's comment campaign.
+
+**Public engagement**
+
+- Rename, reorder, archive and restore survey answer options. Archived options keep their name on past answers.
+- Move survey questions up and down. A question cannot go above the one its show-when rule depends on.
+- Results keep one card per question when you change a closing date, translation or order, show the scale labels you typed, and list every written answer, up to 500 a question.
+
 **Team and sign-in**
 
 - Owners and administrators see what became of their five most recently answered invitations and can invite someone again. "Email the link" opens a ready-written message in your own mail program.
 - A person who opens an invitation while signed in with another account can switch in one step.
 - Sign-in, sign-up and password problems are explained in plain words with the next step, including sending a new confirmation email.
+- Owners and administrators can rename the workspace from Workspace setup.
+- Change your password from the account area beside "Sign out".
+- Links in sign-up and password emails open a page with one button, so a mail system that checks links cannot use them up first.
+- Signing in on a new browser opens the workspace you joined most recently, so an invited person lands in the agency's workspace.
 
 **Reports**
 
 - Board packets, status reports and analysis summaries open with the project. OpenPlan's own records move to an appendix at the back.
 - Printed reports show the question each analysis run answered, the map settings saved with it, and when the copy was generated.
 - Links to OpenPlan pages carry the full site address, so they work from a downloaded file. Set `NEXT_PUBLIC_SITE_URL` if you do not host on Vercel. Without it, reports print no links.
+- A project status report lists every project in the workspace on one printable page, late projects first, with decisions waiting and made. The same table downloads as a CSV.
+
+**Safety**
+
+- Download a crash history table by year and severity, with people killed and pedestrian, bicyclist and motorcyclist crashes. It is withheld, with the reason, when a matching crash could not be counted.
+- Download the high-injury network as a map layer or a table that states the method, years and coverage.
+- Crash downloads work for a drawn study area.
 
 **Planner Agent**
 
@@ -64,6 +98,8 @@ No database change. Deploy as usual.
 - Run history loads each run's map and results when you open it, shows the true number of stored runs, and reaches the oldest one. A link to an older run opens it.
 - Data hub counts every connector, dataset and refresh. When a read fails it says which part, instead of showing zero.
 - People with view-only access no longer see a registration form they cannot save.
+- On a laptop, results and run history show at full height, and the side panel scrolls to its end.
+- Corridor analysis describes a project only after you pick one.
 
 **Projects and help**
 

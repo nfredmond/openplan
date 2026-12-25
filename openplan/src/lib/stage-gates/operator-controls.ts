@@ -62,7 +62,6 @@ export type OperatorControlsTemplate = {
 
 const controls = operatorControlsTemplate as OperatorControlsTemplate;
 
-const profilesById = new Map(controls.profiles.map((profile) => [profile.profile_id, profile] as const));
 const profilesByEvidenceId = new Map(controls.profiles.map((profile) => [profile.evidence_id, profile] as const));
 
 export type LapmReadyCheckInput = {
@@ -80,10 +79,6 @@ export type LapmReadyCheckInput = {
 
 export function getStageGateOperatorControls(): OperatorControlsTemplate {
   return controls;
-}
-
-export function getOperatorControlProfile(profileId: string): OperatorControlProfile | null {
-  return profilesById.get(profileId) ?? null;
 }
 
 export function getOperatorControlProfileByEvidenceId(evidenceId: string): OperatorControlProfile | null {

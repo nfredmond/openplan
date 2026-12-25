@@ -151,7 +151,7 @@ export default async function ProjectDetailPage({
   // restricts this SELECT to workspaces the caller is a member of, so a
   // non-member gets no row and falls through to notFound() below. There is no
   // separate "must equal my CURRENT workspace" check — that older gate stranded
-  // every project outside the newest-first current workspace (all of a
+  // every project outside the current workspace (all of a
   // multi-workspace member's other projects, and every project created before
   // the workspace-per-project fork was removed). Access = membership of the
   // project's own workspace, which RLS enforces; the page scopes every

@@ -473,8 +473,9 @@ describe("public RTP document page — the filters are the access control", () =
     const [read] = readsOf("rtp_cycles");
     expect(filterValue(read, "public_share_token")).toBe(SHARE_TOKEN);
     expect(filterValue(read, "public_share_enabled")).toBe(true);
-    // Without this the tab reads "undefined · Draft for public review".
+    // Without these the tab reads "undefined", or calls an adopted plan a draft.
     expect(read.columns).toContain("title");
+    expect(read.columns).toContain("status");
   });
 
   it("scopes every child read to THIS plan, never to the table at large", async () => {
@@ -792,6 +793,331 @@ describe("public RTP document page — a resident is never left guessing whether
     await renderPage();
 
     expect(screen.queryByText(/Public review record conflict/)).toBeNull();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The recorded status
+// ---------------------------------------------------------------------------
+
+/**
+ * The heading, the tab title and the footer used to say "draft" whatever the
+ * status, so an adopted plan still shared by link called itself a draft.
+ */
+describe("public RTP document page: it names the plan by its recorded status", () => {
+  function setCycle(fields: Record<string, unknown>) {
+    Object.assign(tableData.rtp_cycles as Record<string, unknown>, fields);
+  }
+
+  async function tabTitle() {
+    const metadata = await generateMetadata({ params: Promise.resolve({ shareToken: SHARE_TOKEN }) });
+    return { title: String(metadata.title), description: String(metadata.description) };
+  }
+
+  it("calls a plan in public review a draft for public review", async () => {
+    await renderPage();
+
+    expect(screen.getByText("Regional Transportation Plan · Draft for public review")).toBeTruthy();
+    expect(screen.getByText(/read-only public view of a draft plan,/)).toBeTruthy();
+    expect((await tabTitle()).title).toBe("Example Region RTP 2050 · Draft for public review");
+  });
+
+  it("calls a draft a draft, without saying it is out for review", async () => {
+    setCycle({ status: "draft" });
+
+    await renderPage();
+
+    expect(screen.getByText("Regional Transportation Plan · Draft")).toBeTruthy();
+    const tab = await tabTitle();
+    expect(tab.title).toBe("Example Region RTP 2050 · Draft");
+    expect(tab.description).not.toMatch(/public review/i);
+  });
+
+  it("never calls an adopted plan a draft, anywhere on the page or in the tab", async () => {
+    setCycle({
+      status: "adopted",
+      summary: "The plan the board adopted.",
+      public_review_open_at: LAST_MONTH,
+      public_review_close_at: YESTERDAY,
+    });
+
+    const { container } = await renderPage();
+
+    expect(screen.getByText("Regional Transportation Plan · Adopted plan")).toBeTruthy();
+    expect(screen.getByText(/read-only public view of an adopted plan,/)).toBeTruthy();
+    expect(container.textContent ?? "").not.toMatch(/draft/i);
+    // The plan itself is still all there.
+    expect(screen.getByText("Vision, goals, and policy framework")).toBeTruthy();
+    expect(screen.getByText("No text has been published for this chapter.")).toBeTruthy();
+
+    const tab = await tabTitle();
+    expect(tab.title).toBe("Example Region RTP 2050 · Adopted plan");
+    expect(`${tab.title} ${tab.description}`).not.toMatch(/draft/i);
+  });
+
+  it("calls an archived plan archived", async () => {
+    setCycle({ status: "archived", summary: null, public_review_close_at: YESTERDAY });
+
+    const { container } = await renderPage();
+
+    expect(screen.getByText("Regional Transportation Plan · Archived plan")).toBeTruthy();
+    expect(screen.getByText(/read-only public view of an archived plan,/)).toBeTruthy();
+    expect(container.textContent ?? "").not.toMatch(/draft/i);
+    expect((await tabTitle()).title).toBe("Example Region RTP 2050 · Archived plan");
+  });
+
+  it("adds no qualifier for a status it does not know", async () => {
+    setCycle({ status: "superseded" });
+
+    await renderPage();
+
+    expect(screen.getByText("Regional Transportation Plan")).toBeTruthy();
+    expect(screen.getByText(/read-only public view of a plan,/)).toBeTruthy();
+    expect((await tabTitle()).title).toBe("Example Region RTP 2050");
+  });
+
+  it("claims no status when the plan was not read", async () => {
+    tableErrors.rtp_cycles = { message: "permission denied" };
+
+    const { container } = await renderPage();
+
+    expect(screen.getByText("Plan unavailable")).toBeTruthy();
+    expect(container.textContent ?? "").not.toMatch(/draft|adopted|archived/i);
+    expect((await tabTitle()).title).toBe("Regional Transportation Plan");
+
+    tableErrors = {};
+    tableData.rtp_cycles = null;
+    expect((await tabTitle()).title).toBe("Regional Transportation Plan");
+  });
+
+  it("replaces the review box with one line once an adopted plan's review has closed", async () => {
+    setCycle({ status: "adopted", public_review_open_at: LAST_MONTH, public_review_close_at: YESTERDAY });
+
+    await renderPage();
+
+    expect(screen.queryByText("Public review period")).toBeNull();
+    expect(screen.queryByText("Public review has closed")).toBeNull();
+    expect(screen.getByText(/^Public review closed .+ UTC$/)).toBeTruthy();
+    expect(screen.queryByText(/Public review record conflict/)).toBeNull();
+  });
+
+  it("says nothing about review on an adopted plan with no close date on record", async () => {
+    setCycle({ status: "adopted", summary: null, public_review_open_at: null, public_review_close_at: null });
+
+    const { container } = await renderPage();
+
+    expect(container.querySelector("#public-review")).toBeNull();
+    expect(container.textContent ?? "").not.toMatch(/public review/i);
+  });
+
+  it("does not say review closed on a date that has not come, and keeps the conflict warning", async () => {
+    setCycle({ status: "adopted", public_review_open_at: LAST_MONTH, public_review_close_at: NEXT_MONTH });
+
+    await renderPage();
+
+    expect(screen.queryByText(/^Public review closed /)).toBeNull();
+    expect(screen.queryByText("Public review period")).toBeNull();
+    expect(screen.getByText(/Public review record conflict/)).toBeTruthy();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The comment link
+// ---------------------------------------------------------------------------
+
+/**
+ * The page said "Public review is open" and gave a resident nowhere to comment.
+ * It now links the plan's own comment campaigns, and a campaign's address is a
+ * credential: one that is private, staged, closed or in another workspace must
+ * not reach the HTML at all, so each case below searches the whole markup.
+ */
+describe("public RTP document page: a resident can send a comment while review is open", () => {
+  const LIVE_TOKEN = "livecampaigntoken1";
+  const SCOPE_NOTE = /About one chapter|About the whole plan/;
+
+  function campaign(overrides: Record<string, unknown> = {}) {
+    return {
+      title: "Tell us about the plan",
+      workspace_id: WORKSPACE_ID,
+      rtp_cycle_id: PLAN_ID,
+      rtp_cycle_chapter_id: null,
+      status: "active",
+      share_token: LIVE_TOKEN,
+      allow_public_submissions: true,
+      submissions_closed_at: null,
+      participation_starts_at: null,
+      participation_ends_at: null,
+      ...overrides,
+    };
+  }
+
+  function setCycle(fields: Record<string, unknown>) {
+    Object.assign(tableData.rtp_cycles as Record<string, unknown>, fields);
+  }
+
+  it("links the live campaign's page from the open review box", async () => {
+    tableData.engagement_campaigns = [campaign()];
+
+    await renderPage();
+
+    const link = screen.getByRole("link", { name: "Send a comment" });
+    expect(link.getAttribute("href")).toBe(`/engage/${LIVE_TOKEN}`);
+    expect(screen.queryByText(/Partial plan data unavailable/)).toBeNull();
+    // A campaign about the whole plan needs no scope note.
+    expect(screen.queryByText(SCOPE_NOTE)).toBeNull();
+  });
+
+  /*
+    Staff may aim a campaign at one chapter, and its comments are then filed
+    against that chapter. Offering it as the place to comment on the whole plan
+    would misreport what a resident was asked.
+  */
+  it("names the chapter when the only live campaign is aimed at one chapter", async () => {
+    tableData.engagement_campaigns = [campaign({ rtp_cycle_chapter_id: "chapter-1" })];
+
+    await renderPage();
+
+    const link = screen.getByRole("link", { name: "Comment on Vision, goals, and policy framework" });
+    expect(link.getAttribute("href")).toBe(`/engage/${LIVE_TOKEN}`);
+    expect(screen.getByText("About one chapter")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Send a comment" })).toBeNull();
+  });
+
+  it("says a campaign is about one chapter when that chapter is not one of this plan's", async () => {
+    tableData.engagement_campaigns = [campaign({ rtp_cycle_chapter_id: "chapter-of-another-plan" })];
+
+    await renderPage();
+
+    const link = screen.getByRole("link", { name: "Tell us about the plan" });
+    expect(link.getAttribute("href")).toBe(`/engage/${LIVE_TOKEN}`);
+    expect(screen.getByText("About one chapter")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Send a comment" })).toBeNull();
+    expect(screen.queryByText(/Comment on /)).toBeNull();
+  });
+
+  it("says a campaign is about one chapter when the chapters could not be read", async () => {
+    tableData.engagement_campaigns = [campaign({ rtp_cycle_chapter_id: "chapter-1" })];
+    tableErrors.rtp_cycle_chapters = { message: "permission denied for table" };
+
+    await renderPage();
+
+    expect(screen.getByRole("link", { name: "Tell us about the plan" }).getAttribute("href")).toBe(
+      `/engage/${LIVE_TOKEN}`
+    );
+    expect(screen.getByText("About one chapter")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Send a comment" })).toBeNull();
+  });
+
+  it("marks which campaign is about the whole plan and which is about one chapter", async () => {
+    tableData.engagement_campaigns = [
+      campaign({ title: "Plan comments", share_token: "wholeplantoken123" }),
+      campaign({
+        title: "Funding questions",
+        share_token: "chaptertoken12345",
+        rtp_cycle_chapter_id: "chapter-2",
+      }),
+    ];
+
+    await renderPage();
+
+    const whole = screen.getByRole("link", { name: "Plan comments" });
+    const chapter = screen.getByRole("link", { name: "Funding questions" });
+    expect(whole.getAttribute("href")).toBe("/engage/wholeplantoken123");
+    expect(chapter.getAttribute("href")).toBe("/engage/chaptertoken12345");
+    // Each note sits in the same list item as its own link.
+    expect(whole.closest("li")?.textContent).toBe("Plan commentsAbout the whole plan");
+    expect(chapter.closest("li")?.textContent).toBe(
+      "Funding questionsAbout one chapter: Financial element and fiscal constraint"
+    );
+  });
+
+  it("lists every live campaign by title when the plan has more than one", async () => {
+    tableData.engagement_campaigns = [
+      campaign({ title: "Workshop comments", share_token: "workshoptoken1234" }),
+      campaign({ title: "Online survey", share_token: "surveytoken123456" }),
+    ];
+
+    await renderPage();
+
+    expect(screen.getByText("Send a comment")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Workshop comments" }).getAttribute("href")).toBe(
+      "/engage/workshoptoken1234"
+    );
+    expect(screen.getByRole("link", { name: "Online survey" }).getAttribute("href")).toBe(
+      "/engage/surveytoken123456"
+    );
+    // Both are about the whole plan, so neither needs a scope note.
+    expect(screen.queryByText(SCOPE_NOTE)).toBeNull();
+  });
+
+  it.each([
+    ["staged", { status: "draft" }],
+    ["closed", { status: "closed" }],
+    ["view only", { allow_public_submissions: false }],
+    ["past its comment dates", { participation_ends_at: YESTERDAY }],
+  ])("shows no link and no address for a campaign that is %s", async (_name, overrides) => {
+    tableData.engagement_campaigns = [campaign(overrides)];
+
+    const { container } = await renderPage();
+
+    expect(screen.getByText("Public review is open")).toBeTruthy();
+    expect(screen.queryByText("Send a comment")).toBeNull();
+    expect(container.innerHTML).not.toContain(LIVE_TOKEN);
+    expect(container.innerHTML).not.toContain("/engage/");
+  });
+
+  it("never shows a campaign from another workspace that points at this plan", async () => {
+    // The fake answers whatever it was filtered on, as a forged row would.
+    tableData.engagement_campaigns = [
+      campaign({ workspace_id: OTHER_WORKSPACE_ID, share_token: "otherworkspacetoken" }),
+    ];
+
+    const { container } = await renderPage();
+
+    expect(screen.queryByText("Send a comment")).toBeNull();
+    expect(container.innerHTML).not.toContain("otherworkspacetoken");
+  });
+
+  it("scopes the campaign read to this plan and to this plan's workspace", async () => {
+    await renderPage();
+
+    const [read] = readsOf("engagement_campaigns");
+    expect(read, "engagement_campaigns was never read").toBeTruthy();
+    expect(filterValue(read, "rtp_cycle_id")).toBe(PLAN_ID);
+    expect(filterValue(read, "workspace_id")).toBe(WORKSPACE_ID);
+  });
+
+  it.each([
+    ["closed", { public_review_open_at: LAST_MONTH, public_review_close_at: YESTERDAY }],
+    ["not open yet", { public_review_open_at: NEXT_MONTH, public_review_close_at: NEXT_YEAR }],
+    ["not scheduled", { public_review_open_at: null, public_review_close_at: null }],
+    ["over because the plan is adopted", { status: "adopted" }],
+  ])("shows no link, and reads no campaign, when review is %s", async (_name, fields) => {
+    tableData.engagement_campaigns = [campaign()];
+    setCycle(fields);
+
+    const { container } = await renderPage();
+
+    expect(screen.queryByText("Send a comment")).toBeNull();
+    expect(container.innerHTML).not.toContain(LIVE_TOKEN);
+    expect(readsOf("engagement_campaigns")).toEqual([]);
+  });
+
+  it("still renders the plan, with no link, when the campaign read failed, and says so", async () => {
+    tableData.engagement_campaigns = [campaign()];
+    tableErrors.engagement_campaigns = { message: "permission denied for table engagement_campaigns" };
+
+    const { container } = await renderPage();
+
+    expect(screen.getByText("Example Region RTP 2050")).toBeTruthy();
+    expect(screen.getByText("Vision, goals, and policy framework")).toBeTruthy();
+    // A failed campaign read costs the link and nothing else.
+    expect(screen.getAllByText("Fiscally constrained").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Send a comment")).toBeNull();
+    expect(container.innerHTML).not.toContain("/engage/");
+    expect(screen.getByText(/could not read the comment page for this plan/)).toBeTruthy();
+    expect(screen.getByText("The comment page could not be loaded. Try again shortly.")).toBeTruthy();
+    expect(container.textContent ?? "").not.toContain("permission denied");
   });
 });
 

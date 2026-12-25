@@ -516,6 +516,8 @@ describe("ReportsPage", () => {
     expect(screen.getAllByText("Artifact-backed report").length).toBeGreaterThan(0);
     expect(reportCreatorMock).not.toHaveBeenCalled();
     expect(screen.queryByRole("link", { name: "Create a report" })).toBeNull();
+    // Reading the status report needs no write role.
+    expect(screen.getByRole("link", { name: "Project status report" })).toHaveAttribute("href", "/reports/project-status");
   });
 
   it("keeps a failed artifact comparison unavailable instead of current", async () => {
