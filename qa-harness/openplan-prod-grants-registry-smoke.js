@@ -435,7 +435,8 @@ async function main() {
       .getByPlaceholder('Award terms, obligation risks, reimbursement posture, or scope notes.')
       .fill('Production smoke converted the awarded opportunity into a committed funding award from the shared grants lane.');
     await leadAwardCard.getByRole('button', { name: /save the award/i }).click();
-    await leadAwardCard.getByText(/Funding award saved\./i).waitFor({ timeout: 30000 });
+    // The form leaves once its award is saved. The page names the award at the top of Awards.
+    await page.locator('#grants-award-saved').getByRole('link', { name: /See the award/i }).waitFor({ timeout: 30000 });
     await page.getByText(/Award records current/i).waitFor({ timeout: 30000 });
     notes.push('Created the lead funding award directly from `/grants` and cleared the award-conversion pressure for the smoke workspace.');
 
