@@ -219,7 +219,7 @@ export default async function ProjectDetailPage({
   // another read's rows stays below, after the rows it needs. A loader that
   // reports its own failures gets its own log (see _page-reads.ts).
   const {
-    projectMembershipResult, workspaceReads: { workspaceRead, calendar }, projectCorridorResult, projectRtpLinkResult, availableRunsResult,
+    projectMembershipResult, workspaceRead, calendar, projectCorridorResult, projectRtpLinkResult, availableRunsResult,
     documentsLane, runReads, projectModelRunsResult, projectReportResult, scenarioSetsResult, scheduleLaneRead, budgetInputs,
     assigneeRosterRead, recordLaneRead, engagementCampaignRead, invoiceResult, projectFundingProfileResult, fundingAwardsResult,
     fundingOpportunitiesResult, datasetLinksResult, crashRead, aerialEvidence, aerialCached, contractSection,
@@ -227,12 +227,12 @@ export default async function ProjectDetailPage({
     // Project controls follow the workspace that owns the RLS-readable project.
     // The active workspace remains the navigation context, not write authority.
     projectMembershipResult: () => supabase.from("workspace_members").select("role").eq("workspace_id", project.workspace_id).eq("user_id", user.id).maybeSingle(),
-    workspaceReads: async () => {
+    workspaceRead: async () => {
       const extended = await readWorkspace(`${workspaceCoreColumns}, stage_gate_template_selection, ${HOME_GEOGRAPHY_VIEW_COLUMNS}`);
-      const workspaceRead = extended.error ? await readWorkspace(workspaceCoreColumns) : extended;
-      // The clock and calendar every recorded time on this page is printed on.
-      return { workspaceRead, calendar: await loadWorkspaceCalendar(supabase, project.workspace_id) };
+      return extended.error ? readWorkspace(workspaceCoreColumns) : extended;
     },
+    // The clock and calendar every recorded time on this page is printed on.
+    calendar: () => loadWorkspaceCalendar(supabase, project.workspace_id),
     // The project's own corridors, for the backdrop-presence panel. Read through
     // the pending-schema fallback like every other optional table on this page, so
     // a deployment that has not applied the corridor migration renders a stated
@@ -385,21 +385,120 @@ export default async function ProjectDetailPage({
   const evidenceRunIds = Array.from(
     new Set(projectRtpLinkRows.map((link) => link.evidence_model_run_id).filter((id): id is string => Boolean(id)))
   );
-  const evidenceKpisResult = evidenceRunIds.length
-    ? await supabase
-        .from("model_run_kpis")
-        .select("id, run_id, attempt_id, kpi_name, value, geometry_ref")
-        .in("run_id", evidenceRunIds)
-        .in("kpi_name", [...RTP_EVIDENCE_KPI_NAMES])
-    : { data: [], error: null };
   const availableRunRows = laneRows(reads, "model runs available as evidence", availableRunsResult) as StageGateEvidenceRunRow[];
-  // Engine + status + claim tier for every offered and cited run — even one outside
-  // the 50-succeeded-run picker window. Disclosure only; nothing here writes a tier.
-  const evidenceDisclosures = await loadRtpEvidenceRunDisclosures(supabase as unknown as RtpEvidenceSupabaseLike, evidenceRunIds, { knownRuns: availableRunRows });
+
+  // THE READS THAT NEED ROWS FROM THE ONES ABOVE, TOGETHER AS WELL. Same rule:
+  // raw results here, each checked below in the page's own order.
+  const idsOf = (result: { data: unknown; error: unknown }, key: string) =>
+    result.error ? [] : ((result.data ?? []) as Array<Record<string, string | null>>).map((row) => row[key]).filter((id): id is string => Boolean(id));
+  const projectReportIds = idsOf(projectReportResult, "id");
+  const fundingAwardIds = idsOf(fundingAwardsResult, "id");
+  // Claim-progress math must not run on the display-capped recent-6 query
+  // above — an award with a longer history would show an understated
+  // claimed-to-date as if it were fact. Award-scoped, effectively uncapped.
+  const selectAwardInvoices = async (columns: string, awardIds: string[]) =>
+    (await supabase
+      .from("billing_invoice_records")
+      .select(columns,{count:"exact"})
+      .in("funding_award_id", awardIds)
+      .order("created_at", { ascending: false })) as { count:number|null; data: unknown[] | null; error: { message?: string } | null };
+  const {
+    evidenceReads: { evidenceKpisResult, currentKpis }, evidenceDisclosures, rtpHorizonBands, scenarioEntriesResult, stageGateBoard,
+    engagementItemsResult, datasetReads: { datasetsResult, connectorsResult }, awardInvoicesResult, obligationRead, packetLoad,
+    citationReads: { linkedReportRuns, linkedReportRunIds, citedModelRuns, citedCountyRuns, linkedRunsResult },
+  } = await readTogether({
+    evidenceReads: async () => {
+      const evidenceKpisResult = evidenceRunIds.length
+        ? await supabase
+            .from("model_run_kpis")
+            .select("id, run_id, attempt_id, kpi_name, value, geometry_ref")
+            .in("run_id", evidenceRunIds)
+            .in("kpi_name", [...RTP_EVIDENCE_KPI_NAMES])
+        : { data: [], error: null };
+      const currentKpis = evidenceKpisResult.error ? { data: [], error: evidenceKpisResult.error }
+        : await currentModelResultRows(supabase, project.workspace_id, evidenceRunIds, "kpi", evidenceKpisResult.data ?? [], false, RTP_EVIDENCE_KPI_NAMES);
+      return { evidenceKpisResult, currentKpis };
+    },
+    // Engine + status + claim tier for every offered and cited run — even one outside
+    // the 50-succeeded-run picker window. Disclosure only; nothing here writes a tier.
+    evidenceDisclosures: () => loadRtpEvidenceRunDisclosures(supabase as unknown as RtpEvidenceSupabaseLike, evidenceRunIds, { knownRuns: availableRunRows }),
+    // The periods each linked plan declares, so a programmed cost can be assigned
+    // to one. Loaded through the shared helper because the options offered
+    // against a link must come from THAT link's own cycle.
+    rtpHorizonBands: () => loadRtpHorizonBandsByCycle(
+      supabase as unknown as Parameters<typeof loadRtpHorizonBandsByCycle>[0],
+      linkedRtpCycleIds
+    ),
+    scenarioEntriesResult: () => {
+      const scenarioSetIds = idsOf(scenarioSetsResult, "id");
+      return scenarioSetIds.length
+        ? supabase
+            .from("scenario_entries")
+            .select("id, scenario_set_id, entry_type, status, attached_run_id")
+            .in("scenario_set_id", scenarioSetIds)
+        : { data: [], error: null };
+    },
+    stageGateBoard: () => stageGateBinding
+      ? loadProjectStageGateBoard(supabase as unknown as StageGateDecisionQuerySupabaseLike, {
+          workspaceId: project.workspace_id,
+          projectId: project.id,
+          templateId: stageGateBinding.templateId,
+        })
+      : null,
+    engagementItemsResult: () => {
+      const engagementCampaignIds = idsOf(engagementCampaignRead.result, "id");
+      return engagementCampaignIds.length
+        ? supabase
+            .from("engagement_items")
+            .select("campaign_id, updated_at, created_at")
+            .in("campaign_id", engagementCampaignIds)
+            .order("updated_at", { ascending: false })
+            .limit(20)
+        : { data: [], error: null };
+    },
+    datasetReads: async () => {
+      const linkedDatasetIds = idsOf(datasetLinksResult, "dataset_id");
+      const datasetsResult = linkedDatasetIds.length
+        ? await supabase
+            .from("data_datasets")
+            .select("id, connector_id, name, status, vintage_label, last_refreshed_at")
+            .in("id", linkedDatasetIds)
+        : { data: [], error: null };
+      const linkedConnectorIds = idsOf(datasetsResult, "connector_id");
+      const connectorsResult = linkedConnectorIds.length
+        ? await supabase.from("data_connectors").select("id, display_name").in("id", linkedConnectorIds)
+        : { data: [], error: null };
+      return { datasetsResult, connectorsResult };
+    },
+    awardInvoicesResult: async () => {
+      if (!fundingAwardIds.length) return { data: [], error: null, count: 0 };
+      const current = await selectAwardInvoices(projectInvoiceSelect, fundingAwardIds);
+      return current.error && looksLikePendingSchema(current.error.message) ? selectAwardInvoices(projectInvoiceSelectLegacy, fundingAwardIds) : current;
+    },
+    obligationRead: () => withOwnReadLog((own) => loadObligationCompletedOnByAwardId(supabase, project.id, fundingAwardIds.length > 0, own)),
+    packetLoad: () => loadReportPacketFreshness(supabase, {
+      workspaceId: project.workspace_id, projectId: project.id, reportIds: projectReportIds,
+    }),
+    // Widened for typed evidence citations (legacy fallback inside); typed
+    // citations resolve so they render alongside legacy linked-run evidence with
+    // a kind label and an honest status.
+    citationReads: async () => {
+      const { links: linkedReportRuns } = await loadReportRunCitationLinksForReports(supabase, projectReportIds);
+      const linkedReportRunIds = Array.from(
+        new Set(linkedReportRuns.map((item) => item.run_id).filter((value): value is string => Boolean(value)))
+      );
+      const [{ citedModelRuns, citedCountyRuns }, linkedRunsResult] = await Promise.all([
+        resolveCitedRuns(supabase, linkedReportRuns),
+        linkedReportRunIds.length
+          ? supabase.from("runs").select("id, created_at").in("id", linkedReportRunIds)
+          : { data: [], error: null },
+      ]);
+      return { linkedReportRuns, linkedReportRunIds, citedModelRuns, citedCountyRuns, linkedRunsResult };
+    },
+  });
+
   const availableModelRuns = evidenceDisclosures.pickerRuns;
   const runTitleById = evidenceDisclosures.titleByRunId;
-  const currentKpis = evidenceKpisResult.error ? { data: [], error: evidenceKpisResult.error }
-    : await currentModelResultRows(supabase, project.workspace_id, evidenceRunIds, "kpi", evidenceKpisResult.data ?? [], false, RTP_EVIDENCE_KPI_NAMES);
   const evidenceKpiRows = currentKpis.data as RtpModelingEvidenceKpiRow[];
   // A failed read renders as "could not be read", never "No VMT/GHG KPIs".
   const evidenceKpiOptions = { kpiReadFailed: Boolean(evidenceKpisResult.error || currentKpis.error) };
@@ -407,13 +506,6 @@ export default async function ProjectDetailPage({
     evidenceRunIds.map((runId) => [runId, summarizeRtpModelingEvidence(runId, runTitleById.get(runId) ?? null, evidenceKpiRows, evidenceKpiOptions)])
   );
 
-  // The periods each linked plan declares, so a programmed cost can be assigned
-  // to one. Loaded through the shared helper because the options offered
-  // against a link must come from THAT link's own cycle.
-  const rtpHorizonBands = await loadRtpHorizonBandsByCycle(
-    supabase as unknown as Parameters<typeof loadRtpHorizonBandsByCycle>[0],
-    linkedRtpCycleIds
-  );
   laneOutcome(reads, "the horizon periods of the linked plans", rtpHorizonBands.result);
 
   const rtpCycleById = new Map(workspaceRtpCycles.map((cycle) => [cycle.id, cycle]));
@@ -486,13 +578,6 @@ export default async function ProjectDetailPage({
         updated_at: string;
       }>;
   const scenarioSetsPending = scenarioSetLane.pending;
-  const scenarioSetIds = scenarioSets.map((set) => set.id);
-  const scenarioEntriesResult = scenarioSetIds.length
-    ? await supabase
-        .from("scenario_entries")
-        .select("id, scenario_set_id, entry_type, status, attached_run_id")
-        .in("scenario_set_id", scenarioSetIds)
-    : { data: [], error: null };
   const scenarioEntryLane = laneOutcome(reads, "this project's scenario entries", scenarioEntriesResult);
   const scenarioEntries = scenarioEntryLane.rows as Array<{
         id: string;
@@ -503,13 +588,6 @@ export default async function ProjectDetailPage({
       }>;
   const scenarioEntriesPending = scenarioEntryLane.pending;
 
-  const stageGateBoard = stageGateBinding
-    ? await loadProjectStageGateBoard(supabase as unknown as StageGateDecisionQuerySupabaseLike, {
-        workspaceId: project.workspace_id,
-        projectId: project.id,
-        templateId: stageGateBinding.templateId,
-      })
-    : null;
   const recentGateDecisions = stageGateBoard?.decisions ?? [];
   const stageGateSummary = stageGateBoard?.summary ?? null;
 
@@ -576,15 +654,6 @@ export default async function ProjectDetailPage({
         updated_at: string;
         created_at: string;
       }>;
-  const engagementCampaignIds = engagementCampaigns.map((campaign) => campaign.id);
-  const engagementItemsResult = engagementCampaignIds.length
-    ? await supabase
-        .from("engagement_items")
-        .select("campaign_id, updated_at, created_at")
-        .in("campaign_id", engagementCampaignIds)
-        .order("updated_at", { ascending: false })
-        .limit(20)
-    : { data: [], error: null };
   const engagementItems = laneRows(reads, "public comments on this project", engagementItemsResult) as Array<{
         campaign_id: string;
         updated_at: string;
@@ -603,16 +672,6 @@ export default async function ProjectDetailPage({
   const projectInvoiceTotalsWithheldReason = projectInvoicesPending ? null : countedReadWithheldReason(invoiceResult, projectInvoicesAll.length, { failed: "Invoice records could not be read, so no invoice totals are shown.", withheld: "Invoice totals withheld", records: "invoice records" });
   // The display list: the six newest records, as before.
   const projectInvoices = projectInvoicesAll.slice(0, 6);
-
-  // Claim-progress math must not run on the display-capped recent-6 query
-  // above — an award with a longer history would show an understated
-  // claimed-to-date as if it were fact. Award-scoped, effectively uncapped.
-  const selectAwardInvoices = async (columns: string, awardIds: string[]) =>
-    (await supabase
-      .from("billing_invoice_records")
-      .select(columns,{count:"exact"})
-      .in("funding_award_id", awardIds)
-      .order("created_at", { ascending: false })) as { count:number|null; data: unknown[] | null; error: { message?: string } | null };
 
   const projectFundingProfilePending = looksLikePendingSchema(projectFundingProfileResult.error?.message);
   // No panel asserts "no funding profile", but the crosslink board's funding
@@ -661,15 +720,6 @@ export default async function ProjectDetailPage({
         linked_at: string;
       }>;
 
-  const linkedDatasetIds = datasetLinkRows.map((item) => item.dataset_id);
-
-  const datasetsResult = linkedDatasetIds.length
-    ? await supabase
-        .from("data_datasets")
-        .select("id, connector_id, name, status, vintage_label, last_refreshed_at")
-        .in("id", linkedDatasetIds)
-    : { data: [], error: null };
-
   const linkedDatasetRows = laneRows(reads, "the linked datasets themselves", datasetsResult) as Array<{
         id: string;
         connector_id: string | null;
@@ -678,14 +728,6 @@ export default async function ProjectDetailPage({
         vintage_label: string | null;
         last_refreshed_at: string | null;
       }>;
-
-  const linkedConnectorIds = linkedDatasetRows
-    .map((item) => item.connector_id)
-    .filter((value): value is string => Boolean(value));
-
-  const connectorsResult = linkedConnectorIds.length
-    ? await supabase.from("data_connectors").select("id, display_name").in("id", linkedConnectorIds)
-    : { data: [], error: null };
 
   collectUnlessPending(reads, "this workspace's data connectors", connectorsResult);
   const connectorMap = new Map(
@@ -746,13 +788,6 @@ export default async function ProjectDetailPage({
     prioritizedProjectInvoices.find(
       (invoice) => !["paid", "rejected"].includes(invoice.status) && isDeadlinePast(invoice.due_date, now)
     ) ?? null;
-  const fundingAwardIds = fundingAwards.map((award) => award.id);
-  let awardInvoicesResult = fundingAwardIds.length
-    ? await selectAwardInvoices(projectInvoiceSelect, fundingAwardIds)
-    : { data: [], error: null, count:0 };
-  if (awardInvoicesResult.error && looksLikePendingSchema(awardInvoicesResult.error.message)) {
-    awardInvoicesResult = await selectAwardInvoices(projectInvoiceSelectLegacy, fundingAwardIds);
-  }
   if(fundingAwards.some((a)=>a.latest_handoff_revision_id) && (awardInvoicesResult.error || awardInvoicesResult.count!==awardInvoicesResult.data?.length))return <p>Complete managed award invoice history is unavailable. Claim coverage remains unassessed.</p>;
   // Every award total on the Funding tab sums this read, never the six-row
   // display list (KI-2026-11-16-132). A failed read or a length that differs
@@ -767,7 +802,8 @@ export default async function ProjectDetailPage({
           : invoice.funding_awards ?? null,
       }));
   const awardInvoiceTotalsWithheldReason = countedReadWithheldReason(awardInvoicesResult, awardInvoiceRows.length, { failed: "Award invoice records could not be read, so no reimbursement totals are shown.", withheld: "Reimbursement totals withheld", records: "award invoice records" });
-  const obligationCompletedOnByAwardId = await loadObligationCompletedOnByAwardId(supabase, project.id, fundingAwardIds.length > 0, reads);
+  const obligationCompletedOnByAwardId = obligationRead.result;
+  replayReadFailures(reads, obligationRead.failures);
   const awardsWithObligations = fundingAwards.map((award) => ({
     ...award,
     obligation_completed_on: obligationCompletedOnByAwardId.get(award.id) ?? null,
@@ -811,31 +847,11 @@ export default async function ProjectDetailPage({
   );
   const unlinkedProjectInvoices = projectInvoicesAll.filter((invoice) => !invoice.funding_award_id);
   const unlinkedProjectInvoiceSummary = summarizeBillingInvoiceRecords(unlinkedProjectInvoices);
-  const projectReportIds = ((projectReportData ?? []) as ProjectReportRow[]).map(
-    (report) => report.id
-  );
-  const packetLoad = await loadReportPacketFreshness(supabase, {
-    workspaceId: project.workspace_id, projectId: project.id, reportIds: projectReportIds,
-  });
   for (const failure of packetLoad.failures) reads.check(failure.label, { error: failure });
   const reportArtifactsPending = packetLoad.failures.some((failure) => failure.pending);
   const reportPacketsReadFailed = packetLoad.failures.length > 0;
   const packetsById = new Map(packetLoad.entries.map((entry) => [entry.reportId, entry]));
-  // Widened for typed evidence citations (legacy fallback inside); typed
-  // citations resolve so they render alongside legacy linked-run evidence with
-  // a kind label and an honest status.
-  const { links: linkedReportRuns } = await loadReportRunCitationLinksForReports(supabase, projectReportIds);
-  const linkedReportRunIds = Array.from(
-    new Set(linkedReportRuns.map((item) => item.run_id).filter((value): value is string => Boolean(value)))
-  );
-  const { citedModelRuns, citedCountyRuns } = await resolveCitedRuns(supabase, linkedReportRuns);
   const typedCitationCount = citedModelRuns.length + citedCountyRuns.length;
-  const linkedRunsResult = linkedReportRunIds.length
-    ? await supabase
-        .from("runs")
-        .select("id, created_at")
-        .in("id", linkedReportRunIds)
-    : { data: [], error: null };
   const linkedRuns = laneRows(reads, "model runs linked to this project", linkedRunsResult) as Array<{ id: string; created_at: string }>;
 
   const projectReports = ((projectReportData ?? []) as ProjectReportRow[])

@@ -101,7 +101,7 @@ const workspaceSelectMock = vi.fn(() => ({ eq: workspaceEqMock }));
 const runsLimitMock = vi.fn();
 const runsOrderMock = vi.fn(() => ({ limit: runsLimitMock }));
 const runsEqMock = vi.fn(() => ({ order: runsOrderMock }));
-const runsSelectMock = vi.fn(() => ({ eq: runsEqMock }));
+const runsSelectMock = vi.fn(() => ({ eq: runsEqMock, in: async () => ({ data: [], error: null }) }));
 
 // Typed loosely (see ProjectReadResult below) so a test can seed real picker rows.
 const modelRunsLimitMock = vi.fn<() => Promise<ProjectReadResult>>(() => Promise.resolve({ data: [], error: null }));
@@ -1481,7 +1481,7 @@ describe("ProjectDetailPage", () => {
   it("uses the narrower successful workspace read with an explicit interim warning", async () => {
     workspaceSingleMock.mockResolvedValueOnce({ data: null, error: { message: "PRIVATE_READ_DIAGNOSTIC" } });
     await renderPage();
-    expect(workspaceSelectMock).toHaveBeenNthCalledWith(2, "id, name, slug, stage_gate_template_id, stage_gate_template_version, created_at");
+    expect(workspaceSelectMock).toHaveBeenCalledWith("id, name, slug, stage_gate_template_id, stage_gate_template_version, created_at");
     expect(workspaceEqMock).toHaveBeenNthCalledWith(2, "id", "workspace-1");
     expect(screen.getByText(/Interim default gates/)).toBeInTheDocument();
     expect(stageGateSelectMock).toHaveBeenCalledOnce();
@@ -4146,16 +4146,27 @@ describe("ProjectDetailPage", () => {
   });
 
   describe("reads that need only the project row", () => {
-    type Started = { table: string; finishedBefore: number };
+    type Started = { table: string; turn: number };
 
     /**
-     * Makes every answer from the page's client arrive on a later turn of the
-     * event loop, and notes how many answers had already arrived when each read
-     * began. Reads that begin together see the same number.
+     * Holds every answer from the page's client until the page has asked for all
+     * it can, then releases them together and counts one turn. A read's turn is
+     * how many database round trips had to finish before it could begin.
      */
     function slowClient(started: Started[]) {
-      let finished = 0;
-      const later = (settle: () => void) => setTimeout(() => { finished += 1; settle(); }, 0);
+      let turn = 0;
+      let waiting: Array<() => void> = [];
+      const later = (settle: () => void) => {
+        if (waiting.length === 0) {
+          setTimeout(() => {
+            const ready = waiting;
+            waiting = [];
+            turn += 1;
+            ready.forEach((release) => release());
+          }, 0);
+        }
+        waiting.push(settle);
+      };
       const slow = (value: unknown): unknown => {
         if (value instanceof Promise) {
           return new Promise((resolve, reject) => {
@@ -4171,18 +4182,21 @@ describe("ProjectDetailPage", () => {
       return {
         auth: { getUser: authGetUserMock },
         from: (table: string) => {
-          started.push({ table, finishedBefore: finished });
+          started.push({ table, turn });
           return slow(fromMock(table));
         },
         rpc: (...args: unknown[]) => {
-          started.push({ table: "rpc", finishedBefore: finished });
+          started.push({ table: "rpc", turn });
           return slow((budgetRpcMock as unknown as (...a: unknown[]) => unknown)(...args));
         },
       };
     }
 
+    const missingFrom = (started: Started[], turn: number, tables: string[]) =>
+      tables.filter((table) => !started.some((read) => read.table === table && read.turn === turn));
+
     // One read of each of these needs nothing but the project row.
-    const TOGETHER = [
+    const NEED_ONLY_THE_PROJECT = [
       "workspace_members", "workspaces", "project_corridors", "project_rtp_cycle_links", "model_runs", "kb_documents", "runs",
       "reports", "scenario_sets", "project_milestones", "project_submittals", "rpc", "project_risks", "project_issues",
       "project_decisions", "project_meetings", "engagement_campaign_projects", "billing_invoice_records", "project_funding_profiles",
@@ -4190,25 +4204,45 @@ describe("ProjectDetailPage", () => {
       "aerial_project_posture", "invoicing_engagements",
     ];
 
-    // How many times this near-empty project stops to wait for the database
-    // before it can render. It was 34 while every read waited for the one
-    // before it. Raise this only for a read that truly needs another's rows.
-    const WAITS_NOW = 8;
+    // These need rows from the reads above, and nothing from each other.
+    const NEED_THOSE_ROWS = [
+      "model_run_kpis", "rtp_horizon_bands", "scenario_entries", "stage_gate_decisions", "engagement_items", "data_datasets",
+      "billing_invoice_records", "report_runs",
+    ];
 
-    it("starts them together instead of one after another", async () => {
+    it("starts them together, then starts what needs their rows together", async () => {
       const started: Started[] = [];
       createClientMock.mockResolvedValue(slowClient(started));
+      const now = "2026-03-28T18:00:00.000Z";
+      rtpCyclesOrderMock.mockResolvedValue({ data: [{ id: "cycle-1", workspace_id: "workspace-1", title: "2050 plan", status: "draft" }], count: 1, error: null });
+      projectRtpLinksOrderMock.mockResolvedValue({
+        data: [{
+          id: "link-1", workspace_id: "workspace-1", project_id: "70000000-0000-4000-8000-000000000001", rtp_cycle_id: "cycle-1",
+          portfolio_role: "candidate", evidence_model_run_id: "run-9", created_at: now,
+        }],
+        count: 1,
+        error: null,
+      });
+      engagementCampaignsLimitMock.mockResolvedValue({
+        data: [{ id: "campaign-1", title: "Survey", status: "active", updated_at: now, created_at: now }],
+        error: null,
+      });
+      datasetLinksOrderMock.mockResolvedValue({ data: [{ dataset_id: "dataset-1", relationship_type: "source", linked_at: now }], error: null });
+      datasetsInMock.mockResolvedValue({ data: [{ id: "dataset-1", connector_id: "connector-1", name: "Counts", status: "ready" }], error: null });
+      connectorsInMock.mockResolvedValue({ data: [{ id: "connector-1", display_name: "County counts" }], error: null });
+      fundingAwardsLimitMock.mockResolvedValue({ data: [{ id: "award-1", title: "Award", updated_at: now, created_at: now }], error: null });
+      reportRunsInMock.mockResolvedValue({ data: [{ report_id: "report-1", run_id: "run-1", created_at: now }], error: null });
 
       await renderPage("overview");
 
-      const waits = new Set(started.map((read) => read.finishedBefore)).size;
-      const together = started.find((read) => read.table === "project_corridors")?.finishedBefore;
-      expect(together).toBeDefined();
-      const waitedAlone = TOGETHER.filter(
-        (table) => !started.some((read) => read.table === table && read.finishedBefore === together)
-      );
-      expect(waitedAlone).toEqual([]);
-      expect(waits).toBeLessThanOrEqual(WAITS_NOW);
+      const first = started.find((read) => read.table === "project_corridors")!.turn;
+      expect(missingFrom(started, first, NEED_ONLY_THE_PROJECT)).toEqual([]);
+      const second = started.find((read) => read.table === "scenario_entries")!.turn;
+      expect(missingFrom(started, second, NEED_THOSE_ROWS)).toEqual([]);
+      // The longest chain, from the project row on. It was over forty while every
+      // read waited for the one before it. Raise this only for a read that truly
+      // needs another's rows. The report packet loader is faked, so not counted.
+      expect(Math.max(...started.map((read) => read.turn)) + 1).toBeLessThanOrEqual(5);
     });
 
     it("lists failed reads in the same order as before", async () => {
