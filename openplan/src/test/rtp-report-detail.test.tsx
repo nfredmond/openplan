@@ -121,7 +121,7 @@ describe("RtpReportDetail", () => {
           publicReviewDetail: "Earlier public review wording.",
           publicReviewTone: "success",
           cycleLevelCampaignCount: 1,
-          chapterLevelCampaignCount: 0,
+          chapterLevelCampaignCount: null,
           pendingCommentCount: 0,
           approvedCommentCount: 2,
           readyCommentCount: 2,
@@ -174,6 +174,7 @@ describe("RtpReportDetail", () => {
     expect(screen.queryByText("Synthetic packet preview")).not.toBeInTheDocument();
 
 
+    expect(screen.queryByText("Generated with 0, current source is 0.")).not.toBeInTheDocument();
     expect(screen.getByText("No source drift detected")).toBeInTheDocument();
     expect(screen.getAllByText("Packet current").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Release review ready").length).toBeGreaterThan(0);
@@ -189,7 +190,7 @@ describe("RtpReportDetail", () => {
     expect(screen.getByText("Approved categorized items ready for packet handoff.")).toBeInTheDocument();
   });
 
-  it("surfaces the grants follow-through lane when RTP funding posture still needs cross-module work", () => {
+  it.each([true, false])("keeps grant actions available with changed review counts: %s", (changed) => {
     render(
       <RtpReportDetail
         report={{
@@ -253,12 +254,12 @@ describe("RtpReportDetail", () => {
           presetStatusLabel: null,
           presetDetail: null,
           fundingSnapshot: buildFundingSnapshot({ gapProjectCount: 1, label: "Partially funded", reason: "A gap remains." }),
-          publicReviewLabel: "Comment-response foundation ready",
+          publicReviewLabel: changed ? "Comment-response foundation ready" : "Public review active",
           publicReviewDetail: "2 approved comments are ready for packet handoff and the current RTP packet is in place for review closure.",
           publicReviewTone: "success",
           cycleLevelCampaignCount: 1,
-          chapterLevelCampaignCount: 0,
-          pendingCommentCount: 0,
+          chapterLevelCampaignCount: changed ? 0 : 1,
+          pendingCommentCount: changed ? 0 : 1,
           approvedCommentCount: 2,
           readyCommentCount: 2,
         }}
@@ -291,12 +292,17 @@ describe("RtpReportDetail", () => {
       />
     );
 
-    expect(screen.queryByText("Packet current")).not.toBeInTheDocument();
-    expect(screen.getAllByText("Refresh recommended").length).toBeGreaterThan(0);
+    if (changed) {
+      expect(screen.queryByText("Packet current")).not.toBeInTheDocument();
+      expect(screen.getAllByText("Refresh recommended").length).toBeGreaterThan(0);
+      expect(screen.getByText(/Next operator move: Refresh packet\./i)).toBeInTheDocument();
+    } else {
+      expect(screen.getAllByText("Packet current").length).toBeGreaterThan(0);
+      expect(screen.getAllByText("Review loop still open").length).toBeGreaterThan(0);
+      expect(screen.getByText(/Next operator move: Close pending comment review\./i)).toBeInTheDocument();
+    }
     expect(screen.getByText("Grant actions")).toBeInTheDocument();
     expect(screen.getAllByText("Public review active").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("Review loop still open").length).toBeGreaterThan(0);
-    expect(screen.getByText(/Next operator move: Close pending comment review\./i)).toBeInTheDocument();
     expect(screen.getAllByText(/1 comment is still waiting for operator review/i).length).toBeGreaterThan(0);
     const link = screen.getByRole("link", { name: /Open gap resolution/i });
     expect(link).toHaveAttribute("href", "/grants#grants-gap-resolution-lane");

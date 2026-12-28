@@ -28,20 +28,9 @@ import {
 import { resolveRtpFundingFollowThrough } from "@/lib/operations/grants-links";
 import { formatMoney, ROUNDED_MONEY_NOTE_RECONCILES_TO_LEDGER } from "@/lib/money/format";
 
-/**
- * `current === null` means the LIVE side is UNKNOWN — the read that would have
- * produced it failed — and there is no comparison to publish against an unknown.
- * Without this the page rendered `current ?? 0` and told a funder "generated
- * with 42, current source is 0": an outage reported as records deleted since the
- * packet was generated. The page discloses which read failed; this withholds the
- * verdict that read cannot support.
- *
- * `generated === null` is the opposite and stays: that is a packet generated
- * before the metric was captured, which is genuinely "not recorded" rather than
- * "could not be read", and comparing against it is honest.
- */
+/** A missing historical count or a failed live read cannot establish a change. */
 function compareCountMetric(label: string, generated: number | null, current: number | null) {
-  if (current === null) {
+  if (generated === null || current === null) {
     return null;
   }
 
@@ -49,14 +38,14 @@ function compareCountMetric(label: string, generated: number | null, current: nu
     return {
       label,
       status: "unchanged" as const,
-      detail: `Still ${current ?? generated ?? 0}.`,
+      detail: `Still ${current}.`,
     };
   }
 
   return {
     label,
     status: "count_changed" as const,
-    detail: `Generated with ${generated ?? 0}, current source is ${current ?? 0}.`,
+    detail: `Generated with ${generated}, current source is ${current}.`,
   };
 }
 
@@ -91,7 +80,9 @@ function compareFunding(saved: PortfolioFundingSnapshot | null, live: PortfolioF
     `${snapshot.label} with ${snapshot.gapProjectCount} gap project${snapshot.gapProjectCount === 1 ? "" : "s"}`;
   return {
     label, status: countsChanged ? "count_changed" as const : "updated" as const,
-    detail: `Generated as ${describe(saved)}; current source is ${describe(live)}. ${differences}`.trim(),
+    detail: describe(saved) === describe(live)
+      ? differences
+      : `Generated as ${describe(saved)}. The current source is ${describe(live)}. ${differences}`.trim(),
   };
 }
 
