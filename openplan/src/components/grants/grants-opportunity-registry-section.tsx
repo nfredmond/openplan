@@ -101,11 +101,12 @@ export function GrantsOpportunityRegistrySection({
             return (
               <Link
                 key={`status-${status}`}
+                aria-current={active ? "true" : undefined}
                 href={buildGrantsFilterHref({ status, decision: selectedDecision, kind: selectedKind })}
                 className={[
                   "rounded-full border px-3 py-1.5 text-sm font-semibold transition-colors",
                   active
-                    ? "border-[color:var(--pine)] bg-[color:var(--pine)]/10 text-[color:var(--pine-deep)]"
+                    ? "underline underline-offset-4 border-[color:var(--pine)] bg-[color:var(--pine)]/10 text-[color:var(--pine-deep)]"
                     : "border-border/70 bg-background text-muted-foreground hover:border-primary/35 hover:text-foreground",
                 ].join(" ")}
               >
@@ -120,11 +121,12 @@ export function GrantsOpportunityRegistrySection({
             return (
               <Link
                 key={`decision-${decision}`}
+                aria-current={active ? "true" : undefined}
                 href={buildGrantsFilterHref({ status: selectedStatus, decision, kind: selectedKind })}
                 className={[
                   "rounded-full border px-3 py-1.5 text-sm font-semibold transition-colors",
                   active
-                    ? "border-[color:var(--pine)] bg-[color:var(--pine)]/10 text-[color:var(--pine-deep)]"
+                    ? "underline underline-offset-4 border-[color:var(--pine)] bg-[color:var(--pine)]/10 text-[color:var(--pine-deep)]"
                     : "border-border/70 bg-background text-muted-foreground hover:border-primary/35 hover:text-foreground",
                 ].join(" ")}
               >
@@ -139,11 +141,12 @@ export function GrantsOpportunityRegistrySection({
             return (
               <Link
                 key={`kind-${kind}`}
+                aria-current={active ? "true" : undefined}
                 href={buildGrantsFilterHref({ status: selectedStatus, decision: selectedDecision, kind })}
                 className={[
                   "rounded-full border px-3 py-1.5 text-sm font-semibold transition-colors",
                   active
-                    ? "border-[color:var(--pine)] bg-[color:var(--pine)]/10 text-[color:var(--pine-deep)]"
+                    ? "underline underline-offset-4 border-[color:var(--pine)] bg-[color:var(--pine)]/10 text-[color:var(--pine-deep)]"
                     : "border-border/70 bg-background text-muted-foreground hover:border-primary/35 hover:text-foreground",
                 ].join(" ")}
               >

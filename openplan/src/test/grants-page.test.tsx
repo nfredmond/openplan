@@ -702,6 +702,14 @@ describe("GrantsPage", () => {
     expect(within(register).queryByText("Add a funding opportunity")).toBeNull();
   });
 
+  it("marks one current choice for each grant filter", async () => {
+    await renderPage({ tab: "opportunities" });
+    for (const group of ["Status", "Decision", "Pursuit"]) {
+      const links = screen.getAllByRole("link", { name: new RegExp("^" + group + ":") });
+      expect(links.filter((link) => link.getAttribute("aria-current") === "true").map((link) => link.textContent)).toEqual([group + ": All"]);
+    }
+  });
+
   it.each(["opportunities", "awards"])("shows unavailable rather than zero when the %s read fails", async (source) => {
     const query = source === "opportunities" ? fundingOpportunitiesOrderMock : fundingAwardsOrderMock;
     query.mockResolvedValue({ data: null, count: null, error: { message: "read denied" } });
