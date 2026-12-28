@@ -748,10 +748,7 @@ export function SafetyWorkspace({
     setError(null);
     try {
       const res = await fetch(`/api/safety/crashes?${params.toString()}`, { signal });
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        throw new Error(body.error ?? "Failed to load crash data");
-      }
+      if (!res.ok) throw new Error();
       const body = await res.json() as SafetyCrashQueryResponse;
       if (signal.aborted) return;
       if (params.has("matchArea") && body.acquisition?.status === "ready" && !body.custodyWarning) {
@@ -762,8 +759,8 @@ export function SafetyWorkspace({
         setIngest(body.acquisition);
       }
       setResponse(body);
-    } catch (loadError) {
-      if (!signal.aborted) setError(loadError instanceof Error ? loadError.message : "Failed to load crash data");
+    } catch {
+      if (!signal.aborted) setError("OpenPlan could not load the stored crashes. Check your connection and reload the page.");
     } finally {
       if (!signal.aborted) setLoading(false);
     }
@@ -918,13 +915,19 @@ export function SafetyWorkspace({
       // A request the host stopped for running too long answers with no JSON.
       const body = await res.json().catch(() => null);
       if (res.status === 504 || res.status === 408) {
-        throw new Error(
+        setError(
           yearWindow > CRASH_ANALYSIS_YEAR_WINDOW
             ? "The retrieval ran out of time. Try fewer years."
             : "The retrieval ran out of time. Try a smaller area."
         );
+        return;
       }
-      if (!res.ok || !body) throw new Error(body?.error ?? "Crash ingest failed");
+      if (!res.ok || !body) {
+        setError(res.status === 401 || res.status === 403
+          ? "Check that you are signed in and have permission to save crashes. Then try again."
+          : "OpenPlan could not save the crash data. Try again in a few minutes.");
+        return;
+      }
 
       if (areaKey && (body.status === "ready" || body.status === "read_only")) {
         try {
@@ -1067,8 +1070,8 @@ export function SafetyWorkspace({
       ]);
       // Changing the acquisition triggers the read effect with its new id.
       // Calling loadCrashes here would query the previous acquisition.
-    } catch (ingestError) {
-      setError(ingestError instanceof Error ? ingestError.message : "Crash ingest failed");
+    } catch {
+      setError("OpenPlan could not reach the server. Check your connection and try again.");
     } finally {
       setIngesting(false);
     }

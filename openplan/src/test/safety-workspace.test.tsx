@@ -1014,6 +1014,20 @@ describe("SafetyWorkspace coverage disclosure", () => {
       await waitFor(() => expect(postedYears(fetchMock)).toEqual(five));
     });
 
+    it.each([500, 0])("keeps the last result and gives plain retry advice on error %s", async (status) => {
+      vi.stubGlobal("fetch", vi.fn(async (_url: unknown, init?: RequestInit) => {
+        if (init?.method !== "POST") return mockCrashResponse();
+        if (!status) throw new TypeError("Failed to fetch");
+        return { ok: false, status, json: async () => ({ error: "database raw error" }) };
+      }));
+      render(<SafetyWorkspace workspaceId="ws-1" latestIngest={ingest()} studyArea={seededStudyArea()} />);
+      fireEvent.click(screen.getByRole("button", { name: "Retrieve crash data" }));
+      const notice = await screen.findByText(status ? /could not save the crash data/i : /check your connection/i);
+      expect(notice).toHaveAttribute("role", "alert");
+      expect(screen.queryByText(/database raw error|Failed to fetch/)).toBeNull();
+      expect(screen.getByText(/1,180 reported ·/)).toBeInTheDocument();
+    });
+
     it("says a retrieval ran out of time and what to change", async () => {
       // The host's timeout page is not JSON.
       const timedOut = { ok: false, status: 504, json: async () => { throw new SyntaxError("Unexpected token"); } } as unknown as Response;
