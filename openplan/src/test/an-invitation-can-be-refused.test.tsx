@@ -159,6 +159,23 @@ describe("an invitation can be refused", () => {
     expect(screen.getByRole("button", { name: /^decline$/i })).toBeEnabled();
   });
 
+  it.each(["revoked", "accepted", "declined", "expired", "not_found"])(
+    "does not ask a signed-out visitor for an account or disclose details for %s",
+    async (status) => {
+      getUserMock.mockResolvedValue({ data: { user: null } });
+      loadInvitationByTokenMock.mockResolvedValue(status === "not_found"
+        ? { ok: false, reason: "not_found" }
+        : { ok: false, reason: "not_pending", invitation: { ...INVITATION, status } });
+      const { container } = await renderPage();
+      expect(container).toHaveTextContent("This invitation is no longer open.");
+      expect(container).toHaveTextContent(/send a new link/i);
+      expect(container).not.toHaveTextContent(/@|City of Example|accepted|declined|revoked|sign up/i);
+      expect(redirectMock).not.toHaveBeenCalled();
+      expect(workspaceMaybeSingleMock).not.toHaveBeenCalled();
+      expect(getUserByIdMock).not.toHaveBeenCalled();
+    }
+  );
+
   it("sends a signed-out visitor to sign up, keeping the token", async () => {
     getUserMock.mockResolvedValue({ data: { user: null } });
 
