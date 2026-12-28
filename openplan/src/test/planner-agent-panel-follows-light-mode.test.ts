@@ -20,7 +20,7 @@ const sources = readdirSync(folder)
 
 it("reads the drawer and the panels inside it", () => {
   expect(sources.map(([name]) => name)).toEqual(
-    expect.arrayContaining(["app-copilot.tsx", "approved-hold-recovery.tsx", "project-provider-panel.tsx", "provider-chat-panel.tsx"])
+    expect.arrayContaining(["app-copilot-panel.tsx", "app-copilot.tsx", "approved-hold-recovery.tsx", "project-provider-panel.tsx", "provider-chat-panel.tsx"])
   );
 });
 

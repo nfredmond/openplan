@@ -14,6 +14,7 @@ import {
   useGuidedFlow,
   type GuidedFlowStep,
 } from "@/components/ui/guided-flow";
+import { BILLING_BASIS_OPTIONS, SUPPORTING_DOCS_OPTIONS } from "@/lib/invoicing/invoice-records";
 import type { ReimbursementProfileBinding } from "@/lib/invoicing/reimbursement-profile-binding";
 import { formatMoney } from "@/lib/money/format";
 import { todayIn, timeZoneInputLabel, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
@@ -50,6 +51,8 @@ type InvoiceRecordComposerProps = {
   resubmits?: { invoiceId: string; invoiceNumber: string } | null;
   titleLabel?: string;
   description?: string;
+  /** Just the button and its form, for a page that already has the heading. Nothing for a reader. */
+  buttonOnly?: boolean;
   /**
    * The workspace's resolved reimbursement profile — the registry-driven
    * posture vocabulary, default posture, and submitted-to hint. When a caller
@@ -87,21 +90,6 @@ type InvoiceValues = {
 };
 
 const selectClassName = "module-select";
-
-const BILLING_BASIS_OPTIONS = [
-  { value: "time_and_materials", label: "Time and materials" },
-  { value: "lump_sum", label: "Lump sum" },
-  { value: "cost_plus", label: "Cost plus" },
-  { value: "milestone", label: "Milestone" },
-  { value: "progress_payment", label: "Progress payment" },
-];
-
-const SUPPORTING_DOCS_OPTIONS = [
-  { value: "pending", label: "Pending" },
-  { value: "partial", label: "Partial" },
-  { value: "complete", label: "Complete" },
-  { value: "accepted", label: "Accepted" },
-];
 
 type TermsRead = {key:string;status:"ready";data:InvoiceAwardTerms}|{key:string;status:"error";message:string};
 
@@ -150,6 +138,7 @@ function InvoiceRecordComposerSession({
   resubmits = null,
   titleLabel = "New consulting invoice record",
   description = "Record an invoice amount, retention, supporting document status and its project or funding award.",
+  buttonOnly = false,
   reimbursementProfile = null,
 }: InvoiceRecordComposerProps) {
   const router = useRouter();
@@ -690,6 +679,7 @@ function InvoiceRecordComposerSession({
     }).catch((error)=>{if(!controller.signal.aborted && active.current && epoch.current===requestEpoch)setTermsRead({key:requestKey,status:"error",message:String(error)});});
     return ()=>controller.abort();
   },[canWrite,flowOpen,selectedAwardId,selectedProjectId,selectionEpoch,workspaceId,requestKey,selectedManaged,awardProjectId]);
+  if (!canWrite && buttonOnly) return null;
   if (!canWrite) {
     return (
       <article className="border border-border/70 bg-[linear-gradient(180deg,rgba(255,255,255,0.74),rgba(246,248,244,0.96))] px-5 py-5 shadow-[0_18px_40px_rgba(15,23,42,0.04)] dark:bg-[linear-gradient(180deg,rgba(15,23,32,0.86),rgba(11,18,26,0.96))]">
@@ -709,20 +699,9 @@ function InvoiceRecordComposerSession({
     );
   }
 
-  return (
-    <article className="border border-border/70 bg-[linear-gradient(180deg,rgba(255,255,255,0.74),rgba(246,248,244,0.96))] px-5 py-5 shadow-[0_18px_40px_rgba(15,23,42,0.04)] dark:bg-[linear-gradient(180deg,rgba(15,23,32,0.86),rgba(11,18,26,0.96))]">
-      <div className="flex items-start gap-3 border-b border-border/60 pb-4">
-        <span className="mt-0.5 flex h-10 w-10 items-center justify-center border border-emerald-300/40 bg-emerald-500/10 text-emerald-700 dark:border-emerald-700/30 dark:text-emerald-300">
-          <FileSpreadsheet className="h-5 w-5" />
-        </span>
-        <div>
-          <p className="text-label font-semibold text-muted-foreground">Invoice entry</p>
-          <h2 className="text-lg font-semibold tracking-tight text-foreground [overflow-wrap:anywhere]">{titleLabel}</h2>
-          <p className="mt-1 text-sm text-muted-foreground">{description}</p>
-        </div>
-      </div>
-
-      <div className="mt-4 flex flex-wrap items-center gap-3">
+  const controls = (
+    <>
+      <div className="flex flex-wrap items-center gap-3">
         <Button
           type="button"
           onClick={() => {
@@ -738,8 +717,25 @@ function InvoiceRecordComposerSession({
         </Button>
         <ActionFeedback state={{ busy: false, error: null, details: null, message }} />
       </div>
-
       <GuidedFlow flow={flow} submitDisabledReason={pendingAwardReview(flow.values, termsFor(flow.values))} />
+    </>
+  );
+  if (buttonOnly) return controls;
+
+  return (
+    <article className="border border-border/70 bg-[linear-gradient(180deg,rgba(255,255,255,0.74),rgba(246,248,244,0.96))] px-5 py-5 shadow-[0_18px_40px_rgba(15,23,42,0.04)] dark:bg-[linear-gradient(180deg,rgba(15,23,32,0.86),rgba(11,18,26,0.96))]">
+      <div className="flex items-start gap-3 border-b border-border/60 pb-4">
+        <span className="mt-0.5 flex h-10 w-10 items-center justify-center border border-emerald-300/40 bg-emerald-500/10 text-emerald-700 dark:border-emerald-700/30 dark:text-emerald-300">
+          <FileSpreadsheet className="h-5 w-5" />
+        </span>
+        <div>
+          <p className="text-label font-semibold text-muted-foreground">Invoice entry</p>
+          <h2 className="text-lg font-semibold tracking-tight text-foreground [overflow-wrap:anywhere]">{titleLabel}</h2>
+          <p className="mt-1 text-sm text-muted-foreground">{description}</p>
+        </div>
+      </div>
+
+      <div className="mt-4">{controls}</div>
     </article>
   );
 }

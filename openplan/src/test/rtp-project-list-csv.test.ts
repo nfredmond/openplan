@@ -179,5 +179,9 @@ describe("rtpProjectListCsvFilename", () => {
   it("never yields a name a header cannot carry", () => {
     expect(rtpProjectListCsvFilename(document('"; rm ../x', "UTC"), now)).toBe("rm-x-project-list-2026-12-25.csv");
     expect(rtpProjectListCsvFilename(document("—", "UTC"), now)).toBe("plan-project-list-2026-12-25.csv");
+    // An accented letter keeps its place in the word.
+    expect(rtpProjectListCsvFilename(document("Cañon City Plan", "UTC"), now)).toBe(
+      "canon-city-plan-project-list-2026-12-25.csv"
+    );
   });
 });

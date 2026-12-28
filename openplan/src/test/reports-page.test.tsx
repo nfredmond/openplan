@@ -419,7 +419,7 @@ describe("ReportsPage", () => {
             : state === "legacy" ? { ...snapshot, schema: "historical.v3" } : snapshot }) } } }], error: null });
       await renderPage();
       expect(projectsSelectMock).toHaveBeenCalledWith(expect.stringContaining(PROJECT_JURISDICTION_COLUMNS));
-      expect(packetProjectionMock).toHaveBeenCalledWith(expect.stringContaining("report_artifacts!report_id(id, generated_at, metadata_json)"));
+      expect(packetProjectionMock).toHaveBeenCalledWith(expect.stringContaining("report_artifacts!report_id(id, generated_at, sourceContext:metadata_json->sourceContext::text"));
       expect(reportCreatorMock).toHaveBeenCalledWith(expect.objectContaining({
         reportGuidanceByProject: expect.objectContaining({
           "project-1": expect.objectContaining({
@@ -475,7 +475,7 @@ describe("ReportsPage", () => {
       if (state.includes("new-safety")) safetyIngestOrderMock.mockResolvedValueOnce({ data: [{ project_id: "project-1", created_at: "2026-10-19T00:00:00Z" }], error: null });
       await renderPage();
       expect(projectsSelectMock).toHaveBeenCalledWith(expect.stringContaining(PROJECT_JURISDICTION_COLUMNS));
-      expect(packetProjectionMock).toHaveBeenCalledWith(expect.stringContaining("report_artifacts!report_id(id, generated_at, metadata_json)"));
+      expect(packetProjectionMock).toHaveBeenCalledWith(expect.stringContaining("report_artifacts!report_id(id, generated_at, sourceContext:metadata_json->sourceContext::text"));
       if (state === "current" || state === "complete-writeback") {
         expect(screen.getByText("Current / ready")).toBeInTheDocument();
         expect(screen.getByText(/Grant release review: Appears decision-ready/)).toBeInTheDocument();
@@ -503,7 +503,7 @@ describe("ReportsPage", () => {
     reportArtifactsOrderMock.mockResolvedValueOnce({ data: [{ report_id: "report-1", generated_at: "2026-10-18T00:00:00Z", metadata_json: { sourceContext: { jurisdictionReadiness: snapshot } } }], error: null });
     render(await ReportsPage({ searchParams: Promise.resolve({}) }));
     expect(projectsSelectMock).toHaveBeenCalledWith(expect.stringContaining(PROJECT_JURISDICTION_COLUMNS));
-      expect(packetProjectionMock).toHaveBeenCalledWith(expect.stringContaining("report_artifacts!report_id(id, generated_at, metadata_json)"));
+      expect(packetProjectionMock).toHaveBeenCalledWith(expect.stringContaining("report_artifacts!report_id(id, generated_at, sourceContext:metadata_json->sourceContext::text"));
     expect(screen.getAllByText(/Project jurisdiction context or registry inputs changed/).length).toBeGreaterThan(0);
   });
 
@@ -554,7 +554,7 @@ describe("ReportsPage", () => {
       report_id: "report-1", generated_at: "2026-03-28T20:00:00Z", metadata_json: metadata,
     }], error: null });
     await renderPage();
-    expect(packetProjectionMock).toHaveBeenCalledWith(expect.stringContaining("report_artifacts!report_id(id, generated_at, metadata_json)"));
+    expect(packetProjectionMock).toHaveBeenCalledWith(expect.stringContaining("report_artifacts!report_id(id, generated_at, sourceContext:metadata_json->sourceContext::text"));
     expect(screen.getByText("Retained packet evidence is unavailable")).toBeInTheDocument();
     expect(screen.queryByText("No evidence chain captured")).toBeNull();
     expect(screen.queryByText(/Regenerate it before citing|No funding snapshot on the latest packet/)).toBeNull();
@@ -596,6 +596,32 @@ describe("ReportsPage", () => {
     expect(screen.getByText(/Regenerate it before citing/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /^No evidence attached\s*1$/ })).toBeInTheDocument();
     expect(screen.getByText("Governance holds").closest(".figure-row-item")?.querySelector("[data-figure]")).toHaveTextContent(/^0$/);
+  });
+
+  it("does not tell a new campaign packet to regenerate, call it historical, or call its comments unchanged", async () => {
+    // The list never reads the campaign, so comments added after 20:00 would not show here.
+    const at = "2026-03-28T20:00:00Z";
+    reportsOrderMock.mockResolvedValueOnce({ data: [{
+      id: "report-1", workspace_id: "workspace-1", project_id: null, rtp_cycle_id: null, engagement_campaign_id: "campaign-1",
+      title: "What we heard", report_type: "analysis_summary", status: "generated", summary: null, generated_at: at,
+      latest_artifact_kind: "pdf", updated_at: at, created_at: at, projects: null, rtp_cycles: null,
+      engagement_campaigns: { id: "campaign-1", title: "Safer crossings" },
+    }], error: null });
+    reportArtifactsOrderMock.mockResolvedValueOnce({ data: [{ report_id: "report-1", generated_at: at, metadata_json: {
+      sourceContext: { engagementCampaignId: "campaign-1", engagementItemCount: 4 },
+      generationWriteback: { schema: "openplan.report-generation-writeback.v1", reportUpdatedAt: at },
+    } }], error: null });
+    await renderPage();
+    expect(screen.getByRole("heading", { name: "What we heard" })).toBeInTheDocument();
+    expect(screen.getByText("Sources not compared here")).toBeInTheDocument();
+    expect(screen.getAllByText("Campaign comments were not compared with this packet, so a change cannot be ruled out.").length).toBeGreaterThan(0);
+    const row = screen.getByRole("heading", { name: "What we heard" }).closest("a")!;
+    expect(row).toHaveTextContent("Source evidence unassessed");
+    expect(row).not.toHaveTextContent(/No source changes found|Packet current|Current \/ ready/);
+    // The count of current packets on the page leaves this one out.
+    expect(screen.getByRole("link", { name: /Packet current/ })).toHaveTextContent(/Packet current\s*0$/);
+    expect(screen.queryByText("No evidence chain captured")).toBeNull();
+    expect(screen.queryByText(/Regenerate it before citing|historical packet did not track/)).toBeNull();
   });
 
   it("does not treat an unselected acquisition as selected-source drift", async () => {
@@ -843,6 +869,24 @@ describe("ReportsPage", () => {
     await renderPage();
 
     expect(document.querySelectorAll('a[href="/grants#grants-gap-resolution-lane"]').length).toBeGreaterThan(0);
+  });
+
+  it("counts every report waiting in the queue, not only the five it shows", async () => {
+    reportsOrderMock.mockResolvedValueOnce({
+      data: Array.from({ length: 7 }, (_, index) => ({
+        id: `report-${index}`, workspace_id: "workspace-1", project_id: "project-1", rtp_cycle_id: null, title: `Draft ${index}`,
+        report_type: "project_status", status: "draft", summary: null, generated_at: null, latest_artifact_kind: null,
+        created_at: "2026-03-28T18:00:00.000Z", updated_at: "2026-03-28T18:30:00.000Z",
+        projects: { id: "project-1", name: "Downtown Mobility Plan" }, rtp_cycles: null,
+      })),
+      error: null,
+    });
+    reportArtifactsOrderMock.mockResolvedValueOnce({ data: [], error: null });
+
+    await renderPage();
+
+    expect(screen.getByText("Queued").parentElement).toHaveTextContent("Queued7");
+    expect(screen.getByText("Showing the first 5")).toBeInTheDocument();
   });
 
   it("summarizes missing and current regeneration posture directly in report rows", async () => {

@@ -9,6 +9,8 @@ import { RtpFinancialElementSection } from "./_components/rtp-financial-element-
 import { RtpCycleProjectMap } from "@/components/rtp/rtp-cycle-project-map";
 import { RtpCommentResponseSection } from "./_components/rtp-comment-response-section";
 import { RtpProgrammeLists } from "./_components/rtp-programme-lists";
+import { RtpAddProjects } from "@/components/rtp/rtp-add-projects";
+import { loadRtpAddableProjects } from "@/lib/rtp/addable-projects";
 import type {
   BillingInvoiceRow,
   EngagementCampaignRow,
@@ -327,6 +329,15 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
   // a viewer sees the plan's finances and no controls, rather than controls that
   // 403 when used.
   const canWritePlans = canAccessWorkspaceAction("plans.write", membership.role);
+  // Offered only when this page knows which projects the plan already lists.
+  const addableProjects =
+    canWritePlans && projectLinksState === "ok" && cycle.status !== "archived"
+      ? await loadRtpAddableProjects(supabase, {
+          workspaceId: cycle.workspace_id,
+          linkedProjectIds: projectLinks.map((link) => link.project_id),
+        })
+      : null;
+  if (addableProjects) reads.check("the projects that can be added to this plan", addableProjects);
 
   const linkedProjectIds = projectLinks.map((link) => link.project_id);
   const [fundingProfilesResult, fundingAwardsResult, fundingOpportunitiesResult, billingInvoicesResult] = await Promise.all([
@@ -339,7 +350,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
     linkedProjectIds.length
       ? supabase
           .from("funding_awards")
-          .select("project_id, awarded_amount, match_amount, risk_flag, obligation_due_at, id, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at",{count:"exact"})
+          .select("project_id, awarded_amount, match_amount, risk_flag, obligation_due_at, obligated_on, id, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at",{count:"exact"})
           .in("project_id", linkedProjectIds)
       : Promise.resolve({ data: [], error: null }),
     linkedProjectIds.length
@@ -818,6 +829,20 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
           bands={financialElement.bands}
           readFailed={projectLinksState === "failed"}
           fundingReadFailed={fundingReadFailed}
+          canAddProjects={(addableProjects?.projects.length ?? 0) > 0}
+          addProjects={
+            addableProjects ? (
+              <RtpAddProjects
+                rtpCycleId={cycle.id}
+                projects={addableProjects.projects}
+                workspaceProjectCount={addableProjects.workspaceProjectCount}
+                bands={financialElement.bands}
+                bandsLoadFailed={horizonBandsState === "failed"}
+                loadFailed={Boolean(addableProjects.error)}
+                adopted={cycle.status === "adopted"}
+              />
+            ) : null
+          }
         />
 
         <article className="module-section-surface">
@@ -843,7 +868,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
           ) : projectLinks.length === 0 ? (
             <EmptyState
               title="No linked projects yet"
-              description="Attach projects to this cycle from each project's detail page. Once projects are linked, this list shows which ones fit within expected revenues (constrained) and which are illustrative."
+              description="No projects are in this plan yet."
             />
           ) : (
             <div className="space-y-3">

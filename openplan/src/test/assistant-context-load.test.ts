@@ -149,9 +149,13 @@ function createSupabaseStub() {
         return {
           select() {
             return {
-              eq() {
+              // The database refuses `id = null` for a uuid column.
+              eq(_column: string, value: unknown) {
                 return {
-                  maybeSingle: async () => ({ data: null }),
+                  maybeSingle: async () =>
+                    value === null
+                      ? { data: null, error: { message: 'invalid input syntax for type uuid: "null"' } }
+                      : { data: null },
                 };
               },
             };
@@ -693,6 +697,8 @@ describe("loadAssistantContext", () => {
 
     expect(context.report.generatedAt).toBe("2026-03-28T18:00:00.000Z");
     expect(context.latestArtifact?.generatedAt).toBe("2026-03-28T18:00:00.000Z");
+    // This packet has no project. That is not a project that failed to load.
+    expect(context.unreadable ?? []).toEqual([]);
 
     const preview = buildAssistantPreview(context);
 
@@ -790,6 +796,26 @@ describe("loadAssistantContext", () => {
     expect(response.evidence).toContain(`Uninvoiced awards: ${fixture.assessed ? "$0" : "Unassessed"}`);
     expect(response.findings.join(" ").toLowerCase()).toContain(fixture.finding);
     expect(response.quickLinks?.some((link) => link.id === "program-advance-funding-opportunity")).toBe(false);
+  });
+
+  it("counts a primary project that is also listed once", async () => {
+    const stub = createProgramSupabaseStub();
+    const links = ["project-1", "project-2"].map((linked_id) => ({
+      program_id: "program-1", link_type: "project_record", linked_id,
+    }));
+    const context = await loadAssistantContext(
+      {
+        ...stub,
+        from: (table: string) =>
+          table === "program_links"
+            ? { select: () => ({ eq: async () => ({ data: links, error: null }) }) }
+            : stub.from(table),
+      } as ReturnType<typeof createProgramSupabaseStub>,
+      "user-1",
+      { kind: "program", id: "program-1", workspaceId: "workspace-1", runId: null, baselineRunId: null }
+    );
+    if (context?.kind !== "program") throw new Error("Expected program context");
+    expect(context.linkageCounts.relatedProjects).toBe(2);
   });
 
   it("prefers latest artifact timing in program packet posture", async () => {

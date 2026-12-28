@@ -1,5 +1,5 @@
 import type { ReportDriftSummary } from "./source-review-posture";
-import { formatDriftLabelList } from "./source-review-posture";
+import { formatDriftLabelList, unassessedSourceLabels } from "./source-review-posture";
 import type { DatasetDependentOutputContext } from "@/lib/data-sources/dataset-dependent-output-context";
 import {
   buildProjectFundingProfileScan,
@@ -275,7 +275,8 @@ export function buildReportGenerationReadiness(input: {
       : null;
   const dataLineageSummary = summarizeDataLineage(input.datasetOutputContexts ?? []);
   const driftedSourceCount = input.sourceReviewSummary?.changedCount ?? input.driftedSourceCount;
-  const unassessedSourceCount = input.sourceReviewSummary?.unassessedLabels?.length ?? input.unassessedSourceCount;
+  const unassessedLabels = input.sourceReviewSummary ? unassessedSourceLabels(input.sourceReviewSummary) : [];
+  const unassessedSourceCount = input.sourceReviewSummary?.unassessedLabels || unassessedLabels.length ? unassessedLabels.length : input.unassessedSourceCount;
   const reviewLabels = input.sourceReviewSummary?.reviewLabels ?? [];
   const sourceContextCheck: ReportGenerationReadinessCheck = input.hasGeneratedArtifact && unassessedSourceCount && !hasSourceContext(input.sourceContext)
     ? { id: "source_context", label: "Packet source context", status: "unknown",
@@ -313,8 +314,8 @@ export function buildReportGenerationReadiness(input: {
         } : unassessedSourceCount ? {
           id: "source_context", label: "Packet source context", status: "unknown",
           statusLabel: input.sourceReviewSummary ? "Source evidence unassessed" : "Historical source baseline unassessed",
-          detail: input.sourceReviewSummary?.unassessedLabels?.length
-            ? `${formatDriftLabelList(input.sourceReviewSummary.unassessedLabels)}. Missing evidence does not establish a source change or unchanged evidence.`
+          detail: unassessedLabels.length
+            ? `${formatDriftLabelList(unassessedLabels)}. Missing evidence does not establish a source change or unchanged evidence.`
             : "Some historical source totals were not recorded. Missing fields do not establish a source change or unchanged evidence.",
           nextAction: "Review the retained source records and the unassessed baseline before release use.",
         } : {

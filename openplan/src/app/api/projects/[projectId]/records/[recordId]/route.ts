@@ -7,7 +7,7 @@ import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 import { requireWorkspaceWriteAccess } from "@/lib/auth/workspace-write-gate";
 import { isWriteFailure, noRowsMatchedResponse, writeMatchedNoRows } from "@/lib/http/write-outcome";
 import { isOnRoster, loadWorkspaceRoster, type RosterServiceClient } from "@/lib/workspaces/roster";
-import { UTC_TIME_ZONE, instantFromWallClock, loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { UTC_TIME_ZONE, instantFromWallClock, latestTodayAnywhere, loadWorkspaceCalendar, todayIn } from "@/lib/time/workspace-calendar";
 
 const paramsSchema = z.object({
   projectId: z.string().uuid(),
@@ -56,6 +56,7 @@ function isCalendarDay(value: string): boolean {
 const EDIT_FIELDS = [
   "title", "summary", "description", "mitigation", "severity",
   "ownerLabel", "agencyLabel", "referenceNumber", "targetDate", "dueDate",
+  "notes", "meetingAt", "attendeesSummary",
 ] as const;
 
 /**
@@ -68,9 +69,11 @@ const AWARD_OWNED_FIELDS = ["title", "summary", "targetDate", "dueDate", "agency
 
 /**
  * What only a person sends: wording and dates, plus the day a submittal was
- * sent and its review cycle, which the status control asks for.
+ * sent and its review cycle, which the status control asks for, and the day a
+ * decision was made, which every decision request carries. No assistant action
+ * may record that something was approved or rejected.
  */
-const MANUAL_ONLY_FIELDS = [...EDIT_FIELDS, "submittedOn", "reviewCycle"] as const;
+const MANUAL_ONLY_FIELDS = [...EDIT_FIELDS, "submittedOn", "reviewCycle", "decidedOn"] as const;
 
 function namesAny(data: object, fields: readonly string[]): boolean {
   return fields.some((field) => (data as Record<string, unknown>)[field] !== undefined);
@@ -136,11 +139,28 @@ const updateRecordSchema = z.discriminatedUnion("recordType", [
     status: z.enum(["open", "in_progress", "blocked", "resolved"]).optional(),
     assigneeUserId: z.string().uuid().nullable().optional(),
   }),
+  // The outcome of a proposed decision, once. There is no way back to
+  // "proposed" and no second outcome: a changed decision is a new decision, so
+  // the log keeps what was decided and when.
+  z.object({
+    recordType: z.literal("decision"),
+    status: z.enum(["approved", "rejected"]),
+    decidedOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(isCalendarDay),
+    rationale: z.string().trim().min(1).max(2000).optional(),
+    impactSummary: z.string().trim().max(2000).optional(),
+  }),
+  z.object({
+    recordType: z.literal("meeting"),
+    title: z.string().trim().min(1).max(160).optional(),
+    notes: z.string().trim().max(4000).optional(),
+    meetingAt: z.string().datetime({ offset: true }).nullable().optional(),
+    attendeesSummary: z.string().trim().max(500).optional(),
+  }),
 ]).superRefine((value, ctx) => {
   // A PATCH that names no field is not a partial update, it is a request that
   // would answer 200 having changed nothing but `updated_at`. Say so instead.
   const writes =
-    value.status !== undefined ||
+    ("status" in value && value.status !== undefined) ||
     ("submittedAt" in value && value.submittedAt !== undefined) ||
     ("actualDate" in value && value.actualDate !== undefined) ||
     ("assigneeUserId" in value && value.assigneeUserId !== undefined) ||
@@ -528,6 +548,121 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       });
 
       return NextResponse.json({ recordType: "issue", record: data });
+    }
+
+    if (parsed.data.recordType === "decision") {
+      const current = await supabase
+        .from("project_decisions")
+        .select("id, status")
+        .eq("id", parsedParams.data.recordId)
+        .eq("project_id", project.id)
+        .maybeSingle();
+      if (current.error) return NextResponse.json({ error: "The decision could not be read. Try again." }, { status: 503 });
+      if (!current.data) return NextResponse.json({ error: "Decision not found" }, { status: 404 });
+      const alreadyDecided = () =>
+        NextResponse.json({ error: "This decision already has an outcome. Add a new decision to change it." }, { status: 409 });
+      if (current.data.status !== "proposed") return alreadyDecided();
+
+      // An outcome is something that happened. Without a workspace time zone
+      // the latest day anywhere is the bound, so nobody's today is refused.
+      const calendar = await loadWorkspaceCalendar(supabase, project.workspace_id);
+      const today = calendar.source === "utc_fallback" ? latestTodayAnywhere() : todayIn(calendar.timeZone);
+      const decidedAt = instantFromWallClock(`${parsed.data.decidedOn}T12:00`, calendar.timeZone);
+      if (!decidedAt || parsed.data.decidedOn > today) {
+        return NextResponse.json({ error: "Enter the date it was decided, today or earlier." }, { status: 400 });
+      }
+
+      const { data, error } = await supabase
+        .from("project_decisions")
+        .update({
+          status: parsed.data.status,
+          decided_at: decidedAt,
+          ...(parsed.data.rationale !== undefined ? { rationale: parsed.data.rationale } : {}),
+          ...(parsed.data.impactSummary !== undefined ? { impact_summary: parsed.data.impactSummary || null } : {}),
+          updated_at: updatedAt,
+        })
+        .eq("id", parsedParams.data.recordId)
+        .eq("project_id", project.id)
+        // Only the first outcome lands when two people save at once.
+        .eq("status", "proposed")
+        .select("id, title, rationale, status, impact_summary, decided_at, created_at")
+        .maybeSingle();
+
+      if (error && isWriteFailure(error)) {
+        audit.error("project_record_update_failed", {
+          projectId: project.id,
+          recordId: parsedParams.data.recordId,
+          recordType: "decision",
+          message: error.message,
+        });
+        return NextResponse.json({ error: "The outcome was not saved. Try again." }, { status: 500 });
+      }
+
+      if (writeMatchedNoRows({ data, error }) || !data) {
+        audit.warn("project_record_update_matched_no_rows", {
+          projectId: project.id,
+          recordId: parsedParams.data.recordId,
+          recordType: "decision",
+        });
+        return alreadyDecided();
+      }
+
+      audit.info("project_record_updated", {
+        projectId: project.id,
+        recordId: data.id,
+        recordType: "decision",
+        status: parsed.data.status,
+        fields: namedFields,
+        durationMs: Date.now() - startedAt,
+      });
+
+      return NextResponse.json({ recordType: "decision", record: data });
+    }
+
+    if (parsed.data.recordType === "meeting") {
+      const { data, error } = await supabase
+        .from("project_meetings")
+        .update({
+          ...(parsed.data.title !== undefined ? { title: parsed.data.title } : {}),
+          ...(parsed.data.notes !== undefined ? { notes: parsed.data.notes || null } : {}),
+          ...(parsed.data.meetingAt !== undefined ? { meeting_at: parsed.data.meetingAt } : {}),
+          ...(parsed.data.attendeesSummary !== undefined ? { attendees_summary: parsed.data.attendeesSummary || null } : {}),
+          updated_at: updatedAt,
+        })
+        .eq("id", parsedParams.data.recordId)
+        .eq("project_id", project.id)
+        .select("id, title, notes, meeting_at, attendees_summary, created_at")
+        .maybeSingle();
+
+      if (error && isWriteFailure(error)) {
+        audit.error("project_record_update_failed", {
+          projectId: project.id,
+          recordId: parsedParams.data.recordId,
+          recordType: "meeting",
+          message: error.message,
+        });
+        return NextResponse.json({ error: "The meeting was not saved. Try again." }, { status: 500 });
+      }
+
+      if (writeMatchedNoRows({ data, error }) || !data) {
+        audit.warn("project_record_update_matched_no_rows", {
+          projectId: project.id,
+          recordId: parsedParams.data.recordId,
+          recordType: "meeting",
+        });
+        return noRowsMatchedResponse({ subject: "meeting", targetWasVerified: false });
+      }
+
+      audit.info("project_record_updated", {
+        projectId: project.id,
+        recordId: data.id,
+        recordType: "meeting",
+        status: null,
+        fields: namedFields,
+        durationMs: Date.now() - startedAt,
+      });
+
+      return NextResponse.json({ recordType: "meeting", record: data });
     }
 
     // A day becomes an instant on the workspace's calendar. A calendar that

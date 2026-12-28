@@ -54,9 +54,17 @@ describe("project lane priorities (lib/work/deadlines)", () => {
   });
 
   it("does not put a submittal due tomorrow in the overdue tier the evening before", () => {
-    expect(submittalPriority({ status: "submitted", due_date: "2026-10-14" }, EVENING_BEFORE)).toBe(1);
-    expect(submittalPriority({ status: "submitted", due_date: "2026-10-13" }, JUST_BEFORE_THE_13TH_ENDS)).toBe(1);
-    expect(submittalPriority({ status: "submitted", due_date: "2026-10-13" }, THE_13TH_HAS_ENDED)).toBe(0);
+    expect(submittalPriority({ status: "internal_review", due_date: "2026-10-14" }, EVENING_BEFORE)).toBe(1);
+    expect(submittalPriority({ status: "internal_review", due_date: "2026-10-13" }, JUST_BEFORE_THE_13TH_ENDS)).toBe(1);
+    expect(submittalPriority({ status: "internal_review", due_date: "2026-10-13" }, THE_13TH_HAS_ENDED)).toBe(0);
+  });
+
+  it("keeps a sent submittal out of the overdue tier after its due day ends", () => {
+    // The packet is with the reviewer. A passed due date is not this agency's miss.
+    expect(submittalPriority({ status: "submitted", due_date: "2026-10-13" }, THE_13TH_HAS_ENDED)).toBe(1);
+    for (const status of ["draft", "internal_review", "revise_and_resubmit", null, "a status added later"]) {
+      expect(submittalPriority({ status, due_date: "2026-10-13" }, THE_13TH_HAS_ENDED), String(status)).toBe(0);
+    }
   });
 
   it("does not put an invoice due tomorrow in the overdue tier the evening before", () => {
@@ -72,7 +80,7 @@ describe("project lane priorities (lib/work/deadlines)", () => {
       for (const date of dates) {
         const past = isDeadlinePast(date, now);
         expect(milestonePriority({ status: "scheduled", target_date: date }, now) === 1, `milestone ${date} at ${now.toISOString()}`).toBe(past);
-        expect(submittalPriority({ status: "submitted", due_date: date }, now) === 0, `submittal ${date} at ${now.toISOString()}`).toBe(past);
+        expect(submittalPriority({ status: "draft", due_date: date }, now) === 0, `submittal ${date} at ${now.toISOString()}`).toBe(past);
         expect(invoicePriority({ status: "submitted", due_date: date }, now) === 0, `invoice ${date} at ${now.toISOString()}`).toBe(past);
       }
     }

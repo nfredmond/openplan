@@ -98,9 +98,10 @@ function byLatestOutcome(a: { outcome: InvitationOutcome }, b: { outcome: Invita
  * Opens the planner's own mail program with the link already written out.
  * OpenPlan still sends nothing.
  */
-function invitationMailto(address: string, url: string): string {
-  const subject = "Invitation to our OpenPlan workspace";
-  const body = `I invited you to our OpenPlan workspace. Open this link, sign in or create an account with this email address, then choose Accept and join.\n\n${url}`;
+function invitationMailto(address: string, url: string, workspaceName: string | null): string {
+  const workspace = `${workspaceName?.trim() || "our workspace"} on OpenPlan`;
+  const subject = `Invitation to ${workspace}`;
+  const body = `I invited you to ${workspace}. Open this link, sign in or create an account with this email address, then choose Accept and join.\n\n${url}`;
   return `mailto:${encodeURIComponent(address).replace(/%40/g, "@")}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 }
 
@@ -118,6 +119,8 @@ type InviteRole = "member" | "admin" | "viewer";
 
 type WorkspaceTeamPanelProps = {
   workspaceId: string;
+  /** Named in the ready-written email. */
+  workspaceName: string | null;
   /** Only owners and admins may manage members; the API enforces this too. */
   canManage: boolean;
 };
@@ -127,7 +130,7 @@ function isManagerRole(role: string): boolean {
   return role === "owner" || role === "admin";
 }
 
-export function WorkspaceTeamPanel({ workspaceId, canManage }: WorkspaceTeamPanelProps) {
+export function WorkspaceTeamPanel({ workspaceId, workspaceName, canManage }: WorkspaceTeamPanelProps) {
   const router = useRouter();
   const { confirm, confirmDialog } = useConfirmDialog();
   const [invitations, setInvitations] = useState<Invitation[]>([]);
@@ -138,7 +141,12 @@ export function WorkspaceTeamPanel({ workspaceId, canManage }: WorkspaceTeamPane
   const [callerUserId, setCallerUserId] = useState<string | null>(null);
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<InviteRole>("member");
-  const [readyInvite, setReadyInvite] = useState<{ url: string; email: string } | null>(null);
+  const [readyInvite, setReadyInvite] = useState<{
+    invitationId: string | null;
+    url: string;
+    email: string;
+    replacedEarlier: boolean;
+  } | null>(null);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selfChangeNotice, setSelfChangeNotice] = useState<string | null>(null);
@@ -218,7 +226,12 @@ export function WorkspaceTeamPanel({ workspaceId, canManage }: WorkspaceTeamPane
       if (!res.ok) throw new Error(body.error ?? "Could not create the invitation");
       setReadyInvite(
         typeof body.invitationUrl === "string"
-          ? { url: body.invitationUrl, email: typeof body.email === "string" ? body.email : email.trim() }
+          ? {
+              invitationId: typeof body.invitationId === "string" ? body.invitationId : null,
+              url: body.invitationUrl,
+              email: typeof body.email === "string" ? body.email : email.trim(),
+              replacedEarlier: body.reissued === true,
+            }
           : null
       );
       setEmail("");
@@ -230,19 +243,29 @@ export function WorkspaceTeamPanel({ workspaceId, canManage }: WorkspaceTeamPane
     }
   }
 
-  async function revoke(invitationId: string) {
+  async function withdraw(invitation: Invitation) {
+    const confirmed = await confirm({
+      headline: "Invitation withdrawal",
+      prompt: `Withdraw the invitation to ${invitation.email}?`,
+      consequence: "The link stops working at once.",
+      confirmLabel: "Withdraw invitation",
+    });
+    if (!confirmed) return;
+
     setWorking(true);
     setError(null);
     try {
       const res = await fetch("/api/workspaces/invitations", {
         method: "DELETE",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ workspaceId, invitationId }),
+        body: JSON.stringify({ workspaceId, invitationId: invitation.id }),
       });
-      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? "Could not revoke");
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? "Could not withdraw the invitation");
+      // Do not keep offering a link that has just stopped working.
+      setReadyInvite((ready) => (ready?.invitationId === invitation.id ? null : ready));
       await load();
-    } catch (revokeError) {
-      setError(revokeError instanceof Error ? revokeError.message : "Could not revoke");
+    } catch (withdrawError) {
+      setError(withdrawError instanceof Error ? withdrawError.message : "Could not withdraw the invitation");
     } finally {
       setWorking(false);
     }
@@ -419,10 +442,11 @@ export function WorkspaceTeamPanel({ workspaceId, canManage }: WorkspaceTeamPane
             OpenPlan does not email invitations. This link is shown once. If you lose it, create a
             new invitation.
           </p>
+          {readyInvite.replacedEarlier ? (
+            <p className="mt-1 [overflow-wrap:anywhere]">The earlier link for {readyInvite.email} no longer works.</p>
+          ) : null}
+          <code className="mt-2 block break-all rounded bg-background/70 px-2 py-1 text-xs">{readyInvite.url}</code>
           <div className="mt-2 flex flex-wrap items-center gap-2">
-            <code className="min-w-0 flex-1 overflow-x-auto rounded bg-background/70 px-2 py-1 text-xs">
-              {readyInvite.url}
-            </code>
             <Button
               type="button"
               variant="outline"
@@ -433,7 +457,7 @@ export function WorkspaceTeamPanel({ workspaceId, canManage }: WorkspaceTeamPane
               {copied ? "Copied" : "Copy"}
             </Button>
             <Button asChild variant="outline">
-              <a href={invitationMailto(readyInvite.email, readyInvite.url)}>Email the link</a>
+              <a href={invitationMailto(readyInvite.email, readyInvite.url, workspaceName)}>Email the link</a>
             </Button>
           </div>
         </div>
@@ -447,7 +471,7 @@ export function WorkspaceTeamPanel({ workspaceId, canManage }: WorkspaceTeamPane
       ) : null}
 
       {error ? (
-        <p className="mt-3 text-sm text-destructive" role="alert">
+        <p className="mt-3 text-sm text-destructive [overflow-wrap:anywhere]" role="alert">
           {error}
         </p>
       ) : null}
@@ -530,8 +554,8 @@ export function WorkspaceTeamPanel({ workspaceId, canManage }: WorkspaceTeamPane
                         </span>
                       ) : null}
                     </span>
-                    <Button type="button" variant="outline" disabled={busy} onClick={() => void revoke(invitation.id)}>
-                      Revoke
+                    <Button type="button" variant="outline" disabled={busy} onClick={() => void withdraw(invitation)}>
+                      Withdraw
                     </Button>
                   </li>
                 ))}
@@ -553,7 +577,7 @@ export function WorkspaceTeamPanel({ workspaceId, canManage }: WorkspaceTeamPane
                             {when ? ` ${when}` : ""}
                           </span>
                         </span>
-                        {outcome.word === "Declined" || outcome.word === "Expired" ? (
+                        {outcome.word !== "Joined" ? (
                           <Button
                             type="button"
                             variant="outline"

@@ -102,7 +102,7 @@ export function AerialEvidencePackageCreator({
             </GuidedFlowRow>
 
             <GuidedFlowRow flow={flow} name="title" label="Package name">
-              <Input {...flow.text("title")} placeholder="SR 49 orthomosaic and volumes" />
+              <Input {...flow.text("title")} placeholder="Main Street orthomosaic and volumes" />
             </GuidedFlowRow>
 
             <GuidedFlowRow flow={flow} name="packageType" label="Package type">
@@ -120,7 +120,7 @@ export function AerialEvidencePackageCreator({
       {
         id: "state",
         title: "Package status",
-        hint: "Both can change as the package moves through QA.",
+        hint: "You cannot change these after you log the package.",
         fields: [
           { name: "status", label: "a status" },
           { name: "verificationReadiness", label: "a verification readiness" },

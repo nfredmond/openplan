@@ -11,7 +11,9 @@ vi.mock("next/link", () => ({
 }));
 
 vi.mock("@/components/reports/report-detail-controls", () => ({
-  ReportDetailControls: () => <div data-testid="report-detail-controls" />,
+  ReportDetailControls: (props: { evidenceChainApplies?: boolean }) => (
+    <div data-testid="report-detail-controls" data-evidence-chain-applies={String(props.evidenceChainApplies)} />
+  ),
 }));
 
 vi.mock("@/components/reports/rtp-report-section-controls", () => ({
@@ -153,7 +155,8 @@ describe("RtpReportDetail", () => {
       />
     );
     if ("canWrite" in permissions && permissions.canWrite) {
-      expect(screen.getByTestId("report-detail-controls")).toBeInTheDocument();
+      // A regional plan packet keeps no project evidence chain to regenerate.
+      expect(screen.getByTestId("report-detail-controls")).toHaveAttribute("data-evidence-chain-applies", "false");
       expect(screen.getByTestId("rtp-report-section-controls")).toBeInTheDocument();
       expect(screen.queryByLabelText("Read-only report details")).not.toBeInTheDocument();
     } else {
