@@ -798,7 +798,8 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
       </PageTabPanel>
 
       <PageTabPanel tabKey="projects" active={activeTab === "projects"} className="mt-6 space-y-4">
-        <RtpCycleProjectMap rtpCycleId={cycle.id} />
+        {/* The map reads its own projects, so a changed list needs a new one. */}
+        <RtpCycleProjectMap key={projectLinks.length} rtpCycleId={cycle.id} />
 
         <RtpProgrammeLists
           cycleId={cycle.id}
