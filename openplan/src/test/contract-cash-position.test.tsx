@@ -8,27 +8,42 @@ import { ContractCashPosition } from "@/components/invoicing/contracts/cash-posi
 describe("documented invoice summary",()=>{
  afterEach(()=>vi.useRealTimers());
  beforeEach(()=>{vi.useFakeTimers();vi.setSystemTime(new Date("2026-09-08T12:00:00Z"));vi.clearAllMocks();mocks.restricted.mockResolvedValue(false);mocks.select.mockReturnValue({eq:mocks.eq});mocks.eq.mockReturnValue({in:mocks.filter});mocks.filter.mockReturnValue({order:mocks.order});mocks.order.mockReturnValue({range:mocks.range});mocks.calendarRow=null;mocks.calendarEq.mockImplementation(()=>({maybeSingle:async()=>({data:mocks.calendarRow,error:null})}));mocks.calendarSelect.mockImplementation(()=>({eq:mocks.calendarEq}));});
- it("reads beyond the first page and keeps currency totals exact",async()=>{const rows=Array.from({length:201},(_,i)=>({id:String(i),engagement_id:"synthetic",client_id:"client",due_date:"2026-09-01",updated_at:"2026-09-08T00:00:00Z"}));mocks.range.mockImplementation(async(start:number,end:number)=>({data:rows.slice(start,end+1),error:null}));mocks.read.mockResolvedValue(rows.map((r,i)=>({id:r.id,direction:"outgoing",currency:i===200?"CAD":"USD",open:i===200?"0.01":"0.03",currentlyDue:i===200?"0.01":"0.03",payments:"0.00",refunds:"0.00",retention:"0.00",disputed:"0.00",version:"2026-09-08T00:00:00Z",warnings:[]})));const html=renderToStaticMarkup(await ContractCashPosition({workspaceId:"synthetic"}));expect(mocks.select).toHaveBeenCalledWith("id,engagement_id,client_id,due_date,updated_at");expect(mocks.eq).toHaveBeenCalledWith("workspace_id","synthetic");expect(mocks.filter).toHaveBeenCalledWith("status",["sent","paid"]);expect(mocks.range.mock.calls).toEqual([[0,199],[200,399],[201,400]]);expect(html).toContain("$6.00 open balance");expect(html).toContain("CA$0.01 open balance");expect(html).not.toMatch(/\d (USD|CAD)/);});
+ it("reads beyond the first page and keeps currency totals exact",async()=>{const rows=Array.from({length:201},(_,i)=>({id:String(i),engagement_id:"synthetic",client_id:"client",due_date:"2026-09-01",updated_at:"2026-09-08T00:00:00Z"}));mocks.range.mockImplementation(async(start:number,end:number)=>({data:rows.slice(start,end+1),error:null}));mocks.read.mockResolvedValue(rows.map((r,i)=>({id:r.id,direction:"outgoing",currency:i===200?"CAD":"USD",open:i===200?"0.01":"0.03",currentlyDue:i===200?"0.01":"0.03",payments:"0.00",refunds:"0.00",retention:"0.00",disputed:"0.00",version:"2026-09-08T00:00:00Z",warnings:[]})));const html=renderToStaticMarkup(await ContractCashPosition({workspaceId:"synthetic",details:true}));expect(mocks.select).toHaveBeenCalledWith("id,engagement_id,client_id,due_date,updated_at");expect(mocks.eq).toHaveBeenCalledWith("workspace_id","synthetic");expect(mocks.filter).toHaveBeenCalledWith("status",["sent","paid"]);expect(mocks.range.mock.calls).toEqual([[0,199],[200,399],[201,400]]);expect(html).toContain("$6.00 open balance");expect(html).toContain("CA$0.01 open balance");expect(html).not.toMatch(/\d (USD|CAD)/);});
  it("ages the amount currently due, separates held cash and refuses a changed invoice version",async()=>{
   const row={id:"1",engagement_id:"synthetic",client_id:"client",due_date:"2026-08-01",updated_at:"2026-09-08T00:00:00.000001+00:00"};mocks.range.mockImplementation(async(start:number)=>({data:start===0?[row]:[],error:null}));
   const position={id:"1",direction:"outgoing",currency:"USD",open:"50.00",currentlyDue:"20.00",payments:"55.01",refunds:"5.00",retention:"10.00",disputed:"20.00",version:row.updated_at,warnings:[]};mocks.read.mockResolvedValue([position]);
   const html=renderToStaticMarkup(await ContractCashPosition({workspaceId:"synthetic",clientId:"client",details:true}));expect(html).toContain("$50.00 open balance");expect(html).toContain("Documented receipts less refunds: $50.01. Retention: $10.00. Disputed: $20.00. Refund obligations: $0.00.");expect(html).toContain("31–60 days");expect(html).toContain('<td class="p-2">$0.00</td><td class="p-2">$0.00</td><td class="p-2">$20.00</td>');
-  position.version="2026-09-08T00:00:00.000002+00:00";const changed=renderToStaticMarkup(await ContractCashPosition({workspaceId:"synthetic"}));expect(changed).toContain("1 invoice has unassessed currency or settlement, or changed during reading. A complete balance is unavailable.");expect(changed).not.toContain("do not have access");
+  position.version="2026-09-08T00:00:00.000002+00:00";const changed=renderToStaticMarkup(await ContractCashPosition({workspaceId:"synthetic",details:true}));expect(changed).toContain("1 invoice has unassessed currency or settlement, or changed during reading.</p><p>A complete balance is unavailable.");expect(changed).not.toContain("do not have access");
  });
  it("does not claim a complete balance for inaccessible invoices or failed later pages",async()=>{mocks.range.mockImplementation(async(start:number)=>({data:start===0?[{id:"1",engagement_id:"private"}]:[],error:null}));mocks.read.mockResolvedValue(null);
   // A read that failed is not a refusal, so it is not described as one.
-  const unread=renderToStaticMarkup(await ContractCashPosition({workspaceId:"synthetic"}));expect(unread).toContain("1 invoice has unassessed currency or settlement, or changed during reading. A complete balance is unavailable.");expect(unread).not.toContain("do not have access");
+  const unread=renderToStaticMarkup(await ContractCashPosition({workspaceId:"synthetic",details:true}));expect(unread).toContain("1 invoice has unassessed currency or settlement, or changed during reading.</p><p>A complete balance is unavailable.");expect(unread).not.toContain("do not have access");
   // A refusal says so in one sentence, and is not also counted as unassessed.
-  mocks.restricted.mockResolvedValue(true);const refused=renderToStaticMarkup(await ContractCashPosition({workspaceId:"synthetic"}));expect(mocks.restricted).toHaveBeenCalledWith("private");
+  mocks.restricted.mockResolvedValue(true);const refused=renderToStaticMarkup(await ContractCashPosition({workspaceId:"synthetic",details:true}));expect(mocks.restricted).toHaveBeenCalledWith("private");
   expect(refused).toContain("<p>You do not have access to 1 invoice balance.</p>");expect(refused).not.toMatch(/unassessed currency|contract|open balance/);
-  mocks.range.mockImplementation(async(start:number)=>({data:start===0?[{id:"1",engagement_id:"private"},{id:"2",engagement_id:"private"}]:[],error:null}));expect(renderToStaticMarkup(await ContractCashPosition({workspaceId:"synthetic"}))).toContain("You do not have access to 2 invoice balances.");
-  mocks.range.mockResolvedValue({data:null,error:{message:"Synthetic read failure"}});expect(renderToStaticMarkup(await ContractCashPosition({workspaceId:"synthetic"}))).toContain("No total is asserted");});
+  mocks.range.mockImplementation(async(start:number)=>({data:start===0?[{id:"1",engagement_id:"private"},{id:"2",engagement_id:"private"}]:[],error:null}));expect(renderToStaticMarkup(await ContractCashPosition({workspaceId:"synthetic",details:true}))).toContain("You do not have access to 2 invoice balances.");
+  mocks.range.mockResolvedValue({data:null,error:{message:"Synthetic read failure"}});expect(renderToStaticMarkup(await ContractCashPosition({workspaceId:"synthetic",details:true}))).toContain("No total is asserted");});
+ it("explains mixed gaps once, keeping the strip and client brief without implying zero",async()=>{
+  const rows=["private","missing"].map(id=>({id,engagement_id:id,client_id:"client"}));
+  mocks.range.mockImplementation(async(start:number)=>({data:start===0?rows:[],error:null}));
+  mocks.read.mockResolvedValue(null);
+  mocks.restricted.mockImplementation(async(id:string)=>id==="private");
+  const render=async(details:boolean,clientId?:string)=>renderToStaticMarkup(await ContractCashPosition({workspaceId:"synthetic",details,clientId}));
+  const register=await render(true);
+  expect(register).toContain("You do not have access to 1 invoice balance.");
+  expect(register).toContain("1 invoice has unassessed currency");
+  expect(register.match(/complete balance is unavailable/g)).toHaveLength(1);
+  for(const html of [await render(false),await render(true,"client")]){
+   expect(html).toContain("Balance unavailable.");
+   expect(html).not.toMatch(/access|unassessed|Open balances include|0.00/);
+  }
+ });
  it("continues through a lower server cap and refuses a later failed page",async()=>{
   const rows=Array.from({length:5},(_,i)=>({id:String(i),engagement_id:"synthetic",client_id:"client",due_date:"2026-09-01",updated_at:"2026-09-08T00:00:00Z"}));
   mocks.range.mockImplementation(async(start:number)=>({data:rows.slice(start,start+2),error:null}));mocks.read.mockResolvedValue(rows.map(r=>({id:r.id,direction:"outgoing",currency:"USD",open:"0.03",currentlyDue:"0.03",payments:"0.00",refunds:"0.00",retention:"0.00",disputed:"0.00",version:r.updated_at,warnings:[]})));
-  expect(renderToStaticMarkup(await ContractCashPosition({workspaceId:"synthetic"}))).toContain("0.15");expect(mocks.range.mock.calls).toEqual([[0,199],[2,201],[4,203],[5,204]]);expect(mocks.order).toHaveBeenCalledWith("id");
+  expect(renderToStaticMarkup(await ContractCashPosition({workspaceId:"synthetic",details:true}))).toContain("0.15");expect(mocks.range.mock.calls).toEqual([[0,199],[2,201],[4,203],[5,204]]);expect(mocks.order).toHaveBeenCalledWith("id");
   mocks.range.mockImplementation(async(start:number)=>start<2?{data:rows.slice(0,2),error:null}:{data:null,error:{message:"Synthetic later failure"}});
-  const html=renderToStaticMarkup(await ContractCashPosition({workspaceId:"synthetic"}));expect(html).toContain("No total is asserted");expect(html).not.toContain("0.06");
+  const html=renderToStaticMarkup(await ContractCashPosition({workspaceId:"synthetic",details:true}));expect(html).toContain("No total is asserted");expect(html).not.toContain("0.06");
  });
 
 it("keeps known balances but labels aging incomplete for unassessed hold allocation",async()=>{
