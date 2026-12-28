@@ -153,6 +153,41 @@ describe("GET /api/my-work/calendar", () => {
     expect(events.map((event) => [event.title, event.day])).toEqual([["Decoy plan", "20270302"]]);
   });
 
+  it("keeps an award that must be spent by today, and leaves out yesterday's and one past the year", async () => {
+    const db = seeded();
+    // A typed spend-by day is stored as midnight UTC: the evening before in Los Angeles.
+    const award = (id: string, day: string) => ({
+      id,
+      workspace_id: WS_A,
+      project_id: P1,
+      title: `Spend by ${day}`,
+      obligation_due_at: null,
+      expenditure_deadline_at: `${day}T00:00:00+00:00`,
+      spending_status: "active",
+      risk_flag: null,
+    });
+    db.funding_awards = [
+      award("a-yesterday", "2026-08-10"),
+      award("a-today", "2026-08-11"),
+      award("a-last", "2027-08-11"),
+      award("a-after", "2027-08-12"),
+    ];
+    serve(db);
+    const events = await eventsOf(await GET(request()));
+    expect(events.filter((event) => event.title.startsWith("Spend by")).map((event) => [event.title, event.day])).toEqual([
+      ["Spend by 2026-08-11", "20260811"],
+      ["Spend by 2027-08-11", "20270811"],
+    ]);
+  });
+
+  it("does not ask for another try when the installation lacks a record", async () => {
+    serve(seeded(), { failures: { funding_opportunities: 'relation "funding_opportunities" does not exist' } });
+    const error = await refusal(await GET(request()), 503);
+    expect(error).toMatch(/^This installation does not yet include .*grant opportunities/);
+    expect(error).toContain("No calendar file was made");
+    expect(error).not.toContain("Try again");
+  });
+
   it("makes no file when a source could not be read", async () => {
     serve(seeded(), { failures: { funding_opportunities: "connection reset" } });
     const error = await refusal(await GET(request()), 503);

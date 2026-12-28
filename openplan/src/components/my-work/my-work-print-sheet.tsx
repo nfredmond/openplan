@@ -2,10 +2,10 @@
 
 import { useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
-import { Printer } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
-import { WEEK_AHEAD_DAYS, type WeekAheadRow, type WeekAheadSheet } from "@/lib/my-work/week-ahead";
+import { PrintButton } from "@/components/ui/print-button";
+// Types only: the module reads through server code.
+import type { WeekAheadRow, WeekAheadSheet } from "@/lib/my-work/week-ahead";
 
 /**
  * The Print button on My Work, and the sheet it prints.
@@ -70,17 +70,14 @@ export function MyWorkPrintSheet({
 
   return (
     <>
-      <Button type="button" variant="outline" onClick={() => window.print()}>
-        <Printer />
-        Print
-      </Button>
+      <PrintButton />
       {inBrowser
         ? createPortal(
             <div className="my-work-print-sheet" data-testid="my-work-print-sheet">
               <h1>Week ahead</h1>
               <p>{[workspaceName, sheet.today, scopeLabel].filter(Boolean).join(" · ")}</p>
               <SheetTable heading="Overdue" rows={sheet.overdue} dated />
-              <SheetTable heading={`Due in the next ${WEEK_AHEAD_DAYS} days`} rows={sheet.dueSoon} dated />
+              <SheetTable heading={`Due in the next ${sheet.days} days`} rows={sheet.dueSoon} dated />
               <SheetTable heading="Blocked projects" rows={sheet.blocked} dated={false} />
               <SheetTable heading="Pending reviews and decisions" rows={sheet.reviews} dated={false} />
               {sheet.mayBeMissing ? <p>{sheet.mayBeMissing}</p> : null}

@@ -669,6 +669,7 @@ describe("DashboardPage", () => {
 
   it("says so when a source returned its full cap", async () => {
     const capped = myWorkResult([]);
+    capped.limitPerSource = 10;
     capped.rowsRead = { deliverables: 10 };
     loadMyWorkMock.mockResolvedValueOnce(myWorkResult([])).mockResolvedValueOnce(capped);
     await renderPage();

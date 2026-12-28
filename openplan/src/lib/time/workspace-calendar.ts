@@ -223,6 +223,12 @@ export function timeZoneInputLabel(calendar: WorkspaceCalendar | null | undefine
   return calendar.timeZone;
 }
 
+/** What to add after a day that may not be the workspace's own. Empty when the workspace has its own calendar. */
+export function calendarDayNote(calendar: WorkspaceCalendar & { readError: string | null }): string {
+  if (calendar.readError) return " (UTC, workspace calendar unavailable)";
+  return calendar.source === "utc_fallback" ? ` (${timeZoneInputLabel(calendar)})` : "";
+}
+
 /** Label the clock used for an event, including when the workspace lookup failed. */
 export function formatWorkspaceRecordTime(
   value: string | null | undefined,

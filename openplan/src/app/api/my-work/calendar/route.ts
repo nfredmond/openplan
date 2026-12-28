@@ -7,7 +7,7 @@ import {
   DEADLINE_CALENDAR_CONTENT_TYPE,
   DEADLINE_CALENDAR_FILENAME,
 } from "@/lib/my-work/calendar-file";
-import { loadMyWork, MY_WORK_MAX_LIMIT_PER_SOURCE, MY_WORK_SOURCES_BY_ID } from "@/lib/my-work/query";
+import { cappedSourceLabels, loadMyWork, MY_WORK_MAX_LIMIT_PER_SOURCE, MY_WORK_SOURCES_BY_ID } from "@/lib/my-work/query";
 import type { MyWorkSourceId } from "@/lib/my-work/types";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { createClient } from "@/lib/supabase/server";
@@ -78,7 +78,9 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         // Only the unassigned view consults the roster.
         roster: { ok: true, members: [] },
         limitPerSource: MY_WORK_MAX_LIMIT_PER_SOURCE,
-        dueOnOrAfter: today,
+        // An award's spend-by day is stored as midnight UTC, which is the evening
+        // before in a US workspace. Reading from yesterday keeps one due today.
+        dueOnOrAfter: addDays(today, -1),
         dueOnOrBefore: until,
         datedOnly: true,
         now,
@@ -96,26 +98,26 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     ]);
 
     const sourceIds = Object.keys(work.perSource) as MyWorkSourceId[];
-    const unread = [
-      ...work.reads.all.map((failure) => failure.label),
+    const failed = [...work.reads.all.map((failure) => failure.label), ...dates.failed];
+    const pending = [
       ...sourceIds.filter((id) => work.perSource[id]?.pending).map((id) => MY_WORK_SOURCES_BY_ID[id].readLabel),
-      ...dates.failed,
       ...dates.pending,
     ];
-    if (unread.length > 0) {
-      audit.warn("my_work_calendar_unread", { workspaceId, sources: unread.length });
+    if (failed.length > 0 || pending.length > 0) {
+      audit.warn("my_work_calendar_unread", { workspaceId, failed: failed.length, pending: pending.length });
       return NextResponse.json(
-        { error: `Could not read ${named(unread)}. ${NOT_MADE} Try again.`, code: "unread" },
+        {
+          // Trying again helps after a failed read, not when the installation lacks the record.
+          error: failed.length > 0
+            ? `Could not read ${named(failed)}. ${NOT_MADE} Try again.`
+            : `This installation does not yet include ${named(pending)}. ${NOT_MADE}`,
+          code: "unread",
+        },
         { status: 503 }
       );
     }
 
-    const capped = [
-      ...sourceIds
-        .filter((id) => (work.rowsRead[id] ?? 0) >= work.limitPerSource)
-        .map((id) => MY_WORK_SOURCES_BY_ID[id].label.toLowerCase()),
-      ...dates.capped,
-    ];
+    const capped = [...cappedSourceLabels(work), ...dates.capped];
     if (capped.length > 0) {
       audit.warn("my_work_calendar_row_limit", { workspaceId, sources: capped.length });
       return NextResponse.json(
@@ -140,7 +142,9 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       );
     }
 
-    const events = sortComingUp([...fromWork, ...dates.items]);
+    const events = sortComingUp([...fromWork, ...dates.items]).filter(
+      (event) => event.dueOn >= today && event.dueOn <= until
+    );
     if (events.length === 0) {
       return NextResponse.json({ error: "Nothing is due in the next 12 months.", code: "no_dates" }, { status: 404 });
     }

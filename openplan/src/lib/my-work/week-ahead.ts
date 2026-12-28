@@ -1,10 +1,10 @@
 import { describeRecordAssignee, type ProjectAssigneeRoster } from "@/components/projects/record-assignee";
 import { addDays, cappedSourcesSentence } from "@/lib/dashboard/coming-up";
-import { calendarDayOf } from "@/lib/time/workspace-calendar";
+import { calendarDayNote, calendarDayOf, type LoadedWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 
-import { MY_WORK_SOURCES_BY_ID } from "./query";
-import type { MyWorkItem, MyWorkResult, MyWorkSourceId } from "./types";
+import { cappedSourceLabels } from "./query";
+import type { MyWorkItem, MyWorkResult } from "./types";
 
 /**
  * The printed week-ahead sheet, built from the queue My Work already read.
@@ -20,7 +20,7 @@ import type { MyWorkItem, MyWorkResult, MyWorkSourceId } from "./types";
  */
 
 /** "Due soon" is today and this many days after it. */
-export const WEEK_AHEAD_DAYS = 14;
+const WEEK_AHEAD_DAYS = 14;
 
 export type WeekAheadRow = {
   key: string;
@@ -33,8 +33,10 @@ export type WeekAheadRow = {
 };
 
 export type WeekAheadSheet = {
-  /** Today on the workspace's calendar, as shown. */
+  /** Today on the workspace's calendar, as shown, and which calendar when it is not the workspace's own. */
   today: string;
+  /** How many days after today "due soon" reaches. */
+  days: number;
   overdue: WeekAheadRow[];
   dueSoon: WeekAheadRow[];
   blocked: WeekAheadRow[];
@@ -47,32 +49,12 @@ export type WeekAheadSheet = {
 
 const DATED_BLOCKS: readonly string[] = ["deadlines", "workspace_deadlines"];
 
-/**
- * Sources that returned as many rows as they were allowed, so more may exist.
- * Sources that feed only the undated list are left out: the sheet has no such list.
- */
-function cappedLabels(work: Pick<MyWorkResult, "rowsRead" | "perSource" | "limitPerSource">): string[] {
-  return (Object.keys(work.rowsRead) as MyWorkSourceId[]).flatMap((id) => {
-    const source = MY_WORK_SOURCES_BY_ID[id];
-    const rows = work.rowsRead[id] ?? 0;
-    if (!source || (source.block === "undated" && !("dueColumn" in source && source.dueColumn))) return [];
-    const capped =
-      "load" in source
-        ? // A loader counts every match before it cuts the list.
-          rows > work.limitPerSource
-        : id === "stage_gate_holds"
-          ? // The hold read stops once it has this many held gates, however long the history.
-            (work.perSource[id]?.count ?? 0) >= work.limitPerSource
-          : rows >= (source.readLimit ? source.readLimit(work.limitPerSource) : work.limitPerSource);
-    return capped ? [source.label.toLowerCase()] : [];
-  });
-}
-
 export function buildWeekAhead(
   work: Pick<MyWorkResult, "items" | "rowsRead" | "perSource" | "limitPerSource">,
-  options: { today: string; timeZone: string; roster: ProjectAssigneeRoster }
+  options: { today: string; calendar: LoadedWorkspaceCalendar; roster: ProjectAssigneeRoster }
 ): WeekAheadSheet {
-  const { today, timeZone, roster } = options;
+  const { today, calendar, roster } = options;
+  const { timeZone } = calendar;
   const until = addDays(today, WEEK_AHEAD_DAYS);
 
   const row = (item: MyWorkItem): WeekAheadRow => ({
@@ -90,10 +72,12 @@ export function buildWeekAhead(
     const day = DATED_BLOCKS.includes(item.block) ? calendarDayOf(item.dueOn, timeZone) : null;
     return day ? [{ item, day }] : [];
   });
-  const capped = cappedLabels(work);
+  // The sheet has no undated list, so sources that feed only that one are left out.
+  const capped = cappedSourceLabels(work, (source) => source.block !== "undated" || "dueColumn" in source);
 
   return {
-    today: formatWorkDeadlineDate(today, timeZone) ?? today,
+    today: `${formatWorkDeadlineDate(today, timeZone) ?? today}${calendarDayNote(calendar)}`,
+    days: WEEK_AHEAD_DAYS,
     overdue: dated.filter(({ day }) => day < today).map(({ item }) => row(item)),
     dueSoon: dated.filter(({ day }) => day >= today && day <= until).map(({ item }) => row(item)),
     blocked: work.items.filter((item) => item.block === "blocked_projects").map(row),

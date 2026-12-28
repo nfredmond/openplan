@@ -47,7 +47,7 @@ import { hasAnthropicAccess } from "@/lib/integrations/anthropic-access";
 import { withWorkspaceIntegrationContext } from "@/lib/integrations/workspace-keys";
 import { formatMoney } from "@/lib/money/format";
 import { isReadOnlyWorkspaceRole } from "@/lib/auth/role-matrix";
-import { loadMyWork, MY_WORK_SOURCES_BY_ID } from "@/lib/my-work/query";
+import { cappedSourceLabels, loadMyWork, MY_WORK_SOURCES_BY_ID } from "@/lib/my-work/query";
 import type { MyWorkResult } from "@/lib/my-work/types";
 import { createClient } from "@/lib/supabase/server";
 import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
@@ -73,18 +73,6 @@ const DATED_READ_LABELS = new Set(
     .filter((source) => source.block === "deadlines" || source.block === "workspace_deadlines")
     .map((source) => source.readLabel)
 );
-
-/**
- * Sources that returned their full cap: more rows may exist than were read.
- * `"every"` counts every source the read touched, for the dated-only read.
- */
-function cappedLabels(result: MyWorkResult, cap: number, blocks: readonly string[] | "every"): string[] {
-  return Object.entries(result.rowsRead).flatMap(([sourceId, rows]) => {
-    const source = MY_WORK_SOURCES_BY_ID[sourceId as keyof typeof MY_WORK_SOURCES_BY_ID];
-    if (!source || rows === undefined || (blocks !== "every" && !blocks.includes(source.block))) return [];
-    return rows >= cap ? [source.label.toLowerCase()] : [];
-  });
-}
 
 function pendingLabels(result: MyWorkResult, datedOnly = false): string[] {
   return Object.entries(result.perSource).flatMap(([id, outcome]) => {
@@ -251,7 +239,7 @@ export default async function DashboardPage({
     operationsSummary.reimbursementNotice,
   ].filter(Boolean).join(" ") || null;
   const needsYouCapped = cappedSourcesSentence(
-    cappedLabels(backlog, BACKLOG_CAP_PER_SOURCE, ["blocked_projects", "needs_review", "undated"]).map((label) => ({
+    cappedSourceLabels(backlog, (source) => !DATED_READ_LABELS.has(source.readLabel)).map((label) => ({
       label,
       shown: BACKLOG_CAP_PER_SOURCE,
     }))
@@ -268,8 +256,8 @@ export default async function DashboardPage({
   const nextDays = withinWindow(allUpcoming, windowEnd);
   const comingUpCapped = cappedSourcesSentence(
     [
-      ...cappedLabels(upcoming, UPCOMING_CAP_PER_SOURCE, "every"),
-      ...cappedLabels(backlog, BACKLOG_CAP_PER_SOURCE, ["deadlines", "workspace_deadlines"]),
+      ...cappedSourceLabels(upcoming),
+      ...cappedSourceLabels(backlog, (source) => DATED_READ_LABELS.has(source.readLabel)),
       ...workspaceDates.capped,
     ].map((label) => ({ label, shown: UPCOMING_CAP_PER_SOURCE }))
   );

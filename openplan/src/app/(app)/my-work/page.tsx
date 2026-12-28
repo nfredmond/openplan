@@ -75,17 +75,18 @@ export default async function MyWorkPage({
 
   const reads = new ReadFailureLog();
   const loadQueue = async () => {
-    const [roster, { timeZone }] = await Promise.all([
+    const [roster, calendar] = await Promise.all([
       loadProjectAssigneeRoster(createServiceRoleClient(), user.id, workspaceId, reads),
       // Grant, award and plan dates land on the workspace's day, the same calendar
       // the dashboard and the reminder digest use. A failed read answers UTC.
       loadWorkspaceCalendar(supabase, workspaceId),
     ]);
+    const { timeZone } = calendar;
     const work = await loadMyWork(supabase, { workspaceId, userId: user.id, scope, roster, timeZone, readOnly: isViewer });
-    return { roster, timeZone, work };
+    return { roster, calendar, work };
   };
   // Only the queue needs the roster and the calendar, so nothing else waits for them.
-  const [{ roster, timeZone, work }, participantWork, otherDecisionPackageWork] = await Promise.all([
+  const [{ roster, calendar, work }, participantWork, otherDecisionPackageWork] = await Promise.all([
     loadQueue(),
     loadParticipantWork(supabase),
     loadOtherWorkspaceDecisionPackageWork(supabase, {
@@ -115,9 +116,9 @@ export default async function MyWorkPage({
       departedIncludedInUnassigned={work.departedIncludedInUnassigned}
       isViewer={isViewer}
       otherWorkspaceDecisionPackageWork={otherDecisionPackageWork.workspaces}
-      timeZone={timeZone}
+      timeZone={calendar.timeZone}
       // Built from the queue above. Printing reads nothing more.
-      weekAhead={buildWeekAhead(work, { today: todayIn(timeZone), timeZone, roster })}
+      weekAhead={buildWeekAhead(work, { today: todayIn(calendar.timeZone), calendar, roster })}
       workspaceName={workspace?.name?.trim() || null}
     />
   );

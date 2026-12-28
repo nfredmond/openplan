@@ -73,7 +73,10 @@ vi.mock("@/lib/projects/assignee-roster", () => ({
   loadProjectAssigneeRoster: (...args: unknown[]) => loadRosterMock(...args),
 }));
 
-vi.mock("@/lib/my-work/query", () => ({
+// My Work reads report-packet freshness through a server-only module.
+vi.mock("server-only", () => ({}));
+vi.mock("@/lib/my-work/query", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/my-work/query")>()),
   loadMyWork: (...args: unknown[]) => loadMyWorkMock(...args),
   loadOtherWorkspaceDecisionPackageWork: (...args: unknown[]) =>
     loadOtherWorkspaceDecisionPackageWorkMock(...args),
@@ -189,6 +192,8 @@ describe("/my-work page wiring", () => {
     const unread = await renderPage();
     expect(loadMyWorkMock.mock.calls[0][1]).toMatchObject({ timeZone: "UTC" });
     expect(unread.props.timeZone).toBe("UTC");
+    // The printed sheet says its days may not be the workspace's.
+    expect(unread.props.weekAhead.today).toContain("(UTC, workspace calendar unavailable)");
   });
 
   it("hands the board the roster it read, and the caller's role", async () => {

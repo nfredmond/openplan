@@ -19,6 +19,7 @@ import { MyWorkBoard } from "@/components/my-work/my-work-board";
 import { MyWorkPrintSheet } from "@/components/my-work/my-work-print-sheet";
 import { buildWeekAhead } from "@/lib/my-work/week-ahead";
 import type { MyWorkScope } from "@/lib/my-work/types";
+import type { LoadedWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { DEPARTED_ASSIGNEE_SENTENCE } from "@/lib/workspaces/roster";
 
 import { buildDb, loadSeededMyWork, ME, P1, ROSTER, WS_A, type Db } from "./helpers/fake-my-work-tables";
@@ -53,10 +54,21 @@ function withWindowRows(): Db {
   return db;
 }
 
-async function sheetFor(options: { db?: Db; scope?: MyWorkScope; limitPerSource?: number; today?: string; timeZone?: string; failures?: Record<string, string> } = {}) {
+async function sheetFor(options: { db?: Db; scope?: MyWorkScope; limitPerSource?: number; today?: string; timeZone?: string; calendar?: Partial<LoadedWorkspaceCalendar>; failures?: Record<string, string> } = {}) {
   const timeZone = options.timeZone ?? "UTC";
   const { result } = await loadSeededMyWork({ ...options, timeZone });
-  return { result, sheet: buildWeekAhead(result, { today: options.today ?? TODAY, timeZone, roster: ROSTER }) };
+  return { result, sheet: buildWeekAhead(result, {
+    today: options.today ?? TODAY,
+    calendar: {
+      timeZone,
+      source: "workspace_setting",
+      setting: timeZone,
+      fallback: { timeZone: "UTC", source: "utc_fallback" },
+      readError: null,
+      ...options.calendar,
+    },
+    roster: ROSTER,
+  }) };
 }
 
 const titles = (rows: ReadonlyArray<{ title: string }>) => rows.map((row) => row.title);
@@ -185,6 +197,13 @@ describe("the printed sheet", () => {
     ]);
     expect(within(dueSoon).queryByText("Due in thirty days")).toBeNull();
     expect(paper.textContent).not.toContain("may be due than are shown");
+  });
+
+  it("says beside the date when the workspace's calendar was not the one used", async () => {
+    const unset = await sheetFor({ calendar: { source: "utc_fallback", setting: null } });
+    expect(unset.sheet.today).toBe("Aug 11, 2026 (UTC, no workspace time zone set)");
+    const unread = await sheetFor({ calendar: { source: "utc_fallback", setting: null, readError: "connection reset" } });
+    expect(unread.sheet.today).toBe("Aug 11, 2026 (UTC, workspace calendar unavailable)");
   });
 
   it("prints the cap sentence and the read-failure sentence, so the paper never reads as complete", async () => {

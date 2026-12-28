@@ -223,6 +223,28 @@ export const MY_WORK_SOURCES_BY_ID = Object.fromEntries(
   [...MY_WORK_SOURCES, ...MY_WORK_LOADER_SOURCES].map((source) => [source.id, source])
 ) as Record<MyWorkSourceId, MyWorkSource | MyWorkLoaderSource>;
 
+/** Labels of the sources that returned as much as they were allowed, so more may exist. */
+export function cappedSourceLabels(
+  result: Pick<MyWorkResult, "rowsRead" | "perSource" | "limitPerSource">,
+  include: (source: MyWorkSource | MyWorkLoaderSource) => boolean = () => true
+): string[] {
+  const { rowsRead, perSource, limitPerSource } = result;
+  return (Object.keys(rowsRead) as MyWorkSourceId[]).flatMap((id) => {
+    const source = MY_WORK_SOURCES_BY_ID[id];
+    if (!source || !include(source)) return [];
+    const rows = rowsRead[id] ?? 0;
+    const capped =
+      "load" in source
+        ? // A loader counts every match before it cuts the list.
+          rows > limitPerSource
+        : id === "stage_gate_holds"
+          ? // The hold read stops once it has this many held gates, however long the history.
+            (perSource[id]?.count ?? 0) >= limitPerSource
+          : rows >= (source.readLimit?.(limitPerSource) ?? limitPerSource);
+    return capped ? [source.label.toLowerCase()] : [];
+  });
+}
+
 /** A loader source's read; a thrown loader is a failed read, not an empty source. */
 async function readLoaderSource(
   supabase: unknown,
