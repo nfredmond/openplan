@@ -231,7 +231,7 @@ describe("the coverage helper is wired into both reading surfaces", () => {
     // log; the loader owns the coverage-aware filter and the failure
     // disclosure (asserted directly on the loader below).
     expect(source).toMatch(
-      /await loadEngagementCampaignsCoveringProject\(supabase, project\.id, reads\)/
+      /loadEngagementCampaignsCoveringProject\(supabase, project\.id, own\)/
     );
     // And no bare lead-only read of the lane survives beside it.
     expect(source).not.toMatch(/from\("engagement_campaigns"\)/);

@@ -4111,4 +4111,86 @@ describe("ProjectDetailPage", () => {
       vi.useRealTimers();
     }
   });
+
+  describe("reads that need only the project row", () => {
+    type Started = { table: string; finishedBefore: number };
+
+    /**
+     * Makes every answer from the page's client arrive on a later turn of the
+     * event loop, and notes how many answers had already arrived when each read
+     * began. Reads that begin together see the same number.
+     */
+    function slowClient(started: Started[]) {
+      let finished = 0;
+      const later = (settle: () => void) => setTimeout(() => { finished += 1; settle(); }, 0);
+      const slow = (value: unknown): unknown => {
+        if (value instanceof Promise) {
+          return new Promise((resolve, reject) => {
+            value.then((answer) => later(() => resolve(answer)), (error) => later(() => reject(error)));
+          });
+        }
+        if (typeof value === "function") return (...args: unknown[]) => slow((value as (...a: unknown[]) => unknown)(...args));
+        if (value && typeof value === "object") {
+          return new Proxy(value, { get: (target, key, receiver) => slow(Reflect.get(target, key, receiver)) });
+        }
+        return value;
+      };
+      return {
+        auth: { getUser: authGetUserMock },
+        from: (table: string) => {
+          started.push({ table, finishedBefore: finished });
+          return slow(fromMock(table));
+        },
+        rpc: (...args: unknown[]) => {
+          started.push({ table: "rpc", finishedBefore: finished });
+          return slow((budgetRpcMock as unknown as (...a: unknown[]) => unknown)(...args));
+        },
+      };
+    }
+
+    // One read of each of these needs nothing but the project row.
+    const TOGETHER = [
+      "workspace_members", "workspaces", "project_corridors", "project_rtp_cycle_links", "model_runs", "kb_documents", "runs",
+      "reports", "scenario_sets", "project_milestones", "project_submittals", "rpc", "project_risks", "project_issues",
+      "project_decisions", "project_meetings", "engagement_campaign_projects", "billing_invoice_records", "project_funding_profiles",
+      "funding_awards", "funding_opportunities", "data_dataset_project_links", "safety_crash_ingests", "aerial_missions",
+      "aerial_project_posture", "invoicing_engagements",
+    ];
+
+    // How many times this near-empty project stops to wait for the database
+    // before it can render. It was 34 while every read waited for the one
+    // before it. Raise this only for a read that truly needs another's rows.
+    const WAITS_NOW = 8;
+
+    it("starts them together instead of one after another", async () => {
+      const started: Started[] = [];
+      createClientMock.mockResolvedValue(slowClient(started));
+
+      await renderPage("overview");
+
+      const waits = new Set(started.map((read) => read.finishedBefore)).size;
+      const together = started.find((read) => read.table === "project_corridors")?.finishedBefore;
+      expect(together).toBeDefined();
+      const waitedAlone = TOGETHER.filter(
+        (table) => !started.some((read) => read.table === table && read.finishedBefore === together)
+      );
+      expect(waitedAlone).toEqual([]);
+      expect(waits).toBeLessThanOrEqual(WAITS_NOW);
+    });
+
+    it("lists failed reads in the same order as before", async () => {
+      modelRunsProjectLimitMock.mockResolvedValue({ data: null, error: { message: "permission denied for table model_runs" } });
+      milestonesLimitMock.mockResolvedValue({ data: null, error: { message: "permission denied for table project_milestones" } });
+      meetingsLimitMock.mockResolvedValue({ data: null, error: { message: "permission denied for table project_meetings" } });
+      fundingOpportunitiesLimitMock.mockResolvedValue({ data: null, error: { message: "permission denied for table funding_opportunities" } });
+
+      await renderPage("overview");
+
+      expect(
+        screen.getByText(
+          /This page could not read model runs attributed to this project, this project's milestones, project meetings and funding opportunities linked to this project\. .* permission denied for table model_runs · .*project_milestones · .*project_meetings · .*funding_opportunities$/
+        )
+      ).toBeInTheDocument();
+    });
+  });
 });
