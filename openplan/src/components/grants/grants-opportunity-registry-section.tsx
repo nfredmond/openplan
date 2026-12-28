@@ -153,7 +153,7 @@ export function GrantsOpportunityRegistrySection({
 
       {showModelingCaveat ? (
         <p className="mt-3 text-sm text-muted-foreground">
-          Within the same grant timing and decision status, opportunities with modeling support that appears decision-ready rise ahead of refresh-recommended, thin, or unsupported work. Unassessed evidence stays in review ahead of thin support. Treat that as planning support only, not proof of award likelihood or a replacement for funding-source review.
+          Sorted by timing and decision, then by how strong each project's modeling support is. The order is planning support, not a sign of award chances.
         </p>
       ) : null}
 
@@ -173,7 +173,7 @@ export function GrantsOpportunityRegistrySection({
         <div className="mt-5">
           <EmptyState
             title="No matching opportunities"
-            description="Try a broader status or decision filter to bring the workspace grants registry back into view."
+            description="Try a broader status, decision or pursuit filter."
           />
         </div>
       ) : (

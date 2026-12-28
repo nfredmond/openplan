@@ -388,7 +388,7 @@ describe("workspace operations summary", () => {
     expect(decisionCommand?.targetProjectId).toBe("project-modeled");
     expect(decisionCommand?.targetOpportunityId).toBe("opp-modeled-1");
     expect(decisionCommand?.targetOpportunityTitle).toBe("ATP Cycle 8");
-    expect(decisionCommand?.detail).toContain("Modeling posture for Modeled Project: Appears decision-ready.");
+    expect(decisionCommand?.detail).toContain("Modeling support for Modeled Project: Appears decision-ready.");
     expect(decisionCommand?.detail).toContain("Recommended next move: Advance to pursue now.");
     expect(decisionCommand?.detail).toContain(
       "Treat it as planning support only, not proof of award likelihood or a replacement for funding-source review."
@@ -773,7 +773,8 @@ describe("workspace operations summary", () => {
     expect(overdueCommand?.href).toBe(
       "/grants?focusOpportunityId=opp-overdue-older#funding-opportunity-opp-overdue-older"
     );
-    expect(overdueCommand?.detail).toContain("past their decision deadline");
+    // One plain sentence and the grant to open. It read "is past their" for one, and "Reopen" a project that was never closed.
+    expect(overdueCommand?.detail).toBe("2 funding opportunities are past their decision date. Start with ATP Cycle 8.");
   });
 
   it("carries the lead closing opportunity title on the funding-windows-closing queue item", () => {

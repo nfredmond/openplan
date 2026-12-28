@@ -1988,12 +1988,6 @@ export function buildWorkspaceOperationsSummary({
     const rightTime = right.decisionDueAt ? new Date(right.decisionDueAt).getTime() : Number.POSITIVE_INFINITY;
     return leftTime - rightTime;
   })[0] ?? null;
-  const firstOverdueDecisionProgram = firstOverdueDecisionOpportunity?.programId
-    ? programs.find((program) => program.id === firstOverdueDecisionOpportunity.programId) ?? null
-    : null;
-  const firstOverdueDecisionProject = firstOverdueDecisionOpportunity?.projectId
-    ? projects.find((project) => project.id === firstOverdueDecisionOpportunity.projectId) ?? null
-    : null;
   const firstPlanNeedingSetup = plans.find(planNeedsObservableRecordSetup);
   const firstActiveProgram = programs.find((program) => !["adopted", "archived"].includes(program.status ?? ""));
 
@@ -2057,10 +2051,10 @@ export function buildWorkspaceOperationsSummary({
         ? "Run Grants follow-through on current packets"
         : "Review the packets that are ready",
       detail: currentRtpFundingReviewFollowThrough
-        ? `${reportPacketCurrent} report packet${reportPacketCurrent === 1 ? " is" : "s are"} up to date with the work behind it, but ${rtpFundingReviewPackets} current RTP packet${rtpFundingReviewPackets === 1 ? " still needs" : "s still need"} funding sorted out in Grants for the projects they include before you share them. Reopen ${currentRtpFundingReviewFollowThrough.actionLabel.toLowerCase()} first because ${currentRtpFundingReviewFollowThrough.title.charAt(0).toLowerCase()}${currentRtpFundingReviewFollowThrough.title.slice(1)}`
+        ? `${reportPacketCurrent} report packet${reportPacketCurrent === 1 ? " is" : "s are"} up to date, but ${rtpFundingReviewPackets} current RTP packet${rtpFundingReviewPackets === 1 ? " still needs" : "s still need"} funding sorted out in Grants before sharing. ${currentRtpFundingReviewFollowThrough.title}`
         : firstCurrentRtpReviewLoopReport?.storedRtpReleaseReviewSummary
-          ? `${reportPacketCurrent} report packet${reportPacketCurrent === 1 ? " is" : "s are"} up to date with the work behind it, but ${rtpReviewLoopOpenPackets} current RTP packet${rtpReviewLoopOpenPackets === 1 ? " still reads" : "s still read"} as ${firstCurrentRtpReviewLoopReport.storedRtpReleaseReviewSummary.label.toLowerCase()}. ${firstCurrentRtpReviewLoopReport.title ?? "The lead RTP packet"}: ${firstCurrentRtpReviewLoopReport.storedRtpReleaseReviewSummary.detail}`
-          : `${reportPacketCurrent} report packet${reportPacketCurrent === 1 ? " is" : "s are"} up to date with the work behind it and ready for someone to review.${rtpFundingReviewPackets > 0 ? ` ${rtpFundingReviewPackets} current RTP packet${rtpFundingReviewPackets === 1 ? " still carries" : "s still carry"} funding follow-up from linked projects.${firstCurrentRtpFundingReviewReport?.storedRtpFundingReview ? ` ${firstCurrentRtpFundingReviewReport.title ?? "The lead RTP packet"} is flagged as ${firstCurrentRtpFundingReviewReport.storedRtpFundingReview.label.toLowerCase()}.` : ""}` : firstCurrentReport?.title ? ` Start with ${firstCurrentReport.title}.` : ""}`,
+          ? `${reportPacketCurrent} report packet${reportPacketCurrent === 1 ? " is" : "s are"} up to date, but ${rtpReviewLoopOpenPackets} current RTP packet${rtpReviewLoopOpenPackets === 1 ? " still reads" : "s still read"} as ${firstCurrentRtpReviewLoopReport.storedRtpReleaseReviewSummary.label.toLowerCase()}. ${firstCurrentRtpReviewLoopReport.title ?? "The lead RTP packet"}: ${firstCurrentRtpReviewLoopReport.storedRtpReleaseReviewSummary.detail}`
+          : `${reportPacketCurrent} report packet${reportPacketCurrent === 1 ? " is" : "s are"} up to date and ready for someone to review.${rtpFundingReviewPackets > 0 ? ` ${rtpFundingReviewPackets} current RTP packet${rtpFundingReviewPackets === 1 ? " still carries" : "s still carry"} funding follow-up from linked projects.${firstCurrentRtpFundingReviewReport?.storedRtpFundingReview ? ` ${firstCurrentRtpFundingReviewReport.title ?? "The lead RTP packet"} is flagged as ${firstCurrentRtpFundingReviewReport.storedRtpFundingReview.label.toLowerCase()}.` : ""}` : firstCurrentReport?.title ? ` Start with ${firstCurrentReport.title}.` : ""}`,
       href: currentRtpFundingReviewFollowThrough?.href
         ?? (firstCurrentRtpReviewLoopReport
           ? getReportNavigationHref(firstCurrentRtpReviewLoopReport.id, firstCurrentRtpReviewLoopReport.freshness.label)
@@ -2087,7 +2081,7 @@ export function buildWorkspaceOperationsSummary({
       moduleKey: "grants",
       moduleLabel: "Grants",
       title: "Resolve overdue funding decisions",
-      detail: `${overdueCount} monitored funding opportunit${overdueCount === 1 ? "y is" : "ies are"} past their decision deadline without a pursue or skip call.${firstOverdueDecisionOpportunity?.title ? ` ${firstOverdueDecisionOpportunity.title} is the oldest lapsed decision.` : ""}${firstOverdueDecisionProgram?.title ? ` Reopen ${firstOverdueDecisionProgram.title} first.` : firstOverdueDecisionProject?.name ? ` Reopen ${firstOverdueDecisionProject.name} first.` : ""}`,
+      detail: `${overdueCount} funding opportunit${overdueCount === 1 ? "y is past its" : "ies are past their"} decision date.${firstOverdueDecisionOpportunity?.title ? ` Start with ${firstOverdueDecisionOpportunity.title}.` : ""}`,
       href: firstOverdueDecisionOpportunity?.id
         ? `/grants?focusOpportunityId=${firstOverdueDecisionOpportunity.id}#funding-opportunity-${firstOverdueDecisionOpportunity.id}`
         : "/grants",
@@ -2109,7 +2103,7 @@ export function buildWorkspaceOperationsSummary({
       moduleKey: "grants",
       moduleLabel: "Grants",
       title: "Advance near-term funding windows",
-      detail: `${describeFundingDeadlines({ closingSoon: closingSoonFundingOpportunities, decisionOnlySoon: closingCalls.filter((call) => !call.closesAt).length, overdueDecision: 0 })}${firstClosingOpportunity?.title ? ` ${firstClosingOpportunity.title} is the first deadline to reopen.` : ""}${firstClosingProgram?.title ? ` Reopen ${firstClosingProgram.title} first.` : firstClosingProject?.name ? ` Reopen ${firstClosingProject.name} first.` : ""}`,
+      detail: `${describeFundingDeadlines({ closingSoon: closingSoonFundingOpportunities, decisionOnlySoon: closingCalls.filter((call) => !call.closesAt).length, overdueDecision: 0 })}${firstClosingOpportunity?.title ? ` ${firstClosingOpportunity.title} is the first deadline to reopen.` : ""}${firstClosingProgram?.title ? ` Start with ${firstClosingProgram.title}.` : firstClosingProject?.name ? ` Start with ${firstClosingProject.name}.` : ""}`,
       href: firstClosingOpportunity?.programId
         ? `/programs/${firstClosingOpportunity.programId}#program-funding-opportunities`
         : firstClosingOpportunity?.projectId
@@ -2156,7 +2150,7 @@ export function buildWorkspaceOperationsSummary({
       moduleKey: "grants",
       moduleLabel: "Grants",
       title: "Record awarded funding",
-      detail: `${fundingAwardRecordProjects.length} project funding stack${fundingAwardRecordProjects.length === 1 ? " has" : "s have"} an award indication but no funding-award record yet.${firstFundingAwardRecordProject ? ` Reopen ${firstFundingAwardRecordProject.project.name} first and review ${firstFundingAwardRecordProject.awardedOpportunity.title}, ${firstFundingAwardRecordProject.awardedOpportunity.has_source_backed_issuance ? "which has documented issuance" : "which is marked awarded"}, before recording an award entry.` : ""}`,
+      detail: `${fundingAwardRecordProjects.length} project funding stack${fundingAwardRecordProjects.length === 1 ? " has" : "s have"} an award indication but no funding-award record yet.${firstFundingAwardRecordProject ? ` Start with ${firstFundingAwardRecordProject.project.name} and review ${firstFundingAwardRecordProject.awardedOpportunity.title}, ${firstFundingAwardRecordProject.awardedOpportunity.has_source_backed_issuance ? "which has documented issuance" : "which is marked awarded"}, before recording an award entry.` : ""}`,
       href: firstFundingAwardRecordProject
         ? `/projects/${firstFundingAwardRecordProject.project.id}#project-funding-opportunities`
         : "/projects",
@@ -2188,7 +2182,7 @@ export function buildWorkspaceOperationsSummary({
       moduleKey: "grants",
       moduleLabel: "Grants",
       title: "Start reimbursement packets",
-      detail: `${reimbursementStartProjects.length} project funding stack${reimbursementStartProjects.length === 1 ? " has" : "s have"} committed awards with uninvoiced dollars but no reimbursement packet started yet.${firstReimbursementStartProject ? ` Reopen ${firstReimbursementStartProject.project.name} first and start the packet against ${formatCurrency(firstReimbursementStartProject.summary.uninvoicedAwardAmount)} still uninvoiced.` : ""}`,
+      detail: `${reimbursementStartProjects.length} project funding stack${reimbursementStartProjects.length === 1 ? " has" : "s have"} committed awards with uninvoiced dollars but no reimbursement packet started yet.${firstReimbursementStartProject ? ` Start with ${firstReimbursementStartProject.project.name} and start the packet against ${formatCurrency(firstReimbursementStartProject.summary.uninvoicedAwardAmount)} still uninvoiced.` : ""}`,
       href: firstReimbursementStartProject
         ? `/projects/${firstReimbursementStartProject.project.id}#project-submittals`
         : "/projects",
@@ -2294,7 +2288,7 @@ export function buildWorkspaceOperationsSummary({
       moduleKey: "grants",
       moduleLabel: "Grants",
       title: "Source project funding opportunities",
-      detail: `${fundingSourcingProjects.length} project funding stack${fundingSourcingProjects.length === 1 ? " has" : "s have"} a recorded funding need but still no linked funding opportunities.${firstFundingSourcingProject ? ` Reopen ${firstFundingSourcingProject.project.name} first and source candidate programs.` : ""}`,
+      detail: `${fundingSourcingProjects.length} project funding stack${fundingSourcingProjects.length === 1 ? " has" : "s have"} a recorded funding need but still no linked funding opportunities.${firstFundingSourcingProject ? ` Start with ${firstFundingSourcingProject.project.name} and source candidate programs.` : ""}`,
       href: firstFundingSourcingProject
         ? `/projects/${firstFundingSourcingProject.project.id}#project-funding-opportunities`
         : "/projects",
@@ -2314,14 +2308,14 @@ export function buildWorkspaceOperationsSummary({
 
   if (fundingDecisionProjects.length > 0) {
     const firstFundingDecisionProjectModelingDetail = firstFundingDecisionProject
-      ? `Modeling posture for ${firstFundingDecisionProject.project.name}: ${formatGrantModelingPostureLabel(firstFundingDecisionProject.modelingReadiness)}.${firstFundingDecisionProjectRecommendation ? ` Recommended next move: ${firstFundingDecisionProjectRecommendation.recommendedNextActionTitle}. ${firstFundingDecisionProjectRecommendation.recommendedNextActionSummary}` : ""}`
+      ? `Modeling support for ${firstFundingDecisionProject.project.name}: ${formatGrantModelingPostureLabel(firstFundingDecisionProject.modelingReadiness)}.${firstFundingDecisionProjectRecommendation ? ` Recommended next move: ${firstFundingDecisionProjectRecommendation.recommendedNextActionTitle}. ${firstFundingDecisionProjectRecommendation.recommendedNextActionSummary}` : ""}`
       : "";
     queueCandidates.push({
       key: "advance-project-funding-decisions",
       moduleKey: "grants",
       moduleLabel: "Grants",
       title: "Advance project funding decisions",
-      detail: `${fundingDecisionProjects.length} project funding stack${fundingDecisionProjects.length === 1 ? " has" : "s have"} linked opportunities but nothing marked pursue yet.${firstFundingDecisionProject?.leadOpportunity ? ` ${firstFundingDecisionProject.leadOpportunity.title} is the first grant decision to advance for ${firstFundingDecisionProject.project.name}.` : firstFundingDecisionProject ? ` Reopen ${firstFundingDecisionProject.project.name} first and choose the lead opportunity.` : ""}${firstFundingDecisionProjectModelingDetail ? ` ${firstFundingDecisionProjectModelingDetail}` : ""}`,
+      detail: `${fundingDecisionProjects.length} project funding stack${fundingDecisionProjects.length === 1 ? " has" : "s have"} linked opportunities but nothing marked pursue yet.${firstFundingDecisionProject?.leadOpportunity ? ` ${firstFundingDecisionProject.leadOpportunity.title} is the first grant decision to advance for ${firstFundingDecisionProject.project.name}.` : firstFundingDecisionProject ? ` Start with ${firstFundingDecisionProject.project.name} and choose the lead opportunity.` : ""}${firstFundingDecisionProjectModelingDetail ? ` ${firstFundingDecisionProjectModelingDetail}` : ""}`,
       href: firstFundingDecisionProject
         ? `/projects/${firstFundingDecisionProject.project.id}#project-funding-opportunities`
         : "/projects",
@@ -2344,7 +2338,7 @@ export function buildWorkspaceOperationsSummary({
     queueCandidates.push({
       key: "tighten-plan-foundations",
       title: "Tighten plan foundations",
-      detail: `${plansNeedingSetup} plan record${plansNeedingSetup === 1 ? " still needs" : "s still need"} core setup around project linkage, geography, or horizon year.${firstPlanNeedingSetup?.title ? ` Reopen ${firstPlanNeedingSetup.title} first.` : ""}`,
+      detail: `${plansNeedingSetup} plan record${plansNeedingSetup === 1 ? " still needs" : "s still need"} core setup around project linkage, geography, or horizon year.${firstPlanNeedingSetup?.title ? ` Start with ${firstPlanNeedingSetup.title}.` : ""}`,
       href: "/plans",
       tone: "info",
       priority: 7,
@@ -2436,7 +2430,7 @@ export function buildWorkspaceOperationsSummary({
     queueCandidates.push({
       key: "moderate-engagement-comments",
       title: "Moderate waiting engagement comments",
-      detail: `${moderationActionableItems} comment${moderationActionableItems === 1 ? " is" : "s are"} pending or flagged in the moderation queue, so no report handoff, comment matrix, or public-review appendix drawn from this workspace is settled yet.${leadCampaign ? ` Reopen ${leadCampaign.title} first.` : ""}`,
+      detail: `${moderationActionableItems} comment${moderationActionableItems === 1 ? " is" : "s are"} pending or flagged in the moderation queue, so no report handoff, comment matrix, or public-review appendix drawn from this workspace is settled yet.${leadCampaign ? ` Start with ${leadCampaign.title}.` : ""}`,
       href: leadCampaign ? `/engagement/${leadCampaign.id}` : "/engagement",
       tone: "warning",
       priority: 4.5,

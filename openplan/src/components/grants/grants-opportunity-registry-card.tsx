@@ -158,7 +158,7 @@ export function GrantsOpportunityRegistryCard({
           {/* Beside the title: one program can be tracked for several projects. */}
           <p className="text-sm font-semibold text-foreground">Project {opportunity.project?.name ?? "Not linked"}</p>
           <p className="module-record-summary">
-            {opportunity.summary || "No summary recorded yet for this funding opportunity."}
+            {opportunity.summary || "No summary yet."}
           </p>
         </div>
 

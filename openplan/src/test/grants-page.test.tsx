@@ -821,7 +821,7 @@ describe("GrantsPage", () => {
       screen.getByText(/Grant modeling evidence/i)
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/Within the same grant timing and decision status, opportunities with modeling support that appears decision-ready rise ahead of refresh-recommended, thin, or unsupported work/i)
+      screen.getByText(/Sorted by timing and decision, then by how strong each project's modeling support is/i)
     ).toBeInTheDocument();
     expect(screen.getAllByText("Project modeling evidence").length).toBeGreaterThan(0);
     expect(
@@ -851,7 +851,7 @@ describe("GrantsPage", () => {
       expect.objectContaining({
         opportunityId: "opp-4",
         modelingSupport: expect.objectContaining({
-          title: "Broadway Bridge modeling posture",
+          title: "Broadway Bridge modeling support",
           recommendedNextActionTitle: "Keep monitoring or add support first",
           recommendedDecisionState: "monitor",
           recommendedNextActionSummary: expect.stringContaining(

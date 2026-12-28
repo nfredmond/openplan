@@ -248,7 +248,8 @@ describe("workspace summary RTP funding review", () => {
     expect(summary.nextCommand?.moduleLabel).toBe("Grants");
     expect(summary.nextCommand?.tone).toBe("warning");
     expect(summary.nextCommand?.href).toBe("/grants#grants-gap-resolution-lane");
-    expect(summary.nextCommand?.detail).toMatch(/funding sorted out in Grants/i);
+    // The reason is its own sentence. It was a lowercased button label and title: "Reopen open gap resolution first because linked RTP projects still carry uncovered funding gaps".
+    expect(summary.nextCommand?.detail).toBe("1 report packet is up to date, but 1 current RTP packet still needs funding sorted out in Grants before sharing. Linked RTP projects still have funding gaps.");
   });
 
   it("uses stored RTP source timestamps instead of report.updatedAt when judging packet freshness", () => {

@@ -570,14 +570,7 @@ export function FundingOpportunityApplicationWorkspace({
   return (
     <div className="module-note mt-4 text-sm" data-testid="application-workspace">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h4 className="font-semibold text-foreground">{pursuitKind === "proposal" ? "Proposal workspace" : "Grant application workspace"}</h4>
-          <p className="mt-1 text-muted-foreground">
-            {pursuitKind === "proposal"
-              ? "Assemble this RFP/RFQ response section by section: the proposal template seeds the structure, sections draft against workspace evidence (team qualifications only from uploaded documents), and the checklist tracks what the submission must carry. Every section is operator-reviewed before it is final."
-              : "Assemble this opportunity's application section by section: seed the structure from a catalog template or build it custom, draft narrative sections against workspace evidence, and track the attachment checklist. Every section is operator-reviewed before it is final."}
-          </p>
-        </div>
+        <h4 className="font-semibold text-foreground">{pursuitKind === "proposal" ? "Proposal workspace" : "Grant application workspace"}</h4>
         <Button type="button" variant="outline" size="sm" onClick={handleToggle}>
           {isOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
           {isOpen
@@ -592,6 +585,12 @@ export function FundingOpportunityApplicationWorkspace({
 
       {isOpen ? (
         <div className="mt-4 space-y-4">
+          {/* Said once, on opening. It was printed on every card of the list. */}
+          <p className="text-muted-foreground">
+            {pursuitKind === "proposal"
+              ? "Write the response section by section and track what the submission needs. A section is final only when you mark it final."
+              : "Write the application section by section and track its attachments. A section is final only when you mark it final."}
+          </p>
           {isLoading ? (
             <p className="flex items-center gap-2 text-muted-foreground">
               <Loader2 className="h-4 w-4 animate-spin" /> Loading application…
