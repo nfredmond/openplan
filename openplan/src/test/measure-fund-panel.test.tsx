@@ -359,6 +359,40 @@ describe("removing a receipt is its own confirmed step", () => {
   });
 });
 
+describe("opening a period", () => {
+  function openForm() {
+    const { send } = renderPanel();
+    fireEvent.click(screen.getByRole("button", { name: "Open a period" }));
+    const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    type("Period name", "FY26 Q3");
+    type("Fiscal year", "FY2026");
+    type("Starts", "2026-01-01");
+    type("Ends", "2026-03-31");
+    return { type, send };
+  }
+
+  it("says why a forecast below zero cannot be saved, and sends nothing", () => {
+    const { type, send } = openForm();
+    expect(screen.queryByText("Enter amounts of zero or more.")).toBeNull();
+    type("Adopted forecast", "-5");
+    expect(screen.getByText("Enter amounts of zero or more.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Open the period" })).toBeDisabled();
+    fireEvent.submit(screen.getByRole("form", { name: "Open a period" }));
+    expect(send).not.toHaveBeenCalled();
+    type("Adopted forecast", "0");
+    expect(screen.queryByText("Enter amounts of zero or more.")).toBeNull();
+  });
+
+  // Enter submits a form through its submit button. The fields once sat in a div with neither.
+  it("submits as a form, so Enter opens the period", async () => {
+    const { send } = openForm();
+    const form = screen.getByRole("form", { name: "Open a period" });
+    expect(within(form).getByRole("button", { name: "Open the period" })).toHaveAttribute("type", "submit");
+    fireEvent.submit(form);
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+  });
+});
+
 describe("the agency can enter its own adopted forecast", () => {
   it("saves a forecast without touching the receipt", async () => {
     const { send } = renderPanel();

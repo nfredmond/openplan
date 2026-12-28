@@ -92,6 +92,8 @@ function sameAmount(typed: string, saved: number | null): boolean {
   return saved !== null && Number(trimmed) === saved;
 }
 
+const AMOUNT_PROBLEM = "Enter amounts of zero or more.";
+
 function isAmount(typed: string): boolean {
   const parsed = Number(typed.trim());
   return Number.isFinite(parsed) && parsed >= 0;
@@ -126,7 +128,7 @@ export function measurePeriodEdit(
     return { changes: null, problem: "Enter the amount received." };
   }
   if ((amount !== "" && !isAmount(amount)) || (forecast !== "" && !isAmount(forecast))) {
-    return { changes: null, problem: "Enter amounts of zero or more." };
+    return { changes: null, problem: AMOUNT_PROBLEM };
   }
   if (today && draft.on > today && draft.on !== (period.receivedOn ?? "")) {
     return { changes: null, problem: "The date received is in the future." };
@@ -203,7 +205,11 @@ export function MeasureFundPanel({
 
   const periodForecastInvalid = periodForecast.trim() !== "" && !isAmount(periodForecast);
 
+  const canOpenPeriod =
+    !state.busy && Boolean(periodLabel.trim() && fiscalYearLabel.trim() && periodStart && periodEnd) && !periodForecastInvalid;
+
   async function openPeriod() {
+    if (!canOpenPeriod) return;
     setWorking("open");
     const created = await submit({
       url: `/api/measures/${measureId}/periods`,
@@ -326,7 +332,14 @@ export function MeasureFundPanel({
       </div>
 
       {openingPeriod && canWrite ? (
-        <div className="mt-4 grid gap-3 rounded-[0.5rem] border border-border/70 p-4 md:grid-cols-4">
+        <form
+          aria-label="Open a period"
+          className="mt-4 grid gap-3 rounded-[0.5rem] border border-border/70 p-4 md:grid-cols-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void openPeriod();
+          }}
+        >
           <MeasureField label="Period name" htmlFor="period-label" hint="The agency's own name for it.">
             <Input id="period-label" value={periodLabel} onChange={(event) => setPeriodLabel(event.target.value)} />
           </MeasureField>
@@ -359,23 +372,17 @@ export function MeasureFundPanel({
               />
             </MeasureField>
           </div>
+          {periodForecastInvalid ? (
+            <p role="status" className="text-sm text-foreground md:col-span-4">
+              {AMOUNT_PROBLEM}
+            </p>
+          ) : null}
           <div className="md:col-span-4">
-            <Button
-              type="button"
-              onClick={openPeriod}
-              disabled={
-                state.busy ||
-                !periodLabel.trim() ||
-                !fiscalYearLabel.trim() ||
-                !periodStart ||
-                !periodEnd ||
-                periodForecastInvalid
-              }
-            >
+            <Button type="submit" disabled={!canOpenPeriod}>
               {state.busy && working === "open" ? "Opening…" : "Open the period"}
             </Button>
           </div>
-        </div>
+        </form>
       ) : null}
 
       {editing && editingPeriod && edit && canWrite ? (
