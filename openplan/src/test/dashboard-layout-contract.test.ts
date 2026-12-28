@@ -45,6 +45,15 @@ describe("dashboard layout contracts", () => {
   const header = read("src/components/cartographic/cartographic-header.tsx");
   const dashboard = read("src/app/(app)/dashboard/page.tsx");
 
+  it.each([".dashboard-needs-title", ".dashboard-rail-title", ".module-record-title"])(
+    "lets a pasted URL wrap inside %s",
+    (selector) => {
+      const title = ruleBody(globals, selector);
+      expect(title).toMatch(/min-width:\s*0;/);
+      expect(title).toMatch(/overflow-wrap:\s*anywhere;/);
+    }
+  );
+
   it("keeps the wide header in workspace, spacer, search, appearance order", () => {
     expect(ruleBody(cartographic, ".op-cart-hdr")).toMatch(
       /grid-template-columns:\s*minmax\(0,\s*22rem\)\s+minmax\(0,\s*1fr\)\s+minmax\(200px,\s*520px\)\s+auto/
