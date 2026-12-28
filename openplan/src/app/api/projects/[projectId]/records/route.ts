@@ -9,7 +9,7 @@ import {
 import { HoldReceiptError } from "@/lib/assistant/stage-gate-hold-receipt";
 import { submittalApprovalHeaders, readSubmittalReceipt, recordSubmittalWithReceipt, type ProjectSubmittalAction } from "@/lib/assistant/project-submittal-receipt";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
-import { futureOutcomeRefusal } from "@/lib/projects/record-outcome-day";
+import { futureOutcomeRefusal, recordDaySchema } from "@/lib/projects/record-outcome-day";
 import { requireWorkspaceWriteAccess } from "@/lib/auth/workspace-write-gate";
 import { refuseOutOfScopeAgentRequest } from "@/lib/assistant/agent-request-scope";
 import { isOnRoster, loadWorkspaceRoster, type RosterServiceClient } from "@/lib/workspaces/roster";
@@ -92,7 +92,8 @@ const createRecordSchema = z.discriminatedUnion("recordType", [
     ownerLabel: z.string().trim().max(120).optional(),
     assigneeUserId: z.string().uuid().nullable().optional(),
     targetDate: z.string().trim().max(30).optional(),
-    actualDate: z.string().trim().max(30).optional(),
+    // The form sends a blank date as "".
+    actualDate: recordDaySchema.or(z.literal("")).optional(),
     notes: z.string().trim().max(2000).optional(),
   }),
   z.object({
@@ -104,7 +105,7 @@ const createRecordSchema = z.discriminatedUnion("recordType", [
     assigneeUserId: z.string().uuid().nullable().optional(),
     referenceNumber: z.string().trim().max(160).optional(),
     dueDate: z.string().trim().max(30).optional(),
-    submittedAt: z.string().trim().max(40).optional(),
+    submittedAt: z.string().datetime({ offset: true }).optional(),
     reviewCycle: z.number().int().min(1).max(10).optional(),
     notes: z.string().trim().max(4000).optional(),
   }),
@@ -143,7 +144,7 @@ const createRecordSchema = z.discriminatedUnion("recordType", [
     rationale: z.string().trim().min(1).max(2000),
     status: z.enum(["proposed", "approved", "rejected"]).optional(),
     impactSummary: z.string().trim().max(2000).optional(),
-    decidedAt: z.string().trim().max(40).optional(),
+    decidedAt: recordDaySchema.or(z.string().datetime({ offset: true })).optional(),
   }),
   z.object({
     recordType: z.literal("meeting"),

@@ -499,4 +499,52 @@ describe("POST /api/projects/[projectId]/records", () => {
     const planned = await postRecord(jsonRequest({ recordType: "milestone", title: "Open to traffic", targetDate: "2999-01-01", actualDate: "2026-07-14" }), params);
     expect(planned.status).toBe(201);
   });
+
+  describe("a new decision with an outcome", () => {
+    const params = { params: Promise.resolve({ projectId: "11111111-1111-4111-8111-111111111111" }) };
+    const decide = (fields: Record<string, unknown>) =>
+      postRecord(jsonRequest({ recordType: "decision", title: "Build the north side first", rationale: "More students walk there.", ...fields }), params);
+
+    beforeEach(() => {
+      projectDecisionsSingleMock.mockResolvedValue({ data: { id: "decision-1" }, error: null });
+      workspaceCalendarMaybeSingleMock.mockResolvedValue({ data: { time_zone: "America/Chicago", home_country_code: "US" }, error: null });
+    });
+
+    it("is refused when it was decided on a day still ahead", async () => {
+      for (const status of ["approved", "rejected"]) {
+        for (const decidedAt of ["2999-01-01T12:00:00.000Z", "2999-01-01"]) {
+          const response = await decide({ status, decidedAt });
+          expect(response.status, `${status} ${decidedAt}`).toBe(400);
+          expect(await response.json()).toEqual({ error: "Enter the date it was decided, today or earlier." });
+        }
+      }
+      expect(projectDecisionsInsertMock).not.toHaveBeenCalled();
+    });
+
+    it("saves with a past date, and a proposed one may be dated ahead", async () => {
+      expect((await decide({ status: "approved", decidedAt: "2026-07-14T17:00:00.000Z" })).status).toBe(201);
+      expect((await decide({ status: "proposed", decidedAt: "2999-01-01T12:00:00.000Z" })).status).toBe(201);
+      expect((await decide({ decidedAt: "2999-01-01T12:00:00.000Z" })).status).toBe(201);
+      expect(projectDecisionsInsertMock).toHaveBeenCalledTimes(3);
+    });
+  });
+
+  it("refuses a date it cannot read as a real day or an exact time, and takes a blank completion date", async () => {
+    const params = { params: Promise.resolve({ projectId: "11111111-1111-4111-8111-111111111111" }) };
+    for (const payload of [
+      { recordType: "milestone", title: "Open to traffic", actualDate: "2031-1-1" },
+      { recordType: "milestone", title: "Open to traffic", actualDate: "2026-02-31" },
+      { recordType: "submittal", title: "Packet", submittedAt: "2031-01-01T12:00" },
+      { recordType: "decision", title: "Build it", rationale: "Needed.", status: "approved", decidedAt: "2031-01-01T12:00" },
+    ]) {
+      expect((await postRecord(jsonRequest(payload), params)).status, JSON.stringify(payload)).toBe(400);
+    }
+    expect(projectMilestonesInsertMock).not.toHaveBeenCalled();
+    expect(projectSubmittalsInsertMock).not.toHaveBeenCalled();
+    expect(projectDecisionsInsertMock).not.toHaveBeenCalled();
+
+    // The form sends an empty date field as "".
+    expect((await postRecord(jsonRequest({ recordType: "milestone", title: "Open to traffic", actualDate: "" }), params)).status).toBe(201);
+    expect(projectMilestonesInsertMock).toHaveBeenCalledWith(expect.objectContaining({ actual_date: null }));
+  });
 });
