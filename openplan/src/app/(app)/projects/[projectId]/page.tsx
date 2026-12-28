@@ -62,7 +62,6 @@ import {
   type ProjectRecordLaneSupabaseLike,
 } from "./_components/_record-lanes";
 import { ProjectUnreadableNotice } from "./_components/project-unreadable-notice";
-import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { ProjectBudgetPanel } from "./_components/project-budget-panel";
 import { ProjectFundingPanel } from "./_components/project-funding-panel";
 import { ProjectDeliveryBoard } from "./_components/project-delivery-board";
@@ -588,7 +587,6 @@ export default async function ProjectDetailPage({
   // decide whether a planner ever sees the real answer. On a deployment behind
   // this migration the read fails the pending-schema test below, which is the
   // page's existing disclosed degrade rather than a silent empty list.
-  const workspaceCalendar = verifiedWorkspaceCalendar(await loadWorkspaceCalendar(supabase, project.workspace_id));
   const fundingAwardsResult = await supabase
     .from("funding_awards")
     .select(
@@ -1317,7 +1315,7 @@ export default async function ProjectDetailPage({
             workspaceId={project.workspace_id}
             canWriteAwards={canAccessWorkspaceAction("programs.write", projectRole)}
             canCloseAwards={canAccessWorkspaceAction("awards.close", projectRole)}
-            workspaceCalendar={workspaceCalendar}
+            workspaceCalendar={verifiedWorkspaceCalendar(calendar)}
             projectFundingProfile={projectFundingProfile}
             projectFundingProfilePending={projectFundingProfilePending}
             fundingAwardsPending={fundingAwardsPending}

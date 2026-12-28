@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const awardMock = vi.fn();
 const grantsMock = vi.fn();
 const grantFilterMock = vi.fn();
+const grantMock = vi.fn();
 
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
@@ -17,6 +18,7 @@ vi.mock("@/lib/supabase/server", () => ({
         select: () => chain,
         eq: (...args: unknown[]) => (grantFilterMock(...args), chain),
         order: () => grantsMock(),
+        maybeSingle: () => grantMock(),
       };
       return chain;
     },
@@ -72,5 +74,28 @@ describe("award conditions for an award with no linked opportunity", () => {
     await renderUnlinkedAward();
     expect(screen.getByText(/could not be read/)).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Add the grant opportunity first" })).toBeNull();
+  });
+});
+
+describe("award conditions when the record cannot be shown", () => {
+  const open = async (params: { awardId?: string; opportunityId?: string }) =>
+    render(await AwardConditionsPage({ searchParams: Promise.resolve(params) }));
+
+  beforeEach(() => vi.clearAllMocks());
+
+  it("says an award could not be read instead of asking which grant to open", async () => {
+    awardMock.mockResolvedValue({ data: null, error: { message: "read denied" } });
+    await open({ awardId: "award-1" });
+    expect(screen.getByText(/This award could not be read/)).toBeInTheDocument();
+  });
+
+  it.each([
+    ["a failed read", { data: null, error: { message: "read denied" } }, /This grant could not be read/],
+    ["a missing grant", { data: null, error: null }, /This grant was not found/],
+    ["a grant with no project", { data: { id: "grant-1", pursuit_kind: "grant", project_id: null }, error: null }, /Link this grant to a project first/],
+  ])("tells %s apart", async (_name, result, text) => {
+    grantMock.mockResolvedValue(result);
+    await open({ opportunityId: "grant-1" });
+    expect(screen.getByText(text)).toBeInTheDocument();
   });
 });

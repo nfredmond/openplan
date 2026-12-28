@@ -56,13 +56,16 @@ export default async function AwardConditionsPage({ searchParams }: { searchPara
   let opportunityId = params.opportunityId;
   if (!opportunityId && params.awardId) {
     const award = await client.from("funding_awards").select("id, title, project_id, funding_opportunity_id").eq("id", params.awardId).maybeSingle();
+    if (award.error) return <AwardConditionsState><p>This award could not be read. {READ_FAILURE_PLANNER_ACTION}</p><OperatorDetail>{award.error.message}</OperatorDetail></AwardConditionsState>;
     opportunityId = award.data?.funding_opportunity_id ?? undefined;
     if (award.data && !opportunityId) return <ChooseAwardOpportunity client={client} award={award.data} />;
   }
   if (!opportunityId) return <AwardConditionsState><p>Open award conditions from a grant opportunity or an award.</p></AwardConditionsState>;
   const opportunity = await client.from("funding_opportunities").select("id, workspace_id, project_id, program_id, title, pursuit_kind, expected_award_amount").eq("id", opportunityId).maybeSingle();
   const o = opportunity.data;
-  if (!o || opportunity.error || o.pursuit_kind !== "grant" || !o.project_id) return <AwardConditionsState><p>Link this grant to a project first. Award conditions belong to a project&rsquo;s award.</p></AwardConditionsState>;
+  if (opportunity.error) return <AwardConditionsState><p>This grant could not be read. {READ_FAILURE_PLANNER_ACTION}</p><OperatorDetail>{opportunity.error.message}</OperatorDetail></AwardConditionsState>;
+  if (!o) return <AwardConditionsState><p>This grant was not found. It may have been removed, or it belongs to another workspace.</p></AwardConditionsState>;
+  if (o.pursuit_kind !== "grant" || !o.project_id) return <AwardConditionsState><p>Link this grant to a project first. Award conditions belong to a project&rsquo;s award.</p></AwardConditionsState>;
   const awards = await client.from("funding_awards").select(HANDOFF_AWARD_SELECT, { count: "exact" }).eq("workspace_id", o.workspace_id).eq("project_id", o.project_id).order("created_at");
   if (awards.error || awards.count !== awards.data?.length) {
     if (looksLikePendingSchema(awards.error?.message)) return <AwardConditionsState><SetupPendingNotice consequence="Award conditions are unavailable. Nothing was saved.">Apply migration 20261018000003_award_condition_handoff, then retry.</SetupPendingNotice></AwardConditionsState>;

@@ -253,7 +253,7 @@ import {
   resolveReimbursementProfile,
 } from "@/lib/invoicing/reimbursement-profile-binding";
 
-async function renderPage(searchParams: { tab?: string; focusOpportunityId?: string; status?: string } = {}) {
+async function renderPage(searchParams: { tab?: string; focusOpportunityId?: string; focusProjectId?: string; status?: string } = {}) {
   render(await GrantsPage({ searchParams: Promise.resolve(searchParams) }));
 }
 
@@ -978,9 +978,9 @@ describe("GrantsPage", () => {
     expect(screen.getByTestId("grants-program-catalog-section")).toHaveAttribute("data-can-track", String(offered));
     const awardRow = document.getElementById(`award-opportunity-${row.id}`)!;
     expect(within(awardRow).queryAllByRole("link", { name: "Link a project to record this award", hidden: true })).toHaveLength(offered ? 1 : 0);
-    // The focus ring marks the row; no badge repeats it.
+    // The row a link pointed at is marked the same way as every other list on this page.
     expect(awardRow).toHaveClass("ring-2");
-    expect(within(awardRow).queryByText("Selected")).toBeNull();
+    expect(within(awardRow).getByText("Selected")).toBeInTheDocument();
     const decision = fundingOpportunityDecisionControlsMock.mock.calls.at(-1)![0] as { awardHref: string | null };
     expect(Boolean(decision.awardHref)).toBe(offered);
   });

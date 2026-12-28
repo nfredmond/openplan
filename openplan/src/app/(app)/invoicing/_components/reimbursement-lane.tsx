@@ -1,5 +1,5 @@
 import { withAwardObligation } from "@/lib/projects/award-obligation";
-import { formatWorkspaceRecordTime, loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { formatWorkspaceRecordTime, loadWorkspaceCalendar, verifiedWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { ManagedInvoiceFacts } from "@/components/grants/managed-invoice-facts";
 import { InvoiceRegisterAmounts } from "@/components/invoicing/invoice-register-amounts";
 import Link from "next/link";
@@ -155,9 +155,7 @@ export async function ReimbursementLane({
   // interim default. A failed geography read (columns pending on an older
   // deployment) resolves as "jurisdiction unknown" — a disclosed fallback,
   // never a guess.
-  const workspaceCalendar = !calendar.readError && (!calendar.setting || calendar.source === "workspace_setting")
-    ? { timeZone: calendar.timeZone, source: calendar.source }
-    : null;
+  const workspaceCalendar = verifiedWorkspaceCalendar(calendar);
 
   const reimbursementProfileResolution = resolveReimbursementProfile({
     workspaceJurisdiction: resolveJurisdiction(

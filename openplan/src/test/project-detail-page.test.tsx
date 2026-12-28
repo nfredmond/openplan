@@ -3323,8 +3323,8 @@ describe("ProjectDetailPage", () => {
     it("shows an obligation deadline on the workspace's clock and offers the award's editor to its owner", async () => {
       seedOverdueAward();
       await renderPage("funding");
-      expect(screen.getAllByText(/Obligation deadline March 31, 2026 at 17:00 \(UTC/)).toHaveLength(1);
-      expect(screen.getByText(/^Obligation due March 31, 2026 at 17:00 \(UTC/)).toBeInTheDocument();
+      expect(screen.getAllByText(/Obligation deadline Mar 31, 2026, 5:00\sPM UTC/)).toHaveLength(1);
+      expect(screen.getByText(/^Obligation due Mar 31, 2026, 5:00\sPM UTC/)).toBeInTheDocument();
       fireEvent.click(screen.getByText("Edit award"));
       expect(screen.getByLabelText("Award amount")).toHaveValue("200000");
     });
