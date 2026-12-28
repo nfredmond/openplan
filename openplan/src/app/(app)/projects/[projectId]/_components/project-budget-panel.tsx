@@ -31,6 +31,7 @@ type ProjectBudgetPanelProps = {
   spendEntries: ProjectSpendEntryRow[];
   /** Whether this member holds invoices.write, which the spend routes require. */
   canWriteSpend: boolean;
+  canWriteBudget?: boolean;
 };
 
 /**
@@ -45,6 +46,7 @@ export function ProjectBudgetPanel({
   deliverableOptions,
   spendEntries,
   canWriteSpend,
+  canWriteBudget = false,
   inputsUnavailable = false,
 }: ProjectBudgetPanelProps) {
   const unavailable = inputsUnavailable || [pendingSchema.snapshot, pendingSchema.deliverableBudgetColumns,
@@ -117,7 +119,7 @@ export function ProjectBudgetPanel({
           <p className="module-summary-detail">
             {snapshot.remainingAgainstStatedBudget !== null
               ? `${fmtCurrency(snapshot.remainingAgainstStatedBudget)} remaining against the stated budget.`
-              : "Enter a project budget to see remaining against it."}
+              : canWriteBudget ? "Enter a project budget to see remaining against it." : "No project budget entered."}
           </p>
         </div>
         <div className="module-summary-card">

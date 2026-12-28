@@ -1379,6 +1379,7 @@ export default async function ProjectDetailPage({
             inputsUnavailable={budgetInputsUnavailable}
             pendingSchema={budgetInputs.pending}
             spendEntries={budgetInputs.spendEntries}
+            canWriteBudget={canWriteBudget && previouslyCleared !== null}
             canWriteSpend={canAccessWorkspaceAction("invoices.write", projectRole)}
             deliverableOptions={budgetInputs.deliverables.map((deliverable) => ({
               id: deliverable.id,
