@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Copy, FileText, Globe, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ReplacePublicLinkButton } from "@/components/ui/replace-public-link-button";
 
 /**
  * PUBLISH THE OVERSIGHT RECORD, and download a year of it.
@@ -21,10 +22,10 @@ import { Button } from "@/components/ui/button";
  * then puts a token in a press release has published the page whether or not it
  * meant to, and the sentence below is the only warning it gets.
  *
- * NO REGENERATE BUTTON. The route has no rotate path (see its header), so this
- * card offers none. Turning the page off and on again returns the SAME link, so
- * a printed agenda keeps working — which is the behaviour an agency wants and
- * the opposite of what a "regenerate" control beside a toggle would produce.
+ * THE TOGGLE NEVER CHANGES THE LINK. Turning the page off and on again returns
+ * the SAME link, so a printed agenda keeps working. "Replace link" is a
+ * separate control with its own confirmation and its own route, for a link
+ * that reached the wrong people.
  */
 export function MeasurePublicShareControl({
   measureId,
@@ -139,6 +140,16 @@ export function MeasurePublicShareControl({
               {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
               {copied ? "Copied" : "Copy link"}
             </button>
+            {canWrite ? (
+              <ReplacePublicLinkButton
+                endpoint={`/api/measures/${measureId}/share-token`}
+                onReplaced={(next) => {
+                  setToken(next);
+                  router.refresh();
+                }}
+                onError={setError}
+              />
+            ) : null}
           </div>
           <p className="mt-2 text-xs text-muted-foreground">
             Anyone with this link can read the page. It is the key, and there is no sign-in in front of it.

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Copy, Globe, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ReplacePublicLinkButton } from "@/components/ui/replace-public-link-button";
 
 export function RtpPublicShareControls({
   rtpCycleId,
@@ -102,6 +103,14 @@ export function RtpPublicShareControls({
             {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
             {copied ? "Copied" : "Copy link"}
           </button>
+          <ReplacePublicLinkButton
+            endpoint={`/api/rtp-cycles/${rtpCycleId}/share-token`}
+            onReplaced={(next) => {
+              setToken(next);
+              router.refresh();
+            }}
+            onError={setError}
+          />
           {documentPath ? (
             <a
               href={documentPath}
