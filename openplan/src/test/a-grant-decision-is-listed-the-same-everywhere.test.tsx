@@ -10,7 +10,7 @@ import { comingUpFromMyWork } from "@/lib/dashboard/coming-up";
 import { GRANT_DEADLINE_FIELDS } from "@/lib/grants/deadline-edit";
 import { DECISION_FILTERS, formatFilterLabel, normalizeDecisionFilter } from "@/lib/grants/page-helpers";
 import { describeDeadlineChange } from "@/lib/notifications/deadline-change-notice";
-import { sweepWorkDeadlines, type WorkSweepClient } from "@/lib/notifications/work";
+import { loadWorkNotifications, sweepWorkDeadlines, type WorkSweepClient } from "@/lib/notifications/work";
 import { FUNDING_OPPORTUNITY_DECISION_OPTIONS } from "@/lib/programs/catalog";
 import { buildDb, loadSeededMyWork, ME, NOW, P1, WS_A } from "./helpers/fake-my-work-tables";
 import { FakeWorkDb } from "./helpers/fake-work-notification-tables";
@@ -72,6 +72,23 @@ describe("a grant decision date", () => {
     expect(said.grants).not.toContain("Closing soon");
     expect(said.grants).toContain("Award recorded");
     expect((await surfaces(row)).grantsSoon).toBe(true);
+  });
+
+  it("stops showing an unread decision or application reminder after an award is linked", async () => {
+    const db = new FakeWorkDb({ tables: {
+      workspaces: [{ id: WS_A, time_zone: ZONE }],
+      funding_opportunities: [
+        { ...grant("monitor", "open", inDays(3)), funding_awards: [{ id: "award" }] },
+        { ...grant("monitor", "open", inDays(3)), id: "g-2", funding_awards: [] },
+      ],
+      work_notifications: ["grant_decision_due", "grant_application_due", "grant_decision_due"].map((kind, index) => ({
+        id: "notice-" + index, recipient_user_id: ME, kind, workspace_id: WS_A, title: "Safe streets", body: "",
+        subject_table: "funding_opportunities", subject_id: index === 2 ? "g-2" : "g-1",
+        due_on: inDays(3).slice(0, 10), created_at: NOW.toISOString(), is_read: false,
+      })),
+    }});
+    const inbox = await loadWorkNotifications(db, ME);
+    expect(inbox.ok && inbox.rows.map((row) => row.id)).toEqual(["notice-2"]);
   });
 
   it("lists a grant under review on My Work, the dashboard, the reminders and Grants", async () => {

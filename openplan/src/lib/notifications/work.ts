@@ -108,7 +108,7 @@ import {
   MEASURE_CLAIM_SWEEP_COLUMNS,
 } from "@/lib/measures/claims";
 import { parseWorkspaceHomeGeography, resolveJurisdiction } from "@/lib/workspaces/home-geography";
-import { GRANT_DECISION_LABEL, hasRecordedAward, isFundingDecisionOutstanding } from "@/lib/operations/funding-decision-status";
+import { GRANT_DECISION_LABEL, fundingAwardEndsWork, fundingDeadlineFacts, isFundingDecisionOutstanding } from "@/lib/operations/funding-decision-status";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
 import {
   CLOSED_DELIVERABLE_STATUS,
@@ -138,7 +138,7 @@ import {
 
 import { enqueueEmail } from "./engagement";
 import { describeDeadlineChange, parseDeadlineChange, withReadableTimes } from "./deadline-change-notice";
-import { loadMetObligationSubjects, loadPastEntryReminderIds, wasPastWhenEntered } from "./reminder-facts";
+import { loadMetObligationSubjects, loadObsoleteGrantReminderIds, wasPastWhenEntered } from "./reminder-facts";
 import { formatMoney } from "@/lib/money/format";
 import {
   DEFAULT_REMINDER_ADVANCE_DAYS,
@@ -645,16 +645,7 @@ const grantDecisionsSource: SweepSource = {
       // The shared predicate, used verbatim. `decision_state` is TEXT NOT NULL
       // DEFAULT 'monitor', so "undecided" is `=== 'monitor'` and never a null
       // check — two surfaces had already got that wrong in opposite ways.
-      if (
-        !isFundingDecisionOutstanding({
-          awardRecorded: hasRecordedAward(row.funding_awards),
-          has_source_backed_issuance: row.has_source_backed_issuance === true,
-          opportunityStatus: asString(row.opportunity_status),
-          decisionState: asString(row.decision_state),
-        })
-      ) {
-        return [];
-      }
+      if (!isFundingDecisionOutstanding(fundingDeadlineFacts(row))) return [];
       const workspaceId = asString(row.workspace_id);
       const dueOn = workDeadlineDueOn(asString(row.decision_due_at));
       const recipient = asString(row.created_by);
@@ -697,7 +688,7 @@ const grantApplicationsSource: SweepSource = {
     { kind: "notIn", column: "opportunity_status", values: ["archived", "awarded"] },
   ],
   toCandidates: (rows, now, _context, _todayFor, timeZoneFor = () => "UTC") => rows.flatMap((row) => {
-    if (hasRecordedAward(row.funding_awards) || row.has_source_backed_issuance) return [];
+    if (fundingAwardEndsWork(fundingDeadlineFacts(row))) return [];
     if (row.decision_state !== "pursue" || ["archived", "awarded"].includes(String(row.opportunity_status))) return [];
     const workspaceId = asString(row.workspace_id);
     const closesAt = asString(row.closes_at);
@@ -1832,12 +1823,12 @@ export async function loadWorkNotifications(
       [...new Set(stored.map(rowWorkspaceId).filter((id): id is string => !!id))],
       new Date()
     );
-    const [metObligations, pastEntries] = await Promise.all([
+    const [metObligations, obsoleteGrants] = await Promise.all([
       loadMetObligationSubjects(supabase, stored),
-      loadPastEntryReminderIds(supabase, stored, timeZoneFor),
+      loadObsoleteGrantReminderIds(supabase, stored, timeZoneFor),
     ]);
     const current = stored.filter(
-      (row) => !metObligations.has(`${row.kind}:${row.subject_id}`) && !pastEntries.has(String(row.id))
+      (row) => !metObligations.has(`${row.kind}:${row.subject_id}`) && !obsoleteGrants.has(String(row.id))
     );
     const listed = current.slice(0, limit);
     const actorName = await loadActorNames(listed, recipientUserId, options.loadRoster);

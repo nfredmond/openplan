@@ -26,8 +26,15 @@ export const FUNDING_CLOSING_SOON_WINDOW_DAYS = 14;
 const PENDING_DECISION_OPPORTUNITY_STATUSES: readonly string[] = ["open", "upcoming"];
 
 /** A linked award ends outstanding work without changing the saved decision or certifying an award notice. */
-export function hasRecordedAward(awards: unknown): boolean {
-  return Array.isArray(awards) && awards.length > 0;
+export function fundingDeadlineFacts(row: Record<string, unknown>) {
+  return {
+    awardRecorded: Array.isArray(row.funding_awards) && row.funding_awards.length > 0,
+    has_source_backed_issuance: typeof row.has_source_backed_issuance === "boolean" ? row.has_source_backed_issuance : undefined,
+    opportunityStatus: typeof row.opportunity_status === "string" ? row.opportunity_status : null,
+    decisionState: typeof row.decision_state === "string" ? row.decision_state : null,
+    closesAt: typeof row.closes_at === "string" ? row.closes_at : null,
+    decisionDueAt: typeof row.decision_due_at === "string" ? row.decision_due_at : null,
+  };
 }
 
 export type FundingOpportunityDeadlineFacts = {
@@ -39,12 +46,17 @@ export type FundingOpportunityDeadlineFacts = {
   decisionDueAt?: string | null;
 };
 
+/** Either a linked award or a retained notice ends pending work on this call. */
+export function fundingAwardEndsWork(facts: FundingOpportunityDeadlineFacts): boolean {
+  return facts.awardRecorded === true || isAwardedFundingOpportunity(facts);
+}
+
 /** Keep the register intact. Only unissued calls still being monitored or pursued need deadline reminders. */
 export function isCurrentFundingCall(
   facts: FundingOpportunityDeadlineFacts,
   now: Date
 ): boolean {
-  return !facts.awardRecorded && facts.has_source_backed_issuance === false
+  return !fundingAwardEndsWork(facts) && facts.has_source_backed_issuance === false
     && PENDING_DECISION_OPPORTUNITY_STATUSES.includes(facts.opportunityStatus ?? "")
     && (facts.decisionState === "monitor" || facts.decisionState === "pursue")
     && !isDeadlinePast(facts.closesAt, now);
@@ -90,7 +102,7 @@ export function fundingDaysUntil(value: string | null | undefined, now: Date): n
 export function isPendingFundingDecision(
   facts: FundingOpportunityDeadlineFacts
 ): boolean {
-  if (facts.awardRecorded || facts.has_source_backed_issuance) return false;
+  if (fundingAwardEndsWork(facts)) return false;
   if (!PENDING_DECISION_OPPORTUNITY_STATUSES.includes(facts.opportunityStatus ?? "")) return false;
   return (facts.decisionState ?? "") === "monitor";
 }
@@ -108,7 +120,7 @@ export function isFundingDecisionOutstanding(
   facts: FundingOpportunityDeadlineFacts
 ): boolean {
   if (facts.decisionState === "under_review") {
-    return !facts.awardRecorded && !isAwardedFundingOpportunity(facts) && facts.opportunityStatus !== "archived";
+    return !fundingAwardEndsWork(facts) && facts.opportunityStatus !== "archived";
   }
   return isPendingFundingDecision(facts);
 }

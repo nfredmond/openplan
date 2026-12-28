@@ -44,7 +44,8 @@ import { isInterruptedModelRun } from "@/lib/models/run-status";
 import {
   GRANT_DECISION_LABEL,
   isFundingWindowClosingSoon,
-  hasRecordedAward,
+  fundingAwardEndsWork,
+  fundingDeadlineFacts,
   isFundingDecisionOutstanding,
   UNDECIDED_FUNDING_STATES,
 } from "@/lib/operations/funding-decision-status";
@@ -1127,14 +1128,7 @@ const grantDecisionsSource: MyWorkSource = {
         // their own "awaiting a decision" test and one of them keyed on a null
         // decision_state the schema cannot produce, making its counter
         // permanently zero. A third copy here would be the same defect.
-        const facts = {
-          awardRecorded: hasRecordedAward(row.funding_awards),
-          has_source_backed_issuance: row.has_source_backed_issuance === true,
-          opportunityStatus: asString(row.opportunity_status),
-          decisionState: asString(row.decision_state),
-          closesAt: asString(row.closes_at),
-          decisionDueAt: asString(row.decision_due_at),
-        };
+        const facts = fundingDeadlineFacts(row);
         if (!isFundingDecisionOutstanding(facts)) return null as MyWorkItem | null;
         const project = embedded(row.projects);
         const overdue = isDeadlinePast(facts.decisionDueAt, now);
@@ -1205,7 +1199,7 @@ const grantApplicationDueSource: MyWorkSource = {
     { kind: "notIn", column: "opportunity_status", values: PURSUIT_ENDED_OPPORTUNITY_STATUSES },
   ],
   toItems: (rows, { now, timeZone }) =>
-    rows.filter((row) => !hasRecordedAward(row.funding_awards) && !row.has_source_backed_issuance).map((row) => {
+    rows.filter((row) => !fundingAwardEndsWork(fundingDeadlineFacts(row))).map((row) => {
       const project = embedded(row.projects);
       const id = String(row.id);
       const closesAt = asString(row.closes_at);

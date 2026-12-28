@@ -72,12 +72,11 @@ import {
 } from "@/lib/operations/workspace-summary";
 import {
   isAwardedFundingOpportunity,
-  hasRecordedAward,
+  fundingDeadlineFacts,
   isClosingSoonFundingOpportunity,
   isCurrentFundingCall,
   isOverdueFundingDecision,
   isPendingFundingDecision,
-  type FundingOpportunityDeadlineFacts,
 } from "@/lib/operations/funding-decision-status";
 import type { AssistantTarget, AssistantTargetKind } from "@/lib/assistant/catalog";
 import {
@@ -1147,22 +1146,6 @@ type SupabaseLike = {
  * deadline convention (`@/lib/operations/funding-decision-status`), so the
  * assistant surfaces and the workspace summary count deadlines identically.
  */
-function fundingDeadlineFacts(row: {
-  funding_awards?: unknown;
-  opportunity_status?: string | null;
-  decision_state?: string | null;
-  closes_at?: string | null;
-  decision_due_at?: string | null;
-}): FundingOpportunityDeadlineFacts {
-  return {
-    awardRecorded: hasRecordedAward(row.funding_awards),
-    opportunityStatus: row.opportunity_status ?? null,
-    decisionState: row.decision_state ?? null,
-    closesAt: row.closes_at ?? null,
-    decisionDueAt: row.decision_due_at ?? null,
-  };
-}
-
 type AssistantFundingOpportunity = {
   funding_awards?: unknown;
   project_id?: string | null;
@@ -1179,15 +1162,11 @@ type AssistantFundingOpportunity = {
 
 // Keep historical decisions in the register. A new decision needs an unissued call whose window has not closed.
 function currentFundingCalls(opportunities: AssistantFundingOpportunity[], now: Date) {
-  return opportunities.filter((row) => isCurrentFundingCall({
-    ...fundingDeadlineFacts(row), has_source_backed_issuance: row.has_source_backed_issuance,
-  }, now));
+  return opportunities.filter((row) => isCurrentFundingCall(fundingDeadlineFacts(row), now));
 }
 
 function isAwardedCall(row: AssistantFundingOpportunity) {
-  return isAwardedFundingOpportunity({
-    ...fundingDeadlineFacts(row), has_source_backed_issuance: row.has_source_backed_issuance,
-  });
+  return isAwardedFundingOpportunity(fundingDeadlineFacts(row));
 }
 
 function pendingFundingLead(current: AssistantFundingOpportunity[]) {
