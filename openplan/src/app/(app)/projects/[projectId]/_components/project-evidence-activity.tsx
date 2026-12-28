@@ -53,6 +53,8 @@ type ProjectEvidenceAndActivityProps = {
   projectId: string;
   /** The project's study area label, seeded into a new mission's geography note. */
   projectPlaceLabel: string | null;
+  /** The workspace's time zone. Every time here is printed on its clock. */
+  timeZone: string;
   /**
    * ACCEPTED AND IGNORED. The activity feed moved to `ProjectActivityTimeline`
    * so it sits with the record it summarises. Declared only, so callers written
@@ -75,6 +77,7 @@ export function ProjectEvidenceAndActivity({
   aerialSchemaPending = false,
   projectId,
   projectPlaceLabel,
+  timeZone,
 }: ProjectEvidenceAndActivityProps) {
   return (
     <>
@@ -116,7 +119,7 @@ export function ProjectEvidenceAndActivity({
                     <div className="space-y-1.5">
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <h3 className="module-record-title">{dataset.name}</h3>
-                        <p className="module-record-stamp">Refreshed {fmtDateTime(dataset.lastRefreshedAt)}</p>
+                        <p className="module-record-stamp">Refreshed {fmtDateTime(dataset.lastRefreshedAt, timeZone)}</p>
                       </div>
                       <p className="module-record-summary">{dataset.vintageLabel ? `Vintage: ${dataset.vintageLabel}` : "Vintage not captured yet."}</p>
                     </div>
@@ -161,7 +164,7 @@ export function ProjectEvidenceAndActivity({
                     <div className="space-y-1.5">
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <h3 className="module-record-title">{run.title}</h3>
-                        <p className="module-record-stamp">{fmtDateTime(run.created_at)}</p>
+                        <p className="module-record-stamp">{fmtDateTime(run.created_at, timeZone)}</p>
                       </div>
                       <p className="module-record-summary">{run.summary_text || "Run created with no summary yet."}</p>
                     </div>
@@ -254,7 +257,7 @@ export function ProjectEvidenceAndActivity({
                       <div className="space-y-1.5">
                         <div className="flex flex-wrap items-start justify-between gap-3">
                           <h3 className="module-record-title">{mission.title}</h3>
-                          <p className="module-record-stamp">Updated {fmtDateTime(mission.updated_at)}</p>
+                          <p className="module-record-stamp">Updated {fmtDateTime(mission.updated_at, timeZone)}</p>
                         </div>
                         {mission.geography_label ? (
                           <p className="module-record-summary">{mission.geography_label}</p>

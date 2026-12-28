@@ -14,7 +14,7 @@ import { AwardDetailsEditor } from "@/components/projects/award-details-editor";
 import { AwardObligatedOnControl } from "@/components/projects/award-obligated-on-control";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { buildFocusedGrantsAwardConversionHref } from "@/lib/grants/page-helpers";
-import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import type { BillingInvoiceSummary } from "@/lib/invoicing/invoice-records";
 import {
   FUNDING_AWARD_CLOSED_SPENDING_STATUS,
@@ -82,7 +82,7 @@ type FundingAwardWithClosureProvenance = FundingAward & {
  * (the schema's coherence CHECK ties the two together), so showing this block
  * there would turn a legitimate NULL into an apparent gap in the record.
  */
-function FundingAwardClosureProvenance({ award }: { award: FundingAwardWithClosureProvenance }) {
+function FundingAwardClosureProvenance({ award, timeZone }: { award: FundingAwardWithClosureProvenance; timeZone: string }) {
   return (
     <div className="mt-3 rounded-[0.5rem] border border-border/60 bg-background/70 px-4 py-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -90,10 +90,10 @@ function FundingAwardClosureProvenance({ award }: { award: FundingAwardWithClosu
           {formatFundingAwardClosureBasisLabel(award.closure_basis)}
         </StatusBadge>
         {award.closed_at ? (
-          <span className="text-xs text-muted-foreground">Closed {fmtDateTime(award.closed_at)}</span>
+          <span className="text-xs text-muted-foreground">Closed {fmtDateTime(award.closed_at, timeZone)}</span>
         ) : null}
         {award.reopened_at ? (
-          <StatusBadge tone="warning">Re-opened {fmtDateTime(award.reopened_at)}</StatusBadge>
+          <StatusBadge tone="warning">Re-opened {fmtDateTime(award.reopened_at, timeZone)}</StatusBadge>
         ) : null}
       </div>
       <p className="mt-1.5 text-xs text-muted-foreground">
@@ -119,6 +119,8 @@ type ComparisonBackedFundingReport = {
 
 type ProjectFundingPanelProps = {
   projectId: string;
+  /** The workspace's time zone. Every time here is printed on its clock. */
+  timeZone: string;
   /**
    * The workspace this project belongs to, needed by the per-award reimbursement
    * worksheet download (the route answers 404 on a workspace mismatch rather
@@ -199,6 +201,7 @@ function awardMatchText(amount: number | string | null | undefined, posture: str
 
 export function ProjectFundingPanel({
   projectId,
+  timeZone,
   workspaceId,
   canWriteAwards,
   projectFundingProfile,
@@ -239,7 +242,7 @@ export function ProjectFundingPanel({
   const obligationTitle = comparableFunding ? "Review award conditions"
     : nextObligationAward?.title ?? (allObligated ? "Obligated" : obligationMetCount > 0 ? "Date missing" : "No obligation date recorded");
   const obligationDetail = comparableFunding ? "Check the obligation dates for each award version."
-    : nextObligationAward ? `Obligation due ${formatWorkspaceRecordTime(nextObligationAward.obligation_due_at, workspaceCalendar)}.`
+    : nextObligationAward ? `Obligation due ${fmtDateTime(nextObligationAward.obligation_due_at, timeZone)}.`
     : allObligated ? `${awardCount === 1 ? "Obligated" : "All obligated, latest"} on ${latestObligationMetOn}. No obligation deadline is ahead.`
     : obligationMetCount > 0 ? `${obligationMetCount} of ${awardCount} awards obligated. Check the missing obligation date.`
     : "Add obligation dates to your awards and this will warn you before a deadline passes.";
@@ -521,14 +524,14 @@ export function ProjectFundingPanel({
                         <div className="flex flex-wrap items-start justify-between gap-3">
                           <h3 className="module-record-title">{award.title}</h3>
                           <Link className="text-sm underline" href={`/grants/award-conditions?awardId=${award.id}`}>Award conditions</Link>
-                          <p className="module-record-stamp">Updated {fmtDateTime(award.updated_at)}</p>
+                          <p className="module-record-stamp">Updated {fmtDateTime(award.updated_at, timeZone)}</p>
                         </div>
                         <p className="module-record-summary">{award.notes || "No award notes recorded yet."}</p>
                       </div>
 
                       {award.latest_handoff_revision_id ? <AwardFundingFacts awards={[award]}/> : <p className="mt-1.5 text-label text-muted-foreground">
                         Awarded {fmtCurrency(award.awarded_amount)} · Match {awardMatchText(award.match_amount, award.match_posture)} · {awardInvoiceTotalsWithheldReason ? "Reimbursed and outstanding withheld" : `Reimbursed ${fmtCurrency(awardInvoiceSummary?.paidNetAmount ?? 0)} · Outstanding ${fmtCurrency(awardInvoiceSummary?.outstandingNetAmount ?? 0)}`}
-                        {award.obligation_due_at ? ` · Obligation deadline ${formatWorkspaceRecordTime(award.obligation_due_at, workspaceCalendar)}` : ""}
+                        {award.obligation_due_at ? ` · Obligation deadline ${fmtDateTime(award.obligation_due_at, timeZone)}` : ""}
                         {award.opportunity?.title ? ` · ${award.opportunity.title}` : ""}
                       </p>}
 
@@ -574,7 +577,7 @@ export function ProjectFundingPanel({
                         </p>
                       ) : null}
 
-                      {isClosedOut ? <FundingAwardClosureProvenance award={award} /> : null}
+                      {isClosedOut ? <FundingAwardClosureProvenance award={award} timeZone={timeZone} /> : null}
 
                       {/*
                         The printable form of the two lines above. Offered on a
@@ -616,8 +619,8 @@ export function ProjectFundingPanel({
                                   <div>
                                     <p className="text-sm font-semibold text-foreground">{invoice.invoice_number}</p>
                                     <p className="mt-1 text-xs text-muted-foreground">
-                                      {invoice.invoice_date ? `Invoice ${fmtDateTime(invoice.invoice_date)}` : "Invoice date not set"}
-                                      {invoice.due_date ? ` · Due ${fmtDateTime(invoice.due_date)}` : ""}
+                                      {invoice.invoice_date ? `Invoice ${fmtDateTime(invoice.invoice_date, timeZone)}` : "Invoice date not set"}
+                                      {invoice.due_date ? ` · Due ${fmtDateTime(invoice.due_date, timeZone)}` : ""}
                                       {invoice.submitted_to ? ` · ${invoice.submitted_to}` : ""}
                                     </p>
                                   </div>
@@ -700,7 +703,7 @@ export function ProjectFundingPanel({
                     <div className="space-y-1.5">
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <h3 className="module-record-title">{opportunity.title}</h3>
-                        <p className="module-record-stamp">Updated {fmtDateTime(opportunity.updated_at)}</p>
+                        <p className="module-record-stamp">Updated {fmtDateTime(opportunity.updated_at, timeZone)}</p>
                       </div>
                       <p className="module-record-summary">
                         {opportunity.summary || "No summary recorded yet for this funding opportunity."}
@@ -708,7 +711,7 @@ export function ProjectFundingPanel({
                     </div>
 
                     <p className="mt-1.5 text-label text-muted-foreground">
-                      {fmtCurrency(opportunity.expected_award_amount)} likely · Closes {fmtDateTime(opportunity.closes_at)}{opportunity.agency_name ? ` · ${opportunity.agency_name}` : ""}
+                      {fmtCurrency(opportunity.expected_award_amount)} likely · Closes {fmtDateTime(opportunity.closes_at, timeZone)}{opportunity.agency_name ? ` · ${opportunity.agency_name}` : ""}
                     </p>
 
                     <div className="mt-4 grid gap-3 md:grid-cols-3">

@@ -28,7 +28,7 @@
  * `isDeadlinePast` rule: only once that day has ended everywhere.
  */
 
-import { calendarDateInTimeZone, isDeadlinePast, validTimeZone } from "@/lib/work/deadlines";
+import { calendarDateInTimeZone, formatWorkDeadlineDate, isDeadlinePast, validTimeZone } from "@/lib/work/deadlines";
 
 export const UTC_TIME_ZONE = "UTC";
 
@@ -110,6 +110,26 @@ export function formatRecordedMoment(
   }).format(new Date(Date.UTC(year, month - 1, date)));
   const time = wallClockTimeOf(value, timeZone);
   return time ? `${longDay} at ${time} (${zoneLabel})` : longDay;
+}
+
+/**
+ * The same value in the short form a list row has room for:
+ * "Dec 14, 2026, 4:00 PM PST". The zone is always named, so a time shown on a
+ * workspace with no zone of its own says UTC. A date-only value is the day
+ * alone. Null for an empty, offset-less or unreadable value.
+ */
+export function formatShortMoment(value: string | null | undefined, timeZone: string): string | null {
+  if (!calendarDayOf(value, timeZone)) return null;
+  if (isDateOnly(value)) return formatWorkDeadlineDate(value);
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZoneName: "short",
+  }).format(new Date(String(value).trim()));
 }
 
 /**

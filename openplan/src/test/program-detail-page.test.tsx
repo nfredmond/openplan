@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import type { ComponentPropsWithoutRef } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -31,10 +31,12 @@ const programSelectMock = vi.fn(() => ({ eq: programEqMock }));
 
 const projectsMaybeSingleMock = vi.fn();
 const projectsOrderMock = vi.fn();
+// Paged, through a fake that slices like PostgREST and holds its 1,000-row cap.
+const projectChoicesPaging = pagingFake(() => projectsOrderMock(), { serverCap: 1000 });
 const projectsInMock = vi.fn();
 const projectsEqMock = vi.fn((column: string) => {
   if (column === "workspace_id") {
-    return { order: projectsOrderMock };
+    return projectChoicesPaging.chain;
   }
 
   if (column === "id") {
@@ -118,6 +120,7 @@ const fundingOpportunitiesEqMock = vi.fn((column: string) => {
   throw new Error(`Unexpected funding_opportunities eq column: ${column}`);
 });
 const fundingOpportunitiesSelectMock = vi.fn(() => ({ eq: fundingOpportunitiesEqMock }));
+const workspaceCalendarMock = vi.fn();
 
 // Awards naming the pursued calls: select, workspace, then the call ids.
 const fundingAwardLinksInMock = vi.fn();
@@ -180,7 +183,15 @@ const workProgramRecordSelectMock = vi.fn((table: WorkProgramRecordTable, column
   return { eq: (column: string, value: string) => workProgramRecordEqMock(table, column, value) };
 });
 
+const membershipMaybeSingleMock = vi.fn();
+const membershipSelectMock = vi.fn(() => ({
+  eq: () => ({ eq: () => ({ maybeSingle: membershipMaybeSingleMock }) }),
+}));
+
 const fromMock = vi.fn((table: string) => {
+  if (table === "workspace_members") {
+    return { select: membershipSelectMock };
+  }
   if (table in workProgramRecordLimitMocks) {
     const recordTable = table as WorkProgramRecordTable;
     return { select: (columns: string) => workProgramRecordSelectMock(recordTable, columns) };
@@ -208,6 +219,9 @@ const fromMock = vi.fn((table: string) => {
   }
   if (table === "funding_awards") {
     return { select: fundingAwardsSelectMock };
+  }
+  if (table === "workspaces") {
+    return { select: () => ({ eq: () => ({ maybeSingle: workspaceCalendarMock }) }) };
   }
   if (table === "project_funding_profiles") {
     return { select: projectFundingProfilesSelectMock };
@@ -260,8 +274,17 @@ vi.mock("@/lib/operations/workspace-summary", async () => {
   };
 });
 
+const readProgramProjectRowsMock = vi.fn();
+vi.mock("@/lib/programs/project-list-read", () => ({
+  readProgramProjectRows: (...args: unknown[]) => readProgramProjectRowsMock(...args),
+}));
+
 vi.mock("@/components/programs/program-detail-controls", () => ({
-  ProgramDetailControls: () => <div data-testid="program-detail-controls" />,
+  ProgramDetailControls: ({ projects, linksUnreadable }: { projects: unknown[]; linksUnreadable: boolean }) => (
+    <div data-testid="program-detail-controls" data-links-unreadable={linksUnreadable}>
+      {projects.length} project choices
+    </div>
+  ),
 }));
 
 vi.mock("@/components/programs/funding-opportunity-creator", () => ({
@@ -272,6 +295,7 @@ vi.mock("@/components/operations/workspace-runtime-cue", () => ({
   WorkspaceRuntimeCue: () => <div data-testid="workspace-runtime-cue" />,
 }));
 
+import { buildProgramProjectRows } from "@/lib/programs/project-list";
 import ProgramDetailPage from "@/app/(app)/programs/[programId]/page";
 
 /**
@@ -297,7 +321,10 @@ describe("ProgramDetailPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     engagementItemsPaging.reset();
+    projectChoicesPaging.reset();
+    readProgramProjectRowsMock.mockResolvedValue({ data: [], error: null });
     engagementItemsFixtureMock.mockResolvedValue({ data: [], error: null });
+    membershipMaybeSingleMock.mockResolvedValue({ data: { role: "member" }, error: null });
 
     authGetUserMock.mockResolvedValue({
       data: {
@@ -377,6 +404,7 @@ describe("ProgramDetailPage", () => {
     campaignsWorkspaceOrderMock.mockResolvedValue({ data: [], error: null });
 
     fundingOpportunitiesProgramOrderMock.mockResolvedValue({ data: [], error: null });
+    workspaceCalendarMock.mockResolvedValue({ data: { time_zone: null, home_country_code: null }, error: null });
     fundingOpportunitiesWorkspaceOrderMock.mockResolvedValue({ data: [], error: null });
     fundingAwardLinksInMock.mockResolvedValue({ data: [], error: null, count: 0 });
 
@@ -463,6 +491,44 @@ describe("ProgramDetailPage", () => {
 
     expect(screen.getByText("Queued").parentElement).toHaveTextContent("Queued6");
     expect(screen.getByText("Showing the first 4")).toBeInTheDocument();
+  });
+
+  // These dates printed on the server's clock with no zone named, so a 5 p.m.
+  // Central deadline read "11:00 PM" on a server that keeps UTC.
+  it("shows a linked opportunity's dates on the workspace's clock and names the zone", async () => {
+    workspaceCalendarMock.mockResolvedValue({ data: { time_zone: "America/Chicago", home_country_code: "US" }, error: null });
+    fundingOpportunitiesProgramOrderMock.mockResolvedValue({
+      data: [
+        {
+          id: "opportunity-1",
+          workspace_id: "workspace-1",
+          program_id: "program-1",
+          project_id: null,
+          title: "Safe streets call",
+          opportunity_status: "open",
+          decision_state: "monitor",
+          agency_name: null,
+          owner_label: null,
+          cadence_label: null,
+          expected_award_amount: null,
+          opens_at: "2027-02-01T15:00:00.000Z",
+          closes_at: "2027-03-04T23:00:00.000Z",
+          decision_due_at: "2027-02-20T06:30:00.000Z",
+          summary: null,
+          created_at: "2026-12-01T18:00:00.000Z",
+          updated_at: "2026-12-01T18:00:00.000Z",
+          programs: null,
+          projects: null,
+        },
+      ],
+      error: null,
+    });
+
+    await renderPage("funding");
+
+    expect(screen.getByText("Opens February 1, 2027 at 09:00 (America/Chicago)")).toBeInTheDocument();
+    expect(screen.getByText("Closes March 4, 2027 at 17:00 (America/Chicago)")).toBeInTheDocument();
+    expect(screen.getByText("Decision due February 20, 2027 at 00:30 (America/Chicago)")).toBeInTheDocument();
   });
 
   it("keeps artifact-backed linked reports in refresh posture when report generated_at is null", async () => {
@@ -618,6 +684,11 @@ describe("ProgramDetailPage", () => {
         data: null,
         error: { message: "relation program_links does not exist" },
       });
+      // The project list reads the same table, so it fails too.
+      readProgramProjectRowsMock.mockResolvedValue({
+        data: null,
+        error: { message: "relation program_links does not exist" },
+      });
 
       // The readiness verdict lives on the "overview" tab.
       await renderPage("overview");
@@ -707,6 +778,84 @@ describe("ProgramDetailPage", () => {
       expect(screen.queryByText(/linkage counts unavailable/)).not.toBeInTheDocument();
       expect(screen.queryByText(/No readiness verdict is shown for this model/)).not.toBeInTheDocument();
     });
+  });
+
+  it("lists the program's projects with a file and a way to change them", async () => {
+    readProgramProjectRowsMock.mockResolvedValue({
+      data: buildProgramProjectRows({
+        projectIds: ["project-1"],
+        projects: [
+          {
+            id: "project-1", name: "Downtown Mobility Plan", status: "active", delivery_phase: "analysis",
+            estimated_cost_amount: null, estimated_cost_currency: null, estimated_cost_basis_year: null,
+          },
+        ],
+        planLinks: [],
+      }),
+      error: null,
+    });
+
+    await renderPage("linked");
+
+    const table = screen.getByRole("table", { name: "Projects in this program" });
+    expect(within(table).getByRole("link", { name: "Downtown Mobility Plan" })).toHaveAttribute("href", "/projects/project-1");
+    expect(within(table).getByText("Not recorded")).toBeInTheDocument();
+    expect(within(table).getByText("Not found in a plan here")).toBeInTheDocument();
+    const program = "/programs/73000000-0000-4000-8000-000000000001";
+    expect(screen.getByRole("link", { name: "Download CSV" })).toHaveAttribute("href", `/api${program}/projects.csv`);
+    expect(screen.getByRole("link", { name: "Add or remove projects" })).toHaveAttribute(
+      "href",
+      `${program}?tab=edit#program-projects`
+    );
+  });
+
+  it("offers no file and claims no empty list when the project list could not be read", async () => {
+    readProgramProjectRowsMock.mockResolvedValue({ data: null, error: { message: "statement timeout" } });
+
+    await renderPage("linked");
+
+    expect(screen.getByText("Project list unavailable")).toBeInTheDocument();
+    expect(screen.getByText(/the project list: statement timeout/)).toBeInTheDocument();
+    expect(screen.queryByText("No linked projects")).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Download CSV" })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["a viewer", { data: { role: "viewer" }, error: null }],
+    ["a person whose role could not be read", { data: null, error: { message: "statement timeout" } }],
+  ])("hides the edit tab and the add link from %s", async (_name, membership) => {
+    membershipMaybeSingleMock.mockResolvedValue(membership);
+
+    await renderPage("linked");
+    expect(screen.getByText("No linked projects")).toBeInTheDocument();
+    expect(screen.queryByText("Add or remove projects")).not.toBeInTheDocument();
+    expect(screen.queryByText("Edit program")).not.toBeInTheDocument();
+    expect(screen.queryAllByText(/your role in this workspace: statement timeout/)).toHaveLength(membership.error ? 1 : 0);
+
+    // A saved link to the tab opens the overview instead.
+    cleanup();
+    await renderPage("edit");
+    expect(screen.queryByTestId("program-detail-controls")).not.toBeInTheDocument();
+  });
+
+  it("offers every project in the workspace past the 1,000-row cap", async () => {
+    projectsOrderMock.mockResolvedValue({
+      data: Array.from({ length: 1234 }, (_, index) => ({ id: `project-${index}`, name: `Project ${index}` })),
+      error: null,
+    });
+
+    await renderPage("edit");
+
+    expect(screen.getByText("1234 project choices")).toBeInTheDocument();
+    expect(screen.getByTestId("program-detail-controls")).toHaveAttribute("data-links-unreadable", "false");
+  });
+
+  it("tells the edit form when the program's links could not be read", async () => {
+    programLinksEqMock.mockResolvedValue({ data: null, error: { message: "statement timeout" } });
+
+    await renderPage("edit");
+
+    expect(screen.getByTestId("program-detail-controls")).toHaveAttribute("data-links-unreadable", "true");
   });
 
   /**

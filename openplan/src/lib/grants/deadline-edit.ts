@@ -57,3 +57,23 @@ export function grantDeadlinePatch(
   }
   return patch;
 }
+
+/** Said in the form and again with the save, so the order is not missed. */
+export const DECISION_AFTER_CLOSING_NOTE = "The decision deadline is after applications close.";
+
+/**
+ * A pursue-or-skip decision dated after the application closes comes too late
+ * to act on. Nothing compared the two dates, so January 20 was saved against a
+ * call closing January 4 without a word. It is a warning, not a refusal: once
+ * an application is in, the same date records when the funder decides, which
+ * does fall after closing. Both values must be written the same way, two saved
+ * instants or two local entries.
+ */
+export function decisionFallsAfterClosing(
+  dates: { closesAt: string | null; decisionDueAt: string | null },
+  decisionState?: string | null
+): boolean {
+  if (decisionState === "under_review" || decisionState === "awarded" || decisionState === "denied") return false;
+  if (!dates.closesAt || !dates.decisionDueAt) return false;
+  return new Date(dates.decisionDueAt).getTime() > new Date(dates.closesAt).getTime();
+}

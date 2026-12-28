@@ -80,7 +80,7 @@ function renderPanel(options: {
   const awards = [awardRow(options.expenditureDeadlineAt)];
 
   return render(
-    <ProjectFundingPanel
+    <ProjectFundingPanel timeZone="UTC"
       projectId={PROJECT_ID}
       workspaceId={WORKSPACE_ID}
       canWriteAwards={options.canWriteAwards ?? true}
