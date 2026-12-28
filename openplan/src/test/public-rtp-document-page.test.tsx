@@ -1250,6 +1250,8 @@ describe("public RTP document page — the fiscal verdict is never computed from
 
     expect(screen.getAllByText("Not determined").length).toBeGreaterThan(0);
     expect(screen.getAllByText(/has no published cost/).length).toBeGreaterThan(0);
+    // The period row uses the resident sentence too, not the planner's.
+    expect(screen.getByText("1 project in this period has no published cost.")).toBeTruthy();
     expect(screen.queryAllByText("Fiscally constrained")).toEqual([]);
   });
 
