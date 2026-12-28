@@ -50,6 +50,11 @@ describe("ForgotPasswordPage", () => {
   it("still reports a failure the person can act on", async () => {
     resetPasswordForEmailMock.mockResolvedValue({ error: { status: 500, message: "Error sending recovery email" } });
     await request("planner@example.invalid");
-    expect(await screen.findByRole("alert")).toHaveTextContent("Error sending recovery email");
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Could not send the email. Try again in a few minutes.");
+    // The provider's own wording stays off the page, as on the other auth forms.
+    expect(alert).not.toHaveTextContent("Error sending recovery email");
+    // The typed address is kept for the retry.
+    expect(screen.getByLabelText("Work email")).toHaveValue("planner@example.invalid");
   });
 });

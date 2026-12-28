@@ -783,7 +783,7 @@ describe("DashboardPage", () => {
 
       expect(screen.getByRole("link", { name: "Open workspace geography" })).toHaveAttribute(
         "href",
-        "/workspace",
+        "/workspace#workspace-geography",
       );
     });
 

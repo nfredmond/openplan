@@ -1,6 +1,6 @@
 /**
- * What the sign-in, sign-up and new-password forms say when the provider
- * refuses.
+ * What the sign-in, sign-up, reset-request and new-password forms say when the
+ * provider refuses.
  *
  * The pages used to print the provider's own message. "Email not confirmed"
  * named the problem and offered nothing to press, and any other wording the
@@ -82,6 +82,13 @@ export function signUpFailureMessage(error: ProviderError): string {
   }
   return "Could not create the account. If you already have one, sign in or reset your password.";
 }
+
+/**
+ * A reset request that really failed, so no email went out. Unknown addresses
+ * and rate limits never reach this: `recoveryErrorLooksLikeSuccess` shows them
+ * the same notice as a sent email.
+ */
+export const RESET_REQUEST_FAILED = "Could not send the email. Try again in a few minutes.";
 
 /** The reset link's session is gone, so no retry of this form can work. */
 export function isResetSessionGone(error: ProviderError): boolean {

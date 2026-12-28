@@ -71,11 +71,6 @@ type FirstRunStepProps = {
    * first outstanding one.
    */
   emphasis?: boolean;
-  /**
-   * A stable fragment id on the step itself, so other surfaces (the copilot's
-   * no-key notice) can deep-link straight to it.
-   */
-  anchorId?: string;
   children?: ReactNode;
 };
 
@@ -94,14 +89,12 @@ function FirstRunStep({
   unlocks,
   action,
   emphasis = false,
-  anchorId,
   children,
 }: FirstRunStepProps) {
   const done = status === "done";
 
   return (
     <li
-      id={anchorId}
       data-emphasis={emphasis ? "true" : undefined}
       className={[
         "rounded-lg border p-4",
@@ -334,7 +327,7 @@ export function FirstRunChecklist({
         }
         action={
           !homeGeographyIsSet && canManageWorkspace && !geographyPickerIsHere
-            ? { href: "/workspace", label: "Open workspace geography" }
+            ? { href: "/workspace#workspace-geography", label: "Open workspace geography" }
             : undefined
         }
       >
@@ -381,14 +374,12 @@ export function FirstRunChecklist({
         action={hasRuns ? undefined : { href: "/explore", label: "Open corridor analysis" }}
       />
 
-      {/* Optional, and never emphasized: nothing else depends on it. The
-          copilot's no-key notice deep-links to this step by its anchor. */}
+      {/* Optional, and never emphasized: nothing else depends on it. */}
       <FirstRunStep
         index={aiKeyIndex}
         icon={Sparkles}
         title="AI assistant"
         status={aiKeyConfigured ? "done" : "optional"}
-        anchorId="workspace-ai-key"
         state={aiKeyState}
         unlocks={
           aiKeyConfigured

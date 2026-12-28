@@ -186,7 +186,9 @@ describe("describeCensusTractCoverage", () => {
       droppedCount: 0,
       limit: MAP_FEATURE_LAYER_LIMIT,
     });
-    expect(notes[0]).toContain("Workspace geography panel on the dashboard");
+    expect(notes[0]).toContain("Workspace geography panel in Workspace setup & health");
+    // The panel left the dashboard; a planner sent there finds nothing.
+    expect(notes[0]).not.toContain("dashboard");
     // There is no /settings route; a remedy pointing at one is worse than none.
     expect(notes[0]).not.toContain("settings page");
   });
