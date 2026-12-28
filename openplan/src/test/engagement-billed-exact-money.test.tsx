@@ -101,9 +101,13 @@ describe("engagement exact money", () => {
     const html = renderToStaticMarkup(<EngagementNteBar summary={summary} currencyCode="EUR" />);
     expect(html).toContain("€44,999,999,999,999.55 gross billed before retention");
     expect(html).toContain("€44,999,999,999,999.55 gross remains in draft");
-    expect(html).toContain("agreement terms unassessed");
-    expect(renderToStaticMarkup(<EngagementNteBar summary={summary} />)).toContain("44999999999999.55 (currency unassessed)");
-    expect(formatInvoiceMoney("90999999999999.09", "local-unit")).toBe("90999999999999.09 local-unit");
+    expect(html).toContain("Check the approved terms in the contract.");
+    const unknown = renderToStaticMarkup(<EngagementNteBar summary={summary} />);
+    expect(unknown).toContain("44,999,999,999,999.55 gross billed before retention. Recorded limit");
+    expect(unknown.match(/Currency unknown/g)).toHaveLength(1);
+    expect(unknown).not.toMatch(/[$€]|unassessed|legacy/i);
+    expect(formatInvoiceMoney("-0.01", null)).toBe("-0.01 (currency unknown)");
+    expect(formatInvoiceMoney("90999999999999.09", "local-unit")).toBe("90,999,999,999,999.09 local-unit");
     expect(formatInvoiceMoney("90999999999999.09", "EUR")).toBe("€90,999,999,999,999.09");
     expect(formatInvoiceMoney("bad", null)).toBe("Amount unavailable");
     expect(formatInvoiceMoney(null, null)).toBe("Not recorded");
@@ -112,8 +116,8 @@ describe("engagement exact money", () => {
     const summary = buildEngagementBilledSummary({ id: "eng-1", not_to_exceed_amount: "bad" }, [{ engagement_id: "eng-1", status: "sent" }, { engagement_id: "eng-1", status: "draft", subtotal_amount: 2 }]);
     const html = renderToStaticMarkup(<EngagementNteBar summary={summary} />);
     expect(html).toContain("Gross billed calculation unavailable (missing amount)");
-    expect(html).toContain("Legacy ceiling calculation unavailable (invalid amount)");
-    expect(html).toContain("2.00 (currency unassessed) gross remains in draft");
+    expect(html).toContain("Contract limit unavailable (invalid amount)");
+    expect(html).toContain("2.00 gross remains in draft");
     expect(html).not.toContain("0.00");
   });
 });
