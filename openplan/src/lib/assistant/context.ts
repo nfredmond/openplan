@@ -19,7 +19,9 @@ import {
   buildPlanReadiness,
   buildPlanWorkflowSummary,
 } from "@/lib/plans/catalog";
-import { checkedFundingRead } from "@/lib/grants/award-handoff";
+import { checkedFundingRead, sumAssessedFunding } from "@/lib/grants/award-handoff";
+import { inBatches, readEveryPageAsResult } from "@/lib/supabase/paged-read";
+import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { resolveExactBillingInvoiceAwardMatch } from "@/lib/invoicing/invoice-records";
 import { buildProjectFundingStackSummary, type FundingAwardLike, type FundingInvoiceLike } from "@/lib/projects/funding";
 import {
@@ -74,6 +76,8 @@ import {
   isAwardedFundingOpportunity,
   isClosingSoonFundingOpportunity,
   isCurrentFundingCall,
+  isFundingDecisionDueSoon,
+  isFundingDecisionOutstanding,
   isOverdueFundingDecision,
   isPendingFundingDecision,
   type FundingOpportunityDeadlineFacts,
@@ -331,7 +335,10 @@ export type GrantsAssistantLaneSummary = {
     skip: number;
     closingSoon: number;
     decisionOnlySoon?: number;
+    /** Decisions due within the window that `decisionOnlySoon` does not count. */
+    otherDecisionSoon?: number;
     overdueDecision: number;
+    /** The first deadline inside the window, else the oldest overdue decision, else the next date on record. */
     lead: {
       id: string; title: string; status: string | null; decisionState: string | null;
       closesAt: string | null; decisionDueAt?: string | null; deadlineKind?: "decision" | "close";
@@ -343,6 +350,8 @@ export type GrantsAssistantLaneSummary = {
     activeSpending: number;
     riskFlagged: number;
   } | null;
+  /** The workspace's own zone, so a date here is the day the planner sees. */
+  timeZone?: string;
 };
 
 export type InvoicingAssistantLaneSummary = {
@@ -1613,27 +1622,49 @@ function laneReadFailed(reads: ReadFailureLog, subject: string, result: ReadResu
   return !pending && Boolean(result?.error);
 }
 
+/**
+ * Every record a lane counts, or an error and no rows.
+ *
+ * These reads stopped at 200 rows with no error, so the 201st award was left
+ * out of the dollar total and nothing said so. Past the page ceiling the read
+ * fails, and the summary says unknown. Order by a unique column, so a record
+ * edited between pages is neither counted twice nor missed.
+ */
+function readEveryLaneRow(
+  page: (from: number, to: number) => PromiseLike<{ data: any[] | null; error: { message: string } | null }>
+) {
+  return readEveryPageAsResult<any>(page, "There are too many records to total here.", { maxPages: 12 });
+}
+
 async function loadGrantsLaneSummary(
   supabase: SupabaseLike,
   reads: ReadFailureLog,
   workspaceId: string
 ): Promise<GrantsAssistantLaneSummary> {
-  const [rawOpportunities, awardsResult] = await Promise.all([
-    supabase
-      .from("funding_opportunities")
-      .select(MODULE_LANE_FUNDING_OPPORTUNITY_COLUMNS, { count: "exact" })
-      .eq("workspace_id", workspaceId)
-      .order("updated_at", { ascending: false })
-      .limit(200),
-    supabase
-      .from("funding_awards")
-      .select(MODULE_LANE_FUNDING_AWARD_COLUMNS)
-      .eq("workspace_id", workspaceId)
-      .order("updated_at", { ascending: false })
-      .limit(200),
+  const [rawOpportunities, awardsResult, calendar] = await Promise.all([
+    readEveryLaneRow((from, to) =>
+      supabase
+        .from("funding_opportunities")
+        .select(MODULE_LANE_FUNDING_OPPORTUNITY_COLUMNS)
+        .eq("workspace_id", workspaceId)
+        .order("id", { ascending: true })
+        .range(from, to)
+    ),
+    readEveryLaneRow((from, to) =>
+      supabase
+        .from("funding_awards")
+        .select(MODULE_LANE_FUNDING_AWARD_COLUMNS)
+        .eq("workspace_id", workspaceId)
+        .order("id", { ascending: true })
+        .range(from, to)
+    ),
+    loadWorkspaceCalendar(supabase, workspaceId),
   ]);
 
-  const opportunitiesResult = checkedAssistantOpportunities(rawOpportunities);
+  const opportunitiesResult = checkedAssistantOpportunities({
+    ...rawOpportunities,
+    count: rawOpportunities.data?.length ?? null,
+  });
   const opportunitiesFailed = laneReadFailed(reads, ASSISTANT_READ_SUBJECTS.fundingOpportunities, opportunitiesResult);
   const awardsFailed = laneReadFailed(reads, ASSISTANT_READ_SUBJECTS.fundingAwards, awardsResult);
 
@@ -1648,17 +1679,38 @@ async function loadGrantsLaneSummary(
 
   const now = new Date();
   const currentCalls = currentFundingCalls(opportunityRows, now);
-  const closing = currentCalls
-    .filter((row) => isClosingSoonFundingOpportunity(fundingDeadlineFacts(row), now))
-    .sort((left, right) => Date.parse(left.closes_at ?? left.decision_due_at!) - Date.parse(right.closes_at ?? right.decision_due_at!));
+  const closing = currentCalls.filter((row) => isClosingSoonFundingOpportunity(fundingDeadlineFacts(row), now));
+  // A call under review has usually closed, and the funder's answer is still to come.
+  const decisionsToCome = opportunityRows.filter(
+    (row) => row.has_source_backed_issuance === false && isFundingDecisionOutstanding(fundingDeadlineFacts(row))
+  );
+  const otherDecisionSoon = decisionsToCome.filter(
+    (row) => isFundingDecisionDueSoon(fundingDeadlineFacts(row), now) && (row.closes_at || !closing.includes(row))
+  );
   const overdue = currentCalls
     .filter((row) => isOverdueFundingDecision(fundingDeadlineFacts(row), now))
     .sort((left, right) => Date.parse(left.decision_due_at!) - Date.parse(right.decision_due_at!));
-  const lead = closing[0] ?? overdue[0];
-
-  const awardedAmounts = awardRows
-    .map((row) => row.awarded_amount)
-    .filter((value): value is number => typeof value === "number" && Number.isFinite(value));
+  type Deadline = { row: AssistantFundingOpportunity; kind: "decision" | "close"; at: number };
+  const deadline = (row: AssistantFundingOpportunity, kind: Deadline["kind"]): Deadline => ({
+    row,
+    kind,
+    at: Date.parse((kind === "close" ? row.closes_at : row.decision_due_at) ?? ""),
+  });
+  const first = (deadlines: Deadline[]) =>
+    deadlines.filter((entry) => Number.isFinite(entry.at)).sort((left, right) => left.at - right.at)[0];
+  const lead =
+    first([
+      ...closing.map((row) => deadline(row, row.closes_at ? "close" : "decision")),
+      ...otherDecisionSoon.map((row) => deadline(row, "decision")),
+    ]) ??
+    (overdue[0] ? deadline(overdue[0], "decision") : undefined) ??
+    // Nothing is close. Name the next date anyway, so "which is next?" has an answer.
+    first(
+      [
+        ...currentCalls.map((row) => deadline(row, "close")),
+        ...decisionsToCome.map((row) => deadline(row, "decision")),
+      ].filter((entry) => entry.at >= now.getTime())
+    );
 
   return {
     module: "grants",
@@ -1677,16 +1729,17 @@ async function loadGrantsLaneSummary(
           skip: opportunityRows.filter((row) => row.decision_state === "skip").length,
           closingSoon: closing.length,
           decisionOnlySoon: closing.filter((row) => !row.closes_at).length,
+          otherDecisionSoon: otherDecisionSoon.length,
           overdueDecision: overdue.length,
           lead: lead
             ? {
-                id: lead.id,
-                title: lead.title,
-                status: lead.opportunity_status,
-                decisionState: lead.decision_state,
-                closesAt: lead.closes_at,
-                decisionDueAt: lead.decision_due_at,
-                deadlineKind: closing.length && lead.closes_at ? "close" : "decision",
+                id: lead.row.id,
+                title: lead.row.title,
+                status: lead.row.opportunity_status,
+                decisionState: lead.row.decision_state,
+                closesAt: lead.row.closes_at,
+                decisionDueAt: lead.row.decision_due_at,
+                deadlineKind: lead.kind,
               }
             : null,
         },
@@ -1694,10 +1747,12 @@ async function loadGrantsLaneSummary(
       ? null
       : {
           total: awardRows.length,
-          awardedAmount: awardedAmounts.length ? awardedAmounts.reduce((sum, value) => sum + value, 0) : null,
+          // One award with no readable amount makes the total unknown, not lower.
+          awardedAmount: awardRows.length ? sumAssessedFunding(awardRows.map((row) => row.awarded_amount)) : null,
           activeSpending: awardRows.filter((row) => row.spending_status === "active").length,
           riskFlagged: awardRows.filter((row) => Boolean(row.risk_flag) && row.risk_flag !== "none").length,
         },
+    timeZone: calendar.timeZone,
   };
 }
 
@@ -1707,18 +1762,22 @@ async function loadInvoicingLaneSummary(
   workspaceId: string
 ): Promise<InvoicingAssistantLaneSummary> {
   const [reimbursementResult, receivableResult] = await Promise.all([
-    supabase
-      .from("billing_invoice_records")
-      .select(MODULE_LANE_REIMBURSEMENT_INVOICE_COLUMNS)
-      .eq("workspace_id", workspaceId)
-      .order("due_date", { ascending: true })
-      .limit(200),
-    supabase
-      .from("client_invoices")
-      .select(MODULE_LANE_CLIENT_INVOICE_COLUMNS)
-      .eq("workspace_id", workspaceId)
-      .order("created_at", { ascending: false })
-      .limit(200),
+    readEveryLaneRow((from, to) =>
+      supabase
+        .from("billing_invoice_records")
+        .select(MODULE_LANE_REIMBURSEMENT_INVOICE_COLUMNS)
+        .eq("workspace_id", workspaceId)
+        .order("id", { ascending: true })
+        .range(from, to)
+    ),
+    readEveryLaneRow((from, to) =>
+      supabase
+        .from("client_invoices")
+        .select(MODULE_LANE_CLIENT_INVOICE_COLUMNS)
+        .eq("workspace_id", workspaceId)
+        .order("id", { ascending: true })
+        .range(from, to)
+    ),
   ]);
 
   const reimbursementFailed = laneReadFailed(
@@ -1744,12 +1803,10 @@ async function loadInvoicingLaneSummary(
   const countReimbursement = (status: string) => reimbursementRows.filter((row) => row.status === status).length;
   const outstandingNet = reimbursementRows
     .filter((row) => row.status === "submitted" || row.status === "approved_for_payment")
-    .map((row) => row.net_amount)
-    .filter((value): value is number => typeof value === "number" && Number.isFinite(value));
+    .map((row) => row.net_amount);
   const outstandingReceivable = receivableRows
     .filter((row) => row.status === "sent")
-    .map((row) => row.total_amount)
-    .filter((value): value is number => typeof value === "number" && Number.isFinite(value));
+    .map((row) => row.total_amount);
 
   return {
     module: "invoicing",
@@ -1767,9 +1824,7 @@ async function loadInvoicingLaneSummary(
           approvedForPayment: countReimbursement("approved_for_payment"),
           paid: countReimbursement("paid"),
           rejected: countReimbursement("rejected"),
-          outstandingNetAmount: outstandingNet.length
-            ? outstandingNet.reduce((sum, value) => sum + value, 0)
-            : null,
+          outstandingNetAmount: outstandingNet.length ? sumAssessedFunding(outstandingNet) : null,
         },
     receivables: receivableFailed
       ? null
@@ -1779,9 +1834,7 @@ async function loadInvoicingLaneSummary(
           sent: receivableRows.filter((row) => row.status === "sent").length,
           paid: receivableRows.filter((row) => row.status === "paid").length,
           voided: receivableRows.filter((row) => row.status === "void").length,
-          outstandingAmount: outstandingReceivable.length
-            ? outstandingReceivable.reduce((sum, value) => sum + value, 0)
-            : null,
+          outstandingAmount: outstandingReceivable.length ? sumAssessedFunding(outstandingReceivable) : null,
         },
   };
 }
@@ -1791,12 +1844,14 @@ async function loadEngagementLaneSummary(
   reads: ReadFailureLog,
   workspaceId: string
 ): Promise<EngagementAssistantLaneSummary> {
-  const campaignsResult = await supabase
-    .from("engagement_campaigns")
-    .select(MODULE_LANE_ENGAGEMENT_CAMPAIGN_COLUMNS)
-    .eq("workspace_id", workspaceId)
-    .order("updated_at", { ascending: false })
-    .limit(200);
+  const campaignsResult = await readEveryLaneRow((from, to) =>
+    supabase
+      .from("engagement_campaigns")
+      .select(MODULE_LANE_ENGAGEMENT_CAMPAIGN_COLUMNS)
+      .eq("workspace_id", workspaceId)
+      .order("id", { ascending: true })
+      .range(from, to)
+  );
 
   const campaignsFailed = laneReadFailed(reads, ASSISTANT_READ_SUBJECTS.engagementCampaigns, campaignsResult);
   const campaignRows = (campaignsResult?.data ?? []) as Array<{
@@ -1817,29 +1872,21 @@ async function loadEngagementLaneSummary(
     moderation = null;
   } else if (campaignRows.length > 0) {
     const campaignIds = campaignRows.map((row) => row.id);
-    const [pendingResult, flaggedResult] = await Promise.all([
-      supabase
-        .from("engagement_items")
-        .select("id", { count: "exact", head: true })
-        .in("campaign_id", campaignIds)
-        .eq("status", "pending"),
-      supabase
-        .from("engagement_items")
-        .select("id", { count: "exact", head: true })
-        .in("campaign_id", campaignIds)
-        .eq("status", "flagged"),
-    ]);
-    const pendingFailed = laneReadFailed(reads, ASSISTANT_READ_SUBJECTS.engagementModerationQueue, pendingResult);
-    const flaggedFailed = pendingFailed
-      ? true
-      : laneReadFailed(reads, ASSISTANT_READ_SUBJECTS.engagementModerationQueue, flaggedResult);
-    moderation =
-      pendingFailed || flaggedFailed
-        ? null
-        : {
-            pending: (pendingResult as { count?: number | null })?.count ?? 0,
-            flagged: (flaggedResult as { count?: number | null })?.count ?? 0,
-          };
+    // A workspace can hold more campaigns than one request's id filter can carry.
+    const waiting = (status: "pending" | "flagged") =>
+      Promise.all(
+        inBatches(campaignIds).map((ids) =>
+          supabase
+            .from("engagement_items")
+            .select("id", { count: "exact", head: true })
+            .in("campaign_id", ids)
+            .eq("status", status)
+        )
+      ) as Promise<Array<ReadResultLike & { count?: number | null }>>;
+    const [pending, flagged] = await Promise.all([waiting("pending"), waiting("flagged")]);
+    const failed = [...pending, ...flagged].find((result) => laneReadFailed(reads, ASSISTANT_READ_SUBJECTS.engagementModerationQueue, result));
+    const sum = (results: Array<{ count?: number | null }>) => results.reduce((total, result) => total + (result.count ?? 0), 0);
+    moderation = failed ? null : { pending: sum(pending), flagged: sum(flagged) };
   }
 
   return {
@@ -1968,21 +2015,30 @@ async function loadAerialLaneSummary(
   workspaceId: string
 ): Promise<AerialAssistantLaneSummary> {
   const [missionsResult, jobsResult, packagesResult] = await Promise.all([
-    supabase
-      .from("aerial_missions")
-      .select(MODULE_LANE_AERIAL_MISSION_COLUMNS)
-      .eq("workspace_id", workspaceId)
-      .limit(500),
-    supabase
-      .from("aerial_processing_jobs")
-      .select(MODULE_LANE_AERIAL_JOB_COLUMNS)
-      .eq("workspace_id", workspaceId)
-      .limit(200),
-    supabase
-      .from("aerial_evidence_packages")
-      .select(MODULE_LANE_AERIAL_PACKAGE_COLUMNS)
-      .eq("workspace_id", workspaceId)
-      .limit(500),
+    readEveryLaneRow((from, to) =>
+      supabase
+        .from("aerial_missions")
+        .select(MODULE_LANE_AERIAL_MISSION_COLUMNS)
+        .eq("workspace_id", workspaceId)
+        .order("id", { ascending: true })
+        .range(from, to)
+    ),
+    readEveryLaneRow((from, to) =>
+      supabase
+        .from("aerial_processing_jobs")
+        .select(MODULE_LANE_AERIAL_JOB_COLUMNS)
+        .eq("workspace_id", workspaceId)
+        .order("id", { ascending: true })
+        .range(from, to)
+    ),
+    readEveryLaneRow((from, to) =>
+      supabase
+        .from("aerial_evidence_packages")
+        .select(MODULE_LANE_AERIAL_PACKAGE_COLUMNS)
+        .eq("workspace_id", workspaceId)
+        .order("id", { ascending: true })
+        .range(from, to)
+    ),
   ]);
 
   const missionsFailed = laneReadFailed(reads, ASSISTANT_READ_SUBJECTS.aerialMissions, missionsResult);
@@ -2043,12 +2099,14 @@ async function loadKnowledgeBaseLaneSummary(
   reads: ReadFailureLog,
   workspaceId: string
 ): Promise<KnowledgeBaseAssistantLaneSummary> {
-  const documentsResult = await supabase
-    .from("kb_documents")
-    .select(MODULE_LANE_KB_DOCUMENT_COLUMNS)
-    .eq("workspace_id", workspaceId)
-    .order("created_at", { ascending: false })
-    .limit(200);
+  const documentsResult = await readEveryLaneRow((from, to) =>
+    supabase
+      .from("kb_documents")
+      .select(MODULE_LANE_KB_DOCUMENT_COLUMNS)
+      .eq("workspace_id", workspaceId)
+      .order("id", { ascending: true })
+      .range(from, to)
+  );
 
   const documentsFailed = laneReadFailed(reads, ASSISTANT_READ_SUBJECTS.knowledgeBaseDocuments, documentsResult);
   const documentRows = (documentsResult?.data ?? []) as Array<{
@@ -2082,17 +2140,22 @@ async function loadDataHubLaneSummary(
   workspaceId: string
 ): Promise<DataHubAssistantLaneSummary> {
   const [datasetsResult, connectorsResult, refreshJobsResult] = await Promise.all([
-    supabase
-      .from("data_datasets")
-      .select(MODULE_LANE_DATASET_COLUMNS)
-      .eq("workspace_id", workspaceId)
-      .order("updated_at", { ascending: false })
-      .limit(200),
-    supabase
-      .from("data_connectors")
-      .select(MODULE_LANE_CONNECTOR_COLUMNS)
-      .eq("workspace_id", workspaceId)
-      .limit(200),
+    readEveryLaneRow((from, to) =>
+      supabase
+        .from("data_datasets")
+        .select(MODULE_LANE_DATASET_COLUMNS)
+        .eq("workspace_id", workspaceId)
+        .order("id", { ascending: true })
+        .range(from, to)
+    ),
+    readEveryLaneRow((from, to) =>
+      supabase
+        .from("data_connectors")
+        .select(MODULE_LANE_CONNECTOR_COLUMNS)
+        .eq("workspace_id", workspaceId)
+        .order("id", { ascending: true })
+        .range(from, to)
+    ),
     supabase
       .from("data_refresh_jobs")
       .select(MODULE_LANE_REFRESH_JOB_COLUMNS)
