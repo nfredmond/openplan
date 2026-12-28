@@ -32,6 +32,7 @@ import {
   resolveReimbursementProfile,
 } from "@/lib/invoicing/reimbursement-profile-binding";
 import { reimbursementProfileRegistry } from "@/lib/invoicing/reimbursement-profiles";
+import { requestCostsBeforeObligation } from "@/lib/invoicing/request-dates";
 import { buildInvoicingHref, buildInvoiceTriageHref } from "@/lib/invoicing/triage-links";
 import { loadWorkspaceOperationsSummaryForWorkspace, type WorkspaceOperationsSupabaseLike } from "@/lib/operations/workspace-summary";
 import { createClient } from "@/lib/supabase/server";
@@ -140,7 +141,7 @@ export async function ReimbursementLane({
       .order("updated_at", { ascending: false }),
     supabase
       .from("funding_awards")
-      .select("id, project_id, title, spending_status, closure_basis, current_handoff_revision_id, latest_handoff_revision_id, currency_code", { count: "exact" })
+      .select("id, project_id, title, spending_status, closure_basis, current_handoff_revision_id, latest_handoff_revision_id, currency_code, obligated_on", { count: "exact" })
       .eq("workspace_id", workspaceId)
       .order("updated_at", { ascending: false }),
     readInvoiceRegister(),
@@ -674,11 +675,21 @@ export async function ReimbursementLane({
               const awardSubstantiationSummary = invoice.funding_award_id
                 ? awardSubstantiation.get(invoice.funding_award_id) ?? null
                 : null;
-              const substantiationProjectId =
-                invoice.project_id ??
-                (invoice.funding_award_id
-                  ? workspaceFundingAwards.find((award) => award.id === invoice.funding_award_id)?.project_id ?? null
-                  : null);
+              const rowAward = invoice.funding_award_id
+                ? workspaceFundingAwards.find((award) => award.id === invoice.funding_award_id)
+                : undefined;
+              const substantiationProjectId = invoice.project_id ?? rowAward?.project_id ?? null;
+              // Checked on every read, not only when the request is logged: the
+              // obligated date is often entered after the first requests exist.
+              // A rejected request asks the funder for nothing.
+              const obligationWarning =
+                invoice.status === "rejected"
+                  ? null
+                  : requestCostsBeforeObligation({
+                      obligatedOn: rowAward?.obligated_on,
+                      periodStart: invoice.period_start,
+                      invoiceDate: invoice.invoice_date,
+                    })[0]?.message ?? null;
               const rowTriageHref = riskState.title
                 ? buildInvoiceTriageHref({
                     workspaceId,
@@ -743,13 +754,19 @@ export async function ReimbursementLane({
                       </p>
                     </div>
                     <div className="text-left md:text-right">
-                      <InvoiceRegisterAmounts invoice={invoice} award={workspaceFundingAwards.find((award) => award.id === invoice.funding_award_id)} />
+                      <InvoiceRegisterAmounts invoice={invoice} award={rowAward} />
                     </div>
                   </div>
 
                   {riskState.detail && !exactMatchFundingAward ? (
                     <div className={`mt-3 ${billingRowNoticeClass(riskState.tone ?? "info")}`}>
                       <p>{riskState.detail}</p>
+                    </div>
+                  ) : null}
+
+                  {obligationWarning ? (
+                    <div className={`mt-3 ${billingRowNoticeClass("warning")}`}>
+                      <p>{obligationWarning}</p>
                     </div>
                   ) : null}
 
