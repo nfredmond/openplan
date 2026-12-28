@@ -312,9 +312,6 @@ export function EngagementCampaignControls({
         <div className="module-section-heading">
           <p className="module-section-label">Controls</p>
           <h3 className="module-section-title">Campaign metadata</h3>
-          <p className="module-section-description">
-            Keep the campaign title, linkage, and status explicit so intake review stays auditable.
-          </p>
         </div>
         <span className="flex h-11 w-11 items-center justify-center rounded-[0.5rem] bg-sky-500/12 text-sky-700 dark:text-sky-300">
           <Settings2 className="h-5 w-5" />

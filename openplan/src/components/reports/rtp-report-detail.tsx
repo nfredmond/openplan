@@ -430,9 +430,6 @@ export function RtpReportDetail({
           {report.latest_artifact_kind ? <StatusBadge tone="neutral">{report.latest_artifact_kind.toUpperCase()}</StatusBadge> : null}
           <StatusBadge tone={releaseReviewSummary.tone}>{releaseReviewSummary.label}</StatusBadge>
         </div>
-        <p className="text-sm text-muted-foreground">
-          This report record is anchored to an RTP cycle and points at the compiled digital document and export surfaces.
-        </p>
         <div className="flex flex-wrap gap-3">
           {cycle ? (
             <>
@@ -617,7 +614,6 @@ export function RtpReportDetail({
             <div className="module-section-header">
               <div className="module-section-heading">
                 <h2 className="module-section-title">Public comments and responses</h2>
-                <p className="module-section-description">Current cycle review readiness, engagement targeting, and moderated public-input basis for this RTP packet.</p>
               </div>
             </div>
             <div className="rounded-[0.5rem] border border-border/70 bg-muted/25 px-4 py-4">
@@ -771,9 +767,11 @@ export function RtpReportDetail({
             <div className="module-section-header">
               <div className="module-section-heading">
                 <h2 className="module-section-title">Packet structure</h2>
-                <p className="module-section-description">{currentContext.enabledSectionKeys === null
-                  ? "Section order and inclusion could not be read."
-                  : canWrite ? "Tune packet structure here, then reset back to the current cycle-stage preset when needed." : "Review the saved section order and inclusion below."}</p>
+                {currentContext.enabledSectionKeys === null || !canWrite ? (
+                  <p className="module-section-description">{currentContext.enabledSectionKeys === null
+                    ? "Section order and inclusion could not be read."
+                    : "Review the saved section order and inclusion below."}</p>
+                ) : null}
               </div>
             </div>
             {currentContext.enabledSectionKeys === null ? (
@@ -810,7 +808,6 @@ export function RtpReportDetail({
             <div className="module-section-header">
               <div className="module-section-heading">
                 <h2 className="module-section-title">Generation history</h2>
-                <p className="module-section-description">Generated packet artifacts attached to this RTP cycle report record.</p>
               </div>
               <span className="flex h-11 w-11 items-center justify-center rounded-[0.5rem] bg-sky-500/12 text-sky-700 dark:text-sky-300">
                 <FileOutput className="h-5 w-5" />
@@ -889,7 +886,6 @@ export function RtpReportDetail({
             <div className="module-section-header">
               <div className="module-section-heading">
                 <h2 className="module-section-title">Latest HTML packet</h2>
-                <p className="module-section-description">Most recent generated packet artifact preview.</p>
               </div>
             </div>
             {latestHtml ? (
