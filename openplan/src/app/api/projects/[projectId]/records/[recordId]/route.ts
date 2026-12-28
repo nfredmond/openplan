@@ -261,6 +261,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 
     // KI-2026-11-16-140: completing an award's obligation milestone records the
     // date it was obligated, so the Funding scan can stop counting its due date.
+    let checkedObligationDay: string | null = null;
     if (parsed.data.recordType === "milestone" && (parsed.data.status === "complete" || parsed.data.actualDate)) {
       const kind = await supabase
         .from("project_milestones")
@@ -276,6 +277,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         }
         const refusal = await checkObligationDate(supabase, project.workspace_id, day);
         if (refusal) return NextResponse.json({ error: refusal.error }, { status: refusal.status });
+        checkedObligationDay = day;
       }
     }
 
@@ -383,7 +385,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       // row, the worksheet and the pre-obligation warning read one date. A date
       // already on the award is never overwritten.
       let awardObligatedOn: { saved: boolean; date: string } | null = null;
-      if (data.milestone_type === "obligation" && data.status === "complete" && data.actual_date && recordFundingAwardId) {
+      if (data.milestone_type === "obligation" && data.status === "complete" && checkedObligationDay && data.actual_date === checkedObligationDay && recordFundingAwardId) {
         const awardWrite = await supabase
           .from("funding_awards")
           .update({ obligated_on: data.actual_date })

@@ -352,7 +352,7 @@ describe("rollout batch classification across existing award kinds", () => {
     const result = await run();
     // The view has no obligated date, so the obligation source reads the award table.
     expect(db.reads.filter((read) => /funding_awards$/.test(read.table)).map((read) => `${read.table}: ${read.select}`)).toEqual([
-      "funding_awards: id, workspace_id, project_id, title, obligation_due_at, spending_status, closure_basis, closed_at, created_by, project_milestones(milestone_type, status, actual_date)",
+      "funding_awards: id, workspace_id, project_id, title, obligation_due_at, obligated_on, spending_status, closure_basis, closed_at, created_by, project_milestones(milestone_type, status, actual_date)",
       "legacy_calendar_funding_awards: id, workspace_id, project_id, title, expenditure_deadline_at, spending_status, awarded_amount, match_amount, match_posture, created_by",
     ]);
     expect(result.writeError).toBeNull();

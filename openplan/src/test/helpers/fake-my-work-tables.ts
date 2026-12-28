@@ -253,13 +253,13 @@ type Filter =
 function evaluateOrClause(clause: string, row: Row): boolean {
   const andMatch = /^and\((.*)\)$/.exec(clause.trim());
   if (andMatch) return splitTopLevel(andMatch[1]).every((inner) => evaluateOrClause(inner, row));
-  const rangeMatch = /^([a-z_]+)\.(lt|gte|lte)\."([^"]*)"$/.exec(clause.trim());
+  const rangeMatch = /^([a-z_]+)\.(lt|gt|gte|lte)\."([^"]*)"$/.exec(clause.trim());
   if (rangeMatch) {
     const [, column, op, bound] = rangeMatch;
     const cell = row[column];
     // NULL compares as unknown in PostgREST, so a bound never keeps it.
     if (typeof cell !== "string") return false;
-    return op === "lt" ? cell < bound : op === "gte" ? cell >= bound : cell <= bound;
+    return op === "lt" ? cell < bound : op === "gt" ? cell > bound : op === "gte" ? cell >= bound : cell <= bound;
   }
   const isNullMatch = /^([a-z_]+)\.is\.null$/.exec(clause.trim());
   if (isNullMatch) return row[isNullMatch[1]] === null || row[isNullMatch[1]] === undefined;

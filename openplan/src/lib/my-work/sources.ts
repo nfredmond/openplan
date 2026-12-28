@@ -323,9 +323,10 @@ const milestonesSource: MyWorkSource = {
     { kind: "neq", column: "status", value: CLOSED_MILESTONE_STATUS },
     { kind: "notNull", column: "target_date" },
   ],
-  toItems: (rows, { now, timeZone }) =>
+  toItems: (rows, { now, timeZone }) => {
+    const today = calendarDateInTimeZone(now, timeZone);
     // Recording the award's obligated date finishes the milestone too.
-    rows.filter((row) => !milestoneObligationMetOn(row)).map((row) => {
+    return rows.filter((row) => !milestoneObligationMetOn(row, today)).map((row) => {
       const project = embedded(row.projects);
       const dueOn = asString(row.target_date);
       const overdue = isDeadlinePast(dueOn, now);
@@ -353,7 +354,8 @@ const milestonesSource: MyWorkSource = {
         // once on someone's list and once in the workspace block.
         dedupKey: isObligation && awardId ? `award:${awardId}` : null,
       } satisfies MyWorkItem;
-    }),
+    });
+  },
 };
 
 // ── 3. Submittals — agency_label names the REVIEWER, never the assignee ─────
@@ -1240,7 +1242,7 @@ const awardObligationsSource: MyWorkSource = {
   // is the view's own rule.
   table: "funding_awards",
   select:
-    "id, project_id, title, obligation_due_at, spending_status, closure_basis, closed_at, risk_flag, project_milestones(milestone_type, status, actual_date), projects!inner(id, name)",
+    "id, project_id, title, obligation_due_at, obligated_on, spending_status, closure_basis, closed_at, risk_flag, project_milestones(milestone_type, status, actual_date), projects!inner(id, name)",
   workspaceFilterColumn: "workspace_id",
   assigneeColumn: null,
   orderColumn: "obligation_due_at",
@@ -1249,11 +1251,11 @@ const awardObligationsSource: MyWorkSource = {
   staticFilters: [
     { kind: "isNull", column: "current_handoff_revision_id" },
     { kind: "notNull", column: "obligation_due_at" },
-    { kind: "isNull", column: "obligated_on" },
   ],
-  toItems: (rows, { now, timeZone }) =>
-    rows.flatMap((row) => {
-      if (awardRowObligationMet(row)) return [];
+  toItems: (rows, { now, timeZone }) => {
+    const today = calendarDateInTimeZone(now, timeZone);
+    return rows.flatMap((row) => {
+      if (awardRowObligationMet(row, today)) return [];
       const project = embedded(row.projects);
       const dueOn = asString(row.obligation_due_at);
       const risk = asString(row.risk_flag);
@@ -1293,7 +1295,8 @@ const awardObligationsSource: MyWorkSource = {
         // A milestone cannot replace the closure evidence warning.
         dedupKey: review ? null : `award:${String(row.id)}`,
       } satisfies MyWorkItem];
-    }),
+    });
+  },
 };
 
 // ── 10b. Award spend-by dates: the reminder sweep's rule, shown to everyone ──

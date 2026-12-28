@@ -1,5 +1,5 @@
 import { fundingAwardObligationStanding } from "@/lib/programs/catalog";
-import { awardRowObligationMet, milestoneObligationMetOn } from "@/lib/projects/award-obligation";
+import { awardRowObligationMet, milestoneObligationMetOn, unsettledObligationFilter } from "@/lib/projects/award-obligation";
 /**
  * THE DAILY DEADLINE SWEEP — the one place OpenPlan tells a planner that
  * something is due.
@@ -551,12 +551,12 @@ const milestonesSource: SweepSource = {
   dateColumnKind: "date",
   recipientColumn: "assignee_user_id",
   staticFilters: [{ kind: "neq", column: "status", value: CLOSED_MILESTONE_STATUS }],
-  toCandidates: (rows, now) =>
+  toCandidates: (rows, now, _context, todayFor) =>
     rows.flatMap((row) => {
       const { workspaceId, projectName } = projectContext(row);
       const dueOn = workDeadlineDueOn(asString(row.target_date));
       const recipient = asString(row.assignee_user_id);
-      if (!workspaceId || !dueOn || !recipient || milestoneObligationMetOn(row)) return [];
+      if (!workspaceId || !dueOn || !recipient || milestoneObligationMetOn(row, todayFor(workspaceId))) return [];
       const isOverdue = isDeadlinePast(asString(row.target_date), now);
       return [
         {
@@ -719,7 +719,7 @@ const awardObligationsSource: SweepSource = {
   // The base table with the calendar view's own filter: the view predates
   // `obligated_on` and does not carry it.
   table: "funding_awards",
-  select: "id, workspace_id, project_id, title, obligation_due_at, spending_status, closure_basis, closed_at, created_by, project_milestones(milestone_type, status, actual_date)",
+  select: "id, workspace_id, project_id, title, obligation_due_at, obligated_on, spending_status, closure_basis, closed_at, created_by, project_milestones(milestone_type, status, actual_date)",
   dateColumn: "obligation_due_at",
   dateColumnKind: "timestamptz",
   recipientColumn: "created_by",
@@ -727,15 +727,14 @@ const awardObligationsSource: SweepSource = {
   // My Work uses, after the read: the test compares two columns.
   staticFilters: [
     { kind: "isNull", column: "current_handoff_revision_id" },
-    { kind: "isNull", column: "obligated_on" },
   ],
-  toCandidates: (rows, now) =>
+  toCandidates: (rows, now, _context, todayFor) =>
     rows.flatMap((row) => {
-      if (awardRowObligationMet(row)) return [];
       const workspaceId = asString(row.workspace_id);
+      if (!workspaceId || awardRowObligationMet(row, todayFor(workspaceId))) return [];
       const dueOn = workDeadlineDueOn(asString(row.obligation_due_at));
       const recipient = asString(row.created_by);
-      if (!workspaceId || !dueOn || !recipient) return [];
+      if (!dueOn || !recipient) return [];
       const standing = fundingAwardObligationStanding(
         {
           spendingStatus: asString(row.spending_status),
@@ -1291,6 +1290,7 @@ type SweepQuery = PromiseLike<SweepReadResult> & {
   eq(column: string, value: string): SweepQuery;
   neq(column: string, value: string): SweepQuery;
   is(column: string, value: null): SweepQuery;
+  or(filter: string): SweepQuery;
   not(column: string, operator: string, value: unknown): SweepQuery;
   lte(column: string, value: string): SweepQuery;
   in(column: string, values: readonly string[]): SweepQuery;
@@ -1364,6 +1364,7 @@ async function readSource(
               : query.not(filter.column, "in", `(${filter.values.join(",")})`);
     }
 
+    if (source.kind === "award_obligation_due") query = query.or(unsettledObligationFilter(now));
     const result = await query.order(source.dateColumn, { ascending: true }).limit(limit);
     if (result.error) {
       const message = result.error.message ?? "the database returned no reason";
@@ -1818,13 +1819,13 @@ export async function loadWorkNotifications(
     }
 
     const stored = (result.data ?? []) as Array<Record<string, unknown>>;
-    const { timeZoneFor } = await loadSweepCalendars(
+    const { timeZoneFor, todayFor } = await loadSweepCalendars(
       supabase as WorkSweepClient,
       [...new Set(stored.map(rowWorkspaceId).filter((id): id is string => !!id))],
       new Date()
     );
     const [metObligations, obsoleteGrants] = await Promise.all([
-      loadMetObligationSubjects(supabase, stored),
+      loadMetObligationSubjects(supabase, stored, todayFor),
       loadObsoleteGrantReminderIds(supabase, stored, timeZoneFor),
     ]);
     const current = stored.filter(

@@ -1,5 +1,5 @@
 import { fundingAwardEndsWork, fundingDeadlineFacts, isFundingDecisionOutstanding } from "@/lib/operations/funding-decision-status";
-import { awardRowObligationMet, withAwardObligation } from "@/lib/projects/award-obligation";
+import { awardRowObligationMet, milestoneObligationMetOn } from "@/lib/projects/award-obligation";
 import { calendarDayOf } from "@/lib/time/workspace-calendar";
 import { CLOSED_MILESTONE_STATUS } from "@/lib/work/deadlines";
 
@@ -38,8 +38,9 @@ async function readRows(query: () => FactQuery): Promise<Row[]> {
 }
 
 /** The stored reminders whose obligation is already met: the subject ids to leave out. */
-export async function loadMetObligationSubjects(client: unknown, rows: readonly Row[]): Promise<ReadonlySet<string>> {
+export async function loadMetObligationSubjects(client: unknown, rows: readonly Row[], todayFor: (workspaceId: string) => string): Promise<ReadonlySet<string>> {
   const db = client as FactClient;
+  const days = new Map(rows.map((row) => [row.subject_id, todayFor(String(row.workspace_id))]));
   const awardIds = subjectIds(rows, ["award_obligation_due"], "funding_awards");
   const milestoneIds = subjectIds(rows, ["milestone_due"], "project_milestones");
   const [awards, milestones] = await Promise.all([
@@ -55,9 +56,12 @@ export async function loadMetObligationSubjects(client: unknown, rows: readonly 
       : [],
   ]);
   return new Set([
-    ...awards.filter(awardRowObligationMet).map((row) => `award_obligation_due:${row.id}`),
+    ...awards.filter((row) => awardRowObligationMet(row, days.get(row.id))).map((row) => `award_obligation_due:${row.id}`),
     ...milestones
-      .filter((row) => row.milestone_type === "obligation" && withAwardObligation(row).status === CLOSED_MILESTONE_STATUS)
+      .filter((row) => row.milestone_type === "obligation" && (
+        milestoneObligationMetOn(row, days.get(row.id)) ||
+        (row.status === CLOSED_MILESTONE_STATUS && typeof row.actual_date === "string" && row.actual_date <= (days.get(row.id) ?? ""))
+      ))
       .map((row) => `milestone_due:${row.id}`),
   ]);
 }

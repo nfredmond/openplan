@@ -119,7 +119,7 @@ function from(table: string) {
           is: () => chain,
           select: () => chain,
           maybeSingle: async () => ({
-            data: { id: MILESTONE_ID, milestone_type: milestoneKind.milestone_type, actual_date: milestoneKind.actual_date, ...payload },
+            data: { id: MILESTONE_ID, status: "complete", milestone_type: milestoneKind.milestone_type, actual_date: milestoneKind.actual_date, ...payload },
             error: null,
           }),
         };
@@ -168,6 +168,13 @@ describe("completing an obligation milestone records the date", () => {
     });
     milestoneKind = { milestone_type: "obligation", actual_date: null };
     awardRow = { id: "award-1", project_id: PROJECT_ID, obligated_on: null };
+  });
+
+  it("does not copy a legacy future date during a notes-only edit", async () => {
+    milestoneKind.actual_date = "2099-01-01";
+    const response = await patch({ recordType: "milestone", note: "Check the agreement." });
+    expect(response.status).toBe(200);
+    expect(awardUpdateMock).not.toHaveBeenCalled();
   });
 
   it("does not carry a planned date to the award as a completed obligation", async () => {
