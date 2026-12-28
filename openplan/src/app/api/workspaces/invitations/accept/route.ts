@@ -119,7 +119,7 @@ export async function POST(request: NextRequest) {
     const membershipChanged = Boolean(acceptanceResult?.membership_changed);
 
     // Land the teammate IN the workspace they were invited to, even when this
-    // browser still remembers another one.
+    // browser already holds an earlier choice.
     await writeActiveWorkspaceId(invitation.workspace_id).catch((error) => {
       audit.warn("workspace_invitation_active_set_failed", {
         invitationId: invitation.id,

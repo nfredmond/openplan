@@ -46,6 +46,7 @@ import { PageTabPanel } from "@/components/ui/page-tab-panel";
 import { PAGE_TAB_QUERY_KEY, resolvePageTab } from "@/lib/ui/page-tabs";
 import { buildCampaignTabs } from "./_tabs";
 import { CampaignModerationSummary } from "./_components/campaign-moderation-summary";
+import { loadCampaignRowForRequest } from "./_components/campaign-row-for-request";
 import { RecordHubHeader } from "@/components/ui/record-hub-header";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import { engagementStatusTone, titleizeEngagementValue } from "@/lib/engagement/catalog";
@@ -169,11 +170,7 @@ export default async function EngagementCampaignDetailPage({
     redirect("/sign-in");
   }
 
-  const { data: campaignData, error: campaignError } = await supabase
-    .from("engagement_campaigns")
-    .select("id, workspace_id, project_id, rtp_cycle_id, rtp_cycle_chapter_id, title, summary, status, configuration_version_id, engagement_type, participation_starts_at, participation_ends_at, share_token, public_description, allow_public_submissions, submissions_closed_at, demographics_enabled, representativeness_json, ai_synthesis_json, ai_synthesized_at, created_at, updated_at, accessibility_contact_label, accessibility_contact_email, accessibility_contact_phone, accessibility_alternate_formats")
-    .eq("id", campaignId)
-    .maybeSingle();
+  const { data: campaignData, error: campaignError } = await loadCampaignRowForRequest(campaignId);
 
   // A failed read used to render a 404, telling a moderator the campaign did not exist when OpenPlan had failed to
   // look. On this page that is expensive: the next move is to re-create a
@@ -288,7 +285,11 @@ export default async function EngagementCampaignDetailPage({
   const surveyQuestions = await loadSurveyBuilderDefinition(supabase, campaign.id);
   // Survey RESULTS read the sensitive response tables → service-role (RLS proven
   // by the campaign membership check above). Reads stay confined to survey-responses.ts.
-  const surveyResults = await aggregateCampaignSurvey(createServiceRoleClient(), campaign.id);
+  const surveyResults = await aggregateCampaignSurvey(createServiceRoleClient(), campaign.id, campaign.configuration_version_id);
+  // A count that came back with an error is not a count. One failed read left
+  // "N approved responses" above "No active survey questions", and another
+  // took the whole panel away as if nobody had answered.
+  const surveyResultsUnreadable = reads.check("this campaign's survey results", surveyResults);
   // Close-loop entries are operator-authored (RLS client is fine — membership proven above).
   const closeLoopEntries = await loadCloseLoopEntries(supabase, campaign.id);
   // Operator inbox — engagement_notifications has a member SELECT policy, so the
@@ -788,6 +789,7 @@ export default async function EngagementCampaignDetailPage({
             campaignId={campaign.id}
             categories={builderCategories}
             initialQuestions={surveyQuestions}
+            canWrite={canManageContextLayers}
           />
         </section>
 
@@ -1090,7 +1092,24 @@ export default async function EngagementCampaignDetailPage({
           </article>
         )}
 
-        {surveyResults.approvedResponseCount > 0 ? (
+        {surveyResultsUnreadable ? (
+          <article className="module-section-surface">
+            <div className="module-section-header">
+              <div className="module-section-heading">
+                <p className="module-section-label">Survey results</p>
+                <h2 className="module-section-title">Response summary</h2>
+              </div>
+            </div>
+            <div className="mt-5">
+              <StateBlock
+                tone="danger"
+                title="Survey results unavailable"
+                description="OpenPlan could not read this campaign's survey answers, so no count is shown. Reload the page. If it keeps failing, the error is at the top of this page."
+                compact
+              />
+            </div>
+          </article>
+        ) : surveyResults.approvedResponseCount > 0 ? (
           <EngagementSurveyResults
             approvedResponseCount={surveyResults.approvedResponseCount}
             questions={surveyResults.questions}

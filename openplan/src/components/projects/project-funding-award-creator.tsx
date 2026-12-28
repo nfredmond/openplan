@@ -17,6 +17,7 @@ import {
   useGuidedFlow,
   type GuidedFlowStep,
 } from "@/components/ui/guided-flow";
+import { lapseDateToIsoInstant } from "@/components/projects/award-expenditure-deadline-control";
 
 /**
  * "Fully spent" is deliberately absent from the spending-status select here.
@@ -294,6 +295,10 @@ export function ProjectFundingAwardCreator({
               place a lapse date can be entered, and that sentence is what tells
               a planner it is a different date from the obligation one, and that
               filling it turns a reminder on.
+
+              A date, not a date and time. A typed time was stored as an instant,
+              and 5 p.m. Pacific on June 30 is midnight UTC on July 1, which every
+              reader of this column takes for the calendar date July 1.
             */}
             <GuidedFlowRow
               flow={flow}
@@ -301,7 +306,7 @@ export function ProjectFundingAwardCreator({
               label="Expenditure deadline"
               hint="The date the funds must be spent by, if your agreement sets one (separate from the obligation date above). Recording it turns on a daily reminder that names what is still unclaimed on this award. Leave it blank if your agreement does not set one."
             >
-              <Input {...flow.text("expenditureDeadlineAt")} type="datetime-local" />
+              <Input {...flow.text("expenditureDeadlineAt")} type="date" />
             </GuidedFlowRow>
 
             <GuidedFlowRow flow={flow} name="notes" label="Award notes">
@@ -352,7 +357,8 @@ export function ProjectFundingAwardCreator({
           matchPosture: values.matchPosture,
           obligationDueAt: toIsoDateTime(values.obligationDueAt),
           obligatedOn: values.obligatedOn || undefined,
-          expenditureDeadlineAt: toIsoDateTime(values.expenditureDeadlineAt),
+          // The day that was typed, stored as the lapse date field stores it.
+          expenditureDeadlineAt: lapseDateToIsoInstant(values.expenditureDeadlineAt) ?? undefined,
           // The two are mutually exclusive at the API — sending both is a 400,
           // because they are two statements about the same field.
           spendingStatus: values.isAlreadyClosed ? undefined : values.spendingStatus,

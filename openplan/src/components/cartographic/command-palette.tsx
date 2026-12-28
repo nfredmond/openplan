@@ -15,6 +15,7 @@ import {
   RECORD_SEARCH_MIN_QUERY_LENGTH,
   RECORD_SEARCH_RESULT_LIMIT,
   normalizeRecordSearchQuery,
+  recordMatchRank,
   recordSearchKindLabel,
   recordSearchWords,
   recordTitleMatchesQuery,
@@ -30,8 +31,15 @@ const COMMANDS: AppNavPaletteCommand[] = buildPaletteCommands();
 const SEARCH_DEBOUNCE_MS = 200;
 const SEARCH_GIVE_UP_MS = 8000;
 
-/** One row of the list: a page from the navigation, or something found by name. */
-type PaletteItem = { href: string; label: string; detail: string; found: boolean };
+/**
+ * One row of the list: a page from the navigation, or something found by name.
+ * `rank` is how well its name fits the typed text (`recordMatchRank`), lower is
+ * better.
+ */
+type PaletteItem = { href: string; label: string; detail: string; found: boolean; rank: number };
+
+/** A page found only through its group or keywords: below every matching name. */
+const PAGE_KEYWORD_RANK = 4;
 
 /**
  * What the last answered search returned. `answered` is the text it answered,
@@ -49,18 +57,37 @@ type Found = {
 const NOTHING_FOUND_YET: Found = { answered: null, records: [], unsearched: [], more: false, failed: false };
 
 /**
+ * How well a page fits the typed text, or null when it does not.
+ *
  * A page matches when every typed word is part of its name, or starts one of
  * its group's or keywords' words. Keywords are not on screen, so a hit in the
- * middle of one ("main" in "cross-domain") would put a page the planner cannot
- * explain ahead of the project they typed.
+ * middle of one ("main" in "cross-domain") would list a page the planner cannot
+ * explain. A page whose name holds every word is ranked like a record's name.
+ * One that needed its group or a keyword ranks below every name.
  */
-function pageMatchesQuery(command: AppNavPaletteCommand, query: string): boolean {
+function pageMatchRank(command: AppNavPaletteCommand, query: string): number | null {
+  const words = recordSearchWords(query);
   const label = command.label.toLowerCase();
   const hidden = `${command.group} ${command.keywords ?? ""}`.toLowerCase().split(/\s+/);
-  return recordSearchWords(query).every((typed) => {
+  let inName = true;
+  for (const typed of words) {
     const word = typed.toLowerCase();
-    return label.includes(word) || hidden.some((hiddenWord) => hiddenWord.startsWith(word));
-  });
+    if (label.includes(word)) continue;
+    if (!hidden.some((hiddenWord) => hiddenWord.startsWith(word))) return null;
+    inName = false;
+  }
+  return inName ? recordMatchRank(command.label, query, words) : PAGE_KEYWORD_RANK;
+}
+
+/**
+ * Where a row sorts when text is typed, lowest first. The better name match
+ * leads, and a record leads a page that matches no better. A page named exactly
+ * what was typed is the one exception and is always first, so typing a page's
+ * name and pressing Enter never waits for the name search.
+ */
+function listPlace(item: PaletteItem): number {
+  if (item.found) return item.rank * 2 + 1;
+  return item.rank === 0 ? 0 : item.rank * 2 + 2;
 }
 
 /** Rows still shown from the last answer while the next one is on its way. */
@@ -129,21 +156,14 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
         if (!response.ok) throw new Error(`Search answered ${response.status}`);
         const body = (await response.json()) as Partial<RecordSearchResponse>;
         if (stale) return;
-        const incoming = Array.isArray(body.results) ? body.results : [];
-        setFound((previous) => {
-          // Rows already on screen keep their places and new ones go below, so
-          // Enter never lands on a row that moved as the answer arrived.
-          const kept = stillMatching(previous, text).flatMap((shown) =>
-            incoming.filter((record) => record.href === shown.href)
-          );
-          const added = incoming.filter((record) => !kept.includes(record));
-          return {
-            answered: text,
-            records: [...kept, ...added].slice(0, RECORD_SEARCH_RESULT_LIMIT),
-            unsearched: Array.isArray(body.unsearched) ? body.unsearched : [],
-            more: body.more === true,
-            failed: false,
-          };
+        // The answer's own order, best match first. Rows left from an earlier
+        // answer do not keep their places: they were ranked for other text.
+        setFound({
+          answered: text,
+          records: (Array.isArray(body.results) ? body.results : []).slice(0, RECORD_SEARCH_RESULT_LIMIT),
+          unsearched: Array.isArray(body.unsearched) ? body.unsearched : [],
+          more: body.more === true,
+          failed: false,
         });
       } catch {
         if (stale) return;
@@ -163,12 +183,12 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
 
   const pages = useMemo<PaletteItem[]>(
     () =>
-      COMMANDS.filter((command) => pageMatchesQuery(command, text)).map((command) => ({
-        href: command.href,
-        label: command.label,
-        detail: command.group,
-        found: false,
-      })),
+      COMMANDS.flatMap((command) => {
+        const rank = pageMatchRank(command, text);
+        return rank === null
+          ? []
+          : [{ href: command.href, label: command.label, detail: command.group, found: false, rank }];
+      }),
     [text],
   );
 
@@ -180,20 +200,25 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
       label: record.title,
       detail: recordSearchKindLabel(record.kind),
       found: true,
+      rank: recordMatchRank(record.title, text),
     }));
   }, [found, searchable, settled, text]);
 
-  // Typed: pages first, then names, so late names never push a page down.
+  // Typed: best name match first, pages and records together (`listPlace`).
   // Empty: what changed most recently first, then every page.
-  const items = text ? [...pages, ...records] : [...records, ...pages];
+  const items = [...records, ...pages];
+  if (text) items.sort((left, right) => listPlace(left) - listPlace(right));
 
   /*
-    The highlight follows a row, not a position. With the box empty and the
-    recent list still loading, nothing is highlighted: those rows arrive above
-    the pages, and Enter must not open a row that was not there a moment ago.
+    The highlight follows a row, not a position. While names are on their way
+    the first row can still change, so nothing is highlighted until the answer
+    is in: Enter must not open a row that was not there a moment ago. A page
+    named exactly what was typed stays first whatever arrives, and is
+    highlighted at once.
   */
   const chosen = activeHref === null ? -1 : items.findIndex((item) => item.href === activeHref);
-  const active = chosen >= 0 ? chosen : items.length === 0 || (!text && pending) ? -1 : 0;
+  const firstStays = !pending || (text !== "" && items.length > 0 && listPlace(items[0]) === 0);
+  const active = chosen >= 0 ? chosen : items.length === 0 || !firstStays ? -1 : 0;
 
   if (!open) return null;
 
@@ -313,8 +338,15 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
         className="max-h-[min(20rem,40dvh)] overflow-auto overscroll-contain py-1"
       >
         {items.map((item, index) => {
-          const startsGroup = index > 0 && item.found !== items[index - 1].found;
-          const heading = text ? null : index === 0 && item.found ? "Recently updated" : startsGroup ? "Pages" : null;
+          // Typed text mixes pages and names by how well they match, so only
+          // the empty box has two groups to head.
+          const heading = text
+            ? null
+            : index === 0 && item.found
+              ? "Recently updated"
+              : index > 0 && item.found !== items[index - 1].found
+                ? "Pages"
+                : null;
           return [
             heading ? (
               <li
@@ -337,8 +369,6 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
               // by the arrow keys must not take the highlight back.
               onMouseMove={index === active ? undefined : () => setActiveHref(item.href)}
               className={`flex min-h-11 w-full cursor-pointer items-center justify-between gap-3 px-3 py-2 text-left text-sm sm:min-h-0 ${
-                startsGroup && text ? "border-t border-border" : ""
-              } ${
                 index === active ? "bg-secondary text-foreground shadow-[inset_3px_0_0_var(--accent)]" : "text-foreground/90"
               }`}
             >

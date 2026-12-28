@@ -1,6 +1,21 @@
 import { managedInvoiceTotals, type ManagedInvoice, type ManagedInvoiceTotals } from "@/lib/grants/award-handoff";
 import { isDeadlinePast } from "@/lib/work/deadlines";
 
+export const BILLING_BASIS_OPTIONS = [
+  { value: "time_and_materials", label: "Time and materials" },
+  { value: "lump_sum", label: "Lump sum" },
+  { value: "cost_plus", label: "Cost plus" },
+  { value: "milestone", label: "Milestone" },
+  { value: "progress_payment", label: "Progress payment" },
+];
+
+export const SUPPORTING_DOCS_OPTIONS = [
+  { value: "pending", label: "Pending" },
+  { value: "partial", label: "Partial" },
+  { value: "complete", label: "Complete" },
+  { value: "accepted", label: "Accepted" },
+];
+
 export const BILLING_INVOICE_STATUSES = [
   "draft",
   "internal_review",
@@ -251,6 +266,20 @@ function isOutstandingStatus(status: string): boolean {
 
 export function invoiceNeedsAwardRelink(status: string, fundingAwardId: string | null | undefined) {
   return !fundingAwardId && status !== "paid" && status !== "rejected";
+}
+
+/**
+ * A request that is approved for payment or paid counts toward its award's
+ * paid coverage, so it can no longer be unlinked or moved to another award
+ * (KI-2026-11-17-011). A request with no award yet can still be linked.
+ */
+export function invoiceAwardLinkIsFixed(status: string | null | undefined, fundingAwardId: string | null | undefined): boolean {
+  return Boolean(fundingAwardId) && (status === "approved_for_payment" || status === "paid");
+}
+
+/** The one sentence a planner reads when that link is refused. */
+export function fixedAwardLinkMessage(status: string | null | undefined): string {
+  return `This request is ${status === "paid" ? "paid" : "approved for payment"}, so it stays on its award.`;
 }
 
 function hasReliableIdentifier(value: string | null | undefined): value is string {

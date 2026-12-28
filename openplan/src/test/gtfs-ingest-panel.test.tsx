@@ -521,6 +521,41 @@ describe("GtfsIngestPanel — the lane is reachable", () => {
     expect(screen.queryByRole("button", { name: /Show every ingest of this feed/i })).toBeNull();
   });
 
+  it("opens the routes of the version in use from that feed's own route table", async () => {
+    respond("GET", /\/api\/gtfs\/feeds\/[^/?]+\/routes\?/, () => ({
+      status: 200,
+      body: { groups: [], lines: [], caveats: [] },
+    }));
+
+    await renderPanel();
+    await click(within(screen.getByTestId("gtfs-feed-feed-1")).getByRole("button", { name: "Show routes" }));
+
+    expect(await screen.findByTestId("gtfs-feed-routes-feed-1")).toBeInTheDocument();
+    const read = requests.find((request) => /\/routes\?/.test(request.url));
+    expect(read?.url).toBe(`/api/gtfs/feeds/feed-1/routes?workspaceId=${WORKSPACE_ID}`);
+  });
+
+  it("offers routes to a viewer, and not for a shared feed or a feed with no version in use", async () => {
+    handlers = [];
+    respond("GET", /\/api\/gtfs\/feeds\?/, () => ({
+      status: 200,
+      body: registryBody(
+        [
+          feedRow(),
+          feedRow({ id: "feed-shared", workspace_id: null, current_version_id: "version-shared" }),
+          feedRow({ id: "feed-unadopted", current_version_id: null }),
+        ],
+        [versionRow(), versionRow({ id: "version-shared", feed_id: "feed-shared", workspace_id: null })]
+      ),
+    }));
+
+    await renderPanel({ readOnly: true });
+
+    expect(within(screen.getByTestId("gtfs-feed-feed-1")).getByRole("button", { name: "Show routes" })).toBeInTheDocument();
+    expect(within(screen.getByTestId("gtfs-feed-feed-shared")).queryByRole("button", { name: "Show routes" })).toBeNull();
+    expect(within(screen.getByTestId("gtfs-feed-feed-unadopted")).queryByRole("button", { name: "Show routes" })).toBeNull();
+  });
+
   it("declines to claim anything about feeds when the registry read failed", async () => {
     handlers = [];
     respond("GET", /\/api\/gtfs\/feeds\?/, () => ({

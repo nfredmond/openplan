@@ -45,6 +45,7 @@ export function GrantsOpportunityRegistrySection({
   focusedOpportunityNarrativeDraft = null,
   focusedDraftUnavailable = false,
   projectLinkOptions = null,
+  timeZone,
   recordedAwardOpportunityIds,
 }: {
   filteredOpportunities: NormalizedOpportunity[];
@@ -64,6 +65,7 @@ export function GrantsOpportunityRegistrySection({
   focusedDraftUnavailable?: boolean;
   /** Workspace projects for the link control; null when the caller may not write grants. */
   projectLinkOptions?: Array<{ id: string; name: string }> | null;
+  timeZone?: string;
   /** Opportunities that already have an award record. */
   recordedAwardOpportunityIds?: ReadonlySet<string>;
 }) {
@@ -207,6 +209,7 @@ export function GrantsOpportunityRegistrySection({
                 opportunity.id === activeFocusedOpportunityId ? focusedOpportunityNarrativeDraft : null
               }
               projectLinkOptions={projectLinkOptions}
+              timeZone={timeZone}
               awardRecorded={recordedAwardOpportunityIds?.has(opportunity.id) ?? false}
             />
           ))}

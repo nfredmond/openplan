@@ -15,6 +15,7 @@ vi.mock("next/navigation", () => ({
   redirect: vi.fn(() => {
     throw new Error("redirect");
   }),
+  useRouter: () => ({ refresh: vi.fn() }),
 }));
 
 vi.mock("@/lib/supabase/server", () => ({
@@ -110,6 +111,7 @@ describe("WorkspacePage", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Workspace setup & health" })).toBeInTheDocument();
     expect(screen.getByText("OpenPlan QA")).toBeInTheDocument();
     expect(screen.getByText("Owner", { selector: "strong" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Rename" })).toBeInTheDocument();
     expect(screen.getByTestId("workspace-geography")).toHaveAttribute("data-workspace-id", "workspace-1");
     expect(screen.getByTestId("workspace-team")).toHaveAttribute("data-can-manage", "true");
     expect(screen.getByTestId("workspace-integrations")).toHaveAttribute("data-can-manage", "true");
@@ -127,6 +129,8 @@ describe("WorkspacePage", () => {
 
     render(await WorkspacePage());
 
+    expect(screen.getByText("OpenPlan QA")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Rename" })).not.toBeInTheDocument();
     expect(screen.getByTestId("workspace-geography")).toHaveAttribute("data-can-manage", "false");
     expect(screen.getByTestId("workspace-team")).toHaveAttribute("data-can-manage", "false");
     expect(screen.getByTestId("workspace-integrations")).toHaveAttribute("data-can-manage", "false");
