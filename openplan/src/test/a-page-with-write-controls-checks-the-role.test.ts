@@ -14,12 +14,8 @@ import { describe, expect, it } from "vitest";
  */
 const APP_DIR = path.join(process.cwd(), "src", "app", "(app)");
 
-const WRITE_CONTROL = /(Creator|Composer|Importer|Editor|Uploader|Applier|Builder)$/;
+const WRITE_CONTROL = /(Creator|Composer|Importer|Editor|Uploader|Applier|Builder|Launcher|Starter|Controls|Manager)$/;
 const ROLE_DECISION = /\b(canAccessWorkspaceAction|isReadOnlyWorkspaceRole)\(/;
-
-/** Pages with the gap when this guard was written. Remove a page when it is fixed; never add one. */
-const NOT_YET_GATED = new Set([
-]);
 
 function signedInPages(): string[] {
   return (readdirSync(APP_DIR, { recursive: true }) as string[])
@@ -52,22 +48,16 @@ describe("a page that mounts write controls decides the role on the server", () 
     expect(offersWritesWithoutRoleDecision(`import { StatusBadge } from "@/components/ui/status-badge";`)).toBe(false);
   });
 
-  it("finds no signed-in page with the gap outside the recorded list", () => {
+  it("finds no signed-in page with the gap", () => {
     const pages = signedInPages();
     // A walk that matched nothing would pass this guard for the wrong reason.
     expect(pages.length).toBeGreaterThan(40);
     expect(pages).toContain("projects/page.tsx");
 
     const offenders = pages
-      .filter((page) => !NOT_YET_GATED.has(page))
       .filter((page) => offersWritesWithoutRoleDecision(readFileSync(path.join(APP_DIR, page), "utf8")))
       .sort();
 
     expect(offenders).toEqual([]);
-  });
-
-  it("keeps the recorded list to pages that exist", () => {
-    const pages = new Set(signedInPages());
-    expect([...NOT_YET_GATED].filter((page) => !pages.has(page))).toEqual([]);
   });
 });
