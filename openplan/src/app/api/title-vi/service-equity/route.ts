@@ -3,7 +3,7 @@ import { z } from "zod";
 
 import { classifyRouteReadFailure } from "@/lib/http/read-outcome";
 import { createApiAuditLogger } from "@/lib/observability/audit";
-import { inBatches, readEveryPage } from "@/lib/supabase/paged-read";
+import { inBatches, readEveryPage, type PagedReadPage } from "@/lib/supabase/paged-read";
 import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
 import { checkWorkspaceMembership } from "@/lib/workspaces/membership";
 import { filterToCurrentReadyVersion } from "@/lib/gtfs/persist";
@@ -244,7 +244,9 @@ export async function GET(request: NextRequest) {
         // One row per tract for a feed version and day, so this is a total
         // order and no tract can move between pages.
         .order("tract_geoid", { ascending: true })
-        .range(from, to)
+        // The projection is built from two strings, so the client cannot
+        // infer a row type for it.
+        .range(from, to) as unknown as PromiseLike<PagedReadPage<Record<string, unknown>>>
     );
 
     if (!tractService.complete) {
