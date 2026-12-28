@@ -1184,6 +1184,7 @@ function BudgetWidget({ question, translator, initialAnswer, onChange }: WidgetP
               <span className="text-xs text-muted-foreground">{unitSymbol}</span>
             ) : null}
             <Input
+              data-budget=""
               type={cfg.unit === "usd" ? "text" : "number"}
               inputMode="decimal"
               min={0}
@@ -2251,7 +2252,16 @@ export function PublicSurveyForm({
           variant="outline"
           size="sm"
           disabled={isSavingDraft || isSubmitting || previewMode}
-          onClick={() => void saveDraft()}
+          onClick={(event) => {
+            // A draft may omit required answers, but must not send the last
+            // valid allocation while a different amount is on screen.
+            const invalid = event.currentTarget.form?.querySelector<HTMLInputElement>("input[data-budget]:invalid");
+            if (invalid) {
+              invalid.reportValidity();
+              return;
+            }
+            void saveDraft();
+          }}
         >
           {isSavingDraft ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
           <Copy

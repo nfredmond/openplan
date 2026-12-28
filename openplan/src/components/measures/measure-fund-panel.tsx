@@ -85,7 +85,6 @@ function draftFromPeriod(period: MeasurePanelPeriod): PeriodDraft {
   };
 }
 
-/** The same figure however it was typed. A blank box matches only "none recorded". */
 /**
  * What an edit would send: only the fields that differ from the saved period.
  *

@@ -1036,12 +1036,25 @@ describe("PublicSurveyForm", () => {
       />
     );
     expect(screen.getAllByText(expected!).length).toBeGreaterThan(0);
+  });
+
+  it("will not save the previous allocation while the amount on screen is unclear", async () => {
+    const fetchSpy = vi.spyOn(global, "fetch").mockResolvedValue(mockOkResponse());
+    const budget = SOURCE_QUESTIONS.filter((question) => question.questionType === "budget_allocation");
+    render(<PublicSurveyForm shareToken="token12345678" questions={await englishQuestions(budget)} messages={EN_BUNDLE} />);
     const input = screen.getByLabelText("Paving");
+    fireEvent.change(input, { target: { value: "50" } });
     fireEvent.change(input, { target: { value: "1,00" } });
+    const save = screen.getByRole("button", { name: /save and finish later/i });
+    fireEvent.click(save);
+    expect(fetchSpy).not.toHaveBeenCalled();
     expect(input).toBeInvalid();
     expect(input).toHaveValue("1,00");
     fireEvent.change(input, { target: { value: "$100" } });
     expect(input).toBeValid();
+    fireEvent.click(save);
+    await waitFor(() => expect(fetchSpy).toHaveBeenCalledOnce());
+    expect(JSON.parse(String(fetchSpy.mock.calls[0][1]?.body)).answers[0].answer.allocations).toEqual([{ option_id: "bud-a", amount: 100 }]);
   });
 
   it("writes its numbers in the participant's numerals", async () => {
