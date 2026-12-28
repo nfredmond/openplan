@@ -30,6 +30,7 @@ export type GrantsPageSearchParams = Promise<{
 }>;
 
 export type FundingOpportunityRow = {
+  awardRecorded?: boolean;
   has_source_backed_issuance?: boolean;
   id: string;
   workspace_id: string;
@@ -427,7 +428,7 @@ export function formatDeadline(
 
 /** The badge, the count and the list order all ask this one question. */
 export function isOpportunityClosingSoon(
-  opportunity: Pick<FundingOpportunityRow, "opportunity_status" | "decision_state" | "closes_at" | "has_source_backed_issuance">,
+  opportunity: Pick<FundingOpportunityRow, "opportunity_status" | "decision_state" | "closes_at" | "has_source_backed_issuance" | "awardRecorded">,
   now: Date = new Date()
 ) {
   return isFundingWindowClosingSoon(
@@ -435,6 +436,7 @@ export function isOpportunityClosingSoon(
       opportunityStatus: opportunity.opportunity_status,
       decisionState: opportunity.decision_state,
       closesAt: opportunity.closes_at,
+      awardRecorded: opportunity.awardRecorded,
       has_source_backed_issuance: opportunity.has_source_backed_issuance,
     },
     now
@@ -455,9 +457,11 @@ export function isDecisionSoon(value: string | null | undefined) {
  * dashboard list it by. Null once the decision is recorded.
  */
 export function opportunityDecisionTiming(
-  opportunity: Pick<FundingOpportunityRow, "opportunity_status" | "decision_state" | "decision_due_at">
+  opportunity: Pick<FundingOpportunityRow, "opportunity_status" | "decision_state" | "decision_due_at" | "awardRecorded" | "has_source_backed_issuance">
 ): "soon" | "overdue" | null {
   const outstanding = isFundingDecisionOutstanding({
+    awardRecorded: opportunity.awardRecorded,
+    has_source_backed_issuance: opportunity.has_source_backed_issuance,
     opportunityStatus: opportunity.opportunity_status,
     decisionState: opportunity.decision_state,
   });
@@ -467,12 +471,14 @@ export function opportunityDecisionTiming(
 }
 
 export function getOpportunityPriority(opportunity: {
+  awardRecorded?: boolean;
   has_source_backed_issuance?: boolean;
   opportunity_status: FundingOpportunityStatus;
   decision_state: FundingOpportunityDecision;
   closes_at: string | null;
   decision_due_at: string | null;
 }) {
+  if (opportunity.awardRecorded || opportunity.has_source_backed_issuance) return 5;
   if (isOpportunityClosingSoon(opportunity)) return 0;
   if (opportunity.opportunity_status === "open" && opportunity.decision_state === "pursue") return 1;
   if (opportunityDecisionTiming(opportunity) === "soon") return 2;

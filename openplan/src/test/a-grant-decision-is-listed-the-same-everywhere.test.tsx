@@ -26,13 +26,15 @@ const grant = (decision: string, status: string, dueAt: string) => ({
 });
 
 /** What each surface says about one grant's decision date. */
-async function surfaces(row: ReturnType<typeof grant>) {
+async function surfaces(row: ReturnType<typeof grant>, recorded = false) {
   const db = buildDb();
   db.funding_opportunities = [row];
+  const awards = recorded ? [{ id: "award", workspace_id: WS_A, project_id: P1, funding_opportunity_id: row.id }] : [];
+  db.funding_awards = awards;
   const { result } = await loadSeededMyWork({ db, scope: "all_projects", timeZone: ZONE });
   const items = result.items.filter((item) => item.sourceId === "grant_decisions");
 
-  const sweepDb = new FakeWorkDb({ tables: { funding_opportunities: [row], workspaces: [{ id: WS_A, time_zone: ZONE }] } });
+  const sweepDb = new FakeWorkDb({ tables: { funding_opportunities: [{ ...row, funding_awards: awards }], workspaces: [{ id: WS_A, time_zone: ZONE }] } });
   await sweepWorkDeadlines(sweepDb as unknown as WorkSweepClient, {
     now: NOW,
     loadRoster: async () => ({ ok: true as const, members: [{ userId: ME, email: null, role: "member" }] }),
@@ -41,6 +43,7 @@ async function surfaces(row: ReturnType<typeof grant>) {
   const { container, unmount } = render(
     <GrantsOpportunityRegistryCard
       opportunity={{ ...row, program: null, project: null } as never}
+      awardRecorded={recorded}
       activeFocusedOpportunityId={null}
       projectGrantModelingEvidence={null}
       timeZone={ZONE}
@@ -61,6 +64,15 @@ async function surfaces(row: ReturnType<typeof grant>) {
 describe("a grant decision date", () => {
   beforeEach(() => { vi.useFakeTimers({ now: NOW, toFake: ["Date"] }); });
   afterEach(() => { vi.useRealTimers(); });
+
+  it.each(["monitor", "under_review"])("closes a %s decision on every list when an award is recorded", async (decision) => {
+    const row = { ...grant(decision, "open", inDays(3)), closes_at: inDays(4) };
+    const said = await surfaces(row, true);
+    expect(said).toMatchObject({ myWork: [], dashboard: [], reminders: [], grantsSoon: false, grantsOverdue: false });
+    expect(said.grants).not.toContain("Closing soon");
+    expect(said.grants).toContain("Award recorded");
+    expect((await surfaces(row)).grantsSoon).toBe(true);
+  });
 
   it("lists a grant under review on My Work, the dashboard, the reminders and Grants", async () => {
     // 11 p.m. Pacific on August 14 is already the 15th in UTC.

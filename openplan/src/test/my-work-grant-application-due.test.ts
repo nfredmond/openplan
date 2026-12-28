@@ -105,7 +105,7 @@ describe("my work, application due dates on pursued opportunities", () => {
   it("reads the columns it renders and links to the opportunity on the Grants page", async () => {
     const source = MY_WORK_SOURCES.find((entry) => entry.id === "grant_application_due");
     expect(source?.select).toBe(
-      "id, project_id, title, opportunity_status, decision_state, closes_at, agency_name, projects(id, name)"
+      "id, project_id, title, opportunity_status, decision_state, funding_awards(id), has_source_backed_issuance, closes_at, agency_name, projects(id, name)"
     );
     const item = dueItems((await load({ db: seededDb() })).result.items).find((entry) => entry.id === "f-future");
 

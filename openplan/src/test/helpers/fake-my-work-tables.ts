@@ -92,6 +92,7 @@ const RELATIONS: Record<string, Record<string, { fk: string; parent: string }>> 
  * the listed columns, ordered and limited per parent by `referencedTable`.
  */
 const CHILD_RELATIONS: Record<string, Record<string, { fk: string }>> = {
+  funding_opportunities: { funding_awards: { fk: "funding_opportunity_id" } },
   funding_awards: { project_milestones: { fk: "funding_award_id" } },
   model_runs: { model_run_stages: { fk: "run_id" } },
   reports: { report_artifacts: { fk: "report_id" } },

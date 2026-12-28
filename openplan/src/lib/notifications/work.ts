@@ -108,7 +108,7 @@ import {
   MEASURE_CLAIM_SWEEP_COLUMNS,
 } from "@/lib/measures/claims";
 import { parseWorkspaceHomeGeography, resolveJurisdiction } from "@/lib/workspaces/home-geography";
-import { GRANT_DECISION_LABEL, isFundingDecisionOutstanding } from "@/lib/operations/funding-decision-status";
+import { GRANT_DECISION_LABEL, hasRecordedAward, isFundingDecisionOutstanding } from "@/lib/operations/funding-decision-status";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
 import {
   CLOSED_DELIVERABLE_STATUS,
@@ -635,7 +635,7 @@ const grantDecisionsSource: SweepSource = {
   kind: "grant_decision_due",
   table: "funding_opportunities",
   select:
-    "id, workspace_id, project_id, title, agency_name, decision_due_at, opportunity_status, decision_state, created_by, created_at",
+    "id, workspace_id, project_id, title, agency_name, decision_due_at, opportunity_status, decision_state, funding_awards(id), has_source_backed_issuance, created_by, created_at",
   dateColumn: "decision_due_at",
   dateColumnKind: "timestamptz",
   recipientColumn: "created_by",
@@ -647,6 +647,8 @@ const grantDecisionsSource: SweepSource = {
       // check — two surfaces had already got that wrong in opposite ways.
       if (
         !isFundingDecisionOutstanding({
+          awardRecorded: hasRecordedAward(row.funding_awards),
+          has_source_backed_issuance: row.has_source_backed_issuance === true,
           opportunityStatus: asString(row.opportunity_status),
           decisionState: asString(row.decision_state),
         })
@@ -686,7 +688,7 @@ const grantDecisionsSource: SweepSource = {
 const grantApplicationsSource: SweepSource = {
   kind: "grant_application_due",
   table: "funding_opportunities",
-  select: "id, workspace_id, project_id, title, opportunity_status, decision_state, closes_at, agency_name, created_by, created_at",
+  select: "id, workspace_id, project_id, title, opportunity_status, decision_state, funding_awards(id), has_source_backed_issuance, closes_at, agency_name, created_by, created_at",
   dateColumn: "closes_at",
   dateColumnKind: "timestamptz",
   recipientColumn: "created_by",
@@ -695,6 +697,7 @@ const grantApplicationsSource: SweepSource = {
     { kind: "notIn", column: "opportunity_status", values: ["archived", "awarded"] },
   ],
   toCandidates: (rows, now, _context, _todayFor, timeZoneFor = () => "UTC") => rows.flatMap((row) => {
+    if (hasRecordedAward(row.funding_awards) || row.has_source_backed_issuance) return [];
     if (row.decision_state !== "pursue" || ["archived", "awarded"].includes(String(row.opportunity_status))) return [];
     const workspaceId = asString(row.workspace_id);
     const closesAt = asString(row.closes_at);

@@ -623,10 +623,12 @@ export default async function ProjectDetailPage({
     .eq("project_id", project.id)
     .order("updated_at", { ascending: false });
   if(!fundingOpportunitiesResult.error && fundingOpportunitiesResult.count!==fundingOpportunitiesResult.data?.length)return <p>Complete project funding details are unavailable. Totals remain unassessed.</p>;
+  const awardedIds = new Set(fundingAwards.map((award) => award.funding_opportunity_id));
   const fundingOpportunities = looksLikePendingSchema(fundingOpportunitiesResult.error?.message)
     ? []
     : ((fundingOpportunitiesResult.data ?? []) as FundingOpportunityRow[]).map((item) => ({
         ...item,
+        awardRecorded: awardedIds.has(item.id),
         program: Array.isArray(item.programs) ? (item.programs[0] ?? null) : item.programs ?? null,
       }));
   const fundingOpportunitiesPending = looksLikePendingSchema(fundingOpportunitiesResult.error?.message);
@@ -769,12 +771,12 @@ export default async function ProjectDetailPage({
   // the aliases existed at all.
   const { fundingNeedAmount, committedFundingAmount, committedMatchAmount, likelyFundingAmount, unfundedAfterLikelyAmount: remainingFundingGap, awardRiskCount: awardWatchCount } = fundingStackSummary;
   const nextObligationAward = awardForNextObligation(awardsWithObligations, fundingStackSummary.nextObligationAt);
-  const pursueFundingCount = fundingOpportunities.filter((item) => item.decision_state === "pursue").length;
-  const monitorFundingCount = fundingOpportunities.filter((item) => item.decision_state === "monitor").length;
-  const skipFundingCount = fundingOpportunities.filter((item) => item.decision_state === "skip").length;
-  const openFundingCount = fundingOpportunities.filter((item) => item.opportunity_status === "open").length;
+  const pursueFundingCount = fundingOpportunities.filter((item) => !item.awardRecorded && item.decision_state === "pursue").length;
+  const monitorFundingCount = fundingOpportunities.filter((item) => !item.awardRecorded && item.decision_state === "monitor").length;
+  const skipFundingCount = fundingOpportunities.filter((item) => !item.awardRecorded && item.decision_state === "skip").length;
+  const openFundingCount = fundingOpportunities.filter((item) => !item.awardRecorded && item.opportunity_status === "open").length;
   const pursuedFundingAmount = fundingOpportunities.reduce((sum, item) => {
-    if (item.has_source_backed_issuance || item.decision_state !== "pursue" || item.opportunity_status === "awarded" || item.opportunity_status === "archived") {
+    if (item.awardRecorded || item.has_source_backed_issuance || item.decision_state !== "pursue" || item.opportunity_status === "awarded" || item.opportunity_status === "archived") {
       return sum;
     }
     return sum + Number(item.expected_award_amount ?? 0);

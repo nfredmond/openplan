@@ -162,7 +162,7 @@ describe("recorded grant deadline notifications", () => {
     expect(result.emailDigestsDisabled).toBe(1);
     expect(db.outbox).toEqual([]);
     const sourceRead = db.reads.find((r) => r.table === "funding_opportunities" && r.select.includes("closes_at"));
-    expect(sourceRead?.select).toBe("id, workspace_id, project_id, title, opportunity_status, decision_state, closes_at, agency_name, created_by, created_at");
+    expect(sourceRead?.select).toBe("id, workspace_id, project_id, title, opportunity_status, decision_state, funding_awards(id), has_source_backed_issuance, closes_at, agency_name, created_by, created_at");
     expect(sourceRead?.filters).toContainEqual({ kind: "notNull", column: "closes_at" });
     expect(sourceRead?.filters).toContainEqual({ kind: "eq", column: "decision_state", value: "pursue" });
   });

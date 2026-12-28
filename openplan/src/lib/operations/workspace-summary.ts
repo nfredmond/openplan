@@ -122,6 +122,7 @@ export type WorkspaceOperationsProgramRow = {
 };
 
 export type WorkspaceOperationsFundingOpportunityRow = {
+  awardRecorded?: boolean;
   has_source_backed_issuance?:boolean;
   id: string;
   title: string;
@@ -1388,7 +1389,7 @@ export function buildWorkspaceOperationsSummary({
   programs,
   reports,
   reportsUnavailable = false,
-  fundingOpportunities,
+  fundingOpportunities: recordedOpportunities,
   fundingAwards = [],
   fundingInvoices = [],
   projectSubmittals = [],
@@ -1484,7 +1485,14 @@ export function buildWorkspaceOperationsSummary({
   const comparisonBackedReports = reportRows.filter(
     (report) => (report.comparisonAggregate?.comparisonSnapshotCount ?? 0) > 0
   ).length;
-  const openFundingOpportunities = fundingOpportunities.filter((item) => ["open", "upcoming"].includes(item.opportunityStatus ?? "")).length;
+  const fundingAwardOpportunityIds = new Set(
+    fundingAwards.map((award) => award.fundingOpportunityId).filter((value): value is string => Boolean(value))
+  );
+  const fundingOpportunities = recordedOpportunities.map((row) => ({
+    ...row,
+    awardRecorded: fundingAwardOpportunityIds.has(row.id),
+  }));
+  const openFundingOpportunities = fundingOpportunities.filter((item) => !item.awardRecorded && ["open", "upcoming"].includes(item.opportunityStatus ?? "")).length;
   const currentCalls = fundingOpportunities.filter((item) => isCurrentFundingCall(item, now));
   const closingCalls = currentCalls.filter((item) => isClosingSoonFundingOpportunity(item, now))
     .sort(compareFundingDecisionTiming);
@@ -1586,9 +1594,6 @@ export function buildWorkspaceOperationsSummary({
   );
   const profilesByProject = new Map(projectFundingProfiles.map((profile) => [profile.project_id, profile]));
   const fundingReads = moduleObservations?.fundingReads;
-  const fundingAwardOpportunityIds = new Set(
-    fundingAwards.map((award) => award.fundingOpportunityId).filter((value): value is string => Boolean(value))
-  );
   const fundingAwardsByProjectId = new Map<string, WorkspaceOperationsFundingAwardRow[]>();
   fundingAwards.forEach((award) => {
     const current = fundingAwardsByProjectId.get(award.projectId) ?? [];
@@ -1617,7 +1622,7 @@ export function buildWorkspaceOperationsSummary({
       const closingSoonCount = opportunities.filter((opportunity) =>
         isCurrentFundingCall(opportunity, now) && isClosingSoonFundingOpportunity(opportunity, now)
       ).length;
-      const openCount = opportunities.filter((opportunity) => ["open", "upcoming"].includes(opportunity.opportunityStatus ?? "")).length;
+      const openCount = opportunities.filter((opportunity) => !opportunity.awardRecorded && ["open", "upcoming"].includes(opportunity.opportunityStatus ?? "")).length;
       return {
         project,
         opportunityCount: opportunities.length,
@@ -1655,6 +1660,7 @@ export function buildWorkspaceOperationsSummary({
           awarded_amount: award.awardedAmount,
         })),
         opportunities.map((opportunity) => ({
+          awardRecorded: opportunity.awardRecorded,
           has_source_backed_issuance:opportunity.has_source_backed_issuance,
           expected_award_amount: opportunity.expectedAwardAmount ?? null,
           decision_state: opportunity.decisionState ?? null,
@@ -1693,6 +1699,7 @@ export function buildWorkspaceOperationsSummary({
           awarded_amount: award.awardedAmount,
         })),
         opportunities.map((opportunity) => ({
+          awardRecorded: opportunity.awardRecorded,
           has_source_backed_issuance:opportunity.has_source_backed_issuance,
           expected_award_amount: opportunity.expectedAwardAmount ?? null,
           decision_state: opportunity.decisionState ?? null,
@@ -1812,6 +1819,7 @@ export function buildWorkspaceOperationsSummary({
           awarded_amount: award.awardedAmount,
         })),
         opportunities.map((opportunity) => ({
+          awardRecorded: opportunity.awardRecorded,
           has_source_backed_issuance:opportunity.has_source_backed_issuance,
           expected_award_amount: opportunity.expectedAwardAmount ?? null,
           decision_state: opportunity.decisionState ?? null,
@@ -1869,6 +1877,7 @@ export function buildWorkspaceOperationsSummary({
           awarded_amount: award.awardedAmount,
         })),
         opportunities.map((opportunity) => ({
+          awardRecorded: opportunity.awardRecorded,
           has_source_backed_issuance:opportunity.has_source_backed_issuance,
           expected_award_amount: opportunity.expectedAwardAmount ?? null,
           decision_state: opportunity.decisionState ?? null,

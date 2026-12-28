@@ -25,7 +25,14 @@ export const FUNDING_CLOSING_SOON_WINDOW_DAYS = 14;
 
 const PENDING_DECISION_OPPORTUNITY_STATUSES: readonly string[] = ["open", "upcoming"];
 
+/** A linked award ends outstanding work without changing the saved decision or certifying an award notice. */
+export function hasRecordedAward(awards: unknown): boolean {
+  return Array.isArray(awards) && awards.length > 0;
+}
+
 export type FundingOpportunityDeadlineFacts = {
+  awardRecorded?: boolean;
+  has_source_backed_issuance?: boolean;
   opportunityStatus?: string | null;
   decisionState?: string | null;
   closesAt?: string | null;
@@ -34,10 +41,10 @@ export type FundingOpportunityDeadlineFacts = {
 
 /** Keep the register intact. Only unissued calls still being monitored or pursued need deadline reminders. */
 export function isCurrentFundingCall(
-  facts: FundingOpportunityDeadlineFacts & { has_source_backed_issuance?: boolean },
+  facts: FundingOpportunityDeadlineFacts,
   now: Date
 ): boolean {
-  return facts.has_source_backed_issuance === false
+  return !facts.awardRecorded && facts.has_source_backed_issuance === false
     && PENDING_DECISION_OPPORTUNITY_STATUSES.includes(facts.opportunityStatus ?? "")
     && (facts.decisionState === "monitor" || facts.decisionState === "pursue")
     && !isDeadlinePast(facts.closesAt, now);
@@ -81,8 +88,9 @@ export function fundingDaysUntil(value: string | null | undefined, now: Date): n
 
 /** An open or upcoming opportunity still marked 'monitor' — the pursue-or-skip call has not been made. */
 export function isPendingFundingDecision(
-  facts: Pick<FundingOpportunityDeadlineFacts, "opportunityStatus" | "decisionState">
+  facts: FundingOpportunityDeadlineFacts
 ): boolean {
+  if (facts.awardRecorded || facts.has_source_backed_issuance) return false;
   if (!PENDING_DECISION_OPPORTUNITY_STATUSES.includes(facts.opportunityStatus ?? "")) return false;
   return (facts.decisionState ?? "") === "monitor";
 }
@@ -97,9 +105,11 @@ export const UNDECIDED_FUNDING_STATES: readonly string[] = ["monitor", "under_re
  * under review has usually closed, so only a call set aside or won ends it.
  */
 export function isFundingDecisionOutstanding(
-  facts: Pick<FundingOpportunityDeadlineFacts, "opportunityStatus" | "decisionState">
+  facts: FundingOpportunityDeadlineFacts
 ): boolean {
-  if (facts.decisionState === "under_review") return !["archived", "awarded"].includes(facts.opportunityStatus ?? "");
+  if (facts.decisionState === "under_review") {
+    return !facts.awardRecorded && !isAwardedFundingOpportunity(facts) && facts.opportunityStatus !== "archived";
+  }
   return isPendingFundingDecision(facts);
 }
 
@@ -147,9 +157,7 @@ export function isClosingSoonFundingOpportunity(
  * the "Closing in 14 days" figure, because only the date was read.
  */
 export function isFundingWindowClosingSoon(
-  facts: Pick<FundingOpportunityDeadlineFacts, "opportunityStatus" | "decisionState" | "closesAt"> & {
-    has_source_backed_issuance?: boolean;
-  },
+  facts: FundingOpportunityDeadlineFacts,
   now: Date
 ): boolean {
   // A missing notice flag reads as no notice, as on a database that predates it.

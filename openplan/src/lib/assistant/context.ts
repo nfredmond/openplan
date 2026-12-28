@@ -72,6 +72,7 @@ import {
 } from "@/lib/operations/workspace-summary";
 import {
   isAwardedFundingOpportunity,
+  hasRecordedAward,
   isClosingSoonFundingOpportunity,
   isCurrentFundingCall,
   isOverdueFundingDecision,
@@ -509,7 +510,7 @@ export type AssistantModuleLaneSummary =
  * The lane tests assert on these strings AND on the loader passing them.
  */
 export const MODULE_LANE_FUNDING_OPPORTUNITY_COLUMNS =
-  "id, title, opportunity_status, decision_state, closes_at, decision_due_at, updated_at, has_source_backed_issuance";
+  "id, title, opportunity_status, decision_state, closes_at, decision_due_at, updated_at, has_source_backed_issuance, funding_awards(id)";
 export const MODULE_LANE_FUNDING_AWARD_COLUMNS =
   "id, title, awarded_amount, spending_status, risk_flag, updated_at";
 export const MODULE_LANE_REIMBURSEMENT_INVOICE_COLUMNS =
@@ -1147,12 +1148,14 @@ type SupabaseLike = {
  * assistant surfaces and the workspace summary count deadlines identically.
  */
 function fundingDeadlineFacts(row: {
+  funding_awards?: unknown;
   opportunity_status?: string | null;
   decision_state?: string | null;
   closes_at?: string | null;
   decision_due_at?: string | null;
 }): FundingOpportunityDeadlineFacts {
   return {
+    awardRecorded: hasRecordedAward(row.funding_awards),
     opportunityStatus: row.opportunity_status ?? null,
     decisionState: row.decision_state ?? null,
     closesAt: row.closes_at ?? null,
@@ -1161,6 +1164,7 @@ function fundingDeadlineFacts(row: {
 }
 
 type AssistantFundingOpportunity = {
+  funding_awards?: unknown;
   project_id?: string | null;
   id: string;
   title: string;
@@ -2329,7 +2333,7 @@ async function loadProjectContext(
       .maybeSingle(),
     supabase
       .from("funding_opportunities")
-      .select("id, title, opportunity_status, decision_state, expected_award_amount, closes_at, decision_due_at, updated_at, has_source_backed_issuance", { count: "exact" })
+      .select("id, title, opportunity_status, decision_state, expected_award_amount, closes_at, decision_due_at, updated_at, has_source_backed_issuance, funding_awards(id)", { count: "exact" })
       .eq("project_id", project.id),
     supabase
       .from("funding_awards")
@@ -3324,7 +3328,7 @@ async function loadProgramContext(
       : Promise.resolve({ data: [], error: null }),
     supabase
       .from("funding_opportunities")
-      .select("id, project_id, title, opportunity_status, decision_state, expected_award_amount, closes_at, decision_due_at, updated_at, has_source_backed_issuance", { count: "exact" })
+      .select("id, project_id, title, opportunity_status, decision_state, expected_award_amount, closes_at, decision_due_at, updated_at, has_source_backed_issuance, funding_awards(id)", { count: "exact" })
       .eq("program_id", program.id),
     supabase
       .from("funding_awards")

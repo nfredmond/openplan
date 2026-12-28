@@ -380,16 +380,6 @@ export default async function GrantsPage({
     );
 
 
-  const opportunities = ((opportunitiesData ?? []) as FundingOpportunityRow[])
-    .map((opportunity) => ({
-      ...opportunity,
-      program: normalizeJoinedRecord(opportunity.programs),
-      project: normalizeJoinedRecord(opportunity.projects),
-    }))
-    .sort((left, right) =>
-      compareFundingOpportunitiesForGrantsQueue(left, right, projectGrantModelingEvidenceByProjectId, unavailableModelingProjects)
-    );
-
   const fundingAwards = ((fundingAwardsData ?? []) as FundingAwardRow[]).map((award) => ({
     ...award,
     opportunity: normalizeJoinedRecord(award.funding_opportunities),
@@ -402,6 +392,17 @@ export default async function GrantsPage({
   const fundingAwardOpportunityIds = new Set(
     fundingAwards.map((award) => award.funding_opportunity_id).filter((value): value is string => Boolean(value))
   );
+  const opportunities = ((opportunitiesData ?? []) as FundingOpportunityRow[])
+    .map((opportunity) => ({
+      ...opportunity,
+      awardRecorded: fundingAwardOpportunityIds.has(opportunity.id),
+      program: normalizeJoinedRecord(opportunity.programs),
+      project: normalizeJoinedRecord(opportunity.projects),
+    }))
+    .sort((left, right) =>
+      compareFundingOpportunitiesForGrantsQueue(left, right, projectGrantModelingEvidenceByProjectId, unavailableModelingProjects)
+    );
+
   const projectFundingProfileByProjectId = new Map(projectFundingProfiles.map((profile) => [profile.project_id, profile]));
   const projectBcaScreeningRows = (projectBcaScreeningsData ?? []) as Array<
     ProjectBcaScreeningRowLike & { inputs_json: unknown }
@@ -682,10 +683,10 @@ export default async function GrantsPage({
   ).length;
 
   const filteredOpportunities = opportunities.filter((opportunity) => {
-    if (selectedStatus !== "all" && opportunity.opportunity_status !== selectedStatus) {
+    if (selectedStatus !== "all" && (opportunity.awardRecorded ? "awarded" : opportunity.opportunity_status) !== selectedStatus) {
       return false;
     }
-    if (selectedDecision !== "all" && opportunity.decision_state !== selectedDecision) {
+    if (selectedDecision !== "all" && (opportunity.awardRecorded ? "awarded" : opportunity.decision_state) !== selectedDecision) {
       return false;
     }
     if (selectedKind !== "all" && resolveOpportunityPursuitKind(opportunity) !== selectedKind) {
@@ -695,9 +696,9 @@ export default async function GrantsPage({
   });
 
   const trackedCount = opportunities.length;
-  const openCount = opportunities.filter((opportunity) => opportunity.opportunity_status === "open").length;
-  const pursueCount = opportunities.filter((opportunity) => opportunity.decision_state === "pursue").length;
-  const monitorCount = opportunities.filter((opportunity) => opportunity.decision_state === "monitor").length;
+  const openCount = opportunities.filter((opportunity) => !opportunity.awardRecorded && opportunity.opportunity_status === "open").length;
+  const pursueCount = opportunities.filter((opportunity) => !opportunity.awardRecorded && opportunity.decision_state === "pursue").length;
+  const monitorCount = opportunities.filter((opportunity) => !opportunity.awardRecorded && opportunity.decision_state === "monitor").length;
   const closingSoonCount = opportunities.filter((opportunity) => isOpportunityClosingSoon(opportunity)).length;
   const awardedOpportunities = opportunities.filter((opportunity) =>
     isAwardedFundingOpportunity({

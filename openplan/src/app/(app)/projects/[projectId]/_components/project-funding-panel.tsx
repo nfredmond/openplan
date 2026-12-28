@@ -156,7 +156,7 @@ type ProjectFundingPanelProps = {
   /** True when the opportunity read FAILED for a reason the pending check does not own. */
   fundingOpportunitiesReadFailed?: boolean;
   fundingAwards: FundingAwardWithClosureProvenance[];
-  fundingOpportunities: FundingOpportunity[];
+  fundingOpportunities: (FundingOpportunity & { awardRecorded?: boolean })[];
   fundingStackSummary: FundingStackSummary;
   fundingNeedAmount: number;
   committedFundingAmount: number;
@@ -697,12 +697,14 @@ export function ProjectFundingPanel({
                 <div key={opportunity.id} className="module-record-row">
                   <div className="module-record-main">
                     <div className="module-record-kicker">
+                      {opportunity.awardRecorded ? <StatusBadge tone="success">Award recorded</StatusBadge> : <>
                       <StatusBadge tone={fundingOpportunityStatusTone(opportunity.opportunity_status)}>
                         {formatFundingOpportunityStatusLabel(opportunity.opportunity_status)}
                       </StatusBadge>
                       <StatusBadge tone={fundingOpportunityDecisionTone(opportunity.decision_state)}>
                         {formatFundingOpportunityDecisionLabel(opportunity.decision_state)}
                       </StatusBadge>
+                      </>}
                       {opportunity.program ? <StatusBadge tone="info">{opportunity.program.title}</StatusBadge> : null}
                     </div>
 

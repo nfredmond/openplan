@@ -98,8 +98,9 @@ export function GrantsOpportunityRegistryCard({
   const programHref = opportunity.program
     ? `/programs/${opportunity.program.id}#program-funding-opportunities`
     : null;
-  const closesSoon = isOpportunityClosingSoon(opportunity);
-  const decisionTiming = opportunityDecisionTiming(opportunity);
+  const timing = { ...opportunity, awardRecorded: awardRecorded || opportunity.awardRecorded };
+  const closesSoon = isOpportunityClosingSoon(timing);
+  const decisionTiming = opportunityDecisionTiming(timing);
   const pursuitKind = resolveOpportunityPursuitKind(opportunity);
   const modelingReadiness = describeProjectGrantModelingReadiness(projectGrantModelingEvidence, modelingReadUnavailable);
   const decisionModelingSupport = buildGrantDecisionModelingSupport(
@@ -136,12 +137,14 @@ export function GrantsOpportunityRegistryCard({
           <StatusBadge tone={pursuitKind === "proposal" ? "info" : "neutral"}>
             {PURSUIT_KIND_LABELS[pursuitKind]}
           </StatusBadge>
+          {timing.awardRecorded ? <StatusBadge tone="success">Award recorded</StatusBadge> : <>
           <StatusBadge tone={fundingOpportunityStatusTone(opportunity.opportunity_status)}>
             {formatFundingOpportunityStatusLabel(opportunity.opportunity_status)}
           </StatusBadge>
           <StatusBadge tone={fundingOpportunityDecisionTone(opportunity.decision_state)}>
             {formatFundingOpportunityDecisionLabel(opportunity.decision_state)}
           </StatusBadge>
+          </>}
           {isFocused ? <StatusBadge tone="info">Selected workspace priority</StatusBadge> : null}
           {closesSoon ? <StatusBadge tone="warning">Closing soon</StatusBadge> : null}
           {decisionTiming === "soon" ? <StatusBadge tone="warning">Decision due soon</StatusBadge> : null}
@@ -172,7 +175,7 @@ export function GrantsOpportunityRegistryCard({
           <span className="module-record-chip">Likely {formatMoney(opportunity.expected_award_amount, { precision: "whole", absent: "Not set" })}</span>
           <span className="module-record-chip">Opens {formatDeadline(opportunity.opens_at, "opens", timeZone)}</span>
           <span className="module-record-chip">Closes {formatDeadline(opportunity.closes_at, "closes", timeZone)}</span>
-          <span className="module-record-chip">Decision due {formatDeadline(opportunity.decision_due_at, "decision", timeZone)}</span>
+          <span className="module-record-chip">{timing.awardRecorded ? "Decision date" : "Decision due"} {formatDeadline(opportunity.decision_due_at, "decision", timeZone)}</span>
           {projectGrantModelingEvidence ? (
             <>
               <span className="module-record-chip">

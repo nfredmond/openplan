@@ -44,6 +44,7 @@ import { isInterruptedModelRun } from "@/lib/models/run-status";
 import {
   GRANT_DECISION_LABEL,
   isClosingSoonFundingOpportunity,
+  hasRecordedAward,
   isFundingDecisionOutstanding,
   UNDECIDED_FUNDING_STATES,
 } from "@/lib/operations/funding-decision-status";
@@ -1108,7 +1109,7 @@ const grantDecisionsSource: MyWorkSource = {
   block: "workspace_deadlines",
   table: "funding_opportunities",
   select:
-    "id, project_id, title, opportunity_status, decision_state, closes_at, decision_due_at, agency_name, projects(id, name)",
+    "id, project_id, title, opportunity_status, decision_state, funding_awards(id), has_source_backed_issuance, closes_at, decision_due_at, agency_name, projects(id, name)",
   workspaceFilterColumn: "workspace_id",
   assigneeColumn: null,
   orderColumn: "decision_due_at",
@@ -1127,6 +1128,8 @@ const grantDecisionsSource: MyWorkSource = {
         // decision_state the schema cannot produce, making its counter
         // permanently zero. A third copy here would be the same defect.
         const facts = {
+          awardRecorded: hasRecordedAward(row.funding_awards),
+          has_source_backed_issuance: row.has_source_backed_issuance === true,
           opportunityStatus: asString(row.opportunity_status),
           decisionState: asString(row.decision_state),
           closesAt: asString(row.closes_at),
@@ -1190,7 +1193,7 @@ const grantApplicationDueSource: MyWorkSource = {
   readLabel: "pursued grant opportunities",
   block: "workspace_deadlines",
   table: "funding_opportunities",
-  select: "id, project_id, title, opportunity_status, decision_state, closes_at, agency_name, projects(id, name)",
+  select: "id, project_id, title, opportunity_status, decision_state, funding_awards(id), has_source_backed_issuance, closes_at, agency_name, projects(id, name)",
   workspaceFilterColumn: "workspace_id",
   assigneeColumn: null,
   orderColumn: "closes_at",
@@ -1202,7 +1205,7 @@ const grantApplicationDueSource: MyWorkSource = {
     { kind: "notIn", column: "opportunity_status", values: PURSUIT_ENDED_OPPORTUNITY_STATUSES },
   ],
   toItems: (rows, { now, timeZone }) =>
-    rows.map((row) => {
+    rows.filter((row) => !hasRecordedAward(row.funding_awards) && !row.has_source_backed_issuance).map((row) => {
       const project = embedded(row.projects);
       const id = String(row.id);
       const closesAt = asString(row.closes_at);
