@@ -1420,6 +1420,7 @@ export default async function ProjectDetailPage({
             linkedDatasetsReadFailed={datasetLinkLane.failed}
             recentRuns={recentRuns}
             recentRunsReadFailed={recentRunLane.failed}
+            recentRunsAreWorkspaceWide={projectRunsAvailable && attributedRuns.length === 0}
             aerialProjectPosture={aerialProjectPosture}
             aerialProjectPostureDetail={aerialProjectPostureDetail}
             aerialMissions={aerialMissions}

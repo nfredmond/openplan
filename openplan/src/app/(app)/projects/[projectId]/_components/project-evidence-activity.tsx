@@ -42,6 +42,8 @@ type ProjectEvidenceAndActivityProps = {
   linkedDatasetsReadFailed?: boolean;
   recentRuns: RecentRun[] | null;
   recentRunsReadFailed?: boolean;
+  /** No run is linked to this project, so `recentRuns` holds the workspace's newest. */
+  recentRunsAreWorkspaceWide?: boolean;
   aerialProjectPosture: AerialProjectPosture;
   aerialProjectPostureDetail: string | null;
   aerialMissions: AerialMission[];
@@ -69,6 +71,7 @@ export function ProjectEvidenceAndActivity({
   linkedDatasetsReadFailed = false,
   recentRuns,
   recentRunsReadFailed = false,
+  recentRunsAreWorkspaceWide = false,
   aerialProjectPosture,
   aerialProjectPostureDetail,
   aerialMissions,
@@ -138,6 +141,9 @@ export function ProjectEvidenceAndActivity({
               </span>
               <div className="module-section-heading">
                 <h2 className="module-section-title">Recent analysis runs</h2>
+                {recentRunsAreWorkspaceWide && recentRuns?.length ? (
+                  <p className="module-section-description">None are linked to this project. These are the newest in the workspace.</p>
+                ) : null}
               </div>
             </div>
           </div>
@@ -163,7 +169,9 @@ export function ProjectEvidenceAndActivity({
                     </div>
                     <div className="space-y-1.5">
                       <div className="flex flex-wrap items-start justify-between gap-3">
-                        <h3 className="module-record-title">{run.title}</h3>
+                        <h3 className="module-record-title">
+                          <Link href={`/explore?runId=${run.id}`} className="transition hover:text-primary hover:underline">{run.title}</Link>
+                        </h3>
                         <p className="module-record-stamp">{fmtDateTime(run.created_at, timeZone)}</p>
                       </div>
                       <p className="module-record-summary">{run.summary_text || "Run created with no summary yet."}</p>

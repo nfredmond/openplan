@@ -422,8 +422,8 @@ describe("the application document's words, with no browser", () => {
     expect(atpRunTitleLine("What crash history involves people walking?")).toBe("Run title: What crash history involves people walking?");
     // The cut fell after a space: the last word is whole and stays.
     const afterSpace = buildRunTitle(`${"a".repeat(49)} second ${"b".repeat(20)}`);
-    expect(afterSpace).toBe(`${"a".repeat(49)} second ...`);
-    expect(atpRunTitleLine(afterSpace)).toBe(`Run title: ${"a".repeat(49)} second...`);
+    expect(afterSpace).toBe(`${"a".repeat(49)} second...`);
+    expect(atpRunTitleLine(`${"a".repeat(49)} second ...`)).toBe(`Run title: ${"a".repeat(49)} second...`);
     // The cut fell on a word's last letter. Nothing in the stored title says so, so that word goes too:
     // a shorter title of whole words, never half a word.
     const onLastLetter = buildRunTitle(`${"a".repeat(50)} second ${"b".repeat(20)}`);

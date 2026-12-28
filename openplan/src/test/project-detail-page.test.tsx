@@ -4145,6 +4145,20 @@ describe("ProjectDetailPage", () => {
     }
   });
 
+  it("says when the listed runs belong to the workspace and not to this project", async () => {
+    const run = { id: "run-1", title: "Main Street screen", created_at: "2026-03-28T18:00:00.000Z", summary_text: null };
+    const note = /None are linked to this project/;
+    runsLimitMock.mockResolvedValueOnce({ data: [], error: null }).mockResolvedValueOnce({ data: [run], error: null });
+    await renderPage("evidence");
+    expect(screen.getByRole("link", { name: "Main Street screen" })).toHaveAttribute("href", "/explore?runId=run-1");
+    expect(screen.getByText(note)).toBeInTheDocument();
+
+    cleanup();
+    runsLimitMock.mockResolvedValue({ data: [run], error: null });
+    await renderPage("evidence");
+    expect(screen.queryByText(note)).toBeNull();
+  });
+
   describe("reads that need only the project row", () => {
     type Started = { table: string; turn: number };
 
