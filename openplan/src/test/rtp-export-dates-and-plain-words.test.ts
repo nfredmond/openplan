@@ -76,27 +76,27 @@ describe("the RTP document's dates", () => {
     expect(text).not.toContain("3/14/2027");
   });
 
-  it("prints the public review window on the workspace calendar with the zone named once", () => {
+  it("prints the public review window on the workspace calendar with the zone named at both ends", () => {
     const text = readerText(render(PACIFIC));
-    expect(text).toContain("May 1, 2027 at 08:00 to May 20, 2027 at 23:59 (America/Los_Angeles)");
+    expect(text).toContain("May 1, 2027, 08:00 PDT to May 20, 2027, 23:59 PDT");
     expect(text).not.toContain("May 21");
   });
 
   it("says UTC out loud when the workspace has no time zone, and when the calendar could not be read", () => {
     expect(readerText(render(NO_ZONE_SET))).toContain(
-      "May 1, 2027 at 15:00 to May 21, 2027 at 06:59 (UTC, no workspace time zone set)"
+      "May 1, 2027, 15:00 UTC to May 21, 2027, 06:59 UTC (no workspace time zone set)"
     );
     for (const unread of [null, undefined]) {
       const text = readerText(render(unread));
-      expect(text).toContain("May 1, 2027 at 15:00 to May 21, 2027 at 06:59 (UTC, workspace calendar unavailable)");
-      expect(text).toContain("Generated December 25, 2026 at 04:10 (UTC, workspace calendar unavailable)");
+      expect(text).toContain("May 1, 2027, 15:00 UTC to May 21, 2027, 06:59 UTC (workspace calendar unavailable)");
+      expect(text).toContain("Generated Dec 25, 2026, 04:10 UTC (workspace calendar unavailable)");
     }
   });
 
   it("stamps the cover and the appendix in the workspace's zone", () => {
     const text = readerText(render(PACIFIC));
-    expect(text).toContain("Generated December 24, 2026 at 20:10 (America/Los_Angeles)");
-    expect(text).toContain("Plan last updated: December 19, 2026 at 17:30 (America/Los_Angeles)");
+    expect(text).toContain("Generated Dec 24, 2026, 20:10 PST");
+    expect(text).toContain("Plan last updated: Dec 19, 2026, 17:30 PST");
   });
 
   it("prints no time of day without a zone after it", () => {
@@ -106,7 +106,7 @@ describe("the RTP document's dates", () => {
       expect(times.length).toBeGreaterThanOrEqual(4);
       const unzoned = times.filter((match) => {
         const after = text.slice(match.index! + match[0].length, match.index! + match[0].length + 60);
-        return !/^(?: to [A-Z][a-z]+ \d{1,2}, \d{4} at \d{2}:\d{2})? \((?:UTC|[A-Z][A-Za-z_]+\/)/.test(after);
+        return !/^ (?:UTC|PST|PDT)\b/.test(after);
       });
       expect(unzoned.map((match) => match[0])).toEqual([]);
     }

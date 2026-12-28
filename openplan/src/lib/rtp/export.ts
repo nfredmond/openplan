@@ -36,12 +36,11 @@ import {
   priorityAssessmentLabel,
 } from "@/lib/rtp/priority-scoring";
 import type { PortfolioFundingSnapshot, ProjectFundingProfileScan } from "@/lib/projects/funding";
+import { formatEvidenceTimestamp } from "@/lib/grants/evidence-timestamp";
 import { formatMoney } from "@/lib/money/format";
 import {
   calendarDayOf,
   formatRecordedMoment,
-  formatWorkspaceRecordTime,
-  timeZoneInputLabel,
   UTC_TIME_ZONE,
   type WorkspaceCalendar,
 } from "@/lib/time/workspace-calendar";
@@ -234,28 +233,22 @@ function formatRtpExportDay(value: string | null | undefined, calendar: RtpExpor
   return (day && formatRecordedMoment(day, UTC_TIME_ZONE)) ?? value;
 }
 
-/** An instant with its clock and zone named: "May 20, 2027 at 23:59 (America/Los_Angeles)". */
+/** Use the same clock as the other reports. Disclose why we fell back to UTC. */
 function formatRtpExportMoment(value: string | null | undefined, calendar: RtpExportCalendar): string {
-  return value ? formatWorkspaceRecordTime(value, calendar) : "Not set";
+  if (!value) return "Not set";
+  const printed = formatEvidenceTimestamp(value, calendar?.timeZone);
+  if (!calendar) return printed + " (workspace calendar unavailable)";
+  return calendar.source === "utc_fallback" ? printed + " (no workspace time zone set)" : printed;
 }
 
-/**
- * The public review window on the workspace calendar, with the zone named once.
- *
- * Both ends are instants a planner typed in local time. Printed as a day in
- * the server's zone, a review closing at 11:59 pm Pacific on May 20 read as
- * May 21 on the hosted site.
- */
+/** Name the zone at both ends. A window can span a daylight saving change. */
 function formatRtpReviewWindow(
   openAt: string | null | undefined,
   closeAt: string | null | undefined,
   calendar: RtpExportCalendar
 ): string {
   if (!openAt || !closeAt) return "Not set";
-  const zone = ` (${calendar ? timeZoneInputLabel(calendar) : "UTC, workspace calendar unavailable"})`;
-  const open = formatRtpExportMoment(openAt, calendar);
-  const close = formatRtpExportMoment(closeAt, calendar);
-  return `${open.endsWith(zone) && close.endsWith(zone) ? open.slice(0, -zone.length) : open} to ${close}`;
+  return `${formatEvidenceTimestamp(openAt, calendar?.timeZone)} to ${formatRtpExportMoment(closeAt, calendar)}`;
 }
 
 function formatRtpExportCurrency(value: number | null | undefined): string {
