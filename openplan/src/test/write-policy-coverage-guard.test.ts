@@ -334,7 +334,6 @@ const UNVERIFIED_CALLER_WRITES: Record<string, number> = {
   "src/app/api/models/[modelId]/runs/[modelRunId]/route.ts": 2,
   "src/app/api/models/[modelId]/runs/route.ts": 15,
   "src/app/api/plans/[planId]/route.ts": 1,
-  "src/app/api/programs/[programId]/route.ts": 1,
   // 1 -> 0 (2026-08-05): the DELETE handler was the last blind write here. It
   // ran `.delete().eq("id", …)` and tested only `.error`, so a delete that
   // matched ZERO rows — the shape PostgREST reports with `error: null` — was
