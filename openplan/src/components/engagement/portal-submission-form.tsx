@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PortalRecoveryCopy, PortalPriorReceipt, type PriorReceipt, type RecoveryMessage } from "./portal-recovery-copy";
 import { Textarea } from "@/components/ui/textarea";
+import { PublicSubscribeForm } from "./public-subscribe-form";
 import { cn } from "@/lib/utils";
 import { parseEngagementGeometry } from "@/lib/engagement/geometry";
 import { ENGAGEMENT_PHOTO_MAX_BYTES } from "@/lib/engagement/photo";
@@ -149,6 +150,7 @@ export function PortalSubmissionForm({
   acceptingSubmissions,
   categories,
   demographicsEnabled,
+  emailUpdatesAvailable = false,
   translator,
   place,
   parentItemId = null,
@@ -162,6 +164,11 @@ export function PortalSubmissionForm({
   acceptingSubmissions: boolean;
   categories: PortalFormCategory[];
   demographicsEnabled: boolean;
+  /**
+   * Offer email updates under the receipt. Only the map surfaces set it: the
+   * About page already carries the same box.
+   */
+  emailUpdatesAvailable?: boolean;
   /** The participant's language. Every string below comes through it. */
   translator: PortalTranslator;
   place: PortalFormPlace;
@@ -599,6 +606,11 @@ export function PortalSubmissionForm({
         <Button type="button" variant="outline" className="h-auto min-h-11 max-w-full whitespace-normal [overflow-wrap:anywhere]" onClick={resetForm}>
           {t("portal.shareAnother")}
         </Button>
+        {emailUpdatesAvailable && !previewMode ? (
+          <div className="border-t border-border/60 pt-4 text-start">
+            <PublicSubscribeForm shareToken={shareToken} translator={translator} />
+          </div>
+        ) : null}
       </div>
     );
   }

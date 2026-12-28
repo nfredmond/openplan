@@ -45,6 +45,7 @@ export function PublicMapSidebar({
   acceptingSubmissions,
   categories,
   demographicsEnabled,
+  emailUpdatesAvailable = false,
   translator,
   geometry,
   onClearGeometry,
@@ -60,6 +61,7 @@ export function PublicMapSidebar({
   acceptingSubmissions: boolean;
   categories: SidebarCategory[];
   demographicsEnabled: boolean;
+  emailUpdatesAvailable?: boolean;
   translator: PortalTranslator;
   /** What the resident drew on the stage, owned by the shell so the map and the rail agree. */
   geometry: EngagementGeometry | null;
@@ -78,6 +80,7 @@ export function PublicMapSidebar({
       acceptingSubmissions={acceptingSubmissions}
       categories={categories}
       demographicsEnabled={demographicsEnabled}
+      emailUpdatesAvailable={emailUpdatesAvailable}
       translator={translator}
       place={{
         source: "stage",

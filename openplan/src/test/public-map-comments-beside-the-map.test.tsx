@@ -200,6 +200,7 @@ describe("the colour a topic is drawn in", () => {
         ],
         readFailures: { comments: false, categories: false, closeLoop: false, project: false },
         demographicsEnabled: false,
+        emailUpdatesAvailable: true,
         mapFraming: resolvePortalMapFraming({}),
         contextLayers: null,
       },
@@ -207,6 +208,7 @@ describe("the colour a topic is drawn in", () => {
 
     const props = buildPortalMapShellProps(bundle, { env: {} });
     const byId = Object.fromEntries(props.items.map((item) => [item.id, item]));
+    expect(props.emailUpdatesAvailable).toBe(true);
 
     expect(byId.crossing.color).toBe(PARTICIPANT_CATEGORY_PALETTE[0]);
     expect(byId.transit.color).toBe("#123456");
