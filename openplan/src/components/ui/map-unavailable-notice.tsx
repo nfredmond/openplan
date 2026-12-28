@@ -46,7 +46,7 @@ export function MapUnavailableNotice({
   id?: string;
   /** The public portal supplies translated text and specific startup diagnostics. */
   message?: string;
-  operatorDetail?: React.ReactNode;
+  operatorDetail?: string;
   stillWorks?: string;
   unusableToken?: boolean;
   cause?: MapUnavailableCause;
@@ -73,7 +73,9 @@ export function MapUnavailableNotice({
       <OperatorDetail summary="Details for the site administrator">
         {/* Written inline, inside the disclosure, so the build-notes guard can
             see that this is where the variable name lives. */}
-        {operatorDetail ?? (cause === "cannot_start" ? (
+        {operatorDetail ? (
+          <p>{operatorDetail}</p>
+        ) : cause === "cannot_start" ? (
           <p>
             The map library did not start in this browser. MapLibre needs WebGL2 and Mapbox needs
             WebGL; either may be turned off or unsupported. The browser console holds the exact error.
@@ -87,7 +89,7 @@ export function MapUnavailableNotice({
             Maps that can draw without a key use a MapLibre style named in
             NEXT_PUBLIC_OPENPLAN_MAP_STYLE_URL instead; see docs/SELF_HOSTING.md.
           </p>
-        ))}
+        )}
       </OperatorDetail>
     </div>
   );

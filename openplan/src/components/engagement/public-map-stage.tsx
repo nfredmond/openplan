@@ -1237,6 +1237,13 @@ export function PublicMapStage({
     items.some(hasEngagementLocation) ||
     (contextLayers?.layers ?? []).some((layer) => Boolean(layer.bbox));
 
+  const mapOperatorDetail =
+    mapUnavailable === "no-background"
+      ? "This site offers no map background, so no map can be drawn. Check OPENPLAN_PUBLIC_BASEMAPS (every id it names is one OpenPlan does not know) or unset it to use the default set."
+      : MAP_ENGINE === "maplibre"
+        ? "The map style in NEXT_PUBLIC_OPENPLAN_MAP_STYLE_URL did not load, or the map library itself did not. Check that the style address opens in a browser, and that its tile, font and sprite hosts are listed in OPENPLAN_MAP_EXTRA_ORIGINS when they differ from the style's own host. A browser without WebGL2 cannot start MapLibre at all. The browser console holds the exact error."
+        : "Mapbox reported an error loading the map background, or it never arrived. The usual causes are an access token that has been revoked, restricted to another site's URL, or scoped without styles:read, and a network that blocks api.mapbox.com. The browser console holds Mapbox's own message.";
+
   const showUnframedNotice = !mapUnavailable && !hasSomethingToShow && !unframedNoticeDismissed;
 
   return (
@@ -1405,28 +1412,7 @@ export function PublicMapStage({
             className="max-w-md"
             title={t("portal.mapMissingTitle")}
             message={t("portal.mapMissingBody")}
-            operatorDetail={mapUnavailable === "no-background" ? (
-                <p>
-                  This site offers no map background, so no map can be drawn. Check
-                  OPENPLAN_PUBLIC_BASEMAPS (every id it names is one OpenPlan does not know) or unset it
-                  to use the default set.
-                </p>
-              ) : MAP_ENGINE === "maplibre" ? (
-                <p>
-                  The map style in NEXT_PUBLIC_OPENPLAN_MAP_STYLE_URL did not load, or the map library
-                  itself did not. Check that the style address opens in a browser, and that its tile, font
-                  and sprite hosts are listed in OPENPLAN_MAP_EXTRA_ORIGINS when they differ from the
-                  style&apos;s own host. A browser without WebGL2 cannot start MapLibre at all. The browser
-                  console holds the exact error.
-                </p>
-              ) : (
-                <p>
-                  Mapbox reported an error loading the map background, or it never arrived. The usual causes
-                  are an access token that has been revoked, restricted to another site&apos;s URL, or scoped
-                  without styles:read, and a network that blocks api.mapbox.com. The browser console holds
-                  Mapbox&apos;s own message.
-                </p>
-              )}
+            operatorDetail={mapOperatorDetail}
           />
         </div>
       ) : null}
