@@ -144,6 +144,18 @@ describe("subtotals never treat an unpriced project as zero", () => {
     );
 
     expect(screen.getByText("No cost recorded")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Add the plan cost/ })).toBeNull();
+  });
+
+  it("takes a person who may change the plan to where the cost is entered", () => {
+    render(
+      <RtpProgrammeLists cycleId="cycle-1" bands={BANDS} readFailed={false} entries={[entry({ id: "a", estimatedCost: null })]} addProjects={<button>Add projects</button>} />
+    );
+
+    expect(screen.getByRole("link", { name: /Add the plan cost for/ })).toHaveAttribute(
+      "href",
+      expect.stringMatching(/^\/projects\/[^/]+#project-rtp-cycle$/)
+    );
   });
 });
 
