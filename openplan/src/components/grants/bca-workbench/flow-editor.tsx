@@ -1,3 +1,4 @@
+import { focusInvalidAmount } from "@/components/ui/money-field";
 import type { BcaDocument, BcaFlow } from "@/lib/bca/workbench/schema";
 import { BCA_CATEGORIES, BCA_UNITS } from "@/lib/bca/workbench/schema";
 import {
@@ -86,7 +87,10 @@ export function BcaFlowEditor({
           <select
             className={selectClass}
             value={flow.unit}
-            onChange={(e) => set("unit", e.target.value as BcaFlow["unit"])}
+            onChange={(e) => {
+              if (focusInvalidAmount(e.currentTarget.closest("section"))) return;
+              set("unit", e.target.value as BcaFlow["unit"]);
+            }}
           >
             {BCA_UNITS.map((c) => (
               <option key={c}>{c}</option>
@@ -104,11 +108,13 @@ export function BcaFlowEditor({
           onChange={(v) => set("endYear", v ?? 0)}
         />
         <NumberField
+          money={flow.unit === "dollar" && "cents"}
           label="No Build quantity"
           value={flow.noBuild}
           onChange={(v) => set("noBuild", v)}
         />
         <NumberField
+          money={flow.unit === "dollar" && "cents"}
           label="Build quantity"
           value={flow.build}
           onChange={(v) => set("build", v)}
@@ -119,6 +125,7 @@ export function BcaFlowEditor({
           onChange={(v) => set("annualization", v)}
         />
         <NumberField
+          money="unitRate"
           label="Dollars per quantity unit"
           value={flow.unitValue}
           onChange={(v) => set("unitValue", v)}
@@ -296,6 +303,7 @@ export function BcaFlowEditor({
                     unitValue: "Unit value override",
                   }[key]
                 }
+                money={key === "unitValue" ? "unitRate" : key !== "year" && flow.unit === "dollar" && "cents"}
                 value={row[key]}
                 onChange={(v) =>
                   set(

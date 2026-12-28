@@ -92,9 +92,21 @@ describe("BcaScreeningBody", () => {
     setInput("Annual commuter person-hours saved", "20000");
 
     const issues = screen.getByTestId("bca-input-issues");
-    expect(issues.textContent).toContain("Capital cost is not a number.");
+    expect(issues.textContent).toContain("Give the capital cost in dollars and cents");
     expect(screen.queryByTestId("bca-determination")).toBeNull();
   });
+
+  it.each(["Capital cost in dollars", "Annual operations and maintenance cost", "Other annual benefit in dollars"])(
+    "keeps unclear grouping in %s and blocks a result",
+    (label) => {
+      render(<BcaScreeningBody projects={PROJECTS} canSave />);
+      setInput(label, "$1,00");
+      setInput("Annual commuter person-hours saved", "20000");
+      expect(screen.getByLabelText(label)).toHaveValue("$1,00");
+      expect(screen.getByTestId("bca-input-issues")).toHaveTextContent("1,250.50");
+      expect(screen.queryByTestId("bca-determination")).toBeNull();
+    }
+  );
 
   it("accepts natural currency formatting with commas and a dollar sign", () => {
     render(<BcaScreeningBody projects={PROJECTS} canSave />);

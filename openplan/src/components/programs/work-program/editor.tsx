@@ -3,6 +3,7 @@ import { WorkProgramWorkflow } from "./workflow";
 import { WorkProgramComparison } from "./comparison";
 import { WorkProgramExports } from "./exports";
 import { useEffect, useRef, useState } from "react";
+import { focusInvalidAmount } from "@/components/ui/money-field";
 import { Button } from "@/components/ui/button";
 import { reconcileWorkProgram, workProgramDraftSchema, type WorkProgramDraft, type WorkProgramElement } from "@/lib/programs/work-program/schema";
 import { proposeSourceElement } from "@/lib/programs/work-program/source-review";
@@ -73,12 +74,7 @@ export function WorkProgramEditor({ programId, workspaceId, userId, agency, init
   const proposal = useRef<HTMLFieldSetElement>(null);
   const [reload, setReload] = useState(0);
   function amountsReady() {
-    const invalid = proposal.current?.querySelector<HTMLInputElement>('input[aria-invalid="true"]');
-    if (!invalid) return true;
-    for (let parent = invalid.parentElement; parent; parent = parent.parentElement) {
-      if (parent instanceof HTMLDetailsElement) parent.open = true;
-    }
-    invalid.focus();
+    if (!focusInvalidAmount(proposal.current)) return true;
     setMessage("Check the amount before continuing.");
     return false;
   }

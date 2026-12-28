@@ -28,6 +28,27 @@ it("keeps unfinished edits and all evidence through unmount and reload", async (
   fireEvent.change(screen.getByLabelText("Analysis title"), {target:{value:"Repaired title"}});
   expect(screen.getByRole("button", {name:"Save a version"})).toBeEnabled();
 });
+it("holds a dollar edit through other changes and saves only unambiguous amounts and rates", () => {
+  const doc = reviewBcaProjectPlace(exampleBcaDocument(project), bcaProjectPlace());
+  sessionStorage.setItem(key, JSON.stringify({document:doc,pending:null}));
+  render(<BcaWorkbench {...props}/>);
+  fireEvent.click(screen.getByRole("button", {name:"Benefits and costs"}));
+  const amount = screen.getAllByLabelText("Build quantity")[0];
+  const save = screen.getByRole("button", {name:"Save a version"});
+  fireEvent.change(amount, {target:{value:"$1,00"}});
+  fireEvent.change(screen.getByLabelText("Benefits not monetized"), {target:{value:"Review pending"}});
+  expect(amount).toHaveValue("$1,00");
+  expect(save).toBeDisabled();
+  expect(screen.getByRole("button", {name:"Download analysis package"})).toBeDisabled();
+  expect(screen.getByRole("button", {name:"Results and review"})).toBeDisabled();
+  fireEvent.change(amount, {target:{value:"$1,000,000.25"}});
+  fireEvent.change(screen.getAllByLabelText("Dollars per quantity unit")[1], {target:{value:"$0.0125"}});
+  const draft = JSON.parse(sessionStorage.getItem(key)!).document;
+  expect(draft.flows[0].build).toBe(1000000.25);
+  expect(draft.flows[1].unitValue).toBe(0.0125);
+  expect(draft.qualitativeBenefits).toBe("Review pending");
+  expect(save).toBeEnabled();
+});
 it("retains invalid year edits but rejects malformed nested shapes", () => {
   const doc = exampleBcaDocument(project);
   doc.endYear = 1900;
