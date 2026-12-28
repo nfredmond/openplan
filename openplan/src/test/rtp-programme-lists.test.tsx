@@ -233,7 +233,7 @@ describe("the project's own funding is labelled as a different question", () => 
   it("says the funding need is not set instead of $0 still to raise", () => {
     const unset = buildProjectFundingStackSummary(null, []);
     render(
-      <RtpProgrammeLists
+      <RtpProgrammeLists cycleId="cycle-1"
         bands={BANDS}
         readFailed={false}
         entries={[
