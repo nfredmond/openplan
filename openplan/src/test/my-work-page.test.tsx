@@ -198,6 +198,7 @@ describe("/my-work page wiring", () => {
     expect(element.type).toBe(MyWorkBoard);
     expect(element.props.roster).toBe(roster);
     expect(element.props.isViewer).toBe(false);
+    expect(loadMyWorkMock.mock.calls.at(-1)?.[1]).toMatchObject({ readOnly: false });
 
     // VARY THE BINDING on the role too.
     loadWorkspaceContextMock.mockResolvedValue({
@@ -206,6 +207,7 @@ describe("/my-work page wiring", () => {
     });
     const viewerElement = await renderPage();
     expect(viewerElement.props.isViewer).toBe(true);
+    expect(loadMyWorkMock.mock.calls.at(-1)?.[1]).toMatchObject({ readOnly: true });
   });
 
   it("hands cross-workspace decision-package obligations to the visible board", async () => {
@@ -275,6 +277,37 @@ describe("/my-work page wiring", () => {
     expect(loadOtherWorkspaceDecisionPackageWorkMock).not.toHaveBeenCalled();
     // And no service-role client is created for a caller with no workspace.
     expect(createServiceRoleClientMock).not.toHaveBeenCalled();
+  });
+
+  it("starts every read at once and holds only the queue for the roster and the calendar", async () => {
+    const started: string[] = [];
+    const release: Record<string, (value?: unknown) => void> = {};
+    const hold = (name: string, answer: unknown) => () =>
+      new Promise((resolve) => {
+        started.push(name);
+        release[name] = () => resolve(answer);
+      });
+    loadRosterMock.mockImplementation(hold("roster", { ok: true, members: [] }));
+    loadParticipantWorkMock.mockImplementation(hold("participant", { rows: [], complete: true }));
+    loadOtherWorkspaceDecisionPackageWorkMock.mockImplementation(
+      hold("other", { workspaces: [], reads: new ReadFailureLog() })
+    );
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+    const page = renderPage();
+    await settle();
+    expect([...started].sort()).toEqual(["other", "participant", "roster"]);
+    expect(workspaceReads).toHaveLength(1);
+    // The calendar has answered. Without the roster the queue would misname teammates' work.
+    expect(loadMyWorkMock).not.toHaveBeenCalled();
+
+    release.roster();
+    await settle();
+    expect(loadMyWorkMock).toHaveBeenCalledTimes(1);
+
+    release.participant();
+    release.other();
+    expect((await page).type).toBe(MyWorkBoard);
   });
 
   it("sends a signed-out visitor to sign in", async () => {

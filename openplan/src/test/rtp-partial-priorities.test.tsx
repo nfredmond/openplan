@@ -48,6 +48,7 @@ vi.mock("@/lib/supabase/server", () => ({
 vi.mock("next/navigation", () => ({
   notFound: () => { throw new Error("notFound"); },
   redirect: () => { throw new Error("redirect"); },
+  useRouter: () => ({ refresh: vi.fn() }),
 }));
 vi.mock("@/app/(app)/rtp/[rtpCycleId]/_components/rtp-cycle-record-for-request", () => ({
   loadRtpCycleRecordForRequest: async () => ({
@@ -125,6 +126,13 @@ describe("partial ratings on the public portfolio", () => {
     expect(screen.getByText(/No priority tiers or average are available/)).toBeInTheDocument();
     expect(screen.getByText("Saved rationale for unrated")).toBeInTheDocument();
     expect(screen.queryByText(/average score/i)).toBeNull();
+  });
+
+  it("links the plan document without calling an adopted plan a draft", async () => {
+    rows.rtp_cycles = { ...cycle, status: "adopted" };
+    await renderPublic();
+    expect(screen.getByRole("link", { name: "Read the full plan" }).getAttribute("href")).toBe(`/plan/${TOKEN}/document`);
+    expect(screen.queryByText(/full draft plan/i)).toBeNull();
   });
 
   it("keeps the share gate and workspace scope when partial scores are present", async () => {

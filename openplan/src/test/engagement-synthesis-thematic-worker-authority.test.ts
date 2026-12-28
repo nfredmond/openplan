@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { synthesisThematicAuthorityFixture as fixture } from "./fixtures/engagement/synthesis-thematic-authority";
+import { synthesisThematicAuthorityCase as fixture } from "./fixtures/engagement/synthesis-thematic-authority";
 import { sourceHash as hash } from "./fixtures/engagement/synthesis-source";
 
 
@@ -128,6 +128,19 @@ describe("thematic scheduler historical authority", () => {
   it.each(["inputCount", "outputBytes"])("refuses empty historical input %s", async field => {
     const f = await fixture(); f.inputSealRow.manifest_text = JSON.stringify({ ...JSON.parse(f.inputSealRow.manifest_text), [field]: 0 });
     f.resealInputCustody(); await expect(f.load()).rejects.toThrow();
+  });
+  it("gives each case its own rows, switches and abort signal over one frozen replay", async () => {
+    const first = await fixture();
+    first.grant.intent_sha256 = "0".repeat(64); first.sealRow.receipt_sha256 = "0".repeat(64); first.grantIntent.maxAttempts = 0;
+    first.options.failTable = "engagement_synthesis_generation_plans"; first.controller.abort();
+    await expect(first.load()).rejects.toThrow();
+    const second = await fixture();
+    expect(second.plan).toBe(first.plan);
+    expect(second.options.failTable).toBe(""); expect(second.controller.signal.aborted).toBe(false);
+    expect(await second.load()).toMatchObject({ grant: second.grant, headerSha256: second.plan.headerSha256, authorization: second.grantIntent });
+    expect(second.trace).toHaveLength(6); expect(first.trace).toHaveLength(0);
+    expect(() => { second.plan.header.taskCount = 0; }).toThrow(TypeError);
+    expect(() => { second.f.scope.requestId = randomUUID(); }).toThrow(TypeError);
   });
   it("stops after an interrupted immutable identity read", async () => {
     const f = await fixture(); f.options.abortTable = "engagement_synthesis_generation_plan_seals";

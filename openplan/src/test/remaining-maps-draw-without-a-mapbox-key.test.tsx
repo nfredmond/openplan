@@ -365,6 +365,34 @@ describe("traffic volume map", () => {
     expectMapbox(lastFakeMap(), MAPBOX_DARK);
   });
 
+  it("names the run and says when only the busiest links are drawn", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({ ...NETWORK, metadata: { maxVolume: 1200, linksAvailable: 6400 } })));
+    const { TrafficVolumeMap } = await import("@/components/models/traffic-volume-map");
+    render(<TrafficVolumeMap geojsonUrl="/api/models/m/runs/r/volumes" runLabel="Baseline · Dec 1, 2026" />);
+    expect(screen.getByText("Baseline · Dec 1, 2026")).toBeInTheDocument();
+    loadMap(await waitForMap());
+    expect(await screen.findByText(/The busiest 1 of 6,400 road links/)).toBeInTheDocument();
+  });
+
+  it("drops a slow answer for a run that is no longer chosen", async () => {
+    let answer: (response: Response) => void = () => undefined;
+    const slow = vi.fn((url: string, init?: RequestInit) => {
+      void url; void init;
+      return new Promise<Response>((resolve) => { answer = resolve; });
+    });
+    vi.stubGlobal("fetch", slow);
+    const { TrafficVolumeMap } = await import("@/components/models/traffic-volume-map");
+    const view = render(<TrafficVolumeMap geojsonUrl="/api/models/m/runs/older/volumes" />);
+    const first = await waitForMap();
+    loadMap(first);
+    expect(slow).toHaveBeenCalledTimes(1);
+    view.rerender(<TrafficVolumeMap geojsonUrl="/api/models/m/runs/newer/volumes" />);
+    expect(slow.mock.calls[0][1]?.signal?.aborted).toBe(true);
+    await act(async () => { answer(jsonResponse(NETWORK) as Response); });
+    expect(first.layerIds()).toEqual([]);
+    expect(screen.queryByText(/road links/)).toBeNull();
+  });
+
   it("with neither, shows the shared notice instead of an error line", async () => {
     useNeitherEngine();
     await renderMap();
@@ -481,7 +509,7 @@ describe("participation heat map", () => {
   it("keeps the Mapbox style when a key is set", async () => {
     useMapboxKey();
     await renderMap();
-    expectMapbox(lastFakeMap(), MAPBOX_DARK);
+    expectMapbox(await waitForMap(), MAPBOX_DARK);
   });
 
   it("says the browser could not start it when MapLibre fails", async () => {
