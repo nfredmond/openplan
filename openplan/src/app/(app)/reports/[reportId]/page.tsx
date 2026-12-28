@@ -885,7 +885,7 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
           .from("project_meetings")
           .select("id, title, meeting_at, created_at")
           .eq("project_id", report.project_id)
-          .order("updated_at", { ascending: false })
+          .order("meeting_at", { ascending: false, nullsFirst: false })
       : Promise.resolve({ data: [], error: null }),
     loadLatestProjectSafetyIngest(
       supabase as unknown as ReportSafetyFreshnessSupabaseLike,

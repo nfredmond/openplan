@@ -2186,6 +2186,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     expect(
       screen.getByText(/Downtown alternatives: Mar 28, 2026.*Mar 28, 2026/i)
     ).toBeInTheDocument();
+    expect(meetingsOrderMock).toHaveBeenCalledWith("meeting_at", { ascending: false, nullsFirst: false });
     expect(
       screen.getByText(/Deliverables: 2 -> 3\./i)
     ).toBeInTheDocument();

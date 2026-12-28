@@ -1583,7 +1583,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
         .from("project_meetings")
         .select("id, title, notes, meeting_at, created_at")
         .eq("project_id", report.project_id)
-        .order("updated_at", { ascending: false })
+        .order("meeting_at", { ascending: false, nullsFirst: false })
         .limit(8),
       // THESE FOUR ARE NO LONGER OPTIONAL, and the reason is the sibling branch:
       // the RTP packet reads the same four tables and refuses on any failure,

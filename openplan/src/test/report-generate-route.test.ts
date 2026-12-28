@@ -3010,6 +3010,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
     expect(generatedHtml).toContain("Grant match exposure");
     expect(generatedHtml).toContain("Signal timing conflict");
     expect(generatedHtml).toContain("Advance quick-build crosswalk package");
+    expect(meetingsOrderMock).toHaveBeenCalledWith("meeting_at", { ascending: false, nullsFirst: false });
     expect(generatedHtml).toContain("Operations review");
     expect(generatedHtml).toContain('href="https://plans.example.gov/projects/44444444-4444-4444-8444-444444444444#project-deliverables');
     expect(generatedHtml).toContain('href="https://plans.example.gov/projects/44444444-4444-4444-8444-444444444444#project-risks');
