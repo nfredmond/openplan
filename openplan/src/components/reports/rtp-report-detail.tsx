@@ -617,7 +617,7 @@ export function RtpReportDetail({
             <div className="module-section-header">
               <div className="module-section-heading">
                 <h2 className="module-section-title">Public comments and responses</h2>
-                <p className="module-section-description">Campaigns and comments on this plan now.</p>
+                <p className="module-section-description">Public engagement and comments on this plan now.</p>
               </div>
             </div>
             <div className="rounded-[0.5rem] border border-border/70 bg-muted/25 px-4 py-4">

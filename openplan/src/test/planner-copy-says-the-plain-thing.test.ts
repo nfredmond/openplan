@@ -201,12 +201,13 @@ function collectCopy(): string[] {
  * 0 is the assertion that it stays gone.
  */
 const BASELINE: Readonly<Record<string, number>> = {
-  artifact: 20,
+  // 12 on 2026-12-28: the report pages say "file" and no longer print record ids.
+  artifact: 12,
   attribute: 3,
   basemap: 2,
   // 22 on 2026-12-25: a draft request can now be edited, and its form has the same
   // "Billing basis" field as the form that records one.
-  basis: 22,
+  basis: 20,
   bootstrap: 0,
   cadence: 1,
   campaign: 49,
@@ -219,27 +220,27 @@ const BASELINE: Readonly<Record<string, number>> = {
   geometry: 9,
   "governance hold": 2,
   ingest: 6,
-  input: 30,
+  input: 29,
   intake: 2,
   lane: 0,
   legible: 1,
   migration: 0,
   mode: 10,
   "moderation queue": 1,
-  operator: 28,
+  operator: 26,
   // M2d.3 uses Nathaniel's requested reimbursement packet terminology for retained funder files.
-  packet: 72,
+  packet: 66,
   payload: 2,
   populate: 1,
   posture: 9,
   preset: 7,
   provenance: 6,
-  readiness: 26,
+  readiness: 25,
   // Safety must distinguish crash records from people killed or injured.
   // 232 on 2026-11-02, not new copy: an `&mdash;` in rtp-horizon-band-editor.tsx
   // put a `;` in that paragraph, so LOOKS_LIKE_CODE skipped it. Without the dash
   // the scan reads it, and its two uses ("nowhere to record revenue") are the verb.
-  record: 210,
+  record: 208,
   registry: 6,
   resolve: 2,
   scaffold: 3,

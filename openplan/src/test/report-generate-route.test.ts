@@ -3109,8 +3109,9 @@ describe("POST /api/reports/[reportId]/generate", () => {
     // so it must not borrow the whole-plan export's "not examined" answer — the
     // same falsehood in the other direction. The answer is staff review, so it
     // lives in the saved record and not in the document.
-    const review = artifactsInsertMock.mock.calls.at(-1)?.[0]?.metadata_json?.sourceContext?.publicReviewSummary;
-    expect(review?.detail).toContain("1 packet record (1 generated)");
+    expect(artifactsInsertMock.mock.calls.at(-1)?.[0]?.metadata_json?.sourceContext).toMatchObject({
+      publicReviewSummary: { detail: expect.stringContaining("1 packet record (1 generated)") },
+    });
     expect(html).not.toContain("packet record");
   });
 
