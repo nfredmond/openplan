@@ -138,6 +138,7 @@ export function buildProjectControlsSummary(
   const openMilestones = milestoneRows.filter((item) => item.status !== "complete");
   const pendingSubmittals = submittalRows.filter((item) => submittalHolder(item.status) !== "closed");
   // A sent packet is with its reviewer: still open, never overdue or next to prepare.
+  const returned = pendingSubmittals.find((item) => submittalHolder(item.status) === "returned");
   const ourSubmittals = pendingSubmittals.filter((item) => submittalHolder(item.status) === "ours");
   const activeInvoices = invoiceRows.filter((item) => !["paid", "rejected"].includes(item.status ?? "draft"));
   const overdueMilestoneCount = openMilestones.filter((item) => isPast(item.target_date, now)).length;
@@ -369,6 +370,14 @@ export function buildProjectControlsSummary(
                     tone: "info" as const,
                     targetId: PROJECT_CONTROL_TARGET_IDS.report,
                     targetRowId: recommendedReportRowId,
+                  }
+              : returned
+                ? {
+                    label: "Revise and resubmit",
+                    detail: `${returned.title} was returned for revision. Confirm when to send it again.`,
+                    tone: "warning" as const,
+                    targetId: PROJECT_CONTROL_TARGET_IDS.submittal,
+                    targetRowId: buildProjectControlRowTargetId("submittal", returned.id),
                   }
               : nextSubmittal
                 ? {

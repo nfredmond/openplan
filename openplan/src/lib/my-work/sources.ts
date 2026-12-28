@@ -405,6 +405,35 @@ const submittalsSource: MyWorkSource = {
     }),
 };
 
+// Read separately so the original send date cannot hide a revision behind
+// the dashboard date bounds or take a place under the deadline cap.
+const returnedSubmittalsSource: MyWorkSource = {
+  ...submittalsSource,
+  id: "returned_submittals",
+  label: "Returned submittals",
+  readLabel: "returned submittals",
+  block: "undated",
+  orderColumn: "updated_at",
+  orderAscending: false,
+  staticFilters: [{ kind: "eq", column: "status", value: "revise_and_resubmit" }],
+  toItems: (rows) => rows.map((row) => ({
+    sourceId: "returned_submittals",
+    block: "undated",
+    id: String(row.id),
+    title: asString(row.title) ?? "(untitled submittal)",
+    projectId: asString(row.project_id),
+    projectName: asString(embedded(row.projects)?.name) ?? PROJECT_UNAVAILABLE,
+    dueOn: null,
+    isOverdue: false,
+    ...assigneeKey(row),
+    ownerLabel: null,
+    badge: { label: "Returned for revision", tone: "warning" },
+    detail: "Revise and resubmit the packet.",
+    href: projectHref(asString(row.project_id), `project-submittal-${row.id}`),
+    dedupKey: null,
+  })),
+};
+
 // ── 4. Issues — NO date column exists, so they get their own block ──────────
 
 const issuesSource: MyWorkSource = {
@@ -1454,6 +1483,7 @@ export const MY_WORK_SOURCES: readonly MyWorkSource[] = [
   deliverablesSource,
   milestonesSource,
   submittalsSource,
+  returnedSubmittalsSource,
   issuesSource,
   stageGateHoldsSource,
   engagementModerationSource,

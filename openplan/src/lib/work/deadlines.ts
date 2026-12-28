@@ -196,14 +196,14 @@ export function milestonePriority(
   return 3;
 }
 
-/** Who holds a submittal now: this agency, its reviewer, or nobody (accepted). */
-export type SubmittalHolder = "ours" | "reviewer" | "closed";
+/** Who holds a submittal now: this agency (first send or revision), its reviewer, or nobody. */
+export type SubmittalHolder = "ours" | "returned" | "reviewer" | "closed";
 
 /** The `project_submittals.status` CHECK (20260321000033), by who holds the packet. */
 const SUBMITTAL_HOLDER_BY_STATUS: ReadonlyMap<string, SubmittalHolder> = new Map([
   ["draft", "ours"],
   ["internal_review", "ours"],
-  ["revise_and_resubmit", "ours"],
+  ["revise_and_resubmit", "returned"],
   ["submitted", "reviewer"],
   ["accepted", "closed"],
 ]);
@@ -213,7 +213,8 @@ const SUBMITTAL_HOLDER_BY_STATUS: ReadonlyMap<string, SubmittalHolder> = new Map
  *
  * A due date is the day the packet must be sent. Once it is sent the packet
  * is with the reviewer, and a passed due date no longer means this agency is
- * late. A missing or unknown status is still this agency's, so a record is
+ * late. A returned packet needs revision but has no new deadline.
+ * A missing or unknown status is still this agency's, so a record is
  * never dropped from the overdue count by a status this file has not learned.
  */
 export function submittalHolder(status: string | null | undefined): SubmittalHolder {

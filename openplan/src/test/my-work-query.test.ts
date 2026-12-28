@@ -217,7 +217,7 @@ describe("my work — the union read", () => {
     const db = buildDb();
     db.project_submittals.find((row) => row.id === "s-sent")!.status = "revise_and_resubmit";
     const returned = (await load({ db })).result.items.find((item) => item.id === "s-sent");
-    expect(returned).toMatchObject({ isOverdue: true, badge: { label: "Submittal overdue", tone: "danger" } });
+    expect(returned).toMatchObject({ block: "undated", dueOn: null, isOverdue: false, badge: { label: "Returned for revision", tone: "warning" } });
   });
 
   it("does not let a sent submittal take a place under the per-source cap", async () => {

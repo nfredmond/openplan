@@ -21,11 +21,11 @@ function withSubmittal(status: string | null, extra: Array<Record<string, unknow
 
 describe("who holds a submittal", () => {
   it("is this agency until the packet is sent, the reviewer after, and nobody once accepted", () => {
-    expect(["draft", "internal_review", "revise_and_resubmit"].map(submittalHolder)).toEqual(["ours", "ours", "ours"]);
+    expect(["draft", "internal_review", "revise_and_resubmit"].map(submittalHolder)).toEqual(["ours", "ours", "returned"]);
     expect(submittalHolder("submitted")).toBe("reviewer");
     expect(submittalHolder("accepted")).toBe("closed");
     // The deadline reads filter on exactly the statuses that are not ours.
-    expect([...SUBMITTAL_STATUSES_NOT_OURS].sort()).toEqual(["accepted", "submitted"]);
+    expect([...SUBMITTAL_STATUSES_NOT_OURS].sort()).toEqual(["accepted", "revise_and_resubmit", "submitted"]);
   });
 
   it("keeps a missing or unknown status with this agency", () => {
@@ -70,7 +70,14 @@ describe("project controls, a sent submittal past its due date", () => {
     expect(summary.deadlineSummary).toMatchObject({ totalCount: 2, overdueCount: 0, upcomingCount: 1, withReviewerCount: 1 });
   });
 
-  it.each(["draft", "internal_review", "revise_and_resubmit", null])("is overdue to send while its status is %s", (status) => {
+  it("keeps a returned packet open without reusing the original deadline", () => {
+    const summary = withSubmittal("revise_and_resubmit");
+    expect(summary).toMatchObject({ pendingSubmittalCount: 1, overdueSubmittalCount: 0, nextSubmittal: null });
+    expect(summary.recommendedNextAction).toMatchObject({ label: "Revise and resubmit", targetRowId: "project-submittal-packet" });
+    expect(summary.deadlineSummary.nextDeadline?.title).toBe("Design review");
+  });
+
+  it.each(["draft", "internal_review", null])("is overdue to send while its status is %s", (status) => {
     const summary = withSubmittal(status);
 
     expect(summary.overdueSubmittalCount).toBe(1);

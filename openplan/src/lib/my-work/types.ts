@@ -53,6 +53,7 @@ export const MY_WORK_SOURCE_IDS = [
   "deliverables",
   "milestones",
   "submittals",
+  "returned_submittals",
   "issues",
   "stage_gate_holds",
   "engagement_moderation",

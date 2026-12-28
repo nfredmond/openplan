@@ -125,6 +125,7 @@ const PERSON_SCOPED_SOURCES: readonly MyWorkSourceId[] = [
   "deliverables",
   "milestones",
   "submittals",
+  "returned_submittals",
   "issues",
 ];
 

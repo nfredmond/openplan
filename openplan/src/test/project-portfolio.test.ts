@@ -402,10 +402,10 @@ describe("the next-deadline column", () => {
     expect(p2?.deadlines.overdueCount).toBe(0);
   });
 
-  it("does not count a sent submittal as next due or overdue", async () => {
+  it.each(["submitted", "revise_and_resubmit"])("does not count a %s submittal as next due or overdue", async (status) => {
     const db = buildDb();
     // Due before NOW. Sent, it is with the reviewer; in draft it is late.
-    db.project_submittals.push({ id: "s-sent", project_id: P2, title: "Sent packet", status: "submitted", due_date: "2026-07-20" });
+    db.project_submittals.push({ id: "s-sent", project_id: P2, title: "Sent packet", status, due_date: "2026-07-20" });
     const sent = (await summarize(db)).summary.rows.find((row) => row.id === P2);
     expect(sent?.deadlines.overdueCount).toBe(0);
     expect(sent?.deadlines.next).toMatchObject({ kind: "submittal", title: "Authorization packet", dueOn: "2026-08-18" });
