@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
+import { formatRecordedMoment, UTC_TIME_ZONE } from "@/lib/time/workspace-calendar";
 import { CloseoutReview } from "./closeout-review";
 import { CloseoutPanel } from "./closeout-panel";
 import { Button } from "@/components/ui/button";
@@ -10,7 +11,7 @@ import type { PeriodReport } from "@/lib/programs/work-program/reporting";
 type Data = { claims: ReimbursementClaim[]; reports: PeriodReport[]; events: ReimbursementEvent[] };
 const buttonClass = "h-auto min-h-10 max-w-full whitespace-normal";
 const blank = (): ReimbursementClaim => ({ id: crypto.randomUUID(), version: 0, state: "draft", current_report_id: null, draft: { reportId: "", title: "", authorityEvidence: "", formEvidence: "", costs: [] } });
-export function ReimbursementPanel({ programId, userId, reports }: { programId: string; userId: string; reports: PeriodReport[] }) {
+export function ReimbursementPanel({ programId, userId, reports, timeZone = UTC_TIME_ZONE }: { programId: string; userId: string; reports: PeriodReport[]; timeZone?: string }) {
  const [historyAvailable, setHistoryAvailable] = useState(false);
  const [data, setData] = useState<Data>({ claims: [], reports: [], events: [] });
  const [claim, setClaim] = useState<ReimbursementClaim>(blank), [note, setNote] = useState(""), [message, setMessage] = useState("");
@@ -79,6 +80,6 @@ export function ReimbursementPanel({ programId, userId, reports }: { programId: 
   {frozen && <p>Current reviewed request: {frozen.snapshot.reimbursement?.reimbursementTotal} {frozen.snapshot.baseline.content_json.currency}. Earlier packet versions are retained history and are not added to this amount.</p>}
   <h4 className="font-semibold">Retained packets and receipts</h4>
   {data.reports.filter(r => r.snapshot.reimbursement?.claimId === claim.id).sort((a, b) => a.version - b.version).map(r => <div className="space-y-3 rounded-lg border p-3" key={r.id}><p>Packet version {r.snapshot.reimbursement!.packetVersion} · {r.id === claim.current_report_id ? "Current retained packet" : "Prior packet"} · requested {r.snapshot.reimbursement!.reimbursementTotal}</p><p className="break-all text-xs">SHA256 {r.snapshot_hash}</p><div className="flex flex-wrap gap-3">{(["pdf", "xlsx"] as const).map(format => { const f = files[`${r.id}:${format}`]; return <div key={format} className="space-y-2"><Button className={buttonClass} variant="outline" onClick={() => artifact(r.id, format, true)}>Prepare packet {format.toUpperCase()}</Button><Button className={buttonClass} variant="ghost" onClick={() => artifact(r.id, format, false)}>Check packet {format.toUpperCase()}</Button>{f && <p role="status">{f.status} {f.error}</p>}{f?.document?.checksum && <Button className={`${buttonClass} hover:bg-background hover:text-foreground`} variant="outline" onClick={async () => { try { await downloadAuthenticatedArtifact(`/api/knowledge-base/documents/${f.document!.id}/download?delivery=authenticated`, `reimbursement-${claim.id}-v${r.snapshot.reimbursement!.packetVersion}.${format}`, f.document!.checksum!); } catch (e) { setMessage(e instanceof Error ? e.message : "Download failed"); } }}>Download packet {format.toUpperCase()}</Button>}</div>; })}</div></div>)}
-  {data.events.filter(e => e.claim_id === claim.id).sort((a, b) => a.sequence - b.sequence).map(e => <p key={e.id} className="text-sm break-words">{e.sequence}. {e.kind} · {e.created_at} · {e.note}</p>)}
- </section><CloseoutReview reports={reports} history={historyAvailable ? data : null}/><CloseoutPanel programId={programId} userId={userId} reports={reports}/></>;
+  {data.events.filter(e => e.claim_id === claim.id).sort((a, b) => a.sequence - b.sequence).map(e => <p key={e.id} className="text-sm break-words">{e.sequence}. {e.kind} · {formatRecordedMoment(e.created_at, timeZone) ?? "time not recorded"} · {e.note}</p>)}
+ </section><CloseoutReview reports={reports} history={historyAvailable ? data : null} timeZone={timeZone}/><CloseoutPanel programId={programId} userId={userId} reports={reports} timeZone={timeZone}/></>;
 }

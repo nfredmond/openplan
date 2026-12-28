@@ -3,13 +3,14 @@ import { z } from "zod";
 import { useEffect, useRef, useState } from "react";
 import { WorkProgramExports } from "./exports";
 import { Button } from "@/components/ui/button";
+import { formatRecordedMoment, UTC_TIME_ZONE } from "@/lib/time/workspace-calendar";
 import { Field, SelectField } from "./fields";
 import { workProgramDifferenceLabel, workProgramDifferenceValue, workflowCommandSchema, workflowKinds, workflowLabels, type WorkflowCommand, type WorkflowData } from "@/lib/programs/work-program/workflow";
 import type { WorkProgramPreparation } from "@/lib/programs/work-program/types";
 
 const reviewFormSchema = workflowCommandSchema.omit({requestId:true,expectedSequence:true,expectedRevision:true,revisionId:true,revisionHash:true}).extend({note:z.string().max(12000)});
-type Props = { programId: string; userId: string; preparation: WorkProgramPreparation; dirty: boolean; canWrite: boolean; documents: { id: string; title: string }[]; onAmendment: () => Promise<void> };
-export function WorkProgramWorkflow({ programId, userId, preparation, dirty, canWrite, documents, onAmendment }: Props) {
+type Props = { programId: string; userId: string; preparation: WorkProgramPreparation; dirty: boolean; canWrite: boolean; documents: { id: string; title: string }[]; onAmendment: () => Promise<void>; timeZone?: string };
+export function WorkProgramWorkflow({ programId, userId, preparation, dirty, canWrite, documents, onAmendment, timeZone = UTC_TIME_ZONE }: Props) {
   const [data, setData] = useState<WorkflowData | null>(null), [message, setMessage] = useState("");
   const [selected, setSelected] = useState(""), [kind, setKind] = useState<WorkflowCommand["kind"]>("submit");
   const [note, setNote] = useState(""), [authority, setAuthority] = useState(""), [scope, setScope] = useState("");
@@ -112,6 +113,6 @@ export function WorkProgramWorkflow({ programId, userId, preparation, dirty, can
       {audience === "public" && <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={publicReviewed} onChange={event => setPublicReviewedFor(event.target.checked ? disclosureIdentity : null)} /><span>I am a workspace administrator and have reviewed this entire revision, its source content and baseline for public disclosure. This prepares a copy; it does not publish online.</span></label>}
       <WorkProgramExports key={`${revision.id}:${data.state.sequence}:${audience}`} programId={programId} revision={revision.revision} packet={{sequence:data.state.sequence,audience,publicReviewed}} />
     </section>}
-    <details><summary>Review and authority history</summary><ol className="space-y-4 pt-3">{data?.events.map(event => <li key={event.id} className="min-w-0 rounded border p-3 text-sm"><p>{event.sequence}. {workflowLabels[event.kind]} · revision {revisionNumber(event.revision_id)}</p><p className="break-words">{event.payload.note}</p><p>{name(event.actor_id)} · recorded {event.created_at}</p>{event.payload.authority && <p>{event.payload.authority} · decision date {event.payload.evidenceDate}. Scope: {event.payload.scope}</p>}<p>{event.payload.visibility === "internal" ? "Internal history" : "Reviewed for public copy"}</p>{event.evidence.map(document => <p key={document.id}><a className="underline" href={`/api/knowledge-base/documents/${document.id}/download?delivery=authenticated`}>{document.title}</a><span className="block break-all text-xs">SHA-256 {document.checksum}</span></p>)}</li>)}</ol></details>
+    <details><summary>Review and authority history</summary><ol className="space-y-4 pt-3">{data?.events.map(event => <li key={event.id} className="min-w-0 rounded border p-3 text-sm"><p>{event.sequence}. {workflowLabels[event.kind]} · revision {revisionNumber(event.revision_id)}</p><p className="break-words">{event.payload.note}</p><p>{name(event.actor_id)} · recorded {formatRecordedMoment(event.created_at, timeZone) ?? "at an unknown time"}</p>{event.payload.authority && <p>{event.payload.authority} · decision date {event.payload.evidenceDate}. Scope: {event.payload.scope}</p>}<p>{event.payload.visibility === "internal" ? "Internal history" : "Reviewed for public copy"}</p>{event.evidence.map(document => <p key={document.id}><a className="underline" href={`/api/knowledge-base/documents/${document.id}/download?delivery=authenticated`}>{document.title}</a><span className="block break-all text-xs">SHA-256 {document.checksum}</span></p>)}</li>)}</ol></details>
   </section>;
 }

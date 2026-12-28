@@ -11,16 +11,17 @@ import { StructuredWorkProgramEditor } from "./structured-editor";
 import { recoverWorkProgramDraft, upgradeWorkProgramDraft } from "@/lib/programs/work-program/draft-recovery";
 import { reconcileStructuredWorkProgram } from "@/lib/programs/work-program/reconciliation";
 import { selectWorkProgramSources, workProgramCoverage } from "@/lib/programs/work-program/source-review";
+import { formatRecordedMoment, UTC_TIME_ZONE } from "@/lib/time/workspace-calendar";
 import { Field, SelectField } from "./fields";
 import { WorkProgramSources } from "./sources";
 import { WorkProgramElementEditor } from "./element-editor";
 
-type Props = { programId: string; workspaceId: string; userId: string; agency: string; initial: WorkProgramPreparation; documents: { id: string; title: string }[]; evidenceDocuments?: { id: string; title: string }[]; projects: { id: string; name: string }[]; canWrite: boolean; staff?: { value: string; label: string }[]; contracts?: { value: string; label: string }[] };
+type Props = { programId: string; workspaceId: string; userId: string; agency: string; initial: WorkProgramPreparation; documents: { id: string; title: string }[]; evidenceDocuments?: { id: string; title: string }[]; projects: { id: string; name: string }[]; canWrite: boolean; staff?: { value: string; label: string }[]; contracts?: { value: string; label: string }[]; timeZone?: string };
 type PendingSave = { expectedRevision: number; requestId: string; draft: WorkProgramDraft };
 function emptyDraft(agency: string): WorkProgramDraft {
   return { schemaVersion: 1, documentKind: "owp", agency, responsibleAuthority: "", authorityBasis: "", periodStart: "", periodEnd: "", introduction: "", staffing: "", financialNotes: "", currency: "USD", priorBalance: null, priorBalanceBasis: "", elements: [] };
 }
-export function WorkProgramEditor({ programId, workspaceId, userId, agency, initial, documents, evidenceDocuments = documents, projects, canWrite, staff = [], contracts = [] }: Props) {
+export function WorkProgramEditor({ programId, workspaceId, userId, agency, initial, documents, evidenceDocuments = documents, projects, canWrite, staff = [], contracts = [], timeZone = UTC_TIME_ZONE }: Props) {
   const [preparation, setPreparation] = useState(initial);
   const [draft, setDraft] = useState(initial.latest?.content_json ?? emptyDraft(agency));
   const [baseRevision, setBaseRevision] = useState(initial.latest?.revision ?? 0);
@@ -104,7 +105,7 @@ export function WorkProgramEditor({ programId, workspaceId, userId, agency, init
   const coverage = workProgramCoverage(draft, preparation.sources);
   return <div className="min-w-0 space-y-6">
     <div className="rounded-lg border p-4 text-sm"><p>Preparation draft. This draft does not adopt a program, authorize spending, assign live work or log actual costs.</p><p className="mt-2">Editing from revision {baseRevision}. Latest loaded revision: {preparation.latest?.revision ?? "none"}.{dirty ? " Local changes are not saved to the program." : ""}{recovered ? " A local recovery was loaded." : ""}</p></div>
-    <WorkProgramWorkflow programId={programId} userId={userId} preparation={preparation} dirty={dirty} canWrite={canWrite && !busy} documents={evidenceDocuments} onAmendment={loadLatest} />
+    <WorkProgramWorkflow programId={programId} userId={userId} preparation={preparation} dirty={dirty} canWrite={canWrite && !busy} documents={evidenceDocuments} onAmendment={loadLatest} timeZone={timeZone} />
     <WorkProgramSources programId={programId} workspaceId={workspaceId} sources={selectedSources} documents={documents} canWrite={canWrite && !busy} onAttached={refreshSources} onSelectVersion={(sourceId, versionId) => {
       const converted = upgradeWorkProgramDraft(draft);
       const p = converted.preparation!;
@@ -142,6 +143,6 @@ export function WorkProgramEditor({ programId, workspaceId, userId, agency, init
     <section className="space-y-3 rounded border p-4"><h3 className="font-semibold">Source coverage</h3>{coverage.map((row) => <p key={row.sourceId} className="text-sm">{row.title}: {row.unmappedElements.length} unmatched work elements ({row.unmappedElements.map((element) => element.code).join(", ") || "none"}); {row.uncoveredPages.length} PDF pages without a recorded passage ({row.uncoveredPages.join(", ") || "none"}).{row.amendmentUnresolved ? " Amendment relationship unresolved." : ""}</p>)}</section>
     {message && <p role="status" className="break-words rounded border p-3 text-sm">{message}</p>}
     {canWrite && <div className="flex flex-wrap gap-3"><Button type="button" disabled={busy || !ready} onClick={() => void save()}>{busy ? "Saving or loading…" : "Save proposal revision"}</Button><Button type="button" variant="outline" className="h-auto min-h-10 max-w-full whitespace-normal" disabled={busy || !ready} onClick={() => void loadLatest()}>Discard local changes and load saved revision</Button></div>}
-    <section className="space-y-3"><h3 className="text-xl font-semibold">Saved revisions</h3>{preparation.revisions.length === 0 ? <p>No saved revision yet.</p> : preparation.revisions.map((revision) => <div key={revision.id} className="rounded border p-3 text-sm"><p>Revision {revision.revision} · {revision.created_at}</p><WorkProgramExports programId={programId} revision={revision.revision} /><p className="break-all text-xs text-muted-foreground">SHA-256: {revision.content_sha256}</p></div>)}</section>
+    <section className="space-y-3"><h3 className="text-xl font-semibold">Saved revisions</h3>{preparation.revisions.length === 0 ? <p>No saved revision yet.</p> : preparation.revisions.map((revision) => <div key={revision.id} className="rounded border p-3 text-sm"><p>Revision {revision.revision} · {formatRecordedMoment(revision.created_at, timeZone) ?? "time not recorded"}</p><WorkProgramExports programId={programId} revision={revision.revision} /><p className="break-all text-xs text-muted-foreground">SHA-256: {revision.content_sha256}</p></div>)}</section>
   </div>;
 }

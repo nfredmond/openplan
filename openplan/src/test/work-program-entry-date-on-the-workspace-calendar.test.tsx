@@ -71,4 +71,20 @@ describe("the reporting panel hands the entry form the workspace calendar", () =
       expect(await screen.findByLabelText("Entry date")).toHaveValue(today);
     });
   }
+
+  it("hands the period cutoff the same calendar", async () => {
+    // 20:00 UTC is 1 p.m. in Los Angeles.
+    vi.setSystemTime(new Date("2026-10-14T20:00:00Z"));
+    const managed = { ...data, canManage: true, actuals: [], rates: [], contracts: [], deliverables: [], timeSources: [], spendSources: [] };
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(managed), { status: 200 })));
+    render(
+      <ReportingPanel
+        programId="00000000-0000-4000-8000-000000000004"
+        workspaceId="00000000-0000-4000-8000-000000000001"
+        userId="00000000-0000-4000-8000-000000000002"
+        timeZone="America/Los_Angeles"
+      />
+    );
+    expect(await screen.findByLabelText("Source cutoff (America/Los_Angeles)")).toHaveValue("2026-10-14T13:00");
+  });
 });

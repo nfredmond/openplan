@@ -4,10 +4,11 @@ import { Button } from "@/components/ui/button";
 import { downloadText } from "@/lib/export/download";
 import { carryoverAllocations, closeoutRefundBalance, closeoutClaimBalance, closeoutCommandSchema, initialCloseoutAssessment, type CloseoutAssessment, type CloseoutCommand, type CloseoutData } from "@/lib/programs/work-program/closeout";
 import type { PeriodReport } from "@/lib/programs/work-program/reporting";
+import { formatRecordedMoment, UTC_TIME_ZONE } from "@/lib/time/workspace-calendar";
 import { Field, SelectField } from "./fields";
 
 const buttonClass = "h-auto min-h-10 max-w-full whitespace-normal hover:bg-background hover:text-foreground";
-export function CloseoutPanel({ programId, userId, reports }: { programId: string; userId: string; reports: PeriodReport[] }) {
+export function CloseoutPanel({ programId, userId, reports, timeZone = UTC_TIME_ZONE }: { programId: string; userId: string; reports: PeriodReport[]; timeZone?: string }) {
   const [reportId, setReportId] = useState(""), [data, setData] = useState<CloseoutData | null>(null);
   const [assessment, setAssessment] = useState<CloseoutAssessment | null>(null), [note, setNote] = useState("");
   const [busy, setBusy] = useState(false), [message, setMessage] = useState(""), [pending, setPending] = useState<CloseoutCommand | null>(null);
@@ -152,7 +153,7 @@ export function CloseoutPanel({ programId, userId, reports }: { programId: strin
       </section>
       <h4 className="font-semibold">Retained reconciliation history</h4>
       {data.records.map(record => <article key={record.id} className="space-y-2 rounded-lg border p-3 text-sm">
-        <p>Version {record.version} · {record.state} · {record.created_at}</p><p className="break-words">{record.content.note}</p>
+        <p>Version {record.version} · {record.state} · {formatRecordedMoment(record.created_at, timeZone) ?? "time not recorded"}</p><p className="break-words">{record.content.note}</p>
         <p className="break-all text-xs">SHA256 {record.content_hash}</p>
         <Button className={buttonClass} variant="outline" onClick={() => downloadText(JSON.stringify(record, null, 2), `owp-reconciliation-v${record.version}-${record.id}.json`, "application/json")}>Save reconciliation version {record.version} JSON</Button>
       </article>)}
