@@ -154,8 +154,10 @@ export function RecordEditControl({
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
+  // Escape closes the form only while there is no typed long text to lose.
   const focus = useInlineFormFocus<HTMLButtonElement>(open, () => {
-    if (!isSaving) setOpen(false);
+    const typed = fields.some((field) => field.kind === "area" && draft[field.key] !== initial[field.key]);
+    if (!isSaving && !typed) setOpen(false);
   });
 
   if (!canWrite) return null;

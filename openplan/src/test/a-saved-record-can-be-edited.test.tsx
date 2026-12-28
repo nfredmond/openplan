@@ -260,6 +260,19 @@ describe("RecordEditControl", () => {
     await waitFor(() => expect(edit()).toHaveFocus());
   });
 
+  it("keeps the form and its long text on Escape, until the text is back as it was", () => {
+    renderMilestone();
+    fireEvent.click(screen.getByRole("button", { name: "Edit Final design" }));
+    const summary = screen.getByLabelText("Summary");
+    fireEvent.change(summary, { target: { value: "Three paragraphs of context" } });
+    fireEvent.keyDown(summary, { key: "Escape" });
+    expect(screen.getByLabelText("Summary")).toHaveValue("Three paragraphs of context");
+
+    fireEvent.change(summary, { target: { value: "" } });
+    fireEvent.keyDown(summary, { key: "Escape" });
+    expect(screen.queryByLabelText("Summary")).toBeNull();
+  });
+
   it("takes no focus when the page first loads", () => {
     renderMilestone();
     expect(document.body).toHaveFocus();
