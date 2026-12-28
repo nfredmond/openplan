@@ -150,7 +150,7 @@ describe("the dates a chapter draft may cite", () => {
     });
     expect(claims).toContain("The target board adoption date on record is October 1, 2026.");
     expect(claims).toContain(
-      "The public review window on record runs May 1, 2026 to June 15, 2026 (America/Denver dates)."
+      "The public review window on record runs May 1, 2026 at 09:00 to June 15, 2026 at 23:00 (America/Denver)."
     );
   });
 });

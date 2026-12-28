@@ -73,7 +73,7 @@ function renderPanelWithAward(closure: ClosureColumns) {
   const awards = [closedAward(closure)];
 
   return render(
-    <ProjectFundingPanel
+    <ProjectFundingPanel timeZone="UTC"
       projectId={PROJECT_ID}
       workspaceId={WORKSPACE_ID}
       canWriteAwards
@@ -205,7 +205,7 @@ describe("a closed funding award on the project funding lane", () => {
     const awards = [{ ...closedAward({}), spending_status: "active" }];
 
     render(
-      <ProjectFundingPanel
+      <ProjectFundingPanel timeZone="UTC"
         projectId={PROJECT_ID}
       workspaceId={WORKSPACE_ID}
       canWriteAwards

@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
+import fs from "node:fs";
+import path from "node:path";
 
 const createClientMock = vi.fn();
 const authGetUserMock = vi.fn();
@@ -334,11 +336,62 @@ describe("/api/projects/[projectId]/spend-entries", () => {
     const response = await PATCH(jsonRequest("PATCH", { entryId: ENTRY_ID, amount: 900 }), routeContext());
 
     expect(response.status).toBe(500);
-    expect(await response.json()).toMatchObject({ error: "Failed to update spend entry" });
+    // The database's own words go to the audit log, never to the planner.
+    expect(await response.json()).toEqual({ error: "The entry was not saved. Try again." });
     expect(mockAudit.error).toHaveBeenCalledWith(
       "spend_entry_update_failed",
       expect.objectContaining({ entryId: ENTRY_ID })
     );
+  });
+
+  describe("an entry another record already relies on", () => {
+    const REFUSALS = [
+      ["42501", "Mapped actuals require a recorded correction", "This entry is already part of a contract or work program. Correct it there."],
+      ["42501", "Contract source requires a traceable correction", "This entry is already part of a contract or work program. Correct it there."],
+      ["23514", "Reopen the contract before changing its financial source", "This entry belongs to a closed contract. Reopen the contract to change it."],
+      ["PT409", "This accounting period is closed. Record authorized reopening in Saved reconciliation before changing its sources.", "This entry is in a closed accounting period. Reopen the period to change it."],
+    ] as const;
+
+    it.each(REFUSALS)("answers 409 in plain words on %s: %s", async (code, message, error) => {
+      updateMaybeSingleMock.mockResolvedValue({ data: null, error: { code, message } });
+      deleteMaybeSingleMock.mockResolvedValue({ data: null, error: { code, message } });
+
+      const edited = await PATCH(jsonRequest("PATCH", { entryId: ENTRY_ID, amount: 900 }), routeContext());
+      const deleted = await DELETE(deleteRequest(ENTRY_ID), routeContext());
+
+      for (const response of [edited, deleted]) {
+        expect(response.status).toBe(409);
+        expect(await response.json()).toEqual({ error });
+      }
+    });
+
+    // The route matches the triggers' words, so a reworded trigger would quietly
+    // turn these refusals back into a 500. The migrations are the authority.
+    it("matches words the database's triggers raise with that code", () => {
+      const directory = path.join(process.cwd(), "supabase/migrations");
+      const migrations = fs.readdirSync(directory).map((file) => fs.readFileSync(path.join(directory, file), "utf8")).join("\n");
+      for (const [code, message] of REFUSALS) {
+        expect(migrations, message).toContain(`RAISE EXCEPTION '${message}' USING ERRCODE='${code}'`);
+      }
+    });
+
+    it("keeps a failed delete for any other reason a failure", async () => {
+      deleteMaybeSingleMock.mockResolvedValue({ data: null, error: { code: "42501", message: "permission denied for table project_spend_entries" } });
+
+      const response = await DELETE(deleteRequest(ENTRY_ID), routeContext());
+
+      expect(response.status).toBe(500);
+      expect(await response.json()).toEqual({ error: "The entry was not deleted. Try again." });
+    });
+  });
+
+  it("PATCH and DELETE refuse a member without invoices.write", async () => {
+    membershipMaybeSingleMock.mockResolvedValue({ data: { workspace_id: WORKSPACE_ID, role: "member" }, error: null });
+
+    expect((await PATCH(jsonRequest("PATCH", { entryId: ENTRY_ID, amount: 900 }), routeContext())).status).toBe(403);
+    expect((await DELETE(deleteRequest(ENTRY_ID), routeContext())).status).toBe(403);
+    expect(updateMock).not.toHaveBeenCalled();
+    expect(deleteMock).not.toHaveBeenCalled();
   });
 
   it("DELETE removes a ledger row, scoped to the project", async () => {

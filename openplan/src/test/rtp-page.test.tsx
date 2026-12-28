@@ -492,7 +492,7 @@ describe("RtpPage", () => {
     });
     const dated = await renderPage();
     expect(screen.getByText("October 1, 2026")).toBeInTheDocument();
-    expect(screen.getByText("May 1, 2026 to June 15, 2026")).toBeInTheDocument();
+    expect(screen.getByText("May 1, 2026 at 09:00 to June 15, 2026 at 23:00 (America/Los_Angeles)")).toBeInTheDocument();
     dated.unmount();
 
     rtpCyclesOrderMock.mockResolvedValue({ data: [plan("b", "Two", "draft")], error: null });

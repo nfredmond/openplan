@@ -419,7 +419,7 @@ describe("ReportsPage", () => {
             : state === "legacy" ? { ...snapshot, schema: "historical.v3" } : snapshot }) } } }], error: null });
       await renderPage();
       expect(projectsSelectMock).toHaveBeenCalledWith(expect.stringContaining(PROJECT_JURISDICTION_COLUMNS));
-      expect(packetProjectionMock).toHaveBeenCalledWith(expect.stringContaining("report_artifacts!report_id(id, generated_at, metadata_json)"));
+      expect(packetProjectionMock).toHaveBeenCalledWith(expect.stringContaining("report_artifacts!report_id(id, generated_at, sourceContext:metadata_json->sourceContext::text"));
       expect(reportCreatorMock).toHaveBeenCalledWith(expect.objectContaining({
         reportGuidanceByProject: expect.objectContaining({
           "project-1": expect.objectContaining({
@@ -475,7 +475,7 @@ describe("ReportsPage", () => {
       if (state.includes("new-safety")) safetyIngestOrderMock.mockResolvedValueOnce({ data: [{ project_id: "project-1", created_at: "2026-10-19T00:00:00Z" }], error: null });
       await renderPage();
       expect(projectsSelectMock).toHaveBeenCalledWith(expect.stringContaining(PROJECT_JURISDICTION_COLUMNS));
-      expect(packetProjectionMock).toHaveBeenCalledWith(expect.stringContaining("report_artifacts!report_id(id, generated_at, metadata_json)"));
+      expect(packetProjectionMock).toHaveBeenCalledWith(expect.stringContaining("report_artifacts!report_id(id, generated_at, sourceContext:metadata_json->sourceContext::text"));
       if (state === "current" || state === "complete-writeback") {
         expect(screen.getByText("Current / ready")).toBeInTheDocument();
         expect(screen.getByText(/Grant release review: Appears decision-ready/)).toBeInTheDocument();
@@ -503,7 +503,7 @@ describe("ReportsPage", () => {
     reportArtifactsOrderMock.mockResolvedValueOnce({ data: [{ report_id: "report-1", generated_at: "2026-10-18T00:00:00Z", metadata_json: { sourceContext: { jurisdictionReadiness: snapshot } } }], error: null });
     render(await ReportsPage({ searchParams: Promise.resolve({}) }));
     expect(projectsSelectMock).toHaveBeenCalledWith(expect.stringContaining(PROJECT_JURISDICTION_COLUMNS));
-      expect(packetProjectionMock).toHaveBeenCalledWith(expect.stringContaining("report_artifacts!report_id(id, generated_at, metadata_json)"));
+      expect(packetProjectionMock).toHaveBeenCalledWith(expect.stringContaining("report_artifacts!report_id(id, generated_at, sourceContext:metadata_json->sourceContext::text"));
     expect(screen.getAllByText(/Project jurisdiction context or registry inputs changed/).length).toBeGreaterThan(0);
   });
 
@@ -554,7 +554,7 @@ describe("ReportsPage", () => {
       report_id: "report-1", generated_at: "2026-03-28T20:00:00Z", metadata_json: metadata,
     }], error: null });
     await renderPage();
-    expect(packetProjectionMock).toHaveBeenCalledWith(expect.stringContaining("report_artifacts!report_id(id, generated_at, metadata_json)"));
+    expect(packetProjectionMock).toHaveBeenCalledWith(expect.stringContaining("report_artifacts!report_id(id, generated_at, sourceContext:metadata_json->sourceContext::text"));
     expect(screen.getByText("Retained packet evidence is unavailable")).toBeInTheDocument();
     expect(screen.queryByText("No evidence chain captured")).toBeNull();
     expect(screen.queryByText(/Regenerate it before citing|No funding snapshot on the latest packet/)).toBeNull();
@@ -869,6 +869,24 @@ describe("ReportsPage", () => {
     await renderPage();
 
     expect(document.querySelectorAll('a[href="/grants#grants-gap-resolution-lane"]').length).toBeGreaterThan(0);
+  });
+
+  it("counts every report waiting in the queue, not only the five it shows", async () => {
+    reportsOrderMock.mockResolvedValueOnce({
+      data: Array.from({ length: 7 }, (_, index) => ({
+        id: `report-${index}`, workspace_id: "workspace-1", project_id: "project-1", rtp_cycle_id: null, title: `Draft ${index}`,
+        report_type: "project_status", status: "draft", summary: null, generated_at: null, latest_artifact_kind: null,
+        created_at: "2026-03-28T18:00:00.000Z", updated_at: "2026-03-28T18:30:00.000Z",
+        projects: { id: "project-1", name: "Downtown Mobility Plan" }, rtp_cycles: null,
+      })),
+      error: null,
+    });
+    reportArtifactsOrderMock.mockResolvedValueOnce({ data: [], error: null });
+
+    await renderPage();
+
+    expect(screen.getByText("Queued").parentElement).toHaveTextContent("Queued7");
+    expect(screen.getByText("Showing the first 5")).toBeInTheDocument();
   });
 
   it("summarizes missing and current regeneration posture directly in report rows", async () => {

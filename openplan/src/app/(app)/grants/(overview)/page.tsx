@@ -84,7 +84,7 @@ import {
   compareFundingOpportunitiesForGrantsQueue,
   compareGrantModelingTriageProjects,
   getReimbursementPriority,
-  isClosingSoon,
+  isOpportunityClosingSoon,
   isInvoiceOverdue,
   normalizeDecisionFilter,
   normalizeFocusedInvoiceId,
@@ -698,7 +698,7 @@ export default async function GrantsPage({
   const openCount = opportunities.filter((opportunity) => opportunity.opportunity_status === "open").length;
   const pursueCount = opportunities.filter((opportunity) => opportunity.decision_state === "pursue").length;
   const monitorCount = opportunities.filter((opportunity) => opportunity.decision_state === "monitor").length;
-  const closingSoonCount = opportunities.filter((opportunity) => isClosingSoon(opportunity.closes_at)).length;
+  const closingSoonCount = opportunities.filter((opportunity) => isOpportunityClosingSoon(opportunity)).length;
   const awardedOpportunities = opportunities.filter((opportunity) =>
     isAwardedFundingOpportunity({
       opportunityStatus: opportunity.opportunity_status,
@@ -843,8 +843,8 @@ export default async function GrantsPage({
             focusedOpportunityNarrativeDraft={focusedOpportunityNarrativeDraft}
             focusedDraftUnavailable={focusedDraftUnavailable}
             projectLinkOptions={canWritePrograms ? projectOptions : null}
-            recordedAwardOpportunityIds={fundingAwardOpportunityIds}
             timeZone={calendar.timeZone}
+            recordedAwardOpportunityIds={fundingAwardOpportunityIds}
             decisionCommandCallout={
               leadDecisionCommand ? (
                 <GrantsQueueCallout kind="decision" command={leadDecisionCommand} />

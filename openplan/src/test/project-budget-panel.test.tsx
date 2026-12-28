@@ -26,7 +26,7 @@ describe("ProjectBudgetPanel", () => {
     });
 
     render(
-      <ProjectBudgetPanel
+      <ProjectBudgetPanel spendEntries={[]} canWriteSpend
         projectId={PROJECT_ID}
         snapshot={snapshot}
         pendingSchema={NO_PENDING}
@@ -63,7 +63,7 @@ describe("ProjectBudgetPanel", () => {
     });
 
     render(
-      <ProjectBudgetPanel
+      <ProjectBudgetPanel spendEntries={[]} canWriteSpend
         projectId={PROJECT_ID}
         snapshot={snapshot}
         pendingSchema={NO_PENDING}
@@ -86,7 +86,7 @@ describe("ProjectBudgetPanel", () => {
     });
 
     render(
-      <ProjectBudgetPanel
+      <ProjectBudgetPanel spendEntries={[]} canWriteSpend
         projectId={PROJECT_ID}
         snapshot={snapshot}
         pendingSchema={{ deliverableBudgetColumns: true, spendEntries: true, clientInvoices: true }}
@@ -114,7 +114,7 @@ describe("ProjectBudgetPanel", () => {
 
 it("withholds financial numbers and pace when any snapshot source fails", () => {
   const snapshot = buildProjectBudgetSnapshot({ project: null, deliverables: [], spendEntries: [], billedLines: [] });
-  render(<ProjectBudgetPanel projectId={PROJECT_ID} snapshot={snapshot} pendingSchema={NO_PENDING}
+  render(<ProjectBudgetPanel spendEntries={[]} canWriteSpend projectId={PROJECT_ID} snapshot={snapshot} pendingSchema={NO_PENDING}
     inputsUnavailable deliverableOptions={[]} />);
   expect(screen.getByRole("status")).toHaveTextContent(/Budget totals and pace are unavailable/);
   expect(screen.queryByText("$0.00")).not.toBeInTheDocument();
@@ -125,7 +125,7 @@ it("withholds financial numbers and pace when any snapshot source fails", () => 
 
 it("identifies the snapshot migration instead of prescribing old source migrations", () => {
   const snapshot = buildProjectBudgetSnapshot({ project: null, deliverables: [] });
-  render(<ProjectBudgetPanel projectId={PROJECT_ID} snapshot={snapshot}
+  render(<ProjectBudgetPanel spendEntries={[]} canWriteSpend projectId={PROJECT_ID} snapshot={snapshot}
     pendingSchema={{ ...NO_PENDING, snapshot: true }} deliverableOptions={[]} />);
   expect(screen.getByText(/Apply the project budget complete-inputs migration/)).toBeInTheDocument();
   expect(screen.queryByText(/client invoicing migration/)).not.toBeInTheDocument();
@@ -136,7 +136,7 @@ it("identifies the snapshot migration instead of prescribing old source migratio
 it("keeps financial totals available when only the assignee column is pending", () => {
   const snapshot = buildProjectBudgetSnapshot({ project: null, deliverables: [] });
   const pending = { ...NO_PENDING, deliverableAssigneeColumn: true };
-  render(<ProjectBudgetPanel projectId={PROJECT_ID} snapshot={snapshot} pendingSchema={pending} deliverableOptions={[]} />);
+  render(<ProjectBudgetPanel spendEntries={[]} canWriteSpend projectId={PROJECT_ID} snapshot={snapshot} pendingSchema={pending} deliverableOptions={[]} />);
   expect(screen.queryByText(/Budget totals and pace are unavailable/)).not.toBeInTheDocument();
   expect(screen.getAllByText("$0.00")).toHaveLength(3);
 });

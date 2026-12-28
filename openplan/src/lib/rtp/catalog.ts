@@ -1,5 +1,11 @@
 import { getReportPacketWorkStatus, type ReportStatusTone } from "@/lib/reports/catalog";
-import { calendarDayOf, formatRecordedMoment, UTC_TIME_ZONE } from "@/lib/time/workspace-calendar";
+import {
+  calendarDayOf,
+  formatRecordedMoment,
+  formatWorkspaceTime,
+  UTC_TIME_ZONE,
+  type WorkspaceCalendar,
+} from "@/lib/time/workspace-calendar";
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   return value && typeof value === "object" && !Array.isArray(value)
@@ -300,18 +306,23 @@ export function formatRtpDate(value: string | null | undefined): string {
 }
 
 /**
- * The days public review opens and closes, on the workspace's calendar:
- * "May 1, 2026 to June 15, 2026". Both are recorded as instants, so the zone
- * decides which day each one is.
+ * When public review opens and closes, on the workspace's clock with the zone
+ * named once: "May 1, 2026 at 08:00 to June 15, 2026 at 23:59 (America/Denver)".
+ * Both ends are instants, so the zone decides which day each one is.
  */
 export function formatRtpReviewWindow(
   openAt: string | null | undefined,
   closeAt: string | null | undefined,
-  timeZone: string
+  /** Null when the workspace calendar could not be read. */
+  calendar: WorkspaceCalendar | null,
+  /** How each end is written. A file that must stand alone passes `formatWorkspaceRecordTime`. */
+  formatTime: typeof formatWorkspaceTime = formatWorkspaceTime
 ): string {
   if (!openAt || !closeAt) return "Not set";
-  const day = (value: string) => formatRecordedMoment(calendarDayOf(value, timeZone), timeZone) ?? value;
-  return `${day(openAt)} to ${day(closeAt)}`;
+  const open = formatTime(openAt, calendar);
+  const close = formatTime(closeAt, calendar);
+  const zone = /\s\([^()]*\)$/.exec(close)?.[0];
+  return `${zone && open.endsWith(zone) ? open.slice(0, -zone.length) : open} to ${close}`;
 }
 
 export function rtpCycleStatusTone(status: string | null | undefined): "info" | "success" | "warning" | "danger" | "neutral" {
@@ -344,7 +355,6 @@ export function buildRtpCycleReadiness({
   adoptionTargetDate,
   publicReviewOpenAt,
   publicReviewCloseAt,
-  timeZone = UTC_TIME_ZONE,
 }: {
   geographyLabel: string | null | undefined;
   horizonStartYear: number | null | undefined;
@@ -352,8 +362,6 @@ export function buildRtpCycleReadiness({
   adoptionTargetDate: string | null | undefined;
   publicReviewOpenAt: string | null | undefined;
   publicReviewCloseAt: string | null | undefined;
-  /** The workspace's zone, for the review dates in the check details. Absent means UTC. */
-  timeZone?: string;
 }): RtpCycleReadinessSummary {
   const hasReviewWindow = Boolean(publicReviewOpenAt && publicReviewCloseAt);
   const checks: RtpCycleReadinessCheck[] = [
@@ -383,7 +391,7 @@ export function buildRtpCycleReadiness({
       label: "Public review window",
       ready: hasReviewWindow,
       detail: hasReviewWindow
-        ? formatRtpReviewWindow(publicReviewOpenAt, publicReviewCloseAt, timeZone)
+        ? formatRtpReviewWindow(publicReviewOpenAt, publicReviewCloseAt, null)
         : "Add the dates public review opens and closes.",
     },
   ];
@@ -428,14 +436,14 @@ export function buildRtpAdoptionRecordProofSummary({
   requiredChaptersCompleteCount,
   packetRecordCount,
   generatedPacketCount,
-  timeZone,
+  calendar,
 }: {
   status: string | null | undefined;
   adoptionTargetDate: string | null | undefined;
   publicReviewOpenAt: string | null | undefined;
   publicReviewCloseAt: string | null | undefined;
-  /** The workspace's zone, for the review dates. */
-  timeZone: string;
+  /** The clock for the review window. Null when it could not be read. */
+  calendar: WorkspaceCalendar | null;
   requiredChapterCount: number;
   requiredChaptersReadyForReviewCount: number;
   requiredChaptersCompleteCount: number;
@@ -460,7 +468,7 @@ export function buildRtpAdoptionRecordProofSummary({
       label: "Public review window",
       ready: hasReviewWindow,
       detail: hasReviewWindow
-        ? `Review window recorded: ${formatRtpReviewWindow(publicReviewOpenAt, publicReviewCloseAt, timeZone)}.`
+        ? `Review window recorded: ${formatRtpReviewWindow(publicReviewOpenAt, publicReviewCloseAt, calendar)}.`
         : "Record both the public review open and close dates so the operator can verify the review record.",
     },
     {

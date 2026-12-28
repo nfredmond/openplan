@@ -30,7 +30,7 @@ import {
   type RtpFiscalConstraintSummary,
 } from "@/lib/rtp/fiscal-constraint";
 import { formatMoney } from "@/lib/money/format";
-import { UTC_TIME_ZONE, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import type { WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 export type RtpChapterFactsInput = {
   chapter: {
@@ -50,7 +50,7 @@ export type RtpChapterFactsInput = {
     public_review_open_at: string | null;
     public_review_close_at: string | null;
   };
-  /** The workspace's calendar, which decides the days public review opens and closes. Null when unread. */
+  /** The clock for the public review window. Null when it could not be read. */
   calendar: WorkspaceCalendar | null;
   readiness: RtpCycleReadinessSummary;
   workflow: RtpCycleWorkflowSummary;
@@ -135,7 +135,6 @@ function modelingEvidenceClaims(modelingEvidence: ReportModelingEvidence[]): str
  */
 export function buildRtpChapterFacts(input: RtpChapterFactsInput): NarrativeFact[] {
   const { chapter, cycle, readiness, workflow, linkedProjects, portfolioFunding, engagement } = input;
-  const reviewTimeZone = input.calendar?.timeZone ?? UTC_TIME_ZONE;
   const horizonText =
     typeof cycle.horizon_start_year === "number" && typeof cycle.horizon_end_year === "number"
       ? `${cycle.horizon_start_year}–${cycle.horizon_end_year}`
@@ -156,7 +155,7 @@ export function buildRtpChapterFacts(input: RtpChapterFactsInput): NarrativeFact
       ? `The target board adoption date on record is ${formatRtpDate(cycle.adoption_target_date)}.`
       : null,
     cycle.public_review_open_at && cycle.public_review_close_at
-      ? `The public review window on record runs ${formatRtpReviewWindow(cycle.public_review_open_at, cycle.public_review_close_at, reviewTimeZone)} (${reviewTimeZone} dates).`
+      ? `The public review window on record runs ${formatRtpReviewWindow(cycle.public_review_open_at, cycle.public_review_close_at, input.calendar)}.`
       : null,
     `Cycle readiness: ${readiness.label}. ${readiness.reason} (${readiness.readyCheckCount} of ${readiness.totalCheckCount} readiness checks in place).`,
     `Cycle workflow posture: ${workflow.label}. ${workflow.detail}`,

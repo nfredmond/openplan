@@ -16,11 +16,14 @@ import { Inspector, InspectorField, InspectorGroup, InspectorEmpty } from "@/com
 import { DataTable, type DataTableColumn } from "@/components/ui/data-table";
 import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-membership-required";
 import { AerialImageryPanel } from "@/components/aerial/aerial-imagery-panel";
+import { AerialEvidencePackageCreator } from "@/components/aerial/aerial-evidence-package-creator";
 import { AerialMissionMap } from "@/components/aerial/aerial-mission-map";
+import { AerialMissionStatusEditor } from "@/components/aerial/aerial-mission-status-editor";
 import { AerialProcessingFreshness } from "@/components/aerial/aerial-processing-freshness";
 import { FlightPlanEditor } from "@/components/aerial/flight-plan-editor";
 import { AerialProcessingJobsPanel } from "@/components/aerial/aerial-processing-jobs-panel";
 import { AerialProcessingRequestForm } from "@/components/aerial/aerial-processing-request";
+import { MissionDetailsEditor } from "@/components/aerial/mission-details-editor";
 import { isAoiPolygonGeoJson } from "@/lib/aerial/aoi-polygon";
 import {
   aerialMissionStatusTone,
@@ -549,9 +552,13 @@ export default async function AerialMissionDetailPage({ params, searchParams }: 
         title={mission.title}
         status={
           <>
-            <StatusBadge tone={aerialMissionStatusTone(mission.status as AerialMissionStatus)}>
-              {formatAerialMissionStatusLabel(mission.status)}
-            </StatusBadge>
+            {canWrite ? (
+              <AerialMissionStatusEditor missionId={mission.id} currentStatus={mission.status as AerialMissionStatus} />
+            ) : (
+              <StatusBadge tone={aerialMissionStatusTone(mission.status as AerialMissionStatus)}>
+                {formatAerialMissionStatusLabel(mission.status)}
+              </StatusBadge>
+            )}
             <span className="text-xs text-muted-foreground">
               {formatAerialMissionTypeLabel(mission.mission_type)}
               {mission.geography_label ? ` · ${mission.geography_label}` : null}
@@ -559,6 +566,12 @@ export default async function AerialMissionDetailPage({ params, searchParams }: 
           </>
         }
       />
+      {canWrite ? (
+        <MissionDetailsEditor
+          missionId={mission.id}
+          details={{ title: mission.title, geographyLabel: mission.geography_label, notes: mission.notes }}
+        />
+      ) : null}
 
       <PageTabNav
         tabs={missionTabs}
@@ -712,11 +725,17 @@ export default async function AerialMissionDetailPage({ params, searchParams }: 
               emptyState={
                 <EmptyState
                   title="No evidence packages"
-                  description="Once packages are recorded for this mission, they will appear here with status and verification state."
+                  description="Finished processing adds a package here."
                 />
               }
             />
           )}
+          {canWrite && !packagesUnreadable ? (
+            <AerialEvidencePackageCreator
+              missionOptions={[{ id: mission.id, title: mission.title }]}
+              defaultMissionId={mission.id}
+            />
+          ) : null}
         </MissionSection>
       </PageTabPanel>
     </section>

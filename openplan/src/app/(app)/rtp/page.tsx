@@ -445,7 +445,6 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
         adoptionTargetDate: cycle.adoption_target_date,
         publicReviewOpenAt: cycle.public_review_open_at,
         publicReviewCloseAt: cycle.public_review_close_at,
-        timeZone: calendar.timeZone,
       });
       const packetFreshness = packetReport
         ? getReportPacketFreshness({

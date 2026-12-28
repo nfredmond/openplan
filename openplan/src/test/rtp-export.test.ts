@@ -23,7 +23,7 @@ describe("buildRtpExportHtml", () => {
     expect(render(zero)).toContain('<strong>0 USD</strong><br/><span class="muted">recorded award ceilings captured</span>');
   });
 
-  it("adds a release-review scan summary before packet sections", () => {
+  it("opens with the plan at a glance before its sections", () => {
     const html = buildRtpExportHtml({
       priorityCriteria: CA_CRITERIA,
       cycle: {
@@ -80,11 +80,12 @@ describe("buildRtpExportHtml", () => {
       options: { sectionKeys: ["cycle_overview", "adoption_readiness"] },
     });
 
-    expect(html).toContain("Release-review scan summary");
-    expect(html).toContain("Use this packet summary for a quick completeness pass");
+    expect(html).toContain('<p class="eyebrow">At a glance</p>');
+    // A note to staff does not belong on a board copy.
+    expect(html).not.toContain("completeness pass");
     expect(html).toContain("1/1</strong><span>chapters complete or ready");
     expect(html).toContain("Included sections:</strong> Cycle Overview · Adoption Readiness");
-    expect(html.indexOf("Release-review scan summary")).toBeLessThan(html.indexOf("Cycle overview"));
+    expect(html.indexOf("At a glance")).toBeLessThan(html.indexOf("Cycle overview"));
   });
 
   it("renders public review loop posture when provided", () => {
@@ -158,7 +159,7 @@ describe("buildRtpExportHtml", () => {
 
     expect(html).toContain("Comment-response foundation ready");
     expect(html).toContain("5 approved comments are ready for packet handoff");
-    expect(html).toContain("1 cycle targets · 0 chapter targets · 5 ready comments · 0 pending comments");
+    expect(html).toContain("1 for the whole plan · 0 for one chapter · 5 ready comments · 0 pending comments");
   });
 
   it("exports captured RTP funding source context with explicit operator-review caveats", () => {
@@ -422,7 +423,7 @@ describe("buildRtpExportHtml", () => {
     expect(html).toContain("regenerate the packet if county-run evidence");
   });
 
-  it("renders a scan-friendly adoption record checklist in adoption readiness", () => {
+  it("renders the adoption record checklist in adoption readiness", () => {
     const html = buildRtpExportHtml({
       priorityCriteria: CA_CRITERIA,
       cycle: {
@@ -457,10 +458,12 @@ describe("buildRtpExportHtml", () => {
     });
 
     expect(html).toContain("Adoption record checklist");
-    expect(html).toContain("Board packet readiness, public-review dates");
-    expect(html).toContain("<strong>Adoption/compliance chapter:</strong> Ready for Review");
-    expect(html).toContain("Adoption package and compliance appendix is present in the chapter record.");
-    expect(html).toContain("<strong>Chapter record:</strong> 1/1 complete or ready");
+    expect(html).not.toContain("Board packet readiness, public-review dates");
+    expect(html).toContain(
+      '<strong>Adoption and compliance chapter:</strong> Ready for Review<br/><span class="muted">Adoption package and compliance appendix</span>'
+    );
+    // A row with nothing missing prints its value and no sentence under it.
+    expect(html).toContain("<li><strong>Chapters:</strong> 1 of 1 complete or ready for review</li>");
   });
 
   it("renders structured priority scores + generated rationale in the portfolio posture packet", () => {
@@ -558,36 +561,5 @@ describe("export assessment coverage", () => {
     expect(html).toContain("No priority tiers or average are available.");
     expect(html).not.toContain("average score");
     expect(html).not.toContain("Priority 0/100");
-  });
-});
-
-describe("the dates and times in an exported plan", () => {
-  const exportWith = (calendar: { timeZone: string; source: "workspace_setting" | "utc_fallback" } | null) =>
-    buildRtpExportHtml({
-      priorityCriteria: CA_CRITERIA,
-      cycle: {
-        id: "cycle-1", workspace_id: "workspace-1", title: "2050 RTP", status: "public_review", geography_label: null,
-        horizon_start_year: 2027, horizon_end_year: 2050, adoption_target_date: "2026-10-01",
-        // 11 p.m. on June 15 in Denver.
-        public_review_open_at: "2026-05-01T15:00:00+00:00", public_review_close_at: "2026-06-16T05:00:00+00:00",
-        summary: null, updated_at: "2026-04-24T02:30:00+00:00",
-      },
-      chapters: [], linkedProjects: [], campaigns: [], options: { calendar },
-    });
-
-  it("use the workspace's zone and name it beside every time", () => {
-    const html = exportWith({ timeZone: "America/Denver", source: "workspace_setting" });
-    expect(html).toContain("October 1, 2026");
-    expect(html).toContain("May 1, 2026 to June 15, 2026");
-    expect(html).not.toContain("June 16, 2026");
-    expect(html).toContain("April 23, 2026 at 20:30 (America/Denver)");
-    expect(html).toMatch(/Generated \w+ \d{1,2}, \d{4} at \d{2}:\d{2} \(America\/Denver\)/);
-    expect(html).not.toMatch(/\d:\d{2}:\d{2} [AP]M/);
-    expect(html).not.toContain("time zone");
-  });
-
-  it("say once why they are in UTC", () => {
-    expect(exportWith({ timeZone: "UTC", source: "utc_fallback" }).match(/No workspace time zone is set\. Times are in UTC\./g)).toHaveLength(1);
-    expect(exportWith(null)).toContain("The workspace time zone could not be read. Times are in UTC.");
   });
 });

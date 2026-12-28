@@ -12,7 +12,7 @@ import {
   formatRtpReviewWindow,
   rtpCycleStatusTone,
 } from "@/lib/rtp/catalog";
-import { formatWorkspaceTime, UTC_TIME_ZONE, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { formatWorkspaceTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { cn } from "@/lib/utils";
 import {
   BOARD_PACKET_FILTERS,
@@ -281,11 +281,7 @@ export function RtpCycleRegistryTable({
                 <div>
                   <dt>Public review</dt>
                   <dd>
-                    {formatRtpReviewWindow(
-                      cycle.public_review_open_at,
-                      cycle.public_review_close_at,
-                      calendar?.timeZone ?? UTC_TIME_ZONE
-                    )}
+                    {formatRtpReviewWindow(cycle.public_review_open_at, cycle.public_review_close_at, calendar)}
                   </dd>
                 </div>
                 <div>

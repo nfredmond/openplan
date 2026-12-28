@@ -261,7 +261,6 @@ export default async function RtpCycleDocumentPage({ params }: RouteContext) {
     adoptionTargetDate: cycle.adoption_target_date,
     publicReviewOpenAt: cycle.public_review_open_at,
     publicReviewCloseAt: cycle.public_review_close_at,
-    timeZone: loadedCalendar.timeZone,
   });
 
   return (
@@ -302,6 +301,9 @@ export default async function RtpCycleDocumentPage({ params }: RouteContext) {
           <Link href={`/api/rtp-cycles/${cycle.id}/export?format=pdf`} target="_blank" className="module-inline-action w-fit">
             Open as a PDF
           </Link>
+          <a href={`/api/rtp-cycles/${cycle.id}/export?format=csv`} download className="module-inline-action w-fit">
+            Project list (CSV)
+          </a>
         </div>
 
         <p className="mt-8 flex items-center gap-2 text-compact font-semibold text-muted-foreground">
@@ -394,11 +396,7 @@ export default async function RtpCycleDocumentPage({ params }: RouteContext) {
               <div>
                 <dt className="text-sm text-muted-foreground">Public review</dt>
                 <dd>
-                  {formatRtpReviewWindow(
-                    cycle.public_review_open_at,
-                    cycle.public_review_close_at,
-                    loadedCalendar.timeZone
-                  )}
+                  {formatRtpReviewWindow(cycle.public_review_open_at, cycle.public_review_close_at, calendar)}
                 </dd>
               </div>
             </dl>
