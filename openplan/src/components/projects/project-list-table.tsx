@@ -72,7 +72,7 @@ function NextDue({ deadlines }: { deadlines: ProjectPortfolioRow["deadlines"] })
       </span>
     );
   }
-  if (!deadlines.next) return <span className="text-muted-foreground">Nothing dated and open</span>;
+  if (!deadlines.next) return <span className="text-muted-foreground">No open delivery dates</span>;
   return (
     <div className="space-y-1">
       <p className="text-foreground">{deadlines.next.title}</p>
@@ -244,7 +244,7 @@ export function ProjectListTable({
         <thead role="rowgroup" className="hidden @4xl:table-header-group">
           <tr role="row" className="border-b border-border/70 text-left text-label text-muted-foreground">
             <th role="columnheader" scope="col" className="w-[38%] py-2 pr-4 font-semibold">Project</th>
-            <th role="columnheader" scope="col" className="w-[22%] py-2 pr-4 font-semibold">Next due</th>
+            <th role="columnheader" scope="col" className="w-[22%] py-2 pr-4 font-semibold">Next delivery date</th>
             <th role="columnheader" scope="col" className="w-[18%] py-2 pr-4 font-semibold">Budget used</th>
             <th role="columnheader" scope="col" className="w-[22%] py-2 font-semibold">Reports</th>
           </tr>
@@ -260,7 +260,7 @@ export function ProjectListTable({
                 <ProjectCell project={project} reportsReadFailed={reportsReadFailed} timeZone={timeZone} />
               </th>
               <td role="cell" className={CELL}>
-                <CellLabel>Next due</CellLabel>
+                <CellLabel>Next delivery date</CellLabel>
                 <NextDue deadlines={project.portfolio.deadlines} />
               </td>
               <td role="cell" className={CELL}>

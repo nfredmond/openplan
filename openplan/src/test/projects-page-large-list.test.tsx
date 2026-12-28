@@ -281,11 +281,11 @@ describe("a workspace with 1,250 projects", () => {
 
   /**
    * Two late projects. One has three items a few years late; the other has one
-   * item later still. "Next due" must lead with the older date. Ordering late
+   * item later still. "Next delivery date" must lead with the older date. Ordering late
    * projects by how many items are late (the "Needs attention" order) puts
    * them the other way round, and the date column then reads out of order.
    */
-  it("sorts late projects by their date under Next due, and by how much is late under Needs attention", async () => {
+  it("sorts late projects by their date under Next delivery date, and by how much is late under Needs attention", async () => {
     const db = buildLargeDb();
     db.project_milestones = [
       ...db.project_milestones,
@@ -349,7 +349,9 @@ describe("a workspace with 1,250 projects", () => {
   it("names each fact in the row, where a phone has no header row to read it from", async () => {
     const { table } = await renderPage();
     const headers = within(table()).getAllByRole("columnheader").map((header) => header.textContent);
-    expect(headers).toEqual(["Project", "Next due", "Budget used", "Reports"]);
+    expect(screen.getByRole("option", { name: "Next delivery date" })).toHaveValue("due");
+    expect(screen.getAllByText("No open delivery dates").length).toBeGreaterThan(0);
+    expect(headers).toEqual(["Project", "Next delivery date", "Budget used", "Reports"]);
     for (const row of within(table()).getAllByRole("row").slice(1)) {
       const labels = within(row).getAllByRole("cell").map((cell) => cell.firstElementChild);
       expect(labels.map((label) => label?.textContent)).toEqual(headers.slice(1));
