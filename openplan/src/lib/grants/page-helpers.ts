@@ -479,9 +479,11 @@ export function getOpportunityPriority(opportunity: {
   decision_due_at: string | null;
 }) {
   if (opportunity.awardRecorded || opportunity.has_source_backed_issuance) return 5;
+  const timing = opportunityDecisionTiming(opportunity);
+  if (timing === "overdue") return -1;
   if (isOpportunityClosingSoon(opportunity)) return 0;
   if (opportunity.opportunity_status === "open" && opportunity.decision_state === "pursue") return 1;
-  if (opportunityDecisionTiming(opportunity) === "soon") return 2;
+  if (timing === "soon") return 2;
   // Before the status: an awarded call's status may still say open or upcoming.
   if (
     isAwardedFundingOpportunity({
