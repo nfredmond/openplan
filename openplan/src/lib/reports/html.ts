@@ -2397,7 +2397,23 @@ ${PACKET_GEOGRAPHY_SVG_STYLES}
       .block-title { margin-top: 18px; }
       h4 { margin: 16px 0 8px; font-size: 16px; }
       .comment-body { margin: 4px 0 0; white-space: pre-line; }
-      @media (max-width: 700px) {
+      .two-col, .facts { align-items: start; align-content: start; }
+      @media print {
+        main { padding: 0; }
+        .hero, section { padding: 12px; margin-top: 10px; border-radius: 10px; }
+        .hero { box-shadow: none; }
+        h1 { font-size: 28px; }
+        .hero p, p { margin: 6px 0; font-size: 11pt; line-height: 1.35; }
+        .section-title { margin-bottom: 8px; font-size: 18px; }
+        #project_overview, #cover_page { break-inside: avoid; }
+        .facts, .metrics-grid, .two-col, .metrics-stack { gap: 8px; }
+        .facts { margin: 0; }
+        .facts div, .metrics-grid div, .metric-card, .warning-box { padding: 8px; border-radius: 8px; }
+        dd, strong { font-size: 11pt; }
+        .record-list, .timeline { display: block; }
+        .record-list li, .timeline li { margin-bottom: 6px; }
+      }
+      @media screen and (max-width: 700px) {
         main { padding: 20px 14px 56px; }
         .hero, section { padding: 18px; }
         h1 { font-size: clamp(24px, 7.5vw, 34px); }

@@ -10,14 +10,15 @@ import { createDefaultReportSections } from "@/lib/reports/catalog";
 import { buildReportHtml, type ReportGenerationData } from "@/lib/reports/html";
 import { safetyReportData } from "./fixtures/grants/safety-exports";
 
-function statusReport(): Document {
+function statusReport(kind: "project_status" | "board_packet" = "project_status"): Document {
   const data = safetyReportData();
   const html = buildReportHtml({
     ...data,
+    report: { ...data.report, report_type: kind },
     generatedAt: "2026-12-24T22:05:00.000Z",
     safetyActionPlan: null,
     safetyActionPlanSupport: null,
-    sections: createDefaultReportSections("project_status").map((section, index) => ({
+    sections: createDefaultReportSections(kind).map((section, index) => ({
       id: `s${index}`, section_key: section.sectionKey, title: section.title, enabled: true, sort_order: section.sortOrder, config_json: {},
     })),
     deliverables: [{ id: "d1", title: "Property owner letters", status: "complete", at: "2026-10-02" }],
@@ -46,6 +47,14 @@ const withText = (doc: Document, selector: string, words: string) =>
   [...doc.querySelectorAll(selector)].filter((element) => (element.textContent ?? "").includes(words)).pop();
 
 describe("a printed project status report", () => {
+  it.each(["project_status", "board_packet"] as const)("keeps the %s overview together without stretching short facts", (kind) => {
+    const doc = statusReport(kind);
+    const overview = doc.querySelector("#project_overview, #cover_page")!;
+    expect(coveredBy(overview, selectorsWith(doc, /break-inside:\s*avoid/))).toBe(true);
+    expect(coveredBy(overview.querySelector(".facts")!, selectorsWith(doc, /align-content:\s*start/))).toBe(true);
+    expect(doc.querySelector("style")?.textContent).toContain("@media print");
+  });
+
   it("keeps each card and list entry on one page", () => {
     const doc = statusReport();
     const whole = selectorsWith(doc, /break-inside:\s*avoid/);
