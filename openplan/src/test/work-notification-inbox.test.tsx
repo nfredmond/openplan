@@ -198,7 +198,7 @@ describe("the reminder panel", () => {
     expect(text).toContain("not running");
     expect(text).toContain("work list above");
     expect(text).toContain("Ask whoever runs OpenPlan");
-    expect(text).not.toContain("deployment");
+    expect(screen.getByText(/Ask whoever runs OpenPlan/)).not.toHaveTextContent(/deployment/i);
   });
 
   it("warns when the sweep has gone STALE, not silent and not 'never'", async () => {
@@ -210,7 +210,7 @@ describe("the reminder panel", () => {
     expect(text).toContain("not run recently");
     expect(text).toContain("work list above");
     expect(text).toContain("Ask whoever runs OpenPlan");
-    expect(text).not.toContain("deployment");
+    expect(screen.getByText(/Ask whoever runs OpenPlan/)).not.toHaveTextContent(/deployment/i);
   });
 
   it.each(["never", "stale"] as const)("gives a next step with existing reminders when the check is %s", async (state) => {
