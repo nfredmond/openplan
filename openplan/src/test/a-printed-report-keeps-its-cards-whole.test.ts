@@ -24,6 +24,10 @@ function statusReport(kind: "project_status" | "board_packet" = "project_status"
     deliverables: [{ id: "d1", title: "Property owner letters", status: "complete", at: "2026-10-02" }],
     decisions: [{ id: "c1", title: "Build the north side first", status: "approved", at: "2026-07-14T15:00:00.000Z" }],
     projectFundingSnapshot: {
+      comparableFunding: kind === "board_packet" ? {
+        state: "exact", currency: "USD", ceiling: "1472000.03", match: "10000.02",
+        versions: [{ awardId: "internal-award-id", revisionId: "internal-revision-id" }],
+      } : undefined,
       label: "Partially funded", pipelineLabel: "Gap remains", reimbursementLabel: "Reimbursement in flight", reason: "One award.",
       awardCount: 1, pursuedOpportunityCount: 0, committedFundingAmount: 1472000, fundingNeedAmount: 1840000,
       unfundedAfterLikelyAmount: 368000, remainingFundingGap: 368000, uninvoicedAwardAmount: 0, latestSourceUpdatedAt: null,
@@ -53,6 +57,15 @@ describe("a printed project status report", () => {
     expect(coveredBy(overview, selectorsWith(doc, /break-inside:\s*avoid/))).toBe(true);
     expect(coveredBy(overview.querySelector(".facts")!, selectorsWith(doc, /align-content:\s*start/))).toBe(true);
     expect(doc.querySelector("style")?.textContent).toContain("@media print");
+  });
+
+  it("prints recorded amounts and their limits without internal award identifiers", () => {
+    const doc = statusReport("board_packet");
+    const cover = doc.querySelector("#cover_page")?.textContent;
+    expect(cover).toContain("1472000.03 USD");
+    expect(cover).toContain("10000.02 USD");
+    expect(cover).toContain("spending authorization remain unassessed");
+    expect(cover).not.toMatch(/internal-award-id|internal-revision-id/);
   });
 
   it("keeps each card and list entry on one page", () => {
