@@ -1,3 +1,5 @@
+import { STUDY_AREA_BBOX_TOLERANCE } from "@/lib/models/study-area";
+import { readCrashStudyAreaCoverage } from "@/lib/safety/crash-study-area";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
@@ -90,6 +92,7 @@ const querySchema = z.object({
   workspaceId: z.string().uuid(),
   /** Exact acquisition named by the coverage banner. */
   ingestId: z.string().uuid().optional(),
+  matchArea: z.literal("true").optional(),
   /**
    * Optional project scope. Crashes carry no project link themselves — the
    * INGEST is the acquisition unit — so this filter resolves the project's
@@ -203,11 +206,23 @@ export async function GET(request: NextRequest) {
     // fall back to the newest acquisition in the current context.
     let ingestLookup = supabase
         .from("safety_crash_ingests")
-        .select(SAFETY_CRASH_EVIDENCE_INGEST_PROJECTION)
+        .select(`${SAFETY_CRASH_EVIDENCE_INGEST_PROJECTION}, coverage_state`)
         .eq("workspace_id", query.workspaceId)
         .order("created_at", { ascending: false })
         .limit(1);
     if (query.ingestId) ingestLookup = ingestLookup.eq("id", query.ingestId);
+    // Search the selected area before taking the newest row, as on page load.
+    // Other map consumers can still request a viewport within a larger import.
+    if (!query.ingestId && query.matchArea) {
+      ingestLookup = ingestLookup.eq("status", "ready");
+      for (const [column, bound] of [
+        ["min_lon", query.minLon], ["min_lat", query.minLat],
+        ["max_lon", query.maxLon], ["max_lat", query.maxLat],
+      ] as const) {
+        ingestLookup = ingestLookup.gte(column, bound - STUDY_AREA_BBOX_TOLERANCE)
+          .lte(column, bound + STUDY_AREA_BBOX_TOLERANCE);
+      }
+    }
     if (query.projectId) {
       ingestLookup = ingestLookup.eq("project_id", query.projectId);
     } else {
@@ -760,6 +775,12 @@ export async function GET(request: NextRequest) {
          */
         severityTotals,
         facetTotals: Object.fromEntries(facetResults),
+        acquisition: query.matchArea ? {
+          ...acquisition,
+          coverageState: acquisitionRow?.coverage_state,
+          fetchError: null,
+          studyArea: readCrashStudyAreaCoverage(acquisition.dimensionCoverage),
+        } : undefined,
         ksiConcentrations,
         roadContext,
         roadContextCoverageLimit,

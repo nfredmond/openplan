@@ -227,6 +227,24 @@ describe("SafetyWorkspace coverage disclosure", () => {
     vi.restoreAllMocks();
   });
 
+  it("restores the stored source and its filters on a fresh place search", async () => {
+    const result = { ...await mockCrashResponse([], 13752).json(), acquisition: ingest({
+      dimensionCoverage: { lighting: { support: "not_supplied" } },
+    }) };
+    const fetchMock = routedFetch({ ok: true, json: async () => result } as Response);
+    vi.stubGlobal("fetch", fetchMock);
+    render(<SafetyWorkspace workspaceId="ws-1" latestIngest={null} />);
+    selectStudyArea();
+    const filters = screen.getByLabelText("Crash filters");
+    await within(filters).findByRole("button", { name: "Fatal (0)" });
+    expect(filters).toHaveTextContent(/does not record lighting/i);
+    expect(screen.getByLabelText("Crash data coverage")).toHaveTextContent(/1,180 reported/);
+    expect(fetchMock.mock.calls[0][0]).toContain("matchArea=true");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    fireEvent.click(within(filters).getByRole("button", { name: "Fatal (0)" }));
+    await waitFor(() => expect(fetchMock.mock.calls.at(-1)?.[0]).toContain("ingestId=ingest-1"));
+  });
+
   it("shows reported AND mappable counts, never just the smaller one", async () => {
     render(<SafetyWorkspace workspaceId="ws-1" latestIngest={ingest()} studyArea={seededStudyArea()} />);
 

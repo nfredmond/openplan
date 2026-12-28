@@ -317,6 +317,7 @@ export default async function SafetyPage({
             : null,
         fetchError: (ingestRow.fetch_error as string | null) ?? null,
         createdAt: ingestRow.created_at as string,
+        dimensionCoverage: ingestRow.dimension_coverage,
         studyArea: readCrashStudyAreaCoverage(ingestRow.dimension_coverage),
       }
     : null;

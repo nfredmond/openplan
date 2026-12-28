@@ -69,6 +69,18 @@ describe("the visible acquisition and export share custody", () => {
     expect(custodyQueries.length).toBeGreaterThanOrEqual(2);
     for (const query of custodyQueries) expect(query.filters).toContainEqual(["ingest_id", ingestId]);
   });
+  it("looks up the last ready import inside all four study-area bounds before limiting", async () => {
+    const req = request();
+    req.nextUrl.searchParams.delete("ingestId");
+    req.nextUrl.searchParams.set("matchArea", "true");
+    const body = await (await GET(req)).json();
+    expect(body.acquisition).toMatchObject({ id: ingestId, severityCompleteness: "kabco_full" });
+    const lookup = state.queries.find((q) => q.table === "safety_crash_ingests")!;
+    expect(lookup.filters).toContainEqual(["status", "ready"]);
+    for (const key of ["min_lon", "min_lat", "max_lon", "max_lat"]) {
+      expect(lookup.filters.filter(([column]) => column === key)).toHaveLength(2);
+    }
+  });
   it("does not turn a context without an acquisition into zero fatal crashes", async () => {
     state.unavailable = true;
     const body = await (await GET(request())).json();

@@ -702,6 +702,7 @@ export function SafetyWorkspace({
    * The full load and the ranking retry both build from this, so a retry asks
    * about the same acquisition the totals on screen came from.
    */
+  const resolvedQuery = useRef<string | null>(null);
   const buildCrashQueryParams = useCallback(() => {
     if (!bbox) return null;
     const params = new URLSearchParams({
@@ -717,6 +718,7 @@ export function SafetyWorkspace({
     // Without this id, overlapping county and project pulls were added
     // together while the banner named only the newest pull.
     if (ingest?.id) params.set("ingestId", ingest.id);
+    else params.set("matchArea", "true");
     // PlaceBoundaryResponse is produced only by the registered US Census
     // resolver. Drawn or uploaded geometry carries no country assertion, so
     // it does not activate the US-only road adapter.
@@ -724,11 +726,16 @@ export function SafetyWorkspace({
     // Serialized from the same declaration the route parses back, so a facet
     // cannot be sent under a name the route does not read.
     for (const [key, value] of crashFilterSearchParams(filters)) params.set(key, value);
+    params.sort();
     return params;
   }, [workspaceId, filters, bbox, projectId, place, ingest?.id]);
 
   const loadCrashes = useCallback(async (signal: AbortSignal) => {
     const params = buildCrashQueryParams();
+    // Pinning the discovered import changes the URL but not the data just read.
+    const loaded = resolvedQuery.current;
+    resolvedQuery.current = null;
+    if (params && loaded === params.toString()) return;
     if (!params || (ingestsReadFailed && !ingest?.id) || onlyAttemptHasNoResult) {
       setResponse(null);
       setLoading(false);
@@ -744,7 +751,15 @@ export function SafetyWorkspace({
         throw new Error(body.error ?? "Failed to load crash data");
       }
       const body = await res.json() as SafetyCrashQueryResponse;
-      if (!signal.aborted) setResponse(body);
+      if (signal.aborted) return;
+      if (params.has("matchArea") && body.acquisition?.status === "ready" && !body.custodyWarning) {
+        params.delete("matchArea");
+        params.set("ingestId", body.acquisition.id);
+        params.sort();
+        resolvedQuery.current = params.toString();
+        setIngest(body.acquisition);
+      }
+      setResponse(body);
     } catch (loadError) {
       if (!signal.aborted) setError(loadError instanceof Error ? loadError.message : "Failed to load crash data");
     } finally {

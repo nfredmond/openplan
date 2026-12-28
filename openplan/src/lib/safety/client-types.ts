@@ -118,6 +118,7 @@ export type SafetyCrashQueryResponse = SafetyCrashCollection & {
    * crashes in it, and a zero in the fatal row reads as good news.
    */
   severityTotals?: Readonly<Record<string, number>> | null;
+  acquisition?: SafetyIngestSummary;
   facetTotals?: Partial<Record<CrashFacetId, Record<string, number | null>>>;
   /**
    * Matched rows the response could not render honestly — an unusable
