@@ -51,6 +51,27 @@ function buildNavGroups(): CartographicRailGroup[] {
   }));
 }
 
+/**
+ * Opening camera for the shell backdrop when the workspace has no mapped
+ * features to frame yet. Read here so the client backdrop never fetches
+ * geography ad hoc, and only the bbox columns are selected — the stored
+ * boundary geometry can be megabytes and would ride the RSC payload of every
+ * (app) page for a camera that needs four numbers. An error (column missing
+ * because the migration has not been applied) frames neutrally.
+ */
+async function readHomeMapView(supabase: Awaited<ReturnType<typeof createClient>>, workspaceId: string) {
+  const { data, error } = await supabase
+    .from("workspaces")
+    .select("home_geography_source, home_min_lon, home_min_lat, home_max_lon, home_max_lat")
+    .eq("id", workspaceId)
+    .maybeSingle();
+  if (error) return null;
+  // Derived against the helper's reference viewport rather than the real
+  // backdrop size, which is unknowable on the server. It errs wide, so the
+  // whole home geography stays on screen instead of being cropped.
+  return deriveHomeMapView(parseWorkspaceHomeGeography(data));
+}
+
 export async function CartographicShell({ children }: { children: React.ReactNode }) {
   const supabase = await createClient();
   const {
@@ -67,26 +88,8 @@ export async function CartographicShell({ children }: { children: React.ReactNod
     isAuthenticated: Boolean(user),
   });
 
-  // Opening camera for the shell backdrop when the workspace has no mapped
-  // features to frame yet. Read here so the client backdrop never fetches
-  // geography ad hoc, and only the bbox columns are selected — the stored
-  // boundary geometry can be megabytes and would ride the RSC payload of every
-  // (app) page for a camera that needs four numbers. An error (column missing
-  // because the migration has not been applied) leaves `data` null, which
-  // parses to null, which frames neutrally.
-  const homeGeographyRow = membership
-    ? (
-        await supabase
-          .from("workspaces")
-          .select("home_geography_source, home_min_lon, home_min_lat, home_max_lon, home_max_lat")
-          .eq("id", membership.workspace_id)
-          .maybeSingle()
-      ).data
-    : null;
-  // Derived against the helper's reference viewport rather than the real
-  // backdrop size, which is unknowable on the server. It errs wide, so the
-  // whole home geography stays on screen instead of being cropped.
-  const homeMapView = deriveHomeMapView(parseWorkspaceHomeGeography(homeGeographyRow));
+  // Not awaited: only the Aerial map uses it, so no other page waits for it.
+  const homeMapView = membership ? readHomeMapView(supabase, membership.workspace_id) : null;
 
   const membershipPending = shellState.membershipStatus === "not_provisioned";
   // A first-run user with no workspace gets a focused self-serve onboarding
@@ -101,6 +104,27 @@ export async function CartographicShell({ children }: { children: React.ReactNod
     await actionSupabase.auth.signOut();
     redirect("/");
   }
+
+  // The same two account actions sit in the desktop account card, the header of
+  // narrower windows and the phone's More sheet. Only the sheet has room for
+  // the full words.
+  const accountActions = (passwordLabel: string) =>
+    user ? (
+      <div className="op-cart-account__actions">
+        <Link href="/reset-password" className="op-cart-account__signout" aria-label="Change password">
+          {passwordLabel}
+        </Link>
+        <form action={handleSignOut}>
+          <button type="submit" className="op-cart-account__signout">
+            Sign out
+          </button>
+        </form>
+      </div>
+    ) : (
+      <Link href="/sign-in" className="op-cart-account__signout">
+        Sign in
+      </Link>
+    );
 
   return (
     <CartographicProvider>
@@ -117,18 +141,14 @@ export async function CartographicShell({ children }: { children: React.ReactNod
 
         <CartographicRail
           groups={buildNavGroups()}
-          accountControl={user ? <form action={handleSignOut}>
-            <button type="submit" className="op-cart-account__signout">Sign out</button>
-          </form> : <Link href="/sign-in" className="op-cart-account__signout">Sign in</Link>}
+          accountControl={accountActions("Change password")}
         />
 
         <CartographicHeader
           workspaceName={shellState.workspaceName}
           workspaces={workspaceOptions}
           currentWorkspaceId={membership?.workspace_id ?? null}
-          accountControl={user ? <form action={handleSignOut}>
-            <button type="submit" className="op-cart-account__signout">Sign out</button>
-          </form> : <Link href="/sign-in" className="op-cart-account__signout">Sign in</Link>}
+          accountControl={accountActions("Password")}
         />
 
         <CartographicOverviewSurface>
@@ -221,17 +241,7 @@ export async function CartographicShell({ children }: { children: React.ReactNod
               {user ? shellState.workspaceRole : "Preview mode"}
             </span>
           </div>
-          {user ? (
-            <form action={handleSignOut}>
-              <button type="submit" className="op-cart-account__signout">
-                Sign out
-              </button>
-            </form>
-          ) : (
-            <Link href="/sign-in" className="op-cart-account__signout">
-              Sign in
-            </Link>
-          )}
+          {accountActions("Password")}
         </section>
       </div>
       </AerialOrthoLayerProvider>

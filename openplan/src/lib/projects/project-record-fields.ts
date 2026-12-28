@@ -40,11 +40,25 @@ export const PROJECT_DEFAULT_STATUS: ProjectStatus = "active";
 export const PROJECT_DEFAULT_DELIVERY_PHASE: ProjectDeliveryPhase = "scoping";
 export const PROJECT_DEFAULT_PLAN_TYPE = "corridor_plan";
 
-export const projectNameSchema = z.string().trim().min(1).max(120);
-export const projectSummarySchema = z.string().trim().max(2000);
-export const projectPlanTypeSchema = z.string().trim().min(1).max(80);
-export const projectStatusSchema = z.enum(PROJECT_STATUSES);
-export const projectDeliveryPhaseSchema = z.enum(PROJECT_DELIVERY_PHASES);
+/** The limits the forms state and enforce, so a planner meets them where the field is. */
+export const PROJECT_NAME_MAX_LENGTH = 120;
+export const PROJECT_SUMMARY_MAX_LENGTH = 2000;
+export const PROJECT_PLAN_TYPE_MAX_LENGTH = 80;
+
+/**
+ * Each refusal names its field and the reason. Both routes answer with the
+ * first one, so "Invalid input" on a screen that does not hold the field is
+ * not something a planner has to decode.
+ */
+const NAME_ISSUE = `Project name is required and may contain at most ${PROJECT_NAME_MAX_LENGTH} characters.`;
+const SUMMARY_ISSUE = `Project description may contain at most ${PROJECT_SUMMARY_MAX_LENGTH.toLocaleString("en-US")} characters.`;
+const PLAN_TYPE_ISSUE = `Project type is required and may contain at most ${PROJECT_PLAN_TYPE_MAX_LENGTH} characters.`;
+
+export const projectNameSchema = z.string({ error: NAME_ISSUE }).trim().min(1, NAME_ISSUE).max(PROJECT_NAME_MAX_LENGTH, NAME_ISSUE);
+export const projectSummarySchema = z.string({ error: SUMMARY_ISSUE }).trim().max(PROJECT_SUMMARY_MAX_LENGTH, SUMMARY_ISSUE);
+export const projectPlanTypeSchema = z.string({ error: PLAN_TYPE_ISSUE }).trim().min(1, PLAN_TYPE_ISSUE).max(PROJECT_PLAN_TYPE_MAX_LENGTH, PLAN_TYPE_ISSUE);
+export const projectStatusSchema = z.enum(PROJECT_STATUSES, { error: `Project status must be one of: ${PROJECT_STATUSES.join(", ")}.` });
+export const projectDeliveryPhaseSchema = z.enum(PROJECT_DELIVERY_PHASES, { error: `Delivery phase must be one of: ${PROJECT_DELIVERY_PHASES.join(", ")}.` });
 
 /**
  * Statuses that mean "this project is no longer being worked".

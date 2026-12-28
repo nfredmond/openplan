@@ -9,6 +9,7 @@
 // change: they keep importing GRANT_PROGRAM_CATALOG and see every registered
 // bundle flattened, in registration order.
 
+import { GRANT_PROGRAM_CATALOG } from "./registry";
 import type { GrantProgramCatalogEntry } from "./types";
 
 export type {
@@ -56,4 +57,14 @@ export function isGrantProgramTracked(
     }
   }
   return false;
+}
+
+/**
+ * The catalog program an opportunity's title names, by the same rule the
+ * catalog uses to list a program as tracked. The title is the only link there
+ * is: an opportunity stores no program key, so renaming one breaks it.
+ */
+export function grantProgramTrackedAs(title: string | null | undefined): GrantProgramCatalogEntry | null {
+  if (!title?.trim()) return null;
+  return GRANT_PROGRAM_CATALOG.find((program) => isGrantProgramTracked(program, [title])) ?? null;
 }

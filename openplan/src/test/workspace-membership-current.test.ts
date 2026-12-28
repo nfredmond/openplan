@@ -182,7 +182,7 @@ describe("workspace membership helpers", () => {
     });
   });
 
-  it("honors the persisted active-workspace selection over newest-first", async () => {
+  it("honors the persisted active-workspace selection over the default", async () => {
     // The cookie names the OLDER workspace; without honoring it, newest-first
     // would pick workspace-1.
     readActiveWorkspaceIdMock.mockResolvedValue("workspace-older");
@@ -198,12 +198,58 @@ describe("workspace membership helpers", () => {
     ]);
   });
 
-  it("falls back to newest-first when the selection cookie is stale", async () => {
+  it("falls back to the default when the selection cookie is stale", async () => {
     // The cookie points at a workspace the user no longer belongs to.
     readActiveWorkspaceIdMock.mockResolvedValue("workspace-deleted");
 
     const ctx = await loadWorkspaceContext(membershipClient(TWO_MEMBERSHIPS), "user-1");
 
     expect(ctx.membership?.workspace_id).toBe("workspace-1");
+  });
+
+  describe("an invited member in a browser with no saved choice", () => {
+    // The agency's workspace is older than the personal one made at sign-up,
+    // and the member joined it afterwards.
+    const PERSONAL = {
+      workspace_id: "workspace-personal",
+      role: "owner",
+      joined_at: "2026-05-01T12:00:00.000Z",
+      workspaces: { name: "Member (personal)", created_at: "2026-05-01T12:00:00.000Z" },
+    };
+    const AGENCY = {
+      workspace_id: "workspace-agency",
+      role: "viewer",
+      joined_at: "2026-05-01T12:04:00.000Z",
+      workspaces: { name: "Agency", created_at: "2026-03-01T12:00:00.000Z" },
+    };
+
+    it("opens the workspace they were invited to, whatever order the rows arrive in", async () => {
+      for (const rows of [[PERSONAL, AGENCY], [AGENCY, PERSONAL]]) {
+        const ctx = await loadWorkspaceContext(membershipClient(rows), "user-1");
+        expect(ctx.membership?.workspace_id).toBe("workspace-agency");
+        expect(ctx.options.map((option) => option.id)).toEqual(["workspace-agency", "workspace-personal"]);
+      }
+      expect(CURRENT_WORKSPACE_MEMBERSHIP_SELECT.split(", ")).toContain("joined_at");
+    });
+
+    it("keeps an explicit choice of the personal workspace in charge", async () => {
+      readActiveWorkspaceIdMock.mockResolvedValue("workspace-personal");
+      const ctx = await loadWorkspaceContext(membershipClient([PERSONAL, AGENCY]), "user-1");
+      expect(ctx.membership?.workspace_id).toBe("workspace-personal");
+    });
+
+    it("opens their own workspace once they are removed from the agency", async () => {
+      readActiveWorkspaceIdMock.mockResolvedValue("workspace-agency");
+      const ctx = await loadWorkspaceContext(membershipClient([PERSONAL]), "user-1");
+      expect(ctx.membership?.workspace_id).toBe("workspace-personal");
+    });
+
+    it("puts a membership with no recorded join time last", async () => {
+      const ctx = await loadWorkspaceContext(
+        membershipClient([{ ...PERSONAL, joined_at: null }, AGENCY]),
+        "user-1"
+      );
+      expect(ctx.membership?.workspace_id).toBe("workspace-agency");
+    });
   });
 });

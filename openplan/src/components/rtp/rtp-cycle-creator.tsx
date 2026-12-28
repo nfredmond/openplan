@@ -83,24 +83,24 @@ export function RtpCycleCreator() {
     () => [
       {
         id: "identity",
-        title: "Plan cycle identity",
+        title: "Name and stage",
         hint: "The name your agency calls it by, and where it is up to.",
         fields: [
           {
             name: "title",
             label: "a name",
             required: true,
-            requiredMessage: "Give the cycle a name before you create it.",
+            requiredMessage: "Give the plan a name before you create it.",
           },
-          { name: "status", label: "a status" },
+          { name: "status", label: "a stage" },
         ],
         render: (flow) => (
           <>
-            <GuidedFlowRow flow={flow} name="title" label="Cycle name">
+            <GuidedFlowRow flow={flow} name="title" label="Plan name">
               <Input {...flow.text("title")} placeholder="2050 Regional Transportation Plan" />
             </GuidedFlowRow>
 
-            <GuidedFlowRow flow={flow} name="status" label="Cycle status">
+            <GuidedFlowRow flow={flow} name="status" label="Stage">
               <select className={selectClassName} {...flow.text("status")}>
                 {RTP_CYCLE_STATUS_OPTIONS.map((option) => (
                   <option key={option.value} value={option.value}>
@@ -198,7 +198,7 @@ export function RtpCycleCreator() {
       {
         id: "dates",
         title: "Plan schedule",
-        hint: "All optional, and easy to add from the cycle's own page later.",
+        hint: "All optional, and easy to add from the plan's own page later.",
         fields: [
           { name: "horizonStartYear", label: "a first year" },
           { name: "horizonEndYear", label: "a last year" },
@@ -250,10 +250,10 @@ export function RtpCycleCreator() {
               <Input {...flow.text("publicReviewCloseAt")} type="datetime-local" />
             </GuidedFlowRow>
 
-            <GuidedFlowRow flow={flow} name="summary" label="Cycle summary">
+            <GuidedFlowRow flow={flow} name="summary" label="Plan summary">
               <Textarea
                 {...flow.text("summary")}
-                placeholder="What this plan cycle covers and what it has to deliver."
+                placeholder="What this plan covers and what it has to deliver."
               />
             </GuidedFlowRow>
           </>
@@ -265,8 +265,8 @@ export function RtpCycleCreator() {
 
   const flow = useGuidedFlow<RtpCycleValues>({
     id: "create-rtp-cycle",
-    title: "New plan cycle",
-    submitLabel: "Create the cycle",
+    title: "New regional plan",
+    submitLabel: "Create the plan",
     initialValues: INITIAL_VALUES,
     steps,
     onSubmit: async (values) => {
@@ -298,7 +298,7 @@ export function RtpCycleCreator() {
 
       const payload = (await response.json()) as CreateResponse;
       if (!response.ok) {
-        throw new Error(payload.error || "Failed to create RTP cycle");
+        throw new Error(payload.error || "The plan was not created. Try again.");
       }
 
       setPickerCorridorText("");
@@ -318,7 +318,7 @@ export function RtpCycleCreator() {
         data-testid="rtp-cycle-creator-open"
       >
         <Plus className="h-4 w-4" aria-hidden="true" />
-        New RTP cycle
+        New regional plan
       </button>
       <GuidedFlow flow={flow} />
     </>

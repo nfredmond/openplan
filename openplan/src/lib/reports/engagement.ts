@@ -1,3 +1,4 @@
+import { hasPrivateEngagementMetadata } from "@/lib/engagement/comment-matrix";
 import { summarizeEngagementItems } from "@/lib/engagement/summary";
 import type { HotspotAnalysis } from "@/lib/engagement/hotspots";
 import type { ReportEngagementTrace } from "@/lib/reports/engagement-trace";
@@ -49,8 +50,14 @@ export type ReportEngagementItemRecord = {
   category_id: string | null;
   /** Read so the comment-to-decision trace can name an approved contribution a response answers. */
   title?: string | null;
+  /** The comment's words. Only an approved comment's are ever carried into a report. */
+  body?: string | null;
   status: string | null;
   source_type: string | null;
+  /** Set on a reply. A reply is printed only when the comment it answers may be. */
+  parent_item_id?: string | null;
+  /** Carries staff's private marking. Approval is not consent to print a private item. */
+  metadata_json?: Record<string, unknown> | null;
   latitude: number | null;
   longitude: number | null;
   moderation_notes: string | null;
@@ -58,10 +65,33 @@ export type ReportEngagementItemRecord = {
   updated_at: string | null;
 };
 
+/** The most approved comments one report prints. The count of all of them is always printed. */
+export const REPORT_APPROVED_COMMENT_LIMIT = 100;
+
+type ReportApprovedComments = {
+  /** Every approved comment from a resident that has words. Private items and staff notes are not counted. */
+  total: number;
+  /** How many of them are in `groups`: the newest, up to the limit. */
+  printed: number;
+  /**
+   * In category order, uncategorized last. Newest first inside a group. `total`
+   * is every comment in the category, so a heading never passes the printed
+   * few off as all of them. A category whose comments are all older than the
+   * newest printed stays, with none listed.
+   */
+  groups: Array<{ label: string; total: number; comments: Array<{ id: string; title: string | null; body: string }> }>;
+};
+
 export type ReportEngagementSummary = {
   campaign: ReportEngagementCampaignRecord;
   counts: ReturnType<typeof summarizeEngagementItems>;
   categories: ReportEngagementCategoryRecord[];
+  /**
+   * What people said, in their words: approved comments only. Absent when the
+   * caller did not read comment text, so a report prints nothing rather than
+   * "no approved comments".
+   */
+  approvedComments?: ReportApprovedComments;
   /** Screening-grade spatial hotspots (E3), when computed by the caller. */
   hotspots: HotspotAnalysis | null;
   /** Cached spatial representativeness screening (E5b), when present. */
@@ -316,6 +346,87 @@ export function extractEngagementHandoffProvenance(
   };
 }
 
+const UNCATEGORIZED_COMMENTS_LABEL = "No category";
+
+/** Approved, and not marked private. The rule the public page uses for a comment and for the comment a reply answers. */
+function isApprovedForRelease(item: ReportEngagementItemRecord): boolean {
+  return item.status === "approved" && !hasPrivateEngagementMetadata(item.metadata_json);
+}
+
+/**
+ * Whether an approved item is something a resident said that a report may
+ * print. Staff approve their own records too, so approval alone is not enough:
+ *
+ * - an item marked private stays out, whatever its status;
+ * - an item with the staff source, or none, is a staff note. "Internal" is the
+ *   entry form's default, and printing it under what residents said puts
+ *   staff's words in a resident's mouth. A comment taken at a meeting or sent
+ *   by email is a resident's and stays;
+ * - a reply stays out unless the comment it answers is itself approved, not
+ *   private and not a reply.
+ */
+function isReportableComment(
+  item: ReportEngagementItemRecord,
+  itemById: ReadonlyMap<string, ReportEngagementItemRecord>
+): boolean {
+  if (!isApprovedForRelease(item)) return false;
+  const source = (item.source_type ?? "").trim();
+  if (source === "" || source === "internal") return false;
+  if (!item.parent_item_id) return true;
+  const parent = itemById.get(item.parent_item_id);
+  return (
+    parent !== undefined &&
+    parent.campaign_id === item.campaign_id &&
+    !parent.parent_item_id &&
+    isApprovedForRelease(parent)
+  );
+}
+
+/**
+ * The approved comments a report prints. Pending, flagged and rejected
+ * comments, private items and staff notes never leave this function, so no
+ * later step can print their words.
+ * Undefined when any approved item came without its text, its private marking
+ * or its parent: the caller did not read them, and a list built without them
+ * could be partial or could print a private note.
+ */
+function buildReportApprovedComments(
+  categories: ReadonlyArray<Pick<ReportEngagementCategoryRecord, "id" | "label">>,
+  items: ReadonlyArray<ReportEngagementItemRecord>
+): ReportApprovedComments | undefined {
+  const approved = items.filter((item) => item.status === "approved");
+  if (
+    approved.some(
+      (item) => typeof item.body !== "string" || item.metadata_json === undefined || item.parent_item_id === undefined
+    )
+  ) {
+    return undefined;
+  }
+
+  const itemById = new Map(items.map((item) => [item.id, item]));
+  const withWords = approved
+    .filter((item) => isReportableComment(item, itemById) && (item.body as string).trim())
+    .sort(
+      (left, right) =>
+        (right.created_at ?? "").localeCompare(left.created_at ?? "") || left.id.localeCompare(right.id)
+    );
+  const newest = withWords.slice(0, REPORT_APPROVED_COMMENT_LIMIT);
+  const known = new Set(categories.map((category) => category.id));
+  const groupOf = (item: ReportEngagementItemRecord) =>
+    item.category_id && known.has(item.category_id) ? item.category_id : null;
+  const groups = [...categories.map((category) => ({ id: category.id as string | null, label: category.label })), { id: null, label: UNCATEGORIZED_COMMENTS_LABEL }]
+    .map((group) => ({
+      label: group.label,
+      total: withWords.filter((item) => groupOf(item) === group.id).length,
+      comments: newest
+        .filter((item) => groupOf(item) === group.id)
+        .map((item) => ({ id: item.id, title: item.title?.trim() || null, body: (item.body as string).trim() })),
+    }))
+    .filter((group) => group.total > 0);
+
+  return { total: withWords.length, printed: newest.length, groups };
+}
+
 export function buildReportEngagementSummary({
   campaign,
   categories,
@@ -356,6 +467,7 @@ export function buildReportEngagementSummary({
     campaign,
     counts: summarizeEngagementItems(categories, items),
     categories,
+    approvedComments: buildReportApprovedComments(categories, items),
     hotspots,
     representativeness,
     selfReported: buildReportEngagementSelfReported(selfReported),

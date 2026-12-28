@@ -197,7 +197,10 @@ type ModelRunManagerProps = {
    */
   studyAreaOriginLabel?: string | null;
   scenarioEntries: ScenarioEntryOption[];
+  /** The newest runs. The page loads a limited number of them. */
   modelRuns: ManagedModelRun[];
+  /** Every run this model has. Null when the count could not be read. */
+  runTotal?: number | null;
   schemaPending: boolean;
   /**
    * What THIS DEPLOYMENT declares about the AequilibraE worker, read
@@ -380,6 +383,68 @@ function ManagedRunPromotionControl({
   );
 }
 
+/** The complete files a finished traffic run registers for its street volumes. */
+const STREET_VOLUME_FILES = [
+  { artifactType: "link_volumes", format: "CSV" },
+  { artifactType: "volumes_geojson", format: "GeoJSON" },
+];
+
+/**
+ * One finished traffic run on the map, newest first until the planner picks
+ * another. One run at a time: runs are never combined.
+ */
+function TrafficRunMap({ modelId, runs }: { modelId: string; runs: ManagedModelRun[] }) {
+  const [chosenRunId, setChosenRunId] = useState<string | null>(null);
+  const run = runs.find((candidate) => candidate.id === chosenRunId) ?? runs[0];
+  const labelFor = (candidate: ManagedModelRun) =>
+    `${candidate.run_title} · ${formatModelDateTime(candidate.completed_at ?? candidate.started_at ?? candidate.created_at)}`;
+  const files = STREET_VOLUME_FILES.flatMap(({ artifactType, format }) => {
+    const artifact = run.artifacts.find((candidate) => candidate.artifact_type === artifactType);
+    return artifact ? [{ id: artifact.id, format }] : [];
+  });
+
+  return (
+    <div className="mt-4 space-y-3">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        {runs.length > 1 ? (
+          <div className="min-w-0 flex-1 basis-full space-y-1.5 sm:max-w-md sm:basis-64">
+            <label htmlFor="traffic-map-run" className="text-compact font-semibold">Run on the map</label>
+            <select
+              id="traffic-map-run"
+              className="module-select"
+              value={run.id}
+              onChange={(event) => setChosenRunId(event.target.value)}
+            >
+              {runs.map((candidate) => (
+                <option key={candidate.id} value={candidate.id}>{labelFor(candidate)}</option>
+              ))}
+            </select>
+          </div>
+        ) : null}
+        {files.length > 0 ? (
+          <p className="flex flex-wrap gap-x-3 gap-y-1 text-sm">
+            <span className="text-muted-foreground">Download all street volumes</span>
+            {files.map((file) => (
+              <a
+                key={file.id}
+                href={`/api/models/${modelId}/runs/${run.id}/artifacts/${file.id}/download`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-semibold underline hover:text-foreground"
+                aria-label={`Download all street volumes for ${run.run_title} as ${file.format}`}
+              >
+                {file.format}
+              </a>
+            ))}
+          </p>
+        ) : null}
+      </div>
+      {/* Keyed by run, so a new choice starts with no figures from the last one. */}
+      <TrafficVolumeMap key={run.id} geojsonUrl={`/api/models/${modelId}/runs/${run.id}/volumes`} runLabel={labelFor(run)} />
+    </div>
+  );
+}
+
 export function ModelRunManager({
   recoveryUserId = null,
   recoveryPermission = "unavailable",
@@ -390,6 +455,7 @@ export function ModelRunManager({
   studyAreaOriginLabel = null,
   scenarioEntries,
   modelRuns,
+  runTotal = modelRuns.length,
   schemaPending,
   modelingWorkerDeclaration = "undeclared",
   modelingWorkerHealth = null,
@@ -616,6 +682,7 @@ export function ModelRunManager({
 
   const latestRun = modelRuns[0] ?? null;
   const latestRunStatus = latestRun ? managedRunStatusPresentation(latestRun) : null;
+  const trafficRuns = modelRuns.filter((run) => run.status === "succeeded" && run.engine_key === "aequilibrae");
   const latestBehavioralAgreementRun = modelRuns.find(
     (run) =>
       run.status === "succeeded" &&
@@ -732,8 +799,8 @@ export function ModelRunManager({
         <div className="module-summary-grid cols-4 mt-5">
         <div className="module-summary-card">
           <p className="module-summary-label">Runs</p>
-          <p className="module-summary-value">{modelRuns.length}</p>
-          <p className="module-summary-detail">Runs recorded for this model.</p>
+          <p className="module-summary-value">{runTotal ?? "—"}</p>
+          <p className="module-summary-detail">{runTotal === null ? "The run count could not be read." : "Runs recorded for this model."}</p>
         </div>
         <div className="module-summary-card">
           <p className="module-summary-label">Latest status</p>
@@ -1275,21 +1342,16 @@ export function ModelRunManager({
           <div className="flex items-center justify-between gap-3">
             <div>
               <h3 className="text-sm font-semibold text-foreground">Run history</h3>
-              <p className="mt-1 text-sm text-muted-foreground">The latest runs launched from this model.</p>
+              <p className="mt-1 text-sm text-muted-foreground">
+                {runTotal !== null && runTotal > modelRuns.length
+                  ? `The latest ${modelRuns.length} of ${runTotal} runs.`
+                  : "The latest runs launched from this model."}
+              </p>
             </div>
-            <StatusBadge tone={modelRuns.length > 0 ? "info" : "neutral"}>{modelRuns.length} stored</StatusBadge>
+            <StatusBadge tone={runTotal ? "info" : "neutral"}>{runTotal === null ? "Count unavailable" : `${runTotal} stored`}</StatusBadge>
           </div>
 
-          {/* Show map for the latest succeeded AequilibraE run */}
-          {modelRuns.some((r) => r.status === "succeeded" && r.engine_key === "aequilibrae") && (() => {
-            const latestAeqRun = modelRuns.find((r) => r.status === "succeeded" && r.engine_key === "aequilibrae")!;
-            const geojsonUrl = `/api/models/${modelId}/runs/${latestAeqRun.id}/volumes`;
-            return (
-              <div className="mt-4">
-                <TrafficVolumeMap geojsonUrl={geojsonUrl} />
-              </div>
-            );
-          })()}
+          {trafficRuns.length > 0 ? <TrafficRunMap modelId={modelId} runs={trafficRuns} /> : null}
 
           {hasActiveRun ? (
             <div className="mt-3 flex items-center gap-2 rounded-[0.5rem] border border-sky-200/80 bg-sky-50/60 px-4 py-2.5 text-sm text-sky-800 dark:border-sky-800 dark:bg-sky-950/30 dark:text-sky-200">
@@ -1313,7 +1375,9 @@ export function ModelRunManager({
 
           {modelRuns.length === 0 ? (
             <div className="module-empty-state mt-5 text-sm">
-              No runs yet. Every launch is recorded here, with a link to its results once they exist.
+              {runTotal === null
+                ? "The runs could not be read. Reload the page to try again."
+                : "No runs yet. Every launch is recorded here, with a link to its results once they exist."}
             </div>
           ) : (
             <div className="mt-5 module-record-list">

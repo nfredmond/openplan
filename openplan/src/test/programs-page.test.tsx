@@ -1,6 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import type { ComponentPropsWithoutRef } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { pagingFake } from "./helpers/paging-fake";
 
 const createClientMock = vi.fn();
 const redirectMock = vi.fn((..._args: unknown[]) => {
@@ -20,6 +21,7 @@ const projectsSelectMock = vi.fn(() => ({ eq: projectsEqMock }));
 const fundingOpportunitiesOrderMock = vi.fn();
 const fundingOpportunitiesEqMock = vi.fn(() => ({ order: fundingOpportunitiesOrderMock }));
 const fundingOpportunitiesSelectMock = vi.fn(() => ({ eq: fundingOpportunitiesEqMock }));
+const workspaceCalendarMock = vi.fn();
 
 const workspacePlansOrderMock = vi.fn();
 const workspacePlansEqMock = vi.fn(() => ({ order: workspacePlansOrderMock }));
@@ -36,7 +38,9 @@ const projectFundingProfilesInMock = vi.fn();
 const projectFundingProfilesSelectMock = vi.fn(() => ({ eq: projectFundingProfilesEqMock, in: projectFundingProfilesInMock }));
 
 const programLinksInMock = vi.fn();
-const programLinksSelectMock = vi.fn(() => ({ in: programLinksInMock }));
+// Paged, through a fake that slices like PostgREST and holds its 1,000-row cap.
+const programLinksPaging = pagingFake(() => programLinksInMock(), { serverCap: 1000 });
+const programLinksSelectMock = vi.fn(() => programLinksPaging.chain);
 
 const campaignsInMock = vi.fn();
 const campaignsSelectMock = vi.fn(() => ({ in: campaignsInMock }));
@@ -61,6 +65,9 @@ const fromMock = vi.fn((table: string) => {
   }
   if (table === "funding_opportunities") {
     return { select: fundingOpportunitiesSelectMock };
+  }
+  if (table === "workspaces") {
+    return { select: () => ({ eq: () => ({ maybeSingle: workspaceCalendarMock }) }) };
   }
   if (table === "program_links") {
     return { select: programLinksSelectMock };
@@ -191,9 +198,11 @@ describe("ProgramsPage", () => {
       error: null,
     });
 
+    programLinksPaging.reset();
     programLinksInMock.mockResolvedValue({ data: [], error: null });
     projectsOrderMock.mockResolvedValue({ data: [], error: null });
     fundingOpportunitiesOrderMock.mockResolvedValue({ data: [], error: null });
+    workspaceCalendarMock.mockResolvedValue({ data: { time_zone: null, home_country_code: null }, error: null });
     workspacePlansOrderMock.mockResolvedValue({ data: [], error: null });
     workspaceReportsOrderMock.mockResolvedValue({ data: [], error: null });
     workspacePlansEqMock.mockReturnValue({ order: workspacePlansOrderMock });
@@ -251,6 +260,73 @@ describe("ProgramsPage", () => {
         .getAllByRole("link")
         .some((link) => link.getAttribute("href") === "/reports/report-1#drift-since-generation")
     ).toBe(true);
+  });
+
+  it("counts everything waiting in each queue, not only the five it shows", async () => {
+    const row = { workspace_id: "workspace-1", project_id: null, created_at: "2026-03-28T18:00:00.000Z", updated_at: "2026-03-28T21:10:00.000Z" };
+    programsOrderMock.mockResolvedValue({
+      data: Array.from({ length: 7 }, (_, index) => ({
+        ...row, id: `program-${index}`, title: `Cycle ${index}`, program_type: "rtip", status: "draft", cycle_name: "2027", projects: null,
+      })),
+      error: null,
+    });
+    fundingOpportunitiesOrderMock.mockResolvedValue({
+      data: Array.from({ length: 6 }, (_, index) => ({
+        ...row, id: `call-${index}`, program_id: null, title: `Call ${index}`, opportunity_status: "open", decision_state: "monitor",
+      })),
+      error: null,
+    });
+
+    await renderPage();
+
+    const counts = screen.getAllByText("Queued").map((label) => label.parentElement?.textContent);
+    expect(counts).toEqual(["Queued7", "Queued6"]);
+    expect(screen.getAllByText("Showing the first 5")).toHaveLength(2);
+  });
+
+  it("names a program's lead and frequency as the form that records them does", async () => {
+    await renderPage();
+    expect(screen.getByText("Program lead Planner")).toBeInTheDocument();
+    expect(screen.getByText("Program frequency Quarterly")).toBeInTheDocument();
+    expect(screen.queryByText(/^(Owner|Cadence|How often) /)).not.toBeInTheDocument();
+  });
+
+  // An opportunity's dates printed on the server's clock with no zone named, so
+  // a 5 p.m. Central deadline read "11:00 PM" on a server that keeps UTC.
+  it("shows an opportunity's dates on the workspace's clock and names the zone", async () => {
+    workspaceCalendarMock.mockResolvedValue({ data: { time_zone: "America/Chicago", home_country_code: "US" }, error: null });
+    fundingOpportunitiesOrderMock.mockResolvedValue({
+      data: [
+        {
+          id: "opportunity-1",
+          workspace_id: "workspace-1",
+          program_id: null,
+          project_id: null,
+          title: "Safe streets call",
+          opportunity_status: "open",
+          decision_state: "monitor",
+          agency_name: null,
+          owner_label: null,
+          cadence_label: null,
+          expected_award_amount: null,
+          opens_at: "2027-02-01T15:00:00.000Z",
+          closes_at: "2027-03-04T23:00:00.000Z",
+          decision_due_at: "2027-02-20T06:30:00.000Z",
+          summary: null,
+          created_at: "2026-12-01T18:00:00.000Z",
+          updated_at: "2026-12-01T18:00:00.000Z",
+          programs: null,
+          projects: null,
+        },
+      ],
+      error: null,
+    });
+
+    await renderPage();
+
+    expect(screen.getByText("Opens February 1, 2027 at 09:00 (America/Chicago)")).toBeInTheDocument();
+    expect(screen.getByText("Closes March 4, 2027 at 17:00 (America/Chicago)")).toBeInTheDocument();
+    expect(screen.getByText("Decision due February 20, 2027 at 00:30 (America/Chicago)")).toBeInTheDocument();
   });
 
   it("explains when filters hide existing programming cycles", async () => {

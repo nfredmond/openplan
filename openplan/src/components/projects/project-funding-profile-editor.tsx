@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ActionFeedback } from "@/components/ui/action-feedback";
+import { readTypedAmount } from "@/lib/money/typed-amount";
 
 export function ProjectFundingProfileEditor({
   projectId,
@@ -26,6 +27,7 @@ export function ProjectFundingProfileEditor({
   const [isSaving, setIsSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [refused, setRefused] = useState({ need: false, match: false });
 
   useEffect(() => {
     setFundingNeedAmount(initialFundingNeedAmount?.toString() ?? "");
@@ -40,17 +42,29 @@ export function ProjectFundingProfileEditor({
   }, [initialNotes]);
 
   async function handleSave() {
-    setIsSaving(true);
     setMessage(null);
     setError(null);
+
+    // "2,500,000" is not a number to JSON, which sends it as null: a saved
+    // need was erased and the page said it had saved. Refuse it instead.
+    const need = readTypedAmount(fundingNeedAmount, "funding need");
+    const match = readTypedAmount(localMatchNeedAmount, "local match need");
+    setRefused({ need: !need.ok, match: !match.ok });
+    if (!need.ok || !match.ok) {
+      // Both reasons when both are wrong, and the keyboard goes to the first.
+      setError([need, match].flatMap((amount) => (amount.ok ? [] : [amount.message])).join(" "));
+      document.getElementById(need.ok ? "project-local-match-need-amount" : "project-funding-need-amount")?.focus();
+      return;
+    }
+    setIsSaving(true);
 
     try {
       const response = await fetch(`/api/projects/${projectId}/funding-profile`, {
         method: "PATCH",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          fundingNeedAmount: fundingNeedAmount ? Number(fundingNeedAmount) : null,
-          localMatchNeedAmount: localMatchNeedAmount ? Number(localMatchNeedAmount) : null,
+          fundingNeedAmount: need.value,
+          localMatchNeedAmount: match.value,
           notes: notes || null,
         }),
       });
@@ -74,11 +88,11 @@ export function ProjectFundingProfileEditor({
       <div className="grid gap-3 md:grid-cols-2">
         <div className="space-y-1.5">
           <label htmlFor="project-funding-need-amount" className="text-label font-semibold text-muted-foreground">Funding need</label>
-          <Input id="project-funding-need-amount" value={fundingNeedAmount} onChange={(event) => setFundingNeedAmount(event.target.value)} inputMode="decimal" placeholder="2500000" />
+          <Input id="project-funding-need-amount" value={fundingNeedAmount} onChange={(event) => { setFundingNeedAmount(event.target.value); setRefused((current) => ({ ...current, need: false })); }} inputMode="decimal" placeholder="2500000" aria-invalid={refused.need || undefined} />
         </div>
         <div className="space-y-1.5">
           <label htmlFor="project-local-match-need-amount" className="text-label font-semibold text-muted-foreground">Local match need</label>
-          <Input id="project-local-match-need-amount" value={localMatchNeedAmount} onChange={(event) => setLocalMatchNeedAmount(event.target.value)} inputMode="decimal" placeholder="500000" />
+          <Input id="project-local-match-need-amount" value={localMatchNeedAmount} onChange={(event) => { setLocalMatchNeedAmount(event.target.value); setRefused((current) => ({ ...current, match: false })); }} inputMode="decimal" placeholder="500000" aria-invalid={refused.match || undefined} />
         </div>
       </div>
 

@@ -39,15 +39,17 @@ export function projectEstimateRequestData(text: string, data: unknown): unknown
   return { ...data, estimatedCost: { ...estimate, amount: exact.estimatedCost.amount } };
 }
 
+export const INVALID_RECORDED_ESTIMATE = "Invalid recorded estimate";
+
 /** Historical values are read without rewriting them. Invalid recorded cents
  * remain visible as an error instead of being rounded into an apparent estimate.
  */
 export function formatProjectEstimate(value: number | string, currency: string): string {
   try {
     const amount = parseOptionalMoney(value);
-    if (moneyCents(amount) <= BigInt(0)) throw new Error("Invalid recorded estimate");
+    if (moneyCents(amount) <= BigInt(0)) throw new Error(INVALID_RECORDED_ESTIMATE);
     return formatMoney(amount, { precision: "hundredths", currency, currencyDisplay: "code" });
   } catch {
-    return "Invalid recorded estimate";
+    return INVALID_RECORDED_ESTIMATE;
   }
 }
