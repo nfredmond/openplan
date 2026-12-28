@@ -47,7 +47,7 @@ beforeEach(() => {
     Response.json(
       url.endsWith("/subscribe")
         ? { success: true, message: "Check your email to confirm your subscription." }
-        : { success: true, submissionId: "received-id" },
+        : { success: true, submissionId: "received-id", receivedAt: "2026-12-25T02:30:00Z" },
       { status: 201 }
     )
   );
@@ -83,6 +83,12 @@ describe("email updates after a comment is sent", () => {
     renderRail({ emailUpdatesAvailable: false });
     await sendComment();
     expect(screen.queryByLabelText("Your email address")).toBeNull();
+  });
+
+  it("dates the receipt by the agency's clock and names the zone", async () => {
+    renderRail({ timeZone: "America/Los_Angeles" });
+    await sendComment();
+    expect(screen.getByTestId("portal-receipt")).toHaveTextContent(/Dec 24, 2026, 6:30\sPM PST/);
   });
 
   it("never appears in the staff preview", () => {

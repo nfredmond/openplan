@@ -46,6 +46,7 @@ export function PublicMapSidebar({
   categories,
   demographicsEnabled,
   emailUpdatesAvailable = false,
+  timeZone,
   translator,
   geometry,
   onClearGeometry,
@@ -62,6 +63,8 @@ export function PublicMapSidebar({
   categories: SidebarCategory[];
   demographicsEnabled: boolean;
   emailUpdatesAvailable?: boolean;
+  /** The agency's calendar zone, for dates. Absent means UTC. */
+  timeZone?: string;
   translator: PortalTranslator;
   /** What the resident drew on the stage, owned by the shell so the map and the rail agree. */
   geometry: EngagementGeometry | null;
@@ -81,6 +84,7 @@ export function PublicMapSidebar({
       categories={categories}
       demographicsEnabled={demographicsEnabled}
       emailUpdatesAvailable={emailUpdatesAvailable}
+      timeZone={timeZone}
       translator={translator}
       place={{
         source: "stage",

@@ -2017,7 +2017,7 @@ export function PublicSurveyForm({
       case "saved":
         return notice.expiresAt
           ? portalMessageView(translator, "survey.draftSaved", {
-              date: formatPortalDate(notice.expiresAt, translator.bcp47),
+              date: formatPortalDate(notice.expiresAt, translator.bcp47, undefined),
             })
           : // No expiry came back, so the sentence that names one must not be
             // shown. The weaker, still-true sentence is used instead.
@@ -2027,7 +2027,7 @@ export function PublicSurveyForm({
       case "restored":
         return notice.savedAt
           ? portalMessageView(translator, "survey.draftRestored", {
-              date: formatPortalDate(notice.savedAt, translator.bcp47),
+              date: formatPortalDate(notice.savedAt, translator.bcp47, undefined),
             })
           : portalMessageView(translator, "survey.draftDeviceOnly", {
               days: formatPortalNumber(SURVEY_DRAFT_RETENTION_DAYS, translator.bcp47),

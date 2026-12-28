@@ -151,6 +151,7 @@ export function PortalSubmissionForm({
   categories,
   demographicsEnabled,
   emailUpdatesAvailable = false,
+  timeZone = "UTC",
   translator,
   place,
   parentItemId = null,
@@ -169,6 +170,8 @@ export function PortalSubmissionForm({
    * About page already carries the same box.
    */
   emailUpdatesAvailable?: boolean;
+  /** The agency's calendar zone, for dates. Absent means UTC. */
+  timeZone?: string;
   /** The participant's language. Every string below comes through it. */
   translator: PortalTranslator;
   place: PortalFormPlace;
@@ -592,7 +595,7 @@ export function PortalSubmissionForm({
             <p>
               <PortalRecoveryCopy translator={translator} message="recovery.receipt" />{" "}
               <span className="break-all font-mono">{receipt.submissionId.slice(0, 8)}</span>
-              {receipt.receivedAt ? <> · {formatPortalDateTime(receipt.receivedAt, bcp47)}</> : null}
+              {receipt.receivedAt ? <> · {formatPortalDateTime(receipt.receivedAt, bcp47, timeZone)}</> : null}
             </p>
             <a
               download={`engagement-receipt-${receipt.submissionId}.json`}
