@@ -35,7 +35,7 @@ function progressLabel(progress: Progress | null, error: string | null) {
  */
 export function failureMessage(status: Pick<NonNullable<Progress["status"]>, "failureCode" | "failureDetail"> | null | undefined) {
  if (status?.failureCode === "not_a_zip") return "This file could not be opened as a ZIP archive. Choose the agency's GTFS ZIP file and start a new import.";
- return status?.failureDetail ?? (status?.failureCode ? `Processing failed. Diagnostic code: ${status.failureCode}. No additional failure detail was recorded.` : null);
+ return status?.failureDetail ?? (status?.failureCode ? "The import failed without a reason. Check the feed and try again." : null);
 }
 
 function CancelRequest({ requestId, controller, disabled, report }: { requestId: string; controller: GtfsClientController; disabled: boolean; report: (error: unknown) => void }) {

@@ -11,6 +11,7 @@ import { managedGtfsEnabled, managedGtfsRouteSubmission } from "@/lib/gtfs/manag
 import { resolveManagedGtfsSubmission } from "@/lib/gtfs/managed-source";
 import {
   GTFS_UPLOAD_CONTENT_TYPES,
+  gtfsArchiveRefusal,
   provisionalUploadedFeedName,
   resolveGtfsUploadContentType,
 } from "@/lib/gtfs/staged-upload";
@@ -193,6 +194,12 @@ export async function POST(request: NextRequest) {
         { error: "The uploaded feed is empty", detail: "Nothing was received." },
         { status: 400 }
       );
+    }
+
+    const refusal = query.data.feedId ? null : gtfsArchiveRefusal(bodyRead.bytes);
+    if (refusal) {
+      audit.warn("gtfs_upload_not_a_zip", { workspaceId });
+      return NextResponse.json(refusal, { status: 422 });
     }
 
     if (managedGtfsEnabled()) {

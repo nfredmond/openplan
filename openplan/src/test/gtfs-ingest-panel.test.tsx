@@ -305,7 +305,7 @@ describe("GtfsIngestPanel — the lane is reachable", () => {
     await renderPanel();
 
     const feed = within(screen.getByTestId("gtfs-feed-feed-1"));
-    expect(feed.getByText("failed")).toBeInTheDocument();
+    expect(feed.getByText("Import failed")).toBeInTheDocument();
     expect(feed.queryByText("Not adopted")).toBeNull();
     expect(feed.getByText(/No version of this feed is in use/i)).toBeInTheDocument();
   });
@@ -435,7 +435,7 @@ describe("GtfsIngestPanel — the lane is reachable", () => {
     await click(screen.getByRole("button", { name: /Show every ingest of this feed/i }));
 
     const history = await screen.findByTestId("gtfs-feed-history-feed-1");
-    expect(within(history).getByText(/fetch_failed/)).toBeInTheDocument();
+    expect(within(history).queryByText(/fetch_failed/)).toBeNull();
     expect(within(history).getByText(/closed the connection/)).toBeInTheDocument();
     expect(within(history).getByText(/in use/)).toBeInTheDocument();
 
@@ -450,11 +450,11 @@ describe("GtfsIngestPanel — the lane is reachable", () => {
     respond("GET", /\/api\/gtfs\/feeds\/[^/?]+\?/, () => ({ status: 200, body: { feed: feedRow(), currentVersion: null, versions: [failure], caveats: [] } }));
     await renderPanel();
     expect(screen.getByText(/Choose the agency's GTFS ZIP file and start a new import/)).toBeInTheDocument();
-    expect(screen.queryByText(/central directory|stuk.github.io/)).toBeNull();
+    expect(screen.queryByText(/central directory|stuk.github.io|not_a_zip/)).toBeNull();
     await click(screen.getByRole("button", { name: /Show every ingest of this feed/i }));
     const history = await screen.findByTestId("gtfs-feed-history-feed-1");
     expect(within(history).getByText(/Choose the agency's GTFS ZIP file and start a new import/)).toBeInTheDocument();
-    expect(within(history).queryByText(/central directory|stuk.github.io/)).toBeNull();
+    expect(within(history).queryByText(/central directory|stuk.github.io|not_a_zip/)).toBeNull();
     expect(requests.every(request => request.method === "GET")).toBe(true);
   });
 
@@ -477,7 +477,7 @@ describe("GtfsIngestPanel — the lane is reachable", () => {
     respond("GET", /\/api\/gtfs\/feeds\?/, () => ({ status: 200, body: { ...registryBody([feedRow()], [versionRow()]), recentVersions: [abandoned] } }));
     respond("GET", /\/api\/gtfs\/feeds\/[^/?]+\?/, () => ({ status: 200, body: { feed: feedRow(), currentVersion: versionRow(), versions: [abandoned], caveats: [] } }));
     await renderPanel();
-    expect(screen.getByText(/The most recent ingest did not complete \(abandoned\)/)).toHaveTextContent("The planner cancelled before a worker claimed this import.");
+    expect(screen.getByText(/The last import did not finish/)).toHaveTextContent("The planner cancelled before a worker claimed this import.");
     expect(screen.queryByText(/The most recent ingest attempt failed/)).toBeNull();
     await click(screen.getByRole("button", { name: /Show every ingest of this feed/i }));
     const history = await screen.findByTestId("gtfs-feed-history-feed-1");
@@ -1024,7 +1024,7 @@ describe("GtfsIngestPanel — what a planner is shown after a write", () => {
 
     const outcome = await screen.findByTestId("gtfs-ingest-outcome");
     expect(within(outcome).getByText(/could not be ingested/i)).toBeInTheDocument();
-    expect(within(outcome).getByText(/Failure code: fetch_failed\./i)).toBeInTheDocument();
+    expect(within(outcome).queryByText(/fetch_failed/i)).toBeNull();
     expect(within(outcome).getByText(/re-read after the failure/i)).toBeInTheDocument();
     expect(reads).toBeGreaterThanOrEqual(2);
   });

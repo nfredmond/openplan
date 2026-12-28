@@ -25,6 +25,7 @@
  * and records it with the stored copy, as it does for every door.
  */
 
+import { findEndOfCentralDirectory } from "@/lib/files/zip-directory";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import {
@@ -36,6 +37,15 @@ import {
 } from "@/lib/files/staged-upload";
 
 import { GTFS_UPLOADS_BUCKET } from "./persist";
+
+// Refuse a non-ZIP before reserving a new feed. The worker still validates
+// the archive and its contents. Do not inflate untrusted files here.
+export function gtfsArchiveRefusal(bytes: Uint8Array) {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  return findEndOfCentralDirectory(view, bytes.byteLength) < 0
+    ? { error: "Choose the agency's GTFS ZIP file.", detail: "This file could not be opened as a ZIP archive." }
+    : null;
+}
 
 /** Exactly the `gtfs-uploads` bucket's `allowed_mime_types` (20260805000006). */
 export const GTFS_UPLOAD_CONTENT_TYPES = [
