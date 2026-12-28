@@ -10,7 +10,7 @@
  *
  * ONE PAGE BY ARITHMETIC, NOT BY SHRINKING TYPE. The summary is the planner's
  * own words and always prints whole. What gives way is the list of coming
- * deliverables (three, then two, then one) and the height of the map. The type
+ * dates (five, then fewer, never none) and the height of the map. The type
  * stays 11 pt. The estimate is deliberately generous: it assumes fewer
  * characters to a line than Letter paper holds, so a real page runs shorter
  * than the count.
@@ -32,8 +32,8 @@ import { buildPacketGeographyFigure, type PacketGeographyInput } from "@/lib/rep
 import { PACKET_GEOGRAPHY_SVG_STYLES, packetGeographySvg } from "@/lib/reports/html";
 import { formatRecordedMoment, formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
-/** The most coming deliverables one sheet lists. */
-export const FACT_SHEET_DELIVERABLE_LIMIT = 3;
+/** The most coming dates one sheet lists. */
+export const FACT_SHEET_UPCOMING_LIMIT = 5;
 
 export type ProjectFactSheetInput = {
   /** The workspace's name, printed as the agency. */
@@ -53,10 +53,10 @@ export type ProjectFactSheetInput = {
   };
   /** The project's own geometry, read in full. The sheet draws it or says there is none. */
   geography: PacketGeographyInput;
-  /** Deliverables not complete and due today or later, soonest first. */
-  upcomingDeliverables: Array<{ title: string; dueDate: string }>;
-  /** How many such deliverables the project has in all. Overdue and finished ones are not counted. */
-  upcomingDeliverableCount: number;
+  /** Milestones and deliverables not complete and due today or later, soonest first. */
+  upcoming: Array<{ title: string; dueDate: string }>;
+  /** How many of them the project has in all. Overdue and finished ones are not counted. */
+  upcomingCount: number;
   /** When the sheet was made, as an instant with its offset. */
   generatedAt: string;
   /** The workspace calendar, or null when it could not be read. */
@@ -190,11 +190,11 @@ export function buildProjectFactSheet(input: ProjectFactSheetInput): ProjectFact
   const headerLines = 3.8 + wrapped(project.name, 38) * 1.8 + (place ? 1.35 : 0);
   const footerLines = 2.2;
 
-  // ---- Coming deliverables: the list gives way first -----------------------
-  const dated = input.upcomingDeliverables
+  // ---- Coming dates: the list gives way first -------------------------------
+  const dated = input.upcoming
     .map((item) => ({ title: item.title.trim(), due: formatRecordedMoment(item.dueDate, timeZone) }))
     .filter((item): item is { title: string; due: string } => Boolean(item.title && item.due));
-  if (dated.length === 0) notRecorded.push("deliverables due from today on");
+  if (dated.length === 0) notRecorded.push("a milestone or deliverable due from today on");
   const gapsLine = notRecorded.length > 0 ? `Not yet recorded for this project: ${listInWords(notRecorded)}.` : "";
   const gapsLines = gapsLine ? wrapped(gapsLine, WIDE_CHARS_PER_LINE) + 0.9 : 0;
   // The extra line is the space above the band of map and facts.
@@ -205,10 +205,10 @@ export function buildProjectFactSheet(input: ProjectFactSheetInput): ProjectFact
       ? 0
       : 1.9 +
         dated.slice(0, count).reduce((lines, item) => lines + wrapped(`${item.due} ${item.title}`, listChars) * 1.13, 0) +
-        (Math.max(input.upcomingDeliverableCount, dated.length) > count ? 1.15 : 0);
-  let shown = Math.min(FACT_SHEET_DELIVERABLE_LIMIT, dated.length);
+        (Math.max(input.upcomingCount, dated.length) > count ? 1.15 : 0);
+  let shown = Math.min(FACT_SHEET_UPCOMING_LIMIT, dated.length);
   while (shown > 1 && fixedLines + costLines + listLines(shown) > PAGE_LINES) shown -= 1;
-  const more = Math.max(input.upcomingDeliverableCount, dated.length) - shown;
+  const more = Math.max(input.upcomingCount, dated.length) - shown;
   const listMarkup = shown > 0
     ? `<section class="fact"><h2>Coming up</h2><ul>${dated
         .slice(0, shown)

@@ -385,6 +385,18 @@ export async function todayInWorkspace(
   return { ...calendar, today: todayIn(calendar.timeZone, now) };
 }
 
+/**
+ * Whether the day of something said to have already happened is still ahead of
+ * the workspace. With no zone of its own to go by, a day is ahead only once it
+ * is ahead everywhere, so a planner east of UTC can still record today. A value
+ * that is no date is not ahead; the write itself answers for it.
+ */
+export function isAfterToday(value: string, calendar: WorkspaceCalendar, now: Date = new Date()): boolean {
+  const timeZone = calendar.source === "utc_fallback" ? EARLIEST_TIME_ZONE : calendar.timeZone;
+  const day = calendarDayOf(value, timeZone);
+  return day !== null && day > todayIn(timeZone, now);
+}
+
 /** Today in the browser's own zone. For client code stamping a date the planner submits. */
 export function browserToday(now: Date = new Date()): string {
   const zone = validTimeZone(Intl.DateTimeFormat("en-US").resolvedOptions().timeZone) ?? UTC_TIME_ZONE;

@@ -460,6 +460,20 @@ describe("ProjectIdentityEditor", () => {
     ).toBe(false);
   });
 
+  it("moves focus into the form, and Escape closes it only while no summary was typed", () => {
+    render(<ProjectIdentityEditor project={PROJECT} canWrite />);
+    const edit = () => screen.getByRole("button", { name: /edit project/i });
+    fireEvent.click(edit());
+    expect(screen.getByLabelText("Name")).toHaveFocus();
+    fireEvent.keyDown(screen.getByLabelText("Name"), { key: "Escape" });
+    expect(edit()).toHaveFocus();
+
+    fireEvent.click(edit());
+    fireEvent.change(screen.getByLabelText("Summary"), { target: { value: "A safer crossing" } });
+    fireEvent.keyDown(screen.getByLabelText("Summary"), { key: "Escape" });
+    expect(screen.getByLabelText("Summary")).toHaveValue("A safer crossing");
+  });
+
   it("offers no write controls to a viewer", () => {
     render(<ProjectIdentityEditor project={PROJECT} canWrite={false} />);
 

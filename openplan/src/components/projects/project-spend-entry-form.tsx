@@ -3,6 +3,7 @@
 import { useId, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, ReceiptText } from "lucide-react";
+import type { useInlineFormFocus } from "@/components/projects/use-inline-form-focus";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ActionFeedback } from "@/components/ui/action-feedback";
@@ -23,6 +24,7 @@ export function ProjectSpendEntryForm({
   deliverableOptions,
   entry,
   onClose,
+  focus,
 }: {
   projectId: string;
   deliverableOptions: Array<{ id: string; title: string }>;
@@ -30,6 +32,8 @@ export function ProjectSpendEntryForm({
   entry?: ProjectSpendEntryRow;
   /** Called when a correction is saved or cancelled. */
   onClose?: () => void;
+  /** Keyboard focus for a correction, which opens in place of its Edit button. */
+  focus?: Pick<ReturnType<typeof useInlineFormFocus>, "formRef" | "onKeyDown">;
 }) {
   const router = useRouter();
   const fieldId = useId();
@@ -124,6 +128,8 @@ export function ProjectSpendEntryForm({
 
   const form = (
     <form
+      ref={focus?.formRef}
+      onKeyDown={isSubmitting ? undefined : focus?.onKeyDown}
       className={entry ? "mt-3 space-y-3 rounded-[0.5rem] border border-border/70 bg-background/80 p-3" : "mt-4 space-y-3"}
       onSubmit={handleSubmit}
     >

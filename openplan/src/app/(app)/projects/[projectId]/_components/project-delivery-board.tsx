@@ -581,6 +581,7 @@ export function ProjectDeliveryBoard({
                       }}
                       canWrite={canWrite}
                       awardManaged={Boolean(milestone.handoff_origin_revision_id)}
+                      today={today}
                     />
                   </div>
                 </div>
@@ -672,6 +673,7 @@ export function ProjectDeliveryBoard({
                       }}
                       canWrite={canWrite}
                       awardManaged={Boolean(submittal.handoff_origin_revision_id)}
+                      today={today}
                     />
                   </div>
                 </div>

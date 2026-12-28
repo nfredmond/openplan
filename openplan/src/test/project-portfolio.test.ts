@@ -4,6 +4,7 @@ import {
   buildProjectPortfolioSummary,
   comparePortfolioNextDue,
   comparePortfolioUrgency,
+  percentUsedText,
   type PortfolioProjectFacts,
 } from "@/lib/projects/portfolio";
 import {
@@ -486,6 +487,15 @@ describe("ordering the table by next due date", () => {
     expect(comparePortfolioNextDue(unreadable, second)).toBe(1);
     expect(comparePortfolioNextDue(unavailable, second)).toBe(1);
     expect(comparePortfolioNextDue(unreadable, first)).toBe(0);
+  });
+});
+
+describe("percentUsedText", () => {
+  it.each([
+    [0, "0%"], [0.01, "Under 1%"], [1, "1%"], [85.16, "85%"], [98.6, "99%"],
+    [99.99, "99%"], [100, "100%"], [100.01, "Over 100%"], [101.4, "101%"], [419.91, "420%"],
+  ])("prints %s as %s", (percent, text) => {
+    expect(percentUsedText(percent)).toBe(text);
   });
 });
 

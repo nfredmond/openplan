@@ -7,7 +7,8 @@ import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 import { requireWorkspaceWriteAccess } from "@/lib/auth/workspace-write-gate";
 import { isWriteFailure, noRowsMatchedResponse, writeMatchedNoRows } from "@/lib/http/write-outcome";
 import { isOnRoster, loadWorkspaceRoster, type RosterServiceClient } from "@/lib/workspaces/roster";
-import { UTC_TIME_ZONE, instantFromWallClock, latestTodayAnywhere, loadWorkspaceCalendar, todayIn } from "@/lib/time/workspace-calendar";
+import { instantFromWallClock, isAfterToday, loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { futureOutcomeRefusal, recordDaySchema } from "@/lib/projects/record-outcome-day";
 
 const paramsSchema = z.object({
   projectId: z.string().uuid(),
@@ -44,11 +45,6 @@ const paramsSchema = z.object({
  * who may send them.
  */
 
-/** A day that exists. `2026-02-31` has the right shape and is no day. */
-function isCalendarDay(value: string): boolean {
-  return instantFromWallClock(`${value}T00:00`, UTC_TIME_ZONE) !== null;
-}
-
 /**
  * Wording and dates. A person edits these on the project page; no approved
  * assistant action covers them, so a request that is not manual is refused.
@@ -84,9 +80,9 @@ const updateRecordSchema = z.discriminatedUnion("recordType", [
     recordType: z.literal("milestone"),
     title: z.string().trim().min(1).max(160).optional(),
     summary: z.string().trim().max(2000).optional(),
-    targetDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(isCalendarDay).nullable().optional(),
+    targetDate: recordDaySchema.nullable().optional(),
     ownerLabel: z.string().trim().max(120).optional(),
-    actualDate:z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+    actualDate: recordDaySchema.nullable().optional(),
     status: z.enum(["not_started", "scheduled", "in_progress", "blocked", "complete"]).optional(),
     note: z.string().trim().max(2000).optional(),
     assigneeUserId: z.string().uuid().nullable().optional(),
@@ -94,13 +90,13 @@ const updateRecordSchema = z.discriminatedUnion("recordType", [
   z.object({
     recordType: z.literal("submittal"),
     title: z.string().trim().min(1).max(160).optional(),
-    dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(isCalendarDay).nullable().optional(),
+    dueDate: recordDaySchema.nullable().optional(),
     agencyLabel: z.string().trim().max(160).optional(),
     referenceNumber: z.string().trim().max(160).optional(),
     submittedAt:z.string().datetime({offset:true}).nullable().optional(),
     // The day it was sent, as the planner names it. Stored as noon that day on
     // the workspace's calendar, so it reads as the same day there.
-    submittedOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(isCalendarDay).optional(),
+    submittedOn: recordDaySchema.optional(),
     reviewCycle: z.number().int().min(1).max(99).optional(),
     status: z.enum(["draft", "internal_review", "submitted", "accepted", "revise_and_resubmit"]).optional(),
     note: z.string().trim().max(4000).optional(),
@@ -110,7 +106,7 @@ const updateRecordSchema = z.discriminatedUnion("recordType", [
     recordType: z.literal("deliverable"),
     title: z.string().trim().min(1).max(160).optional(),
     summary: z.string().trim().max(2000).optional(),
-    dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(isCalendarDay).nullable().optional(),
+    dueDate: recordDaySchema.nullable().optional(),
     ownerLabel: z.string().trim().max(120).optional(),
     status: z.enum(["not_started", "in_progress", "blocked", "complete"]).optional(),
     // NUMERIC(14,2) not-to-exceed budget; only written when provided.
@@ -145,7 +141,7 @@ const updateRecordSchema = z.discriminatedUnion("recordType", [
   z.object({
     recordType: z.literal("decision"),
     status: z.enum(["approved", "rejected"]),
-    decidedOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(isCalendarDay),
+    decidedOn: recordDaySchema,
     rationale: z.string().trim().min(1).max(2000).optional(),
     impactSummary: z.string().trim().max(2000).optional(),
   }),
@@ -272,6 +268,9 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         return NextResponse.json({ error: "Completing an obligation milestone needs the date the award was obligated." }, { status: 400 });
       }
     }
+
+    const futureOutcome = await futureOutcomeRefusal(supabase, project.workspace_id, parsed.data);
+    if (futureOutcome) return NextResponse.json({ error: futureOutcome }, { status: 400 });
 
     // Reassignment carries the same membership rule as first assignment, and
     // for the same reason it is enforced here rather than by a CHECK: the
@@ -563,12 +562,9 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         NextResponse.json({ error: "This decision already has an outcome. Add a new decision to change it." }, { status: 409 });
       if (current.data.status !== "proposed") return alreadyDecided();
 
-      // An outcome is something that happened. Without a workspace time zone
-      // the latest day anywhere is the bound, so nobody's today is refused.
       const calendar = await loadWorkspaceCalendar(supabase, project.workspace_id);
-      const today = calendar.source === "utc_fallback" ? latestTodayAnywhere() : todayIn(calendar.timeZone);
       const decidedAt = instantFromWallClock(`${parsed.data.decidedOn}T12:00`, calendar.timeZone);
-      if (!decidedAt || parsed.data.decidedOn > today) {
+      if (!decidedAt || isAfterToday(parsed.data.decidedOn, calendar)) {
         return NextResponse.json({ error: "Enter the date it was decided, today or earlier." }, { status: 400 });
       }
 

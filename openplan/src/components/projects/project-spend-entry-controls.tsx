@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { useInlineFormFocus } from "@/components/projects/use-inline-form-focus";
 import { Button } from "@/components/ui/button";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { formatMoney } from "@/lib/money/format";
@@ -29,6 +30,8 @@ export function ProjectSpendEntryControls({
   const [isEditing, setIsEditing] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const focus = useInlineFormFocus<HTMLButtonElement>(isEditing, () => setIsEditing(false));
 
   async function handleDelete() {
     setError(null);
@@ -61,10 +64,12 @@ export function ProjectSpendEntryControls({
           deliverableOptions={deliverableOptions}
           entry={entry}
           onClose={() => setIsEditing(false)}
+          focus={focus}
         />
       ) : (
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <Button
+            ref={focus.triggerRef}
             type="button"
             variant="ghost"
             size="sm"
