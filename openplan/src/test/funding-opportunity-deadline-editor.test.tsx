@@ -50,8 +50,9 @@ describe("normal-user recorded deadline editor", () => {
     render(<FundingOpportunityDeadlineEditor {...props} />);
     expect(transport).not.toHaveBeenCalled();
     await open();
-    expect(screen.getByText(/Browser time zone:/).textContent).toContain("Asia/Kolkata");
-    expect(screen.getByText("October 19, 2026 at 23:53 (Asia/Kolkata)")).toBeTruthy();
+    const zone = new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Kolkata" }).resolvedOptions().timeZone;
+    expect(screen.getByText(/Browser time zone:/).textContent).toContain(zone);
+    expect(screen.getByText("October 19, 2026 at 23:53 (" + zone + ")")).toBeTruthy();
     expect(screen.getByText(/October 20, 2026 at 18:45/)).toBeTruthy();
     fireEvent.change(screen.getByLabelText(closing), { target: { value: "2026-10-21T11:45" } });
     fireEvent.click(screen.getByRole("button", { name: "Save dates" }));

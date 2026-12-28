@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { validTimeZone } from "@/lib/work/deadlines";
 import { formatDeadline } from "@/lib/grants/page-helpers";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -151,7 +152,7 @@ function DeadlineForm({ opportunityId, workspaceId, closesAt, decisionDueAt, dec
   return (
     <div className="mt-3 space-y-3 rounded-[0.5rem] border border-border p-4">
       <p className="text-sm text-muted-foreground">Check the funder’s notice for official deadlines.</p>
-      <p className="text-sm">Browser time zone: {initial.zone ?? "unavailable"}. Enter local times. A repeated hour uses its first occurrence.</p>
+      <p className="text-sm">Browser time zone: {validTimeZone(initial.zone) ?? "unavailable"}. Enter local times. A repeated hour uses its first occurrence.</p>
       <dl className="space-y-1 text-sm">
         <div><dt className="font-semibold">Saved application closing</dt><dd className="break-words">{closesAt ? formatDeadline(closesAt, "closes", initial.zone ?? "UTC") : "Not recorded"}</dd></div>
         <div><dt className="font-semibold">Saved grant decision</dt><dd className="break-words">{decisionDueAt ? formatDeadline(decisionDueAt, "decision", initial.zone ?? "UTC") : "Not recorded"}</dd></div>
