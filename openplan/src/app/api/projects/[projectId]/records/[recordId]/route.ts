@@ -7,7 +7,7 @@ import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 import { requireWorkspaceWriteAccess } from "@/lib/auth/workspace-write-gate";
 import { isWriteFailure, noRowsMatchedResponse, writeMatchedNoRows } from "@/lib/http/write-outcome";
 import { isOnRoster, loadWorkspaceRoster, type RosterServiceClient } from "@/lib/workspaces/roster";
-import { UTC_TIME_ZONE, instantFromWallClock, latestTodayAnywhere, loadWorkspaceCalendar, todayIn } from "@/lib/time/workspace-calendar";
+import { UTC_TIME_ZONE, instantFromWallClock, isAfterToday, loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { futureOutcomeRefusal } from "@/lib/projects/record-outcome-day";
 
 const paramsSchema = z.object({
@@ -567,12 +567,9 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         NextResponse.json({ error: "This decision already has an outcome. Add a new decision to change it." }, { status: 409 });
       if (current.data.status !== "proposed") return alreadyDecided();
 
-      // An outcome is something that happened. Without a workspace time zone
-      // the latest day anywhere is the bound, so nobody's today is refused.
       const calendar = await loadWorkspaceCalendar(supabase, project.workspace_id);
-      const today = calendar.source === "utc_fallback" ? latestTodayAnywhere() : todayIn(calendar.timeZone);
       const decidedAt = instantFromWallClock(`${parsed.data.decidedOn}T12:00`, calendar.timeZone);
-      if (!decidedAt || parsed.data.decidedOn > today) {
+      if (!decidedAt || isAfterToday(parsed.data.decidedOn, calendar)) {
         return NextResponse.json({ error: "Enter the date it was decided, today or earlier." }, { status: 400 });
       }
 

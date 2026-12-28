@@ -12,7 +12,7 @@ import {
   FUNDING_AWARD_OPEN_SPENDING_STATUS_OPTIONS,
   FUNDING_AWARD_RISK_FLAG_OPTIONS,
 } from "@/lib/programs/catalog";
-import { calendarDayOf, isAfterTodayInWorkspace, loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { calendarDayOf, isAfterToday, loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { actOnFundingAwardClosure, type CloseableFundingAward } from "./[awardId]/award-closure";
 
 const FUNDING_AWARD_MATCH_POSTURES = FUNDING_AWARD_MATCH_POSTURE_OPTIONS.map((option) => option.value) as [
@@ -295,7 +295,7 @@ export async function POST(request: NextRequest) {
 
     if (
       parsed.data.obligatedOn &&
-      (await isAfterTodayInWorkspace(supabase, access.project.workspace_id, parsed.data.obligatedOn))
+      isAfterToday(parsed.data.obligatedOn, await loadWorkspaceCalendar(supabase, access.project.workspace_id))
     ) {
       return NextResponse.json({ error: "The obligated date cannot be in the future." }, { status: 400 });
     }

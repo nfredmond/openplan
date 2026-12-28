@@ -16,7 +16,7 @@ import {
   FUNDING_AWARD_SPENDING_STATUS_OPTIONS,
   formatFundingAwardClosureBasisLabel,
 } from "@/lib/programs/catalog";
-import { isAfterTodayInWorkspace } from "@/lib/time/workspace-calendar";
+import { isAfterToday, loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import {
   CLOSEABLE_FUNDING_AWARD_COLUMNS,
   actOnFundingAwardClosure,
@@ -591,7 +591,7 @@ async function handleFieldEdit({
   if (
     payload.obligatedOn &&
     payload.obligatedOn !== award.obligated_on &&
-    (await isAfterTodayInWorkspace(supabase, award.workspace_id, payload.obligatedOn))
+    isAfterToday(payload.obligatedOn, await loadWorkspaceCalendar(supabase, award.workspace_id))
   ) {
     return NextResponse.json({ error: "The obligated date cannot be in the future." }, { status: 400 });
   }

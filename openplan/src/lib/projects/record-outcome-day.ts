@@ -1,4 +1,4 @@
-import { isAfterTodayInWorkspace, type WorkspaceCalendarReader } from "@/lib/time/workspace-calendar";
+import { isAfterToday, loadWorkspaceCalendar, type WorkspaceCalendarReader } from "@/lib/time/workspace-calendar";
 
 /**
  * Why a milestone's completion date or a submittal's sent date may not be
@@ -12,6 +12,6 @@ export async function futureOutcomeRefusal(
 ): Promise<string | null> {
   const milestone = record.recordType === "milestone";
   const day = milestone ? record.actualDate : record.submittedOn ?? record.submittedAt;
-  if (!day || !(await isAfterTodayInWorkspace(supabase, workspaceId, day))) return null;
+  if (!day || !isAfterToday(day, await loadWorkspaceCalendar(supabase, workspaceId))) return null;
   return milestone ? "The completion date cannot be in the future." : "The sent date cannot be in the future.";
 }

@@ -372,13 +372,7 @@ export async function todayInWorkspace(
  * is ahead everywhere, so a planner east of UTC can still record today. A value
  * that is no date is not ahead; the write itself answers for it.
  */
-export async function isAfterTodayInWorkspace(
-  supabase: WorkspaceCalendarReader,
-  workspaceId: string,
-  value: string,
-  now: Date = new Date()
-): Promise<boolean> {
-  const calendar = await loadWorkspaceCalendar(supabase, workspaceId);
+export function isAfterToday(value: string, calendar: WorkspaceCalendar, now: Date = new Date()): boolean {
   const timeZone = calendar.source === "utc_fallback" ? EARLIEST_TIME_ZONE : calendar.timeZone;
   const day = calendarDayOf(value, timeZone);
   return day !== null && day > todayIn(timeZone, now);
