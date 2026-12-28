@@ -123,7 +123,7 @@ describe("survey response review", () => {
     fireEvent.click(first.getByRole("button", { name: "Review this response" }));
     fireEvent.change(first.getByLabelText("Review reason"), { target: { value: "Read in full" } });
     fireEvent.click(first.getByRole("button", { name: "Withhold" }));
-    expect(await first.findByRole("alert")).toBeInTheDocument();
+    expect(await first.findByRole("alert")).toHaveTextContent("It changed after you opened it. Reload the page and read it again before you decide.");
     expect(first.getByLabelText("Review reason")).toHaveValue("Read in full");
     expect(refresh).not.toHaveBeenCalled();
   });
@@ -141,6 +141,15 @@ describe("survey response review", () => {
     await screen.findByRole("heading", { name: /20 waiting/ });
     expect(cards()).toHaveLength(20);
     expect(screen.queryByRole("button", { name: "Next" })).toBeNull();
+
+    // More responses arrive. The next review keeps the reviewer on the page the server moved them to.
+    rows = [...rows, ...Array.from({ length: 5 }, (_, i) => ({ ...session(1), id: uuid(i + 50) }))];
+    const first = within(cards()[0]);
+    fireEvent.click(first.getByRole("button", { name: "Review this response" }));
+    fireEvent.change(first.getByLabelText("Review reason"), { target: { value: "Read" } });
+    fireEvent.click(first.getByRole("button", { name: "Approve" }));
+    await screen.findByRole("heading", { name: /24 waiting/ });
+    expect(await screen.findByText("Page 1 of 2")).toBeInTheDocument();
   });
 });
 
@@ -166,6 +175,16 @@ describe("one reason for several survey responses", () => {
     expect(patches).toEqual([1, 3, 4].map((n) => ({ sessionId: uuid(n), expectedUpdatedAt: session(n).updated_at, status: "approved", reason: "Read each one" })));
     await screen.findByRole("heading", { name: /0 waiting/ });
     expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("puts the shared decision above the responses, and ticks one by its heading", async () => {
+    show();
+    await screen.findByRole("heading", { name: /3 waiting/ });
+    fireEvent.click(screen.getByText(/^Response received October 13, 2026/));
+    expect(screen.getByRole("checkbox", { name: /October 13/ })).toBeChecked();
+    for (const control of [screen.getByRole("button", { name: "Select all 3 on this page" }), screen.getByLabelText(REASON), screen.getByRole("button", { name: "Approve 1 selected" })]) {
+      expect(control.compareDocumentPosition(cards()[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
   });
 
   it("names a response that changed and leaves it waiting", async () => {

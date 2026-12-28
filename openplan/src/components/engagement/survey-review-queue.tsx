@@ -56,6 +56,8 @@ async function saveReview(campaignId: string, body: Record<string, unknown>): Pr
   });
   if (response.ok) return;
   const payload = (await response.json().catch(() => null)) as { error?: string } | null;
+  // The database refuses a version that is no longer current, in its own words.
+  if (payload?.error?.startsWith("Survey response changed")) throw new Error("It changed after you opened it. Reload the page and read it again before you decide.");
   throw new Error(payload?.error || "The review was not saved. Try again.");
 }
 
@@ -203,15 +205,21 @@ function ResponseCard({
       <div className="flex flex-wrap items-center gap-2">
         {isWaiting(session) ? (
           <input
+            id={`select-${session.id}`}
             type="checkbox"
             className="h-4 w-4"
-            aria-label={`Select the response received ${received}`}
             checked={selected}
             disabled={reviewing || locked}
             onChange={(event) => onSelect(event.target.checked)}
           />
         ) : null}
-        <h3 className="text-sm font-semibold">Response received {received}</h3>
+        <h3 className="min-w-0 text-sm font-semibold">
+          {isWaiting(session) ? (
+            <label htmlFor={`select-${session.id}`} className="-ml-2 block cursor-pointer py-1 pl-2">Response received {received}</label>
+          ) : (
+            <>Response received {received}</>
+          )}
+        </h3>
         <StatusBadge tone={engagementStatusTone(session.status)}>{statusWord(session.status)}</StatusBadge>
       </div>
 
@@ -311,7 +319,7 @@ function SharedDecision({
     if (await onDecide(decision, reason)) setReason("");
   };
   return (
-    <div className={count > 0 ? "sticky bottom-0 z-10 space-y-2 rounded-lg border border-border bg-background p-3" : ""}>
+    <div className={count > 0 ? "space-y-2 rounded-lg border border-border p-3" : ""}>
       <div className="flex flex-wrap gap-2">
         <Button type="button" size="sm" variant="outline" disabled={disabled || count === selectable} onClick={onSelectAll}>Select all {selectable} on this page</Button>
         {count > 0 ? <Button type="button" size="sm" variant="ghost" disabled={disabled} onClick={onClear}>Clear selection</Button> : null}
@@ -369,6 +377,8 @@ export function SurveyReviewQueue({ campaignId, calendar = null }: { campaignId:
         if (!response.ok) return fail(result.error || "Survey responses could not be loaded.");
         if (!active) return;
         setData(result);
+        // The server answers with the last page when the one asked for is gone.
+        setPage(result.page);
         setError(null);
         setAnsweredKey(requestKey);
       })
@@ -407,7 +417,7 @@ export function SurveyReviewQueue({ campaignId, calendar = null }: { campaignId:
         const message = cause instanceof Error ? cause.message : "The review was not saved. Try again.";
         failures.push({
           id: session.id,
-          text: `Response received ${formatWorkspaceRecordTime(session.created_at, calendar)}: ${message.startsWith("Survey response changed") ? "It changed after you opened it. Read it again before you decide." : message}`,
+          text: `Response received ${formatWorkspaceRecordTime(session.created_at, calendar)}: ${message}`,
         });
       }
     }
@@ -467,6 +477,17 @@ export function SurveyReviewQueue({ campaignId, calendar = null }: { campaignId:
         <>
           <p className="text-sm text-muted-foreground">Only approved responses count in the results.</p>
           {data.sessions.length === 0 ? <p className="text-sm">Nothing is waiting for review.</p> : null}
+          {selectable.length > 0 ? (
+            <SharedDecision
+              count={chosen.length}
+              selectable={selectable.length}
+              progress={progress}
+              disabled={loading || progress !== null}
+              onSelectAll={() => setTicked(new Set(selectable.map(versionKey)))}
+              onClear={() => setTicked(new Set())}
+              onDecide={decideChosen}
+            />
+          ) : null}
           {data.sessions.map((session) => (
             <ResponseCard
               key={versionKey(session)}
@@ -489,17 +510,6 @@ export function SurveyReviewQueue({ campaignId, calendar = null }: { campaignId:
               }}
             />
           ))}
-          {selectable.length > 0 ? (
-            <SharedDecision
-              count={chosen.length}
-              selectable={selectable.length}
-              progress={progress}
-              disabled={loading || progress !== null}
-              onSelectAll={() => setTicked(new Set(selectable.map(versionKey)))}
-              onClear={() => setTicked(new Set())}
-              onDecide={decideChosen}
-            />
-          ) : null}
           {data.pageCount > 1 ? (
             <div className="flex flex-wrap items-center gap-3 text-sm">
               <Button type="button" size="sm" variant="outline" disabled={loading || progress !== null || data.page === 0} onClick={() => open({ page: data.page - 1 })}>Previous</Button>
