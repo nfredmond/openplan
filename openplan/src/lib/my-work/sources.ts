@@ -43,7 +43,7 @@ import { isWorkerExecutedRunMode } from "@/lib/models/run-modes";
 import { isInterruptedModelRun } from "@/lib/models/run-status";
 import {
   GRANT_DECISION_LABEL,
-  isClosingSoonFundingOpportunity,
+  isFundingWindowClosingSoon,
   hasRecordedAward,
   isFundingDecisionOutstanding,
   UNDECIDED_FUNDING_STATES,
@@ -1138,7 +1138,7 @@ const grantDecisionsSource: MyWorkSource = {
         if (!isFundingDecisionOutstanding(facts)) return null as MyWorkItem | null;
         const project = embedded(row.projects);
         const overdue = isDeadlinePast(facts.decisionDueAt, now);
-        const closingSoon = isClosingSoonFundingOpportunity(facts, now);
+        const closingSoon = isFundingWindowClosingSoon(facts, now);
         const agency = asString(row.agency_name);
         return {
           sourceId: "grant_decisions",

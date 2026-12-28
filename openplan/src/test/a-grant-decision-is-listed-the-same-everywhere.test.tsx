@@ -89,6 +89,15 @@ describe("a grant decision date", () => {
     expect(said.reminders[0]).toContain("is now overdue");
   });
 
+  it("does not describe a decision date as an application close", async () => {
+    const db = buildDb();
+    db.funding_opportunities = [{ ...grant("monitor", "open", inDays(3)), closes_at: null }];
+    const { result } = await loadSeededMyWork({ db, scope: "all_projects", timeZone: ZONE });
+    const item = result.items.find((row) => row.sourceId === "grant_decisions");
+    expect(item).toBeDefined();
+    expect(JSON.stringify(item)).not.toContain("closing soon");
+  });
+
   it("uses the same name for a call still being monitored", async () => {
     const said = await surfaces(grant("monitor", "open", inDays(3)));
     expect(said).toMatchObject({ myWork: ["Grant decision"], grantsSoon: true });
