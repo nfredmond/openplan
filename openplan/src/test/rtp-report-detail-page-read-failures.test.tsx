@@ -419,6 +419,23 @@ describe("the RTP branch of the report detail page does not publish a failed rea
     expect(document.body).not.toHaveTextContent("private workspace diagnostic");
   });
 
+  it("shows the packet's times on the workspace clock, as the plan list and plan page do", async () => {
+    workspaceMaybeSingleMock.mockResolvedValue({
+      data: { id: "workspace-1", name: "Regional Agency", slug: "regional-agency", time_zone: "America/Denver" }, error: null,
+    });
+    await renderPage();
+    expect(screen.getByText("Packet generated May 1, 2026 at 06:00 (America/Denver)")).toBeInTheDocument();
+    expect(screen.getByText("Generated May 1, 2026 at 06:00 (America/Denver)")).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/time zone|\d:\d{2}:\d{2} [AP]M/);
+  });
+
+  it.each([["admin", true], ["member", false]])("says once that no time zone is set, with a link for an %s: %s", async (role, linked) => {
+    membershipMaybeSingleMock.mockResolvedValue({ data: { workspace_id: "workspace-1", user_id: "user-1", role }, error: null });
+    await renderPage();
+    expect(document.body.textContent?.match(/No workspace time zone is set/g)).toHaveLength(1);
+    expect(screen.queryAllByRole("link", { name: "Set the time zone" })).toHaveLength(linked ? 1 : 0);
+  });
+
   it("still publishes the ordinary drift verdicts when every read SUCCEEDS", async () => {
     await renderPage();
 
