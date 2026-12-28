@@ -8,6 +8,24 @@ import { assistantLocalConsoleStateSchema } from "@/lib/assistant/local-console-
 import { buildAssistantResponse } from "@/lib/assistant/respond";
 import { ASSISTANT_TARGET_KINDS, resolveAssistantWorkflowId } from "@/lib/assistant/catalog";
 
+// A narrow grammar keeps qualifiers such as "active" or "last year" from
+// being silently dropped. A question never supplies a table name.
+const countable = {
+  projects: "projects",
+  programs: "programs",
+  plans: "plans",
+  reports: "reports",
+  runs: "runs",
+  campaigns: "engagement_campaigns",
+} as const;
+
+function countedRecord(question: string) {
+  const text = question.toLowerCase().replace(/\s+/g, " ").replace(/[?.!]$/, "").trim();
+  const match = /^how many (?:engagement )?([a-z]+)(?: (?:does (?:this|the|our) workspace have|do we have|are there|are (?:there )?in (?:this|the|our) workspace|in (?:this|the|our) workspace))?$/.exec(text);
+  if (!match || (text.startsWith("how many engagement ") && match[1] !== "campaigns")) return null;
+  return Object.hasOwn(countable, match[1]) ? match[1] as keyof typeof countable : null;
+}
+
 const ASSISTANT_REQUEST_MAX_BODY_BYTES = BODY_LIMITS.normalJson;
 
 const requestSchema = z.object({
@@ -71,6 +89,32 @@ export async function POST(request: NextRequest) {
         userId: user.id,
       });
       return NextResponse.json({ error: "Assistant context not found" }, { status: 404 });
+    }
+
+    const record = parsed.data.question && !parsed.data.workflowId ? countedRecord(parsed.data.question) : null;
+    if (record && context.workspace.id) {
+      // The preview contains only recent rows. Count as this member in the
+      // workspace resolved by the authorized context, even on a project page.
+      const { count, error } = await supabase.from(countable[record])
+        .select("id", { count: "exact", head: true })
+        .eq("workspace_id", context.workspace.id);
+      const known = !error && count !== null && Number.isSafeInteger(count) && count >= 0;
+      const response = {
+        workflowId: "workspace-count",
+        label: "Workspace records",
+        title: record[0].toUpperCase() + record.slice(1),
+        summary: known
+          ? `This workspace has ${count.toLocaleString("en-US")} ${count === 1 ? record.slice(0, -1) : record}.`
+          : `OpenPlan could not count the ${record}. Try again in a few minutes.`,
+        findings: [],
+        nextSteps: [],
+        evidence: [],
+      };
+      audit.info("assistant_response_built", {
+        kind: context.kind, workflowId: response.workflowId, record, known,
+        workspaceId: context.workspace.id, userId: user.id, durationMs: Date.now() - startedAt,
+      });
+      return NextResponse.json({ response, contextKind: context.kind });
     }
 
     const workflowId = resolveAssistantWorkflowId(context.kind, parsed.data.workflowId, parsed.data.question);

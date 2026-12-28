@@ -401,7 +401,7 @@ describe("AppCopilot", () => {
     expect(chatBody.kind).toBe("workspace");
     // The server dates the agent's "today" in this zone, not in UTC.
     expect(chatBody.timeZone).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone);
-    expect(screen.queryByText(/get a standard summary until/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/No AI key is set for this chat/)).not.toBeInTheDocument();
     expect(screen.getByText(/Typed questions go to the AI/)).toBeInTheDocument();
   });
 
@@ -413,7 +413,7 @@ describe("AppCopilot", () => {
       fireEvent.change(screen.getByPlaceholderText(/Ask about project status/), { target: { value: question } });
       fireEvent.click(screen.getByRole("button", { name: /Send/ }));
     };
-    const keyNote = () => screen.queryByText(/Typed questions here get a standard summary until an owner or admin/);
+    const keyNote = () => screen.queryByText(/No AI key is set for this chat/);
     const contextCalls = () => fetchMock.mock.calls.filter((call) => String(call[0]).startsWith("/api/assistant/context"));
     const closeDrawer = () => fireEvent.click(screen.getByRole("button", { name: "Close Planner Agent" }));
     // jsdom cannot follow a link. The drawer's own handler still runs.

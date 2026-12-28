@@ -2745,7 +2745,7 @@ export function AppCopilotPanel({ workspaceId, workspaceName, open, onClose }: A
                   <div className="min-w-0">
                     {loadingContext ? null : aiOffline ? (
                       <p className="text-xs text-muted-foreground">
-                        Typed questions here get a standard summary until an owner or admin{" "}
+                        No AI key is set for this chat. I can count workspace records and give summaries until an owner or admin{" "}
                         <Link
                           href="/workspace#workspace-integrations"
                           onClick={onClose}
