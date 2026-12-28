@@ -3439,6 +3439,17 @@ describe("ProjectDetailPage", () => {
       ).toBeNull();
     });
 
+    it("recognizes a cleared budget on the Funding tab", async () => {
+      decisionsLimitMock.mockResolvedValueOnce({
+        data: [{ id: "clear", status: "approved", title: "Project budget of $0.00 cleared",
+          impact_summary: "No project budget is entered. Approved December 1, 2026.", decided_at: "2026-12-01T20:00:00Z" }],
+        error: null,
+      });
+      await renderPage("funding");
+      expect(screen.getByLabelText("Reason for the change")).toBeInTheDocument();
+      expect(screen.getByLabelText("Date approved")).toBeInTheDocument();
+    });
+
     it("names a failed spend-ledger read instead of a project with no direct spend", async () => {
       spendEntriesLimitMock.mockResolvedValue({
         data: null,

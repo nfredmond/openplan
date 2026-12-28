@@ -48,6 +48,19 @@ describe("project budget editor", () => {
     expect(sent()).toEqual({ budgetAmount: 560000.5, budgetReplaces: "500000", budgetChangeReason: "Added a signal", budgetApprovedOn: "2026-12-01" });
   });
 
+  it("records the reason and day after a clear without offering to clear again", async () => {
+    render(<ProjectBudgetEditor projectId="p1" currentBudget={null} previouslyCleared canWrite />);
+    expect(screen.queryByText("Clear budget")).toBeNull();
+    fireEvent.change(amount(), { target: { value: "560000" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save budget" }));
+    expect(fetchMock).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText("Reason for the change"), { target: { value: "Reinstated" } });
+    fireEvent.change(screen.getByLabelText("Date approved"), { target: { value: "2026-12-01" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save budget" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("recorded in project decisions");
+    expect(sent()).toEqual({ budgetAmount: 560000, budgetReplaces: null, budgetChangeReason: "Reinstated", budgetApprovedOn: "2026-12-01" });
+  });
+
   it("keeps everything typed when a save fails", async () => {
     fetchMock.mockResolvedValue(new Response(JSON.stringify({ error: "Try again later." }), { status: 500 }));
     render(<ProjectBudgetEditor projectId="p1" currentBudget={500000} canWrite />);

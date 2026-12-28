@@ -25,6 +25,7 @@ let db: {
   role: string;
   timeZone: string | null;
   decisions: Row[];
+  historyFailed?: boolean;
   updateError: Failure | null;
   updateBlocked: boolean;
   insertError: Failure | null;
@@ -60,13 +61,24 @@ function query(table: string) {
         db.decisions.push(operation.values!);
         return db.insertLosesReply ? { data: null, error: { message: "fetch failed" } } : { data: { id: operation.values!.id }, error: null };
       }
+      if (filters.project_id) {
+        expect(filters).toEqual({
+          project_id: PROJECT_ID, status: "approved", title: "Project budget of $% cleared",
+          impact_summary: "No project budget is entered. Approved %", select: "id", limit: 1,
+        });
+        if (db.historyFailed) return { data: null, error: { message: "read refused" } };
+        return { data: db.decisions.find((row) => row.project_id === PROJECT_ID && row.status === "approved"
+          && String(row.title).endsWith(" cleared") && String(row.impact_summary).startsWith("No project budget is entered. Approved ")) ?? null, error: null };
+      }
       return { data: db.decisions.find((row) => row.id === filters.id) ?? null, error: null };
     }
     throw new Error(`Unexpected table ${table}`);
   }
 
   const builder = {
-    select: () => builder,
+    select: (columns: string) => { filters.select = columns; return builder; },
+    like: (column: string, pattern: string) => { filters[column] = pattern; return builder; },
+    limit: (value: number) => { filters.limit = value; return builder; },
     eq: (column: string, value: unknown) => { filters[column] = value; return builder; },
     is: (column: string, value: unknown) => { filters[column] = value; return builder; },
     update: (values: Row) => { operation = { kind: "update", values }; return builder; },
@@ -152,6 +164,30 @@ describe("project budget", () => {
     expect(db.budget).toBeNull();
     expect(db.decisions[1].title).toBe("Project budget of $500,000.05 cleared");
     expect(db.decisions[1].impact_summary).toBe("No project budget is entered. Approved December 1, 2026.");
+  });
+
+  it("requires and records approval when entering a budget after a clear", async () => {
+    db.budget = "0.00";
+    expect((await patchCurrent({ ...APPROVED_CHANGE, budgetAmount: null })).status).toBe(200);
+    expect((await patchCurrent({ budgetAmount: 560000 })).status).toBe(400);
+    expect((await patchCurrent({ ...APPROVED_CHANGE, budgetApprovedOn: undefined })).status).toBe(400);
+    expect(db.budget).toBeNull();
+    db.insertError = { message: "write refused" };
+    expect((await patchCurrent(APPROVED_CHANGE)).status).toBe(500);
+    expect(db.budget).toBeNull();
+    db.insertError = null;
+    expect((await patchCurrent(APPROVED_CHANGE)).status).toBe(200);
+    expect(db.decisions).toHaveLength(2);
+    expect(db.decisions[1]).toMatchObject({
+      title: "Project budget set to $560,000.00 after clearing", rationale: APPROVED_CHANGE.budgetChangeReason,
+      decided_at: "2026-12-01T20:00:00.000Z", impact_summary: "Approved December 1, 2026.",
+    });
+  });
+
+  it("refuses to guess when budget history is unreadable", async () => {
+    db.historyFailed = true;
+    expect((await patchCurrent({ budgetAmount: 560000 })).status).toBe(500);
+    expect(db.budget).toBeNull();
   });
 
   it("treats the same amount as no change", async () => {

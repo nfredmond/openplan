@@ -6,6 +6,7 @@ import Link from "next/link";
 import { CartographicSurfaceWide } from "@/components/cartographic/cartographic-surface-wide";
 import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-membership-required";
 import { ProjectRecordComposer } from "@/components/projects/project-record-composer";
+import { isBudgetClear, readBudgetClear } from "@/lib/projects/budget-history";
 import { ProjectBudgetEditor } from "@/components/projects/project-budget-editor";
 import { ProjectEstimatedCostEditor } from "@/components/projects/project-estimated-cost-editor";
 import { buildStageGateRunOptions, type StageGateEvidenceRunRow } from "./_components/_helpers";
@@ -1175,6 +1176,12 @@ export default async function ProjectDetailPage({
   });
 
   const activeTab = resolvePageTab(projectTabs, requestedTab, "overview");
+  const canWriteBudget = !budgetInputsUnavailable && canAccessWorkspaceAction("programs.write", projectRole);
+  const previouslyCleared = activeTab === "funding" && canWriteBudget && projectBudgetSnapshot.statedBudget === null
+    ? recordTruncated.decisions || decisionsReadFailed
+      ? await readBudgetClear(supabase, project.id)
+      : decisions.some(isBudgetClear)
+    : false;
 
   // TWO THINGS IN THE JSX BELOW THAT LOOK ARBITRARY AND ARE NOT.
   //
@@ -1361,7 +1368,11 @@ export default async function ProjectDetailPage({
             totalsWithheldReason={projectInvoiceTotalsWithheldReason}
           />
 
-          <ProjectBudgetEditor projectId={project.id} currentBudget={projectBudgetSnapshot.statedBudget} canWrite={!budgetInputsUnavailable && canAccessWorkspaceAction("plans.write", projectRole)} />
+          {previouslyCleared === null ? (
+            <p role="status">Budget history could not be read. Reload before entering a budget.</p>
+          ) : (
+            <ProjectBudgetEditor projectId={project.id} currentBudget={projectBudgetSnapshot.statedBudget} canWrite={canWriteBudget} previouslyCleared={previouslyCleared} />
+          )}
           <ProjectBudgetPanel
             projectId={project.id}
             snapshot={projectBudgetSnapshot}
