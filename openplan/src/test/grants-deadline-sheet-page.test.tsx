@@ -91,7 +91,7 @@ function database(): Db {
       awardRow("spend", { obligated_on: "2026-05-02", expenditure_deadline_at: at(60) }),
       awardRow("spent", { spending_status: "fully_spent", expenditure_deadline_at: at(60), closed_at: at(-90) }),
       awardRow("undated"),
-      awardRow("notice", { latest_handoff_revision_id: "r1", obligation_due_at: at(-10) }),
+      awardRow("notice", { latest_handoff_revision_id: "r1", current_handoff_revision_id: "r1", obligation_due_at: at(-10) }),
       awardRow("foreign", { workspace_id: OTHER_WS, project_id: "p2", obligation_due_at: at(-10) }),
     ],
     project_milestones: [],
@@ -165,6 +165,21 @@ describe("award deadline sheet page and file", () => {
     expect(screen.getByText("1 more due later.")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "3 months" })).toHaveAttribute("aria-current", "page");
     expect(screen.getByRole("link", { name: "12 months" })).toHaveAttribute("href", "/grants/deadlines?months=12");
+  });
+
+  it("keeps a pending notice's award on its own overdue date", async () => {
+    const db = database();
+    db.funding_awards.push(awardRow("pending", { latest_handoff_revision_id: "r2", obligation_due_at: at(-10) }));
+    use(db);
+    await renderPage();
+
+    expect(listed("Must be obligated")).toEqual(["Award late", "Award pending", "Award soon"]);
+    expect(listed("Check award conditions")).toEqual(["Award notice"]);
+    const row = screen.getByRole("link", { name: "Award pending" }).closest("tr");
+    expect(row).toHaveTextContent("Overdue");
+    expect(screen.getByRole("link", { name: "Award pending" })).toHaveAttribute("href", "/grants/award-conditions?awardId=pending");
+    const line = (await csv()).lines.find((text) => text.includes("Award pending"));
+    expect(line).toMatch(/^Must be obligated,Main Street,Award pending,100000,Not recorded,25000,\d{4}-\d{2}-\d{2},.*,Yes$/);
   });
 
   it("counts a completed obligation milestone as obligated", async () => {

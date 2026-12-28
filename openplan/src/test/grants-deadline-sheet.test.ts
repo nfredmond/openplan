@@ -16,7 +16,7 @@ function award(id: string, overrides: Partial<DeadlineSheetAward> = {}): Deadlin
     id, projectId: `p-${id}`, projectName: "Main Street", title: `Award ${id}`,
     awardedAmount: 100000, matchAmount: 25000, matchPosture: "secured", currencyCode: null,
     obligationDueAt: null, obligatedOn: null, expenditureDeadlineAt: null,
-    spendingStatus: "active", closureBasis: null, closedAt: null, riskFlag: "none", hasConditions: false,
+    spendingStatus: "active", closureBasis: null, closedAt: null, riskFlag: "none", conditions: null,
     ...overrides,
   };
 }
@@ -29,7 +29,7 @@ const SPENT = award("spent", {
   spendingStatus: "fully_spent", closureBasis: "earned_coverage", closedAt: "2026-05-01T00:00:00+00:00",
 });
 const UNDATED = award("undated");
-const NOTICE = award("notice", { hasConditions: true, obligationDueAt: "2026-12-01T20:00:00+00:00", expenditureDeadlineAt: "2027-01-31T00:00:00+00:00" });
+const NOTICE = award("notice", { conditions: "current", obligationDueAt: "2026-12-01T20:00:00+00:00", expenditureDeadlineAt: "2027-01-31T00:00:00+00:00" });
 const ALL = [NOTICE, UNDATED, SPENT, SPEND, SOON, LATE];
 
 const build = (awards: DeadlineSheetAward[], months: 3 | 6 | 12 = 6, timeZone = PACIFIC) =>
@@ -48,6 +48,18 @@ describe("award deadline sheet", () => {
     expect(sheet.obligate.subtotals).toEqual([
       { currency: null, amount: 150000.3, amountMissing: 0, match: 50000, matchMissing: 0 },
     ]);
+  });
+
+  it("keeps an award's own dates until its reviewed notice is current", () => {
+    // My Work and the reminder email still chase these dates, so the sheet does too.
+    const pending = award("pending", { ...NOTICE, id: "pending", title: "Award pending", conditions: "pending" });
+    const sheet = build([pending]);
+    expect([ids(sheet.obligate), ids(sheet.spend), ids(sheet.conditions)]).toEqual([["pending"], ["pending"], []]);
+    expect(sheet.obligate.rows[0]).toMatchObject({ day: "2026-12-01", overdue: fundingAwardObligationStanding(pending, NOW).pastDue });
+    expect(sheet.obligate.rows[0].overdue).toBe(true);
+    expect(csvLines([pending])[1]).toBe(
+      "Must be obligated; Must be spent,Main Street,Award pending,100000,Not recorded,25000,2026-12-01,Not recorded,2027-01-31,Active,No active risk,Yes"
+    );
   });
 
   it("lists an award under both deadlines when neither has been met", () => {

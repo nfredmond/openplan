@@ -40,8 +40,12 @@ export type DeadlineSheetAward = {
   closureBasis: string | null;
   closedAt: string | null;
   riskFlag: string | null;
-  /** The award has a reviewed notice, so its dates live in its award conditions. */
-  hasConditions: boolean;
+  /**
+   * Its reviewed notice: "current" once those terms apply, and its dates then
+   * live in its award conditions. "pending" until then, when the award's own
+   * dates are still the deadlines, as on My Work and in the reminder email.
+   */
+  conditions: "current" | "pending" | null;
 };
 
 export type DeadlineSheetRow = {
@@ -153,7 +157,7 @@ type PlacedAward = {
 /** Which lists an award belongs in, or null when it is finished with. */
 function placeAward(award: DeadlineSheetAward, now: Date, timeZone: string): PlacedAward | null {
   const closed = award.spendingStatus === FUNDING_AWARD_CLOSED_SPENDING_STATUS;
-  if (award.hasConditions) return closed ? null : { award, obligate: null, spend: null, list: "conditions" };
+  if (award.conditions === "current") return closed ? null : { award, obligate: null, spend: null, list: "conditions" };
 
   let obligate: DeadlineSheetRow | null = null;
   const obligateBy = calendarDayOf(award.obligationDueAt, timeZone);
@@ -225,10 +229,10 @@ function csvCells({ award, obligate, spend, list }: PlacedAward, timeZone: strin
   const sections = list === "dated"
     ? [obligate && DEADLINE_SECTION_TITLES.obligate, spend && DEADLINE_SECTION_TITLES.spend].filter(Boolean)
     : [DEADLINE_SECTION_TITLES[list]];
-  // A reviewed notice keeps its dates in its condition records. The row's own
+  // Current terms keep their dates in their condition records. The row's own
   // dates may be older, so the file does not offer them as deadlines.
   const day = (value: string | null) =>
-    award.hasConditions ? "See award conditions" : calendarDayOf(value, timeZone) ?? NOT_RECORDED;
+    award.conditions === "current" ? "See award conditions" : calendarDayOf(value, timeZone) ?? NOT_RECORDED;
   return [
     sections.join("; "),
     award.projectName ?? "Project unavailable",
@@ -241,7 +245,7 @@ function csvCells({ award, obligate, spend, list }: PlacedAward, timeZone: strin
     day(awardSpendByDue(award.expenditureDeadlineAt)),
     formatFundingAwardSpendingStatusLabel(award.spendingStatus),
     formatFundingAwardRiskFlagLabel(award.riskFlag),
-    award.hasConditions ? "Yes" : "No",
+    award.conditions ? "Yes" : "No",
   ];
 }
 

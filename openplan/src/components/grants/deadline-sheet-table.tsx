@@ -57,7 +57,7 @@ export function DeadlineSheetTable({
               <td className={cell}>{award.projectName ?? "Project unavailable"}</td>
               <th scope="row" className={`${cell} text-left font-normal`}>
                 <Link
-                  href={award.hasConditions
+                  href={award.conditions
                     ? `/grants/award-conditions?awardId=${award.id}`
                     : `/projects/${award.projectId}#project-funding-opportunities`}
                   className="font-medium text-foreground underline-offset-2 hover:underline"

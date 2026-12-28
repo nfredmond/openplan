@@ -64,7 +64,7 @@ export async function loadDeadlineSheetData(
     return { ok: false, message: error?.message ?? "no rows were returned", code: error?.code ?? null };
   }
 
-  const awards = awardsRead.data.map((row) => {
+  const awards = awardsRead.data.map((row): DeadlineSheetAward => {
     const project = Array.isArray(row.projects) ? row.projects[0] : row.projects;
     return {
       id: row.id,
@@ -84,7 +84,7 @@ export async function loadDeadlineSheetData(
       closureBasis: row.closure_basis,
       closedAt: row.closed_at,
       riskFlag: row.risk_flag,
-      hasConditions: Boolean(row.latest_handoff_revision_id || row.current_handoff_revision_id),
+      conditions: row.current_handoff_revision_id ? "current" : row.latest_handoff_revision_id ? "pending" : null,
     };
   });
   return { ok: true, awards, calendar };
