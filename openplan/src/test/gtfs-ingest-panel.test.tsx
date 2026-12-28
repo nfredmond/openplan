@@ -1000,6 +1000,17 @@ describe("GtfsIngestPanel — what a planner is shown after a write", () => {
     expect(screen.queryByText(/three doors/i)).toBeNull();
   });
 
+  it("holds each feed name to the length the routes accept", async () => {
+    await renderPanel();
+    for (const tab of [/Paste a feed address/i, /Upload/i]) {
+      await click(screen.getByRole("tab", { name: tab }));
+      expect(screen.getByRole("textbox", { name: /What to call it until the feed names itself/i })).toHaveAttribute(
+        "maxlength",
+        "120"
+      );
+    }
+  });
+
   it("re-reads the registry after a FAILED ingest too, and says so", async () => {
     let reads = 0;
     handlers = [];

@@ -7,7 +7,7 @@ import { describeGtfsServiceWindow } from "@/lib/transit/feed-registry-card";
 import { failureMessage, ManagedGtfsImports, type ManagedGtfsImportsHandle } from "./managed-gtfs-imports";
 import type { GtfsManagedClientMode } from "@/lib/gtfs/managed-ui-config";
 import type { GtfsClientIntent } from "@/lib/gtfs/managed-client";
-import { FEED_ADDRESS_PROBLEM, isHttpAddress } from "@/lib/data-sources/record-input";
+import { FEED_ADDRESS_PROBLEM, FEED_NAME_MAX_LENGTH, isHttpAddress } from "@/lib/data-sources/record-input";
 
 /** Read workspace feeds and per-feed history through their scoped APIs. Catalog
  * search uses geometry from the shared study-area picker and keeps each result
@@ -1224,6 +1224,7 @@ export function GtfsIngestPanel({
             <span className="text-muted-foreground">What to call it until the feed names itself (optional)</span>
             <input
               type="text"
+              maxLength={FEED_NAME_MAX_LENGTH}
               className="mt-1 w-full rounded-[0.4rem] border px-3 py-2 text-sm"
               value={feedLabel}
               onChange={(event) => setFeedLabel(event.target.value)}
@@ -1258,6 +1259,7 @@ export function GtfsIngestPanel({
             <span className="text-muted-foreground">What to call it until the feed names itself (optional)</span>
             <input
               type="text"
+              maxLength={FEED_NAME_MAX_LENGTH}
               className="mt-1 w-full rounded-[0.4rem] border px-3 py-2 text-sm"
               value={uploadLabel}
               onChange={(event) => setUploadLabel(event.target.value)}

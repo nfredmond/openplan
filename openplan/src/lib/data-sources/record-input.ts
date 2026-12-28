@@ -63,6 +63,10 @@ export function wholeCountProblem(value: string | null | undefined, label: strin
   return Number(text) > MAX_RECORDED_COUNT ? countTooLargeSentence(label) : null;
 }
 
+/** The longest name a transit feed may be given until it names itself. */
+export const FEED_NAME_MAX_LENGTH = 120;
+export const FEED_NAME_PROBLEM = `The name is too long. Use ${FEED_NAME_MAX_LENGTH} characters or fewer.`;
+
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 const EXPLICIT_OFFSET = /(?:Z|[+-]\d{2}(?::?\d{2})?)$/i;
 

@@ -586,6 +586,19 @@ describe("POST /api/gtfs/feeds", () => {
     expect(runGtfsIngestMock).not.toHaveBeenCalled();
   });
 
+  it("says the name is too long, and does not ask for a reload that would lose the address", async () => {
+    const tooLong = await POST(
+      createRequest({ source: "url", workspaceId: WORKSPACE_ID, url: SOURCE_URL, label: "n".repeat(121) })
+    );
+
+    expect(tooLong.status).toBe(400);
+    await expect(tooLong.json()).resolves.toEqual({
+      error: "The name is too long. Use 120 characters or fewer.",
+      field: "label",
+    });
+    expect(runGtfsIngestMock).not.toHaveBeenCalled();
+  });
+
   it("does not blame the address for a request the page built wrongly", async () => {
     const response = await POST(createRequest({ source: "url", workspaceId: "not-a-workspace", url: SOURCE_URL }));
 
