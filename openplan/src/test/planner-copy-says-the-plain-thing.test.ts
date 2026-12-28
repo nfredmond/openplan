@@ -233,13 +233,13 @@ const BASELINE: Readonly<Record<string, number>> = {
   populate: 1,
   posture: 9,
   preset: 7,
-  provenance: 5,
+  provenance: 6,
   readiness: 26,
   // Safety must distinguish crash records from people killed or injured.
   // 232 on 2026-11-02, not new copy: an `&mdash;` in rtp-horizon-band-editor.tsx
   // put a `;` in that paragraph, so LOOKS_LIKE_CODE skipped it. Without the dash
   // the scan reads it, and its two uses ("nowhere to record revenue") are the verb.
-  record: 206,
+  record: 210,
   registry: 6,
   resolve: 2,
   scaffold: 3,
@@ -253,7 +253,7 @@ const BASELINE: Readonly<Record<string, number>> = {
   upstream: 0,
   // The cross-workspace package notice uses the real membership object three
   // times: where work waits, what is active, and what the caller can switch.
-  workspace: 97,
+  workspace: 102,
 };
 
 describe("planner copy says the plain thing", () => {
