@@ -10,7 +10,6 @@ import type {
   StageGateWorkflowState,
 } from "@/lib/stage-gates/summary";
 import type {
-  CurrentProjectRecordEntry,
   DriftStatus,
   EngagementCampaignSnapshot,
   LinkedRunRow,
@@ -347,19 +346,6 @@ export function asEngagementCampaignSnapshot(
     title,
     status: asNullableString(record.status),
     updatedAt: asNullableString(record.updatedAt),
-  };
-}
-
-export function buildCurrentProjectRecordEntry<
-  T extends { title: string | null; created_at: string | null },
->(
-  items: T[],
-  getAt: (item: T) => string | null
-): CurrentProjectRecordEntry {
-  return {
-    count: items.length,
-    latestTitle: items[0]?.title ?? null,
-    latestAt: items[0] ? getAt(items[0]) : null,
   };
 }
 

@@ -60,6 +60,12 @@ describe("a project status report for an agency on Central time", () => {
     expect(text(doc.body)).not.toContain("UTC");
   });
 
+  it("lists a meeting with no date without treating it as past activity", () => {
+    const doc = statusReport({ meetings: [{ id: "m1", title: "Undated review", at: null }] });
+    expect(text(doc.querySelector("#decisions_meetings"))).toContain("Undated review");
+    expect(text(doc.querySelector("#activity_timeline"))).not.toContain("Undated review");
+  });
+
   it("prints the same dated record the same way in the appendix", () => {
     const none = { count: 0, latestTitle: null, latestAt: null };
     const doc = statusReport({

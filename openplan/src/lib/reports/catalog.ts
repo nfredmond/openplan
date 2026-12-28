@@ -1312,6 +1312,16 @@ export function describeFundingSnapshot(
   };
 }
 
+/** Rows arrive newest first. An undated meeting counts but cannot be called the latest. */
+export function buildProjectRecordEntry<T extends { title: string | null }>(
+  items: readonly T[],
+  getAt: (item: T) => string | null
+) {
+  const latest = items[0];
+  const latestAt = latest ? getAt(latest) : null;
+  return { count: items.length, latestTitle: latestAt ? latest.title : null, latestAt };
+}
+
 /** Report screens and generated documents share a clock. Stored fact hashes keep their original UTC text. */
 export function formatDateTime(value: string | null | undefined, timeZone?: string): string {
   return value ? formatEvidenceTimestamp(value, timeZone) : "Unknown";

@@ -2896,6 +2896,22 @@ describe("POST /api/reports/[reportId]/generate", () => {
     );
   });
 
+  it("does not present the creation date of an undated meeting as its meeting date", async () => {
+    meetingsLimitMock.mockResolvedValueOnce({
+      data: [{ id: "meeting-1", title: "Future meeting", meeting_at: null, created_at: "2026-10-19T12:30:00Z" }],
+      error: null,
+    });
+    const response = await postGenerate(new NextRequest("http://localhost/api/reports/1/generate", {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ format: "html" }),
+    }), { params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }) });
+    expect(response.status).toBe(200);
+    const metadata = artifactsInsertMock.mock.calls[0][0].metadata_json;
+    expect(metadata).toMatchObject({ sourceContext: { projectRecordsSnapshot: {
+      meetings: { count: 1, latestAt: null, latestTitle: null },
+    } } });
+    expect(metadata?.htmlContent).not.toContain("Oct 19, 2026, 12:30");
+  });
+
   it("persists compact project-record provenance in artifact metadata and html", async () => {
     deliverablesLimitMock.mockResolvedValueOnce({
       data: [

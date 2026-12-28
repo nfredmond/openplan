@@ -20,6 +20,7 @@ import {
 import { createClient } from "@/lib/supabase/server";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import {
+  buildProjectRecordEntry,
   describeComparisonSnapshotAggregate,
   describeEvidenceChainSummary,
   describeFundingSnapshot,
@@ -65,7 +66,6 @@ import {
   asScenarioSetLinks,
   asSourceContext,
   asStageGateSnapshot,
-  buildCurrentProjectRecordEntry,
   formatCompactDateTime,
   loadAiNarrativeDraftPanelInputs,
   loadReportAnalysisRuns,
@@ -986,7 +986,7 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
   const currentProjectRecordsByKey = new Map<ProjectRecordSnapshotKey, CurrentProjectRecordEntry>([
     [
       "deliverables",
-      buildCurrentProjectRecordEntry(
+      buildProjectRecordEntry(
         (deliverablesResult.data ?? []) as Array<{
           title: string | null;
           due_date: string | null;
@@ -997,7 +997,7 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
     ],
     [
       "risks",
-      buildCurrentProjectRecordEntry(
+      buildProjectRecordEntry(
         (risksResult.data ?? []) as Array<{
           title: string | null;
           created_at: string | null;
@@ -1007,7 +1007,7 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
     ],
     [
       "issues",
-      buildCurrentProjectRecordEntry(
+      buildProjectRecordEntry(
         (issuesResult.data ?? []) as Array<{
           title: string | null;
           created_at: string | null;
@@ -1017,7 +1017,7 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
     ],
     [
       "decisions",
-      buildCurrentProjectRecordEntry(
+      buildProjectRecordEntry(
         (decisionsResult.data ?? []) as Array<{
           title: string | null;
           decided_at: string | null;
@@ -1028,13 +1028,13 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
     ],
     [
       "meetings",
-      buildCurrentProjectRecordEntry(
+      buildProjectRecordEntry(
         (meetingsResult.data ?? []) as Array<{
           title: string | null;
           meeting_at: string | null;
           created_at: string | null;
         }>,
-        (item) => item.meeting_at ?? item.created_at
+        (item) => item.meeting_at
       ),
     ],
   ]);

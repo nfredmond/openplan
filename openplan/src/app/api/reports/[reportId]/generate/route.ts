@@ -78,6 +78,7 @@ import {
 import {
   CAMPAIGN_HEARD_SECTION_KEY,
   CAMPAIGN_NOT_APPLICABLE_SECTION_KEYS,
+  buildProjectRecordEntry,
   campaignReportAddsHeardSection,
   getRtpPacketPresetAlignment,
 } from "@/lib/reports/catalog";
@@ -320,12 +321,6 @@ type RouteContext = {
   params: Promise<{ reportId: string }>;
 };
 
-type ProjectRecordSnapshotEntry = {
-  count: number;
-  latestTitle: string | null;
-  latestAt: string | null;
-};
-
 type FundingSourceContextReadinessStatus = "ready" | "attention" | "blocked";
 
 const FUNDING_SOURCE_CONTEXT_OPERATOR_CAVEAT =
@@ -472,21 +467,12 @@ function buildProjectRecordSnapshot(entries: {
   decisions: Array<{ title: string; decided_at: string | null; created_at: string }>;
   meetings: Array<{ title: string; meeting_at: string | null; created_at: string }>;
 }) {
-  const buildEntry = <T extends { title: string; created_at: string }>(
-    items: T[],
-    getAt: (item: T) => string | null
-  ): ProjectRecordSnapshotEntry => ({
-    count: items.length,
-    latestTitle: items[0]?.title ?? null,
-    latestAt: items[0] ? getAt(items[0]) : null,
-  });
-
   return {
-    deliverables: buildEntry(entries.deliverables, (item) => item.due_date ?? item.created_at),
-    risks: buildEntry(entries.risks, (item) => item.created_at),
-    issues: buildEntry(entries.issues, (item) => item.created_at),
-    decisions: buildEntry(entries.decisions, (item) => item.decided_at ?? item.created_at),
-    meetings: buildEntry(entries.meetings, (item) => item.meeting_at ?? item.created_at),
+    deliverables: buildProjectRecordEntry(entries.deliverables, (item) => item.due_date ?? item.created_at),
+    risks: buildProjectRecordEntry(entries.risks, (item) => item.created_at),
+    issues: buildProjectRecordEntry(entries.issues, (item) => item.created_at),
+    decisions: buildProjectRecordEntry(entries.decisions, (item) => item.decided_at ?? item.created_at),
+    meetings: buildProjectRecordEntry(entries.meetings, (item) => item.meeting_at),
   };
 }
 
@@ -2641,7 +2627,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
         id: item.id,
         title: item.title,
         detail: item.notes,
-        at: item.meeting_at ?? item.created_at,
+        at: item.meeting_at,
       })),
       engagement,
       scenarioSetLinks,

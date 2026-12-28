@@ -532,7 +532,7 @@ function timelineMarkup(data: ReportGenerationData): string {
   ]
     // Activity is what has happened. A deliverable due next month or a meeting
     // not yet held is listed in its own section, not here.
-    .filter((item) => !isAfterGeneration(item.at, data.generatedAt))
+    .filter((item) => (item.kind !== "Meeting" || item.at) && !isAfterGeneration(item.at, data.generatedAt))
     .sort((left, right) => {
       const leftTime = left.at ? new Date(left.at).getTime() : 0;
       const rightTime = right.at ? new Date(right.at).getTime() : 0;
