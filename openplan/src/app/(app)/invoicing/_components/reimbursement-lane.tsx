@@ -24,6 +24,7 @@ import {
   summarizeBillingInvoiceRecords,
   type FundingAwardSubstantiationMilestoneLike,
   type FundingAwardSubstantiationSubmittalLike,
+  type ManagedAwardOccurrence,
   type FundingAwardSubstantiationSummary,
 } from "@/lib/invoicing/invoice-records";
 import {
@@ -33,6 +34,7 @@ import {
 } from "@/lib/invoicing/reimbursement-profile-binding";
 import { reimbursementProfileRegistry } from "@/lib/invoicing/reimbursement-profiles";
 import { buildInvoicingHref, buildInvoiceTriageHref } from "@/lib/invoicing/triage-links";
+import { readEveryPageByIds } from "@/lib/supabase/paged-read";
 import { loadWorkspaceOperationsSummaryForWorkspace, type WorkspaceOperationsSupabaseLike } from "@/lib/operations/workspace-summary";
 import { createClient } from "@/lib/supabase/server";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
@@ -220,27 +222,42 @@ export async function ReimbursementLane({
         .filter((projectId): projectId is string => Boolean(projectId))
     )
   );
-  const emptySubstantiationRead = {
-    data: [] as Array<Record<string, unknown>>,
-    error: null as { message?: string } | null,
-  };
-  const [awardMilestonesResult, awardSubmittalsResult, fulfillmentRead] = await Promise.all([
-    substantiationAwardIds.length > 0
-      ? supabase
+  // An award's only support can sit past the server's row limit, so each of
+  // these reads every page or fails and shows no badge.
+  const [awardMilestonesResult, awardSubmittalsResult, fulfillment] = await Promise.all([
+    readEveryPageByIds<FundingAwardSubstantiationMilestoneLike>(
+      substantiationAwardIds,
+      (batch, from, to) =>
+        supabase
           .from("project_milestones")
           .select("funding_award_id, milestone_type, status, funding_awards(obligated_on)")
-          .in("funding_award_id", substantiationAwardIds)
-      : Promise.resolve(emptySubstantiationRead),
-    substantiationAwardProjectIds.length > 0
-      ? supabase
+          .in("funding_award_id", batch)
+          .order("id", { ascending: true })
+          .range(from, to),
+      "The award milestones could not be read to the end."
+    ),
+    readEveryPageByIds<FundingAwardSubstantiationSubmittalLike>(
+      substantiationAwardProjectIds,
+      (batch, from, to) =>
+        supabase
           .from("project_submittals")
-          .select("project_id, submitted_at")
-          .in("project_id", substantiationAwardProjectIds)
-      : Promise.resolve(emptySubstantiationRead),
-    supabase
-      .from("funding_award_handoff_fulfillment")
-      .select("award_id, revision_id, submittal_status, submitted_at, fulfillment_evidence, milestone_status, actual_date", { count: "exact" })
-      .in("award_id", substantiationAwardIds),
+          .select("project_id, funding_award_id, submitted_at")
+          .in("project_id", batch)
+          .order("id", { ascending: true })
+          .range(from, to),
+      "The project submittals could not be read to the end."
+    ),
+    readEveryPageByIds<ManagedAwardOccurrence>(
+      substantiationAwardIds,
+      (batch, from, to) =>
+        supabase
+          .from("funding_award_handoff_fulfillment")
+          .select("award_id, revision_id, submittal_status, submitted_at, fulfillment_evidence, milestone_status, actual_date")
+          .in("award_id", batch)
+          .order("id", { ascending: true })
+          .range(from, to),
+      "Complete managed fulfillment set unavailable. Fulfillment is unassessed, not absent."
+    ),
   ]);
   const awardSubstantiationPending =
     looksLikePendingSchema(awardMilestonesResult.error?.message) ||
@@ -251,19 +268,13 @@ export async function ReimbursementLane({
   }
   const awardSubstantiationAvailable =
     !awardSubstantiationPending && !awardMilestonesResult.error && !awardSubmittalsResult.error;
-  const fulfillment = {
-    ...fulfillmentRead,
-    error: fulfillmentRead.error ?? (fulfillmentRead.count !== fulfillmentRead.data?.length
-      ? { message: "Complete managed fulfillment set unavailable. Fulfillment is unassessed, not absent." }
-      : null),
-  };
   reads.check("managed award fulfillment",fulfillment);
   const awardSubstantiation = awardSubstantiationAvailable
     ? summarizeAwardSubstantiation({
         awards: workspaceFundingAwards,
-        managedOccurrences:!fulfillment.error && fulfillment.count===fulfillment.data?.length ? fulfillment.data : undefined,
-        milestones: ((awardMilestonesResult.data ?? []) as FundingAwardSubstantiationMilestoneLike[]).map(withAwardObligation),
-        submittals: (awardSubmittalsResult.data ?? []) as FundingAwardSubstantiationSubmittalLike[],
+        managedOccurrences: fulfillment.data ?? undefined,
+        milestones: (awardMilestonesResult.data ?? []).map(withAwardObligation),
+        submittals: awardSubmittalsResult.data ?? [],
       })
     : new Map<string, FundingAwardSubstantiationSummary>();
   const invoiceSummary = summarizeBillingInvoiceRecords(invoiceRecords);

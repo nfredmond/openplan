@@ -174,10 +174,23 @@ export type FundingAwardSubstantiationSubmittalLike = {
   submitted_at?: string | null;
 };
 
+/** One current condition of a managed award, with what fulfilled it. */
+export type ManagedAwardOccurrence = {
+  award_id: string;
+  revision_id: string;
+  submittal_status: string | null;
+  submitted_at: string | null;
+  fulfillment_evidence: string | null;
+  milestone_status?: string | null;
+  actual_date?: string | null;
+};
+
 export type FundingAwardSubstantiationSummary = {
   obligationMilestoneStatus: string | null;
   milestoneCount: number;
   submittalCount: number;
+  /** Submittals on the award's project that name no award while the project has several. Present only when there are some. */
+  unlinkedSubmittalCount?: number;
   latestSubmittalAt: string | null;
   readiness: FundingAwardSubstantiationReadiness;
 };
@@ -567,10 +580,13 @@ export function summarizeBillingInvoiceLinkage(
   };
 }
 
-// project_submittals carries no funding_award_id column in the schema, so submittal
-// substantiation is attributed through the award's project; an explicit funding_award_id
-// on a submittal record (if a future schema adds the direct link) is authoritative and
-// excludes that record from project-level attribution.
+/**
+ * What backs each award. A submittal that names an award backs that award only.
+ * One that names none backs its project's award when the project has exactly
+ * one; with several, nothing says which award it belongs to, so it is counted
+ * apart and never supports a badge. `awards` must therefore be every award on
+ * those projects, and `submittals` must carry `funding_award_id`.
+ */
 export function summarizeAwardSubstantiation({
   awards,
   milestones,
@@ -578,13 +594,17 @@ export function summarizeAwardSubstantiation({
   managedOccurrences,
 }: {
   awards: FundingAwardSubstantiationAwardLike[] | null | undefined;
-  managedOccurrences?: Array<{award_id:string;revision_id:string;submittal_status:string|null;submitted_at:string|null;fulfillment_evidence:string|null;milestone_status?:string|null;actual_date?:string|null}>;
+  managedOccurrences?: ManagedAwardOccurrence[];
   milestones?: FundingAwardSubstantiationMilestoneLike[] | null;
   submittals?: FundingAwardSubstantiationSubmittalLike[] | null;
 }): Map<string, FundingAwardSubstantiationSummary> {
   const summaries = new Map<string, FundingAwardSubstantiationSummary>();
   const milestoneRecords = milestones ?? [];
   const submittalRecords = submittals ?? [];
+  const awardCountByProject = new Map<string, number>();
+  for (const { project_id: projectId } of awards ?? []) {
+    if (projectId) awardCountByProject.set(projectId, (awardCountByProject.get(projectId) ?? 0) + 1);
+  }
 
   for (const award of awards ?? []) {
     if (!award.id) {
@@ -599,11 +619,13 @@ export function summarizeAwardSubstantiation({
       continue;
     }
     const awardMilestones = milestoneRecords.filter((milestone) => milestone.funding_award_id === award.id);
-    const awardSubmittals = submittalRecords.filter((submittal) =>
-      award.latest_handoff_revision_id ? false : submittal.funding_award_id
-        ? submittal.funding_award_id === award.id
-        : Boolean(award.project_id) && submittal.project_id === award.project_id
+    const unlinkedSubmittals = submittalRecords.filter(
+      (submittal) => !submittal.funding_award_id && Boolean(award.project_id) && submittal.project_id === award.project_id
     );
+    const onlyAwardOnProject = awardCountByProject.get(award.project_id ?? "") === 1;
+    const awardSubmittals = submittalRecords
+      .filter((submittal) => submittal.funding_award_id === award.id)
+      .concat(onlyAwardOnProject ? unlinkedSubmittals : []);
 
     const obligationMilestone = awardMilestones.find((milestone) => milestone.milestone_type === "obligation") ?? null;
 
@@ -624,7 +646,7 @@ export function summarizeAwardSubstantiation({
     const milestoneCount = awardMilestones.length;
     const submittalCount = awardSubmittals.length;
     const readiness: FundingAwardSubstantiationReadiness =
-      !award.latest_handoff_revision_id && milestoneCount > 0 && submittalCount > 0
+      milestoneCount > 0 && submittalCount > 0
         ? "substantiated"
         : milestoneCount > 0 || submittalCount > 0
           ? "partial"
@@ -634,6 +656,7 @@ export function summarizeAwardSubstantiation({
       obligationMilestoneStatus: typeof obligationMilestone?.status === "string" ? obligationMilestone.status : null,
       milestoneCount,
       submittalCount,
+      ...(!onlyAwardOnProject && unlinkedSubmittals.length > 0 ? { unlinkedSubmittalCount: unlinkedSubmittals.length } : {}),
       latestSubmittalAt,
       readiness,
     });

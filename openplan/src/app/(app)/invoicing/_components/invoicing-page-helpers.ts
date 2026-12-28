@@ -122,7 +122,10 @@ export function describeAwardSubstantiation(summary: FundingAwardSubstantiationS
     summary.latestSubmittalAt ? ` (latest submitted ${summary.latestSubmittalAt.slice(0, 10)})` : ""
   }`;
 
-  return `${obligationPart} · ${milestonePart} · ${submittalPart}`;
+  const unlinked = summary.unlinkedSubmittalCount ?? 0;
+  const unlinkedPart = unlinked > 0 ? ` · ${unlinked} more on the project not linked to an award` : "";
+
+  return `${obligationPart} · ${milestonePart} · ${submittalPart}${unlinkedPart}`;
 }
 
 export function formatWorkspaceIdSnippet(workspaceId: string): string {
