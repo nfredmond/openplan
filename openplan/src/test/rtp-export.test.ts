@@ -17,6 +17,8 @@ describe("buildRtpExportHtml", () => {
     const snapshot=buildPortfolioFundingSnapshot({projects:[{profile:null,awards:[award,{...award,id:'00000000-0000-4000-8000-000000000003',awarded_amount:'0.02'}]}]});
     const render=(fundingSnapshot:ReturnType<typeof buildPortfolioFundingSnapshot>)=>buildRtpExportHtml({priorityCriteria:CA_CRITERIA,cycle:{id:'synthetic-cycle',workspace_id:'synthetic-workspace',title:'Synthetic RTP',status:'draft',geography_label:null,horizon_start_year:2027,horizon_end_year:2050,adoption_target_date:null,public_review_open_at:null,public_review_close_at:null,summary:null,updated_at:'2026-10-18T00:00:00Z'},chapters:[],linkedProjects:[],campaigns:[],options:{fundingSnapshot}});
     const html=render(JSON.parse(JSON.stringify(snapshot)));
+    expect(html).not.toContain("awardId");
+    expect(html).not.toContain("revisionId");
     expect(html).toContain('<strong>0.03 USD</strong><br/><span class="muted">recorded award ceilings captured</span>');
     expect(html).toContain('<strong>Unassessed</strong><br/><span class="muted">uncovered after likely dollars</span>');
     const zero=buildPortfolioFundingSnapshot({projects:[{profile:null,awards:[{...award,awarded_amount:'0.00'}]}]});
