@@ -1,3 +1,4 @@
+import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { NextRequest, NextResponse } from "next/server";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { portfolioRoundTripFilename } from "@/lib/projects/portfolio-export";
@@ -138,6 +139,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     if (!corridors.ok) return readFailed("project_corridors", corridors.code);
     if (corridors.stoppedEarly) return tooLarge("size_limit", { minimumBytes: geometryBytes });
 
+    const { timeZone } = await loadWorkspaceCalendar(supabase, workspaceId);
     const generatedAt = new Date();
     const workspaceName = workspace.name?.trim() || "Workspace";
     const collection = buildPortfolioGeoJson({
@@ -152,7 +154,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       return tooLarge("size_limit", { minimumBytes: body.byteLength });
     }
 
-    const filename = portfolioRoundTripFilename(workspaceName, generatedAt).replace(/\.xlsx$/, ".geojson");
+    const filename = portfolioRoundTripFilename(workspaceName, generatedAt, timeZone).replace(/\.xlsx$/, ".geojson");
     audit.info("portfolio_geojson_exported", {
       workspaceId,
       userId: user.id,

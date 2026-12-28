@@ -1,3 +1,4 @@
+import { todayIn } from "@/lib/time/workspace-calendar";
 import { buildProjectJurisdictionReadinessExportPayload } from "@/lib/jurisdiction-readiness/payload";
 import { jurisdictionReadinessRegistrySha256 } from "@/lib/jurisdiction-readiness/custody";
 import Database from "better-sqlite3";
@@ -1250,7 +1251,7 @@ export function buildProjectGeoPackage(input: {
   }
 }
 
-export function projectGeoPackageFilename(projectName: string, date = new Date()): string {
+export function projectGeoPackageFilename(projectName: string, date: Date, timeZone: string): string {
   const slug = projectName
     .normalize("NFKD")
     .replace(/[\u0300-\u036f]/g, "")
@@ -1258,5 +1259,5 @@ export function projectGeoPackageFilename(projectName: string, date = new Date()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "")
     .slice(0, 80) || "project";
-  return `openplan-${slug}-${date.toISOString().slice(0, 10)}.gpkg`;
+  return `openplan-${slug}-${todayIn(timeZone, date)}.gpkg`;
 }

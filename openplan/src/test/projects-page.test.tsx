@@ -105,7 +105,13 @@ function emptyLaneBuilder() {
   return builder;
 }
 
+const calendarRow = vi.fn();
 const fromMock = vi.fn((table: string) => {
+  if (table === "workspaces") {
+    return { select: (columns: string) => ({ eq: (column: string, id: string) => ({
+      maybeSingle: () => calendarRow(columns, column, id),
+    }) }) };
+  }
   if (PORTFOLIO_LANE_TABLES.includes(table)) {
     return { select: () => emptyLaneBuilder() };
   }
@@ -413,6 +419,13 @@ describe("ProjectsPage", () => {
     });
   });
 
+
+  it("explains the fallback beside the project list and downloads", async () => {
+    calendarRow.mockResolvedValueOnce({ data: { time_zone: null, home_country_code: "US" }, error: null });
+    await renderPage();
+    expect(calendarRow).toHaveBeenCalledWith("time_zone, home_country_code", "id", "workspace-1");
+    expect(screen.getByText(/Dates use UTC because no workspace time zone is set/).closest("article")).toHaveTextContent("Download all projects");
+  });
 
   it("scopes the project registry to the helper-selected current workspace", async () => {
     await renderPage();

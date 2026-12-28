@@ -133,6 +133,7 @@ import {
   formatRecordedMoment,
   latestTodayAnywhere,
   resolveWorkspaceTimeZone,
+  type WorkspaceCalendar,
   todayIn,
 } from "@/lib/time/workspace-calendar";
 
@@ -1755,6 +1756,7 @@ export type WorkNotificationInboxRow = {
   opportunity?: { id: string; workspaceId: string };
   projectId: string | null;
   createdAt: string | null;
+  calendar?: WorkspaceCalendar | null;
 } & (
   | { kind: "grant_deadline_changed"; dueOn: null; eventId: string }
   | { kind: WorkReminderKind | "unknown"; dueOn: string }
@@ -1824,7 +1826,7 @@ export async function loadWorkNotifications(
     }
 
     const stored = (result.data ?? []) as Array<Record<string, unknown>>;
-    const { timeZoneFor } = await loadSweepCalendars(
+    const { timeZoneFor, calendarFor } = await loadSweepCalendars(
       supabase as WorkSweepClient,
       [...new Set(stored.map(rowWorkspaceId).filter((id): id is string => !!id))],
       new Date()
@@ -1845,6 +1847,7 @@ export async function loadWorkNotifications(
       const common = {
         id: String(row.id),
         title: asString(row.title) ?? "(untitled reminder)",
+        calendar: calendarFor(rowWorkspaceId(row) ?? ""),
         body: reminderBody(row, timeZoneFor(rowWorkspaceId(row) ?? ""), actorName),
         ...(row.subject_table === "funding_opportunities" && asString(row.subject_id) && asString(row.workspace_id)
           ? { opportunity: { id: String(row.subject_id), workspaceId: String(row.workspace_id) } } : {}),
@@ -1928,9 +1931,14 @@ async function loadSweepCalendars(
   client: WorkSweepClient,
   workspaceIds: readonly string[],
   now: Date
-): Promise<{ todayFor: WorkspaceToday; timeZoneFor: (workspaceId: string) => string; unavailable: boolean }> {
+): Promise<{
+  todayFor: WorkspaceToday;
+  timeZoneFor: (workspaceId: string) => string;
+  calendarFor: (workspaceId: string) => WorkspaceCalendar | null;
+  unavailable: boolean;
+}> {
   const todays = new Map<string, string>();
-  const zones = new Map<string, string>();
+  const calendars = new Map<string, WorkspaceCalendar>();
   let unavailable = false;
   for (let start = 0; start < workspaceIds.length; start += CALENDAR_READ_BATCH) {
     const batch = workspaceIds.slice(start, start + CALENDAR_READ_BATCH);
@@ -1947,9 +1955,9 @@ async function loadSweepCalendars(
       for (const row of (data ?? []) as Array<Record<string, unknown>>) {
         const id = asString(row.id);
         if (id) {
-          const zone = resolveWorkspaceTimeZone(row).timeZone;
-          zones.set(id, zone);
-          todays.set(id, todayIn(zone, now));
+          const calendar = resolveWorkspaceTimeZone(row);
+          calendars.set(id, calendar);
+          todays.set(id, todayIn(calendar.timeZone, now));
         }
       }
       // An omitted workspace is still an unavailable calendar, even without an error.
@@ -1959,7 +1967,12 @@ async function loadSweepCalendars(
     }
   }
   const utcToday = todayIn("UTC", now);
-  return { todayFor: (workspaceId) => todays.get(workspaceId) ?? utcToday, timeZoneFor: (workspaceId) => zones.get(workspaceId) ?? "UTC", unavailable };
+  return {
+    todayFor: (workspaceId) => todays.get(workspaceId) ?? utcToday,
+    timeZoneFor: (workspaceId) => calendars.get(workspaceId)?.timeZone ?? "UTC",
+    calendarFor: (workspaceId) => calendars.get(workspaceId) ?? null,
+    unavailable,
+  };
 }
 
 /**

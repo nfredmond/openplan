@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
+const filenameMock = vi.fn().mockReturnValue("openplan-main-street-2026-08-26.gpkg");
 const createClientMock = vi.fn();
 const loadProjectAccessMock = vi.fn();
 const buildProjectGeoPackageMock = vi.fn();
@@ -17,7 +18,7 @@ vi.mock("@/lib/programs/api", () => ({
 vi.mock("@/lib/observability/audit", () => ({ createApiAuditLogger: () => audit }));
 vi.mock("@/lib/projects/project-geopackage", () => ({
   buildProjectGeoPackage: (...args: unknown[]) => buildProjectGeoPackageMock(...args),
-  projectGeoPackageFilename: () => "openplan-main-street-2026-08-26.gpkg",
+  projectGeoPackageFilename: (...args: unknown[]) => filenameMock(...args),
 }));
 
 import { GET } from "@/app/api/projects/[projectId]/export/geopackage/route";
@@ -45,7 +46,15 @@ function fakeClient() {
     seen,
     client: {
       auth: { getUser: vi.fn().mockResolvedValue({ data: { user: { id: USER_ID } } }) },
-      from: (table: "projects" | "project_corridors") => {
+      from: (table: "projects" | "project_corridors" | "workspaces") => {
+        if (table === "workspaces") return {
+          select: (columns: string) => ({ eq: (column: string, id: string) => ({
+            maybeSingle: async () => ({
+              data: columns === "time_zone, home_country_code" && column === "id" && id === WORKSPACE_ID
+                ? { time_zone: "America/Chicago" } : null, error: null,
+            }),
+          }) }),
+        };
         const filters = seen[table];
         const chain = {
           select: () => chain,
@@ -117,6 +126,7 @@ describe("GET /api/projects/[projectId]/export/geopackage", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toBe("application/geopackage+sqlite3");
     expect(response.headers.get("content-disposition")).toContain("openplan-main-street-2026-08-26.gpkg");
+    expect(filenameMock).toHaveBeenCalledWith("Main Street", expect.any(Date), "America/Chicago");
     expect(fake.seen.projects).toEqual([
       ["id", PROJECT_ID],
       ["workspace_id", WORKSPACE_ID],
@@ -141,6 +151,7 @@ describe("GET /api/projects/[projectId]/export/geopackage", () => {
     const response = await GET(request(), params);
 
     expect(response.status).toBe(403);
+    expect(filenameMock).toHaveBeenCalledWith("Main Street", expect.any(Date), "America/Chicago");
     expect(fake.seen.projects).toEqual([]);
     expect(fake.seen.project_corridors).toEqual([]);
     expect(buildProjectGeoPackageMock).not.toHaveBeenCalled();

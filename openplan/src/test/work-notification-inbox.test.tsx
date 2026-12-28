@@ -88,6 +88,23 @@ afterEach(() => {
 });
 
 describe("the reminder panel", () => {
+  it("uses each reminder's workspace for the recorded day and identifies UTC fallbacks", async () => {
+    const db = new FakeWorkDb({ tables: {
+      workspaces: [{ id: "west", time_zone: "America/Chicago" }, { id: "unset", time_zone: null }, { id: "explicit", time_zone: "UTC" }],
+      work_notifications: ["west", "unset", "explicit", "missing"].map(id => ({
+        id, recipient_user_id: ALICE, workspace_id: id, is_read: false,
+        kind: "grant_deadline_changed", due_on: null, deadline_change_id: id,
+        created_at: "2026-12-25T00:27:00Z", title: id, body: "",
+      })),
+    } });
+    await renderPanel(await loadWorkNotifications(db, ALICE));
+    expect(db.reads.find(read => read.table === "workspaces")?.select).toBe("id, time_zone, home_country_code");
+    expect(screen.getByText("Recorded Dec 24, 2026").closest(".module-record-head")).toHaveTextContent("west");
+    expect(screen.getAllByText("Recorded Dec 25, 2026")).toHaveLength(3);
+    expect(screen.getByText(/no workspace time zone is set/).closest(".module-record-main")).toHaveTextContent("unset");
+    expect(screen.getByText(/workspace calendar is unavailable/).closest(".module-record-main")).toHaveTextContent("missing");
+  });
+
   it("lists what the sweep flagged, with the deadline and a plain-language kind", async () => {
     await renderPanel(await inboxFrom(rows()));
 

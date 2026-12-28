@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import type { WorkNotificationInbox } from "@/lib/notifications/work";
 import type { CronFreshness } from "@/lib/notifications/cron-heartbeat";
+import { workspaceCalendarNotice } from "@/lib/time/workspace-calendar";
 import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 import { OperatorDetail } from "@/components/ui/read-failure-notice";
 
@@ -244,11 +245,14 @@ export function WorkNotificationInboxPanel({ inbox, sweepFreshness, advanceDays 
                 <StatusBadge tone="info">{KIND_LABELS[row.kind] ?? "Reminder"}</StatusBadge>
                 <span className="module-record-stamp">
                   {row.kind === "grant_deadline_changed"
-                    ? `Recorded ${formatWorkDeadlineDate(row.createdAt) ?? "date unavailable"}`
-                    : formatWorkDeadlineDate(row.dueOn) ?? row.dueOn}
+                    ? `Recorded ${formatWorkDeadlineDate(row.createdAt, row.calendar?.timeZone) ?? "date unavailable"}`
+                    : formatWorkDeadlineDate(row.dueOn, row.calendar?.timeZone) ?? row.dueOn}
                 </span>
               </div>
               <p className="module-record-summary">{row.body}</p>
+              {row.calendar?.source === "utc_fallback" || row.calendar === null ? (
+                <p className="module-record-stamp">{workspaceCalendarNotice(row.calendar)}</p>
+              ) : null}
             </div>
             <div className="module-record-actions">
               {row.opportunity ? (

@@ -1,3 +1,4 @@
+import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { NextRequest, NextResponse } from "next/server";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import {
@@ -97,6 +98,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     // The workbook leaves an unknown price year blank; the reviewed importer
     // preserves it as unknown instead of substituting its default year.
 
+    const { timeZone } = await loadWorkspaceCalendar(supabase, membership.workspace_id);
     const generatedAt = new Date();
     const workspaceName = workspace.name?.trim() || "Workspace";
     const bytes = await buildPortfolioRoundTripWorkbook({
@@ -105,7 +107,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       projects,
       generatedAt,
     });
-    const filename = portfolioRoundTripFilename(workspaceName, generatedAt);
+    const filename = portfolioRoundTripFilename(workspaceName, generatedAt, timeZone);
     audit.info("portfolio_workbook_exported", {
       workspaceId: membership.workspace_id,
       userId: user.id,
