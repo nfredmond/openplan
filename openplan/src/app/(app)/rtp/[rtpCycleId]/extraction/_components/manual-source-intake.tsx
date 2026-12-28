@@ -125,7 +125,7 @@ export function ManualSourceIntake({ rtpCycleId, actorId, documents, canWrite }:
       <label className="block">PDF page number<input className="mt-1 block w-full rounded border bg-background p-2" type="number" min={1} value={draft.sourcePage} onChange={(event) => { const page = Number(event.target.value); if (Number.isInteger(page) && page > 0) update({ sourcePage: page }); setSource(null); }} /></label>
       <button type="button" className="module-inline-action" disabled={!draft.documentExtractionId} onClick={openPage}>Open retained page</button>
       {source ? <section aria-label="Retained source page" className="min-w-0 space-y-2">
-        <p className="text-sm">Page {source.page} of {source.pageCount}. {source.source === "ocr" ? "Text recognised from a scan" : "PDF text layer"}. Retained version <span className="break-all">{source.extractionId}</span>.</p>
+        <p className="text-sm">Page {source.page} of {source.pageCount}. {source.source === "ocr" ? "Text recognized from a scan" : "PDF text layer"}. Retained version <span className="break-all">{source.extractionId}</span>.</p>
         <a className="text-sm underline" href={`/api/knowledge-base/documents/${source.documentId}/download`}>Download retained original</a>
         <details><summary>Source identity</summary><p className="break-all text-xs">Original checksum: {source.checksum}<br />Retained content checksum: {source.contentSha256}</p></details>
         <pre className="max-h-96 overflow-y-auto whitespace-pre-wrap break-words rounded border p-3 text-sm" tabIndex={0}>{source.text}</pre>

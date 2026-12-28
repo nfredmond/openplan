@@ -1286,7 +1286,7 @@ describe("public RTP document page — the fiscal verdict is never computed from
   it("uses American spelling throughout the page", async () => {
     const { container } = await renderPage();
 
-    expect(container.textContent ?? "").not.toMatch(/programme|colour|recognis|neighbour/i);
+    expect(container.textContent ?? "").not.toMatch(/programmes?\b|colour|recognis|neighbour/i);
     expect(container.textContent ?? "").toContain("in the fiscally constrained program");
   });
 

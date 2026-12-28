@@ -463,7 +463,7 @@ describe("the sentence a board reads", () => {
  */
 describe("the public wording of what is missing", () => {
   const INSTRUCTION = /\b(Add|Record|Restate|Set|Assign|Enter)\b|restate the amounts|Zero revenue|horizon band/;
-  const BRITISH = /programme|colour|recognis/i;
+  const BRITISH = /programmes?\b|colour|recognis/i;
 
   // One plan per blocker the engine can raise, so each public sentence is read.
   const plans = {
