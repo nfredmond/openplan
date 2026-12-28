@@ -4,9 +4,9 @@ import { CartographicSelectionLink } from "@/components/cartographic/cartographi
 import type { AerialProjectPosture } from "@/lib/aerial/public";
 import { formatMoney } from "@/lib/money/format";
 import type { ProjectPortfolioRow } from "@/lib/projects/portfolio";
+import { titleize } from "@/lib/reports/catalog";
 import { projectPlanTypeLabel } from "@/lib/projects/project-record-fields";
 import { projectPhaseText, projectStatusText } from "@/lib/projects/status-report";
-import { titleize } from "@/lib/reports/catalog";
 import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 
 /**
