@@ -291,6 +291,16 @@ describe("WorkspaceTeamPanel invitation outcomes", () => {
     expect(button.closest("li")).toHaveTextContent("other@agency.gov");
   });
 
+  it("dates pending and recent invitations alike on the workspace day", async () => {
+    invitationsBody = { invitations: [
+      invitation({ id: "open", email: "open@agency.gov", expires_at: "2099-01-08T01:00:00Z" }),
+      invitation({ id: "old", email: "old@agency.gov", status: "revoked", revoked_at: "2026-12-25T01:00:00Z" }),
+    ] };
+    render(<WorkspaceTeamPanel workspaceId={WORKSPACE_ID} workspaceName="Agency" canManage timeZone="America/Chicago" />);
+    expect(await screen.findByText(/expires Jan 7, 2099/)).toBeVisible();
+    expect(screen.getByText(/Withdrawn Dec 24, 2026/)).toBeVisible();
+  });
+
   it("says what became of each invitation and keeps a lapsed one out of pending", async () => {
     invitationsBody = { invitations: FOUR_OUTCOMES };
     render(<WorkspaceTeamPanel workspaceId={WORKSPACE_ID} workspaceName="Foothill COG & Transit" canManage />);
