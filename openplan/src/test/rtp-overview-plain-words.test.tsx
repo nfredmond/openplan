@@ -68,10 +68,14 @@ describe("the regional plan overview", () => {
     expect(container.textContent).not.toMatch(INTERNAL_WORDS);
   });
 
-  it("counts missing plan details in the summary and names each one once", () => {
+  it.each([
+    [2027, 3],
+    // Every detail missing: the list must not stop short of the count.
+    [null, 4],
+  ])("counts missing plan details in the summary and names each one once", (horizonStartYear, missing) => {
     const readiness = buildRtpCycleReadiness({
       geographyLabel: null,
-      horizonStartYear: 2027,
+      horizonStartYear,
       horizonEndYear: 2050,
       adoptionTargetDate: null,
       publicReviewOpenAt: null,
@@ -79,7 +83,8 @@ describe("the regional plan overview", () => {
     });
     const workflow = buildRtpCycleWorkflowSummary({ status: "draft", readiness });
 
-    expect(workflow.detail).toBe("3 of 4 plan details still missing.");
-    expect(new Set([workflow.detail, ...workflow.actionItems]).size).toBe(4);
+    expect(workflow.detail).toBe(`${missing} of 4 plan details still missing.`);
+    expect(new Set(workflow.actionItems).size).toBe(missing);
+    expect(workflow.actionItems).not.toContain(workflow.detail);
   });
 });

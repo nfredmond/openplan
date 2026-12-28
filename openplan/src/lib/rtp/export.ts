@@ -937,15 +937,13 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput): string {
     const readinessReason = stats.readiness.ready
       ? stats.readiness.reason
       : `Not recorded: ${stats.readiness.missingCheckLabels.map((label) => label.toLowerCase()).join(", ")}.`;
-    const workflowDetail =
-      stats.workflow.detail === stats.readiness.reason ? readinessReason : stats.workflow.detail;
     sections.push(`
   <section class="section">
     <h2>Adoption readiness</h2>
     <div class="card" style="margin-bottom:12px;">
       <h3>${esc(stats.readiness.label)}</h3>
       <p>${esc(readinessReason)}</p>
-      <p class="muted">${esc(stats.workflow.label)} · ${esc(workflowDetail)}</p>
+      <p class="muted">${esc(stats.workflow.label)} · ${esc(stats.workflow.detail)}</p>
     </div>
     <div class="card" style="margin-bottom:12px;">
       <h3>Adoption record checklist</h3>
