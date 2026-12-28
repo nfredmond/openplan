@@ -88,10 +88,12 @@ function rowIssues(row: PortfolioWorkbookReview["rows"][number]): string {
 
 export function ProjectPortfolioImporter({
   workspaceId,
+  readOnly = false,
   recentImports,
   historyReadFailed,
 }: {
   workspaceId: string;
+  readOnly?: boolean;
   recentImports: PortfolioImportSummary[];
   historyReadFailed: boolean;
 }) {
@@ -364,6 +366,7 @@ export function ProjectPortfolioImporter({
 
   return (
     <section id="import-project-list" className="module-section-surface w-full min-w-0 max-w-full space-y-5">
+      {!readOnly && <>
       <div className="module-section-header">
         <div className="module-section-heading"><h3 className="module-section-title">Project list import</h3></div>
         <span className="module-record-chip"><FileSpreadsheet className="h-3.5 w-3.5" />CSV or workbook, create only</span>
@@ -452,6 +455,7 @@ export function ProjectPortfolioImporter({
         {committed ? <div className="rounded-md border border-emerald-500/40 bg-emerald-500/10 p-4 text-sm">Created {committed.created}, skipped {committed.skipped}, conflicted {committed.conflicted}, invalid {committed.invalid}, already created {committed.previouslyCreated}.{committed.projectIds.length > 0 ? <div className="mt-2 flex flex-wrap gap-2">{committed.projectIds.map((projectId, index) => <a key={projectId} href={`/projects/${projectId}`} className="inline-flex items-center gap-1 font-semibold underline underline-offset-2"><Link2 className="h-3.5 w-3.5" />Open created project {index + 1}</a>)}</div> : null}</div> : null}
       </div> : null}
 
+      </>}
       <div className="border-t pt-4">
         <h4 className="text-sm font-semibold">Recent imports</h4>
         {historyReadFailed ? (

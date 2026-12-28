@@ -421,6 +421,23 @@ describe("ProjectsPage", () => {
     expect(projectsEqMock).toHaveBeenCalledWith("workspace_id", "workspace-1");
   });
 
+  it.each([true, false])("keeps project setup out of a viewer’s list (empty: %s)", async (empty) => {
+    loadCurrentWorkspaceMembershipMock.mockResolvedValueOnce({
+      membership: { workspace_id: "workspace-1", role: "viewer" },
+      workspace: { id: "workspace-1", name: "OpenPlan QA" },
+    });
+    if (empty) projectsOrderMock.mockResolvedValueOnce({ data: [], error: null });
+    await renderPage();
+    expect(screen.queryByTestId("project-workspace-creator")).toBeNull();
+    expect(screen.queryByText("Create a project")).toBeNull();
+    expect(screen.queryByText("Import project list")).toBeNull();
+    expect(screen.queryByText("Work plan templates")).toBeNull();
+    expect(screen.queryByText("Store source and inspect worksheets")).toBeNull();
+    expect(screen.getByText("Recent imports")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Download all projects as a workbook" })).toBeInTheDocument();
+    if (empty) expect(screen.getByText("No projects yet.")).toBeInTheDocument();
+  });
+
   it("renders the real reviewed-import entry point, limits, geography warning, and durable summary", async () => {
     await renderPage();
 

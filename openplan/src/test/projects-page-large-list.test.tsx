@@ -24,7 +24,7 @@ vi.mock("next/link", () => ({
 vi.mock("@/lib/supabase/server", () => ({ createClient: (...args: unknown[]) => createClientMock(...args) }));
 vi.mock("@/lib/workspaces/current", () => ({
   loadCurrentWorkspaceMembership: async () => ({
-    membership: { workspace_id: WS },
+    membership: { workspace_id: WS, role: "member" },
     workspace: { id: WS, name: "Large agency" },
   }),
 }));

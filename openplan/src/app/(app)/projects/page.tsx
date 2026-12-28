@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { Download } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { navLabel } from "@/components/nav/nav-registry";
+import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import { ProjectWorkspaceCreator } from "@/components/projects/project-workspace-creator";
 import {
   ProjectPortfolioImporter,
@@ -222,6 +223,7 @@ export default async function ProjectsPage({
   }
 
   const workspaceId = membership.workspace_id;
+  const canWriteProjects = canAccessWorkspaceAction("programs.write", membership.role);
 
   // Every read behind this registry is collected rather than discarded. The
   // portfolio read is the one that mattered most: `const { data }` gave `null`
@@ -604,7 +606,7 @@ export default async function ProjectsPage({
       <PageHeader
         title={navLabel("/projects")}
         description="Review project status, deadlines and outstanding decisions."
-        actions={
+        actions={canWriteProjects && (
           <>
             <a
               className="inline-flex min-h-11 items-center rounded-md border border-border bg-background/70 px-4 py-2 text-sm font-semibold text-foreground no-underline transition-colors hover:bg-muted"
@@ -618,7 +620,7 @@ export default async function ProjectsPage({
               <ProjectWorkspaceCreator />
             </div>
           </>
-        }
+        )}
       >
         <FigureRow
           label="Project figures"
@@ -681,6 +683,7 @@ export default async function ProjectsPage({
             Reload the page. If the problem persists, send the error above to your administrator.
           </div>
         ) : projects.length === 0 ? (
+          !canWriteProjects ? <p className="module-empty-state mt-5 text-sm">No projects yet.</p> : (
           <div className="module-empty-state mt-5 text-sm">
             Projects gives each piece of work your agency delivers (a corridor study, an intersection
             fix, a trail segment) one place that plans, funding, models, and reports all connect to.
@@ -691,6 +694,7 @@ export default async function ProjectsPage({
               </a>
             </div>
           </div>
+          )
         ) : (
           <>
             <ProjectListSearch query={listQuery} />
@@ -813,9 +817,9 @@ export default async function ProjectsPage({
           #import-project-list anchor the header button points at. */}
       <section aria-labelledby="project-tools" className="grid gap-4">
         <h2 id="project-tools" className="module-section-title">
-          Project setup tools
+          {canWriteProjects ? "Project setup tools" : "Project import history"}
         </h2>
-        {projectsReadFailed ? null : (
+        {projectsReadFailed || !canWriteProjects ? null : (
           <details className="rtp-cycle-more">
             <summary>Work plan templates</summary>
             <div className="mt-3">
@@ -827,6 +831,7 @@ export default async function ProjectsPage({
           </details>
         )}
         <ProjectPortfolioImporter
+          readOnly={!canWriteProjects}
           workspaceId={workspaceId}
           recentImports={recentImports}
           historyReadFailed={importHistoryReadFailed}
