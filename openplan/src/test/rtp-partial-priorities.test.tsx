@@ -48,6 +48,7 @@ vi.mock("@/lib/supabase/server", () => ({
 vi.mock("next/navigation", () => ({
   notFound: () => { throw new Error("notFound"); },
   redirect: () => { throw new Error("redirect"); },
+  useRouter: () => ({ refresh: vi.fn() }),
 }));
 vi.mock("@/app/(app)/rtp/[rtpCycleId]/_components/rtp-cycle-record-for-request", () => ({
   loadRtpCycleRecordForRequest: async () => ({
