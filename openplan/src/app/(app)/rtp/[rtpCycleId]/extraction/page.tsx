@@ -476,7 +476,7 @@ export default async function RtpExtractionReviewPage({ params, searchParams }: 
           ) : null}
 
           <div className="mt-4">
-            <ManualSourceIntake rtpCycleId={cycle.id} actorId={user.id} documents={sourceDocuments} canWrite={canWrite} />
+            <ManualSourceIntake rtpCycleId={cycle.id} actorId={user.id} documents={sourceDocuments} canWrite={canWrite} timeZone={timeZone} />
             <ExtractionRunLauncher
               rtpCycleId={cycle.id}
               documents={sourceDocuments}

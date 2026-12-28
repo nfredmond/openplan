@@ -61,7 +61,6 @@ import { readEveryPageAsResult } from "@/lib/supabase/paged-read";
 import { CAMPAIGN_ITEM_STATUS_COLUMNS, readEveryCampaignItem } from "@/lib/engagement/campaign-item-reads";
 import { isUuid } from "@/lib/uuid";
 import { loadProgramRowForRequest } from "./_components/program-row-for-request";
-import { titleize } from "@/lib/ui/value-label";
 
 function formatCurrency(value: number | string | null | undefined) {
   return formatMoney(Number(value ?? 0), { precision: "whole" });

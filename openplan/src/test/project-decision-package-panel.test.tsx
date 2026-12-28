@@ -51,9 +51,11 @@ beforeEach(() => {
 
 describe("project decision package custody UI", () => {
   it("shows and copies full bundle and receipt hashes on the exact approved chain", async () => {
-    const { container } = render(<ProjectDecisionPackagePanel projectId={PROJECT_ID} />);
+    const { container } = render(<ProjectDecisionPackagePanel projectId={PROJECT_ID} timeZone="America/Los_Angeles" />);
 
     expect(await screen.findByText(RECEIPT_HASH)).toBeVisible();
+    // Frozen at 18:00 UTC, which is 11 a.m. on the workspace's clock.
+    expect(screen.getByText("Bundle frozen Aug 27, 2026, 11:00 AM PDT")).toBeVisible();
     expect(screen.getAllByText(BUNDLE_HASH)).toHaveLength(2);
     expect(container.querySelector(`[data-bundle-sha="${BUNDLE_HASH}"]`)).not.toBeNull();
     expect(container.querySelector(`[data-submission-bundle-sha="${BUNDLE_HASH}"] [data-decision="approved"]`)).not.toBeNull();

@@ -110,12 +110,8 @@ describe("no app page prints a date on the server's clock", () => {
    * server, so its text also changes once the browser takes over.
    */
   const LEFT = new Set([
-    "aerial/missions/[missionId]/page.tsx",
     "explore/_components/_helpers.ts",
-    "projects/[projectId]/_components/project-decision-package-panel.tsx",
-    "projects/[projectId]/_components/project-evidence-bundle-panel.tsx",
     "reports/[reportId]/_components/report-packet-review.tsx",
-    "rtp/[rtpCycleId]/extraction/_components/manual-source-intake.tsx",
   ]);
   // A date is recognised by how this codebase names one just before it prints it.
   const UNZONED = /(?:\bparsed|\bdate|\bd|new Date\([^()]*\))\.toLocale(?:Date|Time)?String\(([^()]*)\)/g;
