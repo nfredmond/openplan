@@ -672,7 +672,7 @@ export default async function EngagementCampaignDetailPage({
 
       {/* Above the tab strip on purpose: whether residents can reach this
           campaign, and the link they use, matters on every tab. */}
-      <EngagementPublicLinkCompact campaign={campaign} timeZone={workspaceCalendar.timeZone} />
+      <EngagementPublicLinkCompact campaign={campaign} publicSlug={publicSlug} timeZone={workspaceCalendar.timeZone} />
 
       <PageTabNav
         tabs={campaignTabs}
