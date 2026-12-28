@@ -50,7 +50,8 @@ function fakeClient(db: Db, failures: Record<string, string> = {}, user: { id: s
           .filter((row) => tests.every((test) => test(row)))
           .sort((left, right) => (String(left[order]) < String(right[order]) ? -1 : 1))
           .slice(range[0], Math.min(range[1] + 1, range[0] + SERVER_CAP));
-        return { data: rows.map((row) => ({ ...row, projects: projectOf(row) ?? null })), error: null };
+        const milestonesOf = (row: Row) => (db.project_milestones ?? []).filter((item) => item.funding_award_id === row.id);
+        return { data: rows.map((row) => ({ ...row, projects: projectOf(row) ?? null, project_milestones: milestonesOf(row) })), error: null };
       };
       const query = {
         select: () => query,
@@ -168,10 +169,10 @@ describe("award deadline sheet page and file", () => {
 
   it("counts a completed obligation milestone as obligated", async () => {
     const db = database();
-    const milestone = { project_id: "p1", milestone_type: "obligation", actual_date: "2026-11-02" };
+    const milestone = { milestone_type: "obligation", actual_date: "2026-11-02" };
     db.project_milestones = [
-      { ...milestone, id: "m1", funding_award_id: "late", status: "complete" },
-      { ...milestone, id: "m2", funding_award_id: "soon", status: "scheduled" },
+      { ...milestone, funding_award_id: "late", status: "complete" },
+      { ...milestone, funding_award_id: "soon", status: "scheduled" },
     ];
     use(db);
     await renderPage();
@@ -186,7 +187,7 @@ describe("award deadline sheet page and file", () => {
     expect((await csv()).lines).toHaveLength(451);
   });
 
-  it.each(["funding_awards", "project_milestones", "workspaces"])("makes no sheet and no file when %s fails to read", async (table) => {
+  it.each(["funding_awards", "workspaces"])("makes no sheet and no file when %s fails to read", async (table) => {
     use(database(), { [table]: "permission denied" });
     await renderPage();
     const { response } = await csv();
