@@ -45,17 +45,18 @@ function fakeCanvas() {
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(function (this: HTMLCanvasElement) {
     const canvas = { width: this.width, pixels: new Uint8ClampedArray(this.width * this.height * 4) };
     created.push(canvas);
-    return {
+    const context = {
       fillStyle: "",
       fillRect(x: number, y: number, width: number, height: number) {
-        const shade = this.fillStyle === "#fff" ? 255 : 0;
+        const shade = context.fillStyle === "#fff" ? 255 : 0;
         for (let row = y; row < y + height; row += 1) {
           for (let column = x; column < x + width; column += 1) {
             canvas.pixels.set([shade, shade, shade, 255], (row * canvas.width + column) * 4);
           }
         }
       },
-    } as unknown as CanvasRenderingContext2D;
+    };
+    return context as unknown as CanvasRenderingContext2D;
   } as never);
   return created;
 }
