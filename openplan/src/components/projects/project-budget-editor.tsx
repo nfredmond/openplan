@@ -14,7 +14,8 @@ import { compareMoney, moneyCents, moneyFromCents, type ExactMoneyAmount } from 
 function readBudgetAmount(text: string): number | null {
   const plain = text.trim().replace(/^\$\s*/, "");
   if (!/^(?:\d{1,12}|\d{1,3}(?:,\d{3}){1,3})(?:\.\d{1,2})?$/.test(plain)) return null;
-  return Number(plain.replaceAll(",", ""));
+  const amount = Number(plain.replaceAll(",", ""));
+  return amount > 0 ? amount : null;
 }
 
 function budgetText(amount: ExactMoneyAmount | null): string {
@@ -101,7 +102,7 @@ export function ProjectBudgetEditor({
     const parsed = readBudgetAmount(amount);
     if (parsed === null) {
       setMessage(null);
-      setError("Enter the budget as dollars and whole cents, such as 560,000.00.");
+      setError("Enter a positive budget in dollars and whole cents, such as 560,000.00.");
       return;
     }
     void save(parsed);

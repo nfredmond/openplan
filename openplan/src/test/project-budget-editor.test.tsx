@@ -104,7 +104,7 @@ describe("project budget editor", () => {
     await waitFor(() => expect(sent().budgetAmount).toBeNull());
   });
 
-  it.each(["", "5,00", "1.005", "abc", "-5", "1e6"])("does not send an amount it cannot read exactly: %j", (value) => {
+  it.each(["", "0", "$0.00", "5,00", "1.005", "abc", "-5", "1e6"])("does not send an amount it cannot read exactly: %j", (value) => {
     render(<ProjectBudgetEditor projectId="p1" currentBudget={null} canWrite />);
     fireEvent.change(amount(), { target: { value } });
     fireEvent.click(screen.getByRole("button", { name: "Save budget" }));

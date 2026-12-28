@@ -279,10 +279,11 @@ describe("project budget", () => {
     expect(db.budget).toBeNull();
   });
 
-  const WHOLE_CENTS = "Enter a budget from 0 to 999,999,999,999.99 in whole cents.";
+  const WHOLE_CENTS = "Enter a budget from 0.01 to 999,999,999,999.99 in whole cents.";
   const REAL_DATE = "Enter a real approval date.";
   // No budget is stored, so no missing reason can refuse these first.
   it.each([
+    [{ budgetAmount: 0 }, WHOLE_CENTS],
     [{ budgetAmount: -1 }, WHOLE_CENTS],
     [{ budgetAmount: 1_000_000_000_000 }, WHOLE_CENTS],
     [{ budgetAmount: 1.005 }, WHOLE_CENTS],

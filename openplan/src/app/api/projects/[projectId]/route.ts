@@ -76,12 +76,12 @@ const estimatedCostSchema = z.object({
   sourceDocumentId: z.string().uuid().nullable().optional(),
 });
 
-const BUDGET_AMOUNT_MESSAGE = "Enter a budget from 0 to 999,999,999,999.99 in whole cents.";
+const BUDGET_AMOUNT_MESSAGE = "Enter a budget from 0.01 to 999,999,999,999.99 in whole cents.";
 
 /** NUMERIC(14,2). A fraction of a cent is refused, never rounded into a budget nobody entered. */
 const budgetAmountSchema = z
   .number({ error: BUDGET_AMOUNT_MESSAGE })
-  .min(0, BUDGET_AMOUNT_MESSAGE)
+  .min(0.01, BUDGET_AMOUNT_MESSAGE)
   .max(999_999_999_999.99, BUDGET_AMOUNT_MESSAGE)
   .refine((value) => Number(value.toFixed(2)) === value, BUDGET_AMOUNT_MESSAGE);
 
