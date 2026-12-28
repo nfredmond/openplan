@@ -5,11 +5,7 @@ import { selectGtfsCaveats } from "@/lib/gtfs/caveats";
 import { filterToCurrentReadyVersion } from "@/lib/gtfs/persist";
 import {
   buildRouteFrequencyTable,
-  GTFS_ROUTE_FREQUENCY_COLUMNS,
-  GTFS_ROUTE_FREQUENCY_ORDER,
   routeFrequencyCsv,
-  routeServiceDayKey,
-  type RouteServiceDayRow,
 } from "@/lib/gtfs/route-frequency-table";
 import {
   GTFS_FEED_VERSION_COLUMNS,
@@ -18,7 +14,7 @@ import {
 } from "@/lib/gtfs/route-projections";
 import { classifyRouteReadFailure } from "@/lib/http/read-outcome";
 import { createApiAuditLogger } from "@/lib/observability/audit";
-import { readEveryPage } from "@/lib/supabase/paged-read";
+import { readRouteDays } from "@/lib/gtfs/read-route-days";
 import { createClient } from "@/lib/supabase/server";
 import { todayInWorkspace } from "@/lib/time/workspace-calendar";
 import { describeGtfsServiceWindow } from "@/lib/transit/feed-registry-card";
@@ -42,8 +38,6 @@ import { checkWorkspaceMembership } from "@/lib/workspaces/membership";
  */
 
 export const runtime = "nodejs";
-
-const PAGE_SIZE = 1000;
 
 const paramsSchema = z.object({ feedId: z.string().uuid() }).strict();
 const querySchema = z
@@ -157,21 +151,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{ fee
       );
     }
 
-    const read = await readEveryPage<RouteServiceDayRow>(
-      (from, toInclusive) => {
-        let page = supabase
-          .from("gtfs_route_service_levels")
-          .select(GTFS_ROUTE_FREQUENCY_COLUMNS)
-          .eq("feed_version_id", version.id)
-          .eq("workspace_id", workspaceId);
-        for (const column of GTFS_ROUTE_FREQUENCY_ORDER) page = page.order(column, { ascending: true });
-        return page.range(from, toInclusive) as unknown as PromiseLike<{
-          data: RouteServiceDayRow[] | null;
-          error: { message: string } | null;
-        }>;
-      },
-      { pageSize: PAGE_SIZE }
-    );
+    const read = await readRouteDays(supabase, workspaceId, version.id);
 
     const readFailure = classifyRouteReadFailure("the route table", read);
     if (readFailure) {
@@ -184,7 +164,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{ fee
     // What the import recorded it wrote for this version. A read that stops
     // early, returns a row twice or ends at any other number is not the table.
     const recorded = version.route_service_level_rows;
-    const distinct = new Set(read.rows.map(routeServiceDayKey)).size;
+    const distinct = read.distinct;
     const unfinished = !read.complete || distinct !== read.rows.length;
     if (unfinished || (typeof recorded === "number" && recorded !== read.rows.length)) {
       audit.error("gtfs_route_service_levels_read_incomplete", {
