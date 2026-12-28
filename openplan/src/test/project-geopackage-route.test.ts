@@ -151,7 +151,7 @@ describe("GET /api/projects/[projectId]/export/geopackage", () => {
     const response = await GET(request(), params);
 
     expect(response.status).toBe(403);
-    expect(filenameMock).toHaveBeenCalledWith("Main Street", expect.any(Date), "America/Chicago");
+    expect(filenameMock).not.toHaveBeenCalled();
     expect(fake.seen.projects).toEqual([]);
     expect(fake.seen.project_corridors).toEqual([]);
     expect(buildProjectGeoPackageMock).not.toHaveBeenCalled();
