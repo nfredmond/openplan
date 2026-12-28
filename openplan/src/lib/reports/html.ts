@@ -1880,7 +1880,7 @@ function aerialOrthoMarkup(preview: ReportGenerationData["aerialOrthoPreview"]):
   const { snapshot } = preview;
   const [west, south, east, north] = snapshot.bounds;
   return `<section id="held-orthophoto-evidence">
-    <h2 class="section-title">Held orthophoto evidence</h2>
+    <h2 class="section-title">Aerial image</h2>
     <figure class="geo-figure">
       <img src="${esc(preview.imageSrc)}" alt="Frozen orthophoto preview from ${esc(snapshot.missionTitle)}" style="display:block;width:100%;height:auto;max-height:620px;object-fit:contain;border-radius:18px;background:#eef2f3" />
       <figcaption><p><strong>${esc(snapshot.missionTitle)}</strong></p><p>${esc(snapshot.caveat)}</p></figcaption>

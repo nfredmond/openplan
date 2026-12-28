@@ -990,7 +990,7 @@ describe("ReportsPage", () => {
 
     await renderPage();
 
-    expect(screen.getAllByText("Review loop still open").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Comments still under review").length).toBeGreaterThan(0);
     expect(screen.getByText(/Action Close pending comment review/i)).toBeInTheDocument();
     expect(screen.getByText(/1 comment is still waiting for operator review while 2 approved items are already ready for packet handoff\./i)).toBeInTheDocument();
 

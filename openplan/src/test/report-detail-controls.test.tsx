@@ -123,6 +123,12 @@ describe("ReportDetailControls", () => {
     });
   });
 
+  it("names the generated status in one plain word", () => {
+    render(<ReportDetailControls report={{ ...generatedReport, status: "generated" }} />);
+    expect(screen.getByLabelText("Status")).toHaveDisplayValue("Generated");
+    expect(document.body.textContent).not.toMatch(/artifact|metadata edits|generated state/i);
+  });
+
   it("offers held orthophotos without automatically selecting one and saves only a planner choice", async () => {
     const fetchMock = vi.fn(async (_input: unknown, _init?: { body?: unknown }) => ({ ok: true, json: async () => ({}) }));
     vi.stubGlobal("fetch", fetchMock);
@@ -150,6 +156,8 @@ describe("ReportDetailControls", () => {
       />
     );
     expect(screen.getByRole("radio", { name: /Do not include aerial imagery/i })).toBeChecked();
+    expect(screen.getByText("Aerial image")).toBeInTheDocument();
+    expect(screen.queryByText(/SHA-256|Held/)).toBeNull();
     expect(screen.getByRole("radio", { name: /River crossing flight/i })).not.toBeChecked();
     expect(fetchMock).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("radio", { name: /River crossing flight/i }));

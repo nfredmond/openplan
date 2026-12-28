@@ -4,22 +4,20 @@ import type { GuidedComparisonOption } from "@/lib/reports/guided-comparison";
 
 type GuidedComparisonPickerProps = {
   projectId: string | null; value: string | null; onChange: (snapshotId: string | null) => void;
-  disabled?: boolean;
   fieldProps?: Pick<SelectHTMLAttributes<HTMLSelectElement>, "id" | "aria-invalid" | "aria-describedby">;
 };
 
-/** A project or enabled-state change starts a fresh discovery lifetime. */
+/** A project change starts a fresh discovery lifetime. */
 export function GuidedComparisonPicker(props: GuidedComparisonPickerProps) {
-  return <ProjectGuidedComparisonPicker key={`${props.projectId ?? ""}:${Boolean(props.disabled)}`} {...props} />;
+  return <ProjectGuidedComparisonPicker key={props.projectId ?? ""} {...props} />;
 }
 
-/** Discovery offers identities only. Saving verifies the exact selected evidence. */
-function ProjectGuidedComparisonPicker({ projectId, value, onChange, disabled = false, fieldProps }: GuidedComparisonPickerProps) {
-  const enabled = Boolean(projectId) && !disabled;
+/** Discovery offers names only. Saving verifies the exact selected evidence. */
+function ProjectGuidedComparisonPicker({ projectId, value, onChange, fieldProps }: GuidedComparisonPickerProps) {
   const [state, setState] = useState<{ options: GuidedComparisonOption[]; error: string | null; loading: boolean }>(
-    { options: [], error: null, loading: enabled });
+    { options: [], error: null, loading: Boolean(projectId) });
   useEffect(() => {
-    if (!projectId || disabled) return;
+    if (!projectId) return;
     const controller = new AbortController();
     void fetch(`/api/reports/guided-comparisons?projectId=${encodeURIComponent(projectId)}`, { signal: controller.signal })
       .then(async (response) => {
@@ -30,19 +28,26 @@ function ProjectGuidedComparisonPicker({ projectId, value, onChange, disabled = 
         if (!controller.signal.aborted) setState({ options: [], error: error instanceof Error ? error.message : "Saved comparisons could not be read.", loading: false });
       });
     return () => controller.abort();
-  }, [projectId, disabled]);
-  const options = enabled ? state.options.filter((option) => option.projectId === projectId) : [];
+  }, [projectId]);
+  if (!projectId) return null;
+  const options = state.options.filter((option) => option.projectId === projectId);
+  const isListed = options.some((option) => option.id === value);
+  // The id is shown only when two comparisons were saved under one name.
+  const nameOf = (option: GuidedComparisonOption) =>
+    options.filter((other) => other.label === option.label).length > 1 ? `${option.label} (${option.id.slice(0, 8)})` : option.label;
   return <div className="space-y-2">
-    <label className="block text-sm font-medium">Saved baseline and build comparison
-      <select {...fieldProps} disabled={disabled || !projectId} className="mt-2 block w-full rounded border p-2" value={disabled ? "" : value ?? ""} onChange={(event) => onChange(event.target.value || null)}>
-        <option value="">No saved comparison selected</option>
-        {!disabled && value && !options.some((option) => option.id === value) ? <option value={value}>Saved selection {value} (not in current list)</option> : null}
-        {options.map((option) => <option key={option.id} value={option.id}>{option.label} ({option.id})</option>)}
-      </select>
-    </label>
-    <p className="text-sm text-muted-foreground">Choose an exact saved snapshot. It includes four separate model outputs. Saving checks that its files match the saved comparison. Prototype and inconclusive findings remain limited.</p>
-    {disabled || !projectId ? <p className="text-sm text-muted-foreground">Saved comparisons apply to project analysis summaries. Choose a project and that report type to select one.</p> : null}
-    {state.loading && !disabled && projectId ? <p role="status">Reading saved comparisons...</p> : null}
-    {!disabled && projectId && state.error ? <p role="alert">{state.error}</p> : !disabled && projectId && !state.loading && options.length === 0 ? <p>No ready guided snapshots are available for this project.</p> : null}
+    {/* A saved choice keeps the control whatever the list says, so it can be taken out. */}
+    {options.length > 0 || value ? <>
+      <label className="block text-sm font-medium">Saved baseline and build comparison
+        <select {...fieldProps} className="mt-2 block w-full rounded border p-2" value={value ?? ""} onChange={(event) => onChange(event.target.value || null)}>
+          <option value="">Do not include a comparison</option>
+          {value && !isListed ? <option value={value}>Saved comparison, not in the current list</option> : null}
+          {options.map((option) => <option key={option.id} value={option.id}>{nameOf(option)}</option>)}
+        </select>
+      </label>
+      <p className="text-sm text-muted-foreground">Prints each model&apos;s results separately, with its limits.</p>
+    </> : null}
+    {state.loading ? <p role="status" className="text-sm text-muted-foreground">Reading saved comparisons...</p> : null}
+    {state.error ? <p role="alert">{state.error}</p> : !state.loading && options.length === 0 ? <p className="text-sm text-muted-foreground">This project has no saved baseline and build comparison to include.</p> : null}
   </div>;
 }

@@ -217,6 +217,19 @@ export type RtpReleaseReviewSummary = {
   state: RtpReleaseReviewState;
 };
 
+/** Labels saved in packets generated before December 24, 2026, in the words used now. */
+const RENAMED_PUBLIC_REVIEW_LABELS: Readonly<Record<string, string>> = {
+  "Comment-response foundation ready": "Approved comments ready",
+  "Public review foundation ready": "Public review set up",
+  "Needs review foundation": "Public review not set up",
+  "Review foundation in progress": "Public review partly set up",
+};
+
+/** A saved label in today's words, so a rename is never reported as a change to the plan. */
+export function currentRtpPublicReviewLabel(label: string | null): string | null {
+  return label === null ? null : RENAMED_PUBLIC_REVIEW_LABELS[label] ?? label;
+}
+
 export function parseStoredRtpPublicReviewSummary(
   metadata: Record<string, unknown> | null | undefined
 ): RtpPublicReviewSummary | null {
@@ -226,7 +239,7 @@ export function parseStoredRtpPublicReviewSummary(
     return null;
   }
 
-  const label = asString(summary.label);
+  const label = currentRtpPublicReviewLabel(asString(summary.label));
   const detail = asString(summary.detail);
   if (!label || !detail) {
     return null;
@@ -580,7 +593,7 @@ export function buildRtpReleaseReviewSummary(input: {
 
   const summary = input.publicReviewSummary;
 
-  if (summary.label === "Comment-response foundation ready") {
+  if (summary.label === "Approved comments ready") {
     return {
       label: "Release review ready",
       detail: `The packet is current and ${lowercaseFirst(summary.detail)}`,
@@ -592,7 +605,7 @@ export function buildRtpReleaseReviewSummary(input: {
 
   if (summary.label === "Public review active") {
     return {
-      label: "Review loop still open",
+      label: "Comments still under review",
       detail: `The packet is current, but ${lowercaseFirst(summary.detail)} Treat release review as in progress until moderation closes.`,
       tone: "warning",
       nextActionLabel: "Close pending comment review",
@@ -600,9 +613,9 @@ export function buildRtpReleaseReviewSummary(input: {
     };
   }
 
-  if (summary.label === "Public review foundation ready") {
+  if (summary.label === "Public review set up") {
     return {
-      label: "Comment basis still forming",
+      label: "Comment responses still to come",
       detail: `The packet is current and ${lowercaseFirst(summary.detail)} Release review can start, but it should not be treated as settled until approved comments are carried into the packet response summary.`,
       tone: "info",
       nextActionLabel: "Build response summary",
@@ -708,7 +721,7 @@ export function buildRtpPublicReviewSummary({
     }
 
     return {
-      label: readyCommentCount > 0 ? "Comment-response foundation ready" : "Public review active",
+      label: readyCommentCount > 0 ? "Approved comments ready" : "Public review active",
       detail:
         readyCommentCount > 0
           ? `${readyCommentCount} approved comment${readyCommentCount === 1 ? " is" : "s are"} ready for packet handoff and the current RTP packet is in place for review closure.`
@@ -736,7 +749,7 @@ export function buildRtpPublicReviewSummary({
 
   if (hasReviewWindow && totalCampaignCount > 0 && hasPacketArtifact) {
     return {
-      label: "Public review foundation ready",
+      label: "Public review set up",
       detail: `The cycle has a review window, ${packetRecordCount} packet record${packetRecordCount === 1 ? "" : "s"} (${generatedPacketCount} generated), and ${totalCampaignCount} linked engagement campaign${totalCampaignCount === 1 ? "" : "s"}.`,
       tone: approvedCommentCount > 0 ? "success" : "info",
       actionItems:
@@ -747,8 +760,8 @@ export function buildRtpPublicReviewSummary({
   }
 
   return {
-    label: actionItems.length > 2 ? "Needs review foundation" : "Review foundation in progress",
-    detail: actionItems[0] ?? "The RTP cycle has the minimum review foundation in place.",
+    label: actionItems.length > 2 ? "Public review not set up" : "Public review partly set up",
+    detail: actionItems[0] ?? "Public review is set up.",
     tone: actionItems.length > 2 ? "warning" : "neutral",
     actionItems: actionItems.slice(0, 4),
   };

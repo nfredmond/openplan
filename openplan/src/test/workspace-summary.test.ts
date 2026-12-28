@@ -376,7 +376,7 @@ describe("workspace summary RTP funding review", () => {
     expect(summary.nextCommand?.key).toBe("review-current-report-packets");
     expect(summary.nextCommand?.title).toBe("Review the packets that are ready");
     expect(summary.nextCommand?.tone).toBe("warning");
-    expect(summary.nextCommand?.detail).toMatch(/review loop still open/i);
+    expect(summary.nextCommand?.detail).toMatch(/comments still under review/i);
     expect(summary.nextCommand?.detail).toMatch(/1 comment is still waiting for operator review/i);
     expect(summary.counts.rtpReviewLoopOpenPackets).toBe(1);
   });

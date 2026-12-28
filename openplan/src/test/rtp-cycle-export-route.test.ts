@@ -334,7 +334,7 @@ describe("GET /api/rtp-cycles/[rtpCycleId]/export", () => {
 
     expect(html).toContain("Comments: ");
     expect(html).not.toMatch(/packet record|board packet|RTP packet/i);
-    expect(html).not.toContain("Public review foundation ready");
+    expect(html).not.toContain("Public review set up");
     expect(selects.reports ?? []).toEqual([]);
     expect(selects.report_artifacts ?? []).toEqual([]);
   });

@@ -75,7 +75,7 @@ describe("ReportSavedEvidence", () => {
     expect(panel).toHaveTextContent("Captured 12/1/2026");
     expect(panel).toHaveTextContent("SHA-256 " + "f".repeat(64));
     expect(panel).toHaveTextContent("not survey-grade and not evidence of property boundaries or legal location");
-    expect(panel).toHaveTextContent("Generation does not publish the image publicly");
+    expect(panel).toHaveTextContent("Generating a report does not make the image public");
     expect(panel).toHaveTextContent("Saved crash pull · 12 reported · 9 mappable");
     for (const value of ["Saved evidence headline", "Saved evidence detail", "Saved gate remains on hold.",
       "Saved funding headline", "Saved funding detail", "Saved deadline requires review."]) expect(panel).toHaveTextContent(value);
@@ -124,7 +124,7 @@ describe("ReportSavedEvidence", () => {
     input.guidedComparison = { ...input.guidedComparison!, snapshotId: null, problem: "Saved binding is invalid." };
     render(<ReportSavedEvidence {...input} />);
     expect(screen.getByText(/Saved preview: custody-saved. Selected preview details unavailable/)).toBeInTheDocument();
-    expect(screen.getByText("Orthophoto catalog unreadable. Held preview read failed.")).toBeInTheDocument();
+    expect(screen.getByText("Aerial images unreadable. Held preview read failed.")).toBeInTheDocument();
     expect(screen.getByText(/Saved acquisition: crash-saved. Selected acquisition details unavailable/)).toBeInTheDocument();
     expect(screen.getByText("Saved comparison selection is unavailable.")).toBeInTheDocument();
     expect(screen.getByText(/Saved binding is invalid. Historical files retain their original bytes/)).toBeInTheDocument();
@@ -144,7 +144,7 @@ describe("ReportSavedEvidence", () => {
     render(<ReportSavedEvidence modelRunOptions={input.modelRunOptions} safetyIngestOptions={input.safetyIngestOptions}
       aerialOrthoCatalog={input.aerialOrthoCatalog} guidedComparison={{ ...input.guidedComparison!, snapshotId: null, bindingSha256: null, includedRunIds: [] }} />);
     for (const value of ["No saved comparison selected.", "No model citations are available from the sources that loaded.", "No comparison results are available from the sources that loaded.",
-      "No corridors are selected in the saved report.", "No orthophoto preview is selected in the saved report.", "No crash acquisition is selected in the saved report."]) expect(screen.getByText(value)).toBeInTheDocument();
+      "No corridors are selected in the saved report.", "No aerial image is selected in the saved report.", "No crash acquisition is selected in the saved report."]) expect(screen.getByText(value)).toBeInTheDocument();
     expect(screen.queryByText(/Saved flight|Saved crash pull|Saved demand run/)).not.toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Saved evidence summary" })).not.toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Saved funding summary" })).not.toBeInTheDocument();

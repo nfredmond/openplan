@@ -15,6 +15,7 @@ import {
 import { buildEvidenceChainSummary } from "@/lib/reports/evidence-chain";
 import type { ReportScenarioSetLink } from "@/lib/reports/scenario-provenance";
 import type { ProjectStageGateSnapshot } from "@/lib/stage-gates/summary";
+import { projectReviewLabels, stageGateEvidenceTitle } from "@/lib/stage-gates/template-registry";
 import { driftTone, retainedRunCount } from "./_helpers";
 import type {
   DriftAction,
@@ -108,9 +109,8 @@ export function ReportProvenanceAudit({
       </div>
       <div className="mt-4 space-y-2.5">
         <p className="rounded-[0.5rem] border border-border/70 bg-background/80 px-4 py-3 text-sm leading-relaxed text-muted-foreground">
-          Generated artifacts include run-level audit metadata so every packet
-          can be traced back to its source analysis and reviewed for
-          completeness.
+          Each model run this report cites, and whether its files were
+          complete.
         </p>
         {citationLinksUnreadable && runAudit.length === 0 ? <p>The run audit is unavailable. The saved citation links could not be read, and this file has no retained run audit.</p> : runAudit.length === 0 ? (
           <EmptyState
@@ -158,7 +158,7 @@ export function ReportProvenanceAudit({
                 </ul>
               ) : (
                 <p className="mt-2.5 text-sm text-muted-foreground">
-                  All required artifacts were present for this run.
+                  Every required file was present for this run.
                 </p>
               )}
             </div>
@@ -459,10 +459,10 @@ export function ReportProvenanceAudit({
         <div className="mt-4 space-y-3">
           <div className="rounded-[0.5rem] border border-border/70 bg-background/80 px-4 py-3">
             <p className="text-label font-semibold text-muted-foreground">
-              Governance and stage-gate history
+              Project review gates
             </p>
             <p className="mt-1 text-sm text-muted-foreground">
-              Compact stage-gate snapshot persisted with this artifact using the active OpenPlan summary.
+              Where the gates stood when this file was generated.
             </p>
           </div>
           <div className="grid gap-2 sm:grid-cols-2">
@@ -470,10 +470,14 @@ export function ReportProvenanceAudit({
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <p className="text-label font-semibold text-muted-foreground">
-                    Template
+                    Checklist
                   </p>
                   <p className="mt-1 text-sm font-semibold text-foreground">
-                    {stageGateSnapshot.templateId}
+                    {projectReviewLabels({
+                      templateId: stageGateSnapshot.templateId,
+                      templateName: "Review checklist no longer in OpenPlan",
+                      jurisdictionLabel: "",
+                    }).templateName}
                   </p>
                 </div>
                 {projectId ? (
@@ -494,33 +498,36 @@ export function ReportProvenanceAudit({
             </div>
             <div className="rounded-[0.5rem] border border-border/80 bg-background/80 px-4 py-3">
               <p className="text-label font-semibold text-muted-foreground">
-                Control health
+                Staff checks
               </p>
               <p className="mt-1 text-sm font-semibold text-foreground">
-                {stageGateSnapshot.controlHealth.totalOperatorControlEvidenceCount} operator control evidence items
+                {stageGateSnapshot.controlHealth.totalOperatorControlEvidenceCount} checklist item
+                {stageGateSnapshot.controlHealth.totalOperatorControlEvidenceCount === 1 ? "" : "s"} with staff checks
               </p>
               <p className="mt-2 text-xs text-muted-foreground">
-                {stageGateSnapshot.controlHealth.gatesWithOperatorControlsCount} gate
-                {stageGateSnapshot.controlHealth.gatesWithOperatorControlsCount === 1 ? "" : "s"} in the active template include operator control evidence.
+                Across {stageGateSnapshot.controlHealth.gatesWithOperatorControlsCount} gate
+                {stageGateSnapshot.controlHealth.gatesWithOperatorControlsCount === 1 ? "" : "s"}.
               </p>
             </div>
             <div className="rounded-[0.5rem] border border-border/80 bg-background/80 px-4 py-3">
               <p className="text-label font-semibold text-muted-foreground">
-                Blocked gate
+                Gate on hold
               </p>
               <p className="mt-1 text-sm font-semibold text-foreground">
                 {stageGateSnapshot.blockedGate
-                  ? `${stageGateSnapshot.blockedGate.gateId} · ${stageGateSnapshot.blockedGate.name}`
+                  ? stageGateSnapshot.blockedGate.name
                   : "No gate on hold"}
               </p>
               <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
                 {stageGateSnapshot.blockedGate
                   ? `${stageGateSnapshot.blockedGate.rationale}${
                       stageGateSnapshot.blockedGate.missingArtifacts.length > 0
-                        ? ` Missing artifacts: ${stageGateSnapshot.blockedGate.missingArtifacts.join(", ")}.`
+                        ? ` Missing: ${stageGateSnapshot.blockedGate.missingArtifacts
+                            .map((item) => stageGateEvidenceTitle(stageGateSnapshot.templateId, item))
+                            .join(", ")}.`
                         : ""
                     }`
-                  : "No formal HOLD decision is recorded in this artifact snapshot."}
+                  : "No hold was recorded when this file was generated."}
               </p>
             </div>
             <div className="rounded-[0.5rem] border border-border/80 bg-background/80 px-4 py-3">
@@ -529,8 +536,8 @@ export function ReportProvenanceAudit({
               </p>
               <p className="mt-1 text-sm font-semibold text-foreground">
                 {stageGateSnapshot.nextGate
-                  ? `${stageGateSnapshot.nextGate.gateId} · ${stageGateSnapshot.nextGate.name}`
-                  : "Gate sequence complete"}
+                  ? stageGateSnapshot.nextGate.name
+                  : "All gates passed"}
               </p>
               <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
                 {stageGateSnapshot.nextGate
@@ -539,7 +546,7 @@ export function ReportProvenanceAudit({
                     } · ${stageGateSnapshot.nextGate.operatorControlEvidenceCount} operator control profile${
                       stageGateSnapshot.nextGate.operatorControlEvidenceCount === 1 ? "" : "s"
                     }`
-                  : "Every gate in the active template currently has a recorded PASS decision."}
+                  : "Every gate had a recorded pass when this file was generated."}
               </p>
             </div>
           </div>
@@ -552,7 +559,7 @@ export function ReportProvenanceAudit({
               Project record sources
             </p>
             <p className="mt-1 text-sm text-muted-foreground">
-              Latest attached records persisted with this artifact at generation time.
+              Records attached to the project when this file was generated.
             </p>
           </div>
           <div className="grid gap-2 sm:grid-cols-2">
@@ -587,7 +594,7 @@ export function ReportProvenanceAudit({
                           ? ` · ${formatDateTime(item.value.latestAt)}`
                           : ""
                       }`
-                    : "No attached records in this artifact snapshot."}
+                    : "None attached when this file was generated."}
                 </p>
               </div>
             ))}

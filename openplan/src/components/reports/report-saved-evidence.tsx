@@ -80,16 +80,16 @@ export function ReportSavedEvidence({
       <p>The saved choices still apply when comparison values are unavailable. Verified runs include overall results. Only selected corridors appear in the report.</p>
     </section>
 
-    <section aria-label="Saved orthophoto evidence">
-      <h3>Held orthophoto evidence</h3>
+    <section aria-label="Saved aerial image">
+      <h3>Aerial image</h3>
       {aerialOrthoSelections.length > 0 ? <ul>{aerialOrthoSelections.map(({ custodyId }) => {
         const layer = aerialOrthoCatalog?.layers.find((candidate) => candidate.custodyId === custodyId);
         return <li key={custodyId} className="break-all">Saved preview: {custodyId}. {layer ? <>
           {layer.missionTitle}. {layer.collectedAt ? `Captured ${new Date(layer.collectedAt).toLocaleDateString("en-US")}` : "Capture date not recorded"} · {layer.pixelSizeM ? `${layer.pixelSizeM.toLocaleString("en-US")} m/pixel` : "Resolution not recorded"} · SHA-256 {layer.checksumSha256}
         </> : "Selected preview details unavailable."}</li>;
-      })}</ul> : <p>No orthophoto preview is selected in the saved report.</p>}
-      {aerialOrthoCatalog && aerialOrthoCatalog.state !== "verified" ? <p>Orthophoto catalog {aerialOrthoCatalog.state}. {aerialOrthoCatalog.notes.join(" ")}</p> : null}
-      <p>For orientation only. The image is not survey-grade and not evidence of property boundaries or legal location. Generation does not publish the image publicly.</p>
+      })}</ul> : <p>No aerial image is selected in the saved report.</p>}
+      {aerialOrthoCatalog && aerialOrthoCatalog.state !== "verified" ? <p>Aerial images {aerialOrthoCatalog.state}. {aerialOrthoCatalog.notes.join(" ")}</p> : null}
+      <p>For orientation only. The image is not survey-grade and not evidence of property boundaries or legal location. Generating a report does not make the image public.</p>
     </section>
 
     <section aria-label="Saved crash evidence">
