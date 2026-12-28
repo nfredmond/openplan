@@ -3365,7 +3365,7 @@ async function loadProgramContext(
   const explicitPlanCount = links.filter((link) => link.link_type === "plan").length;
   const explicitReportCount = links.filter((link) => link.link_type === "report").length;
   const explicitCampaignCount = links.filter((link) => link.link_type === "engagement_campaign").length;
-  const explicitProjectCount = links.filter((link) => link.link_type === "project_record").length;
+  const explicitProjectCount = links.filter((link) => link.link_type === "project_record" && link.linked_id !== program.project_id).length;
   const planCount = explicitPlanCount + (plansResult.data?.length ?? 0);
   const engagementCampaignCount = explicitCampaignCount + (campaignsResult.data?.length ?? 0);
   const fundingOpportunities = (fundingOpportunitiesResult.data ?? []) as AssistantFundingOpportunity[];

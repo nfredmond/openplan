@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 
 export function InvoiceTriageLinkCopy({
   href,
-  label = "Copy triage link",
+  label = "Copy link",
 }: {
   href: string;
   label?: string;

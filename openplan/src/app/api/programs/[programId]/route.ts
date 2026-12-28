@@ -13,6 +13,7 @@ import {
   PROGRAM_TYPE_OPTIONS,
   type ProgramLinkType,
 } from "@/lib/programs/catalog";
+import { PROGRAM_LINKS_MAX, readLinkedRecords } from "@/lib/programs/links";
 import { CAMPAIGN_ITEM_STATUS_COLUMNS, readEveryCampaignItem } from "@/lib/engagement/campaign-item-reads";
 
 const PROGRAM_TYPES = PROGRAM_TYPE_OPTIONS.map((option) => option.value) as [string, ...string[]];
@@ -42,11 +43,18 @@ const patchProgramSchema = z
     nominationDueAt: z.union([z.string().datetime(), z.null()]).optional(),
     adoptionTargetAt: z.union([z.string().datetime(), z.null()]).optional(),
     summary: z.union([z.string().trim().max(4000), z.null()]).optional(),
-    links: z.array(programLinkInputSchema).max(40).optional(),
+    links: z.array(programLinkInputSchema).max(PROGRAM_LINKS_MAX).optional(),
+    /** The kinds `links` replaces. Every other kind stays as stored. Left out, `links` replaces them all. */
+    replaceLinkTypes: z.array(z.enum(PROGRAM_LINK_TYPES)).min(1).optional(),
   })
   .refine((value) => Object.values(value).some((item) => item !== undefined), {
     message: "At least one field must be updated",
-  });
+  })
+  .refine(
+    ({ links, replaceLinkTypes }) =>
+      !replaceLinkTypes || Boolean(links?.every((link) => replaceLinkTypes.includes(link.linkType))),
+    { message: "Links must be of the kinds being replaced" }
+  );
 
 type RouteContext = {
   params: Promise<{ programId: string }>;
@@ -136,11 +144,9 @@ async function validateProgramLinks(
 
     const config = LINK_TARGET_CONFIG[linkType as ProgramLinkType];
     const ids = linksForType.map((link) => link.linkedId);
-    const { data, error } = await supabase
-      .from(config.table)
-      .select(config.select)
-      .eq("workspace_id", workspaceId)
-      .in("id", ids);
+    const { data, error } = await readLinkedRecords(ids, (batch) =>
+      supabase.from(config.table).select(config.select).eq("workspace_id", workspaceId).in("id", batch)
+    );
 
     if (error) {
       return { error, preparedLinks: null };
@@ -292,30 +298,30 @@ export async function GET(request: NextRequest, context: RouteContext) {
     const projectLinkIds = links.filter((link) => link.link_type === "project_record").map((link) => link.linked_id);
 
     const [explicitPlansResult, explicitReportsResult, explicitCampaignsResult, explicitProjectsResult] = await Promise.all([
-      planLinkIds.length
-        ? detailSupabase
-            .from("plans")
-            .select("id, project_id, title, plan_type, status, summary, geography_label, horizon_year, updated_at")
-            .in("id", planLinkIds)
-        : Promise.resolve({ data: [], error: null }),
-      reportLinkIds.length
-        ? detailSupabase
-            .from("reports")
-            .select("id, project_id, title, report_type, status, summary, generated_at, latest_artifact_kind, updated_at")
-            .in("id", reportLinkIds)
-        : Promise.resolve({ data: [], error: null }),
-      campaignLinkIds.length
-        ? detailSupabase
-            .from("engagement_campaigns")
-            .select("id, project_id, title, summary, status, engagement_type, updated_at")
-            .in("id", campaignLinkIds)
-        : Promise.resolve({ data: [], error: null }),
-      projectLinkIds.length
-        ? detailSupabase
-            .from("projects")
-            .select("id, workspace_id, name, summary, status, plan_type, delivery_phase, updated_at")
-            .in("id", projectLinkIds)
-        : Promise.resolve({ data: [], error: null }),
+      readLinkedRecords(planLinkIds, (ids) =>
+        detailSupabase
+          .from("plans")
+          .select("id, project_id, title, plan_type, status, summary, geography_label, horizon_year, updated_at")
+          .in("id", ids)
+      ),
+      readLinkedRecords(reportLinkIds, (ids) =>
+        detailSupabase
+          .from("reports")
+          .select("id, project_id, title, report_type, status, summary, generated_at, latest_artifact_kind, updated_at")
+          .in("id", ids)
+      ),
+      readLinkedRecords(campaignLinkIds, (ids) =>
+        detailSupabase
+          .from("engagement_campaigns")
+          .select("id, project_id, title, summary, status, engagement_type, updated_at")
+          .in("id", ids)
+      ),
+      readLinkedRecords(projectLinkIds, (ids) =>
+        detailSupabase
+          .from("projects")
+          .select("id, workspace_id, name, summary, status, plan_type, delivery_phase, updated_at")
+          .in("id", ids)
+      ),
     ]);
 
     for (const [name, result] of [
@@ -648,6 +654,26 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       preparedLinks = linkValidation.preparedLinks ?? [];
     }
 
+    const { replaceLinkTypes } = parsed.data;
+    if (preparedLinks && replaceLinkTypes) {
+      const stored = await detailSupabase.from("program_links").select("link_type").eq("program_id", access.program.id);
+      if (stored.error || !stored.data) {
+        audit.error("program_links_count_failed", {
+          programId: access.program.id,
+          message: stored.error?.message ?? null,
+          code: stored.error?.code ?? null,
+        });
+        return NextResponse.json({ error: "Failed to load the current program links" }, { status: 500 });
+      }
+      const kept = stored.data.filter((link) => !replaceLinkTypes.includes(link.link_type)).length;
+      if (kept + preparedLinks.length > PROGRAM_LINKS_MAX) {
+        return NextResponse.json(
+          { error: `A program can hold ${PROGRAM_LINKS_MAX} linked records. Nothing was saved.` },
+          { status: 409 }
+        );
+      }
+    }
+
     const updatePayload: Record<string, unknown> = {};
     if (parsed.data.title !== undefined) updatePayload.title = parsed.data.title.trim();
     if (parsed.data.programType !== undefined) updatePayload.program_type = parsed.data.programType;
@@ -670,6 +696,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
             ownerId: access.program.id,
             createdBy: user.id,
             nextLinks: preparedLinks,
+            linkTypes: replaceLinkTypes,
           })
         : null;
 
@@ -710,6 +737,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
               ownerId: access.program.id,
               createdBy: user.id,
               links: linkReplacement.previousLinks,
+              linkTypes: replaceLinkTypes,
             })
           : null;
 

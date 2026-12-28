@@ -1,6 +1,8 @@
 import Link from "next/link";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
+  PROJECT_LIST_ANCHOR,
   PROJECT_LIST_SORTS,
   PROJECT_LIST_SORT_LABELS,
   projectListHref,
@@ -15,7 +17,7 @@ import {
 export function ProjectListSearch({ query }: { query: ProjectListQuery }) {
   return (
     <form
-      action="/projects"
+      action={`/projects#${PROJECT_LIST_ANCHOR}`}
       method="get"
       role="search"
       aria-label="Projects"
@@ -35,7 +37,7 @@ export function ProjectListSearch({ query }: { query: ProjectListQuery }) {
       </label>
       <label className="min-w-0 basis-44 text-sm font-medium text-foreground">
         Sort by
-        <select name="sort" defaultValue={query.sort} className="module-select mt-1">
+        <select name="sort" defaultValue={query.sort} className="module-select mt-1 h-11 rounded-xl px-3.5 text-base md:text-sm">
           {PROJECT_LIST_SORTS.map((sort) => (
             <option key={sort} value={sort}>
               {PROJECT_LIST_SORT_LABELS[sort]}
@@ -43,13 +45,13 @@ export function ProjectListSearch({ query }: { query: ProjectListQuery }) {
           ))}
         </select>
       </label>
-      <button type="submit" className="module-intro-action">
+      <Button type="submit" variant="outline" className="h-11 px-5 text-base md:text-sm">
         Search
-      </button>
+      </Button>
       {query.q ? (
         <Link
           href={projectListHref({ status: query.status, sort: query.sort })}
-          className="inline-flex min-h-10 items-center text-sm text-emerald-700 underline-offset-2 hover:underline dark:text-emerald-300"
+          className="inline-flex min-h-11 items-center text-sm text-emerald-700 underline-offset-2 hover:underline dark:text-emerald-300"
         >
           Clear search
         </Link>

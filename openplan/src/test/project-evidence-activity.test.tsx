@@ -56,7 +56,7 @@ function baseProps(projectId: string) {
  */
 describe("ProjectEvidenceAndActivity", () => {
   it("sends the first-run prompt to Corridor analysis carrying this project", () => {
-    render(<ProjectEvidenceAndActivity {...baseProps("proj-a")} />);
+    render(<ProjectEvidenceAndActivity timeZone="UTC" {...baseProps("proj-a")} />);
 
     const link = screen.getByText("Corridor analysis").closest("a");
     expect(link?.getAttribute("href")).toBe("/explore?projectId=proj-a");
@@ -65,7 +65,7 @@ describe("ProjectEvidenceAndActivity", () => {
   it("threads whichever project the page is on, rather than hardcoding one", () => {
     // Varied binding: one fixture cannot tell "threads the id" from
     // "hardcodes its value".
-    render(<ProjectEvidenceAndActivity {...baseProps("proj-b")} />);
+    render(<ProjectEvidenceAndActivity timeZone="UTC" {...baseProps("proj-b")} />);
 
     const link = screen.getByText("Corridor analysis").closest("a");
     expect(link?.getAttribute("href")).toBe("/explore?projectId=proj-b");

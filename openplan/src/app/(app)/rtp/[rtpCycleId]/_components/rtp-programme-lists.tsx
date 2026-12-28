@@ -22,8 +22,9 @@ import { comparableFundingDisclosure, type ComparableFunding } from "@/lib/grant
  *     raising money for the project generally. Two different questions, so
  *     they are labelled rather than merged.
  */
+import type { ReactNode } from "react";
 import Link from "next/link";
-import { FolderKanban } from "lucide-react";
+import { Download, FolderKanban } from "lucide-react";
 import { EmptyState, StateBlock } from "@/components/ui/state-block";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { parseOptionalAmount } from "@/lib/money/optional-amount";
@@ -141,11 +142,19 @@ function subtotalLine(group: Group): string {
 }
 
 export function RtpProgrammeLists({
+  cycleId,
   entries,
   bands,
   readFailed,
   fundingReadFailed = false,
+  addProjects = null,
+  canAddProjects = false,
 }: {
+  /** The "Add projects" control, for a member who may change the plan. Absent for a viewer. */
+  addProjects?: ReactNode;
+  /** True only when that control shows its button: there is at least one project to add. */
+  canAddProjects?: boolean;
+  cycleId: string;
   entries: readonly RtpProgrammeListEntry[];
   bands: readonly RtpProgrammeListBand[];
   readFailed: boolean;
@@ -169,6 +178,18 @@ export function RtpProgrammeLists({
         </span>
       </div>
 
+      {!readFailed && (entries.length > 0 || addProjects) ? (
+        <div className="mb-4 space-y-3">
+          {entries.length > 0 ? (
+            <a href={`/api/rtp-cycles/${cycleId}/export?format=csv`} download className="module-inline-action w-fit">
+              <Download className="h-4 w-4" />
+              Download project list (CSV)
+            </a>
+          ) : null}
+          {addProjects}
+        </div>
+      ) : null}
+
       {readFailed ? (
         <StateBlock
           tone="danger"
@@ -178,7 +199,11 @@ export function RtpProgrammeLists({
       ) : groups.length === 0 ? (
         <EmptyState
           title="No projects linked"
-          description="Attach projects to this cycle from a project's own page. Once attached, record what each one costs in this plan and which period pays for it, and the lists below fill in."
+          description={
+            canAddProjects
+              ? "Use Add projects above. Then record what each one costs in this plan and which period pays for it."
+              : "No projects are in this plan yet."
+          }
         />
       ) : (
         <div className="space-y-4">

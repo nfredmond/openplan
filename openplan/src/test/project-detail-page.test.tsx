@@ -1052,6 +1052,7 @@ describe("ProjectDetailPage", () => {
         totalCount: 0,
         overdueCount: 0,
         upcomingCount: 0,
+        withReviewerCount: 0,
         nextDeadline: null,
         items: [],
       },
@@ -2064,6 +2065,7 @@ describe("ProjectDetailPage", () => {
       }
       expect(within(reporting).getByText("The recent packets are current")).toBeInTheDocument();
       expect(within(reporting).getByText("Showing 4 most recent of 12")).toBeInTheDocument();
+      expect(within(reporting).getByText("Queued").parentElement).toHaveTextContent("Queued12");
       expect(within(reporting).getByRole("link", { name: "Open reports" })).toHaveAttribute(
         "href", "/reports?projectId=70000000-0000-4000-8000-000000000001"
       );
@@ -2411,6 +2413,15 @@ describe("ProjectDetailPage", () => {
     expect(screen.getByText(/1 of 2 deliverables budgeted\./i)).toBeInTheDocument();
     expect(screen.getByText(/Budget and actual spending/i)).toBeInTheDocument();
     expect(screen.getByTestId("project-spend-entry-form")).toBeInTheDocument();
+    // The entry behind the spending figure is listed, with its controls.
+    expect(screen.getByRole("button", { name: "Edit Traffic counts subconsultant" })).toBeInTheDocument();
+
+    // A member may read the ledger and not change it.
+    projectMembershipMaybeSingleMock.mockResolvedValue({ data: { role: "member" }, error: null });
+    await rerenderOnTab("funding");
+    expect(screen.getByRole("heading", { name: "Traffic counts subconsultant" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Edit Traffic counts subconsultant" })).toBeNull();
+    expect(screen.queryByTestId("project-spend-entry-form")).toBeNull();
   });
 
   /**
@@ -3843,11 +3854,11 @@ describe("ProjectDetailPage", () => {
       notes: null,
       created_at: "2026-09-01T00:00:00.000Z",
     });
-    const submittal = (id: string, title: string, dueDate: string) => ({
+    const submittal = (id: string, title: string, dueDate: string, status = "internal_review") => ({
       id,
       title,
       submittal_type: "design",
-      status: "submitted",
+      status,
       agency_label: null,
       assignee_user_id: null,
       reference_number: null,
@@ -3938,6 +3949,25 @@ describe("ProjectDetailPage", () => {
       expect(screen.getByText("First: Timing sheet due the 13th")).toBeInTheDocument();
       expect(screen.getByText("First: INV-DUE-13")).toBeInTheDocument();
       expect(screen.queryByText(/^First: .*14/)).toBeNull();
+    });
+
+    it("does not name a sent submittal whose due date has passed", async () => {
+      // The only packet past its date is with the reviewer, so no name is the pick.
+      submittalsLimitMock.mockResolvedValue({
+        data: [
+          submittal("submittal-12", "Sent packet due the 12th", "2026-10-12", "submitted"),
+          submittal("submittal-14", "Design packet due the 14th", "2026-10-14"),
+        ],
+        error: null,
+      });
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(THE_13TH_HAS_ENDED);
+
+      await renderPage("delivery");
+
+      expect(screen.getByText("Overdue submittals")).toBeInTheDocument();
+      expect(screen.getByText("First: Network memo due the 13th")).toBeInTheDocument();
+      expect(screen.queryByText(/^First: .*packet/)).toBeNull();
     });
   });
 
@@ -4048,6 +4078,30 @@ describe("ProjectDetailPage", () => {
     await renderPage("delivery");
 
     expect(document.getElementById("project-submittal-submittal-sent")).toHaveTextContent(label);
+  });
+
+  // Every tab prints its recorded times on the clock the page was handed. A
+  // meeting at 22:00 UTC is 2 p.m. in Los Angeles and 7 a.m. the next day in
+  // Tokyo, and a server running in either place must not change the answer.
+  it.each([
+    ["America/Los_Angeles", "Dec 10, 2026, 2:00 PM PST", "Dec 10, 2026"],
+    ["Asia/Tokyo", "Dec 11, 2026, 7:00 AM GMT+9", "Dec 11, 2026"],
+  ])("prints meetings, decisions and activity on the workspace's %s clock", async (zone, meetingTime, decisionDay) => {
+    workspaceCalendarMock.mockResolvedValueOnce({ data: { time_zone: zone, home_country_code: null }, error: null });
+    meetingsLimitMock.mockResolvedValue({
+      data: [{ id: "meeting-1", title: "Design sync", notes: null, meeting_at: "2026-12-10T22:00:00+00:00", attendees_summary: null, created_at: "2026-12-01T00:00:00+00:00" }],
+      error: null,
+    });
+    decisionsLimitMock.mockResolvedValue({
+      data: [{ id: "decision-1", title: "Preferred alternative", rationale: "Lowest cost", status: "approved", impact_summary: null, decided_at: "2026-12-10T20:00:00+00:00", created_at: "2026-12-01T00:00:00+00:00" }],
+      error: null,
+    });
+
+    await renderPage("record");
+
+    // Once in its own list and once in the activity feed. A decision is a day in both.
+    expect(screen.getAllByText(meetingTime)).toHaveLength(2);
+    expect(screen.getAllByText(decisionDay)).toHaveLength(2);
   });
 
   // A US workspace has several zones, so until someone saves one its calendar
