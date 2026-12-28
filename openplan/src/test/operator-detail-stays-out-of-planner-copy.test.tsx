@@ -412,7 +412,7 @@ describe("the reminder panel", () => {
 
     const planner = plannerText();
     expect(planner).toContain("not running");
-    expect(planner).toContain("listed below");
+    expect(planner).toContain("work list above");
     expect(planner).toMatch(PLANNER_CAN_ACT);
     expect(planner).not.toContain("CRON_SECRET");
     expect(planner).not.toContain("/api/cron/");

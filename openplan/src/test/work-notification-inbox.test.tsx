@@ -196,7 +196,9 @@ describe("the reminder panel", () => {
 
     const text = document.body.textContent ?? "";
     expect(text).toContain("not running");
-    expect(text).toContain("listed below");
+    expect(text).toContain("work list above");
+    expect(text).toContain("Ask whoever runs OpenPlan");
+    expect(text).not.toContain("deployment");
   });
 
   it("warns when the sweep has gone STALE, not silent and not 'never'", async () => {
@@ -206,7 +208,18 @@ describe("the reminder panel", () => {
     // A stopped scheduler must not read as either healthy (silent) or
     // never-configured; it is its own honest state.
     expect(text).toContain("not run recently");
-    expect(text).toContain("listed below");
+    expect(text).toContain("work list above");
+    expect(text).toContain("Ask whoever runs OpenPlan");
+    expect(text).not.toContain("deployment");
+  });
+
+  it.each(["never", "stale"] as const)("gives a next step with existing reminders when the check is %s", async (state) => {
+    await renderPanel(await inboxFrom(rows()), state);
+    const warning = screen.getByTestId("scheduler-health-warning");
+    expect(warning).toHaveTextContent(state === "never" ? "not running" : "not run recently");
+    expect(warning).toHaveTextContent("Ask whoever runs OpenPlan to check the schedule.");
+    expect(warning).toHaveTextContent("may be out of date");
+    expect(warning).not.toHaveTextContent(/deployment/);
   });
 
   it("keeps stale scheduler health visible over old unread reminders and uses the configured window", async () => {

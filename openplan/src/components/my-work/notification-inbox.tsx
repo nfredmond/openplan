@@ -164,24 +164,24 @@ export function WorkNotificationInboxPanel({ inbox, sweepFreshness, advanceDays 
     );
   }
 
+  const neverRan = sweepFreshness === "never";
+  const warning = neverRan
+    ? "It looks like daily deadline reminders are not running. Ask whoever runs OpenPlan to check the schedule."
+    : "Daily deadline reminders have not run recently. Ask whoever runs OpenPlan to check the schedule.";
+
   if (inbox.rows.length === 0 && !inbox.truncated) {
     // Only a HEALTHY sweep may leave the panel silent when there is nothing due
     // — that is the one state where an empty panel is honest. A sweep that has
     // never run, or has gone quiet, must say so rather than imply "nothing is
     // due"; both keyed on the recorded heartbeat, never on a secret's presence.
     if (sweepFreshness === "healthy") return null;
-    const neverRan = sweepFreshness === "never";
     return (
       <article className="module-section-surface">
         <h2 className="module-section-title">Reminders</h2>
         {/* What is off and who can turn it on, in the planner's sentence. The
             schedule to add is the operator's business and stays folded away. */}
         <div className="module-note">
-          <p>
-            {neverRan
-              ? "Daily deadline reminders are not running on this deployment, so nothing arrives here on its own. Whoever runs this OpenPlan can switch them on. The deadlines themselves are listed below either way."
-              : "Daily deadline reminders have not run recently on this deployment, so this panel may be out of date. Whoever runs this OpenPlan can check the schedule. The deadlines themselves are listed below either way."}
-          </p>
+          <p>{warning} Check the work list above for deadlines.</p>
           <OperatorDetail>
             <p>
               {neverRan
@@ -215,9 +215,7 @@ export function WorkNotificationInboxPanel({ inbox, sweepFreshness, advanceDays 
       </div>
       {sweepFreshness !== "healthy" ? (
         <div className="module-alert" role="status" data-testid="scheduler-health-warning">
-          {sweepFreshness === "never"
-            ? "Daily deadline reminders have never recorded a run on this deployment. Existing reminders below may be old."
-            : "Daily deadline reminders have not run recently on this deployment. Existing reminders below may be out of date."}
+          {warning} Reminders below may be out of date.
         </div>
       ) : null}
       <p className="module-note">
