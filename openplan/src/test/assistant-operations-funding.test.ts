@@ -221,8 +221,8 @@ describe("assistant funding operations", () => {
     expect(action?.label).toBe("Open overdue grant decisions");
     expect(action?.statusLabel).toBe("2 overdue decisions");
     expect(action?.href).toBe("/grants?focusOpportunityId=opp-overdue-1#funding-opportunity-opp-overdue-1");
-    expect(action?.reason).toContain("past their recorded decision deadline");
-    expect(action?.reason).toContain("ATP Cycle 8 is the lead overdue monitor decision to resolve first.");
+    expect(action?.reason).toContain("past its decision date");
+    expect(action?.reason).toContain("ATP Cycle 8 comes first.");
     expect(action?.auditNote).toContain("On the Grants page, resolve the lapsed decision");
     expect(action?.auditNote).toContain("Lead overdue monitor decision: ATP Cycle 8.");
   });
@@ -265,7 +265,7 @@ describe("assistant funding operations", () => {
 
     const action = links.find((link) => link.id === "workspace-next-command");
 
-    expect(action?.reason).not.toContain("is the lead overdue monitor decision");
+    expect(action?.reason).not.toContain("comes first");
     expect(action?.auditNote).not.toContain("Lead overdue monitor decision:");
   });
 
@@ -1023,7 +1023,7 @@ describe("assistant funding operations", () => {
     const action = links.find((link) => link.id === "workspace-next-command");
 
     expect(action?.label).toBe("Open lead closing funding window");
-    expect(action?.reason).toContain("ATP Cycle 8 is the lead closing window to reopen first.");
+    expect(action?.reason).toContain("ATP Cycle 8 comes first.");
     expect(action?.auditNote).toContain("Lead closing window: ATP Cycle 8.");
   });
 
@@ -1117,7 +1117,7 @@ describe("assistant funding operations", () => {
     const action = links.find((link) => link.id === "workspace-next-command");
 
     expect(action?.label).toBe("Open lead awarded opportunity");
-    expect(action?.reason).toContain("ATP Cycle 8 is the lead awarded opportunity to convert first.");
+    expect(action?.reason).toContain("ATP Cycle 8 comes first.");
     expect(action?.auditNote).toContain("Lead awarded opportunity: ATP Cycle 8.");
   });
 
@@ -1164,7 +1164,7 @@ describe("assistant funding operations", () => {
     const action = links.find((link) => link.id === "workspace-next-command");
 
     expect(action?.label).toBe("Open lead grant decision");
-    expect(action?.reason).toContain("ATP Cycle 8 is the lead opportunity decision to advance first.");
+    expect(action?.reason).toContain("ATP Cycle 8 comes first.");
     expect(action?.auditNote).toContain("Lead opportunity decision: ATP Cycle 8.");
   });
 

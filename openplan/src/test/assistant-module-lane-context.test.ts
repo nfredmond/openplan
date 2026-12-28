@@ -967,7 +967,7 @@ describe("module lane chat serialization", () => {
       awards: { total: 0, awardedAmount: 0, activeSpending: 0, riskFlagged: 0 },
     };
     const lines = buildAssistantChatContextLines(grants, { timeZone: "America/Los_Angeles" }).join("\n");
-    expect(lines).toContain("1 internal decision is due within 14 days");
+    expect(lines).toContain("1 decision is due within 14 days");
     expect(lines).toContain("decision due 2026-09-30");
     expect(lines).not.toContain("Next closing opportunity");
     expect(lines).not.toContain("1 closing within");

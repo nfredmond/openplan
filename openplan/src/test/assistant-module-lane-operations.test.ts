@@ -339,7 +339,7 @@ describe("grants lane operations", () => {
       expect(action.executeAction).toBeUndefined();
       if (caseName === "internal decision") {
         expect(summary).toMatchObject({ closingSoon: 1, decisionOnlySoon: 1, overdueDecision: 0 });
-        expect(wording).toContain("1 internal decision is due within 14 days");
+        expect(wording).toContain("1 decision is due within 14 days");
         expect(wording).not.toMatch(/\bcloses\b/i);
         expect(response.summary).toMatch(/County routes: decision due \w{3} \d{1,2}, \d{4}\./);
       } else if (caseName === "overdue decision") {

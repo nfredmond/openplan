@@ -39,7 +39,7 @@ function formatCurrency(value: number | null | undefined): string {
   return formatMoney(value, { precision: "whole" });
 }
 
-function buildAnalysisHref(runId: string, baselineRunId?: string | null): string {
+export function buildAnalysisHref(runId: string, baselineRunId?: string | null): string {
   const params = new URLSearchParams({ runId });
   if (baselineRunId) params.set("baselineRunId", baselineRunId);
   return `/explore?${params.toString()}`;
@@ -130,7 +130,7 @@ function describeWorkspaceNextCommandLink(context: {
     return {
       label: "Open overdue grant decisions",
       statusLabel: `${overdueCount} overdue decision${overdueCount === 1 ? "" : "s"}`,
-      reason: `Monitored funding opportunities are already past their recorded decision deadline while the window is still open, so these pursue or skip calls outrank newer closing-soon timing before less urgent cleanup.${leadOpportunityTitle ? ` ${leadOpportunityTitle} is the lead overdue monitor decision to resolve first.` : ""}`,
+      reason: `A grant still open is past its decision date.${leadOpportunityTitle ? ` ${leadOpportunityTitle} comes first.` : ""}`,
       auditNote: `On the Grants page, resolve the lapsed decision as pursue or skip before acting on newer closing windows.${leadOpportunityTitle ? ` Lead overdue monitor decision: ${leadOpportunityTitle}.` : ""}`,
     };
   }
@@ -142,8 +142,8 @@ function describeWorkspaceNextCommandLink(context: {
       statusLabel: `${count} funding-backed packet${count === 1 ? "" : "s"}`,
       reason:
         nextCommand.moduleKey === "grants"
-          ? "Current RTP packets are aligned enough on freshness, but linked-project grant follow-through now outranks local packet polish before those packets are treated as fully settled."
-          : "Current RTP packets are aligned enough for release review, but linked-project funding posture still needs verification before those packets are treated as fully settled.",
+          ? "The RTP packets are current, but grants for their projects still need work."
+          : "The RTP packets are current, but funding for their projects still needs a check.",
       auditNote:
         nextCommand.moduleKey === "grants"
           ? "Resolve the funding gaps, uninvoiced awards, or outstanding reimbursements in Grants before treating this packet as final."
@@ -171,7 +171,7 @@ function describeWorkspaceNextCommandLink(context: {
     return {
       label: "Open lead grant decision",
       statusLabel: "Workspace command",
-      reason: `The shared workspace queue has a linked funding opportunity that still needs a pursue or skip call before it can count toward the project's funding.${leadOpportunityTitle ? ` ${leadOpportunityTitle} is the lead opportunity decision to advance first.` : ""}`,
+      reason: `A linked grant still needs a pursue or skip decision.${leadOpportunityTitle ? ` ${leadOpportunityTitle} comes first.` : ""}`,
       auditNote: `On the Grants page, decide pursue or skip before changing records.${leadOpportunityTitle ? ` Lead opportunity decision: ${leadOpportunityTitle}.` : ""}`,
     };
   }
@@ -181,7 +181,7 @@ function describeWorkspaceNextCommandLink(context: {
     return {
       label: "Open lead closing funding window",
       statusLabel: "Workspace command",
-      reason: `Monitored funding windows are closing within the near-term timing horizon, so reopening the lead opportunity outranks less urgent cleanup before the window locks.${leadOpportunityTitle ? ` ${leadOpportunityTitle} is the lead closing window to reopen first.` : ""}`,
+      reason: `A grant you are watching closes soon.${leadOpportunityTitle ? ` ${leadOpportunityTitle} comes first.` : ""}`,
       auditNote: `On the Grants page, review the closing window before acting on later-dated entries.${leadOpportunityTitle ? ` Lead closing window: ${leadOpportunityTitle}.` : ""}`,
     };
   }
@@ -191,7 +191,7 @@ function describeWorkspaceNextCommandLink(context: {
     return {
       label: "Open lead awarded opportunity",
       statusLabel: "Workspace command",
-      reason: `An opportunity is marked awarded or has documented issuance but still has no funding-award record, so closing that committed-dollar bookkeeping gap outranks further gap analysis.${leadOpportunityTitle ? ` ${leadOpportunityTitle} is the lead awarded opportunity to convert first.` : ""}`,
+      reason: `A grant is marked awarded, or has award documents, but has no award record.${leadOpportunityTitle ? ` ${leadOpportunityTitle} comes first.` : ""}`,
       auditNote: `On the Grants page, record the committed dollars before the shortfall math is treated as final.${leadOpportunityTitle ? ` Lead awarded opportunity: ${leadOpportunityTitle}.` : ""}`,
     };
   }
@@ -255,7 +255,7 @@ function buildWorkspaceOperations(context: WorkspaceAssistantContext): Assistant
       auditEvent: "assistant.operation.workspace.brief_agent",
       auditNote: "This reads and summarises only. It changes nothing.",
       workflowId: "workspace-overview",
-      prompt: "Give me the key workspace brief and the next operator move.",
+      prompt: "What needs doing next in this workspace?",
       promptLabel: "Summarize this workspace",
     }),
     context.operationsSummary.nextCommand && nextCommandLink
@@ -291,7 +291,7 @@ function buildWorkspaceOperations(context: WorkspaceAssistantContext): Assistant
               notes: "Planner Agent created this funding target record from the workspace funding queue. Add funding need and local match next.",
               postActionWorkflowId: "workspace-funding",
               postActionPrompt: "A funding target record was created for the lead project from the workspace queue. What funding work should come next, and what still needs to be filled in?",
-              postActionPromptLabel: "Review workspace funding posture",
+              postActionPromptLabel: "Review workspace funding",
             },
           }
         )
@@ -317,7 +317,7 @@ function buildWorkspaceOperations(context: WorkspaceAssistantContext): Assistant
               title: `${fundingSourcingCommand.targetProjectName ?? "Project"} funding opportunity`,
               postActionWorkflowId: "workspace-funding",
               postActionPrompt: "A lead workspace funding opportunity record was created from the sourcing list. What grant work should come next?",
-              postActionPromptLabel: "Review workspace funding posture",
+              postActionPromptLabel: "Review workspace funding",
             },
           }
         )
@@ -343,7 +343,7 @@ function buildWorkspaceOperations(context: WorkspaceAssistantContext): Assistant
               decisionState: "pursue",
               postActionWorkflowId: "workspace-funding",
               postActionPrompt: "A lead funding opportunity was marked pursue from the workspace queue. What grant work should come next?",
-              postActionPromptLabel: "Review workspace funding posture",
+              postActionPromptLabel: "Review workspace funding",
             },
           }
         )
@@ -536,7 +536,7 @@ function buildWorkspaceOperations(context: WorkspaceAssistantContext): Assistant
                     ? "Some projects already have committed awards logged but still no reimbursement packet started, so the assistant should open that audited reimbursement trail before it only talks about funding gaps."
                     : reimbursementAdvanceCommand
                       ? "Some projects already have reimbursement work started, but the invoice register still has not caught up to the committed awards, so follow-through deserves explicit triage."
-              : "The workspace now shows real project funding gaps beyond deadline-only grant pressure, so the assistant should help rank which thinly funded project to reopen first.",
+              : "Some projects still have a funding gap.",
           approval: "safe",
           auditEvent: "assistant.operation.workspace.funding_agent",
           auditNote: "This reads and summarises only. It changes no funding record and no project assumption.",
@@ -587,8 +587,8 @@ function buildWorkspaceOperations(context: WorkspaceAssistantContext): Assistant
             priority: "primary",
             statusLabel: context.baselineRun ? "Comparison ready" : "Run ready",
             reason: context.baselineRun
-              ? "A baseline is attached, so this is the strongest evidence-backed analysis read available now."
-              : "A live run is present, but it still needs operator interpretation before downstream use.",
+              ? "Compare this run with its baseline."
+              : "Read this run before you use it.",
             approval: "review",
             auditEvent: "assistant.operation.workspace.analysis",
             auditNote: "Inspect map settings, filters, and source quality before treating deltas as decision-ready.",
@@ -644,7 +644,7 @@ function buildWorkspaceOperations(context: WorkspaceAssistantContext): Assistant
               postActionWorkflowId: "workspace-overview",
               postActionPrompt:
                 "A transit feed was fetched again. Was the new version adopted, and what does the workspace's transit data cover now?",
-              postActionPromptLabel: "Review transit feed posture",
+              postActionPromptLabel: "Review transit feeds",
             },
           }
         )
@@ -801,7 +801,7 @@ function buildProjectOperations(context: ProjectAssistantContext): AssistantQuic
             title: `${context.project.name} funding opportunity`,
             postActionWorkflowId: "project-funding",
             postActionPrompt: "A funding opportunity record was created on this project. What should be filled in next before the project is truly grant-ready?",
-            postActionPromptLabel: "Review project funding posture",
+            postActionPromptLabel: "Review project funding",
           },
         })
       : null,
@@ -823,7 +823,7 @@ function buildProjectOperations(context: ProjectAssistantContext): AssistantQuic
             notes: "Planner Agent created this funding target record. Add funding need and local match next.",
             postActionWorkflowId: "project-funding",
             postActionPrompt: "A funding target record was created for this project. What should be filled in next before this funding gap can be measured honestly?",
-            postActionPromptLabel: "Review project funding posture",
+            postActionPromptLabel: "Review project funding",
           },
         })
       : null,
@@ -844,7 +844,7 @@ function buildProjectOperations(context: ProjectAssistantContext): AssistantQuic
             decisionState: "pursue",
             postActionWorkflowId: "project-funding",
             postActionPrompt: `The lead funding opportunity ${leadFundingOpportunity.title} was marked pursue. What should be reviewed next on this project's funding?`,
-            postActionPromptLabel: "Review project funding posture",
+            postActionPromptLabel: "Review project funding",
           },
         })
       : null,
@@ -970,7 +970,7 @@ function buildProjectOperations(context: ProjectAssistantContext): AssistantQuic
                   ? `Committed awards are recorded, but reimbursement has not yet caught up to the full awards, so the invoice register deserves attention before routine cleanup.${comparisonEvidenceReason}`
                   : (projectGapAmount ?? 0) > 0
                     ? `This project still shows uncovered funding need after current pursued dollars, so grant work should stay in front of routine cleanup.${comparisonEvidenceReason}`
-                    : `Funding opportunities are already linked to this project, so grant posture should stay visible in the control room.${comparisonEvidenceReason}`,
+                    : `Grants are linked to this project.${comparisonEvidenceReason}`,
           approval: "review",
           auditEvent: "assistant.operation.project.funding_agent",
           auditNote: "Use the project funding section to verify pursue, monitor, skip, award, reimbursement, and funding gaps before changing delivery assumptions.",
@@ -1055,7 +1055,7 @@ function buildProjectOperations(context: ProjectAssistantContext): AssistantQuic
             missingArtifacts: gateHoldEvidenceIds,
             postActionWorkflowId: "project-blockers",
             postActionPrompt: "A stage-gate hold was recorded. What evidence would clear it, and what is blocking this project next?",
-            postActionPromptLabel: "Review project gate posture",
+            postActionPromptLabel: "Review stage gates",
           },
         })
       : null,
@@ -1133,7 +1133,7 @@ function buildRtpRegistryOperations(context: RtpRegistryAssistantContext): Assis
     registryPosture === "generate"
       ? {
           label: "Plan first RTP packets",
-          reason: "Some RTP cycles still have no generated packet, so first-packet planning outranks refresh or release review.",
+          reason: "Some RTP cycles have no board packet.",
           workflowId: "rtp-registry-generate",
           prompt: "Which RTP cycles still need a first board packet, and where should I start?",
           promptLabel: "Plan first RTP packets",
@@ -1141,14 +1141,14 @@ function buildRtpRegistryOperations(context: RtpRegistryAssistantContext): Assis
       : registryPosture === "refresh"
         ? {
             label: "Plan RTP refresh queue",
-            reason: "The registry has stale RTP packets, so refresh planning outranks release review.",
+            reason: "Some board packets are out of date.",
             workflowId: "rtp-registry-refresh",
             prompt: "Which RTP packets are stale across the registry, and what should I refresh first?",
             promptLabel: "Plan RTP refresh queue",
           }
         : {
             label: "Review RTP release-review queue",
-            reason: "The registry packet queue is materially current enough that release review is the next step.",
+            reason: "Every board packet is current.",
             workflowId: "rtp-registry-release",
             prompt: "Which RTP packet is most ready for release review right now, and what should I verify before release?",
             promptLabel: "Review RTP release-review queue",
@@ -1248,7 +1248,7 @@ function buildRtpOperations(context: RtpAssistantContext): AssistantQuickLink[] 
     cyclePosture === "generate"
       ? {
           label: "Plan first RTP packet",
-          reason: "This cycle still lacks a usable current packet artifact, so first-generation planning outranks refresh or release review.",
+          reason: "This cycle has no finished board packet.",
           workflowId: "rtp-packet-generate",
           prompt: "What does this RTP cycle need before creating its first board packet?",
           promptLabel: "Plan first RTP packet",
@@ -1256,14 +1256,14 @@ function buildRtpOperations(context: RtpAssistantContext): AssistantQuickLink[] 
       : cyclePosture === "refresh"
         ? {
             label: "Plan RTP refresh",
-            reason: "This cycle's lead RTP packet is stale against current cycle state, so refresh planning outranks release review.",
+            reason: "The board packet is out of date.",
             workflowId: "rtp-packet-refresh",
             prompt: "What changed in this RTP cycle, and what should I verify before refreshing its board packet?",
             promptLabel: "Plan RTP refresh",
           }
         : {
             label: "Run RTP release review",
-            reason: "This cycle's lead RTP packet is current enough that release review is the next step.",
+            reason: "The board packet is current.",
             workflowId: "rtp-packet-release",
             prompt: "Is this RTP cycle's current board packet ready for release review, and what should I verify first?",
             promptLabel: "Run RTP release review",
@@ -1512,7 +1512,7 @@ function buildProgramOperations(context: ProgramAssistantContext): AssistantQuic
             title: `${context.program.title} funding opportunity`,
             postActionWorkflowId: "program-funding",
             postActionPrompt: "A funding opportunity record was created. What fields should be filled next before this package is grant-ready?",
-            postActionPromptLabel: "Review funding posture",
+            postActionPromptLabel: "Review funding",
           },
         })
       : null,
@@ -1535,7 +1535,7 @@ function buildProgramOperations(context: ProgramAssistantContext): AssistantQuic
             notes: `Planner Agent created this funding target record from ${context.program.title}. Add funding need and local match next.`,
             postActionWorkflowId: "program-funding",
             postActionPrompt: "A funding target record was created for this package's project. What should be filled in next before the funding gap can be measured honestly?",
-            postActionPromptLabel: "Review package funding posture",
+            postActionPromptLabel: "Review program funding",
           },
         })
       : null,
@@ -1556,7 +1556,7 @@ function buildProgramOperations(context: ProgramAssistantContext): AssistantQuic
             decisionState: "pursue",
             postActionWorkflowId: "program-funding",
             postActionPrompt: `The lead funding opportunity ${leadFundingOpportunity.title} was marked pursue. What should be reviewed next on this package's funding?`,
-            postActionPromptLabel: "Review package funding posture",
+            postActionPromptLabel: "Review program funding",
           },
         })
       : null,
@@ -1700,7 +1700,7 @@ function buildProgramOperations(context: ProgramAssistantContext): AssistantQuic
                   ? "Some program awards remain uninvoiced. Review each award and its invoices in Grants."
                   : (programGapAmount ?? 0) > 0
                     ? "This program's awards and expected funding do not cover the recorded project need. Check other funding on the project."
-                    : "Funding opportunities are already linked to this package, so grant posture should stay visible alongside packet and readiness work.",
+                    : "Grants are linked to this program.",
           approval: "review",
           auditEvent: "assistant.operation.program.funding_agent",
           auditNote: "Use the program funding section to verify pursue, monitor, skip, award, reimbursement, and gaps before changing linked package strategy.",
@@ -1969,7 +1969,7 @@ function buildReportOperations(context: ReportAssistantContext): AssistantQuickL
       ? packetPosture === "generate"
         ? {
             label: "Plan first RTP packet",
-            reason: "This RTP packet record still lacks its first generated artifact, so first-generation planning outranks release review.",
+            reason: "No file has been generated yet.",
             workflowId: "rtp-packet-generate",
             prompt: "What does this RTP packet need before generating its first board packet artifact?",
             promptLabel: "Plan first RTP packet",
@@ -1977,7 +1977,7 @@ function buildReportOperations(context: ReportAssistantContext): AssistantQuickL
         : packetPosture === "refresh"
           ? {
               label: "Plan RTP packet refresh",
-              reason: "The RTP packet is stale against current cycle state, so refresh planning outranks release review.",
+              reason: "The packet is out of date.",
               workflowId: "rtp-packet-refresh",
               prompt: "What changed since the last RTP packet generation, and what should I verify before refreshing it?",
               promptLabel: "Plan RTP packet refresh",
@@ -2117,15 +2117,15 @@ function buildRunOperations(context: RunAssistantContext): AssistantQuickLink[] 
         priority: "primary",
         statusLabel: "Answers here",
         reason: context.baselineRun
-          ? "Runs the grounded comparison read inside Planner Agent before you move into full Analysis Studio."
-          : "Runs the grounded run brief inside Planner Agent without leaving the current screen.",
+          ? "Answers here in Planner Agent."
+          : "Answers here in Planner Agent.",
         approval: "safe",
         auditEvent: "assistant.operation.run.brief_agent",
         auditNote: "This reads and summarises only. It changes nothing about the run.",
         workflowId: context.baselineRun ? "run-compare" : "run-brief",
         prompt: context.baselineRun
           ? "Compare this run to baseline and tell me what changed."
-          : "Give me a concise operator brief for this run.",
+          : "What does this run show?",
         promptLabel: context.baselineRun ? "Compare run" : "Summarize this run",
       }
     ),
@@ -2139,8 +2139,8 @@ function buildRunOperations(context: RunAssistantContext): AssistantQuickLink[] 
         priority: "primary",
         statusLabel: context.baselineRun ? "Comparison ready" : "Run ready",
         reason: context.baselineRun
-          ? "This run already has a baseline pair, so it is ready for a more defensible comparison read."
-          : "This run is visible, but it still needs operator interpretation before it should shape decisions.",
+          ? "This run has a baseline to compare with."
+          : "Read this run before you use it in a decision.",
         approval: "review",
         auditEvent: "assistant.operation.run.analysis",
         auditNote: "Inspect map settings, filters, and source quality before using the run in decisions.",
@@ -2194,7 +2194,7 @@ function buildGrantsLaneOperations(context: WorkspaceAssistantContext): Assistan
   const lane = context.moduleLane?.module === "grants" ? context.moduleLane : null;
   const opportunities = lane?.opportunities ?? null;
   const workspaceId = context.workspace.id;
-  const dueSoonCount = opportunities ? opportunities.closingSoon + (opportunities.decisionBeforeCloseSoon ?? 0) : 0;
+  const dueSoonCount = opportunities ? opportunities.closingSoon + (opportunities.otherDecisionSoon ?? 0) : 0;
   const deadlineCount = dueSoonCount + (opportunities?.overdueDecision ?? 0);
   /**
    * "Awards missing invoices" is the WORKSPACE summary's observation, not this
@@ -2302,7 +2302,7 @@ function buildInvoicingLaneOperations(context: WorkspaceAssistantContext): Assis
         statusLabel: "Answers here",
         reason:
           outstandingCount > 0
-            ? `${outstandingCount} reimbursement invoice${outstandingCount === 1 ? " is" : "s are"} submitted or approved and not yet paid, so the outstanding queue outranks a general brief.`
+            ? `${outstandingCount} reimbursement invoice${outstandingCount === 1 ? " is" : "s are"} submitted or approved and not yet paid.`
             : "Answers here in Planner Agent, without moving you off this page.",
         approval: "safe",
         auditEvent: "assistant.operation.invoicing.brief_agent",
@@ -2377,7 +2377,7 @@ function buildEngagementLaneOperations(context: WorkspaceAssistantContext): Assi
         statusLabel: "Answers here",
         reason:
           moderationCount > 0
-            ? "Public submissions are waiting on moderation, so the queue outranks a general brief."
+            ? "Public comments are waiting for review."
             : "Answers here in Planner Agent, without moving you off this page.",
         approval: "safe",
         auditEvent: "assistant.operation.engagement.brief_agent",
@@ -2522,7 +2522,7 @@ function buildAerialLaneOperations(context: WorkspaceAssistantContext): Assistan
         statusLabel: "Answers here",
         reason:
           (processing?.failed ?? 0) > 0 || custodyPendingCount > 0
-            ? "Processing jobs have failed or hold incomplete artifact custody, so the job queue outranks a general brief."
+            ? "Some jobs failed or are missing files."
             : "Answers here in Planner Agent, without moving you off this page.",
         approval: "safe",
         auditEvent: "assistant.operation.aerial.brief_agent",
@@ -2599,7 +2599,7 @@ function buildKnowledgeBaseLaneOperations(context: WorkspaceAssistantContext): A
         statusLabel: "Answers here",
         reason:
           (documents?.extractionFailed ?? 0) > 0
-            ? "Documents failed text extraction and cannot be retrieved from, so those failures outrank a general brief."
+            ? "OpenPlan could not read some documents."
             : "Answers here in Planner Agent, without moving you off this page.",
         approval: "safe",
         auditEvent: "assistant.operation.knowledge_base.brief_agent",
@@ -2668,9 +2668,9 @@ function buildDataHubLaneOperations(context: WorkspaceAssistantContext): Assista
         statusLabel: "Answers here",
         reason:
           (refreshJobs?.failed ?? 0) > 0
-            ? "Recent refresh jobs failed, so what did not refresh outranks a general brief."
+            ? "Some recent data updates failed."
             : degradedConnectorCount > 0
-              ? "Connectors are degraded or offline, so their state outranks a general brief."
+              ? "Some data connections are having trouble."
               : "Answers here in Planner Agent, without moving you off this page.",
         approval: "safe",
         auditEvent: "assistant.operation.data_hub.brief_agent",

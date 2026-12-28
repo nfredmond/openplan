@@ -267,7 +267,7 @@ describe("the RTP cycle copilot over a failed chapter read", () => {
     expect(facts).toContain("Unknown: chapter progress for this cycle.");
     expect(facts).toContain("permission denied for table rtp_cycle_chapters");
     // The old claim, which must be gone.
-    expect(facts).not.toContain("0 chapters are ready for review");
+    expect(facts).not.toMatch(/No chapters yet|\b\d+ chapters?\b/);
     expect(preview.stats).toEqual(
       expect.arrayContaining([expect.objectContaining({ label: "Chapters", value: "Unknown" })])
     );
@@ -281,7 +281,7 @@ describe("the RTP cycle copilot over a failed chapter read", () => {
 
     const response = buildAssistantResponse(context, "rtp-brief");
     expect(response.findings[0]).toMatch(/^OpenPlan could not read RTP chapters\. Treat it as unknown, not zero/);
-    expect(response.findings.join("\n")).not.toContain("0 chapters are in scope");
+    expect(response.findings.join("\n")).not.toMatch(/No chapters yet|\b\d+ chapters?\b/);
 
     // The evidence list is a SEPARATE code path from the findings, and the
     // workflow that prints a chapter count there is the packet-generate one —
@@ -323,7 +323,7 @@ describe("the RTP cycle copilot over a failed chapter read", () => {
 
     expect(context.unreadable?.map((failure) => failure.label) ?? []).not.toContain("RTP chapters");
     expect(context.counts.chapters).toBeGreaterThan(0);
-    expect(buildAssistantPreview(context).facts.join("\n")).toContain("chapters are ready for review");
+    expect(buildAssistantPreview(context).facts).toContain(`${context.counts.chapters} chapters.`);
   });
 });
 
@@ -656,7 +656,7 @@ describe("the RTP cycle copilot reads the financial element", () => {
 
     const facts = buildAssistantPreview(context).facts.join("\n");
     expect(facts).toContain("Unknown: the performance measures of this plan.");
-    expect(facts).not.toContain("0 performance measures are recorded");
+    expect(facts).not.toMatch(/(No|\d+) performance measures? (is|are) recorded/);
     // The measures do not feed the verdict, so it survives their failure.
     expect(context.fiscal?.summary?.verdict).toBe("not_determined");
   });

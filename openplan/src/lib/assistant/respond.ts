@@ -23,7 +23,7 @@ import type {
 import { applyLocalConsoleStateToResponse, type AssistantLocalConsoleState } from "@/lib/assistant/local-console-state";
 import { MANAGED_RUN_MODE_DEFINITIONS } from "@/lib/models/run-modes";
 import { LINK_VALIDATION_NOT_SUPPORTED_CAVEAT } from "@/lib/models/zone-resolution";
-import { buildAssistantOperations, pendingAssistantFundingLead, programReimbursementReview } from "@/lib/assistant/operations";
+import { buildAnalysisHref, buildAssistantOperations, pendingAssistantFundingLead, programReimbursementReview } from "@/lib/assistant/operations";
 import {
   resolveRtpPacketWorkPostureFromCounts,
   resolveRtpPacketWorkPostureFromFreshnessLabel,
@@ -80,32 +80,41 @@ function uninvoicedEvidence(funding: AssistantFunding) {
 function formatDateTime(value: string | null | undefined): string {
   if (!value) return "Unknown";
   const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString("en-US");
+  if (Number.isNaN(parsed.getTime())) return value;
+  return `${parsed.toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" })} UTC`;
 }
 
 function pluralize(count: number, singular: string, plural = `${singular}s`): string {
   return `${count} ${count === 1 ? singular : plural}`;
 }
 
-function formatRtpFundingBackedReleaseReviewPressure(count: number): string {
-  return `${count} RTP ${count === 1 ? "packet lists" : "packets list"} projects with funding still to settle.`;
+/** A stored code as ordinary words. */
+function words(value: string): string {
+  return value.replace(/_/g, " ").toLowerCase();
 }
 
-function isRtpFundingReviewRoutedThroughGrants(context: {
-  operationsSummary: {
-    nextCommand: { key: string; moduleKey?: string | null } | null;
-    counts: { rtpFundingReviewPackets: number };
+function sentenceCase(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** Funding still to settle on RTP packets, and where that work is done. */
+function rtpFundingStep(context: { operationsSummary: WorkspaceOperationsSummary }): NextStep | null {
+  const { counts, fullCommandQueue, nextCommand } = context.operationsSummary;
+  if (counts.rtpFundingReviewPackets <= 0) return null;
+  const isReview = (command: WorkspaceCommandQueueItem | null) => command?.key === "review-current-report-packets";
+  const command = isReview(nextCommand) ? nextCommand : fullCommandQueue.find(isReview);
+  return {
+    title: "Settle funding for RTP packets",
+    detail: `${counts.rtpFundingReviewPackets} RTP ${counts.rtpFundingReviewPackets === 1 ? "packet lists" : "packets list"} projects with funding still to settle.`,
+    href: command ? resolveWorkspaceCommandHref(command) : "/grants",
   };
-}): boolean {
-  return (
-    context.operationsSummary.counts.rtpFundingReviewPackets > 0 &&
-    context.operationsSummary.nextCommand?.key === "review-current-report-packets" &&
-    context.operationsSummary.nextCommand.moduleKey === "grants"
-  );
 }
 
-function hasRtpFundingBackedReleaseReviewPressure(context: { operationsSummary: WorkspaceOperationsSummary }): boolean {
-  return context.operationsSummary.counts.rtpFundingReviewPackets > 0;
+type NextStep = { title: string; detail: string; href: string };
+
+/** A next step a planner can follow. The whole step is the link. */
+function stepLink(step: NextStep): string {
+  return `${replyLink(step.title, step.href)}.`;
 }
 
 type StageGateSummary = ProjectAssistantContext["stageGateSummary"];
@@ -264,18 +273,11 @@ function countList(parts: Array<[count: number, words: string]>): string {
 }
 
 /** The one item to start with, and where to open it. */
-function workspaceNextItem(context: WorkspaceAssistantContext): { title: string; detail: string; href: string } | null {
-  const { nextCommand, counts } = context.operationsSummary;
+function workspaceNextItem(context: WorkspaceAssistantContext): NextStep | null {
+  const { nextCommand } = context.operationsSummary;
   if (!nextCommand) return null;
-  const href = resolveWorkspaceCommandHref(nextCommand);
-  if (nextCommand.key === "review-current-report-packets" && counts.rtpFundingReviewPackets > 0) {
-    return {
-      title: "Settle funding for RTP packets",
-      detail: `${counts.rtpFundingReviewPackets} RTP ${counts.rtpFundingReviewPackets === 1 ? "packet lists" : "packets list"} projects with funding still to settle.`,
-      href,
-    };
-  }
-  return { title: nextCommand.title, detail: nextCommand.detail, href };
+  const funding = nextCommand.key === "review-current-report-packets" ? rtpFundingStep(context) : null;
+  return funding ?? { title: nextCommand.title, detail: nextCommand.detail, href: resolveWorkspaceCommandHref(nextCommand) };
 }
 
 /** How much is waiting, or that part of it could not be read. */
@@ -402,7 +404,6 @@ function describeProjectState(project: {
   status: string | null | undefined;
   deliveryPhase: string | null | undefined;
 }): string {
-  const words = (value: string) => value.replace(/_/g, " ").toLowerCase();
   return `${[
     project.name,
     project.status ? words(project.status) : null,
@@ -511,7 +512,7 @@ function fundingLines(context: FundingRecordContext): string[] {
 }
 
 /** The funding step that comes first, or null when nothing is waiting. */
-function fundingStep(context: FundingRecordContext): { title: string; detail: string; href: string } | null {
+function fundingStep(context: FundingRecordContext): NextStep | null {
   const { projectForAwards, reimbursementPacketCount, exactInvoiceAwardRelink } = invoiceFacts(context);
   const opportunities = fundingListHref(context);
   const invoices = projectForAwards ? `/projects/${projectForAwards.id}#project-invoices` : "/grants#grants-awards-reimbursement";
@@ -639,7 +640,7 @@ function buildFundingResponse(context: FundingRecordContext, workflowId: string,
 }
 
 /** The one thing to do next on a project: a held gate, then funding, then open risks and issues. */
-function projectNextStep(context: ProjectAssistantContext): { title: string; detail: string; href: string } {
+function projectNextStep(context: ProjectAssistantContext): NextStep {
   const base = `/projects/${context.project.id}`;
   const gate = context.stageGateSummary.blockedGate;
   if (gate) {
@@ -734,73 +735,69 @@ function buildProjectPreview(context: ProjectAssistantContext): AssistantPreview
   };
 }
 
-function buildRtpRegistryPreview(context: RtpRegistryAssistantContext): AssistantPreview {
-  const rtpFundingReviewCount = context.operationsSummary.counts.rtpFundingReviewPackets;
-  const grantsRoutedRtpFundingReview = isRtpFundingReviewRoutedThroughGrants(context);
-  const rtpFundingReviewPressure = formatRtpFundingBackedReleaseReviewPressure(rtpFundingReviewCount);
-  const registryPacketPosture = resolveRtpPacketWorkPostureFromCounts({
-    noPacketCount: context.counts.noPacketCount,
-    refreshRecommendedCount: context.counts.refreshRecommendedCount,
-  });
-  const registryPosture =
-    registryPacketPosture === "generate"
-      ? {
-          title: "First packet queue is live",
-          detail: `${context.counts.noPacketCount} RTP cycle${context.counts.noPacketCount === 1 ? " still needs" : "s still need"} a first generated packet, so generate work outranks refresh or release-review work right now.`,
-          summary: `Working from the RTP cycle registry, with generate work currently outranking refresh and release-review work across the visible cycles.`,
-        }
-      : registryPacketPosture === "refresh"
-        ? {
-            title: "Refresh queue is live",
-            detail: `${context.counts.refreshRecommendedCount} RTP cycle packet${context.counts.refreshRecommendedCount === 1 ? " needs" : "s need"} refresh, so refreshing stale packets is the main work right now.`,
-            summary: `Working from the RTP cycle registry, with refresh work currently outranking generate and release-review work across the visible cycles.`,
-          }
-        : {
-            title: "Release-review queue is live",
-            detail: hasRtpFundingBackedReleaseReviewPressure(context)
-              ? rtpFundingReviewPressure
-              : context.recommendedCycle
-              ? `${context.recommendedCycle.title} is the cycle that most needs a release review.`
-              : "The visible RTP packet queue is materially current enough that release review is now the main work across the registry.",
-            summary: `Working from the RTP cycle registry, with release-review work currently outranking generate and refresh work across the visible cycles.`,
-          };
+/** What the RTP cycles and their board packets need, for the opening view and every answer. */
+function rtpRegistryState(context: RtpRegistryAssistantContext) {
+  const { counts, recommendedCycle: cycle } = context;
+  const cyclesFailure = readFailure(context, ASSISTANT_READ_SUBJECTS.rtpCycles);
+  const packetsFailure = readFailure(context, ASSISTANT_READ_SUBJECTS.packetReports, ASSISTANT_READ_SUBJECTS.reportArtifacts);
+  const cycleLine = cyclesFailure
+    ? unknownBecauseUnread(cyclesFailure, "the RTP cycles")
+    : counts.cycles === 0
+      ? "No RTP cycles yet."
+      : countLine(counts.cycles, "RTP cycle", "RTP cycles", [
+          [counts.draftCycles, "draft"],
+          [counts.publicReviewCycles, "in public review"],
+          [counts.adoptedCycles, "adopted"],
+          [counts.archivedCycles, "archived"],
+        ]);
+  const missingLine = `${pluralize(counts.noPacketCount, "RTP cycle")} ${counts.noPacketCount === 1 ? "has" : "have"} no finished board packet.`;
+  const staleLine = `${pluralize(counts.refreshRecommendedCount, "board packet")} ${counts.refreshRecommendedCount === 1 ? "is" : "are"} out of date.`;
+  const unread = cyclesFailure ?? packetsFailure;
+  if (unread || !cycle) {
+    const packetLine = packetsFailure ? unknownBecauseUnread(packetsFailure, "which cycles have a current board packet") : null;
+    return {
+      cycleLine,
+      packetLines: packetLine ? [packetLine] : [],
+      step: unread
+        ? { title: "Check the RTP cycles", detail: packetLine ?? cycleLine, href: "/rtp" }
+        : { title: "Add an RTP cycle", detail: cycleLine, href: "/rtp" },
+    };
+  }
 
+  const funding = rtpFundingStep(context);
+  const packetLines = [
+    ...(counts.noPacketCount > 0 ? [missingLine] : []),
+    ...(counts.refreshRecommendedCount > 0 ? [staleLine] : []),
+    ...(counts.noPacketCount + counts.refreshRecommendedCount === 0 ? ["Every board packet is current."] : []),
+  ];
+  const href = `/rtp/${cycle.id}`;
+  // The cycle this names is sorted the same way: no packet first, then out of date.
+  const step: NextStep = counts.noPacketCount > 0
+    ? { title: `Make the board packet for ${cycle.title}`, detail: missingLine, href }
+    : counts.refreshRecommendedCount > 0
+      ? { title: `Update the board packet for ${cycle.title}`, detail: staleLine, href }
+      : funding ?? { title: `Review the board packet for ${cycle.title}`, detail: packetLines[0], href };
+  return { cycleLine, packetLines: [...packetLines, ...(funding ? [funding.detail] : [])], step };
+}
+
+function buildRtpRegistryPreview(context: RtpRegistryAssistantContext): AssistantPreview {
+  const { counts } = context;
+  const { cycleLine, packetLines, step } = rtpRegistryState(context);
+  const cycleSubject = ASSISTANT_READ_SUBJECTS.rtpCycles;
+  const packetSubjects = [cycleSubject, ASSISTANT_READ_SUBJECTS.packetReports, ASSISTANT_READ_SUBJECTS.reportArtifacts];
   return {
     kind: context.kind,
-    title: `${context.workspace.name ?? "Workspace"} RTP registry`,
-    summary: registryPosture.summary,
+    title: "RTP cycles",
+    summary: cycleLine,
     stats: [
-      { label: "Cycles", value: `${context.counts.cycles}` },
-      { label: "Public review", value: `${context.counts.publicReviewCycles}` },
-      { label: "Packet refresh", value: `${context.counts.refreshRecommendedCount}` },
-      { label: PACKET_FRESHNESS_LABELS.NO_PACKET, value: `${context.counts.noPacketCount}` },
+      { label: "Cycles", value: statCount(context, counts.cycles, cycleSubject) },
+      { label: "Public review", value: statCount(context, counts.publicReviewCycles, cycleSubject) },
+      { label: "Out of date", value: statCount(context, counts.refreshRecommendedCount, ...packetSubjects) },
+      { label: PACKET_FRESHNESS_LABELS.NO_PACKET, value: statCount(context, counts.noPacketCount, ...packetSubjects) },
     ],
-    facts: [
-      `${context.counts.draftCycles} draft, ${context.counts.publicReviewCycles} public-review, ${context.counts.adoptedCycles} adopted, and ${context.counts.archivedCycles} archived cycles are currently visible.`,
-      context.recommendedCycle
-        ? `Suggested cycle: ${context.recommendedCycle.title} (${context.recommendedCycle.packetFreshnessLabel}).`
-        : "No RTP cycle is visible yet from this registry snapshot.",
-      rtpFundingReviewCount > 0
-        ? rtpFundingReviewPressure
-        : null,
-      context.operationsSummary.nextCommand
-        ? `Workspace next command: ${grantsRoutedRtpFundingReview && context.operationsSummary.nextCommand.key === "review-current-report-packets" ? "Settle funding for RTP packets" : context.operationsSummary.nextCommand.title}.`
-        : registryPosture.detail,
-    ].filter(Boolean) as string[],
-    operatorCue: context.operationsSummary.nextCommand
-      ? {
-          label: "What to do next",
-          title:
-            grantsRoutedRtpFundingReview && context.operationsSummary.nextCommand.key === "review-current-report-packets"
-              ? "Settle funding for RTP packets"
-              : context.operationsSummary.nextCommand.title,
-          detail: rtpFundingReviewCount > 0 ? rtpFundingReviewPressure : context.operationsSummary.nextCommand.detail,
-        }
-      : {
-          label: "What to do next",
-          title: registryPosture.title,
-          detail: registryPosture.detail,
-        },
+    // The step already says the first of these.
+    facts: packetLines.filter((line) => line !== step.detail),
+    operatorCue: { label: "What to do next", ...step },
     quickLinks: buildAssistantOperations(context),
     suggestedActions: getAssistantActions(context.kind),
   };
@@ -821,18 +818,12 @@ function describeRtpChapterProgress(context: RtpAssistantContext): string {
   if (failure) {
     return unknownBecauseUnread(failure, "chapter progress for this cycle");
   }
-
-  return `${context.counts.readyForReviewChapters} chapters are ready for review and ${context.counts.completeChapters} are complete.`;
-}
-
-/** The same rule for the "N chapters are in scope" phrasing the response uses. */
-function describeRtpChapterScope(context: RtpAssistantContext): string {
-  const failure = readFailure(context, ASSISTANT_READ_SUBJECTS.rtpChapters);
-  if (failure) {
-    return unknownBecauseUnread(failure, "chapter scope for this cycle");
-  }
-
-  return `${context.counts.chapters} chapters are in scope, with ${context.counts.readyForReviewChapters} ready for review and ${context.counts.completeChapters} complete.`;
+  const { chapters, readyForReviewChapters, completeChapters } = context.counts;
+  if (chapters === 0) return "No chapters yet.";
+  return countLine(chapters, "chapter", "chapters", [
+    [readyForReviewChapters, "ready for review"],
+    [completeChapters, "complete"],
+  ]);
 }
 
 /**
@@ -914,6 +905,7 @@ function describeRtpPerformanceMeasures(context: RtpAssistantContext): string | 
     return unknownBecauseUnread(failure, "the performance measures of this plan");
   }
 
+  if (fiscal.performanceMeasureCount === 0) return "No performance measures are recorded for this plan.";
   return `${fiscal.performanceMeasureCount} performance ${
     fiscal.performanceMeasureCount === 1 ? "measure is" : "measures are"
   } recorded for this plan.`;
@@ -932,41 +924,50 @@ function rtpEvidenceLine(context: RtpAssistantContext, label: string, value: num
   return failure ? `${label}: unknown, ${failure.label} could not be read (${failure.message})` : `${label}: ${value}`;
 }
 
-function buildRtpPreview(context: RtpAssistantContext): AssistantPreview {
-  const rtpFundingReviewCount = context.operationsSummary.counts.rtpFundingReviewPackets;
-  const grantsRoutedRtpFundingReview = isRtpFundingReviewRoutedThroughGrants(context);
-  const rtpFundingReviewPressure = formatRtpFundingBackedReleaseReviewPressure(rtpFundingReviewCount);
-  const cyclePacketWorkPosture = resolveRtpPacketWorkPostureFromCounts({
-    linkedReportCount: context.packetSummary.linkedReportCount,
-    noPacketCount: context.packetSummary.noPacketCount,
-    refreshRecommendedCount: context.packetSummary.refreshRecommendedCount,
-  });
-  const recommendedPacketDetail =
-    context.packetSummary.recommendedReport?.packetFreshness.detail ??
-    "No linked RTP packet is available yet, so packet review still needs to be established.";
-  const cyclePacketPosture =
-    cyclePacketWorkPosture === "generate"
-      ? {
-          title: "First packet work comes first",
-          detail: "This cycle still lacks a usable current packet artifact, so generate planning outranks refresh or release-review work right now.",
-          summary: `Working from this RTP cycle's readiness, chapter workflow, project list, and what still needs generating, before release review begins.`,
-        }
-      : cyclePacketWorkPosture === "refresh"
-        ? {
-            title: "Refresh work comes first",
-            detail: recommendedPacketDetail,
-            summary: `Working from this RTP cycle's readiness, chapter workflow, project list, and how fresh its packets are, before release review.`,
-          }
-        : {
-            title: "Release review comes first",
-            detail: hasRtpFundingBackedReleaseReviewPressure(context) ? rtpFundingReviewPressure : recommendedPacketDetail,
-            summary: `Working from this RTP cycle's readiness, chapter workflow, project list, and which packets are ready to release.`,
-          };
+/** Where this cycle's board packet stands and what to do next, for the opening view and every answer. */
+function rtpCycleState(context: RtpAssistantContext) {
+  const { packetSummary, readiness, rtpCycle } = context;
+  const failure = readFailure(context, ASSISTANT_READ_SUBJECTS.packetReports, ASSISTANT_READ_SUBJECTS.reportArtifacts);
+  const cycleHref = `/rtp/${rtpCycle.id}`;
+  if (failure) {
+    const unknown = unknownBecauseUnread(failure, "the board packet for this cycle");
+    return { posture: null, packetLines: [unknown], step: { title: "Check the RTP cycle", detail: unknown, href: cycleHref } };
+  }
 
+  const posture = resolveRtpPacketWorkPostureFromCounts(packetSummary);
+  const report = packetSummary.recommendedReport;
+  const funding = rtpFundingStep(context);
+  const reportName = report?.title ?? "the board packet";
+  const packetHref = report ? `/reports/${report.id}` : cycleHref;
+  const step: NextStep = posture === "generate"
+    ? !readiness.ready
+      ? { title: "Finish setting up the RTP cycle", detail: readiness.reason, href: cycleHref }
+      : { title: report ? `Generate ${reportName}` : "Add a board packet", detail: "This cycle has no finished board packet.", href: packetHref }
+    : posture === "refresh"
+      ? { title: `Update ${reportName}`, detail: report?.packetFreshness.detail ?? "The board packet is out of date.", href: packetHref }
+      : funding ?? { title: `Review ${reportName} before release`, detail: report?.packetFreshness.detail ?? "", href: packetHref };
+  return {
+    posture,
+    packetLines: [
+      report ? `${report.title ?? "Board packet"}: ${report.packetFreshness.label}.` : "No board packet yet.",
+      ...(packetSummary.linkedReportCount > 1
+        ? [countLine(packetSummary.linkedReportCount, "board packet", "board packets", [
+            [packetSummary.noPacketCount, "not generated"],
+            [packetSummary.refreshRecommendedCount, "out of date"],
+          ])]
+        : []),
+      ...(funding ? [funding.detail] : []),
+    ],
+    step,
+  };
+}
+
+function buildRtpPreview(context: RtpAssistantContext): AssistantPreview {
+  const { packetLines, step } = rtpCycleState(context);
   return {
     kind: context.kind,
     title: context.rtpCycle.title,
-    summary: cyclePacketPosture.summary,
+    summary: `${sentenceCase(words(context.rtpCycle.status))}. ${context.readiness.label}.`,
     stats: [
       { label: "Status", value: context.rtpCycle.status },
       { label: "Chapters", value: statCount(context, context.counts.chapters, ASSISTANT_READ_SUBJECTS.rtpChapters) },
@@ -977,62 +978,74 @@ function buildRtpPreview(context: RtpAssistantContext): AssistantPreview {
       { label: "Packets", value: statCount(context, context.counts.packetReports, ASSISTANT_READ_SUBJECTS.packetReports) },
     ],
     facts: [
-      context.rtpCycle.summary || "The RTP cycle does not yet carry a strong summary narrative on the record itself.",
       describeRtpChapterProgress(context),
       // The financial element sits in the FACTS, never in a stat tile: a tile
       // reading "Not determined" beside three counts is read as a fourth count,
       // and the verdict's whole meaning is the caveat that comes with it.
       ...rtpFinancialElementLines(context),
-      context.packetSummary.recommendedReport
-        ? hasRtpFundingBackedReleaseReviewPressure(context)
-          ? `Suggested packet: ${context.packetSummary.recommendedReport.title ?? "board packet"} (${context.packetSummary.recommendedReport.packetFreshness.label}), with ${grantsRoutedRtpFundingReview ? "grants follow-through" : "funding-backed release-review pressure"} still open.`
-          : `Suggested packet: ${context.packetSummary.recommendedReport.title ?? "board packet"} (${context.packetSummary.recommendedReport.packetFreshness.label}).`
-        : "No RTP board packet is linked yet.",
+      ...packetLines.filter((line) => line !== step.detail),
     ],
-    operatorCue: context.operationsSummary.nextCommand
-      ? {
-          label: "What to do next",
-          title:
-            grantsRoutedRtpFundingReview && context.operationsSummary.nextCommand.key === "review-current-report-packets"
-              ? "Settle funding for RTP packets"
-              : context.operationsSummary.nextCommand.title,
-          detail: rtpFundingReviewCount > 0 ? rtpFundingReviewPressure : context.operationsSummary.nextCommand.detail,
-        }
-      : {
-          label: "What to do next",
-          title: cyclePacketPosture.title,
-          detail: cyclePacketPosture.detail,
-        },
+    operatorCue: { label: "What to do next", ...step },
     quickLinks: buildAssistantOperations(context),
     suggestedActions: getAssistantActions(context.kind),
   };
+}
+
+function planChecklistFailure(context: PlanAssistantContext) {
+  return readFailure(
+    context,
+    ASSISTANT_READ_SUBJECTS.planLinks,
+    ASSISTANT_READ_SUBJECTS.scenarioSets,
+    ASSISTANT_READ_SUBJECTS.engagementCampaigns,
+    ASSISTANT_READ_SUBJECTS.linkedReports
+  );
+}
+
+/** What this plan is missing, or that OpenPlan could not tell. */
+function planGapLine(context: PlanAssistantContext): string {
+  const failure = planChecklistFailure(context);
+  if (failure) return unknownBecauseUnread(failure, "what this plan is missing");
+  const { missingCheckLabels } = context.readiness;
+  return missingCheckLabels.length > 0
+    ? `Still missing: ${missingCheckLabels.map((label) => label.toLowerCase()).join(", ")}.`
+    : "Nothing on the plan checklist is missing.";
+}
+
+function planLinkedLine(context: PlanAssistantContext): string | null {
+  const { scenarios, engagementCampaigns, reports } = context.linkageCounts;
+  const linked = countList([
+    [scenarios, scenarios === 1 ? "scenario set" : "scenario sets"],
+    [engagementCampaigns, engagementCampaigns === 1 ? "campaign" : "campaigns"],
+    [reports, reports === 1 ? "report" : "reports"],
+  ]);
+  return linked ? `${linked} linked.` : null;
+}
+
+function planStep(context: PlanAssistantContext): NextStep {
+  const href = `/plans/${context.plan.id}`;
+  // A link that could not be read counts as missing in the checklist, so its advice would be made up.
+  if (planChecklistFailure(context)) return { title: "Open the plan", detail: planGapLine(context), href };
+  return context.readiness.missingCheckCount > 0
+    ? { title: "Finish the plan checklist", detail: context.readiness.reason, href }
+    : { title: "Open the plan", detail: "The plan checklist is complete.", href };
 }
 
 function buildPlanPreview(context: PlanAssistantContext): AssistantPreview {
   return {
     kind: context.kind,
     title: context.plan.title,
-    summary: `Working from this plan record's readiness, the evidence linked to it, and the workspace queue around it.`,
+    summary: planGapLine(context),
     stats: [
       { label: "Status", value: context.plan.status },
       { label: "Readiness", value: context.readiness.label },
-      { label: "Reports", value: `${context.linkageCounts.reports}` },
+      { label: "Reports", value: statCount(context, context.linkageCounts.reports, ASSISTANT_READ_SUBJECTS.linkedReports) },
       { label: "Queue", value: queueDepth(context.operationsSummary) },
     ],
     facts: [
-      context.project ? `Primary project: ${context.project.name}` : "No primary project is attached to this plan yet.",
-      `${context.linkageCounts.scenarios} scenarios, ${context.linkageCounts.engagementCampaigns} campaigns, and ${context.linkageCounts.reports} reports are visible in the current plan basis.`,
-      context.operationsSummary.nextCommand
-        ? `Workspace next command: ${context.operationsSummary.nextCommand.title}`
-        : queueNotice(context.operationsSummary) ?? "Workspace command queue is currently clear from this snapshot.",
-    ],
-    operatorCue: context.operationsSummary.nextCommand
-      ? {
-          label: "What to do next",
-          title: context.operationsSummary.nextCommand.title,
-          detail: context.operationsSummary.nextCommand.detail,
-        }
-      : undefined,
+      context.project ? `Primary project: ${context.project.name}.` : "No primary project is linked.",
+      planLinkedLine(context),
+    ].filter((fact): fact is string => Boolean(fact)),
+    operatorCue: { label: "What to do next", ...planStep(context) },
     quickLinks: buildAssistantOperations(context),
     suggestedActions: getAssistantActions(context.kind),
   };
@@ -1082,135 +1095,211 @@ function buildProgramPreview(context: ProgramAssistantContext): AssistantPreview
   };
 }
 
+function scenarioState(context: ScenarioAssistantContext) {
+  const { baselineEntry, comparisonBoard, comparisonSummary, scenarioSet } = context;
+  const failure = readFailure(context, ASSISTANT_READ_SUBJECTS.scenarioEntries, ASSISTANT_READ_SUBJECTS.attachedRuns);
+  const card = comparisonBoard[0] ?? null;
+  const baselineLine = failure
+    ? null
+    : baselineEntry
+      ? `Baseline: ${baselineEntry.label}.`
+      : "No baseline is set.";
+  return {
+    baselineLine,
+    readyLine: failure
+      ? unknownBecauseUnread(failure, "which alternatives can be compared")
+      : comparisonSummary.totalAlternatives === 0
+        ? "No alternatives yet."
+        : `${comparisonSummary.readyAlternatives} of ${pluralize(comparisonSummary.totalAlternatives, "alternative")} ready to compare.`,
+    compareLines: comparisonBoard.map((entry) =>
+      `${entry.candidateLabel} against ${entry.baselineLabel}: ${entry.headlineMetrics.map((metric) => `${metric.label} ${metric.deltaLabel}`).join(", ")}.`
+    ),
+    step: failure ? { title: `Open ${scenarioSet.title}`, detail: "", href: `/scenarios/${scenarioSet.id}` } : {
+      title: card ? `See the comparison in ${scenarioSet.title}` : `Set up a comparison in ${scenarioSet.title}`,
+      detail: card ? "" : "A comparison needs a baseline and an alternative, each with its own run.",
+      href: `/scenarios/${scenarioSet.id}`,
+    },
+  };
+}
+
 function buildScenarioPreview(context: ScenarioAssistantContext): AssistantPreview {
+  const { baselineLine, readyLine, step } = scenarioState(context);
   return {
     kind: context.kind,
     title: context.scenarioSet.title,
-    summary: `Working from the scenario registry, baseline linkage, run-backed comparison board, and report handoff state for this scenario set.`,
+    summary: readyLine,
     stats: [
       { label: "Status", value: context.scenarioSet.status },
-      { label: "Baseline", value: context.baselineEntry ? context.baselineEntry.label : "Missing" },
-      { label: "Ready alts", value: `${context.comparisonSummary.readyAlternatives}/${context.comparisonSummary.totalAlternatives}` },
-      { label: "Linked reports", value: `${context.linkedReports.length}` },
+      { label: "Baseline", value: baselineLine === null ? "Unknown" : context.baselineEntry?.label ?? "Missing" },
+      {
+        label: "Ready alts",
+        value: baselineLine === null ? "Unknown" : `${context.comparisonSummary.readyAlternatives}/${context.comparisonSummary.totalAlternatives}`,
+      },
+      { label: "Linked reports", value: statCount(context, context.linkedReports.length, ASSISTANT_READ_SUBJECTS.linkedReports) },
     ],
     facts: [
-      context.scenarioSet.planningQuestion
-        ? `Planning question: ${context.scenarioSet.planningQuestion}`
-        : "No explicit planning question is captured on this scenario set yet.",
-      `${pluralize(context.alternativeCount, "alternative")} registered in the set.`,
-      context.comparisonBoard.length > 0
-        ? `${pluralize(context.comparisonBoard.length, "comparison card")} currently have distinct baseline-versus-alternative evidence.`
-        : "No comparison card is ready yet because baseline or alternative run attachments are still incomplete.",
-    ],
+      context.scenarioSet.planningQuestion ? `Planning question: ${context.scenarioSet.planningQuestion}` : null,
+      baselineLine,
+    ].filter((fact): fact is string => Boolean(fact)),
+    operatorCue: { label: "What to do next", ...step },
     quickLinks: buildAssistantOperations(context),
     suggestedActions: getAssistantActions(context.kind),
+  };
+}
+
+function modelState(context: ModelAssistantContext) {
+  const { model, readiness, recentModelRuns, schemaPending } = context;
+  const failure = readFailure(context, ASSISTANT_READ_SUBJECTS.modelLinks);
+  const runsFailure = readFailure(context, ASSISTANT_READ_SUBJECTS.modelRuns);
+  const latest = recentModelRuns[0];
+  const href = `/models/${model.id}`;
+  return {
+    checksLine: failure
+      ? unknownBecauseUnread(failure, "how many setup checks have passed")
+      : `${readiness.readyCheckCount} of ${readiness.totalCheckCount} setup checks passed.`,
+    missingLine: failure
+      ? null
+      : readiness.missingCheckLabels.length > 0
+        ? `Still missing: ${readiness.missingCheckLabels.map((label) => label.toLowerCase()).join(", ")}.`
+        : null,
+    runLine: runsFailure
+      ? unknownBecauseUnread(runsFailure, "this model's run history")
+      : schemaPending
+        ? "Run history is not available on this database yet."
+        : latest
+          ? `Latest run: ${latest.runTitle}, ${words(latest.status)}.`
+          : "This model has not been run.",
+    step: failure
+      ? { title: "Open the model", detail: "", href }
+      : readiness.missingCheckCount > 0
+        ? { title: "Finish the setup checks", detail: readiness.reason, href }
+        : { title: "Open the model to start a run", detail: "Every setup check has passed.", href },
   };
 }
 
 function buildModelPreview(context: ModelAssistantContext): AssistantPreview {
+  const { checksLine, missingLine, runLine, step } = modelState(context);
+  const { runs, reports, datasets, plans } = context.linkageCounts;
   return {
     kind: context.kind,
     title: context.model.title,
-    summary: `Working from the model record, readiness checks, explicit provenance links, launch template hints, and recent execution history.`,
+    summary: checksLine,
     stats: [
       { label: "Status", value: context.model.status },
-      { label: "Checks", value: `${context.readiness.readyCheckCount}/${context.readiness.totalCheckCount}` },
-      { label: "Runs", value: `${context.recentModelRuns.length}` },
-      { label: "Links", value: `${context.linkageCounts.runs + context.linkageCounts.reports + context.linkageCounts.datasets + context.linkageCounts.plans}` },
+      {
+        label: "Checks",
+        value: readFailure(context, ASSISTANT_READ_SUBJECTS.modelLinks)
+          ? "Unknown"
+          : `${context.readiness.readyCheckCount}/${context.readiness.totalCheckCount}`,
+      },
+      { label: "Runs", value: context.schemaPending ? "Unknown" : statCount(context, context.recentModelRuns.length, ASSISTANT_READ_SUBJECTS.modelRuns) },
+      { label: "Links", value: statCount(context, runs + reports + datasets + plans, ASSISTANT_READ_SUBJECTS.modelLinks) },
     ],
-    facts: [
-      context.workflow.reason,
-      context.readiness.reason,
-      context.schemaPending
-        ? "Model-run tables are still pending in this database, so recent execution history is temporarily degraded."
-        : `${pluralize(context.recentModelRuns.length, "recent model run")} visible from this record.`,
-    ],
+    facts: [missingLine, runLine].filter((fact): fact is string => Boolean(fact)),
+    operatorCue: { label: "What to do next", ...step },
     quickLinks: buildAssistantOperations(context),
     suggestedActions: getAssistantActions(context.kind),
   };
 }
 
-function buildReportPreview(context: ReportAssistantContext): AssistantPreview {
-  const packetFreshness = getReportPacketFreshness({
-    latestArtifactKind: context.report.latestArtifactKind,
-    generatedAt: context.report.generatedAt,
-    updatedAt: context.report.updatedAt,
-  });
-  const packetPosture = resolveRtpPacketWorkPostureFromFreshnessLabel(packetFreshness.label);
-  const rtpPacketPreviewPosture =
-    packetPosture === "generate"
-      ? {
-          summary: `Working from this RTP-linked packet's generate setup, its cycle, artifact history, and provenance before release-review work begins.`,
-          cueTitle: "First packet work comes first",
-          cueDetail: "This RTP-linked packet still needs its first usable artifact, so generate setup outranks refresh and release-review work right now.",
-        }
-      : packetPosture === "refresh"
-        ? {
-            summary: `Working from this RTP-linked packet's how fresh it is, its cycle, artifact history, and provenance before release review.`,
-            cueTitle: "Refresh work comes first",
-            cueDetail: packetFreshness.detail,
-          }
-        : {
-            summary: `Working from this RTP-linked packet's release readiness, its cycle, artifact history, and provenance metadata.`,
-            cueTitle: "Release review comes first",
-            cueDetail: packetFreshness.detail,
-          };
+/** What this report is made from and whether its file is current, for the opening view and every answer. */
+function reportState(context: ReportAssistantContext) {
+  const { report, latestArtifact, runs, runAudit } = context;
+  const freshness = getReportPacketFreshness(report);
+  const posture = resolveRtpPacketWorkPostureFromFreshnessLabel(freshness.label);
+  const runsFailure = readFailure(context, ASSISTANT_READ_SUBJECTS.reportRunLinks, ASSISTANT_READ_SUBJECTS.reportRuns);
+  const sectionsFailure = readFailure(context, ASSISTANT_READ_SUBJECTS.reportSections);
+  const filesFailure = readFailure(context, ASSISTANT_READ_SUBJECTS.reportArtifacts);
+  const holdCount = runAudit.filter((item) => item.gate.decision !== "PASS").length;
+  const href = `/reports/${report.id}`;
+  return {
+    freshness,
+    posture,
+    holdCount,
+    fileLine: filesFailure
+      ? unknownBecauseUnread(filesFailure, "the files generated from this report")
+      : latestArtifact
+        ? `Latest file: ${words(latestArtifact.artifactKind)}, generated ${formatDateTime(latestArtifact.generatedAt)}.`
+        : "No file has been generated yet.",
+    runsLine: runsFailure
+      ? unknownBecauseUnread(runsFailure, "the runs behind this report")
+      : runs.length > 0
+        ? `Source runs: ${runs.slice(0, 3).map((run) => run.title).join(", ")}${runs.length > 3 ? ` and ${runs.length - 3} more` : ""}.`
+        : "No source runs are attached.",
+    sectionsLine: sectionsFailure
+      ? unknownBecauseUnread(sectionsFailure, "the sections of this report")
+      : context.sectionCount > 0
+        ? `${context.enabledSections} of ${pluralize(context.sectionCount, "section")} turned on.`
+        : "No sections yet.",
+    holdLine: holdCount > 0
+      ? `${holdCount} of ${pluralize(runAudit.length, "source run check")} did not pass.`
+      : null,
+    step: posture === "generate"
+      ? { title: "Generate the first file", detail: "Check the sections and source runs first.", href }
+      : posture === "refresh"
+        ? { title: "Generate the file again", detail: freshness.detail, href }
+        : { title: "Review the latest file before release", detail: freshness.detail, href },
+  };
+}
 
+function buildReportPreview(context: ReportAssistantContext): AssistantPreview {
+  const { fileLine, freshness, runsLine, step } = reportState(context);
   return {
     kind: context.kind,
     title: context.report.title,
-    summary: context.rtpCycle
-      ? rtpPacketPreviewPosture.summary
-      : `Working from this report packet's composition, linked runs, artifact history, and provenance metadata.`,
+    summary: fileLine,
     stats: [
       { label: "Status", value: context.report.status },
-      { label: "Runs", value: `${context.runs.length}` },
-      { label: "Sections", value: `${context.enabledSections}/${context.sectionCount}` },
-      { label: context.rtpCycle ? "Packet" : "Artifacts", value: context.rtpCycle ? packetFreshness.label : `${context.artifactCount}` },
+      { label: "Runs", value: statCount(context, context.runs.length, ASSISTANT_READ_SUBJECTS.reportRunLinks, ASSISTANT_READ_SUBJECTS.reportRuns) },
+      {
+        label: "Sections",
+        value: readFailure(context, ASSISTANT_READ_SUBJECTS.reportSections) ? "Unknown" : `${context.enabledSections}/${context.sectionCount}`,
+      },
+      {
+        label: context.rtpCycle ? "Packet" : "Files",
+        value: context.rtpCycle ? freshness.label : statCount(context, context.artifactCount, ASSISTANT_READ_SUBJECTS.reportArtifacts),
+      },
     ],
     facts: [
-      context.rtpCycle ? `RTP cycle: ${context.rtpCycle.title} · ${context.rtpCycle.status}.` : null,
-      context.rtpCycle ? `Lead packet: ${packetFreshness.label}. ${packetFreshness.detail}` : null,
-      context.project ? `Project: ${context.project.name}` : "No project is attached to this report.",
-      context.latestArtifact
-        ? `Latest artifact: ${context.latestArtifact.artifactKind} generated ${formatDateTime(context.latestArtifact.generatedAt)}.`
-        : "No artifact has been generated yet.",
-      context.engagementCampaign
-        ? `Engagement linkage: ${context.engagementCampaign.title} (${context.engagementCampaign.status}).`
-        : "No engagement campaign linkage is attached through report sections.",
-    ].filter(Boolean) as string[],
-    operatorCue: context.rtpCycle
-      ? {
-          label: "What to do next",
-          title: rtpPacketPreviewPosture.cueTitle,
-          detail: rtpPacketPreviewPosture.cueDetail,
-        }
-      : undefined,
+      context.rtpCycle ? `RTP cycle: ${context.rtpCycle.title}, ${words(context.rtpCycle.status)}.` : null,
+      context.project ? `Project: ${context.project.name}.` : null,
+      runsLine,
+      context.engagementCampaign ? `Engagement campaign: ${context.engagementCampaign.title}.` : null,
+    ].filter((fact): fact is string => Boolean(fact)),
+    operatorCue: { label: "What to do next", ...step },
     quickLinks: buildAssistantOperations(context),
     suggestedActions: getAssistantActions(context.kind),
   };
+}
+
+function runScoreLine(metrics: Record<string, unknown>): string {
+  return `Overall ${metricLabel(metrics, "overallScore")}, access ${metricLabel(metrics, "accessibilityScore")}, safety ${metricLabel(metrics, "safetyScore")}, equity ${metricLabel(metrics, "equityScore")}.`;
+}
+
+function runFacts(context: RunAssistantContext): string[] {
+  const { run, baselineRun } = context;
+  const baselineFailure = readFailure(context, ASSISTANT_READ_SUBJECTS.baselineRun);
+  return [
+    run.summary,
+    asString(run.metrics.confidence) ? `Confidence: ${String(run.metrics.confidence)}.` : "No confidence level was recorded.",
+    baselineFailure
+      ? unknownBecauseUnread(baselineFailure, "the baseline for this run")
+      : baselineRun ? `Baseline: ${baselineRun.title}.` : "No baseline is attached.",
+  ].filter((fact): fact is string => Boolean(fact));
 }
 
 function buildRunPreview(context: RunAssistantContext): AssistantPreview {
   return {
     kind: context.kind,
     title: context.run.title,
-    summary: `Working from the active analysis run metrics, summary narrative, and optional baseline comparison.`,
+    summary: runScoreLine(context.run.metrics),
     stats: [
       { label: "Overall", value: metricLabel(context.run.metrics, "overallScore") },
       { label: "Access", value: metricLabel(context.run.metrics, "accessibilityScore") },
       { label: "Safety", value: metricLabel(context.run.metrics, "safetyScore") },
       { label: "Equity", value: metricLabel(context.run.metrics, "equityScore") },
     ],
-    facts: [
-      context.run.summary || "This run has no stored summary text yet.",
-      asString(context.run.metrics.confidence)
-        ? `Confidence: ${String(context.run.metrics.confidence)}`
-        : "No explicit confidence label is attached to this run.",
-      context.baselineRun
-        ? `Baseline attached: ${context.baselineRun.title}`
-        : "No baseline run is attached right now.",
-    ],
+    facts: runFacts(context),
     quickLinks: buildAssistantOperations(context),
     suggestedActions: getAssistantActions(context.kind),
   };
@@ -1441,434 +1530,140 @@ function buildProjectResponse(context: ProjectAssistantContext, workflowId: stri
 }
 
 function buildRtpRegistryResponse(context: RtpRegistryAssistantContext, workflowId: string): AssistantResponse {
-  const label = findAssistantAction(context.kind, workflowId)?.label ?? "RTP registry brief";
-  const rtpFundingReviewCount = context.operationsSummary.counts.rtpFundingReviewPackets;
-  const grantsRoutedRtpFundingReview = isRtpFundingReviewRoutedThroughGrants(context);
-  const rtpFundingReviewPressure = formatRtpFundingBackedReleaseReviewPressure(rtpFundingReviewCount);
-  const registryPacketPosture = resolveRtpPacketWorkPostureFromCounts({
-    noPacketCount: context.counts.noPacketCount,
-    refreshRecommendedCount: context.counts.refreshRecommendedCount,
-  });
-
-  if (workflowId === "rtp-registry-generate") {
-    return {
-      workflowId,
-      label,
-      title: `First RTP packet queue: ${context.workspace.name ?? "Current workspace"}`,
-      summary: registryPacketPosture === "generate"
-        ? `${context.counts.noPacketCount} RTP cycle${context.counts.noPacketCount === 1 ? " still needs" : "s still need"} a first generated packet, so generating them is the top of the queue right now.`
-        : "The registry does not currently show any RTP cycles missing a first packet.",
-      findings: [
-        context.recommendedCycle
-          ? `Lead cycle: ${context.recommendedCycle.title} (${context.recommendedCycle.packetFreshnessLabel}).`
-          : "No RTP cycle is visible yet from the registry snapshot.",
-        `${context.counts.packetReports} RTP board-packet record${context.counts.packetReports === 1 ? " is" : "s are"} currently linked across the registry.`,
-        context.operationsSummary.nextCommand
-          ? `Workspace queue pressure: ${context.operationsSummary.nextCommand.title}. ${context.operationsSummary.nextCommand.detail}`
-          : queueNotice(context.operationsSummary) ?? "No broader workspace queue pressure is currently outranking first-packet work in the RTP registry.",
-      ],
-      nextSteps: [
-        context.recommendedCycle
-          ? `Open /rtp/${context.recommendedCycle.id} to start with the cycle that most needs a first packet.`
-          : "Create the first RTP cycle before expecting first-packet queue behavior.",
-        "Confirm the cycle is ready and its sections are in place before generating anything.",
-      ],
-      evidence: [
-        `Cycles: ${context.counts.cycles}`,
-        `No-packet cycles: ${context.counts.noPacketCount}`,
-        `Packet reports: ${context.counts.packetReports}`,
-      ],
-      quickLinks: buildAssistantOperations(context),
-    };
-  }
-
-  if (workflowId === "rtp-registry-refresh") {
-    return {
-      workflowId,
-      label,
-      title: `RTP refresh queue: ${context.workspace.name ?? "Current workspace"}`,
-      summary: registryPacketPosture === "refresh"
-        ? `${context.counts.refreshRecommendedCount} RTP cycle packet${context.counts.refreshRecommendedCount === 1 ? " needs" : "s need"} refresh, so refreshing stale packets is the top of the queue right now.`
-        : "The registry does not currently show stale RTP packets that need refresh.",
-      findings: [
-        context.recommendedCycle
-          ? `Lead cycle: ${context.recommendedCycle.title} (${context.recommendedCycle.packetFreshnessLabel}).`
-          : "No RTP cycle is visible yet from the registry snapshot.",
-        `${context.counts.packetReports} RTP board-packet record${context.counts.packetReports === 1 ? " is" : "s are"} currently linked across the registry.`,
-        context.operationsSummary.nextCommand
-          ? `Workspace queue pressure: ${context.operationsSummary.nextCommand.title}. ${context.operationsSummary.nextCommand.detail}`
-          : queueNotice(context.operationsSummary) ?? "No broader workspace queue pressure is currently outranking RTP refresh work in the registry.",
-      ],
-      nextSteps: [
-        context.recommendedCycle
-          ? `Open /rtp/${context.recommendedCycle.id} to start with the cycle whose packet is most out of date.`
-          : "Create RTP cycle and packet records before expecting refresh queue behavior.",
-        "Check cycle drift and packet basis before regenerating stale board packets.",
-      ],
-      evidence: [
-        `Cycles: ${context.counts.cycles}`,
-        `Refresh-recommended cycles: ${context.counts.refreshRecommendedCount}`,
-        `Packet reports: ${context.counts.packetReports}`,
-      ],
-      quickLinks: buildAssistantOperations(context),
-    };
-  }
-
-  if (workflowId === "rtp-registry-release") {
-    return {
-      workflowId,
-      label,
-      title: `Release-review RTP queue: ${context.workspace.name ?? "Current workspace"}`,
-      summary: hasRtpFundingBackedReleaseReviewPressure(context)
-        ? rtpFundingReviewPressure
-        : context.recommendedCycle
-        ? `${context.recommendedCycle.title} is the cycle whose RTP packet most needs a release review.`
-        : "No RTP packet is ready for a release review yet.",
-      findings: [
-        `${context.counts.packetReports} RTP board-packet record${context.counts.packetReports === 1 ? " is" : "s are"} currently linked across the registry.`,
-        hasRtpFundingBackedReleaseReviewPressure(context)
-          ? rtpFundingReviewPressure
-          : context.recommendedCycle
-          ? `Recommended cycle: ${context.recommendedCycle.title} (${context.recommendedCycle.status}, ${context.recommendedCycle.packetFreshnessLabel}).`
-          : "No RTP cycle exists yet to review for release.",
-        context.operationsSummary.nextCommand
-          ? `Workspace queue pressure: ${context.operationsSummary.nextCommand.title}. ${context.operationsSummary.nextCommand.detail}`
-          : queueNotice(context.operationsSummary) ?? "No broader workspace queue pressure is currently outranking release-review work in the RTP registry.",
-      ],
-      nextSteps: [
-        context.recommendedCycle
-          ? `Open /rtp/${context.recommendedCycle.id} to start with the cycle most ready for a release review.`
-          : "Create and mature at least one RTP cycle and packet before expecting release-review work.",
-        "Check packet freshness, cycle drift, and release readiness before this leaves the agency.",
-      ],
-      evidence: [
-        `Cycles: ${context.counts.cycles}`,
-        `Refresh-recommended cycles: ${context.counts.refreshRecommendedCount}`,
-        `No-packet cycles: ${context.counts.noPacketCount}`,
-      ],
-      quickLinks: buildAssistantOperations(context),
-    };
-  }
-
-  if (workflowId === "rtp-registry-packets") {
-    return {
-      workflowId,
-      label,
-      title: `RTP packet queue: ${context.workspace.name ?? "Current workspace"}`,
-      summary: hasRtpFundingBackedReleaseReviewPressure(context)
-        ? `${context.recommendedCycle ? `${context.recommendedCycle.title} is the RTP cycle to work next. ` : ""}${rtpFundingReviewPressure}`
-        : context.recommendedCycle
-        ? `${context.recommendedCycle.title} is the RTP cycle to work next, and the registry shows ${context.counts.refreshRecommendedCount} cycle packet${context.counts.refreshRecommendedCount === 1 ? "" : "s"} needing refresh plus ${context.counts.noPacketCount} cycle${context.counts.noPacketCount === 1 ? "" : "s"} still missing a generated packet.`
-        : "Nothing can be said about the RTP packet queue yet, because there are no cycles in the registry snapshot.",
-      findings: [
-        `${context.counts.packetReports} RTP board-packet record${context.counts.packetReports === 1 ? " is" : "s are"} currently linked across the registry.`,
-        hasRtpFundingBackedReleaseReviewPressure(context)
-          ? rtpFundingReviewPressure
-          : context.recommendedCycle
-          ? `${context.recommendedCycle.title} is in ${context.recommendedCycle.packetFreshnessLabel.toLowerCase()}.`
-          : "No RTP cycle exists yet to hang a packet on.",
-        context.operationsSummary.nextCommand
-          ? `Workspace queue pressure: ${grantsRoutedRtpFundingReview && context.operationsSummary.nextCommand.key === "review-current-report-packets" ? "Settle funding for RTP packets" : context.operationsSummary.nextCommand.title}. ${rtpFundingReviewCount > 0 ? rtpFundingReviewPressure : context.operationsSummary.nextCommand.detail}`
-          : queueNotice(context.operationsSummary) ?? "No broader workspace queue pressure is currently outranking the RTP registry from the current snapshot.",
-      ],
-      nextSteps: [
-        context.recommendedCycle
-          ? `Open /rtp/${context.recommendedCycle.id} to work the strongest current RTP packet or cycle signal first.`
-          : "Create the first RTP cycle before expecting packet queue behavior.",
-        hasRtpFundingBackedReleaseReviewPressure(context)
-          ? grantsRoutedRtpFundingReview
-            ? "Work the grants follow-through before treating this packet as settled."
-            : "Work the funding side of the release review before treating this packet as settled."
-          : context.counts.noPacketCount > 0
-          ? "Create first packets for missing cycles before spending too long on already-current packet polish."
-          : "Refresh the stale packets first, then verify that the registry queue and packet trace stay aligned.",
-      ],
-      evidence: [
-        `Cycles: ${context.counts.cycles}`,
-        `Packet reports: ${context.counts.packetReports}`,
-        `Workspace queue depth: ${queueDepth(context.operationsSummary)}`,
-      ],
-      quickLinks: buildAssistantOperations(context),
-    };
-  }
-
+  const { cycleLine, packetLines, step } = rtpRegistryState(context);
+  const { noPacketCount, refreshRecommendedCount, cycles } = context.counts;
+  const known = cycles > 0 && !readFailure(
+    context, ASSISTANT_READ_SUBJECTS.rtpCycles, ASSISTANT_READ_SUBJECTS.packetReports, ASSISTANT_READ_SUBJECTS.reportArtifacts
+  );
+  const settled = known && noPacketCount + refreshRecommendedCount === 0;
+  const answers: Record<string, { title: string; summary: string }> = {
+    "rtp-registry-generate": {
+      title: "First board packets",
+      summary: known && noPacketCount === 0 ? "Every RTP cycle has a board packet." : packetLines[0] ?? cycleLine,
+    },
+    "rtp-registry-refresh": {
+      title: "Board packets to update",
+      summary: known && refreshRecommendedCount === 0
+        ? "No board packet is out of date."
+        : packetLines[noPacketCount > 0 ? 1 : 0] ?? packetLines[0] ?? cycleLine,
+    },
+    "rtp-registry-release": {
+      title: "Board packets to release",
+      summary: settled
+        ? rtpFundingStep(context)?.detail ?? `${context.recommendedCycle?.title} is the one to review for release first.`
+        : known ? "Some board packets are not ready for release." : packetLines[0] ?? cycleLine,
+    },
+    "rtp-registry-packets": { title: "Board packets", summary: packetLines[0] ?? cycleLine },
+  };
+  const answer = answers[workflowId] ?? { title: "RTP cycles", summary: cycleLine };
   return {
     workflowId,
-    label,
-    title: `RTP registry brief: ${context.workspace.name ?? "Current workspace"}`,
-    summary: hasRtpFundingBackedReleaseReviewPressure(context)
-      ? `The RTP registry currently shows ${context.counts.cycles} cycle${context.counts.cycles === 1 ? "" : "s"}. ${rtpFundingReviewPressure}`
-      : `The RTP registry currently shows ${context.counts.cycles} cycle${context.counts.cycles === 1 ? "" : "s"}, with packets split between ${context.counts.refreshRecommendedCount} needing refresh and ${context.counts.noPacketCount} still missing a generated packet.`,
-    findings: [
-      `${context.counts.draftCycles} draft, ${context.counts.publicReviewCycles} public-review, ${context.counts.adoptedCycles} adopted, ${context.counts.archivedCycles} archived.`,
-      context.recommendedCycle
-        ? `Recommended next cycle: ${context.recommendedCycle.title} (${context.recommendedCycle.status}, ${context.recommendedCycle.packetFreshnessLabel}).`
-        : "No RTP cycle is visible yet from the registry snapshot.",
-      context.operationsSummary.nextCommand
-        ? `Workspace next command: ${context.operationsSummary.nextCommand.title}.`
-        : queueNotice(context.operationsSummary) ?? "No broader workspace queue currently outranks the RTP registry.",
-    ],
-    nextSteps: [
-      context.recommendedCycle
-        ? `Use ${context.recommendedCycle.title} as the next RTP cycle to work, rather than reading the registry as a list.`
-        : "Create the first RTP cycle so the registry can become a real operating surface.",
-      context.counts.refreshRecommendedCount > 0 || context.counts.noPacketCount > 0
-        ? "Work packet pressure alongside cycle status so the registry stays honest about board/binder readiness."
-        : "Keep chapters, packets, and the queue in step as cycles advance between draft, public review, and adopted states.",
-    ],
-    evidence: [
-      `Workspace role: ${context.workspace.role ?? "Unknown"}`,
-      `Queue depth: ${queueDepth(context.operationsSummary)}`,
-    ],
+    label: findAssistantAction(context.kind, workflowId)?.label ?? "RTP registry brief",
+    ...answer,
+    findings: [...packetLines, cycleLine].filter((line) => line !== answer.summary),
+    nextSteps: [stepLink(step)],
+    evidence: [],
     quickLinks: buildAssistantOperations(context),
   };
 }
 
 function buildRtpResponse(context: RtpAssistantContext, workflowId: string): AssistantResponse {
-  const label = findAssistantAction(context.kind, workflowId)?.label ?? "RTP brief";
-  const rtpFundingReviewCount = context.operationsSummary.counts.rtpFundingReviewPackets;
-  const grantsRoutedRtpFundingReview = isRtpFundingReviewRoutedThroughGrants(context);
-  const rtpFundingReviewPressure = formatRtpFundingBackedReleaseReviewPressure(rtpFundingReviewCount);
-  const cyclePacketWorkPosture = resolveRtpPacketWorkPostureFromCounts({
-    linkedReportCount: context.packetSummary.linkedReportCount,
-    noPacketCount: context.packetSummary.noPacketCount,
-    refreshRecommendedCount: context.packetSummary.refreshRecommendedCount,
-  });
-
-  if (workflowId === "rtp-packet-generate") {
-    return {
-      workflowId,
-      label,
-      title: `First packet plan: ${context.rtpCycle.title}`,
-      summary: `${context.rtpCycle.title} still needs a usable current RTP board packet artifact, so generate planning is the top cycle-level packet move right now.`,
-      findings: [
-        context.packetSummary.linkedReportCount > 0
-          ? `${context.packetSummary.linkedReportCount} linked packet${context.packetSummary.linkedReportCount === 1 ? " is" : "s are"} visible, with ${context.packetSummary.noPacketCount} missing a generated artifact.`
-          : "No linked packet record exists yet, so the cycle still needs its first RTP board-packet trail.",
-        context.packetSummary.recommendedReport
-          ? `${context.packetSummary.recommendedReport.title ?? "Lead packet"} is in ${context.packetSummary.recommendedReport.packetFreshness.label.toLowerCase()}.`
-          : "Once the first packet record exists, it can be generated and reviewed like any other RTP packet.",
-        context.readiness.ready
-          ? "Cycle readiness is materially in place for first-packet generation."
-          : context.readiness.reason,
-      ],
-      nextSteps: [
-        context.packetSummary.recommendedReport
-          ? `Open /reports/${context.packetSummary.recommendedReport.id} to confirm packet sections and generate basis.`
-          : "Create or attach the first RTP board packet record before expecting artifact generation.",
-        context.readiness.ready
-          ? "Once packet sections and source basis are confirmed, generate the first board packet artifact."
-          : context.readiness.nextSteps[0] ?? "Tighten the missing cycle setup before generating the first board packet.",
-      ],
-      evidence: [
-        rtpEvidenceLine(context, "Chapters", context.counts.chapters, ASSISTANT_READ_SUBJECTS.rtpChapters),
-        rtpEvidenceLine(context, "Linked projects", context.counts.linkedProjects, ASSISTANT_READ_SUBJECTS.rtpLinkedProjects),
-        `No-packet count: ${context.packetSummary.noPacketCount}`,
-      ],
-      quickLinks: buildAssistantOperations(context),
-    };
-  }
-
-  if (workflowId === "rtp-packet-refresh") {
-    return {
-      workflowId,
-      label,
-      title: `Refresh plan: ${context.rtpCycle.title}`,
-      summary: `${context.rtpCycle.title} has a stale RTP packet basis, so refresh planning is the top cycle-level packet move right now.`,
-      findings: [
-        `${context.packetSummary.linkedReportCount} linked packet${context.packetSummary.linkedReportCount === 1 ? " is" : "s are"} visible, with ${context.packetSummary.refreshRecommendedCount} needing refresh.`,
-        context.packetSummary.recommendedReport
-          ? `${context.packetSummary.recommendedReport.title ?? "Lead packet"} is in ${context.packetSummary.recommendedReport.packetFreshness.label.toLowerCase()}.`
-          : "No linked packet record is available yet, so refresh is not possible until packet generation exists.",
-        context.operationsSummary.nextCommand
-          ? `Workspace queue pressure: ${context.operationsSummary.nextCommand.title}. ${context.operationsSummary.nextCommand.detail}`
-          : queueNotice(context.operationsSummary) ?? "No broader workspace queue pressure is currently outranking packet refresh for this cycle.",
-      ],
-      nextSteps: [
-        context.packetSummary.recommendedReport
-          ? `Open /reports/${context.packetSummary.recommendedReport.id} to inspect drift before regenerating the packet.`
-          : "Create or attach a packet record before expecting refresh behavior.",
-        "Recheck cycle changes, enabled sections, and packet trace before regenerating the artifact.",
-      ],
-      evidence: [
-        rtpEvidenceLine(context, "Chapters", context.counts.chapters, ASSISTANT_READ_SUBJECTS.rtpChapters),
-        rtpEvidenceLine(context, "Linked projects", context.counts.linkedProjects, ASSISTANT_READ_SUBJECTS.rtpLinkedProjects),
-        `Refresh count: ${context.packetSummary.refreshRecommendedCount}`,
-      ],
-      quickLinks: buildAssistantOperations(context),
-    };
-  }
-
-  if (workflowId === "rtp-packet-release") {
-    return {
-      workflowId,
-      label,
-      title: `Release review: ${context.rtpCycle.title}`,
-      summary: hasRtpFundingBackedReleaseReviewPressure(context)
-        ? `${context.rtpCycle.title} has a current RTP packet, but ${rtpFundingReviewPressure}`
-        : `${context.rtpCycle.title} has a current RTP packet, so a release review is the next step for this cycle right now.`,
-      findings: [
-        `${context.packetSummary.linkedReportCount} linked packet${context.packetSummary.linkedReportCount === 1 ? " is" : "s are"} visible.`,
-        context.packetSummary.recommendedReport
-          ? hasRtpFundingBackedReleaseReviewPressure(context)
-            ? `${context.packetSummary.recommendedReport.title ?? "Lead packet"} is current, but ${grantsRoutedRtpFundingReview ? "grants follow-through is" : "funding-backed release-review pressure is"} still open.`
-            : `${context.packetSummary.recommendedReport.title ?? "Lead packet"} is in ${context.packetSummary.recommendedReport.packetFreshness.label.toLowerCase()}.`
-          : "No linked packet record is available yet, so release-review work is premature.",
-        context.readiness.ready
-          ? "Cycle readiness is materially in place for release-review work."
-          : context.readiness.reason,
-      ],
-      nextSteps: [
-        hasRtpFundingBackedReleaseReviewPressure(context)
-          ? grantsRoutedRtpFundingReview
-            ? "Resolve the grants follow-through before treating the current packet as settled."
-            : "Resolve the funding-backed release-review pressure before treating the current packet as settled."
-          : context.packetSummary.recommendedReport
-          ? `Open /reports/${context.packetSummary.recommendedReport.id} to check whether the lead board packet is ready to release.`
-          : "Create and mature a packet before expecting release-review work.",
-        "Check packet freshness, cycle drift, and where each figure came from before board or public use.",
-      ],
-      evidence: [
-        rtpEvidenceLine(context, "Chapters", context.counts.chapters, ASSISTANT_READ_SUBJECTS.rtpChapters),
-        rtpEvidenceLine(context, "Linked projects", context.counts.linkedProjects, ASSISTANT_READ_SUBJECTS.rtpLinkedProjects),
-        `Packet reports: ${context.packetSummary.linkedReportCount}`,
-      ],
-      quickLinks: buildAssistantOperations(context),
-    };
-  }
-
-  if (workflowId === "rtp-packet") {
-    return {
-      workflowId,
-      label,
-      title: `Report packet for ${context.rtpCycle.title}`,
-      summary: context.packetSummary.recommendedReport
-        ? cyclePacketWorkPosture === "generate"
-          ? `${context.rtpCycle.title} currently needs generate work before release-review work, and the lead packet is ${context.packetSummary.recommendedReport.title ?? "its lead board packet"}.`
-          : cyclePacketWorkPosture === "refresh"
-            ? `${context.rtpCycle.title} currently points first to ${context.packetSummary.recommendedReport.title ?? "its lead board packet"}, which still needs refresh before release-review work.`
-            : hasRtpFundingBackedReleaseReviewPressure(context)
-              ? `${context.rtpCycle.title} currently points first to ${context.packetSummary.recommendedReport.title ?? "its lead board packet"}, which is current but still under ${grantsRoutedRtpFundingReview ? "grants follow-through" : "funding-backed release-review pressure"}.`
-              : `${context.rtpCycle.title} currently points first to ${context.packetSummary.recommendedReport.title ?? "its lead board packet"}, which is materially current for release-review work.`
-        : `${context.rtpCycle.title} does not yet have a linked RTP board packet, so the packet trail still needs to be established.`,
-      findings: [
-        `${context.packetSummary.linkedReportCount} linked packet${context.packetSummary.linkedReportCount === 1 ? "" : "s"}, ${context.packetSummary.refreshRecommendedCount} needing refresh, ${context.packetSummary.noPacketCount} with no generated artifact.`,
-        hasRtpFundingBackedReleaseReviewPressure(context)
-          ? rtpFundingReviewPressure
-          : context.packetSummary.recommendedReport
-          ? context.packetSummary.recommendedReport.packetFreshness.detail
-          : "No linked packet record is available to refresh or review yet.",
-        context.operationsSummary.nextCommand
-          ? `Workspace queue pressure: ${context.operationsSummary.nextCommand.title}. ${context.operationsSummary.nextCommand.detail}`
-          : queueNotice(context.operationsSummary) ?? "No broader workspace queue pressure is currently outranking this RTP cycle from the current snapshot.",
-      ],
-      nextSteps: [
-        hasRtpFundingBackedReleaseReviewPressure(context)
-          ? grantsRoutedRtpFundingReview
-            ? "Work the grants follow-through before treating this packet as settled."
-            : "Work the funding side of the release review before treating this packet as settled."
-          : context.packetSummary.recommendedReport
-          ? `Open /reports/${context.packetSummary.recommendedReport.id} to act on this RTP packet.`
-          : "Create or attach the first RTP board packet before treating this cycle as packet-ready.",
-        context.readiness.ready
-          ? "Once the packets are current, keep chapter workflow and project linkage aligned with the current cycle phase."
-          : context.readiness.nextSteps[0] ?? "Tighten the missing cycle setup before building more packet surface area.",
-      ],
-      evidence: [
-        rtpEvidenceLine(context, "Chapters", context.counts.chapters, ASSISTANT_READ_SUBJECTS.rtpChapters),
-        rtpEvidenceLine(context, "Linked projects", context.counts.linkedProjects, ASSISTANT_READ_SUBJECTS.rtpLinkedProjects),
-        rtpEvidenceLine(context, "Engagement campaigns", context.counts.engagementCampaigns, ASSISTANT_READ_SUBJECTS.engagementCampaigns),
-      ],
-      quickLinks: buildAssistantOperations(context),
-    };
-  }
-
-  return {
+  const { posture, packetLines, step } = rtpCycleState(context);
+  const { packetSummary, readiness, rtpCycle } = context;
+  const report = packetSummary.recommendedReport;
+  const answers: Record<string, { title: string; summary: string }> = {
+    "rtp-packet-generate": {
+      title: `First board packet for ${rtpCycle.title}`,
+      summary: posture === null
+        ? packetLines[0]
+        : posture === "generate" ? "This cycle has no finished board packet." : "This cycle already has a board packet.",
+    },
+    "rtp-packet-refresh": {
+      title: `Board packet update for ${rtpCycle.title}`,
+      summary: posture === null || packetSummary.linkedReportCount === 0
+        ? packetLines[0]
+        : packetSummary.refreshRecommendedCount > 0
+          ? `${pluralize(packetSummary.refreshRecommendedCount, "board packet")} ${packetSummary.refreshRecommendedCount === 1 ? "is" : "are"} out of date.`
+          : "No board packet is out of date.",
+    },
+    "rtp-packet-release": {
+      title: `Release check for ${rtpCycle.title}`,
+      summary: posture === null
+        ? packetLines[0]
+        : posture !== "release"
+          ? "The board packet is not ready for release."
+          : rtpFundingStep(context)?.detail ?? "The board packet is current. Review it before release.",
+    },
+    "rtp-packet": { title: `Board packet for ${rtpCycle.title}`, summary: packetLines[0] },
+  };
+  const answer = answers[workflowId];
+  const evidence = [
+    rtpEvidenceLine(context, "Chapters", context.counts.chapters, ASSISTANT_READ_SUBJECTS.rtpChapters),
+    rtpEvidenceLine(context, "Linked projects", context.counts.linkedProjects, ASSISTANT_READ_SUBJECTS.rtpLinkedProjects),
+  ];
+  const shared = {
     workflowId,
-    label,
-    title: `RTP brief: ${context.rtpCycle.title}`,
-    summary: `${context.rtpCycle.title} is currently ${context.rtpCycle.status}, ${context.readiness.label.toLowerCase()}, and ${context.workflow.label.toLowerCase()}.`,
+    label: findAssistantAction(context.kind, workflowId)?.label ?? "RTP brief",
+    nextSteps: [stepLink(step)],
+    quickLinks: buildAssistantOperations(context),
+  };
+  if (answer) {
+    return {
+      ...shared,
+      ...answer,
+      findings: [
+        ...packetLines,
+        ...(report && posture !== null ? [report.packetFreshness.detail] : []),
+        ...(readiness.ready ? [] : [readiness.reason]),
+      ].filter((line) => line !== answer.summary),
+      evidence,
+    };
+  }
+  return {
+    ...shared,
+    title: rtpCycle.title,
+    summary: `${sentenceCase(words(rtpCycle.status))}. ${readiness.label}.`,
     findings: [
-      context.rtpCycle.summary || "The RTP cycle record does not yet carry a strong summary narrative.",
-      describeRtpChapterScope(context),
+      ...(rtpCycle.summary ? [rtpCycle.summary] : []),
+      describeRtpChapterProgress(context),
       ...rtpFinancialElementLines(context),
-      context.operationsSummary.nextCommand
-        ? `Workspace next command: ${context.operationsSummary.nextCommand.title}.`
-        : context.packetSummary.recommendedReport
-          ? `Suggested packet: ${context.packetSummary.recommendedReport.title ?? "board packet"}.`
-          : queueNotice(context.operationsSummary) ?? "Nothing in the queue and no packet to work on beyond the cycle record itself.",
-    ],
-    nextSteps: [
-      context.readiness.ready
-        ? "Work the project list, engagement, and packet review from this cycle."
-        : `Close the remaining ${context.readiness.totalCheckCount - context.readiness.readyCheckCount} setup gap${context.readiness.totalCheckCount - context.readiness.readyCheckCount === 1 ? "" : "s"} before treating this cycle as fully review-ready.`,
-      context.packetSummary.linkedReportCount > 0
-        ? "Keep RTP packet freshness aligned with chapter and project changes as the cycle moves phases."
-        : "Create the first board packet once the cycle basis is clean enough to support it.",
+      ...packetLines,
+      ...(readiness.ready ? [] : [readiness.reason]),
     ],
     evidence: [
-      `Geography: ${context.rtpCycle.geographyLabel ?? "Missing"}`,
-      `Horizon: ${context.rtpCycle.horizonStartYear ?? "?"}–${context.rtpCycle.horizonEndYear ?? "?"}`,
-      `Updated: ${formatDateTime(context.rtpCycle.updatedAt)}`,
+      ...(rtpCycle.geographyLabel ? [`Area: ${rtpCycle.geographyLabel}`] : []),
+      ...(rtpCycle.horizonStartYear && rtpCycle.horizonEndYear ? [`Years: ${rtpCycle.horizonStartYear} to ${rtpCycle.horizonEndYear}`] : []),
+      `Updated ${formatDateTime(rtpCycle.updatedAt)}`,
     ],
-    quickLinks: buildAssistantOperations(context),
   };
 }
 
 function buildPlanResponse(context: PlanAssistantContext, workflowId: string): AssistantResponse {
-  const label = findAssistantAction(context.kind, workflowId)?.label ?? "Plan brief";
-
-  if (workflowId === "plan-gaps") {
-    return {
-      workflowId,
-      label,
-      title: `Plan gaps: ${context.plan.title}`,
-      summary: `${context.plan.title} is currently ${context.readiness.label.toLowerCase()}, with ${context.readiness.missingCheckCount} explicit gap${context.readiness.missingCheckCount === 1 ? "" : "s"} still visible in the record-driven setup check.` ,
-      findings: [
-        context.readiness.reason,
-        context.readiness.missingCheckLabels.length > 0
-          ? `Missing basis: ${context.readiness.missingCheckLabels.join(", ")}.`
-          : "No explicit setup gaps are currently flagged on this plan.",
-        context.operationsSummary.nextCommand
-          ? `Workspace queue pressure: ${context.operationsSummary.nextCommand.title}. ${context.operationsSummary.nextCommand.detail}`
-          : queueNotice(context.operationsSummary) ?? "No broader workspace queue pressure is currently outranking this plan from the current snapshot.",
-      ],
-      nextSteps: [
-        context.readiness.nextSteps[0] ?? "Tighten the missing plan basis before treating this as handoff-ready.",
-        context.linkageCounts.reports > 0 ? "Recheck linked reports after the missing basis is closed." : "Create or attach a report only after the plan basis is less thin.",
-      ],
-      evidence: [
-        `Scenarios: ${context.linkageCounts.scenarios}`,
-        `Campaigns: ${context.linkageCounts.engagementCampaigns}`,
-        `Reports: ${context.linkageCounts.reports}`,
-      ],
-      quickLinks: buildAssistantOperations(context),
-    };
-  }
-
+  const { plan, project, readiness } = context;
+  const gapLine = planGapLine(context);
+  const linkedLine = planLinkedLine(context);
+  const isGaps = workflowId === "plan-gaps";
   return {
     workflowId,
-    label,
-    title: `Plan brief: ${context.plan.title}`,
-    summary: `${context.plan.title} is currently ${context.plan.status}, ${context.readiness.label.toLowerCase()}, and ${context.workflow.label.toLowerCase()}.`,
-    findings: [
-      context.plan.summary || "The plan record does not yet carry a strong summary narrative.",
-      context.artifactCoverage.detail,
-      context.operationsSummary.nextCommand
-        ? `Workspace next command: ${context.operationsSummary.nextCommand.title}.`
-        : queueNotice(context.operationsSummary) ?? "Workspace command queue is currently clear from this snapshot.",
-    ],
-    nextSteps: [
-      context.readiness.missingCheckCount > 0
-        ? `Close the remaining ${context.readiness.missingCheckCount} setup gap${context.readiness.missingCheckCount === 1 ? "" : "s"} before treating the plan as review-ready.`
-        : "Use the current plan basis to drive the next packet, scenario, or engagement move.",
-      context.project ? `Keep ${context.project.name} as the project that actually delivers this plan.` : "Attach a project if this plan should drive reporting or delivery controls.",
-    ],
-    evidence: [
-      `Plan type: ${context.plan.planType}`,
-      `Geography: ${context.plan.geographyLabel ?? "Missing"}`,
-      `Horizon year: ${context.plan.horizonYear ?? "Missing"}`,
-    ],
+    label: findAssistantAction(context.kind, workflowId)?.label ?? "Plan brief",
+    title: isGaps ? `What ${plan.title} is missing` : plan.title,
+    summary: isGaps ? gapLine : `${sentenceCase(words(plan.status))}. ${readiness.label}.`,
+    findings: isGaps
+      // What to do about each missing item, one line each.
+      ? planChecklistFailure(context) ? [] : readiness.nextSteps
+      : [
+          ...(plan.summary ? [plan.summary] : []),
+          gapLine,
+          project ? `Primary project: ${project.name}.` : "No primary project is linked.",
+          ...(linkedLine ? [linkedLine] : []),
+        ],
+    nextSteps: [stepLink(planStep(context))],
+    evidence: isGaps
+      ? []
+      : [
+          ...(plan.geographyLabel ? [`Area: ${plan.geographyLabel}`] : []),
+          ...(plan.horizonYear ? [`Target year: ${plan.horizonYear}`] : []),
+        ],
     quickLinks: buildAssistantOperations(context),
   };
 }
@@ -1943,65 +1738,30 @@ function buildProgramResponse(context: ProgramAssistantContext, workflowId: stri
 }
 
 function buildScenarioResponse(context: ScenarioAssistantContext, workflowId: string): AssistantResponse {
-  const label = findAssistantAction(context.kind, workflowId)?.label ?? "Scenario compare";
-
-  if (workflowId === "scenario-handoff") {
-    return {
-      workflowId,
-      label,
-      title: `Handoff readiness for ${context.scenarioSet.title}`,
-      summary: `${context.comparisonSummary.readyAlternatives} of ${context.comparisonSummary.totalAlternatives} alternatives are currently ready for a serious baseline-linked handoff into Analysis Studio or reporting.`,
-      findings: [
-        context.baselineEntry
-          ? `Baseline registered: ${context.baselineEntry.label}${context.baselineEntry.attachedRunId ? " with attached run evidence" : " but still missing a run attachment"}.`
-          : "No baseline entry is registered yet, so the handoff cannot be complete.",
-        context.comparisonBoard.length > 0
-          ? `${pluralize(context.comparisonBoard.length, "comparison-ready alternative")} can already open with explicit baseline pairing.`
-          : "No comparison-ready alternatives are visible yet.",
-        context.linkedReports.length > 0
-          ? `${pluralize(context.linkedReports.length, "linked report")} already touch this scenario set's evidence chain.`
-          : "No linked reports are currently carrying this scenario set forward.",
-      ],
-      nextSteps: [
-        context.comparisonSummary.readyAlternatives > 0
-          ? "Open a ready alternative in Analysis Studio and preserve the baseline pairing for the next review cycle."
-          : "Attach distinct runs to baseline and at least one alternative before expecting a meaningful handoff.",
-        context.linkedReports.some((report) => report.comparisonReady)
-          ? "Use the comparison-ready report linkages as the first downstream packet candidates."
-          : "Create a report only after the baseline-versus-alternative evidence is explicit and stable.",
-      ],
-      evidence: [
-        `Baseline present: ${context.baselineEntry ? "yes" : "no"}`,
-        `Ready alternatives: ${context.comparisonSummary.readyAlternatives}`,
-        `Linked reports: ${context.linkedReports.length}`,
-      ],
-    };
-  }
-
-  const topCard = context.comparisonBoard[0] ?? null;
+  const { baselineLine, readyLine, compareLines, step } = scenarioState(context);
+  const { scenarioSet, linkedReports } = context;
+  const reportsFailure = readFailure(context, ASSISTANT_READ_SUBJECTS.linkedReports);
+  const isHandoff = workflowId === "scenario-handoff";
+  const summary = isHandoff ? readyLine : compareLines[0] ?? (baselineLine === null ? readyLine : "Nothing can be compared yet.");
   return {
     workflowId,
-    label,
-    title: `Scenario comparison brief: ${context.scenarioSet.title}`,
-    summary: topCard
-      ? `${topCard.candidateLabel} currently reads as the strongest ready comparison against ${topCard.baselineLabel}, with ${topCard.changedMetricCount} headline/supporting metrics moving.`
-      : `This scenario set is not comparison-ready yet because baseline or alternative run evidence is still missing or duplicated.`,
+    label: findAssistantAction(context.kind, workflowId)?.label ?? "Scenario compare",
+    title: isHandoff ? `Is ${scenarioSet.title} ready to report?` : `Scenario comparison for ${scenarioSet.title}`,
+    summary,
     findings: [
-      context.scenarioSet.planningQuestion || "No planning question is currently recorded for the scenario set.",
-      topCard
-        ? `${topCard.candidateLabel} vs ${topCard.baselineLabel}: ${topCard.headlineMetrics.map((metric) => `${metric.label} ${metric.deltaLabel}`).join(" · ")}.`
-        : "No comparison card is available to summarize yet.",
-      `${context.comparisonSummary.readyAlternatives}/${context.comparisonSummary.totalAlternatives} alternatives are ready for evidence-backed comparison.`,
-    ],
-    nextSteps: [
-      topCard ? `Open ${topCard.candidateLabel} in Analysis Studio to inspect the delta board with the baseline pinned.` : "Attach distinct baseline and alternative runs before trying to interpret scenario movement.",
-      "Keep scenario assumptions attached to entries rather than burying them in narrative prose.",
-    ],
-    evidence: [
-      `Baseline entry: ${context.baselineEntry?.label ?? "Missing"}`,
-      `Comparison cards: ${context.comparisonBoard.length}`,
-      `Linked reports: ${context.linkedReports.length}`,
-    ],
+      ...(isHandoff ? [] : compareLines.slice(1, 3)),
+      ...(compareLines.length === 0 && baselineLine !== null ? [step.detail] : []),
+      baselineLine,
+      readyLine,
+      !isHandoff ? null : reportsFailure
+        ? unknownBecauseUnread(reportsFailure, "the reports linked to this scenario set")
+        : linkedReports.length > 0
+          ? `Linked reports: ${linkedReports.slice(0, 3).map((report) => report.title).join(", ")}${linkedReports.length > 3 ? ` and ${linkedReports.length - 3} more` : ""}.`
+          : "No reports are linked.",
+    ].filter((line): line is string => Boolean(line) && line !== summary),
+    nextSteps: [stepLink(step)],
+    evidence: [],
+    quickLinks: buildAssistantOperations(context),
   };
 }
 
@@ -2036,7 +1796,6 @@ function buildScenarioResponse(context: ScenarioAssistantContext, workflowId: st
  */
 function buildModelFirstRunResponse(context: ModelAssistantContext, workflowId: string): AssistantResponse {
   const label = findAssistantAction(context.kind, workflowId)?.label ?? "Launch plan";
-  const launcherHref = `/models/${context.model.id}`;
   const offeredEngines = MANAGED_RUN_MODE_DEFINITIONS.filter(
     (definition) => definition.availability !== "prototype"
   );
@@ -2045,324 +1804,167 @@ function buildModelFirstRunResponse(context: ModelAssistantContext, workflowId: 
     workflowId,
     label,
     title: `Plan the first run of ${context.model.title}`,
-    summary:
-      "This model has no recorded runs yet. A first run is three choices: where (the study area), how (the engine), and at what resolution (the zone geography). Every one of them is yours to make on the launcher. This walkthrough explains each choice in the launcher's own words; it creates and launches nothing.",
+    summary: "This model has not been run. A first run takes three choices, and you make each one on the model page.",
     findings: [
-      "STUDY AREA: where the run looks. OpenPlan never assumes your geography: you pick your own county, city, or region through the study area picker on the launcher, and the analysis covers exactly what you picked. A study area inherited from a project says where it came from on the launcher itself.",
+      "Study area: pick your own county, city or region. The run covers exactly what you pick.",
       ...offeredEngines.map(
         (definition) =>
-          `ENGINE (${definition.label}): ${definition.summaryDetail} ${definition.runtimeExpectation} Caveat: ${definition.caveatSummary}`
+          `Engine, ${definition.label}: ${definition.summaryDetail} ${definition.runtimeExpectation} Limit: ${definition.caveatSummary}`
       ),
-      `ZONE GEOGRAPHY: how finely the study area is divided (census tracts by default, block groups about three times finer, offered for Fast Screening runs). Resolution decides what a run's results can later be tested against: ${LINK_VALIDATION_NOT_SUPPORTED_CAVEAT}`,
-      context.readiness.reason,
+      `Zones: census tracts by default. Fast Screening can also use block groups, which are about three times finer. ${LINK_VALIDATION_NOT_SUPPORTED_CAVEAT}`,
     ],
     nextSteps: [
-      `Open the launcher at ${launcherHref}, pick the study area, choose an engine, and press launch yourself. The copilot does not create runs, so nothing happens until you do.`,
-      context.scenarioEntryOptions.length > 0
-        ? "Choose a scenario entry with explicit assumptions so the first run has a traceable planning frame."
-        : "A scenario set is optional for a first run; you can attach one later so execution evidence does not float free of planning context.",
+      `Open ${replyLink(context.model.title, `/models/${context.model.id}`)}, make the three choices and press launch yourself. Planner Agent does not start runs.`,
     ],
-    evidence: [
-      `Recorded runs: ${context.recentModelRuns.length}`,
-      `Readiness checks passed: ${context.readiness.readyCheckCount}/${context.readiness.totalCheckCount}`,
-      `Engines offered by the launcher registry: ${offeredEngines.map((definition) => definition.label).join(", ")}`,
-    ],
-    caution:
-      "Every engine's caveat above is quoted from the launcher itself. Repeat it with any result. A completed first run is working material for screening, not a calibrated forecast.",
+    evidence: [],
+    caution: "A first run is for screening. It is not a calibrated forecast.",
     quickLinks: buildAssistantOperations(context),
   };
 }
 
 function buildModelResponse(context: ModelAssistantContext, workflowId: string): AssistantResponse {
-  const label = findAssistantAction(context.kind, workflowId)?.label ?? "Model readiness";
-
   if (
     workflowId === "model-first-run" ||
-    (workflowId === "model-launch" && context.recentModelRuns.length === 0 && !context.schemaPending)
+    (workflowId === "model-launch"
+      && context.recentModelRuns.length === 0
+      && !context.schemaPending
+      && !readFailure(context, ASSISTANT_READ_SUBJECTS.modelRuns))
   ) {
     return buildModelFirstRunResponse(context, workflowId);
   }
 
-  if (workflowId === "model-launch") {
-    return {
-      workflowId,
-      label,
-      title: `Recommended next launch step for ${context.model.title}`,
-      summary: `${context.workflow.label}. The safest useful next move is to tighten missing readiness checks first, then launch or validate against the most explicit scenario evidence already linked to the model.`,
-      findings: [
-        context.workflow.reason,
-        context.launchTemplate.queryText
-          ? "A default query template already exists in the model configuration."
-          : "No default query template is stored in the model configuration yet.",
-        context.launchTemplate.corridorGeojson
-          ? "A corridor geometry template is already embedded for launch scaffolding."
-          : "No corridor geometry template is embedded yet, so launch inputs still need manual assembly.",
-      ],
-      nextSteps: [
-        context.readiness.missingCheckCount > 0
-          ? `Close the remaining ${context.readiness.missingCheckCount} readiness gap${context.readiness.missingCheckCount === 1 ? "" : "s"} before treating this as a stable execution surface.`
-          : "The readiness board is green enough to move into a controlled validation or pilot run.",
-        context.scenarioEntryOptions.length > 0
-          ? "Choose a scenario entry with explicit assumptions so the launch has a traceable planning frame."
-          : "Attach a scenario set or scenario entries so execution evidence does not float free of planning context.",
-      ],
-      evidence: [
-        `Recent model runs: ${context.recentModelRuns.length}`,
-        `Scenario options: ${context.scenarioEntryOptions.length}`,
-        `Readiness checks passed: ${context.readiness.readyCheckCount}/${context.readiness.totalCheckCount}`,
-      ],
-      caution: "A green light here means you are ready to launch, not that the result is scientifically valid or production-grade model certification.",
-    };
-  }
-
+  const { checksLine, missingLine, runLine, step } = modelState(context);
+  const isLaunch = workflowId === "model-launch";
   return {
     workflowId,
-    label,
-    title: `Model readiness: ${context.model.title}`,
-    summary: `${context.readiness.label}. The model currently passes ${context.readiness.readyCheckCount} of ${context.readiness.totalCheckCount} readiness checks and ${context.workflow.label.toLowerCase()}.`,
-    findings: [
-      context.readiness.reason,
-      context.workflow.reason,
-      context.readiness.checks.filter((check) => !check.ready).length > 0
-        ? `Missing checks: ${context.readiness.checks.filter((check) => !check.ready).map((check) => check.label).join(", ")}.`
-        : "No readiness gaps are currently flagged by the record-driven check set.",
-    ],
-    nextSteps: [
-      context.readiness.missingCheckCount > 0
-        ? "Resolve the missing readiness checks before expanding downstream dependence on this model."
-        : "Keep the current readiness by recording validation and run evidence as it happens.",
-      context.schemaPending
-        ? "Apply the pending model-run schema before depending on execution history inside this view."
-        : "Use recent model runs plus explicit links to keep provenance tight.",
-    ],
-    evidence: [
-      `Linked plans: ${context.linkageCounts.plans}`,
-      `Linked datasets: ${context.linkageCounts.datasets}`,
-      `Linked reports: ${context.linkageCounts.reports}`,
-    ],
-  };
-}
-
-function buildReportResponse(context: ReportAssistantContext, workflowId: string): AssistantResponse {
-  const label =
-    findAssistantAction(context.kind, workflowId)?.label ??
-    (context.kind === "rtp_packet_report" ? "RTP packet audit" : "Report audit");
-  const holdCount = context.runAudit.filter((item) => item.gate.decision !== "PASS").length;
-  const packetFreshness = getReportPacketFreshness({
-    latestArtifactKind: context.report.latestArtifactKind,
-    generatedAt: context.report.generatedAt,
-    updatedAt: context.report.updatedAt,
-  });
-  const packetPosture = resolveRtpPacketWorkPostureFromFreshnessLabel(packetFreshness.label);
-
-  if (workflowId === "rtp-packet-generate") {
-    return {
-      workflowId,
-      label,
-      title: `First packet plan for ${context.report.title}`,
-      summary: `${context.report.title} still needs its first usable RTP board packet artifact. The main job now is confirming that the cycle basis, packet sections, and source runs are strong enough to justify generate work.`,
-      findings: [
-        context.rtpCycle ? `RTP cycle: ${context.rtpCycle.title} · ${context.rtpCycle.status}.` : null,
-        `Packet freshness: ${packetFreshness.label}. ${packetFreshness.detail}`,
-        context.sectionCount > 0
-          ? `${context.enabledSections} of ${context.sectionCount} packet sections are enabled on the record.`
-          : "No report sections are currently attached to this packet record.",
-        context.runs.length > 0
-          ? `${context.runs.length} linked run${context.runs.length === 1 ? " is" : "s are"} available to support the first artifact.`
-          : "No source runs are attached yet, so a first packet would have little behind it.",
-      ].filter(Boolean) as string[],
-      nextSteps: [
-        "Confirm the packet layout and section coverage before generating the first artifact.",
-        context.runs.length > 0
-          ? "Use the linked run summaries and cycle context as the minimum provenance basis for first generation."
-          : "Attach at least one defendable source run or equivalent basis before treating first generation as meaningful.",
-      ],
-      evidence: [
-        context.rtpCycle ? `RTP cycle: ${context.rtpCycle.id}` : null,
-        `Enabled sections: ${context.enabledSections}/${context.sectionCount}`,
-        `Linked runs: ${context.runs.length}`,
-        `Artifacts: ${context.artifactCount}`,
-      ].filter(Boolean) as string[],
-      quickLinks: buildAssistantOperations(context),
-    };
-  }
-
-  if (workflowId === "rtp-packet-refresh") {
-    return {
-      workflowId,
-      label,
-      title: `Refresh plan for ${context.report.title}`,
-      summary: `${context.report.title} already has a packet trail, but the current cycle or packet record changed after the last generation. Refresh work should verify what drifted before regenerating.`,
-      findings: [
-        context.rtpCycle ? `RTP cycle: ${context.rtpCycle.title} · ${context.rtpCycle.status}.` : null,
-        `Packet freshness: ${packetFreshness.label}. ${packetFreshness.detail}`,
-        context.latestArtifact
-          ? `Latest artifact generated ${formatDateTime(context.latestArtifact.generatedAt)}.`
-          : "No previous artifact is attached, so this behaves more like first-packet generation than a true refresh.",
-        `${context.runAudit.length} run-audit entries are attached, with ${holdCount} non-pass gate decision${holdCount === 1 ? "" : "s"}.`,
-      ].filter(Boolean) as string[],
-      nextSteps: [
-        "Review cycle drift, enabled sections, and packet basis before regenerating the artifact.",
-        holdCount > 0
-          ? "Clear or explicitly acknowledge held audit items before refreshing the packet."
-          : "Once drift is understood, regenerate the packet from current cycle state.",
-      ],
-      evidence: [
-        context.rtpCycle ? `RTP cycle updated: ${formatDateTime(context.rtpCycle.updatedAt)}` : null,
-        `Latest artifact kind: ${context.report.latestArtifactKind ?? "None"}`,
-        `Run-audit rows: ${context.runAudit.length}`,
-      ].filter(Boolean) as string[],
-      quickLinks: buildAssistantOperations(context),
-    };
-  }
-
-  if (workflowId === "report-release" || workflowId === "rtp-packet-release") {
-    return {
-      workflowId,
-      label,
-      title: `Release check for ${context.report.title}`,
-      summary: context.latestArtifact
-        ? context.rtpCycle
-          ? `${context.report.title} is an RTP-linked packet for ${context.rtpCycle.title}, and release confidence still depends on packet freshness, cycle drift, the run audit, and unresolved gate holds attached inside artifact metadata.`
-          : `${context.report.title} has a generated ${context.latestArtifact.artifactKind} artifact, but release confidence still depends on the run audit, source context, and any unresolved gate holds attached inside that artifact metadata.`
-        : `${context.report.title} is not release-ready yet because no generated artifact exists to review.`,
-      findings: [
-        context.rtpCycle ? `RTP cycle: ${context.rtpCycle.title} · ${context.rtpCycle.status}.` : null,
-        context.rtpCycle ? `Packet freshness: ${packetFreshness.label}. ${packetFreshness.detail}` : null,
-        context.latestArtifact
-          ? `Latest artifact generated ${formatDateTime(context.latestArtifact.generatedAt)}.`
-          : "No artifact has been generated yet.",
-        `${context.runAudit.length} run-audit entries are attached, with ${holdCount} non-pass gate decision${holdCount === 1 ? "" : "s"}.`,
-        context.sourceContext
-          ? `Source snapshot includes ${String(context.sourceContext.linkedRunCount ?? context.runs.length)} linked runs and ${String(context.sourceContext.decisionCount ?? 0)} decisions.`
-          : "No structured sourceContext payload was captured on the latest artifact.",
-      ].filter(Boolean) as string[],
-      nextSteps: [
-        context.latestArtifact ? "Review the latest artifact rather than the draft record alone before sharing anything." : "Generate an artifact first so there is a stable packet to review.",
-        context.rtpCycle && packetPosture === "refresh"
-          ? "Refresh this RTP packet from current cycle state before treating it as ready for release-review work."
-          : null,
-        holdCount > 0
-          ? "Clear or explicitly acknowledge the held run-audit items before external release."
-          : "Verify citations and narrative accuracy even though the current audit trail is materially cleaner.",
-      ].filter(Boolean) as string[],
-      evidence: [
-        context.rtpCycle ? `RTP cycle: ${context.rtpCycle.id}` : null,
-        `Linked runs: ${context.runs.length}`,
-        `Enabled sections: ${context.enabledSections}/${context.sectionCount}`,
-        `Artifacts: ${context.artifactCount}`,
-      ].filter(Boolean) as string[],
-      caution: "A generated packet is not self-certifying; release still requires human verification of claims, citations, and policy-sensitive framing.",
-      quickLinks: buildAssistantOperations(context),
-    };
-  }
-
-  return {
-    workflowId,
-    label,
-    title: `${context.kind === "rtp_packet_report" ? "RTP packet audit" : "Report audit"}: ${context.report.title}`,
-    summary: `${context.report.title} is grounded on ${pluralize(context.runs.length, "linked run")}, ${pluralize(context.enabledSections, "enabled section")}, and ${pluralize(context.artifactCount, "generated artifact")}.`,
-    findings: [
-      context.rtpCycle ? `RTP cycle: ${context.rtpCycle.title} · ${context.rtpCycle.status} · ${packetFreshness.label}.` : null,
-      context.project ? `Project: ${context.project.name}.` : "No project is attached to this report.",
-      context.runs.length > 0
-        ? `Source runs: ${context.runs.slice(0, 3).map((run) => run.title).join(" · ")}.`
-        : "No source runs are attached to the report.",
-      context.engagementCampaign
-        ? `Engagement linkage is active through ${context.engagementCampaign.title}.`
-        : "No engagement linkage is visible through the report sections.",
-    ].filter(Boolean) as string[],
-    nextSteps: [
-      context.rtpCycle && packetPosture !== "release"
-        ? "Refresh this RTP packet from current cycle state before externalizing it."
-        : null,
-      context.runs.length > 0 ? "Cross-check the linked run summaries against the packet storyline." : "Attach source runs before treating the report as backed by analysis.",
-      context.latestArtifact ? "Audit the latest artifact metadata rather than only the report record fields." : "Generate the first artifact to create a real review object.",
-    ].filter(Boolean) as string[],
-    evidence: [
-      `Report type: ${context.report.reportType}`,
-      context.rtpCycle ? `RTP cycle updated: ${formatDateTime(context.rtpCycle.updatedAt)}` : null,
-      `Latest artifact kind: ${context.report.latestArtifactKind ?? "None"}`,
-      `Run-audit rows: ${context.runAudit.length}`,
-    ].filter(Boolean) as string[],
+    label: findAssistantAction(context.kind, workflowId)?.label ?? "Model readiness",
+    title: isLaunch ? `Next run of ${context.model.title}` : `Is ${context.model.title} ready?`,
+    summary: checksLine,
+    findings: [missingLine, runLine].filter((line): line is string => Boolean(line)),
+    nextSteps: [stepLink(step)],
+    evidence: [],
+    caution: "Passing the setup checks does not show that the model's results are accurate.",
     quickLinks: buildAssistantOperations(context),
   };
 }
 
+function buildReportResponse(context: ReportAssistantContext, workflowId: string): AssistantResponse {
+  const { report, rtpCycle, project, engagementCampaign } = context;
+  const { fileLine, freshness, holdCount, holdLine, posture, runsLine, sectionsLine, step } = reportState(context);
+  // Runs and their checks that could not be read leave no failed check to count, which is not a pass.
+  const releaseUnread = holdCount === 0
+    ? readFailure(context, ASSISTANT_READ_SUBJECTS.reportRunLinks, ASSISTANT_READ_SUBJECTS.reportRuns, ASSISTANT_READ_SUBJECTS.reportArtifacts)
+    : null;
+  const isRelease = workflowId === "report-release" || workflowId === "rtp-packet-release";
+  const cycleLine = rtpCycle ? `RTP cycle: ${rtpCycle.title}, ${words(rtpCycle.status)}.` : null;
+  const shared = {
+    workflowId,
+    label:
+      findAssistantAction(context.kind, workflowId)?.label ??
+      (context.kind === "rtp_packet_report" ? "RTP packet audit" : "Report audit"),
+    nextSteps: [stepLink(step)],
+    evidence: [],
+    quickLinks: buildAssistantOperations(context),
+  };
+  const lines = (...items: Array<string | null>) => items.filter((item): item is string => Boolean(item));
+
+  if (workflowId === "rtp-packet-generate") {
+    return {
+      ...shared,
+      title: `First file for ${report.title}`,
+      summary: posture === "generate" ? "No file has been generated from this report." : fileLine,
+      findings: lines(sectionsLine, runsLine, cycleLine),
+    };
+  }
+  if (workflowId === "rtp-packet-refresh") {
+    return {
+      ...shared,
+      title: `Is ${report.title} up to date?`,
+      summary: freshness.detail,
+      findings: lines(fileLine, holdLine, cycleLine),
+    };
+  }
+  if (isRelease) {
+    return {
+      ...shared,
+      title: `Release check for ${report.title}`,
+      summary: posture === "release" && holdCount === 0 && !releaseUnread
+        ? "The latest file is current. Review it before release."
+        : posture === "release" && releaseUnread
+          ? unknownBecauseUnread(releaseUnread, "whether this report is ready for release")
+          : "Not ready for release.",
+      findings: lines(posture === "generate" ? null : freshness.detail, fileLine, holdLine, runsLine, cycleLine),
+      caution: "A person must check the claims, citations and policy wording before release.",
+    };
+  }
+  return {
+    ...shared,
+    title: `What ${report.title} is based on`,
+    summary: runsLine,
+    findings: lines(
+      sectionsLine,
+      fileLine,
+      holdLine,
+      cycleLine,
+      project ? `Project: ${project.name}.` : null,
+      engagementCampaign ? `Engagement campaign: ${engagementCampaign.title}.` : null
+    ),
+  };
+}
+
 function buildRunResponse(context: RunAssistantContext, workflowId: string): AssistantResponse {
-  const label = findAssistantAction(context.kind, workflowId)?.label ?? "Run brief";
+  const { baselineRun, run } = context;
+  const shared = {
+    workflowId,
+    label: findAssistantAction(context.kind, workflowId)?.label ?? "Run brief",
+    evidence: [`Created ${formatDateTime(run.createdAt)}`, ...(run.queryText ? [`Question: ${run.queryText}`] : [])],
+    quickLinks: buildAssistantOperations(context),
+  };
+  const openStep = `Open the run in ${replyLink("Analysis Studio", buildAnalysisHref(run.id, baselineRun?.id ?? null))}.`;
 
   if (workflowId === "run-compare") {
-    const deltas = context.baselineRun ? buildMetricDeltas(context.run.metrics, context.baselineRun.metrics) : [];
+    const deltas = baselineRun ? buildMetricDeltas(run.metrics, baselineRun.metrics) : [];
     const headline = deltas.filter((delta) => ["overallScore", "accessibilityScore", "safetyScore", "equityScore"].includes(delta.key));
+    // "no change" IS A CLAIM, and it must not be made for a pair that cannot be
+    // subtracted. A delta is null either because one run has no value or
+    // because the two runs measured the same thing differently (a corridor
+    // screened against an ingested GTFS feed versus an OpenStreetMap stop
+    // tally), and reporting the second as unchanged tells a planner the
+    // opposite of the truth.
+    const change = (item: (typeof headline)[number]) =>
+      item.incomparable ? "not comparable" : item.delta === null ? "not measured" : item.delta > 0 ? `+${item.delta}` : `${item.delta}`;
     return {
-      workflowId,
-      label,
-      title: `Run comparison: ${context.run.title}`,
-      summary: context.baselineRun
-        // "flat" IS A CLAIM, and it must not be made for a pair that cannot be
-        // subtracted. A delta is null either because one run has no value or
-        // because the two runs measured the same thing differently (a corridor
-        // screened against an ingested GTFS feed versus an OpenStreetMap stop
-        // tally), and reporting the second as "flat" tells a planner the
-        // opposite of the truth.
-        ? `${context.run.title} is paired against ${context.baselineRun.title}. The most useful read is the headline score movement: ${headline.map((item) => `${item.label} ${item.incomparable ? "not comparable" : item.delta === null ? "not measured" : item.delta > 0 ? `+${item.delta}` : `${item.delta}`}`).join(" · ")}.`
-        : `${context.run.title} does not currently have a baseline attached, so a score-delta comparison is not available yet.`,
+      ...shared,
+      title: `${run.title} compared with its baseline`,
+      summary: baselineRun
+        ? `Change from ${baselineRun.title}: ${headline.map((item) => `${item.label} ${change(item)}`).join(", ")}.`
+        : runFacts(context).at(-1) ?? "No baseline is attached.",
       findings: [
-        context.baselineRun ? `Baseline: ${context.baselineRun.title} captured ${formatDateTime(context.baselineRun.createdAt)}.` : "No baseline run is attached.",
-        context.baselineRun
-          ? headline.map((item) => `${item.label}: current ${item.current ?? "N/A"} vs baseline ${item.baseline ?? "N/A"}`).join(" · ")
-          : "Pin a baseline run from Analysis Studio or a scenario deep link to light up comparison mode.",
+        ...headline.map((item) => `${item.label}: ${item.current ?? "N/A"} now, ${item.baseline ?? "N/A"} in the baseline.`),
         // The refusal is a property of the PAIR, so the first reason covers all
         // of them. Spread rather than defaulted to "", because a caveat shown on
-        // every comparison is a caveat nobody reads — and an empty finding is a
+        // every comparison is a caveat nobody reads, and an empty finding is a
         // blank bullet.
         ...(deltas
           .map((delta) => delta.incomparableReason)
           .filter((reason): reason is string => Boolean(reason))
           .slice(0, 1)),
-        asString(context.run.metrics.confidence)
-          ? `Current run confidence: ${String(context.run.metrics.confidence)}.`
-          : "No explicit confidence label is stored on the current run.",
+        ...(asString(run.metrics.confidence) ? [`Confidence in this run: ${String(run.metrics.confidence)}.`] : []),
       ],
-      nextSteps: [
-        context.baselineRun ? "Read the comparison alongside the saved map settings before treating every difference as a design effect." : "Attach a baseline if you need a before/after or alternative comparison argument.",
-        "Keep exported narratives honest about source limitations and human-review requirements.",
-      ],
-      evidence: [
-        `Current run: ${context.run.id}`,
-        `Baseline run: ${context.baselineRun?.id ?? "None"}`,
-        `Created: ${formatDateTime(context.run.createdAt)}`,
-      ],
-      caution: "Score movement alone is not enough; the map settings, the filters applied, and source quality still matter when interpreting deltas.",
-      quickLinks: buildAssistantOperations(context),
+      nextSteps: [baselineRun ? openStep : `Pick a baseline in ${replyLink("Analysis Studio", buildAnalysisHref(run.id, null))}.`],
+      ...(baselineRun ? { caution: "Check that both runs used the same map settings, filters and sources before you call a change an effect." } : {}),
     };
   }
 
   return {
-    workflowId,
-    label,
-    title: `Run brief: ${context.run.title}`,
-    summary: `${context.run.title} currently reads as overall ${metricLabel(context.run.metrics, "overallScore")}, with accessibility ${metricLabel(context.run.metrics, "accessibilityScore")}, safety ${metricLabel(context.run.metrics, "safetyScore")}, and equity ${metricLabel(context.run.metrics, "equityScore")}.`,
+    ...shared,
+    title: run.title,
+    summary: runScoreLine(run.metrics),
     findings: [
-      context.run.summary || "No stored summary text is attached to this run.",
-      asString(context.run.metrics.confidence)
-        ? `Confidence label: ${String(context.run.metrics.confidence)}.`
-        : "The run does not expose an explicit confidence label in metrics.",
-      asString(context.run.metrics.transitAccessTier)
-        ? `Transit access tier: ${String(context.run.metrics.transitAccessTier)}.`
-        : "No explicit transit-access tier is stored on this run.",
+      ...runFacts(context),
+      ...(asString(run.metrics.transitAccessTier) ? [`Transit access: ${String(run.metrics.transitAccessTier)}.`] : []),
     ],
-    nextSteps: [
-      context.baselineRun ? "Use the compare workflow if you need to explain movement against a baseline." : "If this run will support a decision memo, attach a baseline or scenario context next.",
-      "Read the run narrative and check its sources before turning it into public-facing language.",
-    ],
-    evidence: [
-      `Created: ${formatDateTime(context.run.createdAt)}`,
-      context.run.queryText ? `Query: ${context.run.queryText}` : "No query text stored.",
-      `Workspace: ${context.workspace.name ?? "Current workspace"}`,
-    ],
-    quickLinks: buildAssistantOperations(context),
+    nextSteps: [openStep],
   };
 }
 
@@ -2439,7 +2041,7 @@ function buildGrantsLaneResponse(context: WorkspaceAssistantContext, workflowId:
   const awardDetail = awards && countList([[awards.activeSpending, "being spent"], [awards.riskFlagged, "flagged as at risk"]]);
   const undecided = opportunities ? opportunities.awaitingDecision + opportunities.overdueDecision : 0;
   const nextStep = lead && leadLine
-    ? `${isDecision ? "Decide pursue or skip on" : "Check"} ${replyLink(lead.title, leadHref)}.`
+    ? `${isDecision && lead.decisionState === "monitor" ? "Decide pursue or skip on" : "Check"} ${replyLink(lead.title, leadHref)}.`
     : undecided > 0
       ? `Decide pursue or skip on ${pluralize(undecided, "opportunity", "opportunities")} in ${replyLink("Grants", "/grants")}.`
       : `Add or review opportunities in ${replyLink("Grants", "/grants")}.`;

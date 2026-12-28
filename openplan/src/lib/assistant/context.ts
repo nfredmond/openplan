@@ -182,6 +182,7 @@ export const ASSISTANT_READ_SUBJECTS = {
   scenarioEntries: "scenario entries",
   attachedRuns: "the runs attached to these scenarios",
   reportRunLinks: "the runs attached to this report",
+  reportRuns: "the analysis runs behind this report",
   reportSections: "report sections",
   modelLinks: "model links",
   modelRuns: "model runs",
@@ -266,7 +267,7 @@ function requireAnchorRow<T>(subject: string, result: ReadResultLike): T | null 
     throw new AssistantContextUnreadableError(subject, readFailureMessage(result));
   }
 
-  return ((result?.data ?? null) as T | null) ?? null;
+  return (result?.data ?? null) as T | null;
 }
 
 /**
@@ -1662,7 +1663,8 @@ async function loadGrantsLaneSummary(
   ]);
 
   const opportunitiesResult = checkedAssistantOpportunities({
-    ...rawOpportunities,
+    data: rawOpportunities.data,
+    error: rawOpportunities.error,
     count: rawOpportunities.data?.length ?? null,
   });
   const opportunitiesFailed = laneReadFailed(reads, ASSISTANT_READ_SUBJECTS.fundingOpportunities, opportunitiesResult);
@@ -4039,7 +4041,7 @@ async function loadReportContext(
         .select("id, title, summary_text, created_at")
         .in("id", runIds)
     : { data: [], error: null };
-  reads.check("the analysis runs behind this report", runsResult);
+  reads.check(ASSISTANT_READ_SUBJECTS.reportRuns, runsResult);
 
   const typedReportRuns = (runsResult.data ?? []) as Array<{
     id: string;

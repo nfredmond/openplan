@@ -1176,7 +1176,7 @@ describe("workspace invoice award suggestions stay conservative", () => {
     ]);
     const window = summary.fullCommandQueue.find((row) => row.key === "funding-windows-closing");
     expect(window?.targetOpportunityId).toBe("current");
-    expect(window?.detail).toContain("1 window closes within 14 days. 1 internal decision is due within 14 days.");
+    expect(window?.detail).toContain("1 window closes within 14 days. 1 decision is due within 14 days.");
     expect(window?.detail).toContain("Winter routes");
     expect(window?.detail).not.toContain("2 open funding opportunities close");
   });
@@ -1222,7 +1222,7 @@ describe("workspace invoice award suggestions stay conservative", () => {
       transit: { readable: true, feeds: [], staleRefetchableFeed: null }, operationsSummary: summary,
     };
     const action = buildAssistantOperations({ ...context, operationsSummary: { ...summary, nextCommand: command ?? null } }).find((item) => item.id === "workspace-next-command");
-    expect(action?.reason).toContain("documented issuance");
+    expect(action?.reason).toContain("has award documents");
     expect(action?.reason).not.toContain("already marked awarded");
     const answer = buildAssistantResponse(context, "workspace-funding");
     expect(answer.summary).toContain("marked awarded, or with award documents,");

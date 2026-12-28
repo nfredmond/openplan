@@ -728,9 +728,10 @@ describe("loadAssistantContext", () => {
     expect(context.defaultModelingCountyRunId).toBe("county-run-1");
 
     const preview = buildAssistantPreview(context);
-    expect(preview.facts).toEqual(
-      expect.arrayContaining([expect.stringMatching(/Suggested cycle: 2027 RTP \(Packet current\)/i)])
-    );
+    expect(preview.operatorCue).toMatchObject({
+      title: "Review the board packet for 2027 RTP",
+      detail: "Every board packet is current.",
+    });
   });
 
   it("prefers latest artifact timing in RTP cycle packet posture", async () => {
@@ -754,9 +755,7 @@ describe("loadAssistantContext", () => {
     expect(context.defaultModelingCountyRunId).toBe("county-run-1");
 
     const preview = buildAssistantPreview(context);
-    expect(preview.facts).toEqual(
-      expect.arrayContaining([expect.stringMatching(/Suggested packet: 2027 RTP Packet \(Packet current\)/i)])
-    );
+    expect(preview.facts).toContain("2027 RTP Packet: Packet current.");
   });
 
   it.each([

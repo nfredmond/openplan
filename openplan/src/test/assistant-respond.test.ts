@@ -400,10 +400,10 @@ describe("assistant response builders", () => {
 
     const response = buildAssistantResponse(context, "run-compare");
 
-    expect(response.title).toContain("Run comparison");
+    expect(response.title).toBe("Protected bike lane concept compared with its baseline");
+    expect(response.summary).toContain("Change from Existing conditions:");
     expect(response.summary).toContain("+13");
-    expect(response.findings.join(" ")).toContain("Current run confidence");
-    expect(response.evidence.join(" ")).toContain("Baseline run");
+    expect(response.findings).toContain("Confidence in this run: medium.");
   });
 
   it("does not expose a score the shared presentation decision withheld", () => {
@@ -427,7 +427,7 @@ describe("assistant response builders", () => {
       baselineRun: null,
     };
     const response = buildAssistantResponse(context, "run-brief");
-    expect(response.summary).toContain("overall N/A");
+    expect(response.summary).toContain("Overall N/A");
     expect(response.summary).not.toMatch(/99|98|97|96/);
   });
 
