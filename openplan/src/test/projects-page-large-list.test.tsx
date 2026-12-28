@@ -1,5 +1,5 @@
 vi.mock("server-only", () => ({}));
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { ComponentPropsWithoutRef } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -262,6 +262,19 @@ describe("a workspace with 1,250 projects", () => {
     expect(screen.queryByRole("table")).toBeNull();
   });
 
+  it("submits a changed order with the search and status, and keeps a native GET button", async () => {
+    await renderPage({ status: "active", q: "Street" });
+    const form = screen.getByRole("search") as HTMLFormElement;
+    const submit = vi.fn((event: Event) => event.preventDefault());
+    form.addEventListener("submit", submit);
+    fireEvent.change(screen.getByRole("combobox", { name: "Sort by" }), { target: { value: "name" } });
+    expect(submit).toHaveBeenCalledOnce();
+    expect(Object.fromEntries(new FormData(form))).toEqual({ status: "active", q: "Street", sort: "name" });
+    expect(form.method).toBe("get");
+    expect(form).toHaveAttribute("action", "/projects#project-list");
+    expect(within(form).getByRole("button", { name: "Apply" })).toHaveAttribute("type", "submit");
+  });
+
   it("sorts by name across the whole list, not within one page", async () => {
     const { names, table } = await renderPage({ sort: "name" });
 
@@ -382,7 +395,7 @@ describe("a workspace with 1,250 projects", () => {
     for (const control of [
       screen.getByRole("searchbox", { name: "Search projects" }),
       screen.getByRole("combobox", { name: "Sort by" }),
-      screen.getByRole("button", { name: "Search" }),
+      screen.getByRole("button", { name: "Apply" }),
     ]) expect(control).toHaveClass("h-11", "text-base", "md:text-sm");
     for (const chip of within(screen.getByRole("navigation", { name: "Project status" })).getAllByRole("link")) {
       expect(chip).toHaveClass("min-h-11");
