@@ -204,12 +204,13 @@ export async function GET(request: NextRequest) {
     // union would double-count observed crashes while the banner describes one
     // source pull. The requested id is tenant- and project-scoped; without one,
     // fall back to the newest acquisition in the current context.
-    let ingestLookup = supabase
-        .from("safety_crash_ingests")
-        .select(query.matchArea ? `${SAFETY_CRASH_EVIDENCE_INGEST_PROJECTION}, coverage_state` : SAFETY_CRASH_EVIDENCE_INGEST_PROJECTION)
-        .eq("workspace_id", query.workspaceId)
-        .order("created_at", { ascending: false })
-        .limit(1);
+    const ingests = query.matchArea
+      ? supabase.from("safety_crash_ingests").select(`${SAFETY_CRASH_EVIDENCE_INGEST_PROJECTION}, coverage_state`)
+      : supabase.from("safety_crash_ingests").select(SAFETY_CRASH_EVIDENCE_INGEST_PROJECTION);
+    let ingestLookup = ingests
+      .eq("workspace_id", query.workspaceId)
+      .order("created_at", { ascending: false })
+      .limit(1);
     if (query.ingestId) ingestLookup = ingestLookup.eq("id", query.ingestId);
     // Search the selected area before taking the newest row, as on page load.
     // Other map consumers can still request a viewport within a larger import.
