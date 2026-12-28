@@ -128,8 +128,21 @@ describe("award deadline sheet", () => {
     ]);
     expect(build([blank]).undated.subtotals[0]).toMatchObject({ amount: null, match: null });
     expect(csvLines([blank])[1]).toBe(
-      "No deadline recorded,Main Street,Award blank,Not recorded,Not recorded,Not recorded,Not recorded,Not recorded,Not recorded,Active,No active risk,No"
+      "No deadline recorded,Main Street,Award blank,Not recorded,Not recorded,$0.00 or not entered,Not recorded,Not recorded,Not recorded,Active,No active risk,No"
     );
+  });
+
+  it("takes a zero match as entered once the award's terms are current", () => {
+    // The award form's own status for a match nobody has typed.
+    const zero = { matchAmount: "0.00", matchPosture: "partial" };
+    const typed = award("typed", { ...zero, conditions: "current" });
+    const unknown = award("unknown", { ...zero, currencyCode: "EUR" });
+    const waiting = award("waiting", { ...zero, conditions: "pending" });
+
+    expect(build([typed]).conditions.subtotals[0]).toMatchObject({ match: 0, matchMissing: 0 });
+    expect(build([unknown, waiting]).undated.subtotals.map((total) => [total.match, total.matchMissing])).toEqual([[null, 1], [null, 1]]);
+    const [, ...lines] = csvLines([typed, unknown, waiting]);
+    expect(lines.map((line) => line.split(",")[5])).toEqual(["0.00", "\u20ac0.00 or not entered", "$0.00 or not entered"]);
   });
 
   it("writes one line for every open award, whatever months the page shows", () => {

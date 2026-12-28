@@ -6,18 +6,26 @@ import {
   type DeadlineSheetSection,
 } from "@/lib/grants/deadline-sheet";
 import { formatMoney } from "@/lib/money/format";
-import { formatFundingAwardRiskFlagLabel } from "@/lib/programs/catalog";
+import { formatFundingAwardRiskFlagLabel, fundingAwardMatchZeroOrBlankText } from "@/lib/programs/catalog";
 import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 
-function money(value: number | string | null, currency: string | null): string {
-  return formatMoney(value, { precision: "auto", currency, absent: NOT_RECORDED });
+function money(value: number | string | null, currency: string | null, absent: string = NOT_RECORDED): string {
+  return formatMoney(value, { precision: "auto", currency, absent });
 }
 
-function Total({ value, missing, currency }: { value: number | string | null; missing: number; currency: string | null }) {
+/** A total, with what it leaves out. `absent` says what a left-out figure is. */
+function Total({ value, missing, currency, absent }: {
+  value: number | string | null;
+  missing: number;
+  currency: string | null;
+  absent?: string;
+}) {
   return (
     <td className="py-2.5 pr-3 text-right font-semibold tabular-nums">
-      {money(value, currency)}
-      {value !== null && missing > 0 ? <p className="text-xs font-normal text-muted-foreground">{missing} not recorded</p> : null}
+      {money(value, currency, absent)}
+      {value !== null && missing > 0 ? (
+        <p className="text-xs font-normal text-muted-foreground">{absent ? `${missing} at ${absent}` : `${missing} not recorded`}</p>
+      ) : null}
     </td>
   );
 }
@@ -66,7 +74,9 @@ export function DeadlineSheetTable({
                 </Link>
               </th>
               <td className={`${cell} text-right tabular-nums`}>{money(recordedAwardAmount(award), award.currencyCode)}</td>
-              <td className={`${cell} text-right tabular-nums`}>{money(recordedMatchAmount(award), award.currencyCode)}</td>
+              <td className={`${cell} text-right tabular-nums`}>
+                {money(recordedMatchAmount(award), award.currencyCode, fundingAwardMatchZeroOrBlankText(award.currencyCode))}
+              </td>
               {dateHeading ? (
                 <td className={cell}>
                   <span className="whitespace-nowrap">
@@ -89,7 +99,7 @@ export function DeadlineSheetTable({
                 {currency ? `Total (${currency})` : subtotals.length > 1 ? "Total (currency not recorded)" : "Total"}
               </th>
               <Total value={amount} missing={amountMissing} currency={currency} />
-              <Total value={match} missing={matchMissing} currency={currency} />
+              <Total value={match} missing={matchMissing} currency={currency} absent={fundingAwardMatchZeroOrBlankText(currency)} />
               <td colSpan={dateHeading ? 2 : 1} />
             </tr>
           ))}

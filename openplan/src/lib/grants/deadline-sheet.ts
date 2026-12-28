@@ -5,7 +5,9 @@ import {
   formatFundingAwardRiskFlagLabel,
   formatFundingAwardSpendingStatusLabel,
   FUNDING_AWARD_CLOSED_SPENDING_STATUS,
+  fundingAwardMatchZeroOrBlankText,
   fundingAwardObligationStanding,
+  isFundingAwardMatchZeroOrBlank,
 } from "@/lib/programs/catalog";
 import { calendarDayOf, todayIn, UTC_TIME_ZONE } from "@/lib/time/workspace-calendar";
 import { isDeadlinePast } from "@/lib/work/deadlines";
@@ -102,11 +104,14 @@ export function recordedAwardAmount(award: DeadlineSheetAward): number | string 
   return amount && amount.units > BigInt(0) ? award.awardedAmount : null;
 }
 
-/** A match left blank is stored as zero. It is a real zero only when no match is required. */
+/**
+ * A match left blank is stored as zero. It is a real zero when no match is
+ * required, or when the award's terms are current: those state their match,
+ * zero included. Any other zero is null here and reads as zero or not entered.
+ */
 export function recordedMatchAmount(award: DeadlineSheetAward): number | string | null {
-  const match = parseExactDecimal(award.matchAmount);
-  if (!match) return null;
-  return match.units > BigInt(0) || award.matchPosture === "not_required" ? award.matchAmount : null;
+  if (award.conditions !== "current" && isFundingAwardMatchZeroOrBlank(award.matchAmount, award.matchPosture)) return null;
+  return parseExactDecimal(award.matchAmount) ? award.matchAmount : null;
 }
 
 function subtotalsOf(rows: readonly DeadlineSheetRow[]): DeadlineSheetSubtotal[] {
@@ -239,7 +244,7 @@ function csvCells({ award, obligate, spend, list }: PlacedAward, timeZone: strin
     award.title,
     recordedAwardAmount(award) ?? NOT_RECORDED,
     award.currencyCode ?? NOT_RECORDED,
-    recordedMatchAmount(award) ?? NOT_RECORDED,
+    recordedMatchAmount(award) ?? fundingAwardMatchZeroOrBlankText(award.currencyCode),
     day(award.obligationDueAt),
     award.obligatedOn ?? NOT_RECORDED,
     day(awardSpendByDue(award.expenditureDeadlineAt)),

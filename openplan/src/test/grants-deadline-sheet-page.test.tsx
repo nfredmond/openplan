@@ -182,6 +182,23 @@ describe("award deadline sheet page and file", () => {
     expect(line).toMatch(/^Must be obligated,Main Street,Award pending,100000,Not recorded,25000,\d{4}-\d{2}-\d{2},.*,Yes$/);
   });
 
+  it("says a zero match may be a blank, except on current terms", async () => {
+    const db = database();
+    const zero = { match_amount: 0, match_posture: "partial" };
+    Object.assign(db.funding_awards.find((row) => row.id === "notice")!, zero);
+    db.funding_awards.push(awardRow("zero", zero));
+    use(db);
+    await renderPage();
+
+    const cells = (name: string) => screen.getByRole("link", { name }).closest("tr")!.querySelectorAll("td");
+    expect(cells("Award zero")[2]).toHaveTextContent(/^\$0\.00 or not entered$/);
+    expect(cells("Award notice")[2]).toHaveTextContent(/^\$0$/);
+    const totals = (name: string) => within(screen.getByRole("table", { name })).getAllByRole("row").at(-1);
+    expect(totals("No deadline recorded")).toHaveTextContent("Total$200,000$25,0001 at $0.00 or not entered");
+    expect(totals("Check award conditions")).toHaveTextContent(/^Total\$100,000\$0$/);
+    expect((await csv()).lines.find((line) => line.includes("Award zero"))).toContain(",$0.00 or not entered,");
+  });
+
   it("counts a completed obligation milestone as obligated", async () => {
     const db = database();
     const milestone = { milestone_type: "obligation", actual_date: "2026-11-02" };

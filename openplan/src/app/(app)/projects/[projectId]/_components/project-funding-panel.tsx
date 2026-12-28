@@ -25,10 +25,12 @@ import {
   formatFundingOpportunityStatusLabel,
   fundingAwardClosureBasisTone,
   fundingAwardMatchPostureTone,
+  fundingAwardMatchZeroOrBlankText,
   fundingAwardRiskFlagTone,
   fundingAwardSpendingStatusTone,
   fundingOpportunityDecisionTone,
   fundingOpportunityStatusTone,
+  isFundingAwardMatchZeroOrBlank,
 } from "@/lib/programs/catalog";
 import { buildAwardDrawdownLedger, type AwardDrawdownLedger } from "@/lib/invoicing/drawdown-ledger";
 import {
@@ -186,13 +188,13 @@ type ProjectFundingPanelProps = {
 };
 
 /**
- * The award's match as a planner reads it. The column is NOT NULL DEFAULT 0, so
- * a typed $0 match cannot be told from a match nobody entered, and this line
- * says both are possible rather than calling a typed zero "not recorded".
+ * The award's match as a planner reads it. A typed $0 match cannot be told
+ * from a match nobody entered, and this line says both are possible rather
+ * than calling a typed zero "not recorded".
  */
 function awardMatchText(amount: number | string | null | undefined, posture: string | null | undefined): string {
-  if (Number(amount ?? 0) !== 0) return fmtCurrency(amount);
-  return posture === "not_required" ? "not required" : "$0.00 or not entered";
+  if (isFundingAwardMatchZeroOrBlank(amount, posture)) return fundingAwardMatchZeroOrBlankText();
+  return Number(amount ?? 0) !== 0 ? fmtCurrency(amount) : "not required";
 }
 
 export function ProjectFundingPanel({
