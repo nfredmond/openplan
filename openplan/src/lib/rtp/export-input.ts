@@ -38,6 +38,7 @@ import { loadCountyRunModelingEvidence } from "@/lib/models/evidence-backbone";
 import type { ReportModelingEvidence } from "@/lib/reports/modeling-evidence";
 import { summarizeEngagementItems } from "@/lib/engagement/summary";
 import { readEveryPage } from "@/lib/supabase/paged-read";
+import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import {
   buildPortfolioFundingSnapshot,
   buildProjectFundingProfileScan,
@@ -64,6 +65,7 @@ import {
   type RtpExportNormalizedLinkedProject,
 } from "@/lib/rtp/export";
 import { buildRtpFiscalConstraint } from "@/lib/rtp/fiscal-constraint";
+import { buildRtpProjectListCsv, rtpProjectListCsvFilename } from "@/lib/rtp/project-list-csv";
 import {
   loadRtpFinancialElement,
   type RtpFinancialElementSupabaseLike,
@@ -475,6 +477,23 @@ export function renderRtpExportDocumentHtml(document: SealedRtpExportDocument): 
   return buildRtpExportHtml(RtpExportEnvelope.open(document));
 }
 
+/**
+ * The same sealed document's project list as a spreadsheet file, so the file
+ * cannot list a project, period or cost the HTML and PDF do not.
+ */
+export function renderRtpProjectListCsv(document: SealedRtpExportDocument): {
+  csv: string;
+  filename: string;
+  projectCount: number;
+} {
+  const opened = RtpExportEnvelope.open(document);
+  return {
+    csv: buildRtpProjectListCsv(opened),
+    filename: rtpProjectListCsvFilename(opened),
+    projectCount: opened.linkedProjects.length,
+  };
+}
+
 export type RtpCycleExportInputResult =
   | { ok: true; document: SealedRtpExportDocument; context: RtpExportInputContext }
   | { ok: false; refusal: RtpExportInputRefusal };
@@ -541,7 +560,8 @@ export async function buildRtpCycleExportInput(input: {
       .order("sort_order", { ascending: true }),
     supabase
       .from("project_rtp_cycle_links")
-      .select(RTP_EXPORT_LINKED_PROJECT_COLUMNS)
+      // The exact count is how a list the server cut short is caught below.
+      .select(RTP_EXPORT_LINKED_PROJECT_COLUMNS, { count: "exact" })
       .eq("rtp_cycle_id", cycle.id)
       .order("created_at", { ascending: false }),
     supabase
@@ -559,6 +579,23 @@ export async function buildRtpCycleExportInput(input: {
       pending: false,
       message: sourceError.message,
     }, sourceError.code ?? null);
+  }
+
+  // The server caps one read (1,000 rows by default) and reports no error. A
+  // project list cut short would print as the whole plan, with a total that is
+  // too low, in the document, the PDF and the spreadsheet file alike.
+  const linkTotal = linksResult.count;
+  const linksRead = (linksResult.data ?? []).length;
+  if (typeof linkTotal === "number" && linkTotal > linksRead) {
+    return refusal("rtp_report_generation_project_list_cut_short", {
+      status: 500,
+      body: {
+        error: "This plan's project list could not be read in full",
+        hint: `The plan lists ${linkTotal} projects and ${linksRead} were read, so nothing was exported.`,
+      },
+      pending: false,
+      message: `project_rtp_cycle_links returned ${linksRead} of ${linkTotal} rows`,
+    });
   }
 
   const chapters = (chaptersResult.data ?? []) as unknown as RtpExportChapter[];
@@ -587,7 +624,7 @@ export async function buildRtpCycleExportInput(input: {
             .in("project_id", linkedProjectIds),
           supabase
             .from("funding_awards")
-            .select("project_id, awarded_amount, match_amount, risk_flag, obligation_due_at, updated_at, created_at, id, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at", {count:"exact"})
+            .select("project_id, awarded_amount, match_amount, risk_flag, obligation_due_at, obligated_on, updated_at, created_at, id, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at", {count:"exact"})
             .in("project_id", linkedProjectIds),
           supabase
             .from("funding_opportunities")
@@ -899,6 +936,17 @@ export async function buildRtpCycleExportInput(input: {
         })
       );
 
+  // The calendar the document's dates are read on. Not a refusal when it
+  // fails: the document prints UTC and says the workspace calendar was
+  // unavailable, which is true, instead of a clock with no zone named.
+  const workspaceCalendar = await loadWorkspaceCalendar(supabase, cycle.workspace_id);
+  if (workspaceCalendar.readError) {
+    audit.warn("rtp_export_workspace_calendar_unreadable", { rtpCycleId: cycle.id });
+  }
+  const calendar = workspaceCalendar.readError
+    ? null
+    : { timeZone: workspaceCalendar.timeZone, source: workspaceCalendar.source };
+
   const fiscalConstraint = buildRtpFiscalConstraint({
     cycleHorizonStartYear: cycle.horizon_start_year,
     cycleHorizonEndYear: cycle.horizon_end_year,
@@ -947,6 +995,7 @@ export async function buildRtpCycleExportInput(input: {
         fiscalConstraint,
         horizonBands: financialElement.bands,
         transcriptions,
+        calendar,
         commentResponse: buildRtpCommentResponseRecord({
           campaigns: commentResponseLoad.campaigns,
           comments: commentResponseLoad.comments,

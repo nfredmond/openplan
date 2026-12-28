@@ -202,8 +202,10 @@ describe("nav registry — the single source for every nav and the auth proxy", 
    * The work program and the measure fund live on child routes of a program,
    * so no registry entry can point at them. Before these shortcuts, typing
    * "OWP" in the palette found nothing, and "measure" found only the list of
-   * programming cycles. The palette's own filter is reproduced here: label,
-   * group and keywords, lowercased, substring match.
+   * programming cycles. The filter here is looser than the palette's own: it
+   * finds text anywhere, and the palette matches a keyword from the start of a
+   * word. It passed "tip" inside "rtip" while the box found nothing, so
+   * command-palette.test.tsx types the same names into the real box.
    */
   it("finds the work programs and the measure funds by name in the palette", () => {
     const commands = buildPaletteCommands();

@@ -130,7 +130,10 @@ export const APP_NAV_ENTRIES: AppNavEntry[] = [
     phoneLabel: "RTP",
     railGroup: "plans",
     icon: "rtp",
-    paletteKeywords: "regional transportation plan rtp cycles",
+    // "mtp" and "lrtp" are what the same plan is called outside California.
+    // Keywords match from the start of a word, so each short name is its own
+    // word here: "rtp" alone would not answer "lrtp".
+    paletteKeywords: "regional transportation plan rtp cycles mtp lrtp metropolitan long range",
   },
   {
     href: "/land-use-plans",
@@ -153,16 +156,18 @@ export const APP_NAV_ENTRIES: AppNavEntry[] = [
     // No registry entry can point at it: entries are static prefixes and that
     // path has an id in the middle. APP_NAV_SHORTCUTS below gives the palette
     // its own named rows for the measure funds and the work programs.
+    // "tip" and "ftip" stand beside "rtip" and "stip" because keywords match
+    // from the start of a word: the plain short name found nothing.
     paletteKeywords:
-      "rtip stip funding windows programs local measure sales tax self-help ordinance oversight " +
-      "committee allocation claims",
+      "tip rtip stip ftip transportation improvement program funding windows programs local measure " +
+      "sales tax self-help ordinance oversight committee allocation claims",
   },
   {
     href: "/grants",
     label: "Grants",
     railGroup: "funding",
     icon: "grants",
-    paletteKeywords: "funding opportunities narrative bca",
+    paletteKeywords: "funding opportunities narrative bca nofo",
   },
   {
     // "Billing" is not a concept in OpenPlan — it is free, with no plan and no

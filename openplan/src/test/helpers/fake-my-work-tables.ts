@@ -33,6 +33,7 @@
 import { loadMyWork } from "@/lib/my-work/query";
 import type { MyWorkItem, MyWorkResult, MyWorkScope } from "@/lib/my-work/types";
 import type { ProjectAssigneeRoster } from "@/lib/projects/assignee-roster";
+import { splitTopLevel } from "./split-top-level";
 
 // ── The fake ────────────────────────────────────────────────────────────────
 
@@ -48,10 +49,16 @@ const RELATIONS: Record<string, Record<string, { fk: string; parent: string }>> 
   },
   land_use_plan_versions: { land_use_plans: { fk: "plan_id", parent: "land_use_plans" } },
   project_deliverables: { projects: { fk: "project_id", parent: "projects" } },
-  active_project_milestones: { projects: { fk: "project_id", parent: "projects" } },
+  active_project_milestones: {
+    projects: { fk: "project_id", parent: "projects" },
+    funding_awards: { fk: "funding_award_id", parent: "funding_awards" },
+  },
   active_project_submittals: { projects: { fk: "project_id", parent: "projects" } },
   legacy_calendar_funding_awards: { projects: { fk: "project_id", parent: "projects" } },
-  project_milestones: { projects: { fk: "project_id", parent: "projects" } },
+  project_milestones: {
+    projects: { fk: "project_id", parent: "projects" },
+    funding_awards: { fk: "funding_award_id", parent: "funding_awards" },
+  },
   project_submittals: { projects: { fk: "project_id", parent: "projects" } },
   project_issues: { projects: { fk: "project_id", parent: "projects" } },
   stage_gate_decisions: { projects: { fk: "project_id", parent: "projects" } },
@@ -85,6 +92,7 @@ const RELATIONS: Record<string, Record<string, { fk: string; parent: string }>> 
  * the listed columns, ordered and limited per parent by `referencedTable`.
  */
 const CHILD_RELATIONS: Record<string, Record<string, { fk: string }>> = {
+  funding_awards: { project_milestones: { fk: "funding_award_id" } },
   model_runs: { model_run_stages: { fk: "run_id" } },
   reports: { report_artifacts: { fk: "report_id" } },
 };
@@ -119,24 +127,6 @@ function childRows(db: Db, table: string, name: string, row: Row, nodes: SelectN
 type SelectNode =
   | { kind: "column"; name: string }
   | { kind: "embed"; name: string; inner: boolean; children: SelectNode[] };
-
-function splitTopLevel(value: string): string[] {
-  const parts: string[] = [];
-  let depth = 0;
-  let current = "";
-  for (const ch of value) {
-    if (ch === "(") depth += 1;
-    if (ch === ")") depth -= 1;
-    if (ch === "," && depth === 0) {
-      parts.push(current);
-      current = "";
-    } else {
-      current += ch;
-    }
-  }
-  if (current.trim()) parts.push(current);
-  return parts;
-}
 
 function parseSelect(select: string): SelectNode[] {
   return splitTopLevel(select).map((rawPart) => {
@@ -184,6 +174,15 @@ function projectRow(
   const out: Row = {};
   for (const node of nodes) {
     if (node.kind === "column") {
+      // `alias:column->key::text`: NULL for a missing key, the text "null" for a stored null.
+      const jsonText = /^(\w+):(\w+)->(\w+)::text$/.exec(node.name);
+      if (jsonText) {
+        const [, alias, column, key] = jsonText;
+        const value = row[column];
+        out[alias] = value && typeof value === "object" && !Array.isArray(value) && Object.hasOwn(value, key)
+          ? JSON.stringify((value as Row)[key]) ?? null : null;
+        continue;
+      }
       out[node.name] = row[node.name];
       continue;
     }
@@ -240,6 +239,7 @@ type Filter =
   | { kind: "in"; column: string; values: readonly string[] }
   | { kind: "neq"; column: string; value: unknown }
   | { kind: "notNull"; column: string }
+  | { kind: "isObject"; column: string }
   | { kind: "notIn"; column: string; values: string[] }
   | { kind: "or"; clauses: string[] }
   /** Date bounds compare as strings, as ISO dates and timestamps do in PostgREST. */
@@ -303,6 +303,14 @@ function runQuery(
       }
       if (filter.kind === "notNull") {
         if (row[filter.column] === null || row[filter.column] === undefined) {
+          dropped = true;
+          break;
+        }
+        continue;
+      }
+      if (filter.kind === "isObject") {
+        const cell = row[filter.column];
+        if (!cell || typeof cell !== "object" || Array.isArray(cell)) {
           dropped = true;
           break;
         }
@@ -397,6 +405,8 @@ export function createFakeSupabase(
   const countSelects: Record<string, string> = {};
   /** Every read, with each chained call in order, so a test can assert the filter it relies on. */
   const queries: Array<{ table: string; ops: Array<{ verb: string; args: unknown[] }> }> = [];
+  /** The column list of each entry in `queries`, at the same index. */
+  const querySelects: string[] = [];
   const client = {
     from(table: string) {
       return {
@@ -405,6 +415,7 @@ export function createFakeSupabase(
           if (options?.count) countSelects[table] = options.count;
           const ops: Array<{ verb: string; args: unknown[] }> = [];
           queries.push({ table, ops });
+          querySelects.push(select);
           const filters: Filter[] = [];
           const orders: OrderKey[] = [];
           let limitCount: number | null = null;
@@ -424,6 +435,13 @@ export function createFakeSupabase(
             in(column: string, values: readonly string[]) {
               ops.push({ verb: "in", args: [column, values] });
               filters.push({ kind: "in", column, values });
+              return builder;
+            },
+            /** Only `@> '{}'`, which every jsonb object passes and nothing else does. */
+            contains(column: string, value: Record<string, unknown>) {
+              ops.push({ verb: "contains", args: [column, value] });
+              if (Object.keys(value).length) throw new Error("fake can only apply contains(column, {})");
+              filters.push({ kind: "isObject", column });
               return builder;
             },
             is(column: string, value: null) {
@@ -518,7 +536,7 @@ export function createFakeSupabase(
       };
     },
   };
-  return { client, selects, limits, queries, countSelects };
+  return { client, selects, limits, queries, querySelects, countSelects };
 }
 
 // ── Fixtures ────────────────────────────────────────────────────────────────
@@ -690,6 +708,17 @@ export function buildDb(): Db {
         due_date: "2026-07-01",
         agency_label: "State DOT district office",
         submittal_type: "progress_report",
+        assignee_user_id: ME,
+      },
+      {
+        // Sent and past its due date: with the reviewer, not late work.
+        id: "s-sent",
+        project_id: P1,
+        title: "Environmental packet",
+        status: "submitted",
+        due_date: "2026-08-03",
+        agency_label: "State DOT district office",
+        submittal_type: "other",
         assignee_user_id: ME,
       },
       {
@@ -1093,13 +1122,15 @@ export async function loadSeededMyWork(
     limitPerSource?: number;
     db?: Db;
     timeZone?: string;
+    readOnly?: boolean;
   } = {}
 ): Promise<{
   result: MyWorkResult;
   selects: Record<string, string>;
   limits: Record<string, number>;
+  reads: Pick<ReturnType<typeof createFakeSupabase>, "queries" | "querySelects">;
 }> {
-  const { client, selects, limits } = createFakeSupabase(options.db ?? buildDb(), options.failures);
+  const { client, selects, limits, queries, querySelects } = createFakeSupabase(options.db ?? buildDb(), options.failures);
   const result = await loadMyWork(client, {
     workspaceId: WS_A,
     userId: ME,
@@ -1108,8 +1139,23 @@ export async function loadSeededMyWork(
     limitPerSource: options.limitPerSource,
     now: NOW,
     timeZone: options.timeZone ?? "UTC",
+    readOnly: options.readOnly,
   });
-  return { result, selects, limits };
+  return { result, selects, limits, reads: { queries, querySelects } };
 }
 
 export const idsOf = (items: MyWorkItem[]) => items.map((item) => item.id);
+
+/**
+ * The columns one read asked for. Two My Work sources read the awards view,
+ * so the read is named by the column it orders on, not by its table alone.
+ */
+export function columnsRead(
+  reads: Pick<ReturnType<typeof createFakeSupabase>, "queries" | "querySelects">,
+  table: string,
+  orderColumn: string
+): string[] {
+  const index = reads.queries.findIndex((query) =>
+    query.table === table && query.ops.some((op) => op.verb === "order" && op.args[0] === orderColumn));
+  return (reads.querySelects[index] ?? "").split(",").map((column) => column.trim());
+}

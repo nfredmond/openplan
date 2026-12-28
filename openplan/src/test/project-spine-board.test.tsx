@@ -121,7 +121,7 @@ function renderBoard(changes: Partial<ProjectSpineCrosslinkInput> = {}, governan
     pendingSchema: { aerial: input.pendingSchema?.aerial_evidence },
     unreadable: { aerial: input.unreadable?.aerial_evidence },
   });
-  render(<ProjectSpineBoard summary={buildProjectSpineCrosslinkSummary(input)} rollup={rollup} />);
+  render(<ProjectSpineBoard timeZone="UTC" summary={buildProjectSpineCrosslinkSummary(input)} rollup={rollup} />);
 }
 
 describe("Project Overview linked outputs", () => {

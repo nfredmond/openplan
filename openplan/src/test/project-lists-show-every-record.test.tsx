@@ -156,6 +156,7 @@ async function loadAndRender(tables: Record<string, Row[]> = {}) {
         decisions={lanes.decisions}
         meetings={lanes.meetings}
         truncated={lanes.truncated}
+        calendar={{ timeZone: "UTC", source: "utc_fallback" }}
         assigneeRoster={{ ok: true, members: [] }}
       />
     </>

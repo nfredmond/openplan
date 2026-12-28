@@ -429,7 +429,14 @@ function demographicSource(metrics: Record<string, unknown> | null): string {
     return `${dataset}${vintage}: no tract data was retrieved for this run`;
   }
   const tracts = typeof census.tractCount === "number" ? `, ${tractCountPhrase(census.tractCount)}` : "";
-  const scale = census.clipScale === "corridor" ? ", clipped to the corridor" : census.clipScale === "county" ? ", whole county set, not clipped to the corridor" : "";
+  const scale =
+    census.clipScale === "corridor"
+      ? ", clipped to the corridor"
+      : census.clipScale === "touching_tracts"
+        ? ", every tract the corridor touches, counted whole"
+        : census.clipScale === "county"
+          ? ", whole county set, not clipped to the corridor"
+          : "";
   return `${dataset}${vintage}${tracts}${scale}`;
 }
 

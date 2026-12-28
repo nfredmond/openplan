@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import mapboxgl from "mapbox-gl";
+import type mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
 import { hasEngagementLocation, readStoredEngagementGeometry, type EngagementGeometry } from "@/lib/engagement/geometry";
 import { CONTINENTAL_US_CENTER } from "@/lib/models/study-area";
@@ -143,8 +143,10 @@ export function LocationDisplayMap({
 }) {
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<mapboxgl.Map | null>(null);
+  // The map itself, not a flag: a rebuilt map must paint its layers again.
+  const [builtMap, setBuiltMap] = useState<mapboxgl.Map | null>(null);
   const [mapReady, setMapReady] = useState(false);
-  // The browser could not start the map library (no WebGL), or MapLibre never arrived.
+  // The browser could not start the map library (no WebGL), or it never arrived.
   const [cannotStart, setCannotStart] = useState(false);
   const markersRef = useRef<mapboxgl.Marker[]>([]);
   const onSupportRef = useRef(onSupport);
@@ -219,7 +221,7 @@ export function LocationDisplayMap({
             ? [(contextSeed[0] + contextSeed[2]) / 2, (contextSeed[1] + contextSeed[3]) / 2]
             : null;
 
-    return startMap(MAP_ENGINE, mapboxgl, (gl) => {
+    return startMap(MAP_ENGINE, (gl) => {
       const map = new gl.Map({
         container,
         style: styleForEngine(MAP_ENGINE, "mapbox://styles/mapbox/dark-v11") as string,
@@ -352,11 +354,13 @@ export function LocationDisplayMap({
       });
 
       mapRef.current = map;
+      setBuiltMap(map);
 
       return () => {
         stopSizing();
         map.remove();
         mapRef.current = null;
+        setBuiltMap(null);
         setMapReady(false);
       };
     }, () => setCannotStart(true));
@@ -366,8 +370,8 @@ export function LocationDisplayMap({
   // first shape layer when one exists; a campaign with only points has no
   // canvas layer to sit below, and DOM markers always draw above the canvas.
   // Waits until the style can take layers (`whenStyleAccepts`), the same as the
-  // cartographic backdrop. Re-runs on `mapReady` because MapLibre builds the
-  // map after this first ran.
+  // cartographic backdrop. Re-runs on `builtMap` because the map is
+  // built after this first ran.
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
@@ -389,7 +393,7 @@ export function LocationDisplayMap({
     };
 
     return whenStyleAccepts(map, paint);
-  }, [contextLayers, items, mapReady]);
+  }, [contextLayers, items, builtMap]);
 
   const hasMappedItems = items.some(hasEngagementLocation);
   // A campaign that has published context but collected no located input yet

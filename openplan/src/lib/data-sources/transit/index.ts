@@ -35,7 +35,7 @@ import type {
 } from "./types";
 
 export type { TransitAccessSummary, TransitContributingSource, TransitSourceAdapter } from "./types";
-export type { TransitAccessMethod, TransitAccessMethodId, TransitSourceId } from "./method";
+export type { TransitAccessMethod, TransitAccessMethodId, TransitAreaBasis, TransitSourceId } from "./method";
 export {
   NOT_MEASURED_METHOD,
   NOT_RECORDED_METHOD,
@@ -46,6 +46,7 @@ export {
   transitFrequencyHalfNote,
   transitMethodComparabilityKey,
   transitMethodLine,
+  withTransitAreaBasis,
 } from "./method";
 export { TRANSIT_SOURCE_ADAPTERS, getTransitSourceById } from "./registry";
 export { TRANSIT_UNAVAILABLE_REASON } from "./osm-overpass";
@@ -189,6 +190,23 @@ export function describeTransitAccess(core: TransitAccessCore): string {
           `headway on a representative service day. A stop with no derivable peak headway that day is counted ` +
           `as not meeting it, so this is a share of every stop above and not of some smaller subset.`
       );
+    } else if (core.method.frequencyWithheld === "no-peak-headway") {
+      // The feed spans the area. Saying otherwise sends a planner to look for a
+      // missing feed when the corridor simply holds no stop with a peak headway.
+      parts.push(
+        `A frequent-service share is not reported for this study area. ` +
+          (core.totalStops === 0
+            ? `No stops were counted`
+            : `None of those stops has a peak headway on a representative service day`) +
+          `, so there is no share to state. The frequency half of the accessibility score's transit term is ` +
+          `scored as zero, which is what a share of zero scores.`
+      );
+    } else if (core.method.frequencyWithheld === "incomplete-read") {
+      parts.push(
+        `A frequent-service share is not reported for this study area. This run read only part of the stops ` +
+          `around it, so a share would describe the part that was read. The frequency half of the ` +
+          `accessibility score's transit term is scored as zero.`
+      );
     } else {
       parts.push(
         `A frequent-service share is not reported for this study area. No single ingested feed's stops span ` +
@@ -207,9 +225,16 @@ export function describeTransitAccess(core: TransitAccessCore): string {
   }
 
   if (core.truncated) {
+    // The row cap is on the read of the rectangle. A long diagonal corridor can
+    // reach it while holding few stops itself, so the sentence names the
+    // rectangle when the count is of the outline.
     parts.push(
-      `⚠️ More stops fall inside this study area than one screening run reads, so the count above is a floor ` +
-        `and the density understates the corridor. Draw a smaller study area for a complete count.`
+      core.method.areaBasis === "corridor"
+        ? `⚠️ More stops fall in the rectangle around this corridor than one screening run reads, so the count ` +
+            `inside the corridor is a floor and the density may understate it. Draw a shorter corridor for a ` +
+            `complete count.`
+        : `⚠️ More stops fall inside this study area than one screening run reads, so the count above is a floor ` +
+            `and the density understates the corridor. Draw a smaller study area for a complete count.`
     );
   }
 

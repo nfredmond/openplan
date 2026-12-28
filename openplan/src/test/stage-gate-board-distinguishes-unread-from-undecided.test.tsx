@@ -17,7 +17,7 @@ function renderBoard(
   // Pinned to the CA template: these assertions count its nine gates, and the
   // builder no longer has a registry-default fallback to lean on.
   return render(
-    <ProjectStageGateBoard
+    <ProjectStageGateBoard timeZone="UTC"
       stageGateSummary={buildProjectStageGateSummary(decisions, { templateId: "ca_stage_gates_v0_1", projectId: PROJECT_ID, ...summaryOptions })}
       workspaceId={WORKSPACE_ID}
       projectId={PROJECT_ID}
@@ -208,7 +208,7 @@ describe("the project review tells an unread log apart from an empty one", () =>
       outstandingDisclosed: false,
       actionDisclosed: false,
       supersededReason: null,
-      date: `Latest decision · ${new Date("2026-12-15T16:00:00Z").toLocaleString("en-US")}`,
+      date: "Latest decision · Dec 15, 2026, 4:00 PM UTC",
     });
   });
 });
