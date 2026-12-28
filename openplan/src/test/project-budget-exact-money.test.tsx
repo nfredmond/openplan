@@ -39,7 +39,7 @@ function portfolio(budget: string | null, count = 101, actual = "100999999999998
     projectIds: ["p"], projectsTruncated: false, projectBudgets: lane([{ id: "p", budget_amount: budget }]),
     deliverables: lane(Array.from({ length: count }, (_, index) => ({ id: `d${index}`, project_id: "p", title: "Study", status: null, due_date: null, budget_amount: "999999999999.99" }))),
     milestones: lane([]), submittals: lane([]),
-    spendEntries: lane([{ project_id: "p", deliverable_id: null, amount: actual }]),
+    spendEntries: lane([{ project_id: "p", deliverable_id: "d0", amount: actual }]),
     billedLines: lane([]), deliverableBudgetColumnsPending: false, reads: new ReadFailureLog(), rowLimitPerLane: 10000,
   };
   return buildProjectPortfolioSummary({ projects: [{ id: "p", name: "Study", status: "active", deliveryPhase: "planning", updatedAt: "2026-10-16" }], inputs, now: new Date("2026-10-16") }).rows[0].burn;

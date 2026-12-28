@@ -714,6 +714,7 @@ import ProjectDetailPage from "@/app/(app)/projects/[projectId]/page";
 import { ProjectOverviewTab } from "@/app/(app)/projects/[projectId]/_components/project-overview-tab";
 import { ProjectDeliveryBoard } from "@/app/(app)/projects/[projectId]/_components/project-delivery-board";
 import { ProjectEstimatedCostEditor } from "@/components/projects/project-estimated-cost-editor";
+import { ProjectBudgetEditor } from "@/components/projects/project-budget-editor";
 import { ProjectFundingPanel } from "@/app/(app)/projects/[projectId]/_components/project-funding-panel";
 import { ProjectMapPresencePanel } from "@/app/(app)/projects/[projectId]/_components/project-map-presence-panel";
 import { ProjectDocumentsPanel } from "@/app/(app)/projects/[projectId]/_components/project-documents-panel";
@@ -1051,6 +1052,7 @@ describe("ProjectDetailPage", () => {
         totalCount: 0,
         overdueCount: 0,
         upcomingCount: 0,
+        withReviewerCount: 0,
         nextDeadline: null,
         items: [],
       },
@@ -1178,6 +1180,7 @@ describe("ProjectDetailPage", () => {
       expect(within(budget).queryByText(/No deliverables recorded yet/)).toBeNull();
       expect(within(budget).queryByRole("combobox")).toBeNull();
       expect(within(budget).queryByText("$0")).toBeNull();
+      expect(screen.queryByLabelText("Budget amount")).toBeNull();
       expect(budgetRpcMock).toHaveBeenCalledWith("project_budget_inputs_v1", { p_project_id: "70000000-0000-4000-8000-000000000001" });
       expect(deliverablesSelectMock).not.toHaveBeenCalled();
     });
@@ -1193,6 +1196,15 @@ describe("ProjectDetailPage", () => {
       expect(within(board).getByRole("link", { name: "Add a deliverable" })).toHaveAttribute("href", "#deliverable-add");
       expect(screen.queryByText(/Deliverables could not be read/)).toBeNull();
     });
+  });
+
+  it("offers the project budget on the Funding tab with the amount already saved", async () => {
+    budgetRpcMock.mockResolvedValueOnce({ data: projectBudgetSnapshotFixture({
+      projects: { data: { budget_amount: "500000.50" }, error: null },
+    }, undefined, "70000000-0000-4000-8000-000000000001"), error: null });
+    await renderPage("funding");
+    expect(screen.getByLabelText("Budget amount")).toHaveValue("500000.5");
+    expect(screen.getByLabelText("Reason for the change")).toBeInTheDocument();
   });
 
   it("threads the saved estimate source through the page and real documents loader", async () => {
@@ -1256,13 +1268,14 @@ describe("ProjectDetailPage", () => {
         identity: overview.canWriteIdentity,
         delivery: pagePropsFor(page, ProjectDeliveryBoard).canWrite,
         cost: pagePropsFor(page, ProjectEstimatedCostEditor).canWrite,
+        budget: pagePropsFor(page, ProjectBudgetEditor).canWrite,
         funding: pagePropsFor(page, ProjectFundingPanel).canWriteAwards,
         map: pagePropsFor(page, ProjectMapPresencePanel).canWrite,
         documents: pagePropsFor(page, ProjectDocumentsPanel).canGenerateEvidenceBundle,
         record: pagePropsFor(page, ProjectRiskAndDecisionLog).canWrite,
       }, "project workspace permission props").toEqual({
         posture: writable, stageGate: writable, identity: writable, delivery: writable,
-        cost: writable, funding: writable, map: writable, documents: writable, record: writable,
+        cost: writable, budget: writable, funding: writable, map: writable, documents: writable, record: writable,
       });
       expect(projectMembershipSelectMock, "membership role projection").toHaveBeenCalledExactlyOnceWith("role");
       expect(projectMembershipWorkspaceEqMock, "project workspace filter").toHaveBeenCalledExactlyOnceWith("workspace_id", "workspace-1");
@@ -1743,7 +1756,7 @@ describe("ProjectDetailPage", () => {
         if (mode !== "complete empty") {
           expect(figure("Needs attention")).toHaveTextContent(/^[12]$/);
           expect(packetProjectionMock).toHaveBeenCalledWith(
-            expect.stringContaining("report_artifacts!report_id(id, generated_at, metadata_json)"),
+            expect.stringContaining("report_artifacts!report_id(id, generated_at, sourceContext:metadata_json->sourceContext::text"),
             expect.objectContaining({ reportIds: expect.arrayContaining(["report-1", "report-2"]) }),
           );
         }
@@ -2052,6 +2065,7 @@ describe("ProjectDetailPage", () => {
       }
       expect(within(reporting).getByText("The recent packets are current")).toBeInTheDocument();
       expect(within(reporting).getByText("Showing 4 most recent of 12")).toBeInTheDocument();
+      expect(within(reporting).getByText("Queued").parentElement).toHaveTextContent("Queued12");
       expect(within(reporting).getByRole("link", { name: "Open reports" })).toHaveAttribute(
         "href", "/reports?projectId=70000000-0000-4000-8000-000000000001"
       );
@@ -2279,7 +2293,7 @@ describe("ProjectDetailPage", () => {
         : /jurisdiction assessment could not be checked against current inputs/i).length).toBeGreaterThan(0);
     }
     expect(projectSelectMock).toHaveBeenCalledWith(expect.stringContaining("jurisdiction_context"));
-    expect(packetProjectionMock).toHaveBeenCalledWith(expect.stringContaining("report_artifacts!report_id(id, generated_at, metadata_json)"), expect.objectContaining({ projectId: "70000000-0000-4000-8000-000000000001", reportIds: expect.arrayContaining(["report-1", "report-2"]) }));
+    expect(packetProjectionMock).toHaveBeenCalledWith(expect.stringContaining("report_artifacts!report_id(id, generated_at, sourceContext:metadata_json->sourceContext::text"), expect.objectContaining({ projectId: "70000000-0000-4000-8000-000000000001", reportIds: expect.arrayContaining(["report-1", "report-2"]) }));
     expect(screen.getAllByText(/Blocked gate: G02/i).length).toBeGreaterThan(0);
     expect(screen.getAllByText(baseline === "current" ? /1 needs attention/i : /2 need attention/i).length).toBeGreaterThan(0);
   });
@@ -2343,7 +2357,7 @@ describe("ProjectDetailPage", () => {
     expect(within(boardPacketCard as HTMLElement).queryByText("No packet yet")).not.toBeInTheDocument();
     expect(within(boardPacketCard as HTMLElement).queryByText("Source evidence unassessed")).not.toBeInTheDocument();
     expect(projectSelectMock).toHaveBeenCalledWith(expect.stringContaining("jurisdiction_context"));
-    expect(packetProjectionMock).toHaveBeenCalledWith(expect.stringContaining("report_artifacts!report_id(id, generated_at, metadata_json)"), expect.objectContaining({ projectId: "70000000-0000-4000-8000-000000000001", reportIds: expect.arrayContaining(["report-1", "report-2"]) }));
+    expect(packetProjectionMock).toHaveBeenCalledWith(expect.stringContaining("report_artifacts!report_id(id, generated_at, sourceContext:metadata_json->sourceContext::text"), expect.objectContaining({ projectId: "70000000-0000-4000-8000-000000000001", reportIds: expect.arrayContaining(["report-1", "report-2"]) }));
   });
 
   it("surfaces deliverable budget chips and honest coverage copy", async () => {
@@ -3831,11 +3845,11 @@ describe("ProjectDetailPage", () => {
       notes: null,
       created_at: "2026-09-01T00:00:00.000Z",
     });
-    const submittal = (id: string, title: string, dueDate: string) => ({
+    const submittal = (id: string, title: string, dueDate: string, status = "internal_review") => ({
       id,
       title,
       submittal_type: "design",
-      status: "submitted",
+      status,
       agency_label: null,
       assignee_user_id: null,
       reference_number: null,
@@ -3926,6 +3940,25 @@ describe("ProjectDetailPage", () => {
       expect(screen.getByText("First: Timing sheet due the 13th")).toBeInTheDocument();
       expect(screen.getByText("First: INV-DUE-13")).toBeInTheDocument();
       expect(screen.queryByText(/^First: .*14/)).toBeNull();
+    });
+
+    it("does not name a sent submittal whose due date has passed", async () => {
+      // The only packet past its date is with the reviewer, so no name is the pick.
+      submittalsLimitMock.mockResolvedValue({
+        data: [
+          submittal("submittal-12", "Sent packet due the 12th", "2026-10-12", "submitted"),
+          submittal("submittal-14", "Design packet due the 14th", "2026-10-14"),
+        ],
+        error: null,
+      });
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(THE_13TH_HAS_ENDED);
+
+      await renderPage("delivery");
+
+      expect(screen.getByText("Overdue submittals")).toBeInTheDocument();
+      expect(screen.getByText("First: Network memo due the 13th")).toBeInTheDocument();
+      expect(screen.queryByText(/^First: .*packet/)).toBeNull();
     });
   });
 

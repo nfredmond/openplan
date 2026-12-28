@@ -91,9 +91,9 @@ describe("an undated record sorts last and is never called overdue", () => {
   });
 
   it("does not put an undated submittal in the overdue lane", () => {
-    const overdue = submittalPriority({ status: "submitted", due_date: PAST }, NOW);
-    const pending = submittalPriority({ status: "submitted", due_date: FUTURE }, NOW);
-    const undated = submittalPriority({ status: "submitted", due_date: null }, NOW);
+    const overdue = submittalPriority({ status: "draft", due_date: PAST }, NOW);
+    const pending = submittalPriority({ status: "draft", due_date: FUTURE }, NOW);
+    const undated = submittalPriority({ status: "draft", due_date: null }, NOW);
 
     expect(undated).toBe(pending);
     expect(undated).toBeGreaterThan(overdue);

@@ -310,7 +310,7 @@ describe("published land-use designation map", () => {
     vi.stubEnv("NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN", "pk.test-token");
     const { PublicDesignationMap } = await import("@/components/land-use-plans/public-designation-map");
     render(<PublicDesignationMap endpoint={ENDPOINT} bbox={[-84, 39, -82, 41]} label="Zoning" />);
-    const map = lastFakeMap();
+    const map = await waitForMap();
     expect(map.options.style).toBe("mapbox://styles/mapbox/light-v11");
     loadWithStyle(map, { layers: [] });
     expect((map.layer("designation-label")?.spec.layout as Record<string, unknown>)["text-font"]).toEqual([

@@ -253,6 +253,28 @@ describe("ProgramsPage", () => {
     ).toBe(true);
   });
 
+  it("counts everything waiting in each queue, not only the five it shows", async () => {
+    const row = { workspace_id: "workspace-1", project_id: null, created_at: "2026-03-28T18:00:00.000Z", updated_at: "2026-03-28T21:10:00.000Z" };
+    programsOrderMock.mockResolvedValue({
+      data: Array.from({ length: 7 }, (_, index) => ({
+        ...row, id: `program-${index}`, title: `Cycle ${index}`, program_type: "rtip", status: "draft", cycle_name: "2027", projects: null,
+      })),
+      error: null,
+    });
+    fundingOpportunitiesOrderMock.mockResolvedValue({
+      data: Array.from({ length: 6 }, (_, index) => ({
+        ...row, id: `call-${index}`, program_id: null, title: `Call ${index}`, opportunity_status: "open", decision_state: "monitor",
+      })),
+      error: null,
+    });
+
+    await renderPage();
+
+    const counts = screen.getAllByText("Queued").map((label) => label.parentElement?.textContent);
+    expect(counts).toEqual(["Queued7", "Queued6"]);
+    expect(screen.getAllByText("Showing the first 5")).toHaveLength(2);
+  });
+
   it("explains when filters hide existing programming cycles", async () => {
     await renderPage({ status: "programmed" });
 

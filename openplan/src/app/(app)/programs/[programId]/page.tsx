@@ -1173,6 +1173,7 @@ export default async function ProgramDetailPage({
                     <ReportPacketCommandQueue
                       title="Program packet queue"
                       description="The next report packet actions supporting this programming record."
+                      total={linkedReports.length}
                       items={programReportQueueItems}
                       emptyLabel="No queued packet work is linked to this program right now."
                     />

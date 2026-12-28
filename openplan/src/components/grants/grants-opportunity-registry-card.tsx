@@ -38,9 +38,10 @@ import {
   formatDateTime,
   formatDeadline,
   isClosingSoon,
-  isDecisionSoon,
+  opportunityDecisionTiming,
   resolveOpportunityPursuitKind,
 } from "@/lib/grants/page-helpers";
+import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 
 type NormalizedOpportunity = FundingOpportunityRow & {
   program: { id: string; title: string; funding_classification: string | null } | null;
@@ -73,6 +74,7 @@ export function GrantsOpportunityRegistryCard({
   draftUnavailable = false,
   projectLinkOptions = null,
   awardRecorded = false,
+  timeZone,
 }: {
   opportunity: NormalizedOpportunity;
   activeFocusedOpportunityId: string | null;
@@ -87,6 +89,8 @@ export function GrantsOpportunityRegistryCard({
   projectLinkOptions?: Array<{ id: string; name: string }> | null;
   /** An award record already names this opportunity. */
   awardRecorded?: boolean;
+  /** The workspace's zone, so the decision date is the day My Work and the dashboard show. */
+  timeZone?: string;
 }) {
   const projectHref = opportunity.project
     ? `/projects/${opportunity.project.id}#project-funding-opportunities`
@@ -95,7 +99,7 @@ export function GrantsOpportunityRegistryCard({
     ? `/programs/${opportunity.program.id}#program-funding-opportunities`
     : null;
   const closesSoon = isClosingSoon(opportunity.closes_at);
-  const decisionSoon = isDecisionSoon(opportunity.decision_due_at);
+  const decisionTiming = opportunityDecisionTiming(opportunity);
   const pursuitKind = resolveOpportunityPursuitKind(opportunity);
   const modelingReadiness = describeProjectGrantModelingReadiness(projectGrantModelingEvidence, modelingReadUnavailable);
   const decisionModelingSupport = buildGrantDecisionModelingSupport(
@@ -140,7 +144,8 @@ export function GrantsOpportunityRegistryCard({
           </StatusBadge>
           {isFocused ? <StatusBadge tone="info">Selected workspace priority</StatusBadge> : null}
           {closesSoon ? <StatusBadge tone="warning">Closing soon</StatusBadge> : null}
-          {decisionSoon ? <StatusBadge tone="warning">Decision due soon</StatusBadge> : null}
+          {decisionTiming === "soon" ? <StatusBadge tone="warning">Decision due soon</StatusBadge> : null}
+          {decisionTiming === "overdue" ? <StatusBadge tone="danger">Decision overdue</StatusBadge> : null}
           {projectGrantModelingEvidence ? <StatusBadge tone="info">Modeling-backed</StatusBadge> : null}
           {opportunity.program ? <StatusBadge tone="info">{opportunity.program.title}</StatusBadge> : null}
         </div>
@@ -167,7 +172,7 @@ export function GrantsOpportunityRegistryCard({
           <span className="module-record-chip">Likely {formatMoney(opportunity.expected_award_amount, { precision: "whole", absent: "Not set" })}</span>
           <span className="module-record-chip">Opens {formatDeadline(opportunity.opens_at, "opens")}</span>
           <span className="module-record-chip">Closes {formatDeadline(opportunity.closes_at, "closes")}</span>
-          <span className="module-record-chip">Decision due {formatDateTime(opportunity.decision_due_at)}</span>
+          <span className="module-record-chip">Decision due {formatWorkDeadlineDate(opportunity.decision_due_at, timeZone) ?? "Not set"}</span>
           {projectGrantModelingEvidence ? (
             <>
               <span className="module-record-chip">

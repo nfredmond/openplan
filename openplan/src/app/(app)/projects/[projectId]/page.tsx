@@ -6,6 +6,7 @@ import Link from "next/link";
 import { CartographicSurfaceWide } from "@/components/cartographic/cartographic-surface-wide";
 import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-membership-required";
 import { ProjectRecordComposer } from "@/components/projects/project-record-composer";
+import { ProjectBudgetEditor } from "@/components/projects/project-budget-editor";
 import { ProjectEstimatedCostEditor } from "@/components/projects/project-estimated-cost-editor";
 import { buildStageGateRunOptions, type StageGateEvidenceRunRow } from "./_components/_helpers";
 import { summarizeBillingInvoiceRecords } from "@/lib/invoicing/invoice-records";
@@ -42,7 +43,7 @@ import { collectUnlessPending, laneOutcome, laneRows, looksLikePendingSchema } f
 import { countedReadWithheldReason, loadObligationCompletedOnByAwardId } from "./_components/_funding-reads";
 import { loadEngagementCampaignsCoveringProject } from "@/lib/engagement/campaign-projects";
 import { compareDateValues, invoicePriority, latestKnownDate, milestonePriority, submittalPriority } from "./_components/_ordering";
-import { isDeadlinePast } from "@/lib/work/deadlines";
+import { isDeadlinePast, submittalHolder } from "@/lib/work/deadlines";
 import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
 import { loadProjectAssigneeRoster } from "@/lib/projects/assignee-roster";
 import { resolveRtpPriorityFrameworkForWorkspace } from "@/lib/rtp/priority-framework-binding";
@@ -720,7 +721,7 @@ export default async function ProjectDetailPage({
     ) ?? null;
   const firstOverdueSubmittal =
     prioritizedSubmittals.find(
-      (submittal) => submittal.status !== "accepted" && isDeadlinePast(submittal.due_date, now)
+      (submittal) => submittalHolder(submittal.status) === "ours" && isDeadlinePast(submittal.due_date, now)
     ) ?? null;
   const firstOverdueInvoice =
     prioritizedProjectInvoices.find(
@@ -1356,6 +1357,7 @@ export default async function ProjectDetailPage({
             totalsWithheldReason={projectInvoiceTotalsWithheldReason}
           />
 
+          <ProjectBudgetEditor projectId={project.id} currentBudget={projectBudgetSnapshot.statedBudget} canWrite={!budgetInputsUnavailable && canAccessWorkspaceAction("plans.write", projectRole)} />
           <ProjectBudgetPanel
             projectId={project.id}
             snapshot={projectBudgetSnapshot}

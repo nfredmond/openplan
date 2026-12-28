@@ -436,6 +436,7 @@ export function ProjectPostureHeader({
             <ReportPacketCommandQueue
               title="Report review tasks"
               description={singleReport ? "Check the recommendation before sharing this report." : "Review actions for the reports listed below."}
+              total={reportRecordCount}
               items={projectReportQueueItems}
               emptyLabel={singleReport ? "No action is pending for this report." : "Nothing is waiting on this project’s reports right now."}
             />

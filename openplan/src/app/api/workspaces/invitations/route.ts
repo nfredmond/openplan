@@ -5,6 +5,7 @@ import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 import { noRowsMatchedResponse } from "@/lib/http/write-outcome";
+import { workspaceHasMemberEmail, type MemberEmailServiceClient } from "@/lib/workspaces/roster";
 
 export const runtime = "nodejs";
 
@@ -117,7 +118,7 @@ export async function DELETE(request: NextRequest) {
   if (!body.ok) return body.response;
   const parsed = revokeSchema.safeParse(body.data);
   if (!parsed.success) {
-    return NextResponse.json({ error: "Invalid revoke payload" }, { status: 400 });
+    return NextResponse.json({ error: "Could not withdraw the invitation. Reload the page and try again." }, { status: 400 });
   }
 
   const supabase = await createClient();
@@ -143,10 +144,10 @@ export async function DELETE(request: NextRequest) {
 
   if (error) {
     audit.error("workspace_invitation_revoke_failed", { message: error.message });
-    return NextResponse.json({ error: "Failed to revoke invitation" }, { status: 500 });
+    return NextResponse.json({ error: "Could not withdraw the invitation. Try again." }, { status: 500 });
   }
   if (!data) {
-    return NextResponse.json({ error: "No pending invitation matched" }, { status: 404 });
+    return NextResponse.json({ error: "This invitation is no longer pending. Reload the page to see what happened." }, { status: 404 });
   }
 
   audit.info("workspace_invitation_revoked", {
@@ -167,7 +168,15 @@ export async function POST(request: NextRequest) {
 
   if (!parsed.success) {
     audit.warn("workspace_invitation_validation_failed", { issues: parsed.error.issues.length });
-    return NextResponse.json({ error: "Invalid workspace invitation payload" }, { status: 400 });
+    const wrongEmail = parsed.error.issues.some((issue) => issue.path[0] === "email");
+    return NextResponse.json(
+      {
+        error: wrongEmail
+          ? "Check the email address and try again."
+          : "Could not create the invitation. Reload the page and try again.",
+      },
+      { status: 400 }
+    );
   }
 
   const supabase = await createClient();
@@ -217,6 +226,24 @@ export async function POST(request: NextRequest) {
 
   try {
     const serviceSupabase = createServiceRoleClient();
+    const alreadyMember = await workspaceHasMemberEmail(
+      serviceSupabase as unknown as MemberEmailServiceClient,
+      input.workspaceId,
+      input.email
+    );
+    if (alreadyMember !== "no") {
+      audit.warn(
+        alreadyMember === "yes" ? "workspace_invitation_already_member" : "workspace_invitation_member_check_failed",
+        { workspaceId: input.workspaceId, userId: user.id }
+      );
+      return alreadyMember === "yes"
+        ? NextResponse.json({ error: `${input.email} is already on this team.` }, { status: 409 })
+        : NextResponse.json(
+            { error: "Could not check who is already on the team. Try again." },
+            { status: 500 }
+          );
+    }
+
     const invitation = await createWorkspaceInvitation({
       supabase: serviceSupabase,
       workspaceId: input.workspaceId,
@@ -271,6 +298,6 @@ export async function POST(request: NextRequest) {
       message: error instanceof Error ? error.message : "unknown",
       durationMs: Date.now() - startedAt,
     });
-    return NextResponse.json({ error: "Failed to create workspace invitation" }, { status: 500 });
+    return NextResponse.json({ error: "Could not create the invitation. Try again." }, { status: 500 });
   }
 }

@@ -92,9 +92,9 @@ async function renderPage(searchParams: Record<string, string> = {}, db: Db = bu
     from: fake.client.from,
   });
   const view = render(await ProjectsPage({ searchParams: Promise.resolve(searchParams) }));
-  const cardNames = () => [...view.container.querySelectorAll("h3.module-record-title")].map((node) => node.textContent);
-  const table = () => view.container.querySelector("#portfolio-table") as HTMLElement;
-  return { fake, view, cardNames, table };
+  const names = () => [...view.container.querySelectorAll("tbody th a")].map((node) => node.textContent);
+  const table = () => screen.getByRole("table", { name: "Projects" });
+  return { fake, view, names, table };
 }
 
 afterEach(() => vi.clearAllMocks());
@@ -104,13 +104,13 @@ describe("a workspace with 1,250 projects", () => {
     expect(PROJECT_COUNT).toBeGreaterThan(FAKE_POSTGREST_MAX_ROWS);
   });
 
-  it("reports the true total, shows 25 cards, and keeps the header figures whole", async () => {
-    const { view, cardNames } = await renderPage();
+  it("reports the true total, shows 25 rows, and keeps the header figures whole", async () => {
+    const { view, names } = await renderPage();
 
     const total = [...view.container.querySelectorAll(".figure-row-item")].find((node) => node.textContent?.includes("Projects"));
     expect(total?.textContent).toContain("1250");
-    expect(screen.getByRole("link", { name: "All (1250)" })).toHaveAttribute("href", "/projects");
-    expect(cardNames()).toHaveLength(25);
+    expect(screen.getByRole("link", { name: "All (1250)" })).toHaveAttribute("href", "/projects#project-list");
+    expect(names()).toHaveLength(25);
     expect(screen.getByRole("status")).toHaveTextContent("1 to 25 of 1250");
     // The one RTP-linked project is the oldest, on the last page. The figure counts it anyway.
     const rtp = [...view.container.querySelectorAll(".figure-row-item")].find((node) => node.textContent?.includes("RTP-linked"));
@@ -118,7 +118,7 @@ describe("a workspace with 1,250 projects", () => {
 
     const pages = screen.getByRole("navigation", { name: "Project list pages" });
     expect(within(pages).getByText("Page 1 of 50")).toBeInTheDocument();
-    expect(within(pages).getByRole("link", { name: "Next" })).toHaveAttribute("href", "/projects?page=2");
+    expect(within(pages).getByRole("link", { name: "Next" })).toHaveAttribute("href", "/projects?page=2#project-results");
     expect(within(pages).queryByRole("link", { name: "Previous" })).toBeNull();
   });
 
@@ -147,11 +147,10 @@ describe("a workspace with 1,250 projects", () => {
     ]);
   });
 
-  it("finds the oldest project by part of its name, in the cards and the table, with its next due date", async () => {
-    const { cardNames, table, view } = await renderPage({ q: "quarry road" });
+  it("finds the oldest project by part of its name, with its next due date", async () => {
+    const { names, table, view } = await renderPage({ q: "quarry road" });
 
-    expect(cardNames()).toEqual(["Quarry Road Bridge"]);
-    expect(within(table()).getByRole("link", { name: "Quarry Road Bridge" })).toBeInTheDocument();
+    expect(names()).toEqual(["Quarry Road Bridge"]);
     expect(within(table()).getByText("Bridge type selection")).toBeInTheDocument();
     expect(within(table()).getByText(/2099/)).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent("1 of 1250 projects");
@@ -159,7 +158,7 @@ describe("a workspace with 1,250 projects", () => {
     expect(view.container.textContent).not.toContain("another workspace");
     // The search box keeps what was typed, and the status links carry it.
     expect(screen.getByRole("searchbox", { name: "Search projects" })).toHaveValue("quarry road");
-    expect(screen.getByRole("link", { name: "On Hold (251)" })).toHaveAttribute("href", "/projects?status=on_hold&q=quarry+road");
+    expect(screen.getByRole("link", { name: "On Hold (1)" })).toHaveAttribute("href", "/projects?status=on_hold&q=quarry+road#project-list");
   });
 
   /**
@@ -185,7 +184,7 @@ describe("a workspace with 1,250 projects", () => {
     expect(row).toHaveTextContent("Bridge type selection");
     expect(row).toHaveTextContent(/2099/);
     expect(within(row).getByText("0%")).toBeInTheDocument();
-    expect(row).toHaveTextContent("of the project budget");
+    expect(row).toHaveTextContent("$0 of the $250,000 project budget");
     expect(row).not.toHaveTextContent("—");
     expect(table().textContent).not.toContain("than one page can summarize");
     // The milestone read went past the first 1,000 rows.
@@ -197,25 +196,26 @@ describe("a workspace with 1,250 projects", () => {
 
   it("searches the summary too, and combines with the status filter", async () => {
     const both = await renderPage({ q: "QUARRY" });
-    expect(both.cardNames()).toEqual(["Street repair 0007", "Quarry Road Bridge"]);
+    expect(both.names()).toEqual(["Quarry Road Bridge", "Street repair 0007"]);
     both.view.unmount();
 
     const held = await renderPage({ q: "QUARRY", status: "on_hold" });
-    expect(held.cardNames()).toEqual(["Quarry Road Bridge"]);
+    expect(held.names()).toEqual(["Quarry Road Bridge"]);
     expect(held.view.container.querySelector('input[type="hidden"][name="status"]')).toHaveValue("on_hold");
-    expect(screen.getByRole("link", { name: "Clear search" })).toHaveAttribute("href", "/projects?status=on_hold");
+    expect(screen.getByRole("link", { name: "Clear search" })).toHaveAttribute("href", "/projects?status=on_hold#project-list");
   });
 
   it("says when a search matches nothing, differently from an empty workspace, and offers a way back", async () => {
     await renderPage({ q: "zzz-no-such-project", sort: "name" });
 
     const empty = screen.getByText(/No project matches "zzz-no-such-project"\./);
-    expect(within(empty).getByRole("link", { name: "Clear search" })).toHaveAttribute("href", "/projects?sort=name");
+    expect(within(empty).getByRole("link", { name: "Clear search" })).toHaveAttribute("href", "/projects?sort=name#project-list");
     expect(screen.queryByText(/Create your first project/i)).toBeNull();
     expect(screen.queryByRole("navigation", { name: "Project list pages" })).toBeNull();
-    // The table's empty text is about a workspace with no projects, which this is not.
-    expect(screen.queryByText(/No projects to summarize yet/)).toBeNull();
-    expect(document.querySelector("#portfolio-table")).toBeNull();
+    expect(screen.queryByRole("table")).toBeNull();
+    // The answer comes straight after the search, before any other box.
+    const queue = screen.getByRole("heading", { name: "Pending report reviews" });
+    expect(empty.compareDocumentPosition(queue) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("names the status when a search finds nothing under it, and both clear links keep the status", async () => {
@@ -225,40 +225,58 @@ describe("a workspace with 1,250 projects", () => {
     expect(screen.getByText(/No active project matches "quarry road"\./)).toBeInTheDocument();
     const clears = screen.getAllByRole("link", { name: "Clear search" });
     expect(clears).toHaveLength(2);
-    for (const link of clears) expect(link).toHaveAttribute("href", "/projects?status=active");
+    for (const link of clears) expect(link).toHaveAttribute("href", "/projects?status=active#project-list");
     expect(screen.queryByRole("link", { name: "Clear filter" })).toBeNull();
   });
 
-  it("still shows the table for a workspace with no projects at all", async () => {
-    const { table } = await renderPage({}, { ...buildLargeDb(), projects: [] });
-    expect(within(table()).getByText(/No projects to summarize yet/)).toBeInTheDocument();
+  it("counts on each status chip what tapping it shows", async () => {
+    const all = await renderPage({ q: "QUARRY" });
+    const chips = () => within(screen.getByRole("navigation", { name: "Project status" })).getAllByRole("link");
+    expect(chips().map((chip) => chip.textContent)).toEqual(["All (2)", "Active (1)", "On Hold (1)"]);
+    all.view.unmount();
+
+    // Tapped, the chip shows that many, and the other counts stay put.
+    const active = await renderPage({ q: "QUARRY", status: "active" });
+    expect(active.names()).toHaveLength(1);
+    expect(chips().map((chip) => chip.textContent)).toEqual(["All (2)", "Active (1)", "On Hold (1)"]);
+    expect(chips()[1]).toHaveAttribute("aria-current", "true");
+    active.view.unmount();
+
+    // A status the search finds none of says so instead of disappearing.
+    await renderPage({ q: "quarry road" });
+    expect(chips().map((chip) => chip.textContent)).toEqual(["All (1)", "Active (0)", "On Hold (1)"]);
+  });
+
+  it("lands a search on the list and a page turn on its results", async () => {
+    const { view } = await renderPage();
+    expect(screen.getByRole("search")).toHaveAttribute("action", "/projects#project-list");
+    const list = view.container.querySelector("#project-list") as HTMLElement;
+    expect(within(list).getByRole("searchbox")).toBeInTheDocument();
+    expect(list.querySelector("#project-results")?.querySelector("table")).not.toBeNull();
+  });
+
+  it("shows no search, filter or table for a workspace with no projects at all", async () => {
+    await renderPage({}, { ...buildLargeDb(), projects: [] });
+    expect(screen.getByText(/Create your first project/)).toBeInTheDocument();
+    expect(screen.queryByRole("search")).toBeNull();
+    expect(screen.queryByRole("table")).toBeNull();
   });
 
   it("sorts by name across the whole list, not within one page", async () => {
-    const { cardNames, table } = await renderPage({ sort: "name" });
+    const { names, table } = await renderPage({ sort: "name" });
 
     // "Quarry Road Bridge" sorts before every "Street repair", and it is the oldest row.
-    expect(cardNames()[0]).toBe("Quarry Road Bridge");
-    expect(cardNames()[1]).toBe("Street repair 0000");
-    expect(within(table()).getAllByRole("row")[1]).toHaveTextContent("Quarry Road Bridge");
+    expect(names()[0]).toBe("Quarry Road Bridge");
+    expect(names()[1]).toBe("Street repair 0000");
+    expect(within(table()).getAllByRole("row")).toHaveLength(26);
     expect(screen.getByRole("combobox", { name: "Sort by" })).toHaveValue("name");
     expect(within(screen.getByRole("navigation", { name: "Project list pages" })).getByRole("link", { name: "Next" }))
-      .toHaveAttribute("href", "/projects?sort=name&page=2");
+      .toHaveAttribute("href", "/projects?sort=name&page=2#project-results");
   });
 
-  it("sorts by next due across the whole list, and the default table leads with it too", async () => {
-    const due = await renderPage({ sort: "due" });
-    expect(due.cardNames().slice(0, 2)).toEqual(["Street repair 0003", "Quarry Road Bridge"]);
-    due.view.unmount();
-
-    // Default order: cards stay most recently updated first, the table leads with what is due.
-    const plain = await renderPage();
-    expect(plain.cardNames()[0]).toBe("Street repair 0000");
-    const rows = within(plain.table()).getAllByRole("row");
-    expect(rows[1]).toHaveTextContent("Street repair 0003");
-    expect(rows[2]).toHaveTextContent("Quarry Road Bridge");
-    expect(rows).toHaveLength(51);
-    expect(within(plain.table()).getByText(/This table shows the first 50 of 1250 projects\./)).toBeInTheDocument();
+  it.each<Record<string, string>>([{ sort: "due" }, {}])("leads with what is due across the whole list: %o", async (params) => {
+    const { names } = await renderPage(params);
+    expect(names().slice(0, 2)).toEqual(["Street repair 0003", "Quarry Road Bridge"]);
   });
 
   /**
@@ -279,9 +297,7 @@ describe("a workspace with 1,250 projects", () => {
     const expected = ["Street repair 0009", "Street repair 0005", "Street repair 0003", "Quarry Road Bridge"];
 
     const due = await renderPage({ sort: "due" }, db);
-    expect(due.cardNames().slice(0, 4)).toEqual(expected);
-    const dueRows = within(due.table()).getAllByRole("row").slice(1, 5);
-    expected.forEach((name, index) => expect(dueRows[index]).toHaveTextContent(name));
+    expect(due.names().slice(0, 4)).toEqual(expected);
     due.view.unmount();
 
     const attention = await renderPage({}, db);
@@ -291,14 +307,106 @@ describe("a workspace with 1,250 projects", () => {
     expect(attentionRows[1]).toHaveTextContent("Street repair 0009");
   });
 
-  it("pages through to the last project and links back", async () => {
-    const { cardNames } = await renderPage({ page: "50" });
+  it("puts a report that needs work after late projects and before projects that are not late", async () => {
+    const db = buildLargeDb();
+    db.project_milestones = [
+      ...db.project_milestones,
+      { id: "late", project_id: projectId(9), title: "Late item", status: "planned", target_date: "2019-01-05" },
+    ];
+    db.reports = [{
+      id: "report-1", workspace_id: WS, project_id: projectId(700), title: "Status report", report_type: "project_status",
+      status: "draft", updated_at: "2026-05-01T00:00:00.000Z", generated_at: null, latest_artifact_kind: null, metadata_json: {},
+    }];
+    const { names } = await renderPage({}, db);
+    expect(names().slice(0, 3)).toEqual(["Street repair 0009", "Street repair 0700", "Street repair 0003"]);
+  });
 
-    expect(cardNames()).toHaveLength(25);
-    expect(cardNames().at(-1)).toBe("Quarry Road Bridge");
+  it("says how many reports are waiting in all, not only the five it shows", async () => {
+    const db = buildLargeDb();
+    db.reports = Array.from({ length: 7 }, (_, index) => ({
+      id: `report-${index}`, workspace_id: WS, project_id: projectId(700 + index), title: `Status report ${index}`,
+      report_type: "project_status", status: "draft", updated_at: "2026-05-01T00:00:00.000Z", generated_at: null,
+      latest_artifact_kind: null, metadata_json: {},
+    }));
+    await renderPage({}, db);
+    expect(screen.getByText("Queued").parentElement).toHaveTextContent("Queued7");
+    expect(screen.getByText("Showing the first 5")).toBeInTheDocument();
+    // Its own section of the page, not a part of "Project list".
+    expect(screen.getByRole("heading", { name: "Pending report reviews", level: 2 })).toBeInTheDocument();
+  });
+
+  it("does not say it shows only the first few when it shows them all", async () => {
+    const db = buildLargeDb();
+    db.reports = [{
+      id: "report-1", workspace_id: WS, project_id: projectId(700), title: "Status report", report_type: "project_status",
+      status: "draft", updated_at: "2026-05-01T00:00:00.000Z", generated_at: null, latest_artifact_kind: null, metadata_json: {},
+    }];
+    await renderPage({}, db);
+    expect(screen.getByText("Queued").parentElement).toHaveTextContent("Queued1");
+    expect(screen.queryByText(/Showing the first/)).toBeNull();
+  });
+
+  it("names each fact in the row, where a phone has no header row to read it from", async () => {
+    const { table } = await renderPage();
+    const headers = within(table()).getAllByRole("columnheader").map((header) => header.textContent);
+    expect(headers).toEqual(["Project", "Next due", "Budget used", "Reports"]);
+    for (const row of within(table()).getAllByRole("row").slice(1)) {
+      const labels = within(row).getAllByRole("cell").map((cell) => cell.firstElementChild);
+      expect(labels.map((label) => label?.textContent)).toEqual(headers.slice(1));
+      // Hidden only at the width where the header row appears.
+      for (const label of labels) expect(label).toHaveClass("@4xl:hidden");
+    }
+    expect(table().querySelector("thead")).toHaveClass("hidden", "@4xl:table-header-group");
+  });
+
+  /**
+   * Safari did not let a table row hold an absolutely placed child. Each
+   * project's link then covered the whole list, and the last one took every
+   * click. As a table, the project cell has to hold the link; the row must not.
+   */
+  it("keeps each project's link inside its own row or cell", async () => {
+    const { table } = await renderPage();
+    for (const row of within(table()).getAllByRole("row").slice(1)) {
+      const cell = within(row).getByRole("rowheader");
+      expect(within(cell).getByRole("link")).toHaveClass("after:absolute", "after:inset-0");
+      expect(row).toHaveClass("relative", "@4xl:static", "@4xl:table-row");
+      expect(cell).toHaveClass("@4xl:relative", "@4xl:table-cell");
+      expect(cell).not.toHaveClass("relative");
+    }
+  });
+
+  it("gives the search, sort and status controls one height a thumb can hit", async () => {
+    await renderPage();
+    for (const control of [
+      screen.getByRole("searchbox", { name: "Search projects" }),
+      screen.getByRole("combobox", { name: "Sort by" }),
+      screen.getByRole("button", { name: "Search" }),
+    ]) expect(control).toHaveClass("h-11", "text-base", "md:text-sm");
+    for (const chip of within(screen.getByRole("navigation", { name: "Project status" })).getAllByRole("link")) {
+      expect(chip).toHaveClass("min-h-11");
+    }
+  });
+
+  it.each([
+    ["America/Denver", "Updated May 31, 2026 · Created Dec 31, 2025"],
+    [null, "Updated Jun 1, 2026 · Created Jan 1, 2026"],
+  ])("dates a project on the workspace calendar: %s", async (time_zone, expected) => {
+    const { table } = await renderPage(
+      { q: "Street repair 0000" },
+      { ...buildLargeDb(), workspaces: [{ id: WS, time_zone, home_country_code: "US" }] }
+    );
+    expect(within(table()).getByText(expected)).toBeInTheDocument();
+  });
+
+  it("pages through to the last project and links back", async () => {
+    const { names } = await renderPage({ page: "50" });
+
+    expect(names()).toHaveLength(25);
+    // Quarry Road Bridge, the oldest, has a date due, so it is on page 1.
+    expect(names().at(-1)).toBe("Street repair 1248");
     expect(screen.getByRole("status")).toHaveTextContent("1226 to 1250 of 1250");
     const pages = screen.getByRole("navigation", { name: "Project list pages" });
-    expect(within(pages).getByRole("link", { name: "Previous" })).toHaveAttribute("href", "/projects?page=49");
+    expect(within(pages).getByRole("link", { name: "Previous" })).toHaveAttribute("href", "/projects?page=49#project-results");
     expect(within(pages).queryByRole("link", { name: "Next" })).toBeNull();
   });
 
