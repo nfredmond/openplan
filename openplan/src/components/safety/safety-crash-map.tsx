@@ -16,7 +16,7 @@ import { describeCrashCasualtyLine } from "@/lib/cartographic/crash-feature-to-s
 import { deploymentMapEngine, startMap, styleForEngine } from "@/lib/maps/map-engine";
 import { whenStyleAccepts } from "@/lib/maps/when-style-accepts";
 import { CONTINENTAL_US_CENTER } from "@/lib/models/study-area";
-import { OperatorDetail } from "@/components/ui/read-failure-notice";
+import { MapUnavailableNotice } from "@/components/ui/map-unavailable-notice";
 import type { WorkspaceGisMapTarget } from "@/lib/cartographic/workspace-gis-map-layers";
 import { applyFitInstruction, type FitInstruction } from "@/lib/cartographic/geometry-bbox";
 import {
@@ -575,40 +575,13 @@ export function SafetyCrashMap({
 
   if (MAP_ENGINE.kind === "none" || cannotStart) {
     return (
-      // What is off, what still works, and who can turn it on — before any
-      // variable name a planner has no way to set.
-      <div
-        className="flex h-full flex-col items-center justify-center gap-1 rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground"
-        data-testid="safety-crash-map-unavailable"
-      >
-        <p className="font-medium text-foreground">Crash map unavailable</p>
-        {cannotStart ? (
-          <p>
-            This browser could not start the map. The crash counts and rates on this page are
-            unaffected, only the map is missing.
-          </p>
-        ) : (
-          <p>
-            This OpenPlan deployment has no map key configured. The crash counts and rates on this
-            page are unaffected. Only the map is missing. Whoever runs this deployment can add the
-            key.
-          </p>
-        )}
-        <OperatorDetail className="text-left">
-          {cannotStart ? (
-            <p>
-              The map library did not start in this browser. MapLibre needs WebGL2 and Mapbox needs
-              WebGL. The browser console holds the exact error.
-            </p>
-          ) : (
-            <p>
-              Set NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN to a public Mapbox token (it begins with pk.) and
-              rebuild. To draw this map without a key, set NEXT_PUBLIC_OPENPLAN_MAP_STYLE_URL to a
-              MapLibre style instead; see docs/SELF_HOSTING.md.
-            </p>
-          )}
-        </OperatorDetail>
-      </div>
+      <MapUnavailableNotice
+        className="flex h-full flex-col items-center justify-center overflow-auto text-center"
+        testId="safety-crash-map-unavailable"
+        cause={cannotStart ? "cannot_start" : "not_set_up"}
+        unusableToken={MAP_ENGINE.kind === "none" && MAP_ENGINE.unusableToken}
+        stillWorks="The crash counts and rates on this page are unaffected."
+      />
     );
   }
 

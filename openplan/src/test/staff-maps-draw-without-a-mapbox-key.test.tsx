@@ -166,7 +166,7 @@ describe("Safety crash map", () => {
     const { SafetyCrashMap, SAFETY_CRASH_MAP_CAN_DRAW } = await import("@/components/safety/safety-crash-map");
     expect(SAFETY_CRASH_MAP_CAN_DRAW).toBe(false);
     render(<SafetyCrashMap collection={COLLECTION} bbox={null} styleUrl="" />);
-    expect(screen.getByTestId("safety-crash-map-unavailable").textContent).toContain("no map key configured");
+    expect(screen.getByTestId("safety-crash-map-unavailable").textContent).toContain("has no map key set up");
     expect(screen.getByTestId("safety-crash-map-unavailable").textContent).toContain("NEXT_PUBLIC_OPENPLAN_MAP_STYLE_URL");
     expect(fakeMaps()).toHaveLength(0);
   });
@@ -247,8 +247,8 @@ describe("engagement location map", () => {
     const { LocationDisplayMap } = await import("@/components/engagement/location-display-map");
     render(<LocationDisplayMap items={ITEMS} />);
     const notice = await screen.findByTestId("engagement-map-unavailable");
-    expect(notice.textContent).toContain("this browser could not start it");
-    expect(notice.textContent).not.toContain("no map key configured");
+    expect(notice.textContent).toContain("This browser could not start the map");
+    expect(notice.textContent).not.toContain("has no map key set up");
   });
 });
 

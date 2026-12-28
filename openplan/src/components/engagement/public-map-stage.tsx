@@ -24,7 +24,7 @@ import type { PortalTranslator } from "@/lib/engagement/portal-i18n/translator";
 import type { PortalText } from "@/lib/engagement/portal-i18n/operator-text";
 import { translatePublicBasemapChoices } from "@/lib/engagement/portal-i18n/basemap-words";
 import type { PublicBasemapChoice, PublicBasemapId } from "@/lib/cartographic/basemaps";
-import { OperatorDetail } from "@/components/ui/read-failure-notice";
+import { MapUnavailableNotice } from "@/components/ui/map-unavailable-notice";
 import { PublicMapPickers } from "./public-map-pickers";
 import { PublicMapPlaceSearch } from "./public-map-place-search";
 import type { PlaceSearchResult } from "@/lib/engagement/place-search";
@@ -1401,13 +1401,13 @@ export function PublicMapStage({
           data-testid="portal-map-stage-unavailable"
           className="absolute inset-0 z-30 flex items-center justify-center bg-background/95 p-6"
         >
-          <div className="max-w-md text-sm text-muted-foreground">
-            <p className="text-base font-semibold text-foreground">{t("portal.mapMissingTitle")}</p>
-            <p className="mt-1.5">{t("portal.mapMissingBody")}</p>
-            <OperatorDetail>
-              {mapUnavailable === "no-background" ? (
+          <MapUnavailableNotice
+            className="max-w-md"
+            title={t("portal.mapMissingTitle")}
+            message={t("portal.mapMissingBody")}
+            operatorDetail={mapUnavailable === "no-background" ? (
                 <p>
-                  This deployment offers no map background, so no map can be drawn. Check
+                  This site offers no map background, so no map can be drawn. Check
                   OPENPLAN_PUBLIC_BASEMAPS (every id it names is one OpenPlan does not know) or unset it
                   to use the default set.
                 </p>
@@ -1427,8 +1427,7 @@ export function PublicMapStage({
                   Mapbox&apos;s own message.
                 </p>
               )}
-            </OperatorDetail>
-          </div>
+          />
         </div>
       ) : null}
 

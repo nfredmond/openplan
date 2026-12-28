@@ -566,13 +566,12 @@ export function RtpCycleProjectMap(props: RtpCycleProjectMapProps) {
           ) : MAP_ENGINE.kind === "none" ? null : (
             <div className="space-y-3">
               {mapStartupFailed ? (
-                <div role="status" className="rounded-[0.5rem] border border-dashed border-border/70 bg-muted/20 px-4 py-6 text-sm text-muted-foreground">
-                  <p className="font-medium text-foreground">Map unavailable</p>
+                <MapUnavailableNotice cause="cannot_start">
                   <p className="mt-1.5">
-                    The map library could not load or this browser could not initialize WebGL. The {drawnCount.toLocaleString("en-US")} located{" "}
+                    The {drawnCount.toLocaleString("en-US")} located{" "}
                     {drawnCount === 1 ? "project" : "projects"} in this plan are still listed above.
                   </p>
-                </div>
+                </MapUnavailableNotice>
               ) : backgroundFailed ? (
                 <div role="status" className="rounded-[0.5rem] border border-dashed border-border/70 bg-muted/20 px-4 py-3 text-sm text-muted-foreground">
                   <p className="font-medium text-foreground">Map background unavailable</p>

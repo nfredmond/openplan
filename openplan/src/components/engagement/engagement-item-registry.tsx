@@ -542,7 +542,7 @@ export function EngagementItemRegistry({
           <span>Page {activePage + 1} of {pageCount}. {filteredItems.length} matching contributions.</span>
           <Button type="button" variant="outline" disabled={activePage + 1 >= pageCount} onClick={() => { setPage(activePage + 1); setSelectedId(null); }}>Next page</Button>
         </div>
-        <p className="text-sm text-muted-foreground">The map shows located contributions on this page. Select a map marker or a list entry to review it.</p>
+        <p className="text-sm text-muted-foreground">Select a list entry or an available map marker to review a contribution.</p>
         <LocationDisplayMap items={mapItems} onSelectItem={setSelectedId}/>
         <div className="grid gap-4 lg:grid-cols-[minmax(12rem,1fr)_minmax(0,3fr)]">
           <nav aria-label="Contributions on this page" className="space-y-2">{pageItems.map((item) => <button type="button" key={item.id} onClick={() => setSelectedId(item.id)} aria-current={selected?.id === item.id ? "true" : undefined} className={`block w-full rounded border p-3 text-left text-sm ${selected?.id === item.id ? "border-primary bg-secondary" : ""}`}>

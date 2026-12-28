@@ -11,7 +11,7 @@ import { whenStyleAccepts } from "@/lib/maps/when-style-accepts";
 import type { ParticipantContextLayerSet } from "@/lib/engagement/context-layers";
 import { syncContextLayers } from "@/lib/engagement/context-layer-paint";
 import { ParticipantMapLegend } from "./participant-map-legend";
-import { OperatorDetail } from "@/components/ui/read-failure-notice";
+import { MapUnavailableNotice } from "@/components/ui/map-unavailable-notice";
 import { useAerialOrthoMapBinding } from "@/components/cartographic/use-aerial-ortho-map-binding";
 import { AerialOrthoLayersPanel } from "@/components/cartographic/aerial-ortho-layers-panel";
 
@@ -417,42 +417,18 @@ export function LocationDisplayMap({
   // gate above, so a campaign with no located input and no layers still renders
   // nothing rather than a notice about an empty map.
   if (MAP_ENGINE.kind === "none" || cannotStart) {
+    // The paged review list sits below the full campaign map. Its controls
+    // still work without markers, and the overview already explains why.
+    if (onSelectItem && MAP_ENGINE.kind === "none") return null;
     return (
-      <div
-        className="mb-4 rounded-[0.5rem] border border-dashed border-border bg-secondary px-4 py-4 text-sm text-foreground"
+      <MapUnavailableNotice
+        className="mb-4"
         id="engagement-map-unavailable"
-        data-testid="engagement-map-unavailable"
-      >
-        <p className="font-medium text-foreground">This campaign&apos;s map can&apos;t be shown</p>
-        {cannotStart ? (
-          <p className="mt-1.5">
-            There is a map here, but this browser could not start it. Commenting and surveys work
-            without it.
-          </p>
-        ) : (
-          <>
-            <p className="mt-1.5">
-              There is a map for this campaign, but this OpenPlan deployment has no map key configured, so
-              it can&apos;t be drawn. Commenting and surveys work without it.
-            </p>
-            <p className="mt-1.5">Whoever runs this deployment can add a map key to enable maps.</p>
-          </>
-        )}
-        <OperatorDetail>
-          {cannotStart ? (
-            <p>
-              The map library did not start in this browser. MapLibre needs WebGL2 and Mapbox needs
-              WebGL. The browser console holds the exact error.
-            </p>
-          ) : (
-            <p>
-              Set NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN to a public Mapbox token (it begins with pk.) and
-              rebuild. To draw this map without a key, set NEXT_PUBLIC_OPENPLAN_MAP_STYLE_URL to a
-              MapLibre style instead; see docs/SELF_HOSTING.md.
-            </p>
-          )}
-        </OperatorDetail>
-      </div>
+        testId="engagement-map-unavailable"
+        cause={cannotStart ? "cannot_start" : "not_set_up"}
+        unusableToken={MAP_ENGINE.kind === "none" && MAP_ENGINE.unusableToken}
+        stillWorks="Commenting and surveys work without it."
+      />
     );
   }
 

@@ -290,6 +290,7 @@ describe("the map-first participant surface, with NO map key", () => {
     expect(screen.getByTestId("portal-shell-no-map")).toBeInTheDocument();
     expect(screen.getByTestId("engagement-map-unavailable")).toBeInTheDocument();
     expect(screen.getByText("Map unavailable")).toBeInTheDocument();
+    expect(screen.getByTestId("engagement-map-unavailable")).toHaveTextContent("has no map key set up");
   });
 
   /**
