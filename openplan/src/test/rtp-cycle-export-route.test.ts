@@ -306,6 +306,23 @@ describe("GET /api/rtp-cycles/[rtpCycleId]/export", () => {
     expect(revised).not.toContain("This chapter has no draft text yet.");
   });
 
+  it("lists periods chronologically even when links arrive out of order", async () => {
+    const first = rows.rtp_horizon_bands[0];
+    rows.rtp_horizon_bands.push(
+      { ...first, id: "late", label: "Long term", start_year: 2041, end_year: 2050 },
+      { ...first, id: "middle", label: "Middle term", start_year: 2036, end_year: 2040 }
+    );
+    const link = rows.project_rtp_cycle_links[0];
+    rows.project_rtp_cycle_links = [null, "late", "band-1", "middle"].map((horizon_band_id, index) => ({
+      ...link, id: `link-${index}`, horizon_band_id,
+    }));
+    const html = await (await callExport()).text();
+    const headings = [...html.matchAll(/<h3>([^<]+)<\/h3>/g)].map(match => match[1].split(" · ")[0]);
+    expect(headings.filter(title => /term \(|No period/.test(title))).toEqual([
+      "Near term (2027–2035)", "Middle term (2036–2040)", "Long term (2041–2050)", "No period assigned",
+    ]);
+  });
+
   it("carries the funding basis the board packet carries", async () => {
     const response = await callExport();
     expect(response.status).toBe(200);

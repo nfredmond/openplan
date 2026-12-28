@@ -12,6 +12,8 @@ import {
   formatRtpChapterStatusLabel,
   formatRtpCycleStatusLabel,
   formatRtpPortfolioRoleLabel,
+  projectListPeriodOrder,
+  projectListRoleRank,
   titleizeRtpValue,
   type RtpPublicReviewSummary,
 } from "@/lib/rtp/catalog";
@@ -745,14 +747,16 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput): string {
   if (enabledSectionKeys.includes("project_lists")) {
     const bands = options?.horizonBands ?? [];
     const transcriptions = options?.transcriptions ?? null;
-    const bandById = new Map(bands.map((band) => [band.id, band]));
+    const bandById = projectListPeriodOrder(bands);
     // Grouped exactly as the on-screen lists are, so the document a board reads
     // and the page a planner edits cannot present the plan differently.
-    const groups = new Map<string, { label: string; role: string; rows: RtpExportNormalizedLinkedProject[] }>();
+    const groups = new Map<string, { periodRank: number; label: string; role: string; rows: RtpExportNormalizedLinkedProject[] }>();
     for (const link of linkedProjects) {
-      const band = link.horizon_band_id ? bandById.get(link.horizon_band_id) : undefined;
+      const period = link.horizon_band_id ? bandById.get(link.horizon_band_id) : undefined;
+      const band = period?.band;
       const key = `${band?.id ?? "__unassigned__"}::${link.portfolio_role}`;
       const group = groups.get(key) ?? {
+        periodRank: period?.index ?? Number.MAX_SAFE_INTEGER,
         label: band ? `${band.label} (${band.startYear}–${band.endYear})` : "No period assigned",
         role: link.portfolio_role,
         rows: [],
@@ -780,6 +784,7 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput): string {
       groups.size === 0
         ? '<p class="muted">No projects are linked to this plan yet.</p>'
         : [...groups.values()]
+            .sort((a, b) => a.periodRank - b.periodRank || projectListRoleRank(a.role) - projectListRoleRank(b.role))
             .map((group) => {
               const priced = group.rows
                 .map((row) => parseOptionalAmount(row.estimated_cost))
