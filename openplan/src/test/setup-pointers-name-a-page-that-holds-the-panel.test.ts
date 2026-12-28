@@ -78,6 +78,7 @@ describe("setup pointers name a page that holds the panel", () => {
     const anchorHosts = [
       "app/(app)/workspace/page.tsx",
       "components/workspaces/workspace-geography-panel.tsx",
+      "components/workspaces/workspace-time-zone-panel.tsx",
     ].map((file) => stripSourceComments(readFileSync(path.join(SRC, file), "utf8")));
 
     const fragments = new Set<string>();
