@@ -3439,6 +3439,19 @@ describe("ProjectDetailPage", () => {
       ).toBeNull();
     });
 
+    it.each(["owner", "viewer"])("leads with the budget and keeps empty funding brief for a %s", async (role) => {
+      reportsLimitMock.mockResolvedValue({ data: [], count: 0, error: null });
+      projectMembershipMaybeSingleMock.mockResolvedValueOnce({ data: { role }, error: null });
+      await renderPage("funding");
+      const budget = screen.getByText("Budget and actual spending");
+      const awards = screen.getByText("Funding needs and awards");
+      expect(budget.compareDocumentPosition(awards) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(screen.getByText("No funding needs, awards or opportunities recorded.")).toBeVisible();
+      expect(screen.queryByText("Grant and RTP funding review")).toBeNull();
+      expect(Boolean(screen.queryByTestId("project-funding-profile-editor"))).toBe(role === "owner");
+      expect(Boolean(screen.queryByTestId("project-funding-award-creator"))).toBe(role === "owner");
+    });
+
     it("recognizes a cleared budget on the Funding tab", async () => {
       decisionsLimitMock.mockResolvedValueOnce({
         data: [{ id: "clear", status: "approved", title: "Project budget of $0.00 cleared",

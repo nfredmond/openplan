@@ -137,6 +137,7 @@ type ProjectFundingPanelProps = {
    */
   canWriteAwards: boolean;
   projectFundingProfile: ProjectFundingProfileRow | null;
+  projectFundingProfileReadFailed?: boolean;
   projectFundingProfilePending: boolean;
   fundingAwardsPending: boolean;
   /**
@@ -201,6 +202,7 @@ export function ProjectFundingPanel({
   workspaceId,
   canWriteAwards,
   projectFundingProfile,
+  projectFundingProfileReadFailed = false,
   projectFundingProfilePending,
   fundingAwardsPending,
   fundingAwardsReadFailed = false,
@@ -233,6 +235,11 @@ export function ProjectFundingPanel({
   canCloseAwards = false,
 }: ProjectFundingPanelProps) {
   const { obligationMetCount, latestObligationMetOn, awardCount, comparableFunding } = fundingStackSummary;
+  const emptyFunding = !projectFundingProfile && !projectFundingProfileReadFailed && !projectFundingProfilePending
+    && !fundingAwardsPending && !fundingAwardsReadFailed && fundingAwards.length === 0
+    && !fundingOpportunitiesPending && !fundingOpportunitiesReadFailed && fundingOpportunities.length === 0
+    && !awardInvoiceTotalsWithheldReason && !projectInvoiceTotalsWithheldReason && !unlinkedProjectInvoices.length
+    && !comparisonBackedFundingReport && !reportEvidenceUnavailable && !comparableFunding;
   const allObligated = obligationMetCount > 0 && obligationMetCount === awardCount;
   const obligationTitle = comparableFunding ? "Review award conditions"
     : nextObligationAward?.title ?? (allObligated ? "Obligated" : obligationMetCount > 0 ? "Date missing" : "No obligation date recorded");
@@ -299,7 +306,7 @@ export function ProjectFundingPanel({
           <div className="module-section-heading">
             <h2 className="module-section-title">Funding needs and awards</h2>
             <p className="module-section-description">
-              Compare funding needs with commitments and candidate opportunities. Record whether to pursue, monitor or skip each opportunity and explain the decision.
+              {emptyFunding ? "No funding needs, awards or opportunities recorded." : "Compare funding needs with awards and potential funding."}
             </p>
           </div>
         </div>
@@ -319,6 +326,7 @@ export function ProjectFundingPanel({
         </SetupPendingNotice>
       ) : (
         <>
+          {!emptyFunding && <>
           <div className="module-summary-grid cols-6 mt-5">
             <div className="module-summary-card">
               <p className="module-summary-label">Funding need</p>
@@ -457,7 +465,8 @@ export function ProjectFundingPanel({
             </div>
           </div>
 
-          <div className="grid gap-4 xl:grid-cols-[0.9fr_1.1fr] mt-5">
+          </>}
+          {canWriteAwards && <div className="grid gap-4 xl:grid-cols-[0.9fr_1.1fr] mt-5">
             <ProjectFundingProfileEditor
               projectId={projectId}
               initialFundingNeedAmount={projectFundingProfile?.funding_need_amount ?? null}
@@ -470,7 +479,7 @@ export function ProjectFundingPanel({
               opportunityOptions={fundingOpportunities.map((opportunity) => ({ id: opportunity.id, title: opportunity.title }))}
               canRecordClosure={canCloseAwards}
             />
-          </div>
+          </div>}
 
           {projectFundingProfile?.notes ? (
             <div className="module-note mt-5 text-sm">Funding notes: {projectFundingProfile.notes}</div>
@@ -482,7 +491,7 @@ export function ProjectFundingPanel({
             </div>
           ) : null}
 
-          {fundingAwards.length === 0 ? (
+          {emptyFunding ? null : fundingAwards.length === 0 ? (
             <div className="module-empty-state mt-5 text-sm">No funding awards are recorded for this project yet.</div>
           ) : (
             <div className="mt-5 module-record-list">
@@ -646,7 +655,7 @@ export function ProjectFundingPanel({
         </>
       )}
 
-      {fundingOpportunitiesPending ? (
+      {emptyFunding ? null : fundingOpportunitiesPending ? (
         <SetupPendingNotice className="mt-5" consequence="Funding opportunities are not shown.">
           Funding opportunities appear after the funding catalog migrations are applied to the database.
         </SetupPendingNotice>
@@ -735,7 +744,7 @@ export function ProjectFundingPanel({
                       </div>
                     </div>
 
-                    <div className="mt-4">
+                    {canWriteAwards && <div className="mt-4">
                       <FundingOpportunityDecisionControls
                         opportunityId={opportunity.id}
                         initialDecisionState={opportunity.decision_state as "monitor" | "pursue" | "skip"}
@@ -744,12 +753,12 @@ export function ProjectFundingPanel({
                         initialReadinessNotes={opportunity.readiness_notes}
                         initialDecisionRationale={opportunity.decision_rationale}
                         awardHref={
-                          !canWriteAwards || fundingAwards.some((award) => award.funding_opportunity_id === opportunity.id)
+                          fundingAwards.some((award) => award.funding_opportunity_id === opportunity.id)
                             ? null
                             : buildFocusedGrantsAwardConversionHref(opportunity.id)
                         }
                       />
-                    </div>
+                    </div>}
                   </div>
                 </div>
               ))}

@@ -1321,6 +1321,24 @@ export default async function ProjectDetailPage({
       </PageTabPanel>
 
       <PageTabPanel tabKey="funding" active={activeTab === "funding"}>
+          {previouslyCleared === null ? (
+            <p role="status">Budget history could not be read. Reload before entering a budget.</p>
+          ) : (
+            <ProjectBudgetEditor projectId={project.id} currentBudget={projectBudgetSnapshot.statedBudget} canWrite={canWriteBudget} previouslyCleared={previouslyCleared} />
+          )}
+          <ProjectBudgetPanel
+            projectId={project.id}
+            snapshot={projectBudgetSnapshot}
+            inputsUnavailable={budgetInputsUnavailable}
+            pendingSchema={budgetInputs.pending}
+            spendEntries={budgetInputs.spendEntries}
+            canWriteBudget={canWriteBudget && previouslyCleared !== null}
+            canWriteSpend={canAccessWorkspaceAction("invoices.write", projectRole)}
+            deliverableOptions={budgetInputs.deliverables.map((deliverable) => ({
+              id: deliverable.id,
+              title: deliverable.title,
+            }))}
+          />
           <ProjectEstimatedCostEditor project={project} canWrite={canAccessWorkspaceAction("plans.write", projectRole)} documents={documentsLane.library.entries} estimateSource={documentsLane.estimateSource} />
           <ProjectFundingPanel timeZone={calendar.timeZone}
             projectId={project.id}
@@ -1328,6 +1346,7 @@ export default async function ProjectDetailPage({
             canWriteAwards={canAccessWorkspaceAction("programs.write", projectRole)}
             canCloseAwards={canAccessWorkspaceAction("awards.close", projectRole)}
             projectFundingProfile={projectFundingProfile}
+            projectFundingProfileReadFailed={projectFundingProfileReadFailed}
             projectFundingProfilePending={projectFundingProfilePending}
             fundingAwardsPending={fundingAwardsPending}
             fundingAwardsReadFailed={fundingAwardsReadFailed}
@@ -1368,24 +1387,6 @@ export default async function ProjectDetailPage({
             totalsWithheldReason={projectInvoiceTotalsWithheldReason}
           />
 
-          {previouslyCleared === null ? (
-            <p role="status">Budget history could not be read. Reload before entering a budget.</p>
-          ) : (
-            <ProjectBudgetEditor projectId={project.id} currentBudget={projectBudgetSnapshot.statedBudget} canWrite={canWriteBudget} previouslyCleared={previouslyCleared} />
-          )}
-          <ProjectBudgetPanel
-            projectId={project.id}
-            snapshot={projectBudgetSnapshot}
-            inputsUnavailable={budgetInputsUnavailable}
-            pendingSchema={budgetInputs.pending}
-            spendEntries={budgetInputs.spendEntries}
-            canWriteBudget={canWriteBudget && previouslyCleared !== null}
-            canWriteSpend={canAccessWorkspaceAction("invoices.write", projectRole)}
-            deliverableOptions={budgetInputs.deliverables.map((deliverable) => ({
-              id: deliverable.id,
-              title: deliverable.title,
-            }))}
-          />
       </PageTabPanel>
       <PageTabPanel tabKey="evidence" active={activeTab === "evidence"}>
           <ProjectMapPresencePanel
