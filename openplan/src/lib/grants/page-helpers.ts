@@ -378,10 +378,8 @@ export function formatInvoiceQueueReason(reason: string) {
   return reason.replace(/^Exact award relink is ready now:\s*/i, "");
 }
 
-export function formatDateTime(value: string | null | undefined) {
-  if (!value) return "Not set";
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString("en-US");
+export function formatDateTime(value: string | null | undefined, timeZone = UTC_TIME_ZONE) {
+  return formatRecordedMoment(value, validTimeZone(timeZone) ?? UTC_TIME_ZONE) ?? "Not set";
 }
 
 /**

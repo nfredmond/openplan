@@ -109,7 +109,7 @@ export function GrantsAwardConversionSection({
                 </div>
 
                 <div className="mt-3 flex flex-wrap gap-2 text-sm text-muted-foreground">
-                  <span className="module-inline-item">Updated {formatDateTime(opportunity.updated_at)}</span>
+                  <span className="module-inline-item">Updated {formatDateTime(opportunity.updated_at, timeZone)}</span>
                   <span className="module-inline-item">Decision {formatFundingOpportunityDecisionLabel(opportunity.decision_state)}</span>
                   <span className="module-inline-item">Agency {opportunity.agency_name ?? "Not set"}</span>
                 </div>
