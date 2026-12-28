@@ -32,12 +32,22 @@ No database change. Deploy as usual.
 **Projects**
 
 - Search the project list by name or summary, and sort it by what needs attention, next due date, name or most recent change. The list shows 25 projects a page, and the total is right past 1,000 projects.
-- The deadlines table covers every project that matches the search, not only the 50 most recently updated.
+- The Projects page has one list instead of a deadlines table and a set of cards. Each project shows its next due date, overdue count and budget used, on a phone too. Filter counts match the search, and searching keeps your place.
 - "Download map layer" gives every project's site, study area and corridors as one GeoJSON file for QGIS, ArcGIS or a web map.
 - A project lists and counts every milestone, submittal, deliverable, risk, issue, decision and meeting. It used to stop at six or eight. Open work comes first, and the rest sits behind "Show all".
 - Edit a saved milestone, submittal, deliverable, risk or issue, including its dates, owner and agency. Records made from award terms keep their title and dates.
 - Marking a submittal as sent or a milestone as complete asks for the date and starts on today. Sending a returned packet again raises its review cycle by one.
 - A project has a one-page fact sheet, as a PDF or a web page. It prints only what the record holds and names what is not recorded yet.
+- Enter a project budget on the Funding tab. A later change asks for a reason and an approval date and is added to the project's decisions.
+- "Budget used" counts like with like. When the budget is the sum of deliverable budgets, spending that names no deliverable is shown apart.
+
+**Deadlines and reminders**
+
+- My Work and the dashboard list the date each open award's money must be spent by.
+- A submittal that has been sent is no longer overdue. It moves to "With reviewer" and its reminders stop.
+- An award's obligation date leaves every overdue list and reminder once the award is recorded as obligated, and is listed once instead of twice.
+- Reminders about a changed grant date give the new date, the old date and who changed it. Grants entered after their deadline send none.
+- People with view-only access no longer see work they cannot act on.
 
 **Grants and awards**
 
@@ -64,6 +74,7 @@ No database change. Deploy as usual.
 - Rename, reorder, archive and restore survey answer options. Archived options keep their name on past answers.
 - Move survey questions up and down. A question cannot go above the one its show-when rule depends on.
 - Results keep one card per question when you change a closing date, translation or order, show the scale labels you typed, and list every written answer, up to 500 a question.
+- Download a campaign's wording for one language as a spreadsheet for a translator, and load the finished sheet back as unsaved drafts to check. Up to 200 translations save in one step.
 
 **Team and sign-in**
 
@@ -73,7 +84,8 @@ No database change. Deploy as usual.
 - Owners and administrators can rename the workspace from Workspace setup.
 - Change your password from the account area beside "Sign out".
 - Links in sign-up and password emails open a page with one button, so a mail system that checks links cannot use them up first.
-- Signing in on a new browser opens the workspace you joined most recently, so an invited person lands in the agency's workspace.
+- Signing in on a new browser opens the workspace you joined most recently, so an invited person lands in the agency's workspace. People who sign up from an invitation do not have to name an organization.
+- Inviting someone who is already on the team says so. Withdrawing an invitation asks first, and a new invitation says the earlier link stops working.
 
 **Reports**
 
@@ -81,21 +93,28 @@ No database change. Deploy as usual.
 - Printed reports show the question each analysis run answered, the map settings saved with it, and when the copy was generated.
 - Links to OpenPlan pages carry the full site address, so they work from a downloaded file. Set `NEXT_PUBLIC_SITE_URL` if you do not host on Vercel. Without it, reports print no links.
 - A project status report lists every project in the workspace on one printable page, late projects first, with decisions waiting and made. The same table downloads as a CSV.
+- A campaign report shows what residents said: comment counts, themes and the comments staff approved for reporting. Private items and staff notes stay out.
+- Project and campaign reports print times on the agency's clock with the time zone named, and keep each entry and its heading on one page.
+- Regional plan and campaign reports no longer open under a warning when nothing failed.
 
 **Safety**
 
 - Download a crash history table by year and severity, with people killed and pedestrian, bicyclist and motorcyclist crashes. It is withheld, with the reason, when a matching crash could not be counted.
 - Download the high-injury network as a map layer or a table that states the method, years and coverage.
 - Crash downloads work for a drawn study area.
+- When crash data cannot be retrieved, Safety says why and offers to try again. Crashes from an earlier retrieval stay on screen with their date.
+- Choose the last four or five years of crashes. Safety names any year that came back empty.
 
 **Planner Agent**
 
 - Suggested actions and typed questions work on the Grants, Invoicing, Engagement, Safety, Aerial, Knowledge Base and Data hub pages. They returned an error there before.
 - The project task box is readable in light mode, other projects are picked by name, and the drawer and approval box use fewer, plainer words.
+- In a workspace without an AI key, typed questions get a standard summary in one step, and the page says so before you ask.
 
 **Corridor analysis and Data hub**
 
 - Run history loads each run's map and results when you open it, shows the true number of stored runs, and reaches the oldest one. A link to an older run opens it.
+- Each transit feed on the Data hub shows its routes with trips a day, peak headway and busiest hour for weekdays, Saturday and Sunday, and downloads them as a CSV.
 - Data hub counts every connector, dataset and refresh. When a read fails it says which part, instead of showing zero.
 - People with view-only access no longer see a registration form they cannot save.
 - On a laptop, results and run history show at full height, and the side panel scrolls to its end.
@@ -109,6 +128,8 @@ No database change. Deploy as usual.
 **Under the hood**
 
 - Required checks run in parallel parts, so a change is live in minutes instead of most of an hour. Several superseded modules are gone.
+- Project, regional plan, report and campaign pages load the map library only when a map is shown. The Planner Agent loads when you open it.
+- The dashboard, My Work, Projects, Grants, Reports and the document library no longer read the full text of every report.
 
 **Local measure claims and annual limits.** Back up the database and private files
 before upgrading. After migration 459, install the following files in order before

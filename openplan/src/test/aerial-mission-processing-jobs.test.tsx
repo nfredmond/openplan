@@ -1227,3 +1227,38 @@ describe("the mission page opens on its map", () => {
     expect(screen.getByTestId("page-tabs-unreadable-notice")).toHaveTextContent("Processing: processing jobs");
   });
 });
+
+describe("working on a mission from its own page", () => {
+  beforeEach(installMissionPageMocks);
+  afterEach(restoreEnv);
+
+  it("lets a member change the status, fix the details and log a package for this mission", async () => {
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => new Response(JSON.stringify({ packageId: "package-1" }), { status: 201 }));
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      await renderMissionPage("evidence");
+      expect(screen.getByLabelText("Update mission status")).toHaveValue("active");
+      expect(screen.getByRole("button", { name: "Edit details" })).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole("button", { name: "Log a package" }));
+      fireEvent.change(screen.getByLabelText("Package name"), { target: { value: "Field photos" } });
+      fireEvent.click(screen.getByRole("button", { name: /^Next/ }));
+      fireEvent.click(screen.getByRole("button", { name: "Log the package" }));
+      expect(await screen.findByText("Evidence package logged.")).toBeInTheDocument();
+      const [url, init] = fetchMock.mock.calls.at(-1)!;
+      expect(url).toBe("/api/aerial/evidence-packages");
+      expect(JSON.parse(String(init?.body))).toMatchObject({ missionId: MISSION_ID, title: "Field photos" });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("shows a viewer the status and none of the controls", async () => {
+    loadCurrentWorkspaceMembershipMock.mockResolvedValue({ membership: { workspace_id: WORKSPACE_ID, role: "viewer" } });
+    const container = await renderMissionPage("evidence");
+    expect(container.querySelector("header")).toHaveTextContent("Active");
+    expect(screen.queryByLabelText("Update mission status")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Edit details" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Log a package" })).toBeNull();
+  });
+});

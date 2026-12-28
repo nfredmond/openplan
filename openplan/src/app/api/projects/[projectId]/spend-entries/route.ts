@@ -125,6 +125,23 @@ async function loadSpendEntryAccess(
 }
 
 /**
+ * What the ledger's custody triggers say when they refuse a change, and what a
+ * planner is told instead. Matched on the trigger's own words as well as its
+ * code: 42501 is also what a broken grant raises, and that is not a conflict.
+ */
+const CUSTODY_REFUSALS = [
+  { code: "42501", message: "Mapped actuals require a recorded correction", error: "This entry is already part of a contract or work program. Correct it there." },
+  { code: "42501", message: "Contract source requires a traceable correction", error: "This entry is already part of a contract or work program. Correct it there." },
+  { code: "23514", message: "Reopen the contract before changing its financial source", error: "This entry belongs to a closed contract. Reopen the contract to change it." },
+  { code: "PT409", message: "This accounting period is closed.", error: "This entry is in a closed accounting period. Reopen the period to change it." },
+] as const;
+
+function custodyRefusal(error: { code?: string; message: string } | null): NextResponse | null {
+  const refusal = CUSTODY_REFUSALS.find((known) => error?.code === known.code && error.message.startsWith(known.message));
+  return refusal ? NextResponse.json({ error: refusal.error }, { status: 409 }) : null;
+}
+
+/**
  * The integrity check the schema cannot express: a spend entry may only be
  * attributed to a deliverable of ITS OWN project.
  */
@@ -282,13 +299,18 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       .select(SPEND_ENTRY_SELECT)
       .maybeSingle();
 
+    const refused = custodyRefusal(error);
+    if (refused) {
+      audit.warn("spend_entry_update_refused", { projectId: project.id, entryId: parsed.data.entryId, message: error?.message });
+      return refused;
+    }
     if (error && isWriteFailure(error)) {
       audit.error("spend_entry_update_failed", {
         projectId: project.id,
         entryId: parsed.data.entryId,
         message: error.message,
       });
-      return NextResponse.json({ error: "Failed to update spend entry", details: error.message }, { status: 500 });
+      return NextResponse.json({ error: "The entry was not saved. Try again." }, { status: 500 });
     }
     // The access gate verified the PROJECT and the caller's role, never this
     // ledger row — entryId comes from the payload and is written straight at.
@@ -340,13 +362,18 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
       .select("id")
       .maybeSingle();
 
+    const refused = custodyRefusal(error);
+    if (refused) {
+      audit.warn("spend_entry_delete_refused", { projectId: project.id, entryId: entryIdParse.data, message: error?.message });
+      return refused;
+    }
     if (error && isWriteFailure(error)) {
       audit.error("spend_entry_delete_failed", {
         projectId: project.id,
         entryId: entryIdParse.data,
         message: error.message,
       });
-      return NextResponse.json({ error: "Failed to delete spend entry", details: error.message }, { status: 500 });
+      return NextResponse.json({ error: "The entry was not deleted. Try again." }, { status: 500 });
     }
     if (writeMatchedNoRows({ data, error })) {
       audit.warn("spend_entry_delete_matched_no_rows", { projectId: project.id, entryId: entryIdParse.data });

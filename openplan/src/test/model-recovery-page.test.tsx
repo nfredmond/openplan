@@ -26,7 +26,7 @@ const workspace = "10000000-0000-4000-8000-000000000001";
 const model = "20000000-0000-4000-8000-000000000001";
 const run = "30000000-0000-4000-8000-000000000001";
 const stamp = "2026-10-08T10:00:00Z";
-type Result = { data: unknown; error: { message: string } | null };
+type Result = { data: unknown; error: { message: string } | null; count?: number | null };
 const results = new Map<string, Result>();
 const queries: Array<{ table: string; method: string; args: unknown[] }> = [];
 function builder(table: string) {
@@ -108,6 +108,15 @@ describe("authorized model recovery page join", () => {
     mocks.rpc.mockResolvedValue({ data: { ...response, workspace_id: "10000000-0000-4000-8000-000000000002" }, error: null });
     expect(managerProps(await load())?.modelRuns[0].recovery).toEqual({ state: "unavailable" });
     expect(mocks.reap).toHaveBeenCalledExactlyOnceWith([]);
+  });
+  it("hands over the exact number of runs, not the number it loaded", async () => {
+    results.set("model_runs", { ...results.get("model_runs")!, count: 15 });
+    expect(managerProps(await load())?.runTotal).toBe(15);
+    expect(queries.find((query) => query.table === "model_runs" && query.method === "select")?.args[1]).toEqual({ count: "exact" });
+  });
+  it("hands over no run count when the runs could not be read", async () => {
+    results.set("model_runs", { data: null, error: { message: "read failed" }, count: null });
+    expect(managerProps(await load())?.runTotal).toBeNull();
   });
   it("retains ordinary reaping for an assessed new run", async () => {
     mocks.rpc.mockResolvedValue({ data: { ...response, provenance: "new_run" }, error: null });
