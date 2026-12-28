@@ -316,6 +316,23 @@ describe("a failed read is never answered as a finding", () => {
 });
 
 describe("what it computes with what it read", () => {
+  it.each([
+    [4, "no_service_day"],
+    [0, "no_tract_coverage"],
+    [null, "tract_service_not_computed"],
+  ] as const)("distinguishes an empty Sunday with %s stored tract rows", async (count, code) => {
+    const tables = defaultTables();
+    const version = (tables.gtfs_feed_versions as Record<string, unknown>[])[0];
+    install({ ...tables, gtfs_feed_versions: [{ ...version, tract_service_rows: count }], gtfs_tract_service: [] });
+    const { body } = await get(`workspaceId=${WORKSPACE_ID}&serviceDay=sunday`);
+    expect(body.result).toMatchObject({ ok: false, refusal: { code } });
+    if (count) {
+      expect(body.result).toMatchObject({ refusal: { message: expect.stringContaining("no Sunday service") } });
+      expect(JSON.stringify(body.result)).not.toContain("Load tract");
+    }
+    expect(recorder.queriesFor("gtfs_feed_versions")[0].projection).toContain("tract_service_rows");
+  });
+
   it("classifies on each share's own universe and returns a comparison", async () => {
     const { status, body } = await get();
 

@@ -31,16 +31,17 @@ import {
  *
  * ============================================= WHAT IT REFUSES, AND WHY
  *
- * Four different absences, each with its own answer, because the one thing a
+ * Different absences, each with its own answer, because the one thing a
  * civil-rights finding must never do is present a gap in the data as a finding
  * about the world:
  *
  *   - no feed             → nothing to analyse
  *   - join never computed → REFUSE; an empty table is not "no service anywhere"
  *   - no tracts loaded    → name the load step
+ *   - other days have tract rows → no scheduled stops on the selected day
  *   - no adopted policy   → name the adoption step; supply no threshold
  *
- * The last three are decided by `compareServiceEquity`, which is pure and
+ * All but the first are decided by `compareServiceEquity`, which is pure and
  * tested; this route's job is to hand it honest inputs and to distinguish a
  * READ FAILURE from an empty result. A failed read rendered as zero tracts
  * would produce exactly the false finding above.
@@ -346,7 +347,8 @@ export async function GET(request: NextRequest) {
       serviceDay,
       tracts,
       policy: policy ?? (null as never),
-      tractServiceComputed: version.tract_service_computed_at !== null,
+      tractServiceComputed: version.tract_service_computed_at != null,
+      tractRowsAllDays: version.tract_service_rows ?? null,
     });
 
     return NextResponse.json({
