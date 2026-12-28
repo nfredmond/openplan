@@ -683,7 +683,7 @@ export default async function ProgramsPage({
           // The id stays on this wrapper, which the page owns, so links to
           // #create-program still land on the button.
           <div id="create-program" className="scroll-mt-24">
-            <ProgramCreator projects={projectsData ?? []} />
+            <ProgramCreator projects={projectsData ?? []} calendar={{ timeZone: calendar.timeZone, source: calendar.source }} />
           </div>
         }
       >
@@ -850,7 +850,7 @@ export default async function ProgramsPage({
                         <h3 className="module-record-title text-[1.05rem] transition group-hover:text-primary">
                           {program.title}
                         </h3>
-                        <p className="module-record-stamp">Updated {formatProgramDateTime(program.updated_at)}</p>
+                        <p className="module-record-stamp">Updated {formatProgramDateTime(program.updated_at, calendar.timeZone)}</p>
                       </div>
                       <p className="module-record-summary line-clamp-2">
                         {program.summary ||
@@ -1022,7 +1022,7 @@ export default async function ProgramsPage({
                       <div className="space-y-1.5">
                         <div className="flex flex-wrap items-start justify-between gap-3">
                           <h3 className="module-record-title text-[1.05rem]">{opportunity.title}</h3>
-                          <p className="module-record-stamp">Updated {formatProgramDateTime(opportunity.updated_at)}</p>
+                          <p className="module-record-stamp">Updated {formatProgramDateTime(opportunity.updated_at, calendar.timeZone)}</p>
                         </div>
                         <p className="module-record-summary line-clamp-2">
                           {opportunity.summary || "No summary on file yet for this funding opportunity."}

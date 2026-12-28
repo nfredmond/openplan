@@ -913,7 +913,7 @@ export default async function ProgramDetailPage({
 
       <div className="grid gap-6 xl:grid-cols-[0.9fr_1.1fr]">
         <ProgramReadinessCard readiness={readiness} workflow={workflow} basisUnreadable={readinessBasisUnreadable} />
-        <ProgramCycleMetadataCard program={program} linkedProjectCount={linkedProjects.length} />
+        <ProgramCycleMetadataCard program={program} linkedProjectCount={linkedProjects.length} timeZone={calendar.timeZone} />
       </div>
         </div>
       </PageTabPanel>
@@ -996,7 +996,7 @@ export default async function ProgramDetailPage({
                               <h3 className="module-record-title text-[1.02rem]">{opportunity.title}</h3>
                               <Link className="text-sm underline" href={`/grants/award-conditions?opportunityId=${opportunity.id}`}>Save award conditions</Link>
                               {opportunity.has_source_backed_issuance?<p className="text-sm">Source-backed issuance is documented, independent of pursuit status.</p>:null}
-                              <p className="module-record-stamp">Updated {formatProgramDateTime(opportunity.updated_at)}</p>
+                              <p className="module-record-stamp">Updated {formatProgramDateTime(opportunity.updated_at, calendar.timeZone)}</p>
                             </div>
                             <p className="module-record-summary line-clamp-2">
                               {opportunity.summary || "No summary on file yet for this funding opportunity."}
@@ -1210,7 +1210,7 @@ export default async function ProgramDetailPage({
                                     : `${report.artifactCount} artifacts`}
                                 </MetaItem>
                                 <MetaItem>
-                                  {report.generated_at ? `Generated ${formatProgramDateTime(report.generated_at)}` : "Not generated"}
+                                  {report.generated_at ? `Generated ${formatProgramDateTime(report.generated_at, calendar.timeZone)}` : "Not generated"}
                                 </MetaItem>
                                 <MetaItem>{report.packetFreshness.detail}</MetaItem>
                               </MetaList>
@@ -1277,6 +1277,7 @@ export default async function ProgramDetailPage({
       {canEdit ? (
         <PageTabPanel tabKey="edit" active={activeTab === "edit"}>
           <ProgramDetailControls
+            calendar={{ timeZone: calendar.timeZone, source: calendar.source }}
             // The form keeps its choices between reloads, so choices left empty by a failed read must not survive it.
             key={linksUnreadable ? "links-unreadable" : "links-read"}
             program={program}

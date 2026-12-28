@@ -41,6 +41,28 @@ const offered = () =>
   within(screen.getByRole("list", { name: "Projects to add" })).getAllByRole("checkbox").map((box) => box.closest("label")?.textContent);
 const tick = (name: string) => fireEvent.click(screen.getByRole("checkbox", { name }));
 
+describe("the dates on a program", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.stubGlobal("fetch", fetchMock);
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("reads and saves on the workspace's clock, not the browser's", async () => {
+    answer({});
+    const base = props();
+    // 8 p.m. in Honolulu (UTC-10) on October 14.
+    const program = { ...base.program, nomination_due_at: "2026-10-15T06:00:00+00:00" };
+    render(<ProgramDetailControls {...base} program={program} calendar={{ timeZone: "Pacific/Honolulu", source: "workspace_setting" }} />);
+    expect(screen.getByLabelText("Nomination due (Pacific/Honolulu)")).toHaveValue("2026-10-14T20:00");
+
+    fireEvent.change(screen.getByLabelText("Adoption target (Pacific/Honolulu)"), { target: { value: "2026-12-01T09:00" } });
+    fireEvent.submit(screen.getByLabelText("Title").closest("form")!);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(sent().body).toMatchObject({ nominationDueAt: "2026-10-15T06:00:00.000Z", adoptionTargetAt: "2026-12-01T19:00:00.000Z" });
+  });
+});
+
 describe("the project picker on a program", () => {
   beforeEach(() => {
     vi.clearAllMocks();

@@ -1,3 +1,4 @@
+import { formatShortMoment } from "@/lib/time/workspace-calendar";
 import { isDeadlinePast } from "@/lib/work/deadlines";
 
 export const PROGRAM_TYPE_OPTIONS = [
@@ -349,10 +350,9 @@ export function fundingAwardRiskFlagTone(
   return "neutral";
 }
 
-export function formatProgramDateTime(value: string | null | undefined): string {
-  if (!value) return "Unknown";
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString("en-US");
+/** A recorded time on the workspace calendar, with its zone named. */
+export function formatProgramDateTime(value: string | null | undefined, timeZone: string): string {
+  return formatShortMoment(value, timeZone) ?? "Unknown";
 }
 
 export function formatFiscalWindow(

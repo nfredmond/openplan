@@ -522,6 +522,17 @@ describe("ProgramDetailPage", () => {
     expect(screen.getByText("Decision due February 20, 2027 at 00:30 (America/Chicago)")).toBeInTheDocument();
   });
 
+  it("shows the cycle dates on the workspace's clock, and says a missing one is not set", async () => {
+    workspaceCalendarMock.mockResolvedValue({ data: { time_zone: "America/Los_Angeles", home_country_code: "US" }, error: null });
+    const { data } = await programMaybeSingleMock();
+    // 8 p.m. Pacific on the 14th is already the 15th in UTC.
+    programMaybeSingleMock.mockResolvedValue({ data: { ...data, nomination_due_at: "2026-10-15T03:00:00+00:00" }, error: null });
+    await renderPage("overview");
+
+    expect(screen.getByText("Nomination due").nextElementSibling).toHaveTextContent("Oct 14, 2026, 8:00 PM PDT");
+    expect(screen.getByText("Adoption target").nextElementSibling).toHaveTextContent("Not set");
+  });
+
   it("keeps artifact-backed linked reports in refresh posture when report generated_at is null", async () => {
     await renderPage("linked");
 

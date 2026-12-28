@@ -471,10 +471,6 @@ export function ProjectDeliveryBoard({
             </div>
           </div>
         ) : null}
-
-        <div className="module-note mt-5 text-sm">
-          Exact CALTRANS/LAPM exhibit/form IDs, claim packet generation, and agency-specific packet templates remain deferred. What works now is the operator control surface: milestone tracking, submittal tracking, and invoice register scaffolding tied to the project record.
-        </div>
       </article>
 
       {/* Two columns, not three: the invoice register moved to this project's

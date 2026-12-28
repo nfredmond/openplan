@@ -17,6 +17,7 @@ import {
   PROGRAM_STATUS_OPTIONS,
   PROGRAM_TYPE_OPTIONS,
 } from "@/lib/programs/catalog";
+import { instantFromWallClock, timeZoneInputLabel, UTC_TIME_ZONE, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 type ProjectOption = {
   id: string;
@@ -30,13 +31,6 @@ type CreateResponse = {
 };
 
 const selectClassName = "module-select";
-
-/** Blank or unparseable becomes absent, exactly as the inline form did. */
-function toIsoDateTime(value: string): string | undefined {
-  if (!value) return undefined;
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? undefined : parsed.toISOString();
-}
 
 type ProgramValues = {
   title: string;
@@ -75,8 +69,17 @@ type ProgramValues = {
  * not run for a flow's submit — so an end year before the start year, or a year
  * outside any plausible range, reached the API.
  */
-export function ProgramCreator({ projects }: { projects: ProjectOption[] }) {
+export function ProgramCreator({
+  projects,
+  calendar,
+}: {
+  projects: ProjectOption[];
+  /** Dates are entered on the workspace calendar. Absent means UTC. */
+  calendar?: WorkspaceCalendar | null;
+}) {
   const router = useRouter();
+  const timeZone = calendar?.timeZone ?? UTC_TIME_ZONE;
+  const zoneLabel = timeZoneInputLabel(calendar);
 
   const steps = useMemo<GuidedFlowStep<ProgramValues>[]>(
     () => [
@@ -250,11 +253,11 @@ export function ProgramCreator({ projects }: { projects: ProjectOption[] }) {
               <Input {...flow.text("fiscalYearEnd")} type="number" placeholder="2030" />
             </GuidedFlowRow>
 
-            <GuidedFlowRow flow={flow} name="nominationDueAt" label="Nominations due">
+            <GuidedFlowRow flow={flow} name="nominationDueAt" label={`Nominations due (${zoneLabel})`}>
               <Input {...flow.text("nominationDueAt")} type="datetime-local" />
             </GuidedFlowRow>
 
-            <GuidedFlowRow flow={flow} name="adoptionTargetAt" label="Adoption target">
+            <GuidedFlowRow flow={flow} name="adoptionTargetAt" label={`Adoption target (${zoneLabel})`}>
               <Input {...flow.text("adoptionTargetAt")} type="datetime-local" />
             </GuidedFlowRow>
 
@@ -268,7 +271,7 @@ export function ProgramCreator({ projects }: { projects: ProjectOption[] }) {
         ),
       },
     ],
-    [projects]
+    [projects, zoneLabel]
   );
 
   const flow = useGuidedFlow<ProgramValues>({
@@ -310,8 +313,8 @@ export function ProgramCreator({ projects }: { projects: ProjectOption[] }) {
           cadenceLabel: values.cadenceLabel || undefined,
           fiscalYearStart: values.fiscalYearStart ? Number(values.fiscalYearStart) : undefined,
           fiscalYearEnd: values.fiscalYearEnd ? Number(values.fiscalYearEnd) : undefined,
-          nominationDueAt: toIsoDateTime(values.nominationDueAt),
-          adoptionTargetAt: toIsoDateTime(values.adoptionTargetAt),
+          nominationDueAt: instantFromWallClock(values.nominationDueAt, timeZone) ?? undefined,
+          adoptionTargetAt: instantFromWallClock(values.adoptionTargetAt, timeZone) ?? undefined,
           summary: values.summary || undefined,
         }),
       });

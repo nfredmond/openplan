@@ -101,6 +101,7 @@ export function ProgramReadinessCard({
 export function ProgramCycleMetadataCard({
   program,
   linkedProjectCount,
+  timeZone,
 }: {
   program: {
     funding_classification: string | null;
@@ -115,6 +116,8 @@ export function ProgramCycleMetadataCard({
     updated_at: string | null;
   };
   linkedProjectCount: number;
+  /** The workspace calendar's zone. */
+  timeZone: string;
 }) {
   return (
     <article className="module-section-surface">
@@ -156,17 +159,17 @@ export function ProgramCycleMetadataCard({
         </div>
         <div className="rounded-[0.5rem] border border-border/70 bg-background/80 px-4 py-3">
           <p className="text-label font-semibold text-muted-foreground">Nomination due</p>
-          <p className="mt-1 text-sm font-semibold text-foreground">{formatProgramDateTime(program.nomination_due_at)}</p>
+          <p className="mt-1 text-sm font-semibold text-foreground">{program.nomination_due_at ? formatProgramDateTime(program.nomination_due_at, timeZone) : "Not set"}</p>
         </div>
         <div className="rounded-[0.5rem] border border-border/70 bg-background/80 px-4 py-3">
           <p className="text-label font-semibold text-muted-foreground">Adoption target</p>
-          <p className="mt-1 text-sm font-semibold text-foreground">{formatProgramDateTime(program.adoption_target_at)}</p>
+          <p className="mt-1 text-sm font-semibold text-foreground">{program.adoption_target_at ? formatProgramDateTime(program.adoption_target_at, timeZone) : "Not set"}</p>
         </div>
       </div>
 
       <div className="module-inline-list mt-5">
-        <span className="module-inline-item">Created {formatProgramDateTime(program.created_at)}</span>
-        <span className="module-inline-item">Updated {formatProgramDateTime(program.updated_at)}</span>
+        <span className="module-inline-item">Created {formatProgramDateTime(program.created_at, timeZone)}</span>
+        <span className="module-inline-item">Updated {formatProgramDateTime(program.updated_at, timeZone)}</span>
       </div>
     </article>
   );
