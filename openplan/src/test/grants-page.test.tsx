@@ -967,6 +967,17 @@ describe("GrantsPage", () => {
     expect(Boolean(decision.awardHref)).toBe(offered);
   });
 
+  // The form posts to a route that refuses a viewer, who used to fill it in first.
+  it.each([["member", 1], ["viewer", 0]] as const)("offers a %s the new opportunity form: %s", async (role, shown) => {
+    loadCurrentWorkspaceMembershipMock.mockResolvedValue({
+      membership: { workspace_id: "workspace-1", role },
+      workspace: { id: "workspace-1", name: "OpenPlan QA" },
+    });
+    await renderPage({ tab: "gaps" });
+    expect(document.getElementById("grants-gap-resolution-lane")).not.toBeNull();
+    expect(screen.queryAllByTestId("funding-opportunity-creator")).toHaveLength(shown);
+  });
+
   it("ranks unreadable evidence between changed sources and thin comparisons in the rendered queue", async () => {
     packetEvidencePatch.mockImplementationOnce((db) => {
       db.report_artifacts.find((row) => row.report_id === "report-1")!.metadata_json = null;

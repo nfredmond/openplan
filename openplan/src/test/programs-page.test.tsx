@@ -163,6 +163,7 @@ describe("ProgramsPage", () => {
     loadCurrentWorkspaceMembershipMock.mockResolvedValue({
       membership: {
         workspace_id: "workspace-1",
+        role: "member",
       },
       workspace: {
         id: "workspace-1",
@@ -285,6 +286,24 @@ describe("ProgramsPage", () => {
     const counts = screen.getAllByText("Queued").map((label) => label.parentElement?.textContent);
     expect(counts).toEqual(["Queued7", "Queued6"]);
     expect(screen.getAllByText("Showing the first 5")).toHaveLength(2);
+  });
+
+  // Both forms post to routes that refuse a viewer, who used to fill them in first.
+  it.each([
+    ["a member", "member", 1],
+    ["a viewer", "viewer", 0],
+    ["a person whose role is missing", undefined, 0],
+  ])("offers the program and funding opportunity forms to %s only if they can save", async (_name, role, shown) => {
+    loadCurrentWorkspaceMembershipMock.mockResolvedValue({
+      membership: { workspace_id: "workspace-1", role },
+      workspace: { id: "workspace-1", name: "OpenPlan QA" },
+    });
+
+    await renderPage();
+
+    expect(screen.queryAllByTestId("program-creator")).toHaveLength(shown);
+    expect(screen.queryAllByTestId("funding-opportunity-creator")).toHaveLength(shown);
+    expect(screen.getByText("Active and upcoming opportunities")).toBeInTheDocument();
   });
 
   it("totals every pursued call past the 1,000-row cap and says when amounts are missing", async () => {

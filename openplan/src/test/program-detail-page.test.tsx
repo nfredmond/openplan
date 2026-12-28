@@ -480,6 +480,12 @@ describe("ProgramDetailPage", () => {
     created_at: updatedAt, updated_at: updatedAt, projects: null,
   });
 
+  it("offers the opportunity form to a person who can save one", async () => {
+    await renderPage("funding");
+    expect(screen.getByTestId("funding-opportunity-creator")).toBeInTheDocument();
+    expect(screen.getByText(/Add the first open or upcoming opportunity/)).toBeInTheDocument();
+  });
+
   it("counts and totals every opportunity on a cycle past the 1,000-row cap", async () => {
     fundingOpportunitiesProgramOrderMock.mockResolvedValue({
       data: [
@@ -814,9 +820,15 @@ describe("ProgramDetailPage", () => {
   it.each([
     ["a viewer", { data: { role: "viewer" }, error: null }],
     ["a person whose role could not be read", { data: null, error: { message: "statement timeout" } }],
-  ])("hides the edit tab and the add link from %s", async (_name, membership) => {
+  ])("hides the edit tab, the add link and the opportunity form from %s", async (_name, membership) => {
     membershipMaybeSingleMock.mockResolvedValue(membership);
 
+    await renderPage("funding");
+    expect(screen.getByText("No linked funding opportunities")).toBeInTheDocument();
+    expect(screen.queryByTestId("funding-opportunity-creator")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Add the first open or upcoming opportunity/)).not.toBeInTheDocument();
+
+    cleanup();
     await renderPage("linked");
     expect(screen.getByText("No linked projects")).toBeInTheDocument();
     expect(screen.queryByText("Add or remove projects")).not.toBeInTheDocument();

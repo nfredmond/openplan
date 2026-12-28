@@ -876,15 +876,17 @@ export default async function GrantsPage({
             {leadSourcingCommand ? (
               <GrantsQueueCallout kind="sourcing" command={leadSourcingCommand} className="mb-5" />
             ) : null}
-            <GrantsOpportunityCreatorSection
-              fundingOpportunityCreatorProject={fundingOpportunityCreatorProject}
-              fundingOpportunityCreatorMode={fundingOpportunityCreatorMode}
-              focusedFundingGapProject={focusedFundingGapProject}
-              focusedFundingSourcingProject={focusedFundingSourcingProject}
-              activeFocusedProjectId={activeFocusedProjectId}
-              programOptions={programOptions}
-              projectOptions={projectOptions}
-            />
+            {canWritePrograms ? (
+              <GrantsOpportunityCreatorSection
+                fundingOpportunityCreatorProject={fundingOpportunityCreatorProject}
+                fundingOpportunityCreatorMode={fundingOpportunityCreatorMode}
+                focusedFundingGapProject={focusedFundingGapProject}
+                focusedFundingSourcingProject={focusedFundingSourcingProject}
+                activeFocusedProjectId={activeFocusedProjectId}
+                programOptions={programOptions}
+                projectOptions={projectOptions}
+              />
+            ) : null}
           </div>
           {leadModelingCommand || opportunityLinkedModelingProjects.length > 0 ? (
             <GrantsModelingTriageSection

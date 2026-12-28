@@ -961,21 +961,23 @@ export default async function ProgramDetailPage({
             </div>
 
             <div className="mt-5 space-y-5">
-              <FundingOpportunityCreator
-                programs={[{ id: program.id, title: program.title }]}
-                projects={(projectsResult.data ?? []).map((project) => ({ id: project.id, name: project.name }))}
-                defaultProgramId={program.id}
-                defaultProjectId={program.project_id}
-                title="New cycle opportunity"
-                description="Log a specific grant or formula opportunity tied to this program record."
-              />
+              {canEdit ? (
+                <FundingOpportunityCreator
+                  programs={[{ id: program.id, title: program.title }]}
+                  projects={(projectsResult.data ?? []).map((project) => ({ id: project.id, name: project.name }))}
+                  defaultProgramId={program.id}
+                  defaultProjectId={program.project_id}
+                  title="New cycle opportunity"
+                  description="Log a specific grant or formula opportunity tied to this program record."
+                />
+              ) : null}
 
               {fundingOpportunitiesUnreadable ? (
                 <SectionReadFailure title="Funding opportunities unavailable" noun="funding opportunities" compact={false} />
               ) : fundingOpportunities.length === 0 ? (
                 <EmptyState
                   title="No linked funding opportunities"
-                  description="Add the first open or upcoming opportunity so the cycle record can carry real pursuit timing and ownership."
+                  description={canEdit ? "Add the first open or upcoming opportunity so the cycle record can carry real pursuit timing and ownership." : undefined}
                 />
               ) : (
                 <div className="space-y-3">
