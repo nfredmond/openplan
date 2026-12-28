@@ -15,7 +15,7 @@ import { isNoRowsMatchedError, isWriteFailure, noRowsMatchedResponse, writeMatch
 import { exactInvoiceAmounts } from "@/lib/grants/award-handoff";
 import { type AwardCeilingReview, checkClaimAgainstAwardCeiling } from "@/lib/invoicing/award-ceiling";
 import { fixedAwardLinkMessage, invoiceAwardLinkIsFixed, isActiveInvoiceStatus, isClaimedInvoiceStatus } from "@/lib/invoicing/invoice-records";
-import { verifiedTodayInWorkspace } from "@/lib/time/workspace-calendar";
+import { refuseFutureDate } from "@/lib/time/refuse-future-date";
 import { optionalRequestDate, requestDate } from "@/lib/invoicing/request-date-schema";
 import { type RequestDateWarning, invoiceDateOrderProblem, requestCostsBeforeObligation } from "@/lib/invoicing/request-dates";
 import { formatMoney } from "@/lib/money/format";
@@ -378,13 +378,8 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     )) return staleLinkResponse();
     const markingPaid = parsed.data.status === "paid";
     if (markingPaid && parsed.data.paidDate) {
-      const today = await verifiedTodayInWorkspace(supabase, invoice.workspace_id);
-      if (today === null) {
-        return NextResponse.json({ error: "Could not verify the workspace calendar. Check the time zone and try again." }, { status: 503 });
-      }
-      if (parsed.data.paidDate > today) {
-        return NextResponse.json({ error: "The payment date is in the future on the workspace calendar." }, { status: 422 });
-      }
+      const futurePayment = await refuseFutureDate(supabase, invoice.workspace_id, [parsed.data.paidDate], "payment date");
+      if (futurePayment) return futurePayment;
       if (invoice.invoice_date != null && !requestDate.safeParse(invoice.invoice_date).success) {
         return NextResponse.json({ error: "Check the recorded invoice date before marking this request paid." }, { status: 422 });
       }

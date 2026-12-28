@@ -6,7 +6,7 @@ import { createApiAuditLogger } from "@/lib/observability/audit";
 import { normalizeContractCommand } from "./calculation";
 import { contractCommandSchema, type ContractCommand, type ContractState } from "./schema";
 import { invoiceDateOrderProblem } from "@/lib/invoicing/request-dates";
-import { verifiedTodayInWorkspace } from "@/lib/time/workspace-calendar";
+import { refuseFutureDate } from "@/lib/time/refuse-future-date";
 import { reportingError } from "@/lib/programs/work-program/reporting-server";
 import { isUuid } from "@/lib/uuid";
 /**
@@ -43,11 +43,7 @@ function enteredPaymentDate(command: ContractCommand, state: ContractState): str
  * contract page does, because a person with contract access may not be a workspace member.
  */
 export async function refuseFuturePayment(service: NonNullable<Awaited<ReturnType<typeof contractAccess>>["service"]>, state: ContractState, commands: ContractCommand[]) {
- const dates = commands.flatMap(command => enteredPaymentDate(command, state) ?? []);
- if (!dates.length) return null;
- const today = await verifiedTodayInWorkspace(service, state.engagement.workspace_id);
- if (today === null) return NextResponse.json({ error: "Could not verify the workspace calendar. Check the time zone and try again." }, { status: 503 });
- return dates.some(date => date > today) ? NextResponse.json({ error: "The payment date is in the future on the workspace calendar." }, { status: 422 }) : null;
+ return refuseFutureDate(service, state.engagement.workspace_id, commands.flatMap(command => enteredPaymentDate(command, state) ?? []), "payment date");
 }
 export async function saveContractCommand(request: NextRequest, engagementId: string, input: unknown) {
  const audit = createApiAuditLogger("invoicing.contract.command", request);

@@ -926,7 +926,7 @@ describe("the date a claim is stamped with", () => {
     scenario.claim = APPROVED_CLAIM;
 
     const refused = await patchClaim(patch({ status: "paid", paidOn: tomorrow }), claimContext());
-    expect(refused.status).toBe(400);
+    expect(refused.status).toBe(422);
     expect(((await refused.json()) as { error: string }).error).toBe(
       "The payment date is in the future on the workspace calendar."
     );

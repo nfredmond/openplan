@@ -98,7 +98,7 @@ describe("the date a receipt arrived", () => {
   it.each(["POST", "PATCH"] as const)("refuses a day the workspace has not reached on %s", async (method) => {
     workspaceRow = { time_zone: "America/Los_Angeles", home_country_code: "US" };
     const refused = await send(method, { receivedAmount: "100", receivedOn: "2026-10-13" });
-    expect(refused.status).toBe(400);
+    expect(refused.status).toBe(422);
     expect((await refused.json()).error).toBe("The date received is in the future on the workspace calendar.");
     expect(writes()).toEqual([]);
 
@@ -133,7 +133,7 @@ describe("the date a receipt arrived", () => {
     expect((await send("PATCH", { receivedAmount: "500", receivedOn: "2031-12-31" })).status).toBe(200);
     expect(writes().map((call) => call.row?.received_amount)).toEqual([500, 500]);
 
-    expect((await send("PATCH", { receivedOn: "2032-01-01" })).status).toBe(400);
+    expect((await send("PATCH", { receivedOn: "2032-01-01" })).status).toBe(422);
     const corrected = await send("PATCH", { receivedOn: "2026-10-12" });
     expect(corrected.status).toBe(200);
     expect(writes()).toHaveLength(3);

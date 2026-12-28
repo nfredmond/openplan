@@ -40,7 +40,7 @@ import { createApiAuditLogger } from "@/lib/observability/audit";
 import { createClient } from "@/lib/supabase/server";
 import { MEASURE_FUND_PERIOD_COLUMNS } from "@/lib/measures/fund";
 import { authorizeMeasureWrite } from "@/lib/measures/write-authorization";
-import { verifiedTodayInWorkspace, type WorkspaceCalendarReader } from "@/lib/time/workspace-calendar";
+import { refuseFutureDate } from "@/lib/time/refuse-future-date";
 
 const POSTGRES_UNIQUE_VIOLATION = "23505";
 const POSTGRES_CHECK_VIOLATION = "23514";
@@ -117,33 +117,6 @@ function describeReceiptProblem(receivedAmount: number | null, receivedOn: strin
   return null;
 }
 
-/**
- * Money cannot have arrived on a day that has not come yet. The day is the
- * workspace's own, never the server's, and only a date being entered now is
- * checked: a future date saved before this rule stays readable, and the rest
- * of its period stays editable.
- */
-async function refuseFutureReceiptDate(
-  supabase: WorkspaceCalendarReader,
-  workspaceId: string,
-  receivedOn: string
-): Promise<NextResponse | null> {
-  const today = await verifiedTodayInWorkspace(supabase, workspaceId);
-  if (today === null) {
-    return NextResponse.json(
-      { error: "Could not verify the workspace calendar. Check the time zone and try again." },
-      { status: 503 }
-    );
-  }
-  if (receivedOn > today) {
-    return NextResponse.json(
-      { error: "The date received is in the future on the workspace calendar." },
-      { status: 400 }
-    );
-  }
-  return null;
-}
-
 export async function POST(request: NextRequest, context: { params: Promise<{ measureId: string }> }) {
   const audit = createApiAuditLogger("measures.periods.create", request);
   const startedAt = Date.now();
@@ -181,7 +154,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ me
     if (!authorization.ok) return authorization.response;
 
     if (receivedOn) {
-      const futureDate = await refuseFutureReceiptDate(supabase, authorization.workspaceId, receivedOn);
+      const futureDate = await refuseFutureDate(supabase, authorization.workspaceId, [receivedOn], "date received");
       if (futureDate) return futureDate;
     }
 
@@ -296,7 +269,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ m
     // Sending back the date already saved is not entering a date.
     const enteredReceivedOn = payload.data.receivedOn;
     if (enteredReceivedOn && enteredReceivedOn !== (existing.received_on ?? null)) {
-      const futureDate = await refuseFutureReceiptDate(supabase, authorization.workspaceId, enteredReceivedOn);
+      const futureDate = await refuseFutureDate(supabase, authorization.workspaceId, [enteredReceivedOn], "date received");
       if (futureDate) return futureDate;
     }
 
