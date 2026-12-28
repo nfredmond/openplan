@@ -178,14 +178,14 @@ function describeProjectPacketCommand(
 
   if (project.reportSummary.governanceHoldCount > 0) {
     return {
-      label: `Review governance hold in ${report.title}`,
-      detail: "A report backed by evidence exists, but at least one report is still waiting for sign-off.",
+      label: `Check sign-off for ${report.title}`,
+      detail: "Check what is holding up sign-off before sharing this report.",
     };
   }
 
   if (project.reportSummary.comparisonBackedCount > 0) {
     return {
-      label: `Review ${report.title}, which is backed by a comparison`,
+      label: `Review the comparison in ${report.title}`,
       detail: `${project.reportSummary.comparisonBackedCount} report${project.reportSummary.comparisonBackedCount === 1 ? " carries" : "s carry"} saved comparison context that can support grant planning language or prioritization framing for this project. Treat it as planning support, not proof of award likelihood or a replacement for funding-source review.`,
     };
   }
@@ -418,9 +418,11 @@ export default async function ProjectsPage({
         return freshnessPriority;
       }
 
-      return (
-        new Date(right.updated_at).getTime() - new Date(left.updated_at).getTime()
-      );
+      // Among current reports, link to the one that put this project in the queue.
+      const reviewPriority = (report: typeof left) =>
+        report.evidenceChainDigest?.blockedGateDetail ? 0 : report.comparisonDigest ? 1 : 2;
+      return reviewPriority(left) - reviewPriority(right) ||
+        new Date(right.updated_at).getTime() - new Date(left.updated_at).getTime();
     });
     const refreshRecommendedCount = reports.filter(
       (report) => report.packetFreshness.label === PACKET_FRESHNESS_LABELS.REFRESH_RECOMMENDED
@@ -519,14 +521,7 @@ export default async function ProjectsPage({
 
   const activeCount = projects.filter((project) => project.status === "active").length;
   const scopingCount = projects.filter((project) => project.delivery_phase === "scoping").length;
-  const projectsWithReportAttentionCount = projects.filter(
-    (project) => project.reportSummary.attentionCount > 0
-  ).length;
   const projectsLinkedToRtpCount = projects.filter((project) => project.rtpSummary.totalCount > 0).length;
-  const governanceHoldReportCount = projects.reduce(
-    (sum, project) => sum + project.reportSummary.governanceHoldCount,
-    0
-  );
 
   /**
    * A COUNT IS A CLAIM, AND A FAILED READ CANNOT MAKE ONE.
@@ -638,13 +633,13 @@ export default async function ProjectsPage({
               note: portfolioCountsUnknown ? "Could not be read, so unknown, not zero." : null,
             },
             {
-              label: "Report attention",
-              value: unknownIfUnread(reportCountsUnknown, projectsWithReportAttentionCount),
+              label: "Projects with reports to review",
+              value: unknownIfUnread(reportCountsUnknown, packetQueueProjects.length),
               note: reportCountsUnknown
                 ? "Reports could not be read, so unknown, not zero."
                 : projects.some((project) => project.reportSummary.evidenceUnavailable)
-                  ? "Governance holds unassessed until report evidence is readable."
-                  : `${governanceHoldReportCount} on governance hold`,
+                  ? "Some report sources could not be checked."
+                  : null,
             },
             {
               label: "RTP-linked",
@@ -782,18 +777,19 @@ export default async function ProjectsPage({
         <ReportPacketCommandQueue
           title="Pending report reviews"
           headingLevel="h2"
-          description="Review these reports before generating or sharing updated packets."
-          total={packetQueueProjects.length}
+          description="Each project appears once. Open its first report to review it."
+          total={reportsReadFailed ? null : packetQueueProjects.length}
+          totalLabel="Projects to review"
           items={packetQueueProjects.slice(0, 5).map((project) => {
             const badges: Array<{ label: string; value?: string | number | null }> = [];
             if (project.reportSummary.attentionCount > 0) {
-              badges.push({ label: "Attention", value: project.reportSummary.attentionCount });
+              badges.push({ label: "To update or check", value: project.reportSummary.attentionCount });
             }
             if (project.reportSummary.comparisonBackedCount > 0) {
-              badges.push({ label: "Comparison-backed", value: project.reportSummary.comparisonBackedCount });
+              badges.push({ label: "With comparisons", value: project.reportSummary.comparisonBackedCount });
             }
             if (project.reportSummary.governanceHoldCount > 0) {
-              badges.push({ label: "Governance hold", value: project.reportSummary.governanceHoldCount });
+              badges.push({ label: "Awaiting sign-off", value: project.reportSummary.governanceHoldCount });
             }
             return {
               key: `queue-${project.id}`,

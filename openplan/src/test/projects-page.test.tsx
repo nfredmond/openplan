@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { REPORT_EVIDENCE_CASES } from "./helpers/report-evidence-cases";
 
 const createClientMock = vi.fn();
+const markPacketsCurrent = vi.fn<() => boolean>();
 vi.mock("@/lib/reports/packet-freshness-loader", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/reports/packet-freshness-loader")>();
   return { ...actual, loadReportPacketFreshness: async (_client: unknown, options: Parameters<typeof actual.loadReportPacketFreshness>[1]) => {
@@ -23,7 +24,11 @@ vi.mock("@/lib/reports/packet-freshness-loader", async (importOriginal) => {
       report_artifacts: (artifacts?.data ?? []).map((row: Record<string, unknown>, index: number) => ({ id: `artifact-${index}`, ...row })),
       safety_crash_ingests: [],
     };
-    return actual.loadReportPacketFreshness(createFakeSupabase(db, artifacts?.error ? { reports: artifacts.error.message } : {}).client, options);
+    const loaded = await actual.loadReportPacketFreshness(createFakeSupabase(db, artifacts?.error ? { reports: artifacts.error.message } : {}).client, options);
+    if (markPacketsCurrent()) {
+      for (const entry of loaded.entries) entry.freshness = { ...entry.freshness, label: "Packet current" };
+    }
+    return loaded;
   } };
 });
 
@@ -479,17 +484,26 @@ describe("ProjectsPage", () => {
     expect(screen.getByTestId("workspace-membership-required")).toBeInTheDocument();
     expect(projectsEqMock).not.toHaveBeenCalled();
   });
+  it("counts the same projects as the queue even when current reports need sign-off or comparison review", async () => {
+    markPacketsCurrent.mockReturnValueOnce(true);
+    await renderPage();
+    expect(screen.getByText("Projects with reports to review").closest(".figure-row-item")).toHaveTextContent("2");
+    expect(screen.getByText("Projects to review").parentElement).toHaveTextContent("Projects to review2");
+    expect(within(projectRow("Downtown Mobility Plan")).getByRole("link", { name: "Check sign-off for Downtown Safety Packet" }))
+      .toHaveAttribute("href", expect.stringContaining("/reports/report-1"));
+  });
+
   it("surfaces report packet health on project rows", async () => {
     await renderPage();
 
     const reportAttention = screen
-      .getAllByText("Report attention")
+      .getAllByText("Projects with reports to review")
       .find((node) => node.className.includes("figure-row-label"))
       ?.closest(".figure-row-item") as HTMLElement;
     expect(reportAttention).toBeTruthy();
     // One report changed and the second lacks a comparable jurisdiction baseline.
     expect(within(reportAttention).getByText("2")).toBeInTheDocument();
-    expect(within(reportAttention).getByText("1 on governance hold")).toBeInTheDocument();
+    expect(screen.getByText("Projects to review").parentElement).toHaveTextContent("Projects to review2");
 
     expect(screen.queryByText(/Next action|First action/)).toBeNull();
     expect(screen.getAllByText(/Downtown Safety Packet/i).length).toBeGreaterThan(0);
@@ -501,7 +515,7 @@ describe("ProjectsPage", () => {
       "href",
       expect.stringContaining("/reports/report-1")
     );
-    expect(within(downtown).getByText("Governance hold").parentElement).toHaveTextContent("Governance hold1");
+    expect(within(downtown).getByText("Awaiting sign-off").parentElement).toHaveTextContent("Awaiting sign-off1");
     expect(within(downtown).queryByText(/Next action: open this report and regenerate the packet\./i)).toBeNull();
     expect(within(downtown).queryByText(/Blocked gate: G02/i)).toBeNull();
     expect(within(downtown).queryByText(/Grant release review/i)).toBeNull();
@@ -519,9 +533,9 @@ describe("ProjectsPage", () => {
       error: null,
     });
     await renderPage();
-    const badge = within(projectRow("Downtown Mobility Plan")).queryByText("Evidence-backed");
+    const badge = within(projectRow("Downtown Mobility Plan")).queryByText("With evidence");
     if (supported) {
-      expect(badge?.parentElement).toHaveTextContent("Evidence-backed2");
+      expect(badge?.parentElement).toHaveTextContent("With evidence2");
     } else {
       expect(badge).toBeNull();
     }
@@ -649,7 +663,8 @@ describe("ProjectsPage", () => {
 
       await renderPage();
 
-      for (const label of ["Report attention"]) {
+      expect(screen.getByText("Projects to review").parentElement).toHaveTextContent("—");
+      for (const label of ["Projects with reports to review"]) {
         const chip = recordChip(label);
         expect(within(chip).getByText("—")).toBeInTheDocument();
         expect(within(chip).queryByText("0")).toBeNull();
@@ -672,7 +687,7 @@ describe("ProjectsPage", () => {
         screen.getByText(/could not read report packets\./i)
       ).toBeInTheDocument();
       expect(screen.getAllByText(/The retained packet and its sources could not be checked/i).length).toBeGreaterThan(0);
-      expect(screen.getByText(/Governance holds unassessed/i)).toBeInTheDocument();
+      expect(screen.getByText(/Some report sources could not be checked/i)).toBeInTheDocument();
       expect(screen.queryByText("0 on governance hold")).toBeNull();
     });
   });

@@ -145,15 +145,15 @@ function Reports({ project, readFailed }: { project: ProjectListTableRow; readFa
       <div className="module-record-meta">
         {/* "—", not 0: the count is unknown when the read failed. */}
         <Chip value={readFailed ? "—" : reportSummary.totalCount}>Reports</Chip>
-        {reportSummary.attentionCount > 0 ? <Chip value={reportSummary.attentionCount}>Need attention</Chip> : null}
+        {reportSummary.attentionCount > 0 ? <Chip value={reportSummary.attentionCount}>To update or check</Chip> : null}
         {reportSummary.governanceHoldCount > 0 ? (
-          <Chip value={reportSummary.governanceHoldCount}>Governance hold</Chip>
+          <Chip value={reportSummary.governanceHoldCount}>Awaiting sign-off</Chip>
         ) : null}
         {reportSummary.evidenceBackedCount > 0 ? (
-          <Chip value={reportSummary.evidenceBackedCount}>Evidence-backed</Chip>
+          <Chip value={reportSummary.evidenceBackedCount}>With evidence</Chip>
         ) : null}
         {reportSummary.comparisonBackedCount > 0 ? (
-          <Chip value={reportSummary.comparisonBackedCount}>Comparison-backed</Chip>
+          <Chip value={reportSummary.comparisonBackedCount}>With comparisons</Chip>
         ) : null}
         {grantModelingReadiness ? <Chip value={grantModelingReadiness.label}>Grant review</Chip> : null}
       </div>

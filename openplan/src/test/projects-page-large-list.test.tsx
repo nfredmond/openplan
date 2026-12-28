@@ -334,15 +334,16 @@ describe("a workspace with 1,250 projects", () => {
     expect(names().slice(0, 3)).toEqual(["Street repair 0009", "Street repair 0700", "Street repair 0003"]);
   });
 
-  it("says how many reports are waiting in all, not only the five it shows", async () => {
+  it("counts projects once even with several reports and includes all projects, not only the five it shows", async () => {
     const db = buildLargeDb();
     db.reports = Array.from({ length: 7 }, (_, index) => ({
       id: `report-${index}`, workspace_id: WS, project_id: projectId(700 + index), title: `Status report ${index}`,
       report_type: "project_status", status: "draft", updated_at: "2026-05-01T00:00:00.000Z", generated_at: null,
       latest_artifact_kind: null, metadata_json: {},
     }));
+    db.reports.push({ ...db.reports[0], id: "second-report" });
     await renderPage({}, db);
-    expect(screen.getByText("Queued").parentElement).toHaveTextContent("Queued7");
+    expect(screen.getByText("Projects to review").parentElement).toHaveTextContent("Projects to review7");
     expect(screen.getByText("Showing the first 5")).toBeInTheDocument();
     // Its own section of the page, not a part of "Project list".
     expect(screen.getByRole("heading", { name: "Pending report reviews", level: 2 })).toBeInTheDocument();
@@ -355,7 +356,7 @@ describe("a workspace with 1,250 projects", () => {
       status: "draft", updated_at: "2026-05-01T00:00:00.000Z", generated_at: null, latest_artifact_kind: null, metadata_json: {},
     }];
     await renderPage({}, db);
-    expect(screen.getByText("Queued").parentElement).toHaveTextContent("Queued1");
+    expect(screen.getByText("Projects to review").parentElement).toHaveTextContent("Projects to review1");
     expect(screen.queryByText(/Showing the first/)).toBeNull();
   });
 
