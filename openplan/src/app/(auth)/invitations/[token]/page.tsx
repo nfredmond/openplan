@@ -143,10 +143,14 @@ export default async function InvitationPage({ params }: PageProps) {
     return <TemporarilyUnavailable />;
   }
 
+  const signedInEmail = normalizeInvitationEmail(user.email ?? "");
+
   if (!lookup.ok) {
-    // A link opened again after joining is not a problem to solve. The signed-in
-    // person's own membership decides, so a stranger learns nothing here.
-    if (lookup.invitation) {
+    // A link opened again after joining is not a problem to solve. Only the
+    // invited person is told so, and their own membership decides: a stranger
+    // learns nothing, and a teammate checking a link they sent still sees that
+    // it expired or closed.
+    if (lookup.invitation && signedInEmail && signedInEmail === lookup.invitation.email_normalized) {
       const workspaceId = lookup.invitation.workspace_id;
       const membership = await checkWorkspaceMembership(supabase, user.id, workspaceId);
       if (membership.ok) {
@@ -197,7 +201,6 @@ export default async function InvitationPage({ params }: PageProps) {
   // than a refusal to look at, because the ordinary cause is a person signed in
   // on a personal account reading a work invitation — a fixable situation, not
   // an attack. Both addresses are named so they can see WHICH two disagree.
-  const signedInEmail = normalizeInvitationEmail(user.email ?? "");
   if (!signedInEmail || signedInEmail !== invitation.email_normalized) {
     return (
       <Refusal

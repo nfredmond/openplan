@@ -373,6 +373,14 @@ describe("an invitation can be refused", () => {
       expect(page.container.textContent).not.toContain("City of Example");
     });
 
+    it("still tells a teammate that a link sent to someone else expired", async () => {
+      getUserMock.mockResolvedValue({ data: { user: { id: "user-1", email: "director@city.example" } } });
+      loadInvitationByTokenMock.mockResolvedValue({ ok: false, reason: "expired", invitation: INVITATION });
+      await renderPage();
+      expect(screen.getByRole("heading", { name: "Expired invitation" })).toBeInTheDocument();
+      expect(screen.queryByRole("heading", { name: "You already joined this workspace" })).not.toBeInTheDocument();
+    });
+
     it("does not call the invitation closed when the membership could not be read", async () => {
       memberReadError = { message: "timeout" };
       await renderPage();
