@@ -98,6 +98,77 @@
   }
 }
 
+/*
+  My Work week-ahead sheet (src/components/my-work/my-work-print-sheet.tsx).
+
+  The sheet sits straight under <body>, outside the app surface. That surface
+  is fixed and clips its content (cartographic.css), so a sheet inside it would
+  stop at the first screen and repeat on every page. Hiding every other child
+  of <body> leaves the sheet in normal flow, so a long list runs onto page two.
+*/
+.my-work-print-sheet {
+  display: none;
+}
+
+@media print {
+  body:has(> .my-work-print-sheet) > :not(.my-work-print-sheet) {
+    display: none !important;
+  }
+
+  html:has(.my-work-print-sheet),
+  body:has(> .my-work-print-sheet) {
+    height: auto !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+  }
+
+  .my-work-print-sheet {
+    display: block;
+    color: #111827;
+    font-size: 10.5pt;
+    line-height: 1.35;
+  }
+
+  .my-work-print-sheet h1 {
+    font-size: 16pt;
+    font-weight: 600;
+  }
+
+  .my-work-print-sheet h2 {
+    margin-top: 12pt;
+    font-size: 12pt;
+    font-weight: 600;
+    break-after: avoid;
+  }
+
+  .my-work-print-sheet table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+
+  .my-work-print-sheet thead {
+    display: table-header-group;
+  }
+
+  .my-work-print-sheet tr {
+    break-inside: avoid;
+  }
+
+  .my-work-print-sheet th,
+  .my-work-print-sheet td {
+    padding: 3pt 8pt 3pt 0;
+    border-bottom: 0.5pt solid #9ca3af;
+    text-align: left;
+    vertical-align: top;
+    overflow-wrap: anywhere;
+  }
+
+  .my-work-print-sheet section + p,
+  .my-work-print-sheet p + p {
+    margin-top: 8pt;
+  }
+}
+
 :root {
   --fs-label: 0.75rem;
   --fs-compact: 0.8125rem;

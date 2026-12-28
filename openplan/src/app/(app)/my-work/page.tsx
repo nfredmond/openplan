@@ -6,9 +6,10 @@ import { MyWorkBoard } from "@/components/my-work/my-work-board";
 import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-membership-required";
 import { loadMyWork, loadOtherWorkspaceDecisionPackageWork } from "@/lib/my-work/query";
 import { normalizeMyWorkScope } from "@/lib/my-work/types";
+import { buildWeekAhead } from "@/lib/my-work/week-ahead";
 import { loadProjectAssigneeRoster } from "@/lib/projects/assignee-roster";
 import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
-import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { loadWorkspaceCalendar, todayIn } from "@/lib/time/workspace-calendar";
 import { moduleMetadata } from "@/lib/ui/page-title";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import { loadWorkspaceContext } from "@/lib/workspaces/current";
@@ -52,7 +53,7 @@ export default async function MyWorkPage({
     redirect("/sign-in");
   }
 
-  const { membership, options: workspaceOptions } = await loadWorkspaceContext(supabase, user.id);
+  const { membership, workspace, options: workspaceOptions } = await loadWorkspaceContext(supabase, user.id);
   if (!membership) {
     const participantWork=await loadParticipantWork(supabase);
     if(!participantWork.complete||participantWork.rows.length)return <ContractParticipantWork work={participantWork} standalone/>;
@@ -113,6 +114,9 @@ export default async function MyWorkPage({
       isViewer={membership.role === "viewer"}
       otherWorkspaceDecisionPackageWork={otherDecisionPackageWork.workspaces}
       timeZone={timeZone}
+      // Built from the queue above. Printing reads nothing more.
+      weekAhead={buildWeekAhead(work, { today: todayIn(timeZone), timeZone, roster })}
+      workspaceName={workspace?.name?.trim() || null}
     />
   );
 }

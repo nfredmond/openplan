@@ -7,6 +7,7 @@ import { navLabel } from "@/components/nav/nav-registry";
 import { PageHeader } from "@/components/ui/page-header";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { MyWorkCalendarDownload } from "@/components/my-work/my-work-calendar-download";
+import { MyWorkPrintSheet } from "@/components/my-work/my-work-print-sheet";
 import { MyWorkScopeToggles } from "@/components/my-work/my-work-scope-toggles";
 import {
   describeMyWorkOrdering,
@@ -19,6 +20,7 @@ import {
   type MyWorkSourceId,
   type OtherWorkspaceDecisionPackageWork,
 } from "@/lib/my-work/types";
+import type { WeekAheadSheet } from "@/lib/my-work/week-ahead";
 import { EVIDENCE_REVIEW_SOURCES, FAILED_RUN_QUEUE_WINDOW_DAYS, MY_WORK_SOURCES } from "@/lib/my-work/sources";
 import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 import { OperatorDetail } from "@/components/ui/read-failure-notice";
@@ -69,6 +71,10 @@ export type MyWorkBoardProps = {
   otherWorkspaceDecisionPackageWork?: OtherWorkspaceDecisionPackageWork[];
   /** The workspace's IANA zone; a TIMESTAMPTZ due date is shown as its day there. */
   timeZone: string;
+  /** The printed week-ahead sheet. The Print button appears when it is given. */
+  weekAhead?: WeekAheadSheet;
+  /** Printed at the top of the sheet. */
+  workspaceName?: string | null;
 };
 
 const BLOCK_HEADINGS: Record<MyWorkBlockId, string> = {
@@ -172,6 +178,8 @@ export function MyWorkBoard({
   otherWorkspaceDecisionPackageWork = [],
   participantWork,
   timeZone,
+  weekAhead,
+  workspaceName = null,
 }: MyWorkBoardProps) {
   const blocks = groupMyWorkItemsByBlock(items);
 
@@ -201,8 +209,20 @@ export function MyWorkBoard({
       <PageHeader
         title={navLabel("/my-work")}
         description="Assignments, reviews and deadlines in this workspace."
-        // The calendar file covers your own work or all projects. The unassigned view has none.
-        actions={scope === "unassigned" ? null : <MyWorkCalendarDownload scope={scope} />}
+        actions={
+          <>
+            {/* The calendar file covers your own work or all projects. The unassigned view has none. */}
+            {scope === "unassigned" ? null : <MyWorkCalendarDownload scope={scope} />}
+            {weekAhead ? (
+              <MyWorkPrintSheet
+                sheet={weekAhead}
+                workspaceName={workspaceName}
+                scopeLabel={MY_WORK_SCOPE_LABELS[scope]}
+                readFailureSummary={readFailureSummary}
+              />
+            ) : null}
+          </>
+        }
       >
         <p className="module-section-description">{describeMyWorkOrdering(limitPerSource)}</p>
         {readFailureSummary ? (
