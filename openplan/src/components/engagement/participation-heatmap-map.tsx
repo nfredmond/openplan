@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import mapboxgl from "mapbox-gl";
+import type mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { MapUnavailableNotice } from "@/components/ui/map-unavailable-notice";
@@ -113,7 +113,7 @@ export function ParticipationHeatmapMap({
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<mapboxgl.Map | null>(null);
   const [mapReady, setMapReady] = useState(false);
-  // The browser could not start the map library (no WebGL), or MapLibre never arrived.
+  // The browser could not start the map library (no WebGL), or it never arrived.
   const [cannotStart, setCannotStart] = useState(false);
   const [mode, setMode] = useState<HeatMode>("participation");
   const modeRef = useRef<HeatMode>(mode);
@@ -149,7 +149,7 @@ export function ParticipationHeatmapMap({
     const seed: [number, number] | null =
       points.length > 0 ? [points[0].lng, points[0].lat] : firstHotspotPosition(hotspots);
 
-    return startMap(MAP_ENGINE, mapboxgl, (gl) => {
+    return startMap(MAP_ENGINE, (gl) => {
       const map = new gl.Map({
         container,
         style: styleForEngine(MAP_ENGINE, "mapbox://styles/mapbox/dark-v11") as string,

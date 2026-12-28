@@ -7,7 +7,13 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: refreshMock }),
 }));
 
+// My Work reads report-packet freshness through a server-only module.
+vi.mock("server-only", () => ({}));
+
 import { ProjectFundingAwardCreator } from "@/components/projects/project-funding-award-creator";
+import { comingUpFromMyWork } from "@/lib/dashboard/coming-up";
+import { loadMyWork } from "@/lib/my-work/query";
+import { buildDb, createFakeSupabase, ME, P1, ROSTER, WS_A } from "./helpers/fake-my-work-tables";
 
 /**
  * The create form is where an award could be born already closed.
@@ -146,6 +152,12 @@ describe("ProjectFundingAwardCreator", () => {
      * MUTATION-VERIFIED: pointing `expenditureDeadlineAt` at the obligation
      * state fails on the obligation assertion; dropping the field from the POST
      * body fails on the lapse one.
+     *
+     * The lapse date is a day, sent as midnight UTC of the day typed, whatever
+     * the browser's time zone. As a date and time it was stored as an instant:
+     * 5 p.m. Pacific on June 30 became midnight UTC on July 1, and My Work, the
+     * project page and the reminder all showed July 1. With the old
+     * datetime-local field this test fails: the field refuses a plain date.
      */
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
@@ -160,9 +172,9 @@ describe("ProjectFundingAwardCreator", () => {
     fireEvent.change(screen.getByLabelText("Obligation due"), {
       target: { value: "2026-09-30T00:00" },
     });
-    fireEvent.change(screen.getByLabelText(/Expenditure deadline/), {
-      target: { value: "2028-06-30T00:00" },
-    });
+    const lapseDate = screen.getByLabelText(/Expenditure deadline/) as HTMLInputElement;
+    expect(lapseDate.type).toBe("date");
+    fireEvent.change(lapseDate, { target: { value: "2028-06-30" } });
 
     // Asserted BEFORE submitting: the flow closes on success, so the sentence
     // explaining what a lapse date is must be checked while the step carrying
@@ -181,9 +193,70 @@ describe("ProjectFundingAwardCreator", () => {
     expect(new Date(String(body.obligationDueAt)).toISOString()).toBe(
       new Date("2026-09-30T00:00").toISOString()
     );
-    expect(new Date(String(body.expenditureDeadlineAt)).toISOString()).toBe(
-      new Date("2028-06-30T00:00").toISOString()
-    );
+    expect(body.expenditureDeadlineAt).toBe("2028-06-30T00:00:00.000Z");
+  });
+
+  it("puts an award recorded with June 30 on June 30 in a Pacific workspace", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 201,
+      json: async () => ({ awardId: "award-1", closureBasis: null }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    // Typed in a Pacific browser: the day must not move with the browser's zone.
+    const originalZone = process.env.TZ;
+    let body: Record<string, unknown>;
+    try {
+      process.env.TZ = "America/Los_Angeles";
+      renderCreator();
+      openToSpending();
+      advanceToEnd(false);
+      fireEvent.change(screen.getByLabelText(/Expenditure deadline/), { target: { value: "2027-06-30" } });
+      submit();
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+      body = JSON.parse(String((fetchMock.mock.calls[0] as [string, RequestInit])[1].body));
+    } finally {
+      if (originalZone === undefined) delete process.env.TZ;
+      else process.env.TZ = originalZone;
+    }
+    expect(body.expenditureDeadlineAt).toBe("2027-06-30T00:00:00.000Z");
+
+    // The route stores the posted value as it is; My Work reads it back.
+    const db = buildDb();
+    db.funding_awards = [
+      {
+        id: "a-june-30",
+        workspace_id: WS_A,
+        project_id: P1,
+        title: body.title,
+        obligation_due_at: null,
+        expenditure_deadline_at: body.expenditureDeadlineAt,
+        spending_status: body.spendingStatus,
+        risk_flag: body.riskFlag,
+      },
+    ];
+    const spendByAt = async (now: string) => {
+      const result = await loadMyWork(createFakeSupabase(db).client, {
+        workspaceId: WS_A,
+        userId: ME,
+        roster: ROSTER,
+        now: new Date(now),
+        timeZone: "America/Los_Angeles",
+      });
+      return result.items.filter((item) => item.sourceId === "award_expenditures");
+    };
+
+    // 5:30 p.m. Pacific on June 30: the day is not over.
+    const onTheDay = await spendByAt("2027-07-01T00:30:00Z");
+    expect(onTheDay.map((item) => [item.id, item.detail, item.isOverdue])).toEqual([
+      ["a-june-30", "Funds must be spent by Jun 30, 2027", false],
+    ]);
+    expect(comingUpFromMyWork(onTheDay, "America/Los_Angeles").map((entry) => [entry.dueOn, entry.overdue])).toEqual([
+      ["2027-06-30", false],
+    ]);
+    // Once June 30 has ended everywhere, it is overdue.
+    expect((await spendByAt("2027-07-01T12:00:00Z")).map((item) => item.isOverdue)).toEqual([true]);
   });
 
   it("sends no lapse date when the field is left blank", async () => {

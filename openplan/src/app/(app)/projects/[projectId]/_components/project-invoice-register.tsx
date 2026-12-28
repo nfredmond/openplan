@@ -3,7 +3,8 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import type { BillingInvoiceSummary } from "@/lib/invoicing/invoice-records";
 import { postureLabel } from "@/lib/invoicing/reimbursement-profile-binding";
 import { reimbursementProfileRegistry } from "@/lib/invoicing/reimbursement-profiles";
-import { fmtCurrency, fmtDateTime, titleize, toneForInvoiceStatus } from "./_helpers";
+import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
+import { fmtCurrency, titleize, toneForInvoiceStatus } from "./_helpers";
 import type { BillingInvoice } from "./_types";
 
 /**
@@ -103,8 +104,8 @@ export function ProjectInvoiceRegister({
                   <p className="mt-3 whitespace-pre-wrap break-words text-xs text-muted-foreground"><strong>Over-ceiling explanation:</strong> {invoice.over_ceiling_note}</p>
                 ) : null}
                 <p className="mt-1.5 text-label text-muted-foreground">
-                  {invoice.invoice_date ? `Invoice ${fmtDateTime(invoice.invoice_date)}` : ""}
-                  {invoice.due_date ? ` · Due ${fmtDateTime(invoice.due_date)}` : ""}
+                  {invoice.invoice_date ? `Invoice ${formatWorkDeadlineDate(invoice.invoice_date)}` : ""}
+                  {invoice.due_date ? ` · Due ${formatWorkDeadlineDate(invoice.due_date)}` : ""}
                   {invoice.fundingAward ? ` · ${invoice.fundingAward.title}` : ""}
                 </p>
               </div>

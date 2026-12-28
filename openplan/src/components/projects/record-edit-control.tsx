@@ -6,6 +6,7 @@ import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { UTC_TIME_ZONE, instantFromWallClock, timeZoneInputLabel, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 /**
  * Edit the wording and dates of a saved project record.
@@ -24,7 +25,7 @@ import { Textarea } from "@/components/ui/textarea";
  * there to prove each field the route accepts has a sender.
  */
 
-export type EditableRecordType = "milestone" | "submittal" | "deliverable" | "risk" | "issue";
+export type EditableRecordType = "milestone" | "submittal" | "deliverable" | "risk" | "issue" | "meeting";
 
 type FieldKey =
   | "title"
@@ -38,12 +39,15 @@ type FieldKey =
   | "targetDate"
   | "dueDate"
   | "actualDate"
-  | "submittedOn";
+  | "submittedOn"
+  | "meetingAt"
+  | "attendeesSummary"
+  | "notes";
 
 type Field = {
   key: FieldKey;
   label: string;
-  kind: "text" | "area" | "date" | "severity";
+  kind: "text" | "area" | "date" | "datetime" | "severity";
   maxLength?: number;
   /**
    * The day it was completed or sent. Offered only when the row passes a value
@@ -85,13 +89,22 @@ const FIELDS: Record<EditableRecordType, Field[]> = {
     { key: "mitigation", label: "Mitigation", kind: "area", maxLength: 2000 },
   ],
   issue: [TITLE, SEVERITY, OWNER, { key: "description", label: "Description", kind: "area", maxLength: 2000 }],
+  meeting: [
+    TITLE,
+    { key: "meetingAt", label: "Date and time", kind: "datetime" },
+    { key: "attendeesSummary", label: "Attendees", kind: "text", maxLength: 500 },
+    { key: "notes", label: "Notes", kind: "area", maxLength: 4000 },
+  ],
 };
 
 const SEVERITIES = ["low", "medium", "high", "critical"] as const;
 
 export type RecordEditValues = Partial<Record<FieldKey, string | null>>;
 
-/** A stored date arrives as `YYYY-MM-DD` or a longer stamp; the input wants the day. */
+/**
+ * A stored date arrives as `YYYY-MM-DD` or a longer stamp; the input wants the
+ * day. A meeting time arrives already on the workspace's clock (`dateTimeInputOf`).
+ */
 function initialValue(field: Field, value: string | null | undefined): string {
   if (!value) return "";
   return field.kind === "date" ? value.slice(0, 10) : value;
@@ -113,6 +126,7 @@ export function RecordEditControl({
   values,
   canWrite,
   awardManaged = false,
+  calendar,
 }: {
   projectId: string;
   recordId: string;
@@ -123,6 +137,8 @@ export function RecordEditControl({
   canWrite: boolean;
   /** A milestone or submittal made from an award's terms: the award owns its title and dates. */
   awardManaged?: boolean;
+  /** The workspace's calendar, which a meeting's time is read and typed on. */
+  calendar?: WorkspaceCalendar;
 }) {
   const router = useRouter();
   const fields = FIELDS[recordType].filter((field) => (field.outcome ? values[field.key] !== undefined : !awardManaged));
@@ -176,6 +192,9 @@ export function RecordEditControl({
     setError(null);
     if (offers("title") && !text("title")) return setError("Enter a title.");
     if (!fields.some((field) => changed(field.key))) return setOpen(false);
+    // A cleared time is sent as null. A typed one that is not a real time is not.
+    const meetingAt = text("meetingAt") ? instantFromWallClock(text("meetingAt"), calendar?.timeZone ?? UTC_TIME_ZONE) : null;
+    if (changed("meetingAt") && text("meetingAt") && !meetingAt) return setError("Enter the date and time of the meeting.");
 
     setIsSaving(true);
     try {
@@ -196,6 +215,9 @@ export function RecordEditControl({
           ...(changed("targetDate") ? { targetDate: text("targetDate") || null } : {}),
           ...(changed("dueDate") ? { dueDate: text("dueDate") || null } : {}),
           ...(changed("actualDate") ? { actualDate: text("actualDate") || null } : {}),
+          ...(changed("meetingAt") ? { meetingAt } : {}),
+          ...(changed("attendeesSummary") ? { attendeesSummary: text("attendeesSummary") } : {}),
+          ...(changed("notes") ? { notes: text("notes") } : {}),
           // The route takes a sent day as `submittedOn` and clears one through `submittedAt`.
           ...(changed("submittedOn") ? (text("submittedOn") ? { submittedOn: text("submittedOn") } : { submittedAt: null }) : {}),
         }),
@@ -226,9 +248,10 @@ export function RecordEditControl({
             <div key={field.key} className={field.kind === "area" || field.key === "title" ? "space-y-1 sm:col-span-2" : "space-y-1"}>
               <label htmlFor={id} className="text-label font-medium text-muted-foreground">
                 {field.label}
+                {field.kind === "datetime" ? ` (${timeZoneInputLabel(calendar)})` : null}
               </label>
               {field.kind === "area" ? (
-                <Textarea id={id} rows={3} maxLength={field.maxLength} value={draft[field.key] ?? ""} disabled={isSaving} onChange={(event) => set(event.target.value)} />
+                <Textarea id={id} rows={field.key === "notes" ? 6 : 3} maxLength={field.maxLength} value={draft[field.key] ?? ""} disabled={isSaving} onChange={(event) => set(event.target.value)} />
               ) : field.kind === "severity" ? (
                 <select id={id} className="module-select" value={draft[field.key] ?? ""} disabled={isSaving} onChange={(event) => set(event.target.value)}>
                   {SEVERITIES.map((severity) => (
@@ -240,7 +263,7 @@ export function RecordEditControl({
               ) : (
                 <Input
                   id={id}
-                  type={field.kind === "date" ? "date" : "text"}
+                  type={field.kind === "date" ? "date" : field.kind === "datetime" ? "datetime-local" : "text"}
                   maxLength={field.maxLength}
                   value={draft[field.key] ?? ""}
                   disabled={isSaving}

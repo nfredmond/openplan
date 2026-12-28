@@ -234,6 +234,16 @@ describe("ATP evidence appendices", () => {
     expect(fact(equity, "Guidelines criterion, Median Household Income")).toBe("Not recorded in OpenPlan");
   });
 
+  it("says when a run's Census figures cover the tracts a corridor touches", () => {
+    const records = completeAtpRecords();
+    records.run = { status: "ready", run: atpRun({ metrics: atpRunMetrics({
+      dataQuality: { censusAvailable: true },
+      sourceSnapshots: { census: { dataset: "ACS 5-Year", vintage: 2023, tractCount: 4, clipScale: "touching_tracts", clipStatus: "touching_tracts" } },
+    }) }) };
+    const equity = byKey(buildAtpEvidenceAppendices(records, ALL), "equity");
+    expect(fact(equity, "Demographic source")).toBe("ACS 5-Year 2023, 4 tracts, every tract the corridor touches, counted whole");
+  });
+
   it("lists every appendix as missing when the application has no linked project", () => {
     const appendices = buildAtpEvidenceAppendices({
       projectId: null, project: { status: "no_project" }, run: { status: "no_project" }, crash: { status: "no_project" },

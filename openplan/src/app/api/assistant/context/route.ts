@@ -5,6 +5,8 @@ import { createApiAuditLogger } from "@/lib/observability/audit";
 import { buildAssistantPreview } from "@/lib/assistant/respond";
 import { ASSISTANT_TARGET_KINDS, type AssistantTargetKind } from "@/lib/assistant/catalog";
 import { loadAssistantContext } from "@/lib/assistant/context";
+import { hasAnthropicAccess } from "@/lib/integrations/anthropic-access";
+import { withWorkspaceIntegrationContext } from "@/lib/integrations/workspace-keys";
 
 const querySchema = z.object({
   /* THE CANONICAL LIST, NOT A COPY OF IT.
@@ -73,6 +75,17 @@ export async function GET(request: NextRequest) {
 
     const preview = buildAssistantPreview(context);
 
+    /* WHETHER A TYPED QUESTION CAN REACH THE AI, AS A YES OR NO.
+       The drawer used to learn this by sending each question to the chat
+       route, which loaded this same context, found no key and refused, and
+       then the built-in route loaded the context again. It is asked the way
+       the chat route asks, so the two cannot disagree: this workspace's own
+       key first, then a key the deployment shares. Only the answer leaves the
+       server. The key is never read into this response. */
+    const chatAvailable = context.workspace.id
+      ? await withWorkspaceIntegrationContext(context.workspace.id, async () => hasAnthropicAccess())
+      : hasAnthropicAccess();
+
     audit.info("context_loaded", {
       kind: context.kind,
       resourceId: target.id,
@@ -81,7 +94,7 @@ export async function GET(request: NextRequest) {
       durationMs: Date.now() - startedAt,
     });
 
-    return NextResponse.json({ preview, contextKind: context.kind }, { status: 200 });
+    return NextResponse.json({ preview, contextKind: context.kind, chatAvailable }, { status: 200 });
   } catch (error) {
     audit.error("assistant_context_unhandled_error", {
       error,

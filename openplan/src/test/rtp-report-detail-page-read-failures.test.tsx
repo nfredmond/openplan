@@ -126,9 +126,14 @@ const reportMaybeSingleMock = vi.fn();
 const reportEqMock = vi.fn(() => ({ maybeSingle: reportMaybeSingleMock }));
 const reportSelectMock = vi.fn(() => ({ eq: reportEqMock }));
 
-// projects: .select(...).eq("id", null).maybeSingle()
+// projects: this packet has no project, so the page must not ask for one. The
+// database refuses `id = null` for a uuid column, and the fake does the same.
 const projectMaybeSingleMock = vi.fn(async () => ({ data: null, error: null }));
-const projectEqMock = vi.fn(() => ({ maybeSingle: projectMaybeSingleMock }));
+const projectEqMock = vi.fn((_column: string, value: unknown) => ({
+  maybeSingle: value === null
+    ? async () => ({ data: null, error: { message: 'invalid input syntax for type uuid: "null"' } })
+    : projectMaybeSingleMock,
+}));
 const projectSelectMock = vi.fn(() => ({ eq: projectEqMock }));
 
 // rtp_cycles: .select(...).eq("id", ...).maybeSingle()
@@ -433,6 +438,8 @@ describe("the RTP branch of the report detail page does not publish a failed rea
       screen.getAllByText(/Enabled section set still matches the packet artifact/i).length
     ).toBeGreaterThan(0);
     expect(screen.queryByText(/Partial report data unavailable/i)).not.toBeInTheDocument();
+    // A report without a project has no project to read.
+    expect(fromMock).not.toHaveBeenCalledWith("projects");
   });
 
   it("withholds the funding-posture drift row when the live funding reads FAILED", async () => {

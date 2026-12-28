@@ -20,6 +20,8 @@ import { MODULE_DESCRIPTIONS } from "@/lib/help/module-descriptions";
 import { NEW_WORKSPACE_GETTING_STARTED_STEPS } from "@/lib/onboarding/getting-started";
 import { toPosixPath } from "./helpers/posix-path";
 
+const HELP_KEY_LINK = "/workspace#workspace-integrations";
+
 describe("HelpPage", () => {
   /**
    * The description map and the nav registry must cover each other exactly:
@@ -96,9 +98,11 @@ describe("HelpPage", () => {
 
     // Who pays whom: the provider bills the workspace's own account, never OpenPlan.
     expect(screen.getByText(/usage is billed by the provider, not by OpenPlan/)).toBeInTheDocument();
-    // And the path to fix it: the dedicated workspace setup page.
-    const hrefs = screen.getAllByRole("link").map((link) => link.getAttribute("href"));
-    expect(hrefs).toContain("/workspace#workspace-ai-key");
+    // And the path to fix it: the section of the workspace page that holds the
+    // key form. The link used to name an anchor that page does not have.
+    expect(screen.getByRole("link", { name: "Workspace setup & health page" })).toHaveAttribute("href", HELP_KEY_LINK);
+    expect(HELP_KEY_LINK.split("#")[0]).toBe("/workspace");
+    expect(readFileSync("src/app/(app)/workspace/page.tsx", "utf8")).toContain(`id="${HELP_KEY_LINK.split("#")[1]}"`);
   });
 
   // The translation entry once named a module no page reached any more.

@@ -2,6 +2,7 @@ import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ProjectCorridor } from "@/lib/cartographic/project-corridor-record";
 import { failNextFakeMapSetup, fakeMaps, lastFakeMap, resetFakeMaps } from "@/test/helpers/mapbox-gl-fake";
+import { mapLibraryLoaded } from "@/test/helpers/map-library";
 
 // The fake records sources, layers and lifecycle events. It has no WebGL or
 // layout, so these checks cannot establish pixels, projection or usability.
@@ -60,7 +61,9 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 async function panel(overrides: Record<string, unknown> = {}) {
   const { ProjectMapPresencePanel } = await import("@/app/(app)/projects/[projectId]/_components/project-map-presence-panel");
-  return render(<ProjectMapPresencePanel projectId="project-1" projectAreaGeometry={{ type: "Feature", geometry: area, properties: {} }} latitude={point.coordinates[1]} longitude={point.coordinates[0]} corridors={[corridor]} corridorsPending={false} canWrite={false} {...overrides} />);
+  const view = render(<ProjectMapPresencePanel projectId="project-1" projectAreaGeometry={{ type: "Feature", geometry: area, properties: {} }} latitude={point.coordinates[1]} longitude={point.coordinates[0]} corridors={[corridor]} corridorsPending={false} canWrite={false} {...overrides} />);
+  await mapLibraryLoaded();
+  return view;
 }
 
 describe("the project panel supplies saved features", () => {
@@ -161,9 +164,11 @@ describe("saved map lifecycle", () => {
   it("draws late geometry after an initially empty mount", async () => {
     const { ProjectSavedMap } = await import("@/components/projects/project-saved-map");
     const view = render(<ProjectSavedMap collection={collection()} />);
+    await mapLibraryLoaded();
     expect(fakeMaps(), "no-map-construction").toHaveLength(0);
     const saved = collection(area, point, line);
     view.rerender(<ProjectSavedMap collection={saved} />);
+    await mapLibraryLoaded();
     expect(fakeMaps(), "late-map-exists").toHaveLength(1);
     const map = lastFakeMap();
     act(() => map.loadStyle());
@@ -173,6 +178,7 @@ describe("saved map lifecycle", () => {
   it("uses the newest geometry when style.load precedes tile readiness", async () => {
     const { ProjectSavedMap } = await import("@/components/projects/project-saved-map");
     const view = render(<ProjectSavedMap collection={collection(point)} />);
+    await mapLibraryLoaded();
     const map = lastFakeMap();
     act(() => map.loadStyleWhileTilesStream());
     expect(map.sourceIds()).toEqual([]);
@@ -185,6 +191,7 @@ describe("saved map lifecycle", () => {
   it("replaces removed features without rebuilding the map", async () => {
     const { ProjectSavedMap } = await import("@/components/projects/project-saved-map");
     const view = render(<ProjectSavedMap collection={collection(area, point, line)} />);
+    await mapLibraryLoaded();
     const map = lastFakeMap();
     act(() => map.loadStyle());
     const saved = collection(line);
@@ -200,6 +207,7 @@ describe("saved map lifecycle", () => {
     const { ProjectSavedMap } = await import("@/components/projects/project-saved-map");
     const saved = collection(area, point, line);
     render(<ProjectSavedMap collection={saved} />);
+    await mapLibraryLoaded();
     const map = lastFakeMap();
     act(() => { map.loadStyle(); map.emit("load"); });
     expect(map.sourceData(SOURCE), "style-initial-source").toEqual(saved);
@@ -215,6 +223,7 @@ describe("saved map lifecycle", () => {
   it("cancels pending paint and style listeners on unmount", async () => {
     const { ProjectSavedMap } = await import("@/components/projects/project-saved-map");
     const view = render(<ProjectSavedMap collection={collection(point)} />);
+    await mapLibraryLoaded();
     const map = lastFakeMap();
     expect(map.listenerCount("idle")).toBeGreaterThan(0);
     view.unmount();
@@ -234,6 +243,7 @@ describe("saved map lifecycle", () => {
     vi.stubGlobal("ResizeObserver", class { constructor(callback: ResizeObserverCallback) { notify = callback; } observe = observe; disconnect = disconnect; });
     const { ProjectSavedMap } = await import("@/components/projects/project-saved-map");
     const view = render(<ProjectSavedMap collection={collection(point)} />);
+    await mapLibraryLoaded();
     const map = lastFakeMap();
     const resize = vi.spyOn(map, "resize").mockImplementation(() => map.emit("resize"));
     expect(observe, "observes-map-container").toHaveBeenCalledWith(map.options.container);

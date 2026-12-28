@@ -52,6 +52,8 @@ function extendBoundsWithCoordinates(bounds: mapboxgl.LngLatBounds, coordinates:
 
 type TrafficVolumeMapProps = {
   geojsonUrl?: string;
+  /** Which run is drawn, for the map's own caption. */
+  runLabel?: string;
 };
 
 /**
@@ -62,6 +64,7 @@ type TrafficVolumeMapProps = {
  */
 export function TrafficVolumeMap({
   geojsonUrl,
+  runLabel,
 }: TrafficVolumeMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<mapboxgl.Map | null>(null);
@@ -91,7 +94,9 @@ export function TrafficVolumeMap({
     // No engine: the notice below replaces the map.
     if (MAP_ENGINE.kind === "none") return;
 
-    return startMap(MAP_ENGINE, mapboxgl, (gl) => {
+    const request = new AbortController();
+
+    const stopMap = startMap(MAP_ENGINE, mapboxgl, (gl) => {
       const map = new gl.Map({
         container,
         style: styleForEngine(MAP_ENGINE, "mapbox://styles/mapbox/dark-v11") as string,
@@ -116,9 +121,10 @@ export function TrafficVolumeMap({
       // Bound at construction, so it cannot miss the event.
       map.on("load", async () => {
         try {
-          const res = await fetch(geojsonUrl);
+          const res = await fetch(geojsonUrl, { signal: request.signal });
           if (!res.ok) throw new Error(`Failed to load volume data: ${res.status}`);
           const geojson = await res.json();
+          if (request.signal.aborted) return;
 
           const maxVol = geojson.metadata?.maxVolume ?? 5000;
           const available = Number(geojson.metadata?.linksAvailable);
@@ -213,6 +219,7 @@ export function TrafficVolumeMap({
 
           setLoading(false);
         } catch (err) {
+          if (request.signal.aborted) return;
           setError(err instanceof Error ? err.message : "Failed to load data");
           setLoading(false);
         }
@@ -227,6 +234,11 @@ export function TrafficVolumeMap({
       setCannotStart(true);
       setLoading(false);
     });
+
+    return () => {
+      request.abort();
+      stopMap();
+    };
   }, [geojsonUrl]);
 
   if (MAP_ENGINE.kind === "none" || cannotStart) {
@@ -246,6 +258,7 @@ export function TrafficVolumeMap({
         <p className="text-label font-semibold text-zinc-400">
           Traffic assignment results
         </p>
+        {runLabel ? <p className="mt-0.5 break-words text-label font-semibold text-zinc-100">{runLabel}</p> : null}
         {stats && (
           <>
             <p className="mt-0.5 text-label text-zinc-300">
