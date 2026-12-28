@@ -193,7 +193,7 @@ describe("/my-work page wiring", () => {
     expect(loadMyWorkMock.mock.calls[0][1]).toMatchObject({ timeZone: "UTC" });
     expect(unread.props.timeZone).toBe("UTC");
     // The printed sheet says its days may not be the workspace's.
-    expect(unread.props.weekAhead.today).toContain("(UTC, workspace calendar unavailable)");
+    expect((unread.props.weekAhead as { today: string }).today).toContain("(UTC, workspace calendar unavailable)");
   });
 
   it("hands the board the roster it read, and the caller's role", async () => {
