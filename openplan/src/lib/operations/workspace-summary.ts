@@ -1997,12 +1997,6 @@ export function buildWorkspaceOperationsSummary({
     const rightTime = right.decisionDueAt ? new Date(right.decisionDueAt).getTime() : Number.POSITIVE_INFINITY;
     return leftTime - rightTime;
   })[0] ?? null;
-  const firstOverdueDecisionProgram = firstOverdueDecisionOpportunity?.programId
-    ? programs.find((program) => program.id === firstOverdueDecisionOpportunity.programId) ?? null
-    : null;
-  const firstOverdueDecisionProject = firstOverdueDecisionOpportunity?.projectId
-    ? projects.find((project) => project.id === firstOverdueDecisionOpportunity.projectId) ?? null
-    : null;
   const firstPlanNeedingSetup = plans.find(planNeedsObservableRecordSetup);
   const firstActiveProgram = programs.find((program) => !["adopted", "archived"].includes(program.status ?? ""));
 
@@ -2063,10 +2057,10 @@ export function buildWorkspaceOperationsSummary({
     queueCandidates.push({
       key: "review-current-report-packets",
       title: currentRtpFundingReviewFollowThrough
-        ? "Run Grants follow-through on current packets"
+        ? "Review project funding before sharing"
         : "Review the packets that are ready",
       detail: currentRtpFundingReviewFollowThrough
-        ? `${reportPacketCurrent} report packet${reportPacketCurrent === 1 ? " is" : "s are"} up to date with the work behind it, but ${rtpFundingReviewPackets} current RTP packet${rtpFundingReviewPackets === 1 ? " still needs" : "s still need"} funding sorted out in Grants for the projects they include before you share them. Reopen ${currentRtpFundingReviewFollowThrough.actionLabel.toLowerCase()} first because ${currentRtpFundingReviewFollowThrough.title.charAt(0).toLowerCase()}${currentRtpFundingReviewFollowThrough.title.slice(1)}`
+        ? `${rtpFundingReviewPackets} current RTP packet${rtpFundingReviewPackets === 1 ? " needs" : "s need"} a funding review. Check the linked projects in Grants before sharing. ${currentRtpFundingReviewFollowThrough.title}`
         : firstCurrentRtpReviewLoopReport?.storedRtpReleaseReviewSummary
           ? `${reportPacketCurrent} report packet${reportPacketCurrent === 1 ? " is" : "s are"} up to date with the work behind it, but ${rtpReviewLoopOpenPackets} current RTP packet${rtpReviewLoopOpenPackets === 1 ? " still reads" : "s still read"} as ${firstCurrentRtpReviewLoopReport.storedRtpReleaseReviewSummary.label.toLowerCase()}. ${firstCurrentRtpReviewLoopReport.title ?? "The lead RTP packet"}: ${firstCurrentRtpReviewLoopReport.storedRtpReleaseReviewSummary.detail}`
           : `${reportPacketCurrent} report packet${reportPacketCurrent === 1 ? " is" : "s are"} up to date with the work behind it and ready for someone to review.${rtpFundingReviewPackets > 0 ? ` ${rtpFundingReviewPackets} current RTP packet${rtpFundingReviewPackets === 1 ? " still carries" : "s still carry"} funding follow-up from linked projects.${firstCurrentRtpFundingReviewReport?.storedRtpFundingReview ? ` ${firstCurrentRtpFundingReviewReport.title ?? "The lead RTP packet"} is flagged as ${firstCurrentRtpFundingReviewReport.storedRtpFundingReview.label.toLowerCase()}.` : ""}` : firstCurrentReport?.title ? ` Start with ${firstCurrentReport.title}.` : ""}`,
@@ -2096,7 +2090,7 @@ export function buildWorkspaceOperationsSummary({
       moduleKey: "grants",
       moduleLabel: "Grants",
       title: "Resolve overdue funding decisions",
-      detail: `${overdueCount} monitored funding opportunit${overdueCount === 1 ? "y is" : "ies are"} past their decision deadline without a pursue or skip call.${firstOverdueDecisionOpportunity?.title ? ` ${firstOverdueDecisionOpportunity.title} is the oldest lapsed decision.` : ""}${firstOverdueDecisionProgram?.title ? ` Reopen ${firstOverdueDecisionProgram.title} first.` : firstOverdueDecisionProject?.name ? ` Reopen ${firstOverdueDecisionProject.name} first.` : ""}`,
+      detail: `${overdueCount} decision${overdueCount === 1 ? " is" : "s are"} overdue. Decide whether to pursue or skip ${firstOverdueDecisionOpportunity?.title ?? "the oldest opportunity"} first.`,
       href: firstOverdueDecisionOpportunity?.id
         ? `/grants?focusOpportunityId=${firstOverdueDecisionOpportunity.id}#funding-opportunity-${firstOverdueDecisionOpportunity.id}`
         : "/grants",

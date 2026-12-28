@@ -716,6 +716,20 @@ describe("workspace operations summary", () => {
     expect(summary.nextCommand?.href).toBe("/projects/project-gap#project-invoices");
   });
 
+  it("names the next decision when one opportunity is overdue", () => {
+    const summary = buildWorkspaceOperationsSummaryFromSourceRows({
+      projects: [], plans: [], programs: [], reports: [],
+      fundingOpportunities: [{
+        id: "overdue", title: "Safe streets", opportunity_status: "open", has_source_backed_issuance: false,
+        decision_state: "monitor", expected_award_amount: null, closes_at: null, decision_due_at: "2026-04-10T12:00:00Z",
+        program_id: null, project_id: null, updated_at: "2026-04-08T12:00:00Z",
+      }],
+      now: new Date("2026-04-16T12:00:00Z"),
+    });
+    expect(summary.fullCommandQueue.find((item) => item.key === "resolve-overdue-funding-decisions")?.detail)
+      .toBe("1 decision is overdue. Decide whether to pursue or skip Safe streets first.");
+  });
+
   it("surfaces overdue monitored funding decisions as a focused grants queue command", () => {
     const summary = buildWorkspaceOperationsSummaryFromSourceRows({
       projects: [
@@ -773,7 +787,7 @@ describe("workspace operations summary", () => {
     expect(overdueCommand?.href).toBe(
       "/grants?focusOpportunityId=opp-overdue-older#funding-opportunity-opp-overdue-older"
     );
-    expect(overdueCommand?.detail).toContain("past their decision deadline");
+    expect(overdueCommand?.detail).toContain("2 decisions are overdue. Decide whether to pursue or skip ATP Cycle 8 first.");
   });
 
   it("carries the lead closing opportunity title on the funding-windows-closing queue item", () => {
