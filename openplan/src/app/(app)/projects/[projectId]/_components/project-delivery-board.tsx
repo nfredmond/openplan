@@ -623,7 +623,7 @@ export function ProjectDeliveryBoard({
                 <div key={submittal.id} id={`project-submittal-${submittal.id}`} className="module-record-row scroll-mt-24">
                   <div className="module-record-main">
                     <div className="module-record-kicker">
-                      <StatusBadge tone={toneForSubmittalStatus(submittal.status)}>{titleize(submittal.status)}</StatusBadge>
+                      <StatusBadge tone={toneForSubmittalStatus(submittal.status)}>{submittal.status === "revise_and_resubmit" ? "Returned for revision" : titleize(submittal.status)}</StatusBadge>
                       <StatusBadge tone="info">{titleize(submittal.submittal_type)}</StatusBadge>
                       {/* agency_label (below) names the REVIEWING agency; this
                           names the teammate who owes the packet. */}
@@ -632,7 +632,11 @@ export function ProjectDeliveryBoard({
                     <div className="space-y-1.5">
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <h3 className="module-record-title">{submittal.title}</h3>
-                        <p className="module-record-stamp">{submittal.due_date ? `Due ${fmtDateTime(submittal.due_date, timeZone)}` : "No due date"}</p>
+                        <p className="module-record-stamp">
+                          {submittal.due_date
+                            ? `${submittal.status === "revise_and_resubmit" ? "Original due date" : "Due"} ${fmtDateTime(submittal.due_date, timeZone)}`
+                            : "No due date"}
+                        </p>
                       </div>
                       <p className="module-record-summary">{submittal.notes || "No submittal notes yet."}</p>
                     </div>
