@@ -251,7 +251,7 @@ export function ReportProvenanceAudit({
                       {comparisonDigest.headline}
                     </p>
                   </div>
-                  <StatusBadge tone="info">Operator review</StatusBadge>
+                  <StatusBadge tone="info">Staff review</StatusBadge>
                 </div>
                 <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
                   {comparisonDigest.detail}
@@ -543,9 +543,7 @@ export function ReportProvenanceAudit({
                 {stageGateSnapshot.nextGate
                   ? `${stageGateSnapshot.nextGate.requiredEvidenceCount} required evidence item${
                       stageGateSnapshot.nextGate.requiredEvidenceCount === 1 ? "" : "s"
-                    } · ${stageGateSnapshot.nextGate.operatorControlEvidenceCount} operator control profile${
-                      stageGateSnapshot.nextGate.operatorControlEvidenceCount === 1 ? "" : "s"
-                    }`
+                    } · ${stageGateSnapshot.nextGate.operatorControlEvidenceCount} with staff checks`
                   : "Every gate had a recorded pass when this file was generated."}
               </p>
             </div>

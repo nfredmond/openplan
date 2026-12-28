@@ -645,6 +645,18 @@ export function titleize(value: string | null | undefined): string {
     .join(" ");
 }
 
+/**
+ * A regional plan section's name, the same on screen and in the document.
+ * A report made before a section was renamed still saved the old name, so the
+ * saved one is used only for a section this list does not have.
+ */
+export function rtpSectionTitle(sectionKey: string, savedTitle?: string | null): string {
+  return (
+    RTP_SECTION_TEMPLATES.board_packet?.find((template) => template.sectionKey === sectionKey)?.title ??
+    (savedTitle?.trim() || titleize(sectionKey))
+  );
+}
+
 export function formatReportTypeLabel(reportType: string | null | undefined): string {
   if (reportType === "land_use_plan_packet") return "Land Use Plan Packet";
   if (reportType === "land_use_plan_implementation_report") return "Land Use Plan Implementation Report";
@@ -784,23 +796,23 @@ export function defaultTargetedReportTitle(targetTitle: string, reportType: Repo
 export function describeReportSectionKey(sectionKey: string | null | undefined): string {
   switch (sectionKey) {
     case "cycle_overview":
-      return "Core RTP cycle scope, geography, horizon, and board posture.";
+      return "The plan's summary, adoption target, public review window and counts.";
     case "chapter_digest":
-      return "Draft narrative coverage and workflow status across RTP chapters.";
+      return "Each chapter's status, summary and text.";
     case "financial_element":
       return "Revenue, operations and maintenance, and whether the constrained programme can be paid for.";
     case "project_lists":
       return "What the plan commits to in each period, with each project's programmed cost.";
     case "portfolio_posture":
-      return "Linked constrained, illustrative, and candidate projects for this RTP cycle.";
+      return "Each project's list, status and priority, and the funding recorded for the projects.";
     case "comment_response":
       return "Approved public comments on the plan and the agency's published responses.";
     case "engagement_posture":
-      return "Cycle-level and chapter-level public review and consultation targets.";
+      return "The engagement campaigns linked to the plan, and its comment counts.";
     case "adoption_readiness":
-      return "What remains before the packet is ready for public review, board action, or adoption.";
+      return "Plan status, adoption target, public review window and chapter progress.";
     case "appendix_references":
-      return "Supporting references, exports, and linked packet materials.";
+      return "When the plan was last updated.";
     case PROJECT_GEOGRAPHY_SECTION_KEY:
       return "The project's study area, corridors and map point, drawn from the coordinates on the project record.";
     case "cover_page":

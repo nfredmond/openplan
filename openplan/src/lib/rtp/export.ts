@@ -1,7 +1,7 @@
 import { comparableFundingText } from "@/lib/grants/award-handoff";
 import { renderChapterMarkdownToHtml } from "@/lib/markdown/render";
 import { modelingClaimStatusLabel } from "@/lib/models/evidence-backbone";
-import { RTP_SECTION_TEMPLATES } from "@/lib/reports/catalog";
+import { rtpSectionTitle } from "@/lib/reports/catalog";
 import { REPORT_DOCUMENT_STYLES } from "@/lib/reports/html";
 import {
   formatModelingValidationStatusLabel,
@@ -188,17 +188,6 @@ export const DEFAULT_RTP_EXPORT_SECTION_KEYS = Object.keys(
 ) as RtpExportSectionKey[];
 
 /**
- * A section's heading, the same words the report's section list shows a planner.
- * `rtp-export-sections-stay-in-step` holds the two key lists equal.
- */
-function rtpExportSectionTitle(key: RtpExportSectionKey): string {
-  return (
-    RTP_SECTION_TEMPLATES.board_packet?.find((template) => template.sectionKey === key)?.title ??
-    titleizeRtpValue(key)
-  );
-}
-
-/**
  * Where a document's section list came from.
  *
  * `report_sections` — a report's own stored selection, which may omit sections.
@@ -375,7 +364,7 @@ function describeRtpExportComposition(
 
   const excluded = DEFAULT_RTP_EXPORT_SECTION_KEYS.filter((key) => !enabledSectionKeys.includes(key));
   if (excluded.length === 0) return "Every section of the plan is included.";
-  return `Not in this document: ${excluded.map(rtpExportSectionTitle).join(", ")}.`;
+  return `Not in this document: ${excluded.map(rtpSectionTitle).join(", ")}.`;
 }
 
 function buildRtpPacketScanSummary(input: {
@@ -387,7 +376,7 @@ function buildRtpPacketScanSummary(input: {
   campaigns: RtpExportCampaign[];
 }): string {
   const { enabledSectionKeys, composition, stats, chapters, linkedProjects, campaigns } = input;
-  const visibleSections = enabledSectionKeys.map(rtpExportSectionTitle).join(" · ");
+  const visibleSections = enabledSectionKeys.map(rtpSectionTitle).join(" · ");
 
   return `
   <section aria-label="At a glance">
@@ -618,7 +607,7 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput): string {
   if (enabledSectionKeys.includes("cycle_overview")) {
     sections.push(`
   <section>
-    <h2 class="section-title">${esc(rtpExportSectionTitle("cycle_overview"))}</h2>
+    <h2 class="section-title">${esc(rtpSectionTitle("cycle_overview"))}</h2>
     <p>${esc(cycle.summary?.trim() || "No summary is recorded for this plan.")}</p>
     <div class="grid">
       <div class="card"><strong>Adoption target</strong><br/>${esc(formatRtpExportDay(cycle.adoption_target_date, calendar))}</div>
@@ -634,7 +623,7 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput): string {
   if (enabledSectionKeys.includes("chapter_digest")) {
     sections.push(`
   <section>
-    <h2 class="section-title">${esc(rtpExportSectionTitle("chapter_digest"))}</h2>
+    <h2 class="section-title">${esc(rtpSectionTitle("chapter_digest"))}</h2>
     <p class="muted">${esc(`${stats.chapterCompleteCount} complete · ${stats.chapterReadyForReviewCount} ready for review · ${stats.chapterInProgressCount} in progress`)}</p>
     ${chapters
       .map(
@@ -663,7 +652,7 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput): string {
     const fiscal = options?.fiscalConstraint ?? null;
     sections.push(`
   <section>
-    <h2 class="section-title">${esc(rtpExportSectionTitle("financial_element"))}</h2>
+    <h2 class="section-title">${esc(rtpSectionTitle("financial_element"))}</h2>
     ${
       fiscal
         ? `<p><strong>${esc(rtpFiscalVerdictLabel(fiscal.verdict))}</strong> · ${esc(
@@ -738,7 +727,7 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput): string {
 
     sections.push(`
   <section>
-    <h2 class="section-title">${esc(rtpExportSectionTitle("project_lists"))}</h2>
+    <h2 class="section-title">${esc(rtpSectionTitle("project_lists"))}</h2>
     ${citationsUnavailable}
     ${
       groups.size === 0
@@ -788,7 +777,7 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput): string {
     const record = options?.commentResponse ?? null;
     sections.push(`
   <section>
-    <h2 class="section-title">${esc(rtpExportSectionTitle("comment_response"))}</h2>
+    <h2 class="section-title">${esc(rtpSectionTitle("comment_response"))}</h2>
     ${
       record
         ? `<p>${esc(describeRtpCommentResponse(record))}</p>
@@ -818,7 +807,7 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput): string {
 
     sections.push(`
   <section>
-    <h2 class="section-title">${esc(rtpExportSectionTitle("portfolio_posture"))}</h2>
+    <h2 class="section-title">${esc(rtpSectionTitle("portfolio_posture"))}</h2>
     <p class="muted">${esc(`${stats.constrainedProjectCount} constrained · ${stats.illustrativeProjectCount} illustrative · ${stats.candidateProjectCount} candidate`)}</p>
     ${
       linkedProjects.length === 0
@@ -855,7 +844,7 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput): string {
   if (enabledSectionKeys.includes("engagement_posture")) {
     sections.push(`
   <section>
-    <h2 class="section-title">${esc(rtpExportSectionTitle("engagement_posture"))}</h2>
+    <h2 class="section-title">${esc(rtpSectionTitle("engagement_posture"))}</h2>
     <p class="muted">${esc(`${stats.cycleTargetedCampaignCount} for the whole plan · ${stats.chapterTargetedCampaignCount} for one chapter`)}</p>
     ${
       publicReviewSummary
@@ -880,7 +869,7 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput): string {
   if (enabledSectionKeys.includes("adoption_readiness")) {
     sections.push(`
   <section>
-    <h2 class="section-title">${esc(rtpExportSectionTitle("adoption_readiness"))}</h2>
+    <h2 class="section-title">${esc(rtpSectionTitle("adoption_readiness"))}</h2>
     <ul class="compact-list">
       ${adoptionRecordChecklist
         .map(
@@ -900,7 +889,7 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput): string {
   if (enabledSectionKeys.includes("appendix_references")) {
     sections.push(`
   <section>
-    <h2 class="section-title">${esc(rtpExportSectionTitle("appendix_references"))}</h2>
+    <h2 class="section-title">${esc(rtpSectionTitle("appendix_references"))}</h2>
     <p><strong>Plan last updated:</strong> ${esc(formatRtpExportMoment(cycle.updated_at, calendar))}</p>
   </section>`);
   }

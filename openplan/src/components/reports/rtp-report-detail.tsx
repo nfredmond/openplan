@@ -22,8 +22,7 @@ import {
   formatReportTypeLabel,
   getReportPacketFreshness,
   reportStatusTone,
-  RTP_SECTION_TEMPLATES,
-  titleize,
+  rtpSectionTitle,
 } from "@/lib/reports/catalog";
 import { resolveRtpFundingFollowThrough } from "@/lib/operations/grants-links";
 import { formatMoney, ROUNDED_MONEY_NOTE_RECONCILES_TO_LEDGER } from "@/lib/money/format";
@@ -404,11 +403,8 @@ export function RtpReportDetail({
       detail: string;
     } => Boolean(item)
   );
-  // The report's own section names first, then the standard ones for a section since removed.
   const sectionTitle = (key: string) =>
-    sections.find((section) => section.section_key === key)?.title ??
-    RTP_SECTION_TEMPLATES.board_packet?.find((template) => template.sectionKey === key)?.title ??
-    titleize(key);
+    rtpSectionTitle(key, sections.find((section) => section.section_key === key)?.title);
   const changedDriftItems = driftItems.filter((item) => item.status !== "unchanged");
 
   return (
@@ -791,7 +787,7 @@ export function RtpReportDetail({
                 sections={sections.map((section) => ({
                   id: section.id,
                   sectionKey: section.section_key,
-                  title: section.title,
+                  title: sectionTitle(section.section_key),
                   enabled: section.enabled,
                   sortOrder: section.sort_order,
                   configJson: section.config_json ?? {},
@@ -802,7 +798,7 @@ export function RtpReportDetail({
               <div className="mt-4 space-y-2 border-t border-border/50 pt-4">
                 {sections.map((section) => (
                   <div key={`${section.id}-descriptor`} className="text-xs text-muted-foreground">
-                    <span className="font-semibold text-foreground">{section.title}</span>, {describeReportSectionKey(section.section_key)}
+                    <span className="font-semibold text-foreground">{sectionTitle(section.section_key)}</span>, {describeReportSectionKey(section.section_key)}
                     {!canWrite ? <span> | {section.enabled ? "Included" : "Excluded"} | Order {section.sort_order + 1}</span> : null}
                   </div>
                 ))}

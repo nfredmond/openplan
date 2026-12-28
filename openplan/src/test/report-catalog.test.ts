@@ -21,6 +21,7 @@ import {
   parseStoredComparisonSnapshotAggregate,
   parseStoredEvidenceChainSummary,
   resolveReportPacketSourceUpdatedAt,
+  rtpSectionTitle,
 } from "@/lib/reports/catalog";
 import { expectProvenanceLanguageOnly } from "./provenance-language-guards";
 
@@ -29,6 +30,14 @@ it.each([defaultReportTitle, defaultTargetedReportTitle])("suggests a title the 
   const long = suggest("Main Street ".repeat(30), "project_status");
   expect(long.length).toBeLessThanOrEqual(160);
   expect(long).toMatch(/^Main Street .*… Project Status$/);
+});
+
+it("names a regional plan section as the document does, whatever an older report saved", () => {
+  expect(rtpSectionTitle("portfolio_posture", "Portfolio posture")).toBe("Priorities and funding");
+  expect(rtpSectionTitle("cycle_overview")).toBe("Plan overview");
+  // A section this list does not have keeps the name it was saved with.
+  expect(rtpSectionTitle("project_pipeline", "Project pipeline")).toBe("Project pipeline");
+  expect(rtpSectionTitle("project_pipeline", " ")).toBe("Project Pipeline");
 });
 
 it("retains the recorded modeling-only evidence and its claim limit", () => {

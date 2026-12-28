@@ -165,7 +165,9 @@ describe("RtpReportDetail", () => {
       expect(screen.getByLabelText("Read-only report details")).toBeInTheDocument();
       expect(document.getElementById("detail-title")).toHaveTextContent("Nevada County RTP Packet");
       expect(screen.getByText("Project pipeline", { selector: "span" }).parentElement).toHaveTextContent("Included | Order 1");
-      expect(screen.getByText("Saved appendix", { selector: "span" }).parentElement).toHaveTextContent("Excluded | Order 3");
+      // A standard section takes the name the document prints, whatever an older report saved.
+      expect(screen.getByText("Appendix", { selector: "span" }).parentElement).toHaveTextContent("Excluded | Order 3");
+      expect(screen.queryByText("Saved appendix")).toBeNull();
     }
     const frame = screen.getByTitle("Latest report preview");
     expect(frame).toHaveAttribute("srcdoc", html);

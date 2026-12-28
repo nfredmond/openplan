@@ -162,32 +162,41 @@ describe("the RTP document's words", () => {
     const text = readerText(
       render(PACIFIC, {
         status: "draft",
+        geography_label: null,
+        horizon_start_year: null,
         adoption_target_date: null,
         public_review_open_at: null,
         public_review_close_at: null,
       })
     );
-    expect(text).toContain("In progress Not recorded: adoption target, public review window.");
-    expect(text).toContain("Setup still needed · Not recorded: adoption target, public review window.");
-    expect(text).toContain("Adoption target Not recorded");
-    expect(text).toContain("Public review window Not recorded");
-    // What is recorded still prints as it did.
-    expect(text).toContain("Geography label Ready Example region");
-    expect(text).toContain("Horizon years Ready 2027–2050");
+    expect(text).toContain("Region Not set");
+    expect(text).toContain("Plan years Not set");
+    expect(text).toContain("Adoption target: Not set No adoption target date is recorded.");
+    expect(text).toContain(
+      "Public review window: Not set The public review open and close dates are not both recorded."
+    );
+    // The setup card and its steps are the app's advice to staff.
     for (const gone of [
       "Add a target board adoption date",
       "Add the dates public review opens and closes",
       "Add the area this plan covers",
       "Add the first and last year of the plan",
+      "Needs setup",
+      "In progress",
+      "Setup still needed",
     ]) {
       expect(text, gone).not.toContain(gone);
     }
   });
 
-  it("still says the setup is complete when nothing is missing", () => {
+  it("prints what is recorded and no gap when nothing is missing", () => {
     const text = readerText(render(PACIFIC, { status: "draft" }));
-    expect(text).toContain("Setup complete The plan area, years and dates are set.");
-    expect(text).toContain("Ready to start · The plan area, years and dates are set.");
-    expect(text).not.toContain("Not recorded:");
+    expect(text).toContain("Region Example region");
+    expect(text).toContain("Plan years 2027–2050");
+    expect(text).toContain(
+      "Adoption target: March 15, 2027 Public review window: May 1, 2027 at 08:00 to May 20, 2027 at 23:59 (America/Los_Angeles)"
+    );
+    expect(text).not.toContain("Not set");
+    expect(text).not.toContain("Setup complete");
   });
 });
