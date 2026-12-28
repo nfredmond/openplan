@@ -360,6 +360,7 @@ export function WorkspaceTeamPanel({ workspaceId, workspaceName, canManage }: Wo
   // an old "Declined" does not sit beside the new invitation that replaced it.
   // The answers are then ordered by when they happened, not by when the
   // invitation was created, so today's decline of an old invitation is not cut.
+  const memberAddresses = new Set(members.map((member) => member.email?.trim().toLowerCase()));
   const seenAddresses = new Set<string>();
   const recent = invitations
     .filter((invitation) => {
@@ -577,7 +578,7 @@ export function WorkspaceTeamPanel({ workspaceId, workspaceName, canManage }: Wo
                             {when ? ` ${when}` : ""}
                           </span>
                         </span>
-                        {outcome.word !== "Joined" ? (
+                        {outcome.word !== "Joined" && !memberAddresses.has(invitation.email.trim().toLowerCase()) ? (
                           <Button
                             type="button"
                             variant="outline"

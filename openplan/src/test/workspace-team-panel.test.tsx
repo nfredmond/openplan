@@ -279,6 +279,18 @@ describe("WorkspaceTeamPanel invitation outcomes", () => {
     invitation({ id: "i-lapsed", email: "lapsed@agency.gov", expires_at: "2026-12-10T18:00:00Z" }),
   ];
 
+  it("keeps the withdrawal on record without offering to invite a current member again", async () => {
+    invitationsBody = { invitations: [
+      invitation({ id: "old", email: " Planner@Agency.gov ", status: "revoked" }),
+      invitation({ id: "other", email: "other@agency.gov", status: "revoked" }),
+    ] };
+    render(<WorkspaceTeamPanel workspaceId={WORKSPACE_ID} workspaceName="Agency" canManage />);
+    const recent = within(await screen.findByRole("list", { name: "Recent invitations" }));
+    expect(recent.getAllByText(/Withdrawn/)).toHaveLength(2);
+    const button = recent.getByRole("button", { name: "Invite again" });
+    expect(button.closest("li")).toHaveTextContent("other@agency.gov");
+  });
+
   it("says what became of each invitation and keeps a lapsed one out of pending", async () => {
     invitationsBody = { invitations: FOUR_OUTCOMES };
     render(<WorkspaceTeamPanel workspaceId={WORKSPACE_ID} workspaceName="Foothill COG & Transit" canManage />);
