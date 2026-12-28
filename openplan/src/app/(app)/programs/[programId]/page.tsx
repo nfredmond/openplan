@@ -28,14 +28,11 @@ import { ReadFailureLog } from "@/lib/ui/read-failures";
 import {
   buildProgramReadiness,
   buildProgramWorkflowSummary,
-  formatFundingOpportunityDecisionLabel,
-  formatFundingOpportunityStatusLabel,
+  fundingOpportunityBadges,
   formatFiscalWindow,
   formatProgramDateTime,
   formatProgramStatusLabel,
   formatProgramTypeLabel,
-  fundingOpportunityDecisionTone,
-  fundingOpportunityStatusTone,
   programStatusTone,
 } from "@/lib/programs/catalog";
 import {
@@ -983,12 +980,9 @@ export default async function ProgramDetailPage({
                       <div className="module-record-head">
                         <div className="module-record-main">
                           <div className="module-record-kicker">
-                            <StatusBadge tone={fundingOpportunityStatusTone(opportunity.opportunity_status)}>
-                              {formatFundingOpportunityStatusLabel(opportunity.opportunity_status)}
-                            </StatusBadge>
-                            <StatusBadge tone={fundingOpportunityDecisionTone(opportunity.decision_state)}>
-                              {formatFundingOpportunityDecisionLabel(opportunity.decision_state)}
-                            </StatusBadge>
+                            {fundingOpportunityBadges(opportunity).map((badge) => (
+                              <StatusBadge key={badge.label} tone={badge.tone}>{badge.label}</StatusBadge>
+                            ))}
                           </div>
 
                           <div className="space-y-1.5">

@@ -21,14 +21,11 @@ import {
   formatFundingAwardMatchPostureLabel,
   formatFundingAwardRiskFlagLabel,
   formatFundingAwardSpendingStatusLabel,
-  formatFundingOpportunityDecisionLabel,
-  formatFundingOpportunityStatusLabel,
+  fundingOpportunityBadges,
   fundingAwardClosureBasisTone,
   fundingAwardMatchPostureTone,
   fundingAwardRiskFlagTone,
   fundingAwardSpendingStatusTone,
-  fundingOpportunityDecisionTone,
-  fundingOpportunityStatusTone,
 } from "@/lib/programs/catalog";
 import { buildAwardDrawdownLedger, type AwardDrawdownLedger } from "@/lib/invoicing/drawdown-ledger";
 import {
@@ -697,12 +694,9 @@ export function ProjectFundingPanel({
                 <div key={opportunity.id} className="module-record-row">
                   <div className="module-record-main">
                     <div className="module-record-kicker">
-                      <StatusBadge tone={fundingOpportunityStatusTone(opportunity.opportunity_status)}>
-                        {formatFundingOpportunityStatusLabel(opportunity.opportunity_status)}
-                      </StatusBadge>
-                      <StatusBadge tone={fundingOpportunityDecisionTone(opportunity.decision_state)}>
-                        {formatFundingOpportunityDecisionLabel(opportunity.decision_state)}
-                      </StatusBadge>
+                      {fundingOpportunityBadges(opportunity).map((badge) => (
+                        <StatusBadge key={badge.label} tone={badge.tone}>{badge.label}</StatusBadge>
+                      ))}
                       {opportunity.program ? <StatusBadge tone="info">{opportunity.program.title}</StatusBadge> : null}
                     </div>
 
