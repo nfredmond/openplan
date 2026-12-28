@@ -322,6 +322,7 @@ export default async function ScenariosPage({
       </PageHeader>
 
       <AnalysisSequenceStrip
+        canWrite={canWriteScenarios}
         facts={sequenceFacts}
         currentStepId="comparison"
         projectId={planningContext.status === "active" ? planningContext.project.id : null}

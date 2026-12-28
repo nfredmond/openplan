@@ -69,14 +69,14 @@ afterEach(() => {
 });
 
 async function open() {
-  render(<CountyRunObservedCounts countyRunId="run-1" />);
+  render(<CountyRunObservedCounts canWrite countyRunId="run-1" />);
   fireEvent.click(screen.getByRole("button", { name: "Open counts" }));
   await waitFor(() => expect(screen.getByTestId("observed-counts-table")).toBeInTheDocument());
 }
 
 describe("a planner can reach and edit the observed counts", () => {
   it("reads nothing until asked, then shows a row per station", async () => {
-    render(<CountyRunObservedCounts countyRunId="run-1" />);
+    render(<CountyRunObservedCounts canWrite countyRunId="run-1" />);
 
     // Not on mount: the scaffold may live on the deployment's filesystem.
     expect(getScaffoldMock).not.toHaveBeenCalled();
@@ -87,6 +87,15 @@ describe("a planner can reach and edit the observed counts", () => {
     expect(getScaffoldMock).toHaveBeenCalledWith("run-1");
     expect(screen.getByTestId("counts-row-S-1")).toBeInTheDocument();
     expect(screen.getByTestId("counts-row-S-2")).toBeInTheDocument();
+  });
+
+  it("shows a read-only member the counts with nothing to type into or save", async () => {
+    render(<CountyRunObservedCounts canWrite={false} countyRunId="run-1" />);
+    fireEvent.click(screen.getByRole("button", { name: "Open counts" }));
+    await waitFor(() => expect(screen.getByTestId("counts-row-S-2")).toHaveTextContent("12500"));
+
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Save counts" })).not.toBeInTheDocument();
   });
 
   it("says how many stations still need a count", async () => {
@@ -152,7 +161,7 @@ describe("a planner can reach and edit the observed counts", () => {
 
   it("says a load failed rather than showing an empty set of counts", async () => {
     getScaffoldMock.mockRejectedValueOnce(new Error("Registered scaffold CSV file was not found"));
-    render(<CountyRunObservedCounts countyRunId="run-1" />);
+    render(<CountyRunObservedCounts canWrite countyRunId="run-1" />);
     fireEvent.click(screen.getByRole("button", { name: "Open counts" }));
 
     await waitFor(() =>
@@ -185,16 +194,16 @@ describe("a planner can reach and edit the observed counts", () => {
 
 describe("observed counts on a copy with no county worker", () => {
   it("says so before the planner clicks, and only when the page said there is no worker", () => {
-    const { rerender } = render(<CountyRunObservedCounts countyRunId="run-1" workerConfigured={false} />);
+    const { rerender } = render(<CountyRunObservedCounts canWrite countyRunId="run-1" workerConfigured={false} />);
     expect(screen.getByTestId("observed-counts-no-worker").textContent).toBe(OBSERVED_COUNTS_NO_WORKER_NOTE);
     // Nothing was fetched to decide this: the line comes from the page.
     expect(getScaffoldMock).not.toHaveBeenCalled();
 
-    rerender(<CountyRunObservedCounts countyRunId="run-1" workerConfigured />);
+    rerender(<CountyRunObservedCounts canWrite countyRunId="run-1" workerConfigured />);
     expect(screen.queryByTestId("observed-counts-no-worker")).toBeNull();
 
     // A caller that did not say claims nothing.
-    rerender(<CountyRunObservedCounts countyRunId="run-1" />);
+    rerender(<CountyRunObservedCounts canWrite countyRunId="run-1" />);
     expect(screen.queryByTestId("observed-counts-no-worker")).toBeNull();
   });
 });

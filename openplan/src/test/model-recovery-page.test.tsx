@@ -98,6 +98,10 @@ describe("authorized model recovery page join", () => {
     expect(props?.modelRuns[0].recovery).toMatchObject({ state: "historical_unassessed", historicalDecision: { outcome, reason: "Synthetic review" } });
     expect(mocks.reap).toHaveBeenCalledExactlyOnceWith([]);
   });
+  it.each([["member", true], ["viewer", false], [null, false]])("lets %s launch: %s", async (role, offered) => {
+    results.set("workspace_members", role ? { data: { role }, error: null } : { data: null, error: { message: "read failed" } });
+    expect(managerProps(await load())?.canWrite).toBe(offered);
+  });
   it("keeps an unavailable recovery read visible and out of reaping", async () => {
     mocks.rpc.mockResolvedValue({ data: null, error: { message: "unavailable" } });
     const props = managerProps(await load());

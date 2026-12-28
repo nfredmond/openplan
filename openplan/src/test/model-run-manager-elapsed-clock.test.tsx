@@ -14,7 +14,7 @@ const startedAt = "2026-10-18T05:30:09.000Z";
 
 function manager(stage: ModelRunStage) {
   return (
-    <ModelRunManager
+    <ModelRunManager canWrite
       modelId="model-1"
       modelTitle="Elapsed clock regression"
       defaultQueryText=""

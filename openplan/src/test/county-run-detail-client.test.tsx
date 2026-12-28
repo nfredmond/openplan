@@ -175,7 +175,7 @@ describe("CountyRunDetailClient", () => {
   });
 
   it("renders the current operational detail surface", () => {
-    render(<CountyRunDetailClient countyRunId="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" />);
+    render(<CountyRunDetailClient canWrite countyRunId="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" />);
 
     expect(screen.getByText("County onboarding")).toBeInTheDocument();
     expect(screen.getByText("Nevada County, CA")).toBeInTheDocument();
@@ -184,8 +184,23 @@ describe("CountyRunDetailClient", () => {
     expect(screen.getByRole("button", { name: /copy page link/i })).toBeInTheDocument();
   });
 
+  it("shows a read-only member the record without the run controls", () => {
+    useCountyRunDetailMock.mockReturnValue({
+      ...useCountyRunDetailMock(),
+      data: { ...useCountyRunDetailMock().data, enqueueStatus: "running" },
+    });
+    const { rerender } = render(<CountyRunDetailClient canWrite countyRunId="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" />);
+    expect(screen.getByRole("button", { name: "Cancel run" })).toBeInTheDocument();
+
+    rerender(<CountyRunDetailClient canWrite={false} readOnly countyRunId="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" />);
+    expect(screen.getByText("Nevada County, CA")).toBeInTheDocument();
+    expect(screen.getAllByText("Your role has read-only access.")).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: /handoff|worker attempt|cancel run/i })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /copy page link/i })).toBeInTheDocument();
+  });
+
   it("renders structured modeling evidence and claim posture", () => {
-    render(<CountyRunDetailClient countyRunId="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" />);
+    render(<CountyRunDetailClient canWrite countyRunId="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" />);
 
     expect(screen.getByText("Modeling evidence")).toBeInTheDocument();
     expect(screen.getByText("Screening-grade")).toBeInTheDocument();
@@ -195,7 +210,7 @@ describe("CountyRunDetailClient", () => {
   });
 
   it("renders the manifest proof checklist with inputs, artifacts, validation, next action, and caveats", () => {
-    render(<CountyRunDetailClient countyRunId="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" />);
+    render(<CountyRunDetailClient canWrite countyRunId="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" />);
 
     expect(screen.getByText("Manifest verification checklist")).toBeInTheDocument();
     expect(screen.getByText("Manifest and validation proof present")).toBeInTheDocument();
@@ -214,7 +229,7 @@ describe("CountyRunDetailClient", () => {
   it("copies the detail link", async () => {
     clipboardWriteTextMock.mockResolvedValue(undefined);
 
-    render(<CountyRunDetailClient countyRunId="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" />);
+    render(<CountyRunDetailClient canWrite countyRunId="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" />);
 
     fireEvent.click(screen.getByRole("button", { name: /copy page link/i }));
 
@@ -228,7 +243,7 @@ describe("CountyRunDetailClient", () => {
   });
 
   it("enqueues the run handoff", async () => {
-    render(<CountyRunDetailClient countyRunId="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" />);
+    render(<CountyRunDetailClient canWrite countyRunId="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" />);
 
     fireEvent.click(screen.getByRole("button", { name: /prepare run handoff/i }));
 
@@ -252,7 +267,7 @@ describe("CountyRunDetailClient", () => {
       refresh,
     });
 
-    const view = render(<CountyRunDetailClient countyRunId="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" />);
+    const view = render(<CountyRunDetailClient canWrite countyRunId="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" />);
     act(() => vi.advanceTimersByTime(5000));
     expect(refresh).not.toHaveBeenCalled();
     expect(screen.getAllByText("Setup Incomplete").length).toBeGreaterThan(0);
@@ -267,7 +282,7 @@ describe("CountyRunDetailClient", () => {
       error: null,
       refresh,
     });
-    view.rerender(<CountyRunDetailClient countyRunId="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" />);
+    view.rerender(<CountyRunDetailClient canWrite countyRunId="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" />);
     act(() => vi.advanceTimersByTime(5000));
     expect(refresh).toHaveBeenCalledOnce();
     view.unmount();
