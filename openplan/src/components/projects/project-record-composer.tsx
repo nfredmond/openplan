@@ -1,5 +1,6 @@
 "use client";
 
+import { readTypedAmount, typedAmountOrThrow } from "@/lib/money/typed-amount";
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -547,6 +548,10 @@ export function ProjectRecordComposer({
         { name: "deliverableBudget", label: "a budget" },
         { name: "deliverablePercentComplete", label: "a percentage" },
       ],
+      check: (values) => {
+        const budget = readTypedAmount(values.deliverableBudget, "budget");
+        return budget.ok ? null : { field: "deliverableBudget", message: budget.message };
+      },
       render: (flow) => (
         <>
           <GuidedFlowRow flow={flow} name="deliverableOwner" label="Owner">
@@ -579,9 +584,8 @@ export function ProjectRecordComposer({
               hint="Leave blank if this deliverable is not budgeted separately. Blank means unknown, not zero."
             >
               <Input
-                type="number"
-                min="0"
-                step="0.01"
+                type="text"
+                inputMode="decimal"
                 {...flow.text("deliverableBudget")}
                 placeholder="Optional, leave blank if not budgeted"
               />
@@ -625,9 +629,7 @@ export function ProjectRecordComposer({
         assigneeUserId: values.deliverableAssignee ?? undefined,
         dueDate: values.deliverableDueDate,
         status: values.deliverableStatus,
-        budgetAmount: values.deliverableBudget.trim()
-          ? Number.parseFloat(values.deliverableBudget)
-          : undefined,
+        budgetAmount: typedAmountOrThrow(values.deliverableBudget, "budget") ?? undefined,
         percentComplete: values.deliverablePercentComplete.trim()
           ? Number.parseFloat(values.deliverablePercentComplete)
           : undefined,

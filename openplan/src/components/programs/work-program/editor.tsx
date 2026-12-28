@@ -11,7 +11,7 @@ import { StructuredWorkProgramEditor } from "./structured-editor";
 import { recoverWorkProgramDraft, upgradeWorkProgramDraft } from "@/lib/programs/work-program/draft-recovery";
 import { reconcileStructuredWorkProgram } from "@/lib/programs/work-program/reconciliation";
 import { selectWorkProgramSources, workProgramCoverage } from "@/lib/programs/work-program/source-review";
-import { Field, SelectField } from "./fields";
+import { Field, MoneyField, SelectField } from "./fields";
 import { WorkProgramSources } from "./sources";
 import { WorkProgramElementEditor } from "./element-editor";
 
@@ -70,7 +70,20 @@ export function WorkProgramEditor({ programId, workspaceId, userId, agency, init
     if (!response.ok) throw new Error(result.error ?? "Could not reload the saved sources");
     setPreparation(result);
   }
+  const proposal = useRef<HTMLFieldSetElement>(null);
+  const [reload, setReload] = useState(0);
+  function amountsReady() {
+    const invalid = proposal.current?.querySelector<HTMLInputElement>('input[aria-invalid="true"]');
+    if (!invalid) return true;
+    for (let parent = invalid.parentElement; parent; parent = parent.parentElement) {
+      if (parent instanceof HTMLDetailsElement) parent.open = true;
+    }
+    invalid.focus();
+    setMessage("Check the amount before continuing.");
+    return false;
+  }
   async function save() {
+    if (!amountsReady()) return;
     const parsed = workProgramDraftSchema.safeParse(upgradeWorkProgramDraft(draft));
     if (!parsed.success) { setMessage(parsed.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`).join(" · ")); return; }
     setBusy(true); setMessage("");
@@ -93,6 +106,7 @@ export function WorkProgramEditor({ programId, workspaceId, userId, agency, init
       const response = await fetch(`/api/programs/${programId}/work-program`, { cache: "no-store" });
       const result = await response.json() as WorkProgramPreparation & { error?: string };
       if (!response.ok) throw new Error(result.error ?? "Could not load the latest revision");
+      setReload((version) => version + 1);
       setPreparation(result); setDraft(result.latest?.content_json ?? emptyDraft(agency)); setBaseRevision(result.latest?.revision ?? 0); pending.current = null; setRecovered(false);
       setMessage("Loaded the latest saved revision. Local changes were discarded.");
     } catch (error) { setMessage(error instanceof Error ? error.message : "Could not load the saved revision"); }
@@ -126,14 +140,14 @@ export function WorkProgramEditor({ programId, workspaceId, userId, agency, init
     })}</section>}
     <WorkProgramComparison draft={draft} sources={selectedSources} />
     {corruptRecovery && <details className="rounded border p-3"><summary className="cursor-pointer">Recover damaged local content</summary><textarea aria-label="Retained damaged draft text" readOnly className="mt-3 w-full" rows={10} value={corruptRecovery} /></details>}
-    <fieldset disabled={!canWrite || busy || !ready} className="min-w-0 space-y-6">
+    <fieldset ref={proposal} key={reload} disabled={!canWrite || busy || !ready} className="min-w-0 space-y-6">
       <section className="space-y-4 rounded-lg border p-4"><h3 className="text-xl font-semibold">Agency and proposed cycle</h3><div className="grid min-w-0 gap-4 md:grid-cols-2">
         <SelectField label="Work program kind" value={draft.documentKind} onChange={(value) => update("documentKind", value as WorkProgramDraft["documentKind"])}><option value="owp">Overall work program</option><option value="upwp">Unified planning work program</option><option value="agency_work_program">Agency work program</option></SelectField>
         <Field label="Responsible agency" value={draft.agency} onChange={(value) => update("agency", value)} /><Field label="Responsible authority or adopting body" value={draft.responsibleAuthority} onChange={(value) => update("responsibleAuthority", value)} /><Field label="Authority basis and source reference" value={draft.authorityBasis} onChange={(value) => update("authorityBasis", value)} /><Field label="Program starts" type="date" value={draft.periodStart} onChange={(value) => update("periodStart", value)} /><Field label="Program ends" type="date" value={draft.periodEnd} onChange={(value) => update("periodEnd", value)} />
       </div><Field label="Proposed program narrative" multiline value={draft.introduction} onChange={(value) => update("introduction", value)} /><Field label="Proposed agency staffing and organization" multiline value={draft.staffing} onChange={(value) => update("staffing", value)} /><Field label="Financial assumptions, agency-wide tables and reconciliation notes" multiline value={draft.financialNotes} onChange={(value) => update("financialNotes", value)} />
-        <div className="grid gap-4 md:grid-cols-2"><Field label="Currency code" value={draft.currency} onChange={(value) => update("currency", value)} /><Field label="Prior-year balance for reference, blank if unresolved" type="number" value={draft.priorBalance === null ? "" : String(draft.priorBalance)} onChange={(value) => update("priorBalance", value === "" ? null : Number(value))} /></div><Field label="Prior balance source, period and restrictions" multiline value={draft.priorBalanceBasis} onChange={(value) => update("priorBalanceBasis", value)} />
+        <div className="grid gap-4 md:grid-cols-2"><Field label="Currency code" value={draft.currency} onChange={(value) => update("currency", value)} /><MoneyField label="Prior-year balance for reference, blank if unresolved" value={draft.priorBalance} onChange={(value) => update("priorBalance", value)} /></div><Field label="Prior balance source, period and restrictions" multiline value={draft.priorBalanceBasis} onChange={(value) => update("priorBalanceBasis", value)} />
       </section>
-      {!draft.preparation && <Button type="button" variant="outline" onClick={() => setDraft(upgradeWorkProgramDraft(draft))}>Prepare structured funding and staffing tables</Button>}
+      {!draft.preparation && <Button type="button" variant="outline" onClick={() => { if (amountsReady()) setDraft(upgradeWorkProgramDraft(draft)); }}>Prepare structured funding and staffing tables</Button>}
       <StructuredWorkProgramEditor draft={draft} sources={selectedSources} staff={staff} contracts={contracts} onChange={(preparation) => update("preparation", preparation)} />
       <section className="min-w-0 space-y-4"><h3 className="text-xl font-semibold">Proposed work elements</h3>{draft.elements.map((element) => <WorkProgramElementEditor key={element.id} element={element} sources={selectedSources} projects={projects} structured={Boolean(draft.preparation)} onChange={(value) => update("elements", draft.elements.map((row) => row.id === value.id ? value : row))} />)}<Button type="button" variant="outline" onClick={() => update("elements", [...draft.elements, { id: crypto.randomUUID(), source: null, code: "", title: "", disposition: "unresolved", decisionNote: "", objective: "", discussion: "", responsible: "", schedule: "", personMonths: null, budgetTreatment: "unresolved", budgetTreatmentNote: "", tasks: [], products: [], budget: [], projectId: null }])}>Add work element manually</Button></section>
     </fieldset>

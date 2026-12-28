@@ -6,6 +6,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 import { FundingOpportunityCreator } from "@/components/programs/funding-opportunity-creator";
 import { FundingOpportunityDecisionControls } from "@/components/programs/funding-opportunity-decision-controls";
 import { ProjectFundingProfileEditor } from "@/components/projects/project-funding-profile-editor";
+import { MoneyField } from "@/components/programs/work-program/fields";
 import { readTypedAmount } from "@/lib/money/typed-amount";
 
 /**
@@ -30,20 +31,35 @@ afterEach(() => {
 });
 
 describe("a money box as typed", () => {
+  it("keeps an invalid proposal amount on screen and reports only complete edits", () => {
+    const update = vi.fn();
+    render(<MoneyField label="Prior balance" value={50} onChange={update} />);
+    const field = screen.getByLabelText("Prior balance");
+    fireEvent.change(field, { target: { value: "$50,00" } });
+    fireEvent.blur(field);
+    expect(update).not.toHaveBeenCalled();
+    expect(field).toHaveValue("$50,00");
+    expect(field).toBeInvalid();
+    fireEvent.change(field, { target: { value: "$50,000" } });
+    expect(update).toHaveBeenCalledWith(50000);
+  });
+
   it("reads blank as not set and a plain figure as itself", () => {
     expect(readTypedAmount("  ", "amount")).toEqual({ ok: true, value: null });
     expect(readTypedAmount("250000", "amount")).toEqual({ ok: true, value: 250000 });
     expect(readTypedAmount(" 250000.50 ", "amount")).toEqual({ ok: true, value: 250000.5 });
     expect(readTypedAmount("0", "amount")).toEqual({ ok: true, value: 0 });
+    expect(readTypedAmount(" $ 1,250.75 ", "amount")).toEqual({ ok: true, value: 1250.75 });
+    expect(readTypedAmount("9007199254740993.01", "amount").ok).toBe(false);
     expect(readTypedAmount(".75", "amount")).toEqual({ ok: true, value: 0.75 });
   });
 
   it("refuses every other entry with its own reason, and never reads one as blank", () => {
     expect(readTypedAmount("-5000", "amount")).toEqual({ ok: false, message: "The amount cannot be less than zero." });
-    for (const wrong of ["250,000", "$250000", "1e6", "250000 USD", "about 5", "1.2.3", "-", "25-0000", "Infinity"]) {
+    for (const wrong of ["25,00", "$", "$$250000", "1,000,00", "1 000", "1.000,00", "1.", "1e6", "250000 USD", "about 5", "1.2.3", "-", "25-0000", "Infinity"]) {
       expect(readTypedAmount(wrong, "amount"), wrong).toEqual({
         ok: false,
-        message: "Give the amount as a plain number, with no commas or currency sign.",
+        message: "Give the amount in dollars and cents, such as $1,250.50.",
       });
     }
     expect(readTypedAmount("12.345", "amount")).toEqual({
@@ -64,7 +80,7 @@ describe("the likely award amount on a funding decision", () => {
 
   it.each([
     ["-5000", "The likely award amount cannot be less than zero."],
-    ["250,000", "Give the likely award amount as a plain number, with no commas or currency sign."],
+    ["250,00", "Give the likely award amount in dollars and cents, such as $1,250.50."],
   ])("refuses %s, sends nothing and keeps what was typed", (typed, reason) => {
     const box = mount();
     fireEvent.change(box, { target: { value: typed } });
@@ -86,7 +102,7 @@ describe("the likely award amount on a funding decision", () => {
     const box = mount();
     fireEvent.change(box, { target: { value: "-5000" } });
     save();
-    fireEvent.change(box, { target: { value: "300000" } });
+    fireEvent.change(box, { target: { value: "300,000" } });
     expect(box).not.toHaveAttribute("aria-invalid");
     save();
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Funding decision saved."));
@@ -119,17 +135,17 @@ describe("a project's funding need", () => {
   }
   const save = () => fireEvent.click(screen.getByRole("button", { name: "Save funding profile" }));
 
-  it("refuses an amount with commas instead of erasing the saved need", () => {
+  it("refuses misplaced commas instead of erasing the saved need", () => {
     mount();
     const need = screen.getByLabelText("Funding need");
-    fireEvent.change(need, { target: { value: "2,600,000" } });
+    fireEvent.change(need, { target: { value: "2,60,000" } });
     save();
 
     expect(transport).not.toHaveBeenCalled();
     expect(screen.getByRole("alert")).toHaveTextContent(
-      "Give the funding need as a plain number, with no commas or currency sign."
+      "Give the funding need in dollars and cents, such as $1,250.50."
     );
-    expect(need).toHaveValue("2,600,000");
+    expect(need).toHaveValue("2,60,000");
     expect(need).toHaveAttribute("aria-invalid", "true");
     expect(need).toHaveFocus();
     expect(screen.getByLabelText("Local match need")).not.toHaveAttribute("aria-invalid");
@@ -148,19 +164,19 @@ describe("a project's funding need", () => {
   it("gives both reasons when both amounts are wrong, and focuses the first", () => {
     mount();
     const need = screen.getByLabelText("Funding need");
-    fireEvent.change(need, { target: { value: "$2600000" } });
+    fireEvent.change(need, { target: { value: "$$2600000" } });
     fireEvent.change(screen.getByLabelText("Local match need"), { target: { value: "-1" } });
     save();
     expect(transport).not.toHaveBeenCalled();
     expect(screen.getByRole("alert")).toHaveTextContent(
-      "Give the funding need as a plain number, with no commas or currency sign. The local match need cannot be less than zero."
+      "Give the funding need in dollars and cents, such as $1,250.50. The local match need cannot be less than zero."
     );
     expect(need).toHaveFocus();
   });
 
   it("saves a plain figure and still clears a box the planner emptied", async () => {
     mount();
-    fireEvent.change(screen.getByLabelText("Funding need"), { target: { value: "2600000" } });
+    fireEvent.change(screen.getByLabelText("Funding need"), { target: { value: "$2,600,000" } });
     fireEvent.change(screen.getByLabelText("Local match need"), { target: { value: "" } });
     save();
     await waitFor(() => expect(transport).toHaveBeenCalledTimes(1));
@@ -179,16 +195,17 @@ describe("the expected award on a new opportunity", () => {
     fireEvent.click(screen.getByRole("button", { name: "Log the opportunity" }));
   }
 
-  it("refuses 1,000,000 instead of saving it as 1", () => {
-    fillAndSubmit("1,000,000");
+  it("refuses a partial group and keeps the entry", () => {
+    fillAndSubmit("1,000,00");
+    expect(screen.getByPlaceholderText("250000")).toHaveValue("1,000,00");
     expect(transport).not.toHaveBeenCalled();
     expect(
-      screen.getAllByText("Give the expected award as a plain number, with no commas or currency sign.").length
+      screen.getAllByText("Give the expected award in dollars and cents, such as $1,250.50.").length
     ).toBeGreaterThan(0);
   });
 
-  it("sends a plain figure as typed", async () => {
-    fillAndSubmit("1000000");
+  it.each(["1000000", "1,000,000", "$1,000,000.00"])("sends %s as a million", async (typed) => {
+    fillAndSubmit(typed);
     await waitFor(() => expect(transport).toHaveBeenCalledTimes(1));
     expect(sent(0).expectedAwardAmount).toBe(1000000);
   });

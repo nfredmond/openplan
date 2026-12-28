@@ -1,5 +1,7 @@
 "use client";
 
+import { moneyCents } from "@/lib/money/optional-amount";
+import { readTypedDecimal } from "@/lib/money/typed-amount";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -84,17 +86,6 @@ function draftFromPeriod(period: MeasurePanelPeriod): PeriodDraft {
 }
 
 /** The same figure however it was typed. A blank box matches only "none recorded". */
-function sameAmount(typed: string, saved: number | null): boolean {
-  const trimmed = typed.trim();
-  if (trimmed === "") return saved === null;
-  return saved !== null && Number(trimmed) === saved;
-}
-
-function isAmount(typed: string): boolean {
-  const parsed = Number(typed.trim());
-  return Number.isFinite(parsed) && parsed >= 0;
-}
-
 /**
  * What an edit would send: only the fields that differ from the saved period.
  *
@@ -106,8 +97,11 @@ export function measurePeriodEdit(
   period: MeasurePanelPeriod,
   draft: PeriodDraft
 ): { changes: Record<string, string | null> | null; problem: string | null } {
-  const amount = draft.amount.trim();
-  const forecast = draft.forecast.trim();
+  const receipt = readTypedDecimal(draft.amount, "amount received");
+  const adopted = readTypedDecimal(draft.forecast, "forecast");
+  if (!receipt.ok) return { changes: null, problem: receipt.message };
+  if (!adopted.ok) return { changes: null, problem: adopted.message };
+  const amount = receipt.value ?? "";
   const note = draft.note.trim();
   const noteChanged = note !== (period.receiptSourceNote ?? "").trim();
   if (amount === "" && period.receivedAmount !== null) {
@@ -118,15 +112,13 @@ export function measurePeriodEdit(
   if (amount === "" && (draft.on || (note !== "" && noteChanged))) {
     return { changes: null, problem: "Enter the amount received." };
   }
-  if ((amount !== "" && !isAmount(amount)) || (forecast !== "" && !isAmount(forecast))) {
-    return { changes: null, problem: "Enter amounts of zero or more." };
-  }
-
   const changes: Record<string, string | null> = {};
-  if (!sameAmount(amount, period.receivedAmount)) changes.receivedAmount = amount;
+  const differs = (value: string | null, saved: number | null) =>
+    value === null || saved === null ? value !== saved : moneyCents(value) !== moneyCents(saved);
+  if (differs(receipt.value, period.receivedAmount)) changes.receivedAmount = amount;
   if (draft.on !== (period.receivedOn ?? "")) changes.receivedOn = draft.on || null;
   if (noteChanged) changes.receiptSourceNote = note || null;
-  if (!sameAmount(forecast, period.forecastAmount)) changes.forecastAmount = forecast || null;
+  if (differs(adopted.value, period.forecastAmount)) changes.forecastAmount = adopted.value;
   if (draft.forecastNote.trim() !== (period.forecastBasisNote ?? "").trim()) {
     changes.forecastBasisNote = draft.forecastNote.trim() || null;
   }
@@ -186,9 +178,10 @@ export function MeasureFundPanel({
     setEditing((current) => (current ? { ...current, draft: { ...current.draft, ...patch } } : current));
   const setEditActed = (acted: boolean) => setEditing((current) => (current ? { ...current, acted } : current));
 
-  const periodForecastInvalid = periodForecast.trim() !== "" && !isAmount(periodForecast);
+  const forecast = readTypedDecimal(periodForecast, "forecast");
 
   async function openPeriod() {
+    if (!forecast.ok) return;
     setWorking("open");
     const created = await submit({
       url: `/api/measures/${measureId}/periods`,
@@ -200,7 +193,7 @@ export function MeasureFundPanel({
         periodStart,
         periodEnd,
         // Left out when blank: no forecast is "none adopted", never zero.
-        ...(periodForecast.trim() ? { forecastAmount: periodForecast.trim() } : {}),
+        ...(forecast.value ? { forecastAmount: forecast.value } : {}),
         ...(periodForecastNote.trim() ? { forecastBasisNote: periodForecastNote.trim() } : {}),
       },
     });
@@ -324,12 +317,13 @@ export function MeasureFundPanel({
           <MeasureField label="Ends" htmlFor="period-end">
             <Input id="period-end" type="date" value={periodEnd} onChange={(event) => setPeriodEnd(event.target.value)} />
           </MeasureField>
+          {!forecast.ok && <p role="alert">{forecast.message}</p>}
           <MeasureField label="Adopted forecast" htmlFor="period-forecast" hint="Optional. The agency's own figure.">
             <Input
               id="period-forecast"
-              type="number"
-              min="0"
-              step="0.01"
+              type="text"
+              inputMode="decimal"
+              aria-invalid={!forecast.ok}
               value={periodForecast}
               onChange={(event) => setPeriodForecast(event.target.value)}
             />
@@ -354,7 +348,7 @@ export function MeasureFundPanel({
                 !fiscalYearLabel.trim() ||
                 !periodStart ||
                 !periodEnd ||
-                periodForecastInvalid
+                !forecast.ok
               }
             >
               {state.busy && working === "open" ? "Opening…" : "Open the period"}
@@ -377,9 +371,8 @@ export function MeasureFundPanel({
             <Input
               id="edit-received-amount"
               ref={editAmountInput}
-              type="number"
-              min="0"
-              step="0.01"
+              type="text"
+              inputMode="decimal"
               value={editing.draft.amount}
               onChange={(event) => setDraft({ amount: event.target.value })}
             />
@@ -403,9 +396,8 @@ export function MeasureFundPanel({
           <MeasureField label="Adopted forecast" htmlFor="edit-forecast" hint="Optional. The agency's own figure.">
             <Input
               id="edit-forecast"
-              type="number"
-              min="0"
-              step="0.01"
+              type="text"
+              inputMode="decimal"
               value={editing.draft.forecast}
               onChange={(event) => setDraft({ forecast: event.target.value })}
             />

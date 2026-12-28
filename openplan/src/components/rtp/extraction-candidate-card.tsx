@@ -35,6 +35,7 @@
  *     "midpoint assumed" caveat survives.
  */
 
+import { readTypedAmount } from "@/lib/money/typed-amount";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, Check, FileText, Loader2, PencilLine, X } from "lucide-react";
@@ -249,7 +250,11 @@ function buildAcceptRequest(
       // nothing", and an unstated cost is not a zero.
       continue;
     }
-    if (field.numeric) {
+    if (field.key === "amount" || field.key === "estimatedCost") {
+      const parsed = readTypedAmount(raw, field.label.toLowerCase());
+      if (!parsed.ok) return { error: parsed.message };
+      payload[field.key] = parsed.value;
+    } else if (field.numeric) {
       const parsed = Number(raw.replace(/[$,\s]/g, ""));
       if (!Number.isFinite(parsed)) {
         return { error: `${field.label} must be a number.` };

@@ -60,7 +60,7 @@ function openToSpending() {
   fireEvent.change(screen.getByLabelText("Award name"), {
     target: { value: "Historic ATP award" },
   });
-  fireEvent.change(screen.getByLabelText("Awarded amount"), { target: { value: "500000" } });
+  fireEvent.change(screen.getByLabelText("Awarded amount"), { target: { value: "$500,000" } });
   next();
 }
 

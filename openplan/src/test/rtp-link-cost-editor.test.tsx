@@ -107,7 +107,7 @@ describe("submitting", () => {
     renderEditor();
 
     fireEvent.click(screen.getByRole("button", { name: /add cost/i }));
-    fireEvent.change(screen.getByLabelText(/programmed cost in this plan/i), { target: { value: "40000000" } });
+    fireEvent.change(screen.getByLabelText(/programmed cost in this plan/i), { target: { value: "$40,000,000" } });
     fireEvent.click(screen.getByRole("button", { name: /save cost/i }));
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
@@ -123,12 +123,8 @@ describe("submitting", () => {
     fireEvent.change(input, { target: { value: "-5" } });
     fireEvent.click(screen.getByRole("button", { name: /save cost/i }));
 
-    // The `min="0"` constraint refuses the submit before the handler runs, so
-    // the component's own negative check never fires here — asserted as the
-    // ACTUAL behaviour rather than the one I first assumed. Both layers exist
-    // on purpose: the attribute stops a person, the handler stops a
-    // programmatic value, and the route rejects it a third time.
-    expect(input).toBeInvalid();
+    expect(screen.getByText("The programmed cost cannot be less than zero.")).toBeInTheDocument();
+    expect(input).toHaveValue("-5");
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(fetchMock).not.toHaveBeenCalled();
   });

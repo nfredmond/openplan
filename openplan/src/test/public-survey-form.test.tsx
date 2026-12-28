@@ -1036,6 +1036,12 @@ describe("PublicSurveyForm", () => {
       />
     );
     expect(screen.getAllByText(expected!).length).toBeGreaterThan(0);
+    const input = screen.getByLabelText("Paving");
+    fireEvent.change(input, { target: { value: "1,00" } });
+    expect(input).toBeInvalid();
+    expect(input).toHaveValue("1,00");
+    fireEvent.change(input, { target: { value: "$100" } });
+    expect(input).toBeValid();
   });
 
   it("writes its numbers in the participant's numerals", async () => {

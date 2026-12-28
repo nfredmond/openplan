@@ -220,7 +220,7 @@ export function FundingOpportunityCreator({
               flow={flow}
               name="expectedAwardAmount"
               label="Expected award"
-              hint="A plain number: no commas, no currency sign."
+              hint="For example, $250,000."
             >
               <Input {...flow.text("expectedAwardAmount")} placeholder="250000" />
             </GuidedFlowRow>

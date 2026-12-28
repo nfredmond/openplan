@@ -3490,7 +3490,7 @@ describe("ProjectDetailPage", () => {
       expect(screen.getByTestId("project-record-composer")).toHaveAttribute("data-record-types", "milestone,submittal,deliverable");
       const board = document.getElementById("project-deliverables") as HTMLElement;
       expect(within(board).getByText("Budgeted deliverable")).toBeInTheDocument();
-      expect(within(board).getByLabelText("Budget (not to exceed)")).toHaveValue(1000);
+      expect(within(board).getByLabelText("Budget (not to exceed)")).toHaveValue("1000");
       expect(within(board).getByLabelText("Percent complete")).toHaveValue(0);
       expect(within(board).queryByText("On pace")).not.toBeInTheDocument();
       expect(within(board).queryByText(/Spending below recorded progress/)).not.toBeInTheDocument();
@@ -3510,7 +3510,7 @@ describe("ProjectDetailPage", () => {
       expect(screen.getByTestId("project-record-composer")).toHaveAttribute("data-record-types", "milestone,submittal,deliverable");
       const board = document.getElementById("project-deliverables") as HTMLElement;
       expect(within(board).getByText("Retained delivery work")).toBeInTheDocument();
-      expect(within(board).getByLabelText("Budget (not to exceed)")).toHaveValue(1250.25);
+      expect(within(board).getByLabelText("Budget (not to exceed)")).toHaveValue("1250.25");
       expect(within(board).getByLabelText("Percent complete")).toHaveValue(0);
       expect(within(board).queryByText("No deliverables yet")).not.toBeInTheDocument();
       expect(within(board).queryByText("On pace")).not.toBeInTheDocument();
@@ -3525,7 +3525,7 @@ describe("ProjectDetailPage", () => {
       }], error: null });
       await renderPage("delivery");
       const board = document.getElementById("project-deliverables") as HTMLElement;
-      expect(within(board).getByLabelText("Budget (not to exceed)")).toHaveValue(1250.25);
+      expect(within(board).getByLabelText("Budget (not to exceed)")).toHaveValue("1250.25");
       expect(within(board).getByLabelText("Percent complete")).toHaveValue(12.5);
       expect(within(board).getByText("Spending below recorded progress")).toBeInTheDocument();
     });

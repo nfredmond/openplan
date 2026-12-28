@@ -1,5 +1,6 @@
 "use client";
 
+import { typedAmountOrThrow } from "@/lib/money/typed-amount";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
@@ -103,7 +104,7 @@ export function EngagementComposer({
         referenceCode: referenceCode || undefined,
         engagementKind,
         billingBasis: billingBasis || undefined,
-        notToExceedAmount: notToExceedAmount === "" ? undefined : Number(notToExceedAmount),
+        notToExceedAmount: typedAmountOrThrow(notToExceedAmount, "contract ceiling") ?? undefined,
         startDate: startDate || undefined,
         endDate: endDate || undefined,
         status,
@@ -226,9 +227,8 @@ export function EngagementComposer({
           </label>
           <Input
             id={`engagement-nte-${idSuffix}`}
-            type="number"
-            min="0"
-            step="0.01"
+            type="text"
+            inputMode="decimal"
             value={notToExceedAmount}
             onChange={(event) => setNotToExceedAmount(event.target.value)}
             placeholder="No ceiling"

@@ -1,5 +1,6 @@
 "use client";
 
+import { readTypedAmount, typedAmountOrThrow } from "@/lib/money/typed-amount";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { BadgeDollarSign, Plus } from "lucide-react";
@@ -108,20 +109,8 @@ export function ProjectFundingAwardCreator({
             ["awardedAmount", values.awardedAmount, "awarded amount"],
             ["matchAmount", values.matchAmount, "match amount"],
           ] as const) {
-            if (!raw.trim()) continue;
-            const parsed = Number(raw);
-            // Blank means zero, deliberately — but a value that is NOT a number
-            // would also become zero, silently recording a $0 award.
-            if (!Number.isFinite(parsed)) {
-              return {
-                field,
-                message: `Give the ${label} as a plain number, with no commas or currency sign.`,
-              };
-            }
-            // A minus sign is a plain number too, so the refusal names the real reason (lane 84).
-            if (parsed < 0) {
-              return { field, message: `The ${label} cannot be less than zero.` };
-            }
+            const amount = readTypedAmount(raw, label);
+            if (!amount.ok) return { field, message: amount.message };
           }
           return null;
         },
@@ -151,18 +140,18 @@ export function ProjectFundingAwardCreator({
               flow={flow}
               name="awardedAmount"
               label="Awarded amount"
-              hint="A plain number. Blank counts as zero."
+              hint="Blank counts as zero."
             >
-              <Input {...flow.text("awardedAmount")} placeholder="1750000" />
+              <Input {...flow.text("awardedAmount")} inputMode="decimal" placeholder="1750000" />
             </GuidedFlowRow>
 
             <GuidedFlowRow
               flow={flow}
               name="matchAmount"
               label="Local match"
-              hint="A plain number. Blank counts as zero."
+              hint="Blank counts as zero."
             >
-              <Input {...flow.text("matchAmount")} placeholder="250000" />
+              <Input {...flow.text("matchAmount")} inputMode="decimal" placeholder="250000" />
             </GuidedFlowRow>
 
             <GuidedFlowRow flow={flow} name="matchPosture" label="Matching funds">
@@ -352,8 +341,8 @@ export function ProjectFundingAwardCreator({
           opportunityId: values.opportunityId || undefined,
           programId: defaultProgramId || undefined,
           title: values.title,
-          awardedAmount: values.awardedAmount ? Number(values.awardedAmount) : 0,
-          matchAmount: values.matchAmount ? Number(values.matchAmount) : 0,
+          awardedAmount: typedAmountOrThrow(values.awardedAmount, "awarded amount") ?? 0,
+          matchAmount: typedAmountOrThrow(values.matchAmount, "match amount") ?? 0,
           matchPosture: values.matchPosture,
           obligationDueAt: toIsoDateTime(values.obligationDueAt),
           obligatedOn: values.obligatedOn || undefined,

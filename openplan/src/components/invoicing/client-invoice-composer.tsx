@@ -1,5 +1,6 @@
 "use client";
 
+import { readTypedAmount } from "@/lib/money/typed-amount";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { FileSpreadsheet, Loader2 } from "lucide-react";
@@ -82,12 +83,17 @@ function emptyLine(): LineDraft {
   };
 }
 
-function lineAmountPreview(line: LineDraft): number {
-  return computeLineItemAmount({
-    quantity: line.quantity || null,
-    unit_amount: line.unitAmount || null,
-    amount: line.amount || null,
-  });
+function readLine(line: LineDraft) {
+  const rate = readTypedAmount(line.unitAmount, "unit rate");
+  if (!rate.ok) return rate;
+  const amount = readTypedAmount(line.amount, "line amount");
+  if (!amount.ok) return amount;
+  return { ok: true as const, quantity: line.quantity || null, unit_amount: rate.value, amount: amount.value };
+}
+
+function lineAmountPreview(line: LineDraft, currencyCode: string) {
+  const parsed = readLine(line);
+  return parsed.ok ? formatInvoiceMoney(computeLineItemAmount(parsed), currencyCode) : "Check amount";
 }
 
 /**
@@ -143,18 +149,11 @@ export function ClientInvoiceComposer({
     [deliverables, projectId]
   );
 
-  const totals = useMemo(
-    () =>
-      summarizeClientInvoiceTotals(
-        lineItems.map((line) => ({
-          quantity: line.quantity || null,
-          unit_amount: line.unitAmount || null,
-          amount: line.amount || null,
-        })),
-        retentionPercent || 0
-      ),
-    [lineItems, retentionPercent]
-  );
+  const totals = useMemo(() => {
+    const lines = lineItems.map(readLine);
+    if (!lines.every((line) => line.ok)) return null;
+    return summarizeClientInvoiceTotals(lines, retentionPercent || 0);
+  }, [lineItems, retentionPercent]);
 
   function updateLine(key: string, patch: Partial<LineDraft>) {
     setLineItems((current) => current.map((line) => (line.key === key ? { ...line, ...patch } : line)));
@@ -318,12 +317,13 @@ export function ClientInvoiceComposer({
       return;
     }
 
-    const ratelessWithoutAmount = activeLines.filter((line) => {
-      if (!line.needsRate) return false;
-      const parsed = Number.parseFloat(line.amount);
-      return !(Number.isFinite(parsed) && parsed >= 0 && line.amount.trim() !== "");
-    });
-    if (ratelessWithoutAmount.length > 0) {
+    const lines = activeLines.map(readLine);
+    if (!lines.every((line) => line.ok)) {
+      const invalid = lines.find((line) => !line.ok);
+      setError(invalid?.message ?? "Check the invoice amounts.");
+      return;
+    }
+    if (activeLines.some((line, index) => line.needsRate && lines[index].amount === null)) {
       setError(
         "Enter a manual amount for every pulled line without a rate. Rates are never invented, so those hours have no price until you set one."
       );
@@ -353,12 +353,12 @@ export function ClientInvoiceComposer({
           retentionPercent: retentionPercent === "" ? undefined : Number(retentionPercent),
           paymentTerms: paymentTerms || undefined,
           notes: notes || undefined,
-          lineItems: activeLines.map((line) => ({
+          lineItems: activeLines.map((line, index) => ({
             description: line.description.trim(),
             quantity: line.quantity === "" ? undefined : Number(line.quantity),
             unitLabel: line.unitLabel || undefined,
-            unitAmount: line.unitAmount === "" ? undefined : Number(line.unitAmount),
-            amount: line.amount === "" ? undefined : Number(line.amount),
+            unitAmount: lines[index].unit_amount ?? undefined,
+            amount: lines[index].amount ?? undefined,
             deliverableId: line.deliverableId || undefined,
             sourceTimeEntryIds: line.sourceTimeEntryIds.length > 0 ? line.sourceTimeEntryIds : undefined,
           })),
@@ -628,9 +628,8 @@ export function ClientInvoiceComposer({
                         </label>
                         <Input
                           id={`line-unit-amount-${line.key}`}
-                          type="number"
-                          min="0"
-                          step="0.01"
+                          type="text"
+                          inputMode="decimal"
                           value={line.unitAmount}
                           onChange={(event) => updateLine(line.key, { unitAmount: event.target.value })}
                         />
@@ -641,9 +640,8 @@ export function ClientInvoiceComposer({
                         </label>
                         <Input
                           id={`line-amount-${line.key}`}
-                          type="number"
-                          min="0"
-                          step="0.01"
+                          type="text"
+                          inputMode="decimal"
                           value={line.amount}
                           onChange={(event) => updateLine(line.key, { amount: event.target.value })}
                           placeholder={line.needsRate ? "Required: no rate found" : "Or quantity × rate"}
@@ -681,7 +679,7 @@ export function ClientInvoiceComposer({
                         ) : null}
                       </div>
                       <div className="flex items-center gap-3">
-                        <span className="text-sm font-semibold text-foreground">{formatInvoiceMoney(lineAmountPreview(line), currencyCode)}</span>
+                        <span className="text-sm font-semibold text-foreground">{lineAmountPreview(line, currencyCode)}</span>
                         <button
                           type="button"
                           className="openplan-inline-label openplan-inline-label-muted"
@@ -759,15 +757,15 @@ export function ClientInvoiceComposer({
           <dl className="mt-4 space-y-3 text-sm text-muted-foreground">
             <div className="flex items-center justify-between gap-3 border-b border-border/50 pb-3">
               <dt>Subtotal</dt>
-              <dd className="font-semibold text-foreground">{formatInvoiceMoney(totals.subtotalAmount, currencyCode)}</dd>
+              <dd className="font-semibold text-foreground">{totals ? formatInvoiceMoney(totals.subtotalAmount, currencyCode) : "Check amounts"}</dd>
             </div>
             <div className="flex items-center justify-between gap-3 border-b border-border/50 pb-3">
-              <dt>Retention ({totals.retentionPercent.toFixed(2)}%)</dt>
-              <dd className="font-semibold text-foreground">{formatInvoiceMoney(totals.retentionAmount, currencyCode)}</dd>
+              <dt>Retention ({totals?.retentionPercent.toFixed(2) ?? "?"}%)</dt>
+              <dd className="font-semibold text-foreground">{totals ? formatInvoiceMoney(totals.retentionAmount, currencyCode) : "Check amounts"}</dd>
             </div>
             <div className="space-y-1 pt-1">
               <dt className="text-label font-semibold text-muted-foreground">Invoice total</dt>
-              <dd className="text-2xl font-semibold tracking-tight text-foreground">{formatInvoiceMoney(totals.totalAmount, currencyCode)}</dd>
+              <dd className="text-2xl font-semibold tracking-tight text-foreground">{totals ? formatInvoiceMoney(totals.totalAmount, currencyCode) : "Check amounts"}</dd>
             </div>
           </dl>
           {selectedEngagement?.notToExceedAmount != null ? (

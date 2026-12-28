@@ -1,5 +1,6 @@
 "use client";
 
+import { readTypedDecimal } from "@/lib/money/typed-amount";
 import { parse as parseCsv } from "csv-parse/browser/esm/sync";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -177,7 +178,9 @@ export function ProjectEstimatedCostEditor({
 
   function submitEstimate() {
     try {
-      const exactAmount = projectEstimateDecimal(amount);
+      const entered = readTypedDecimal(amount, "estimated cost");
+      if (!entered.ok) throw new Error(entered.message);
+      const exactAmount = projectEstimateDecimal(entered.value ?? "");
       const year = priceYear.trim();
       if (year && (!/^\d{4}$/.test(year) || Number(year) < 1800 || Number(year) > 3000)) {
         throw new Error("Enter one whole price year from 1800 through 3000, or leave it unknown.");

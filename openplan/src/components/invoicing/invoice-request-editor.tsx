@@ -1,5 +1,6 @@
 "use client";
 
+import { readTypedDecimal } from "@/lib/money/typed-amount";
 import { useEffect, useRef, useState, useTransition, type ComponentProps } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -76,9 +77,12 @@ export function draftRequestChanges(
   draft: Draft
 ): { changes: Partial<Draft>; problem: string | null } {
   const saved = draftFrom(opened);
+  const gross = readTypedDecimal(draft.amount, "gross amount");
+  if (!gross.ok) return { changes: {}, problem: gross.message };
+  const amount = gross.value ?? "";
   const changes: Partial<Draft> = {};
   for (const field of Object.keys(saved) as Array<keyof Draft>) {
-    const value = draft[field].trim();
+    const value = field === "amount" ? amount : draft[field].trim();
     const isMoney = (MONEY_FIELDS as readonly string[]).includes(field);
     if (isMoney ? !sameMoney(value, saved[field]) : value !== saved[field].trim()) changes[field] = value;
   }
@@ -87,7 +91,7 @@ export function draftRequestChanges(
   if (!draft.invoiceNumber.trim()) problem = "Enter the request number.";
   else if (changes.amount !== undefined || changes.retentionPercent !== undefined) {
     try {
-      if (!(Number(exactInvoiceAmounts(draft.amount.trim(), draft.retentionPercent.trim()).amount) > 0)) {
+      if (!(Number(exactInvoiceAmounts(amount, draft.retentionPercent.trim()).amount) > 0)) {
         problem = "Enter a gross amount above zero.";
       }
     } catch {
@@ -197,7 +201,9 @@ export function InvoiceRequestEditor({
         : formatMoney(value, { precision: "cents" });
     let preview = "Retention and net need a valid amount.";
     try {
-      const exact = exactInvoiceAmounts(draft.amount.trim(), draft.retentionPercent.trim());
+      const gross = readTypedDecimal(draft.amount, "gross amount");
+      if (!gross.ok || gross.value === null) throw new Error("Check the gross amount.");
+      const exact = exactInvoiceAmounts(gross.value, draft.retentionPercent.trim());
       preview = `Retention ${money(exact.retentionAmount)} · Net ${money(exact.netAmount)}`;
     } catch { /* The problem line says what to correct. */ }
 

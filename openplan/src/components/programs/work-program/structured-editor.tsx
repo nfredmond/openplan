@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { WorkProgramDraft, WorkProgramStructuredPreparation as Preparation } from "@/lib/programs/work-program/schema";
 import type { WorkProgramSource } from "@/lib/programs/work-program/types";
-import { Field, SelectField } from "./fields";
+import { Field, MoneyField, SelectField } from "./fields";
 import { WorkProgramReferences, type SourceReference } from "./references";
 
 type Option = { value: string; label: string };
@@ -11,9 +11,13 @@ type Column<Row> = { key: Extract<keyof Row, string>; label: string; kind?: "num
 function Rows<Row extends { id: string; sourceRefs: SourceReference[] }>({ title, rows, columns, create, sources, onChange }: { title: string; rows: Row[]; columns: Column<Row>[]; create: () => Row; sources: WorkProgramSource[]; onChange: (rows: Row[]) => void }) {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   return <details className="min-w-0 rounded-lg border p-4"><summary className="cursor-pointer font-semibold">{title} ({rows.length})</summary><div className="mt-4 space-y-4">
-    {rows.map((row, index) => <details id={`owp-row-${row.id}`} key={row.id} className="scroll-mt-24 rounded border p-3" onToggle={(event) => { const open = event.currentTarget.open; setExpanded((current) => { const next = new Set(current); if (open) next.add(row.id); else next.delete(row.id); return next; }); }}><summary className="cursor-pointer text-sm">{title} row {index + 1}: {columns.filter((column) => ["name","label","role","table","row","title","description"].includes(column.key)).map((column) => String(row[column.key] ?? "")).join(" · ").slice(0,180)}</summary>{expanded.has(row.id) && <div className="mt-3 space-y-3"><div className="grid min-w-0 gap-3 md:grid-cols-2">{columns.map((column) => {
+    {rows.map((row, index) => <details id={`owp-row-${row.id}`} key={row.id} className="scroll-mt-24 rounded border p-3" onToggle={(event) => { const open = event.currentTarget.open || !!event.currentTarget.querySelector('input[aria-invalid="true"]'); setExpanded((current) => { const next = new Set(current); if (open) next.add(row.id); else next.delete(row.id); return next; }); }}><summary className="cursor-pointer text-sm">{title} row {index + 1}: {columns.filter((column) => ["name","label","role","table","row","title","description"].includes(column.key)).map((column) => String(row[column.key] ?? "")).join(" · ").slice(0,180)}</summary>{expanded.has(row.id) && <div className="mt-3 space-y-3"><div className="grid min-w-0 gap-3 md:grid-cols-2">{columns.map((column) => {
       const value = row[column.key];
       const change = (next: unknown) => onChange(rows.map((item) => item.id === row.id ? { ...item, [column.key]: next } : item));
+      if (column.key === "amount" || column.key === "rate"
+        || (column.key === "matchValue" && "matchBasis" in row && row.matchBasis === "amount")) {
+        return <MoneyField key={column.key} label={column.label} value={typeof value === "number" ? value : null} onChange={change} />;
+      }
       if (column.kind === "boolean") return <label key={column.key} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={Boolean(value)} onChange={(event) => change(event.target.checked)} />{column.label}</label>;
       if (column.kind === "multiselect") return <fieldset key={column.key} className="rounded border p-2"><legend className="text-sm">{column.label}</legend>{column.options?.map((option) => <label key={option.value} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={Array.isArray(value) && value.includes(option.value)} onChange={(event) => change(event.target.checked ? [...(Array.isArray(value) ? value : []), option.value] : (Array.isArray(value) ? value : []).filter((id) => id !== option.value))} />{option.label}</label>)}</fieldset>;
       if (column.kind === "select") return <SelectField key={column.key} label={column.label} value={String(value ?? "")} onChange={(value) => change(value === "" && column.nullable ? null : value)}><option value="">Choose / unresolved</option>{column.options?.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</SelectField>;

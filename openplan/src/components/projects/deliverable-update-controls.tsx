@@ -1,5 +1,6 @@
 "use client";
 
+import { readTypedAmount } from "@/lib/money/typed-amount";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
@@ -83,13 +84,9 @@ export function DeliverableUpdateControls({
     // submit event before this handler runs, so these branches are unreachable
     // while those attributes stand. They are kept so removing an attribute
     // cannot silently start sending values the route will 400.
-    const parsedBudget = parseOptionalNumber(budget);
+    const parsedBudget = readTypedAmount(budget, "budget");
     if (!parsedBudget.ok) {
-      setError(`Budget: ${parsedBudget.message}`);
-      return;
-    }
-    if (parsedBudget.value !== null && parsedBudget.value < 0) {
-      setError("Budget cannot be negative.");
+      setError(parsedBudget.message);
       return;
     }
 
@@ -158,9 +155,8 @@ export function DeliverableUpdateControls({
           </label>
           <Input
             id={budgetFieldId}
-            type="number"
-            min="0"
-            step="0.01"
+            type="text"
+            inputMode="decimal"
             className="h-8 w-36 text-xs"
             value={budget}
             disabled={isSaving}
