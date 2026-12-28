@@ -17,7 +17,7 @@ import {
   projectPlanTypeSchema,
   projectStatusSchema,
   projectSummarySchema,
-} from "@/lib/projects/project-record-fields";
+} from "@/lib/projects/project-record-schemas";
 import {
   projectDeleteRefusalBody,
   readProjectDeleteOutcome,

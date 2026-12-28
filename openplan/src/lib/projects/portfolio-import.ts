@@ -11,14 +11,16 @@ import {
 import {
   PROJECT_DELIVERY_PHASES,
   PROJECT_STATUSES,
+  type ProjectDeliveryPhase,
+  type ProjectStatus,
+} from "@/lib/projects/project-record-fields";
+import {
   projectDeliveryPhaseSchema,
   projectNameSchema,
   projectPlanTypeSchema,
   projectStatusSchema,
   projectSummarySchema,
-  type ProjectDeliveryPhase,
-  type ProjectStatus,
-} from "@/lib/projects/project-record-fields";
+} from "@/lib/projects/project-record-schemas";
 
 export { PORTFOLIO_IMPORT_MAX_BYTES, PORTFOLIO_IMPORT_MAX_ROWS } from "@/lib/projects/portfolio-workbook";
 export const PORTFOLIO_WORKBOOK_IMPORT_VERSION = 2;
