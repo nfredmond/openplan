@@ -242,7 +242,9 @@ vi.mock("@/components/projects/project-funding-award-creator", () => ({
 }));
 
 vi.mock("@/components/projects/project-funding-profile-editor", () => ({
-  ProjectFundingProfileEditor: () => <div data-testid="project-funding-profile-editor" />,
+  ProjectFundingProfileEditor: ({ initialLocalMatchNeedAmount }: { initialLocalMatchNeedAmount?: number | null }) => (
+    <div data-testid="project-funding-profile-editor" data-match={String(initialLocalMatchNeedAmount)} />
+  ),
 }));
 
 import GrantsPage from "@/app/(app)/grants/(overview)/page";
@@ -696,6 +698,16 @@ describe("GrantsPage", () => {
     expect(screen.getByText("No matching opportunities")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Show all opportunities" })).toHaveAttribute("href", expect.stringMatching(/^\/grants(?!.*archived)/));
   });
+
+  it.each([[null, "null"], [0, "0"], [25000, "25000"]])(
+    "hands the funding need form a local match of %s without inventing a zero", async (saved, expected) => {
+      projectFundingProfilesEqMock.mockResolvedValue({
+        data: [{ project_id: "project-1", funding_need_amount: null, local_match_need_amount: saved, notes: null }], error: null,
+      });
+      await renderPage({ tab: "gaps", focusProjectId: "project-1" });
+      expect(screen.getByTestId("project-funding-profile-editor")).toHaveAttribute("data-match", expected);
+    }
+  );
 
   it("keeps recorded awards distinct from unavailable project summaries", async () => {
     seedComposerStackAward();
