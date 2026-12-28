@@ -330,7 +330,7 @@ describe("GET /api/gtfs/feeds/[feedId]/routes", () => {
     );
 
     expect(rows[0]).toBe("Route frequency,Mountain Transit");
-    expect(rows[1]).toMatch(/^Service window,"?Service window 2026-01-05 to 2027-06-30/);
+    expect(rows[1]).toMatch(/^Service window,"?2026-01-05 to 2027-06-30/);
     const notes = rows.filter((row) => row.startsWith("Note,"));
     expect(notes).toHaveLength(json.caveats.length);
     expect(notes.length).toBeGreaterThan(0);

@@ -306,7 +306,7 @@ describe("the route frequency file", () => {
     const rows = csv.split("\n");
 
     expect(rows[0]).toBe("Route frequency,Mountain Transit");
-    expect(rows[1]).toBe('Service window,"Service window 2026-01-05 to 2026-12-31, in effect today."');
+    expect(rows[1]).toBe('Service window,"2026-01-05 to 2026-12-31, in effect today."');
     expect(rows[2]).toBe(
       `${ROUTE_FREQUENCY_DATES_LABEL},Monday 2026-10-05; Tuesday 2026-10-06; Wednesday 2026-10-07; ` +
         "Thursday 2026-10-08; Friday 2026-10-09; Saturday 2026-10-10; Sunday 2026-10-11"
@@ -326,6 +326,7 @@ describe("the route frequency file", () => {
       table: buildRouteFrequencyTable([day(SHUTTLE, "saturday", 8, { representative_date: null })]),
     });
 
+    expect(undated).not.toContain(",Direction,");
     expect(undated.split("\n")[2]).toBe(`${ROUTE_FREQUENCY_DATES_LABEL},Saturday not recorded`);
   });
 
@@ -379,7 +380,9 @@ describe("the route frequency file", () => {
     // One day has nothing to vary against, and a group with no service has no answer.
     expect(columns).not.toContain("Saturday service varies by day");
     expect(columns).not.toContain("Saturday longest peak headway in a day (minutes)");
-    expect(cell(out, "Saturday trips per day")).toBe(ROUTE_FREQUENCY_NO_SERVICE);
+    expect(cell(out, "Saturday trips per day")).toBe("No count for this day");
+    expect(cell(out, "Direction")).toBe("Direction A");
+    expect(cell(back, "Direction")).toBe("Direction B");
     const shuttle = csvDataRows(csv)[2].split(",");
     expect(shuttle[csv.split("\n")[HEADINGS].split(",").indexOf("Weekday service varies by day")]).toBe("");
   });

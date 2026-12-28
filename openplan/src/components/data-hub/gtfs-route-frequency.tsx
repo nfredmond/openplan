@@ -5,7 +5,9 @@ import { DataTable, type DataTableColumn } from "@/components/ui/data-table";
 import { downloadText } from "@/lib/export/download";
 import {
   ROUTE_FREQUENCY_DATES_LABEL,
-  ROUTE_FREQUENCY_NO_DIRECTION,
+  routeFrequencyDirection,
+  routeFrequencyDirections,
+  missingTripCount,
   ROUTE_FREQUENCY_NO_SERVICE,
   routeFrequencyDatesCounted,
   routeFrequencyMissingDays,
@@ -49,7 +51,7 @@ function count(value: number): string {
 
 function DayGroupCell({ group }: { group: RouteFrequencyDayGroup | undefined }) {
   if (!group || group.tripsPerDay === null) {
-    return <span className="text-muted-foreground">{ROUTE_FREQUENCY_NO_SERVICE}</span>;
+    return <span className="text-muted-foreground">{group ? missingTripCount(group) : "Count unavailable"}</span>;
   }
   const missing = routeFrequencyMissingDays(group);
   const peakHours = routeFrequencyPeakHours(group);
@@ -196,11 +198,11 @@ export function GtfsRouteFrequency({
               );
             },
           },
-          {
+          ...(routeFrequencyDirections(state.table.lines) ? [{
             id: "direction",
             header: "Direction",
-            cell: (line) => line.directionId ?? ROUTE_FREQUENCY_NO_DIRECTION,
-          },
+            cell: routeFrequencyDirection,
+          }] : []),
           ...state.table.groups.map(
             (group, index): DataTableColumn<RouteFrequencyLine> => ({
               id: group.key,

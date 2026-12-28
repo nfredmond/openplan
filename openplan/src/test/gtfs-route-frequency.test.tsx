@@ -93,6 +93,14 @@ afterEach(() => {
 });
 
 describe("GtfsRouteFrequency", () => {
+  it("omits the direction column when a feed has only one direction", async () => {
+    answer(ROUTES, { status: 200, body: buildRouteFrequencyTable([row({ direction_id: 0 })]) });
+    renderRoutes();
+    await click(screen.getByRole("button", { name: "Show routes" }));
+    await screen.findByRole("table");
+    expect(screen.queryByRole("columnheader", { name: "Direction" })).toBeNull();
+  });
+
   it("reads nothing until it is opened", () => {
     renderRoutes();
 
@@ -122,14 +130,16 @@ describe("GtfsRouteFrequency", () => {
     // 1,070 is the median of two days and the trip count of neither, so the cell names it.
     expect(within(main).getByText("Median 1,070 trips")).toBeInTheDocument();
     expect(within(main).getByText("1,040 to 1,100 by day")).toBeInTheDocument();
-    expect(within(main).getByText("Tuesday, Wednesday, Thursday: no service or not derived")).toBeInTheDocument();
+    expect(within(main).getByText("Tuesday, Wednesday, Thursday: no trips recorded")).toBeInTheDocument();
     expect(within(main).getByText("Median peak headway 15 min")).toBeInTheDocument();
     expect(within(main).getByText("Busiest hour 07:00")).toBeInTheDocument();
     expect(within(main).getByText("Trips in 16 of 18 hours (median)")).toBeInTheDocument();
     // Both days have the same headway, so there is no range to show.
     expect(within(main).queryByText(/min.* by day$/)).toBeNull();
     // Saturday and Sunday have no stored row for this route.
-    expect(within(main).getAllByText("No service or not derived")).toHaveLength(2);
+    expect(within(main).getByText("No trips recorded")).toBeInTheDocument();
+    expect(within(main).getByText("No count for this day")).toBeInTheDocument();
+    expect(within(main).getByText("Direction A")).toBeInTheDocument();
 
     expect(within(shuttle).getByText("Not given")).toBeInTheDocument();
     expect(within(shuttle).getByText("1 trip")).toBeInTheDocument();

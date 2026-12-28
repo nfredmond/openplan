@@ -24,7 +24,20 @@ import {
 import { GTFS_SERVICE_DAY_NAMES, type GtfsServiceDayName } from "./types";
 
 /** What a group with no stored row says, on screen and in the file. */
-export const ROUTE_FREQUENCY_NO_SERVICE = "No service or not derived";
+export const ROUTE_FREQUENCY_NO_SERVICE = "No trips recorded";
+
+export function routeFrequencyDirections(lines: readonly RouteFrequencyLine[]): boolean {
+  return new Set(lines.map((line) => line.directionId)).size > 1;
+}
+
+// A GTFS direction distinguishes trips. It does not establish a compass bearing.
+export function routeFrequencyDirection(line: RouteFrequencyLine): string {
+  return line.directionId === 0 ? "Direction A" : line.directionId === 1 ? "Direction B" : ROUTE_FREQUENCY_NO_DIRECTION;
+}
+
+export function missingTripCount(group: RouteFrequencyDayGroup): string {
+  return group.dayCountUnavailable ? "No count for this day" : ROUTE_FREQUENCY_NO_SERVICE;
+}
 
 /** What a route says when its feed gives no direction. */
 export const ROUTE_FREQUENCY_NO_DIRECTION = "Not given";
@@ -80,6 +93,7 @@ export type RouteFrequencyDayGroup = {
   label: string;
   /** How many days of the group have a stored row. Above one, every figure here is a median. */
   daysCounted: number;
+  dayCountUnavailable?: boolean;
   /** Trips on a representative day: the median of the days stored. Null when none is. */
   tripsPerDay: number | null;
   minTripsPerDay: number | null;
@@ -177,6 +191,7 @@ export function buildRouteFrequencyTable(
   rows: readonly RouteServiceDayRow[],
   profile: ServiceDayGroupingProfile = DEFAULT_SERVICE_DAY_GROUPING_PROFILE
 ): RouteFrequencyTable {
+  const countedDays = new Set(rows.map((row) => row.service_day));
   const byLine = new Map<string, RouteServiceDayRow[]>();
   for (const row of rows) {
     const key = lineKey(row);
@@ -222,6 +237,8 @@ export function buildRouteFrequencyTable(
         key: summary.group.key,
         label: summary.group.label,
         daysCounted: stored.length,
+        ...(stored.length === 0 && !summary.group.days.some((day) => countedDays.has(day))
+          ? { dayCountUnavailable: true } : {}),
         tripsPerDay: summary.tripsPerDay,
         minTripsPerDay: summary.minTripsPerDay,
         maxTripsPerDay: summary.maxTripsPerDay,
@@ -344,10 +361,10 @@ const GROUP_CSV_COLUMNS: ReadonlyArray<{
   cell: (group: RouteFrequencyDayGroup) => unknown;
   severalDays?: true;
 }> = [
-  { heading: (label) => `${label} trips per day`, cell: (group) => group.tripsPerDay ?? ROUTE_FREQUENCY_NO_SERVICE },
+  { heading: (label) => `${label} trips per day`, cell: (group) => group.tripsPerDay ?? missingTripCount(group) },
   { heading: (_, group) => `${group} fewest trips in a day`, cell: (group) => group.minTripsPerDay },
   { heading: (_, group) => `${group} most trips in a day`, cell: (group) => group.maxTripsPerDay },
-  { heading: (_, group) => `${group} days with no service or not derived`, cell: routeFrequencyMissingDays },
+  { heading: (_, group) => `${group} days without recorded trips`, cell: routeFrequencyMissingDays },
   { heading: (label) => `${label} peak headway (minutes)`, cell: (group) => group.peakHeadwayMinutes },
   {
     heading: (label) => `${label} peak headway is a minimum`,
@@ -396,9 +413,10 @@ export function routeFrequencyCsv(input: {
   table: RouteFrequencyTable;
 }): string {
   const dates = routeFrequencyDatesCounted(input.table);
+  const directions = routeFrequencyDirections(input.table.lines);
   const heading = [
     ["Route frequency", input.feedName],
-    ["Service window", input.serviceWindow],
+    ["Service window", input.serviceWindow.replace(/^Service window\s+/i, "")],
     ...(dates ? [[ROUTE_FREQUENCY_DATES_LABEL, dates]] : []),
     ...input.table.groups.filter(isMedianGroup).map((group) => [`${group.label} median`, ROUTE_FREQUENCY_MEDIAN_BASIS]),
     ...input.caveats.map((caveat) => ["Note", caveat]),
@@ -408,7 +426,7 @@ export function routeFrequencyCsv(input: {
     "Route",
     "Route name",
     "Route ID",
-    "Direction",
+    ...(directions ? ["Direction"] : []),
     ...input.table.groups.flatMap((group) =>
       groupCsvColumns(group).map((column) =>
         column.heading(isMedianGroup(group) ? `${group.label} median` : group.label, group.label)
@@ -422,7 +440,7 @@ export function routeFrequencyCsv(input: {
       line.shortName,
       line.longName,
       line.routeId,
-      line.directionId ?? ROUTE_FREQUENCY_NO_DIRECTION,
+      ...(directions ? [routeFrequencyDirection(line)] : []),
       ...line.groups.flatMap((group, index) =>
         groupCsvColumns(input.table.groups[index]).map((column) => column.cell(group))
       ),
