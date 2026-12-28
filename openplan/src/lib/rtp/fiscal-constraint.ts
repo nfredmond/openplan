@@ -101,6 +101,13 @@ export interface RtpFiscalBlocker {
   code: RtpFiscalBlockerCode;
   /** A sentence a planner reads, naming what to do about it. */
   detail: string;
+  /**
+   * The same fact for a resident reading the published plan: what is missing,
+   * with no instruction. A resident cannot add a period or record a rate, and
+   * the public plan page used to print the planner's sentence to them. Required,
+   * so a new blocker cannot reach the public page without public words.
+   */
+  publicDetail: string;
 }
 
 export interface RtpFiscalBandResult {
@@ -370,7 +377,9 @@ export function buildRtpFiscalConstraint(
     summaryBlockers.push({
       code: "no_horizon_bands",
       detail:
-        "This plan has no horizon bands, so costs and revenues belong to no period and cannot be compared. Add the periods this plan programmes money across.",
+        "This plan has no horizon bands, so costs and revenues belong to no period and cannot be compared. Add the periods this plan programs money across.",
+      publicDetail:
+        "The agency has not published the periods this plan's money is planned across, so costs and revenue cannot be compared yet.",
     });
   }
 
@@ -380,6 +389,7 @@ export function buildRtpFiscalConstraint(
     summaryBlockers.push({
       code: "horizon_not_covered",
       detail: `This plan's horizon is not fully covered by its periods (${spans.join(", ")} ${uncovered.length === 1 ? "has" : "have"} no period). Costs and revenue in the uncovered years are counted by nothing, so the totals below describe only part of the plan.`,
+      publicDetail: `Part of this plan's horizon (${spans.join(", ")}) has no funding period, so the totals below cover only part of the plan.`,
     });
   }
 
@@ -388,6 +398,7 @@ export function buildRtpFiscalConstraint(
     summaryBlockers.push({
       code: "unpriced_constrained_project",
       detail: `${unpricedCount} constrained ${unpricedCount === 1 ? "project has" : "projects have"} no cost recorded, so the constrained total is incomplete and cannot be compared with revenue.`,
+      publicDetail: `${unpricedCount} ${unpricedCount === 1 ? "project in the constrained program has" : "projects in the constrained program have"} no published cost, so the total is incomplete and cannot be compared with revenue.`,
     });
   }
 
@@ -396,6 +407,7 @@ export function buildRtpFiscalConstraint(
     summaryBlockers.push({
       code: "unbanded_constrained_project",
       detail: `${unbandedCount} constrained ${unbandedCount === 1 ? "project is" : "projects are"} not assigned to a horizon band, so ${unbandedCount === 1 ? "its cost belongs" : "their costs belong"} to no period.`,
+      publicDetail: `${unbandedCount} ${unbandedCount === 1 ? "project in the constrained program is" : "projects in the constrained program are"} not assigned to a funding period, so ${unbandedCount === 1 ? "its cost is" : "their costs are"} not counted.`,
     });
   }
 
@@ -403,7 +415,9 @@ export function buildRtpFiscalConstraint(
     summaryBlockers.push({
       code: "no_revenue_recorded",
       detail:
-        "No revenue assumptions have been recorded, so there is nothing to compare the programme against. Zero revenue is an empty financial element, not an over-committed plan.",
+        "No revenue assumptions have been recorded, so there is nothing to compare the program against. Zero revenue is an empty financial element, not an over-committed plan.",
+      publicDetail:
+        "The agency has not published expected revenue for this plan yet, so there is nothing to compare costs against.",
     });
   }
 
@@ -413,6 +427,7 @@ export function buildRtpFiscalConstraint(
     summaryBlockers.push({
       code: "irreconcilable_base_years",
       detail: `Amounts are recorded in ${years.length} different base years (${years.join(", ")}) and no inflation rate is set, so they cannot be added together. Record an annual inflation rate, or restate the amounts in one base year.`,
+      publicDetail: `Amounts are recorded in dollars of ${years.length} different years (${years.join(", ")}) with no inflation rate, so they cannot be added together.`,
     });
   }
 
@@ -428,12 +443,14 @@ export function buildRtpFiscalConstraint(
       bandBlockers.push({
         code: "unpriced_constrained_project",
         detail: `${accumulator.unpricedProjectCount} constrained ${accumulator.unpricedProjectCount === 1 ? "project in this period has" : "projects in this period have"} no cost recorded.`,
+        publicDetail: `${accumulator.unpricedProjectCount} ${accumulator.unpricedProjectCount === 1 ? "project in this period has" : "projects in this period have"} no published cost.`,
       });
     }
     if (accumulator.revenue === 0) {
       bandBlockers.push({
         code: "no_revenue_recorded",
         detail: "No revenue is assigned to this period.",
+        publicDetail: "No revenue is assigned to this period.",
       });
     }
 
@@ -512,7 +529,29 @@ export function rtpFiscalVerdictTone(verdict: RtpFiscalVerdict): "success" | "wa
  * presented as year-of-expenditure is exactly the misstatement 23 CFR
  * 450.324(f)(11)(iv) is about.
  */
-export function describeRtpFiscalConstraint(summary: RtpFiscalConstraintSummary): string {
+/**
+ * True when the agency has entered no financial element at all: no periods and
+ * no revenue. The public plan page then says one plain line instead of a
+ * verdict box about a comparison nobody has set up.
+ */
+export function rtpFinancialElementIsUnpublished(summary: RtpFiscalConstraintSummary): boolean {
+  const codes = new Set(summary.blockers.map((blocker) => blocker.code));
+  return codes.has("no_horizon_bands") && codes.has("no_revenue_recorded");
+}
+
+/** What the public plan page says when the financial element has not been entered. */
+export const RTP_FINANCIAL_ELEMENT_UNPUBLISHED =
+  "The agency has not published costs and revenue for this plan yet.";
+
+/**
+ * `audience: "public"` is for the published plan a resident reads: the same
+ * numbers and the same verdict, with each missing piece stated as a fact and no
+ * instruction to staff. The default is the planner's sentence.
+ */
+export function describeRtpFiscalConstraint(
+  summary: RtpFiscalConstraintSummary,
+  { audience = "staff" }: { audience?: "staff" | "public" } = {}
+): string {
   const basisPhrase =
     summary.dollarBasis === "year_of_expenditure"
       ? "in year-of-expenditure dollars"
@@ -521,7 +560,12 @@ export function describeRtpFiscalConstraint(summary: RtpFiscalConstraintSummary)
         : "in constant dollars of an unstated base year (no inflation rate recorded, so these are not year-of-expenditure figures)";
 
   if (summary.verdict === "not_determined") {
-    const reasons = summary.blockers.map((blocker) => blocker.detail).join(" ");
+    if (audience === "public" && rtpFinancialElementIsUnpublished(summary)) {
+      return RTP_FINANCIAL_ELEMENT_UNPUBLISHED;
+    }
+    const reasons = summary.blockers
+      .map((blocker) => (audience === "public" ? blocker.publicDetail : blocker.detail))
+      .join(" ");
     return `Whether this plan is fiscally constrained has not been determined. ${reasons}`.trim();
   }
 
@@ -529,8 +573,8 @@ export function describeRtpFiscalConstraint(summary: RtpFiscalConstraintSummary)
     formatMoney(value, { precision: "whole" });
 
   if (summary.verdict === "constrained") {
-    return `The constrained programme totals ${money(summary.totalCost)} against ${money(summary.revenue)} of reasonably available revenue ${basisPhrase}, leaving ${money(summary.balance)} unprogrammed.`;
+    return `The constrained program totals ${money(summary.totalCost)} against ${money(summary.revenue)} of reasonably available revenue ${basisPhrase}, leaving ${money(summary.balance)} unprogrammed.`;
   }
 
-  return `The constrained programme totals ${money(summary.totalCost)} against ${money(summary.revenue)} of reasonably available revenue ${basisPhrase}, ${money(Math.abs(summary.balance))} more than the plan can pay for.`;
+  return `The constrained program totals ${money(summary.totalCost)} against ${money(summary.revenue)} of reasonably available revenue ${basisPhrase}, ${money(Math.abs(summary.balance))} more than the plan can pay for.`;
 }

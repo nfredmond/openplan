@@ -1249,8 +1249,45 @@ describe("public RTP document page — the fiscal verdict is never computed from
     await renderPage();
 
     expect(screen.getAllByText("Not determined").length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/has no cost recorded/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/has no published cost/).length).toBeGreaterThan(0);
     expect(screen.queryAllByText("Fiscally constrained")).toEqual([]);
+  });
+
+  /*
+    Residents read instructions meant for staff: "Add the periods this plan
+    programmes money across" and "Zero revenue is an empty financial element,
+    not an over-committed plan." A plan with nothing entered now says one plain
+    line, for a draft and for an adopted plan alike.
+  */
+  it.each(["draft", "adopted"])("says one plain line when a %s plan has no financial records", async (status) => {
+    Object.assign(tableData.rtp_cycles as Record<string, unknown>, { status });
+    tableData.rtp_horizon_bands = [];
+    tableData.rtp_financial_assumptions = [];
+
+    const { container } = await renderPage();
+
+    expect(screen.getByText("The agency has not published costs and revenue for this plan yet.")).toBeTruthy();
+    const text = container.textContent ?? "";
+    expect(text).not.toMatch(/Add the periods|Zero revenue|horizon bands|has not been determined/);
+    expect(screen.queryByText("Not determined")).toBeNull();
+  });
+
+  it("tells residents what is missing without telling them to fix it", async () => {
+    // Revenue is gone but the periods are still there: a part-entered plan.
+    tableData.rtp_financial_assumptions = [];
+
+    const { container } = await renderPage();
+
+    const text = container.textContent ?? "";
+    expect(text).toContain("The agency has not published expected revenue for this plan yet");
+    expect(text).not.toMatch(/Zero revenue|No revenue assumptions have been recorded|Record an annual/);
+  });
+
+  it("uses American spelling throughout the page", async () => {
+    const { container } = await renderPage();
+
+    expect(container.textContent ?? "").not.toMatch(/programme|colour|recognis|neighbour/i);
+    expect(container.textContent ?? "").toContain("in the fiscally constrained program");
   });
 
   it("shows an unpriced project as unpriced, never as $0", async () => {

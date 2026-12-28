@@ -830,7 +830,7 @@ export function RtpHorizonBandEditor({ rtpCycleId, bands, canWrite }: RtpHorizon
         <div>
           <h3 className="min-w-0 break-words [overflow-wrap:anywhere] text-sm font-semibold text-foreground">Planning periods</h3>
           <p className="text-xs text-muted-foreground">
-            The spans of years this plan programmes money across. Every revenue line, cost line and programmed project
+            The spans of years this plan programs money across. Every revenue line, cost line and programmed project
             belongs to one of them.
           </p>
         </div>

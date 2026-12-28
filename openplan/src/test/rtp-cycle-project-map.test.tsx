@@ -687,7 +687,7 @@ describe("RtpCycleProjectMap", () => {
 
     await waitFor(() => expect(screen.queryByText(/Loading the projects/i)).toBeNull());
     expect(screen.queryByText(/No projects linked/i)).toBeNull();
-    expect(screen.getByText(/shape this panel does not recognise/i)).toBeTruthy();
+    expect(screen.getByText(/shape this panel does not recognize/i)).toBeTruthy();
     expect(screen.getByText(/not a finding that the plan has no projects/i)).toBeTruthy();
   });
 
@@ -716,7 +716,7 @@ describe("RtpCycleProjectMap", () => {
 
     render(<RtpCycleProjectMap rtpCycleId={CYCLE_ID} />);
 
-    expect(await screen.findByText(/Role not recognised/i)).toBeTruthy();
+    expect(await screen.findByText(/Role not recognized/i)).toBeTruthy();
   });
 });
 

@@ -11,6 +11,8 @@ import {
   buildRtpFiscalConstraint,
   describeRtpFiscalConstraint,
   escalateToYearOfExpenditure,
+  RTP_FINANCIAL_ELEMENT_UNPUBLISHED,
+  rtpFinancialElementIsUnpublished,
   type RtpFinancialLineInput,
   type RtpHorizonBandInput,
   type RtpProgrammedProjectInput,
@@ -448,5 +450,90 @@ describe("the sentence a board reads", () => {
     expect(sentence).toContain("no cost recorded");
     // It must not quote a total it does not stand behind.
     expect(sentence).not.toContain("$");
+  });
+});
+
+/**
+ * A RESIDENT IS NEVER HANDED THE PLANNER'S INSTRUCTIONS.
+ *
+ * The published plan printed the engine's planner sentences to the public:
+ * "Add the periods this plan programmes money across" and "Zero revenue is an
+ * empty financial element, not an over-committed plan." Each blocker now also
+ * carries the fact in words for a resident, and the public sentence uses them.
+ */
+describe("the public wording of what is missing", () => {
+  const INSTRUCTION = /\b(Add|Record|Restate|Set|Assign|Enter)\b|restate the amounts|Zero revenue|horizon band/;
+  const BRITISH = /programme|colour|recognis/i;
+
+  // One plan per blocker the engine can raise, so each public sentence is read.
+  const plans = {
+    "no periods and no revenue": buildRtpFiscalConstraint({ ...BASE, bands: [], lines: [], projects: [] }),
+    "no revenue": buildRtpFiscalConstraint({ ...BASE, lines: [], projects: [project(100)] }),
+    "an unpriced project": buildRtpFiscalConstraint({ ...BASE, lines: [revenue(500)], projects: [project(null)] }),
+    "a project with no period": buildRtpFiscalConstraint({
+      ...BASE,
+      lines: [revenue(500)],
+      projects: [project(100, { horizonBandId: null })],
+    }),
+    "amounts in different base years": buildRtpFiscalConstraint({
+      ...BASE,
+      lines: [revenue(500, { amountBasisYear: 2020 })],
+      projects: [project(100, { costBasisYear: 2026 })],
+    }),
+    "a horizon its periods do not cover": buildRtpFiscalConstraint({
+      ...BASE,
+      cycleHorizonStartYear: 2026,
+      cycleHorizonEndYear: 2050,
+      lines: [revenue(500)],
+      projects: [project(100)],
+    }),
+  };
+
+  it.each(Object.entries(plans))("states %s as a fact, with no instruction and in American spelling", (_name, summary) => {
+    const blockers = [...summary.blockers, ...summary.bands.flatMap((band) => band.blockers)];
+    expect(blockers.length).toBeGreaterThan(0);
+    for (const blocker of blockers) {
+      expect(blocker.publicDetail.trim().length).toBeGreaterThan(20);
+      expect(blocker.publicDetail).not.toMatch(INSTRUCTION);
+      expect(blocker.publicDetail).not.toMatch(BRITISH);
+    }
+    const sentence = describeRtpFiscalConstraint(summary, { audience: "public" });
+    expect(sentence).not.toMatch(INSTRUCTION);
+    expect(sentence).not.toMatch(BRITISH);
+  });
+
+  it("covers every reason the engine can give", () => {
+    const seen = new Set(Object.values(plans).flatMap((summary) => summary.blockers.map((blocker) => blocker.code)));
+    expect([...seen].sort()).toEqual([
+      "horizon_not_covered",
+      "irreconcilable_base_years",
+      "no_horizon_bands",
+      "no_revenue_recorded",
+      "unbanded_constrained_project",
+      "unpriced_constrained_project",
+    ]);
+  });
+
+  it("says one plain line when nothing has been entered, and keeps the planner's instruction for staff", () => {
+    const empty = plans["no periods and no revenue"];
+    expect(rtpFinancialElementIsUnpublished(empty)).toBe(true);
+    expect(describeRtpFiscalConstraint(empty, { audience: "public" })).toBe(RTP_FINANCIAL_ELEMENT_UNPUBLISHED);
+    // Staff still read what to do about it.
+    expect(describeRtpFiscalConstraint(empty)).toMatch(/Add the periods this plan programs money across/);
+  });
+
+  it("does not call a plan with periods or revenue unpublished", () => {
+    expect(rtpFinancialElementIsUnpublished(plans["no revenue"])).toBe(false);
+    expect(rtpFinancialElementIsUnpublished(plans["an unpriced project"])).toBe(false);
+    expect(describeRtpFiscalConstraint(plans["no revenue"], { audience: "public" })).toMatch(
+      /has not published expected revenue for this plan yet/
+    );
+  });
+
+  it("says the same numbers to the public as to staff when the verdict is known", () => {
+    const known = buildRtpFiscalConstraint({ ...BASE, lines: [revenue(500)], projects: [project(100)] });
+    expect(known.verdict).toBe("constrained");
+    expect(describeRtpFiscalConstraint(known, { audience: "public" })).toBe(describeRtpFiscalConstraint(known));
+    expect(describeRtpFiscalConstraint(known)).not.toMatch(BRITISH);
   });
 });

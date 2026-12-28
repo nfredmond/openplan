@@ -61,6 +61,8 @@ import {
 import {
   buildRtpFiscalConstraint,
   describeRtpFiscalConstraint,
+  RTP_FINANCIAL_ELEMENT_UNPUBLISHED,
+  rtpFinancialElementIsUnpublished,
   rtpFiscalVerdictLabel,
   type RtpFiscalConstraintSummary,
 } from "@/lib/rtp/fiscal-constraint";
@@ -952,6 +954,10 @@ export default async function PublicRtpDocumentPage({
               <p>This is not a finding that the plan has no revenue, no costs, or no funding periods.</p>
             </Notice>
           </div>
+        ) : rtpFinancialElementIsUnpublished(fiscal) ? (
+          // Nothing has been entered. One plain line, not a verdict box about a
+          // comparison nobody has set up, and never the planner's instructions.
+          <p className={`mt-4 ${PROSE} text-muted-foreground`}>{RTP_FINANCIAL_ELEMENT_UNPUBLISHED}</p>
         ) : (
           <>
             <div className="mt-3 rounded-lg border border-border bg-background/60 p-4">
@@ -962,17 +968,21 @@ export default async function PublicRtpDocumentPage({
                 The engine's own sentence, not a re-worded one. It carries the
                 dollar basis with the number — constant dollars presented as
                 year-of-expenditure is the misstatement 23 CFR 450.324(f)(11)(iv)
-                is about — and on `not_determined` it names every reason.
+                is about — and on `not_determined` it names every reason, in the
+                engine's words for a resident: what is missing, never what a
+                planner should do about it.
               */}
-              <p className={`mt-2 ${PROSE} text-muted-foreground`}>{describeRtpFiscalConstraint(fiscal)}</p>
+              <p className={`mt-2 ${PROSE} text-muted-foreground`}>
+                {describeRtpFiscalConstraint(fiscal, { audience: "public" })}
+              </p>
               <p className={`mt-3 text-[0.95rem] leading-[1.6] text-muted-foreground`}>
                 {fiscal.constrainedProjectCount === 1
-                  ? "1 project is in the fiscally constrained programme"
-                  : `${fiscal.constrainedProjectCount} projects are in the fiscally constrained programme`}
+                  ? "1 project is in the fiscally constrained program"
+                  : `${fiscal.constrainedProjectCount} projects are in the fiscally constrained program`}
                 {fiscal.illustrativeProjectCount > 0
                   ? `, and ${fiscal.illustrativeProjectCount} ${
                       fiscal.illustrativeProjectCount === 1 ? "is" : "are"
-                    } on the illustrative list (projects the agency would build if more funding became available, which are outside the constrained programme by regulation)`
+                    } on the illustrative list (projects the agency would build if more funding became available, which are outside the constrained program by regulation)`
                   : ""}
                 .
               </p>
@@ -1009,7 +1019,7 @@ export default async function PublicRtpDocumentPage({
                           {rtpFiscalVerdictLabel(band.verdict)}
                           {band.blockers.map((blocker) => (
                             <span key={blocker.code} className="block">
-                              {blocker.detail}
+                              {blocker.publicDetail}
                             </span>
                           ))}
                         </td>
