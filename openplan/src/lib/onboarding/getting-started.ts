@@ -24,6 +24,10 @@
  * place, corridor analysis, then the two optional steps. Help used to open with
  * "Confirm the workspace owner" and never mentioned a project, so the two lists
  * a new planner reads first disagreed about step one.
+ *
+ * THE OPTIONAL STEPS NAME WHO CAN DO THEM. Every signed-in person reads this
+ * list, and for a member or viewer the key panel and the team panel render
+ * nothing, so "add a key" alone sent them to an empty part of the page.
  */
 export type GettingStartedStep = { text: string; href: string };
 
@@ -32,8 +36,8 @@ export const NEW_WORKSPACE_GETTING_STARTED_STEPS: readonly GettingStartedStep[] 
   { text: "Set the place you plan for, so maps and analyses start there.", href: "/workspace#workspace-geography" },
   { text: "Draw or upload a corridor, then run a corridor analysis.", href: "/explore" },
   { text: "Check what the run measured, then export a report.", href: "/reports" },
-  { text: "Optional: add an AI key to turn on the assistant.", href: "/workspace#workspace-integrations" },
-  { text: "Optional: invite the people who will review and approve work.", href: "/workspace#workspace-team" },
+  { text: "Optional: an owner or admin can add an AI key.", href: "/workspace#workspace-integrations" },
+  { text: "Optional: an owner or admin can invite reviewers and approvers.", href: "/workspace#workspace-team" },
 ];
 
 /** The same steps as plain sentences, for readers that cannot show a link. */

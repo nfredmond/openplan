@@ -77,6 +77,18 @@ describe("HelpPage", () => {
     }
   });
 
+  it("says who can do the two steps only an owner or admin can do", () => {
+    // Members and viewers read this list too. For them the key panel and the
+    // team panel render nothing, so a bare "add a key" link leads nowhere.
+    const managerOnly = NEW_WORKSPACE_GETTING_STARTED_STEPS.filter((step) =>
+      ["/workspace#workspace-integrations", "/workspace#workspace-team"].includes(step.href),
+    );
+    expect(managerOnly).toHaveLength(2);
+    for (const step of managerOnly) {
+      expect(step.text).toMatch(/^Optional: an owner or admin can /);
+    }
+  });
+
   it("does not say the dashboard checklist tracks every step listed here", () => {
     const checklist = readFileSync(
       path.join(process.cwd(), "src/components/onboarding/first-run-checklist.tsx"),
