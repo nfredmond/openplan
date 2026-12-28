@@ -135,8 +135,6 @@ function describeProjectPacketCommand(
   project: {
     reportSummary: {
       attentionCount: number;
-      refreshRecommendedCount: number;
-      noPacketCount: number;
       comparisonBackedCount: number;
       governanceHoldCount: number;
       recommendedReport: {
@@ -428,12 +426,6 @@ export default async function ProjectsPage({
         new Date(right.updated_at).getTime() - new Date(left.updated_at).getTime()
       );
     });
-    const refreshRecommendedCount = reports.filter(
-      (report) => report.packetFreshness.label === PACKET_FRESHNESS_LABELS.REFRESH_RECOMMENDED
-    ).length;
-    const noPacketCount = reports.filter(
-      (report) => report.packetFreshness.label === PACKET_FRESHNESS_LABELS.NO_PACKET
-    ).length;
     const evidenceUnavailable = reportsReadFailed || reports.some((report) => packetEvidenceUnavailable(packetsById.get(report.id)));
     const evidenceBackedCount = reports.filter((report) =>
       report.evidenceChainDigest?.hasEvidence === true
@@ -442,11 +434,7 @@ export default async function ProjectsPage({
     // Each report counts once, and a held report needs attention even when its
     // packet is current. The project page counts the same way.
     const attentionCount = reports.filter(
-      (report) =>
-        report.packetFreshness.label === PACKET_FRESHNESS_LABELS.REFRESH_RECOMMENDED ||
-        report.packetFreshness.label === PACKET_FRESHNESS_LABELS.NO_PACKET ||
-        getReportPacketWorkStatus(report.packetFreshness.label).key === "review-evidence" ||
-        isReportOnHold(report)
+      (report) => report.packetFreshness.label !== PACKET_FRESHNESS_LABELS.CURRENT || isReportOnHold(report)
     ).length;
     const comparisonBackedCount = reports.filter((report) =>
       Boolean(report.comparisonDigest)
@@ -467,8 +455,6 @@ export default async function ProjectsPage({
         totalCount: reports.length,
         attentionCount,
         evidenceUnavailable,
-        refreshRecommendedCount,
-        noPacketCount,
         evidenceBackedCount,
         comparisonBackedCount,
         governanceHoldCount,
