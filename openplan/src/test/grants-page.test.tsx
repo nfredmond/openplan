@@ -4,7 +4,7 @@ import { buildProjectJurisdictionReadinessExportPayload } from "@/lib/jurisdicti
 import { jurisdictionReadinessRegistrySha256 } from "@/lib/jurisdiction-readiness/custody";
 import { exactCountResult } from "./helpers/exact-count-result";
 import * as grantModeling from "@/lib/grants/modeling-evidence";
-import { render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import type { ComponentPropsWithoutRef } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -251,7 +251,7 @@ import {
   resolveReimbursementProfile,
 } from "@/lib/invoicing/reimbursement-profile-binding";
 
-async function renderPage(searchParams: { tab?: string; focusOpportunityId?: string } = {}) {
+async function renderPage(searchParams: Awaited<Parameters<typeof GrantsPage>[0]["searchParams"]> = {}) {
   render(await GrantsPage({ searchParams: Promise.resolve(searchParams) }));
 }
 
@@ -1423,6 +1423,34 @@ it("sums Uninvoiced award by award and shows an over-claim as its own figure (KI
   expect(card("Claimed above awards").querySelector(".module-summary-value")?.textContent).toBe("$241,300.00");
   expect(card("Claimed above awards").textContent).toContain("on 1 award.");
   expect(screen.getByText("Uninvoiced $95,000.00")).toBeInTheDocument();
+});
+
+it("names the award a planner just saved, with a link to it, and nothing for an id it cannot find", async () => {
+  seedClosedAward({ closure_basis: "recorded_on_import" });
+  await renderPage({ tab: "awards", savedAwardId: "award-1" });
+  const notice = document.getElementById("grants-award-saved")!;
+  expect(notice).toHaveTextContent("Safety corridor construction award saved.");
+  expect(notice).toHaveTextContent("$250,000.00 for Main Street Safety. Recorded as closed on your statement. No invoices were checked.");
+  expect(within(notice).getByRole("link", { name: "See the award" })).toHaveAttribute("href", "/grants?tab=awards#award-stack-project-1");
+  for (const tab of screen.getAllByRole("link", { name: /^(Opportunities|Funding gaps|Awards and reimbursement)/ })) {
+    expect(tab.getAttribute("href")).not.toContain("savedAwardId");
+  }
+
+  cleanup();
+  await renderPage({ tab: "awards", savedAwardId: "award-from-elsewhere" });
+  expect(document.getElementById("grants-award-saved")).toBeNull();
+});
+
+it("names the project whose funding need was just saved", async () => {
+  projectFundingProfilesEqMock.mockResolvedValue({
+    data: [{ project_id: "project-1", funding_need_amount: 2500000, local_match_need_amount: null, notes: null }],
+    error: null,
+  });
+  await renderPage({ tab: "gaps", savedNeedProjectId: "project-1" });
+  const notice = document.getElementById("grants-need-saved")!;
+  expect(notice).toHaveTextContent("Funding need saved for Main Street Safety.");
+  expect(notice).toHaveTextContent("Need $2,500,000.00. Local match not set.");
+  expect(within(notice).getByRole("link", { name: "Open project funding" })).toHaveAttribute("href", "/projects/project-1#project-funding-opportunities");
 });
 
 });

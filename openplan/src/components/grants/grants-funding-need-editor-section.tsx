@@ -42,6 +42,9 @@ export function GrantsFundingNeedEditorSection({
           <StatusBadge tone="warning">{anchorLabel}</StatusBadge>
         </div>
         <ProjectFundingProfileEditor
+          // Its own form per project: the next project must not inherit typed amounts.
+          key={fundingNeedEditorProject.project.id}
+          confirmInGrants
           projectId={fundingNeedEditorProject.project.id}
           initialFundingNeedAmount={null}
           initialLocalMatchNeedAmount={fundingNeedEditorProject.localMatchNeedAmount}

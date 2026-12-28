@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ActionFeedback } from "@/components/ui/action-feedback";
+import { buildGrantsFundingNeedSavedHref } from "@/lib/operations/grants-links";
 import { readTypedAmount } from "@/lib/money/typed-amount";
 
 export function ProjectFundingProfileEditor({
@@ -14,11 +15,17 @@ export function ProjectFundingProfileEditor({
   initialFundingNeedAmount,
   initialLocalMatchNeedAmount,
   initialNotes,
+  confirmInGrants = false,
 }: {
   projectId: string;
   initialFundingNeedAmount?: number | null;
   initialLocalMatchNeedAmount?: number | null;
   initialNotes?: string | null;
+  /**
+   * Grants shows this form only while a project has no funding need, so a save
+   * takes the form away. There, the page names the project.
+   */
+  confirmInGrants?: boolean;
 }) {
   const router = useRouter();
   const [fundingNeedAmount, setFundingNeedAmount] = useState(initialFundingNeedAmount?.toString() ?? "");
@@ -74,6 +81,10 @@ export function ProjectFundingProfileEditor({
         throw new Error(payload.error || "Failed to save funding profile");
       }
 
+      if (confirmInGrants) {
+        router.replace(buildGrantsFundingNeedSavedHref(projectId));
+        return;
+      }
       setMessage("Funding profile saved.");
       router.refresh();
     } catch (saveError) {

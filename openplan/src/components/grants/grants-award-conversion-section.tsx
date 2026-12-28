@@ -64,6 +64,7 @@ export function GrantsAwardConversionSection({
             defaultProgramId={awardConversionOpportunity.program?.id ?? null}
             defaultTitle={`${awardConversionOpportunity.title} award`}
             canRecordClosure={canRecordClosure}
+            confirmInGrants
             titleLabel="Record the award"
             description={awardConversionOpportunity.title}
           />

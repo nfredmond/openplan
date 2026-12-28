@@ -83,6 +83,19 @@ function buildFocusedInvoiceHref(invoiceId: string | null | undefined) {
   return `/grants?${params.toString()}#grants-reimbursement-triage`;
 }
 
+/**
+ * Where a Grants form goes once it has saved. The tab is named: a tab the page
+ * picks for itself can change when the saved item leaves the form's list, and
+ * the planner lands at the top of a different tab with no word of the save.
+ */
+export function buildGrantsAwardSavedHref(awardId: string) {
+  return `/grants?${new URLSearchParams({ tab: "awards", savedAwardId: awardId }).toString()}#grants-award-saved`;
+}
+
+export function buildGrantsFundingNeedSavedHref(projectId: string) {
+  return `/grants?${new URLSearchParams({ tab: "gaps", savedNeedProjectId: projectId }).toString()}#grants-need-saved`;
+}
+
 export function isGrantsQueueItem(item: Pick<WorkspaceCommandQueueItem, "key"> | null | undefined) {
   return Boolean(item && GRANTS_QUEUE_KEYS.has(item.key));
 }
