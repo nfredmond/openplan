@@ -137,7 +137,7 @@ export function GrantsOpportunityRegistryCard({
           <StatusBadge tone={pursuitKind === "proposal" ? "info" : "neutral"}>
             {PURSUIT_KIND_LABELS[pursuitKind]}
           </StatusBadge>
-          {timing.awardRecorded ? <StatusBadge tone="success">Award recorded</StatusBadge> : <>
+          {timing.awardRecorded ? <StatusBadge tone="success">Award linked</StatusBadge> : <>
           <StatusBadge tone={fundingOpportunityStatusTone(opportunity.opportunity_status)}>
             {formatFundingOpportunityStatusLabel(opportunity.opportunity_status)}
           </StatusBadge>

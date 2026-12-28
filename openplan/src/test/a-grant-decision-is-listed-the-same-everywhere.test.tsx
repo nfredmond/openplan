@@ -70,7 +70,7 @@ describe("a grant decision date", () => {
     const said = await surfaces(row, true);
     expect(said).toMatchObject({ myWork: [], dashboard: [], reminders: [], grantsSoon: false, grantsOverdue: false });
     expect(said.grants).not.toContain("Closing soon");
-    expect(said.grants).toContain("Award recorded");
+    expect(said.grants).toContain("Award linked");
     expect((await surfaces(row)).grantsSoon).toBe(true);
   });
 

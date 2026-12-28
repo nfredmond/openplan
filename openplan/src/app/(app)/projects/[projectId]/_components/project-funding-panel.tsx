@@ -698,7 +698,7 @@ export function ProjectFundingPanel({
                 <div key={opportunity.id} className="module-record-row">
                   <div className="module-record-main">
                     <div className="module-record-kicker">
-                      {opportunity.awardRecorded ? <StatusBadge tone="success">Award recorded</StatusBadge> : <>
+                      {opportunity.awardRecorded ? <StatusBadge tone="success">Award linked</StatusBadge> : <>
                       <StatusBadge tone={fundingOpportunityStatusTone(opportunity.opportunity_status)}>
                         {formatFundingOpportunityStatusLabel(opportunity.opportunity_status)}
                       </StatusBadge>
