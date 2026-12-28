@@ -4,6 +4,7 @@ import type {
   MapViewState,
 } from "@/lib/analysis/map-view-state";
 import { ANALYSIS_QUERY_MAX_CHARS } from "@/lib/analysis/query";
+import { workspaceRoleLabel } from "@/lib/auth/role-matrix";
 import type {
   AnalysisContextResponse,
   AnalysisResult,
@@ -158,7 +159,7 @@ export function resolveWorkspaceHelperText({
   if (workspaceLoadState === "loaded") {
     const displayName = workspaceName ?? "workspace";
     const role = workspaceRole ?? "member";
-    return `Connected to ${displayName} (${role}).`;
+    return `Connected to ${displayName} (${workspaceRoleLabel(role)}).`;
   }
 
   return "Unable to auto-load a workspace right now. Enter a workspace ID manually.";

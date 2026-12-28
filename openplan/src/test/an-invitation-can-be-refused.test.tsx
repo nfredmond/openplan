@@ -91,7 +91,8 @@ describe("an invitation can be refused", () => {
 
     // The four facts a person needs to decide, none of which the old flow showed.
     expect(screen.getByText(/Invitation to City of Example/i)).toBeInTheDocument();
-    expect(screen.getByText(/Create and edit workspace content/i)).toBeInTheDocument();
+    // The role is written as a name, not as the stored lowercase value.
+    expect(screen.getByText("Member: Create and edit workspace content.")).toBeInTheDocument();
     expect(screen.getByText("planner@city.example")).toBeInTheDocument();
     expect(screen.getByText("director@city.example")).toBeInTheDocument();
 

@@ -325,4 +325,31 @@ describe("SignUpPage replies", () => {
     );
     expect(alert).not.toHaveTextContent(/already registered/i);
   });
+
+  /**
+   * The same sentence was plain text. Sign in sat further down the card, and
+   * nothing on the page led to a password reset.
+   */
+  it("links both ways out when the account may already exist, and only then", async () => {
+    searchParamsValue.set("redirect", "/reports");
+    signUpMock.mockResolvedValue({
+      data: { user: null, session: null },
+      error: { message: "User already registered", code: "user_already_exists", status: 422 },
+    });
+    const first = await submit();
+
+    const alert = within(await screen.findByRole("alert"));
+    expect(alert.getByRole("link", { name: "sign in" })).toHaveAttribute("href", "/sign-in?redirect=%2Freports");
+    expect(alert.getByRole("link", { name: "reset your password" })).toHaveAttribute("href", "/forgot-password");
+
+    first.unmount();
+    signUpMock.mockResolvedValue({
+      data: { user: null, session: null },
+      error: { message: "Signups not allowed for this instance", code: "signup_disabled", status: 422 },
+    });
+    await submit();
+    const refused = await screen.findByRole("alert");
+    expect(refused).toHaveTextContent("New accounts are turned off on this site.");
+    expect(within(refused).queryByRole("link")).toBeNull();
+  });
 });

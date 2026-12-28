@@ -13,6 +13,7 @@ import { WorkspaceTimeZonePanel } from "@/components/workspaces/workspace-time-z
 import { navLabel } from "@/components/nav/nav-registry";
 import { PageHeader } from "@/components/ui/page-header";
 import { JurisdictionReadinessPanel } from "@/components/jurisdiction-readiness/jurisdiction-readiness-panel";
+import { workspaceRoleLabel } from "@/lib/auth/role-matrix";
 import { evaluateDeploymentHealth } from "@/lib/config/deployment-health";
 import {
   loadModelingWorkerFacts,
@@ -128,7 +129,7 @@ export default async function WorkspacePage() {
           <WorkspaceNameField workspaceId={workspaceId} name={workspace.name ?? null} canManage={canManage} />
           <div className="module-record-chip">
             <span>Role</span>
-            <strong>{membership.role}</strong>
+            <strong>{workspaceRoleLabel(membership.role)}</strong>
           </div>
         </div>
         <p className="text-sm text-muted-foreground">{storageLine}</p>

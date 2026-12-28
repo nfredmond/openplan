@@ -43,6 +43,25 @@ describe("auth callback", () => {
     expect(new URL(res.headers.get("location")!).pathname).toBe("/dashboard");
   });
 
+  it("opens the new password page when a reset link arrives without its next path", async () => {
+    // What the proxy forwards after the provider sent the link to the site root.
+    exchangeCodeForSessionMock.mockResolvedValue({ data: { redirectType: "recovery" }, error: null });
+    const res = await GET(callback("?code=abc123"));
+    expect(new URL(res.headers.get("location")!).pathname).toBe("/reset-password");
+  });
+
+  it("keeps the requested path of a reset link that has one", async () => {
+    exchangeCodeForSessionMock.mockResolvedValue({ data: { redirectType: "recovery" }, error: null });
+    const res = await GET(callback("?code=abc123&next=/projects"));
+    expect(new URL(res.headers.get("location")!).pathname).toBe("/projects");
+  });
+
+  it("sends a confirmation link without a next path to the dashboard", async () => {
+    exchangeCodeForSessionMock.mockResolvedValue({ data: { redirectType: null }, error: null });
+    const res = await GET(callback("?code=abc123"));
+    expect(new URL(res.headers.get("location")!).pathname).toBe("/dashboard");
+  });
+
   it("refuses to be used as an open redirect", async () => {
     // A `next` of //evil.com or an absolute URL must not escape the origin.
     for (const hostile of ["//evil.com", "https://evil.com/x", "http:/evil.com"]) {
