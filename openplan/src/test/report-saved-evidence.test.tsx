@@ -50,19 +50,18 @@ describe("ReportSavedEvidence", () => {
     const input = savedInputs();
     render(<ReportSavedEvidence {...input} />);
     const panel = screen.getByRole("article", { name: "Saved report evidence" });
-    expect(panel).toHaveTextContent("snapshot-saved");
-    expect(panel).toHaveTextContent(input.guidedComparison!.bindingSha256!);
-    expect(panel).toHaveTextContent("Included by the saved comparison: run-selected");
+    expect(panel).toHaveTextContent("A saved comparison is included.");
+    expect(panel).toHaveTextContent("The saved comparison also cites 1 model run.");
     expect(panel).toHaveTextContent("Prototype and inconclusive findings remain limited");
     expect(panel).toHaveTextContent("This page does not verify the original files or who handled them.");
     const citations = screen.getByRole("region", { name: "Saved model citations" });
     expect(citations).toHaveTextContent("Saved demand run");
-    expect(citations).toHaveTextContent("Saved demand run · Fast Screening · Succeeded · run-selected");
-    expect(citations).toHaveTextContent("Succeeded");
-    expect(citations).toHaveTextContent("Cited model run details unavailable · run-missing");
+    expect(within(citations).getByText("Saved demand run · Fast Screening · Succeeded")).toBeInTheDocument();
+    // A cited run that no longer resolves is still listed, by what is known.
+    expect(within(citations).getByText("Cited model run details unavailable")).toBeInTheDocument();
     expect(citations).not.toHaveTextContent("Uncited demand run");
-    const values = screen.getByRole("region", { name: "Agreement for run-selected" });
-    expect(within(values).getByRole("heading", { level: 4 })).toHaveTextContent(/^Saved demand run · run-selected$/);
+    const values = screen.getByRole("region", { name: "Agreement for Saved demand run" });
+    expect(within(values).getByRole("heading", { level: 4 })).toHaveTextContent(/^Saved demand run$/);
     expect(values).not.toHaveTextContent("Uncited demand run");
     expect(values).toHaveTextContent("AequilibraE vs. ActivitySim · corridor-level attribution");
     expect(values).toHaveTextContent("75% agree on meaningful links");
@@ -70,13 +69,13 @@ describe("ReportSavedEvidence", () => {
     expect(within(values).getByText("Saved Avenue").closest("li")).toHaveTextContent("Selected in saved report. AequilibraE 1,200 · ActivitySim 1,300 · GEH 2.83 · Agree");
     expect(within(values).getByText("Other Road").closest("li")).toHaveTextContent("Not selected in saved report. AequilibraE 100 · ActivitySim 300 · GEH 14.14 · Diverge");
     expect(panel).toHaveTextContent("Agreement measures methodological sensitivity, not accuracy. The two model volumes are never averaged.");
-    expect(panel).toHaveTextContent("Saved flight");
-    expect(panel).toHaveTextContent("0.25 m/pixel");
-    expect(panel).toHaveTextContent("Captured 12/1/2026");
-    expect(panel).toHaveTextContent("SHA-256 " + "f".repeat(64));
+    expect(screen.getByText("Saved flight · Captured 12/1/2026 · 0.25 m/pixel")).toBeInTheDocument();
     expect(panel).toHaveTextContent("not survey-grade and not evidence of property boundaries or legal location");
     expect(panel).toHaveTextContent("Generating a report does not make the image public");
-    expect(panel).toHaveTextContent("Saved crash pull · 12 reported · 9 mappable");
+    expect(screen.getByText("Saved crash pull · 12 reported · 9 mappable · 12/1/2026")).toBeInTheDocument();
+    // Names, dates and counts only: no record id, hash or storage wording.
+    for (const internal of ["snapshot-saved", "run-selected", "run-missing", "custody-saved", "crash-saved", "artifact-saved",
+      "SHA-256", "original bytes", "e".repeat(8), "f".repeat(8)]) expect(panel).not.toHaveTextContent(internal);
     for (const value of ["Saved evidence headline", "Saved evidence detail", "Saved gate remains on hold.",
       "Saved funding headline", "Saved funding detail", "Saved deadline requires review."]) expect(panel).toHaveTextContent(value);
     expect(panel).toHaveTextContent("Existing downloads retain the evidence saved when they were generated");
@@ -88,11 +87,11 @@ describe("ReportSavedEvidence", () => {
     input.agreementCorridorSelections = [{ modelRunId: "run-other", corridor: "Saved Avenue" },
       { modelRunId: "run-selected", corridor: "Missing Street" }];
     render(<ReportSavedEvidence {...input} />);
-    const values = screen.getByRole("region", { name: "Agreement for run-selected" });
+    const values = screen.getByRole("region", { name: "Agreement for Saved demand run" });
     expect(within(values).getByText("Saved Avenue").closest("li")).toHaveTextContent("Not selected in saved report");
     expect(values).not.toHaveTextContent("Missing Street");
-    expect(screen.getByText("Missing Street · run-selected")).toBeInTheDocument();
-    expect(screen.getByText("Saved Avenue · run-other")).toBeInTheDocument();
+    expect(screen.getByText("Missing Street · Saved demand run")).toBeInTheDocument();
+    expect(screen.getByText("Saved Avenue · Uncited demand run")).toBeInTheDocument();
   });
 
   it.each(["absent", "unreadable", "invalid"] as const)("retains saved selections when agreement is %s", (status) => {
@@ -100,7 +99,7 @@ describe("ReportSavedEvidence", () => {
     input.agreementEvidence = [{ modelRunId: "run-selected", state: { status, reason: "Saved agreement could not be verified." } }];
     render(<ReportSavedEvidence {...input} />);
     expect(screen.getByText(`Agreement ${status}: Saved agreement could not be verified.`)).toBeInTheDocument();
-    expect(screen.getByText("Saved Avenue · run-selected")).toBeInTheDocument();
+    expect(screen.getByText("Saved Avenue · Saved demand run")).toBeInTheDocument();
     expect(screen.queryByText(/75% agree|GEH 2.83/)).not.toBeInTheDocument();
   });
 
@@ -117,17 +116,17 @@ describe("ReportSavedEvidence", () => {
     expect(screen.getByText("No corridors are selected in the saved report.")).toBeInTheDocument();
   });
 
-  it("discloses missing selected records and catalog limits without erasing their saved IDs", () => {
+  it("discloses missing selected records and catalog limits without printing their ids", () => {
     const input = savedInputs();
     input.aerialOrthoCatalog = { state: "unreadable", layers: [], notes: ["Held preview read failed."] };
     input.safetyIngestOptions = [];
     input.guidedComparison = { ...input.guidedComparison!, snapshotId: null, problem: "Saved binding is invalid." };
     render(<ReportSavedEvidence {...input} />);
-    expect(screen.getByText(/Saved preview: custody-saved. Selected preview details unavailable/)).toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "Saved aerial image" })).getByRole("listitem")).toHaveTextContent(/^Selected image details unavailable$/);
     expect(screen.getByText("Aerial images unreadable. Held preview read failed.")).toBeInTheDocument();
-    expect(screen.getByText(/Saved acquisition: crash-saved. Selected acquisition details unavailable/)).toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "Saved crash evidence" })).getByRole("listitem")).toHaveTextContent(/^Selected acquisition details unavailable$/);
     expect(screen.getByText("Saved comparison selection is unavailable.")).toBeInTheDocument();
-    expect(screen.getByText(/Saved binding is invalid. Historical files retain their original bytes/)).toBeInTheDocument();
+    expect(screen.getByText("Saved binding is invalid. Older downloads do not change.")).toBeInTheDocument();
     expect(screen.queryByText("No saved comparison selected.")).not.toBeInTheDocument();
   });
 
@@ -154,7 +153,7 @@ describe("ReportSavedEvidence", () => {
     render(<ReportSavedEvidence citationLinksUnreadable agreementCorridorSelections={[{ modelRunId: "held-run", corridor: "Held Street" }]} />);
     expect(screen.getByRole("region", { name: "Saved model citations" })).toHaveTextContent("Saved model citations are unavailable until the saved run links can be read.");
     expect(screen.getByText("Comparison results could not be checked against the saved run citations.")).toBeInTheDocument();
-    expect(screen.getByText("Held Street · held-run")).toBeInTheDocument();
+    expect(screen.getByText("Held Street · model run details unavailable")).toBeInTheDocument();
     expect(screen.queryByText("No model citations are available from the sources that loaded.")).not.toBeInTheDocument();
     expect(screen.queryByText("No comparison results are available from the sources that loaded.")).not.toBeInTheDocument();
   });
@@ -164,10 +163,30 @@ describe("ReportSavedEvidence", () => {
       citedModelRunDetails={[{ id: "old-run", title: "Older saved demand", engineKey: "aequilibrae", status: "succeeded" },
         { id: "unrelated-run", title: "Uncited detail", engineKey: "aequilibrae", status: "succeeded" }]}
       agreementEvidence={[{ modelRunId: "old-run", state: { status: "absent", reason: "Saved result unavailable." } }]} />);
-    expect(screen.getByRole("region", { name: "Saved model citations" })).toHaveTextContent("Older saved demand · Fast Screening · Succeeded · old-run");
-    expect(within(screen.getByRole("region", { name: "Agreement for old-run" })).getByRole("heading")).toHaveTextContent("Older saved demand · old-run");
+    expect(within(screen.getByRole("region", { name: "Saved model citations" })).getByText("Older saved demand · Fast Screening · Succeeded")).toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "Agreement for Older saved demand" })).getByRole("heading")).toHaveTextContent(/^Older saved demand$/);
     expect(document.body).not.toHaveTextContent("Uncited detail");
     expect(document.body.querySelector("input, select, textarea, button, form")).toBeNull();
+  });
+
+  it("adds a short id only where two saved choices would otherwise read the same", () => {
+    render(<ReportSavedEvidence citedModelRunIds={["11111111-aaaa", "22222222-bbbb", "33333333-cccc", "44444444-dddd"]}
+      citedModelRunDetails={[{ id: "11111111-aaaa", title: "Base year", engineKey: "aequilibrae", status: "succeeded" },
+        { id: "22222222-bbbb", title: "Base year", engineKey: "aequilibrae", status: "succeeded" },
+        { id: "33333333-cccc", title: "Build year", engineKey: "aequilibrae", status: "succeeded" }]}
+      agreementEvidence={[{ modelRunId: "11111111-aaaa", state: { status: "absent", reason: "None." } },
+        { modelRunId: "22222222-bbbb", state: { status: "absent", reason: "None." } }]}
+      agreementCorridorSelections={[{ modelRunId: "55555555-eeee", corridor: "Main Street" }, { modelRunId: "66666666-ffff", corridor: "Main Street" },
+        { modelRunId: "33333333-cccc", corridor: "Main Street" }]}
+      safetyIngestSelections={[{ ingestId: "77777777-gggg" }, { ingestId: "88888888-hhhh" }]} />);
+    const items = (name: string) => within(screen.getByRole("region", { name })).getAllByRole("listitem").map((item) => item.textContent);
+    expect(items("Saved model citations")).toEqual(["Base year · Fast Screening · Succeeded (11111111)", "Base year · Fast Screening · Succeeded (22222222)",
+      "Build year · Fast Screening · Succeeded", "Cited model run details unavailable"]);
+    expect(screen.getByRole("region", { name: "Agreement for Base year (11111111)" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Agreement for Base year (22222222)" })).toBeInTheDocument();
+    expect(items("Saved dual-model agreement")).toEqual(["Main Street · model run details unavailable (55555555)",
+      "Main Street · model run details unavailable (66666666)", "Main Street · Build year"]);
+    expect(items("Saved crash evidence")).toEqual(["Selected acquisition details unavailable (77777777)", "Selected acquisition details unavailable (88888888)"]);
   });
 
 });
