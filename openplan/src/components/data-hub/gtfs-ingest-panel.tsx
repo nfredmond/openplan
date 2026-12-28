@@ -840,7 +840,10 @@ export function GtfsIngestPanel({
 
         {registry.status === "ready" && registry.feeds.length === 0 && (
           <p className="text-sm text-muted-foreground">
-            No transit feed added yet. Search the catalog, paste an address or upload a file below.
+            {/* A viewer cannot add one, and the note below says so. */}
+            {readOnly
+              ? "No transit feed added yet."
+              : "No transit feed added yet. Search the catalog, paste an address or upload a file below."}
           </p>
         )}
 

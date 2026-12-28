@@ -1000,6 +1000,15 @@ describe("GtfsIngestPanel — what a planner is shown after a write", () => {
     expect(screen.queryByText(/three doors/i)).toBeNull();
   });
 
+  it("does not tell a viewer how to add a feed they cannot add", async () => {
+    handlers = [];
+    respond("GET", /\/api\/gtfs\/feeds\?/, () => ({ status: 200, body: registryBody([], []) }));
+    await renderPanel({ readOnly: true });
+
+    expect(screen.getByText("No transit feed added yet.")).toBeInTheDocument();
+    expect(screen.queryByText(/paste an address or upload a file/i)).toBeNull();
+  });
+
   it("holds each feed name to the length the routes accept", async () => {
     await renderPanel();
     for (const tab of [/Paste a feed address/i, /Upload/i]) {
