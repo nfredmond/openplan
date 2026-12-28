@@ -261,15 +261,15 @@ describe("actual reimbursement register row",()=>{
   });
   it.each([{currency_code:null},{award_handoff_revision_id:null}])("refuses an affirmative currency amount when its binding is unavailable: %j",async(overrides)=>{
     const item=await row(overrides);
-    expect(item.getByText("Net Unassessed")).toBeInTheDocument();
-    expect(item.getByText(/Amounts unassessed: retained terms version and currency/)).toBeInTheDocument();
+    expect(item.getByText("Net not known")).toBeInTheDocument();
+    expect(item.getByText(/Amounts need award terms and a currency/)).toBeInTheDocument();
     expect(item.queryByText(/\$100\.01|Net EUR/)).toBeNull();
   });
   it("keeps absent money separate from a recorded zero and leaves old-version applicability unassessed",async()=>{
     const item=await row({net_amount:null,amount:undefined,retention_amount:"0.00",handoff_applicable_revision_id:null});
-    expect(item.getByText("Net Unassessed")).toBeInTheDocument();
-    expect(item.getByText(/Gross Unassessed.*Retention EUR\s*0\.00/)).toBeInTheDocument();
-    expect(item.getByText(/Current applicability unassessed/)).toBeInTheDocument();
+    expect(item.getByText("Net not known")).toBeInTheDocument();
+    expect(item.getByText(/Gross not known.*Retention EUR\s*0\.00/)).toBeInTheDocument();
+    expect(item.getByText(/Not confirmed under the current award terms/)).toBeInTheDocument();
   });
   it("offers the status control on a row bound to award conditions (KI-2026-11-16-141)",async()=>{
     sources.rows=[invoice({status:"submitted"})];

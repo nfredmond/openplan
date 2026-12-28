@@ -76,6 +76,9 @@ describe("the balance under an invoice", () => {
     const html = await render();
     expect(html).toContain("Documented open balance 4032.45 (no currency stated); currently due not known yet;");
     expect(html).not.toContain("$");
+    // The settlement calculation stands "unassessed" in for a currency the invoice never stated.
+    mocks.settlementPosition.mockReturnValue([{ ...position, currency: "unassessed", currentlyDue: null }]);
+    expect(await render()).not.toContain("unassessed");
   });
 
   it.each([["a refused reader", refused], ["a member without a finance role on the contract", allowed("staff")]])(
