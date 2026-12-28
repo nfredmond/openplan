@@ -983,57 +983,40 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
   // an outage cannot be read here as "nothing changed".
   const stageGateLiveReadFailure = describeStageGateReadFailure(
     stageGateSnapshot, report.project_id, stageGateBindingUnavailableReason, currentStageGateSummary);
+  type ProjectRecordRow = { title: string | null; created_at: string | null };
   const currentProjectRecordsByKey = new Map<ProjectRecordSnapshotKey, CurrentProjectRecordEntry>([
     [
       "deliverables",
       buildProjectRecordEntry(
-        (deliverablesResult.data ?? []) as Array<{
-          title: string | null;
-          due_date: string | null;
-          created_at: string | null;
-        }>,
+        (deliverablesResult.data ?? []) as Array<ProjectRecordRow & { due_date: string | null }>,
         (item) => item.due_date ?? item.created_at
       ),
     ],
     [
       "risks",
       buildProjectRecordEntry(
-        (risksResult.data ?? []) as Array<{
-          title: string | null;
-          created_at: string | null;
-        }>,
+        (risksResult.data ?? []) as Array<ProjectRecordRow>,
         (item) => item.created_at
       ),
     ],
     [
       "issues",
       buildProjectRecordEntry(
-        (issuesResult.data ?? []) as Array<{
-          title: string | null;
-          created_at: string | null;
-        }>,
+        (issuesResult.data ?? []) as Array<ProjectRecordRow>,
         (item) => item.created_at
       ),
     ],
     [
       "decisions",
       buildProjectRecordEntry(
-        (decisionsResult.data ?? []) as Array<{
-          title: string | null;
-          decided_at: string | null;
-          created_at: string | null;
-        }>,
+        (decisionsResult.data ?? []) as Array<ProjectRecordRow & { decided_at: string | null }>,
         (item) => item.decided_at ?? item.created_at
       ),
     ],
     [
       "meetings",
       buildProjectRecordEntry(
-        (meetingsResult.data ?? []) as Array<{
-          title: string | null;
-          meeting_at: string | null;
-          created_at: string | null;
-        }>,
+        (meetingsResult.data ?? []) as Array<ProjectRecordRow & { meeting_at: string | null }>,
         (item) => item.meeting_at
       ),
     ],
