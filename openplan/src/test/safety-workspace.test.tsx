@@ -975,7 +975,9 @@ describe("SafetyWorkspace coverage disclosure", () => {
       render(<SafetyWorkspace workspaceId="ws-1" latestIngest={null} studyArea={seededStudyArea()} />);
       fireEvent.change(screen.getByLabelText("Years of crashes to retrieve"), { target: { value: "5" } });
       fireEvent.click(screen.getByRole("button", { name: /Retrieve crash data/i }));
-      expect(await screen.findByText("The retrieval ran out of time. Try fewer years.")).toBeInTheDocument();
+      const notice = await screen.findByText("The retrieval ran out of time. Try fewer years.");
+      expect(notice).toHaveAttribute("role", "alert");
+      expect(notice.closest("header")).toContainElement(screen.getByRole("button", { name: "Retrieve crash data" }));
       // Four is the shortest choice, so there the advice is the area.
       fireEvent.change(screen.getByLabelText("Years of crashes to retrieve"), { target: { value: "4" } });
       fireEvent.click(screen.getByRole("button", { name: /Retrieve crash data/i }));

@@ -1545,6 +1545,7 @@ export function SafetyWorkspace({
                 {ingesting ? "Retrieving crashes…" : "Retrieve crash data"}
               </button>
             </div>
+            {error && <p role="alert" className="mt-2 text-sm text-destructive">{error}</p>}
             {/* Said before the press (KI-2026-08-31-015): an acquisition is
                 attached to a project when it is made, and only a project's
                 acquisitions can be chosen as report evidence. */}
@@ -2136,7 +2137,6 @@ export function SafetyWorkspace({
         </p>
       )}
 
-      {error && <p className="text-sm text-destructive">{error}</p>}
       {response?.custodyWarning && <p role="alert" className="text-sm text-destructive">{response.custodyWarning}</p>}
 
 
