@@ -20,8 +20,8 @@ describe("documented invoice summary",()=>{
   const unread=renderToStaticMarkup(await ContractCashPosition({workspaceId:"synthetic"}));expect(unread).toContain("1 invoice has unassessed currency or settlement, or changed during reading. A complete balance is unavailable.");expect(unread).not.toContain("do not have access");
   // A refusal says so in one sentence, and is not also counted as unassessed.
   mocks.restricted.mockResolvedValue(true);const refused=renderToStaticMarkup(await ContractCashPosition({workspaceId:"synthetic"}));expect(mocks.restricted).toHaveBeenCalledWith("private");
-  expect(refused).toContain("<p>1 invoice is on a contract you do not have access to, so a complete balance is unavailable.</p>");expect(refused).not.toMatch(/unassessed currency|designated contract access|open balance/);
-  mocks.range.mockImplementation(async(start:number)=>({data:start===0?[{id:"1",engagement_id:"private"},{id:"2",engagement_id:"private"}]:[],error:null}));expect(renderToStaticMarkup(await ContractCashPosition({workspaceId:"synthetic"}))).toContain("2 invoices are on a contract you do not have access to");
+  expect(refused).toContain("<p>You do not have access to 1 invoice balance.</p>");expect(refused).not.toMatch(/unassessed currency|contract|open balance/);
+  mocks.range.mockImplementation(async(start:number)=>({data:start===0?[{id:"1",engagement_id:"private"},{id:"2",engagement_id:"private"}]:[],error:null}));expect(renderToStaticMarkup(await ContractCashPosition({workspaceId:"synthetic"}))).toContain("You do not have access to 2 invoice balances.");
   mocks.range.mockResolvedValue({data:null,error:{message:"Synthetic read failure"}});expect(renderToStaticMarkup(await ContractCashPosition({workspaceId:"synthetic"}))).toContain("No total is asserted");});
  it("continues through a lower server cap and refuses a later failed page",async()=>{
   const rows=Array.from({length:5},(_,i)=>({id:String(i),engagement_id:"synthetic",client_id:"client",due_date:"2026-09-01",updated_at:"2026-09-08T00:00:00Z"}));
