@@ -93,24 +93,18 @@ export function ProjectWorkspaceCreator() {
         // the first question now. "Workspace" means a tenant everywhere else.
         hint:
           "Choose a name your colleagues will recognize. This adds a project to the current workspace. It does not create a new workspace.",
+        // The server holds the same limits. One check per field, so a long
+        // name is one problem and reads the way every other form says it.
         fields: [
           {
             name: "projectName",
-            label: "a name",
+            label: "a project name",
             required: true,
             requiredMessage: "Give the project a name before you start it.",
-            maxLength: 120,
+            maxLength: PROJECT_NAME_MAX_LENGTH,
           },
-          { name: "summary", label: "a summary", maxLength: 2000 },
+          { name: "summary", label: "a project description", maxLength: PROJECT_SUMMARY_MAX_LENGTH },
         ],
-        // The server holds the same limits. Checked here so the planner hears
-        // about a long name on the screen that has the name field.
-        check: (values) =>
-          values.projectName.trim().length > PROJECT_NAME_MAX_LENGTH
-            ? { field: "projectName", message: `Shorten the project name to ${PROJECT_NAME_MAX_LENGTH} characters or fewer.` }
-            : values.summary.trim().length > PROJECT_SUMMARY_MAX_LENGTH
-              ? { field: "summary", message: `Shorten the description to ${PROJECT_SUMMARY_MAX_LENGTH.toLocaleString("en-US")} characters or fewer.` }
-              : null,
         render: (flow) => (
           <>
             <GuidedFlowRow
