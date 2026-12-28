@@ -364,7 +364,7 @@ function describeRtpExportComposition(
 
   const excluded = DEFAULT_RTP_EXPORT_SECTION_KEYS.filter((key) => !enabledSectionKeys.includes(key));
   if (excluded.length === 0) return "Every section of the plan is included.";
-  return `Not in this document: ${excluded.map(rtpSectionTitle).join(", ")}.`;
+  return `Not in this document: ${excluded.map((key) => rtpSectionTitle(key)).join(", ")}.`;
 }
 
 function buildRtpPacketScanSummary(input: {
@@ -376,7 +376,7 @@ function buildRtpPacketScanSummary(input: {
   campaigns: RtpExportCampaign[];
 }): string {
   const { enabledSectionKeys, composition, stats, chapters, linkedProjects, campaigns } = input;
-  const visibleSections = enabledSectionKeys.map(rtpSectionTitle).join(" · ");
+  const visibleSections = enabledSectionKeys.map((key) => rtpSectionTitle(key)).join(" · ");
 
   return `
   <section aria-label="At a glance">
