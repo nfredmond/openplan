@@ -41,11 +41,13 @@ const projectSections = (reportType: "analysis_summary" | "project_status") =>
     id: `s${index}`, section_key: section.sectionKey, title: section.title, enabled: true, sort_order: section.sortOrder, config_json: {},
   }));
 
-function campaignReport(overrides: Partial<CampaignReportGenerationData> = {}, items: ReportEngagementItemRecord[] = ITEMS): Document {
+function campaignReport(overrides: Partial<CampaignReportGenerationData> = {}, items: ReportEngagementItemRecord[] = ITEMS, categories = CATEGORIES,
+  hotspots: CampaignReportGenerationData["engagement"]["hotspots"] = null): Document {
   const engagement = buildReportEngagementSummary({
     campaign: { id: "campaign-1", title: "Safer crossings", summary: "Where do crossings feel unsafe?", status: "active", engagement_type: "map_feedback", share_token: null, updated_at: "2026-11-01T00:00:00.000Z" },
-    categories: CATEGORIES,
+    categories,
     items,
+    hotspots,
   })!;
   const html = buildCampaignReportHtml({
     report: { id: "r", title: "What we heard so far", summary: null, report_type: "analysis_summary", created_at: "2026-11-01T00:00:00.000Z" },
@@ -58,6 +60,23 @@ const text = (node: Element | null) => (node?.textContent ?? "").replace(/\s+/g,
 const sectionIds = (doc: Document) => [...doc.querySelectorAll("main > section")].map((section) => section.id);
 
 describe("a campaign report holding a project's sections", () => {
+  it("explains approved staff notes, counts every category and never prints the note", () => {
+    const topics = ["Safety", "Noise", "Walking", "Freight", "Trucks"].map(label => ({ ...CATEGORIES[0], label, id: label }));
+    const doc = campaignReport({}, [
+      ...topics.map(({ id }) => item(id, "approved", "More crossings.", { category_id: id })),
+      item("note", "approved", "Staff only text", { category_id: "Safety", source_type: "internal" }),
+    ], topics);
+    const heard = text(doc.querySelector("#engagement_summary"));
+    expect(heard).toContain("5 approved comments.");
+    expect(heard).toContain("1 approved staff note is not printed.");
+    expect(heard).not.toContain("Staff only text");
+    expect(heard).toMatch(/Categories.*Trucks.*1 approved/);
+    expect(heard).not.toContain("Top categories");
+    const staffOnly = text(campaignReport({}, [item("x", "approved", "Hidden", { source_type: "internal" })]).body);
+    expect(staffOnly).not.toContain("No comments have been approved yet.");
+    expect(staffOnly).toContain("1 approved staff note is not printed.");
+  });
+
   it("prints the approved comments under their categories, after the overview", () => {
     const doc = campaignReport();
     expect(sectionIds(doc)).toEqual(["project_overview", "engagement_summary", "methods_assumptions"]);

@@ -2112,9 +2112,15 @@ function sectionMarkup(sectionKey: string, data: ReportGenerationData): string {
 function engagementApprovedCommentsMarkup(data: EngagementMarkupContext): string {
   const approved = data.engagement?.approvedComments;
   if (!approved) return "";
+  const staff = approved.staffNoteCount ?? 0;
+  const other = (data.engagement?.counts.moderationQueue.approvedCount ?? 0) - approved.total - staff;
+  const excluded = [
+    staff ? `${plural(staff, "approved staff note is", "approved staff notes are")} not printed.` : "",
+    other > 0 ? `${plural(other, "approved item has", "approved items have")} no public comment text available for this list.` : "",
+  ].filter(Boolean).join(" ");
   if (approved.total === 0) {
     return `<h3 class="block-title">Approved comments</h3>
-    <p class="empty">No comments have been approved yet.</p>`;
+    <p class="empty">${excluded || "No comments have been approved yet."}</p>`;
   }
 
   const count =
@@ -2122,7 +2128,7 @@ function engagementApprovedCommentsMarkup(data: EngagementMarkupContext): string
       ? `The newest ${approved.printed} of ${approved.total} approved comments. Open the campaign to read the rest.`
       : `${plural(approved.total, "approved comment", "approved comments")}.`;
   return `<h3 class="block-title">Approved comments</h3>
-    <p class="meta">${esc(count)}</p>
+    <p>${esc(count)}${excluded ? ` ${esc(excluded)}` : ""}</p>
     ${approved.groups
       .map(
         // The category's own total stays beside the number printed, so a
@@ -2157,13 +2163,10 @@ function engagementSummaryMarkup(data: EngagementMarkupContext): string {
     }
 
     const { campaign, counts } = data.engagement;
-    const topCategories = counts.categoryCounts
-      .filter((category) => category.categoryId !== null && category.count > 0)
-      .slice(0, 4);
-    const topSources = [...counts.sourceSummaries]
+    const categories = counts.categoryCounts.filter(category => category.categoryId !== null && category.count > 0);
+    const sources = [...counts.sourceSummaries]
       .filter((source) => source.count > 0)
-      .sort((left, right) => right.count - left.count)
-      .slice(0, 4);
+      .sort((left, right) => right.count - left.count);
 
     return `<div class="two-col">
       <div>
@@ -2207,15 +2210,15 @@ function engagementSummaryMarkup(data: EngagementMarkupContext): string {
     ${engagementHandoffMarkup(data)}
     <div class="two-col" style="margin-top: 18px;">
       <div>
-        <h3>Top categories</h3>
+        <h3>Categories</h3>
         ${
-          topCategories.length > 0
-            ? `<ul class="record-list">${topCategories
+          categories.length > 0
+            ? `<ul class="record-list">${categories
                 .map(
                   (category) => `<li>
                     <strong>${esc(category.label)}</strong>
                     <p>${category.description ? esc(category.description) : "No description recorded."}</p>
-                    <span class="meta">${category.count} items • ${category.flaggedCount} flagged • ${category.pendingCount} pending</span>
+                    <span class="meta">${category.count} total • ${category.approvedCount} approved • ${category.flaggedCount} flagged • ${category.pendingCount} pending</span>
                   </li>`
                 )
                 .join("")}</ul>`
@@ -2225,8 +2228,8 @@ function engagementSummaryMarkup(data: EngagementMarkupContext): string {
       <div>
         <h3>Source mix</h3>
         ${
-          topSources.length > 0
-            ? `<ul class="record-list">${topSources
+          sources.length > 0
+            ? `<ul class="record-list">${sources
                 .map(
                   (source) => `<li>
                     <strong>${esc(titleize(source.sourceType))}</strong>
