@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Save, Settings2 } from "lucide-react";
+import { ProgramProjectPicker } from "@/components/programs/program-project-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -34,6 +35,7 @@ type ProgramDetailControlsProps = {
     adoption_target_at: string | null;
   };
   projects: ProjectOption[];
+  projectsUnreadable: boolean;
   plans: RecordOption[];
   reports: RecordOption[];
   engagementCampaigns: RecordOption[];
@@ -43,6 +45,8 @@ type ProgramDetailControlsProps = {
     engagementCampaigns: string[];
     relatedProjects: string[];
   };
+  /** The program's links could not be read, so `selectedLinks` is empty rather than true. */
+  linksUnreadable: boolean;
 };
 
 function toLocalDateTimeValue(value: string | null | undefined): string {
@@ -64,6 +68,13 @@ function fromLocalDateTimeValue(value: string): string | null {
   return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
 }
 
+/** The kinds of link this form edits. The picker saves projects on its own. */
+const LINK_KINDS = ["plan", "report", "engagement_campaign"] as const;
+type LinkKind = (typeof LINK_KINDS)[number];
+
+const sameIds = (left: string[], right: string[]) =>
+  left.length === right.length && left.every((id) => right.includes(id));
+
 function readSelectedIds(event: React.ChangeEvent<HTMLSelectElement>) {
   return Array.from(event.target.selectedOptions).map((option) => option.value);
 }
@@ -71,10 +82,12 @@ function readSelectedIds(event: React.ChangeEvent<HTMLSelectElement>) {
 export function ProgramDetailControls({
   program,
   projects,
+  projectsUnreadable,
   plans,
   reports,
   engagementCampaigns,
   selectedLinks,
+  linksUnreadable,
 }: ProgramDetailControlsProps) {
   const router = useRouter();
   const [title, setTitle] = useState(program.title);
@@ -90,15 +103,26 @@ export function ProgramDetailControls({
   const [fiscalYearEnd, setFiscalYearEnd] = useState(program.fiscal_year_end ? String(program.fiscal_year_end) : "");
   const [nominationDueAt, setNominationDueAt] = useState(toLocalDateTimeValue(program.nomination_due_at));
   const [adoptionTargetAt, setAdoptionTargetAt] = useState(toLocalDateTimeValue(program.adoption_target_at));
-  const [linkedPlanIds, setLinkedPlanIds] = useState<string[]>(selectedLinks.plans);
-  const [linkedReportIds, setLinkedReportIds] = useState<string[]>(selectedLinks.reports);
-  const [linkedCampaignIds, setLinkedCampaignIds] = useState<string[]>(selectedLinks.engagementCampaigns);
-  const [linkedProjectIds, setLinkedProjectIds] = useState<string[]>(selectedLinks.relatedProjects);
+  const [links, setLinks] = useState<Record<LinkKind, string[]>>({
+    plan: selectedLinks.plans,
+    report: selectedLinks.reports,
+    engagement_campaign: selectedLinks.engagementCampaigns,
+  });
+  const [savedLinks, setSavedLinks] = useState(links);
   const [isSaving, setIsSaving] = useState(false);
+  const [isRefreshing, startRefresh] = useTransition();
   const [error, setError] = useState<string | null>(null);
+
+  function chooseLinks(kind: LinkKind, event: React.ChangeEvent<HTMLSelectElement>) {
+    const ids = readSelectedIds(event);
+    setLinks((current) => ({ ...current, [kind]: ids }));
+  }
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    // Only the kinds changed here are sent, so links another person saved since
+    // this page loaded stay in the program.
+    const changedKinds = LINK_KINDS.filter((kind) => !sameIds(links[kind], savedLinks[kind]));
     setError(null);
     setIsSaving(true);
 
@@ -118,14 +142,12 @@ export function ProgramDetailControls({
           fiscalYearEnd: fiscalYearEnd ? Number(fiscalYearEnd) : null,
           nominationDueAt: fromLocalDateTimeValue(nominationDueAt),
           adoptionTargetAt: fromLocalDateTimeValue(adoptionTargetAt),
-          links: [
-            ...linkedPlanIds.map((linkedId) => ({ linkType: "plan", linkedId })),
-            ...linkedReportIds.map((linkedId) => ({ linkType: "report", linkedId })),
-            ...linkedCampaignIds.map((linkedId) => ({ linkType: "engagement_campaign", linkedId })),
-            ...linkedProjectIds
-              .filter((linkedId) => linkedId !== projectId)
-              .map((linkedId) => ({ linkType: "project_record", linkedId })),
-          ],
+          ...(changedKinds.length > 0
+            ? {
+                replaceLinkTypes: changedKinds,
+                links: changedKinds.flatMap((kind) => links[kind].map((linkedId) => ({ linkType: kind, linkedId }))),
+              }
+            : {}),
         }),
       });
 
@@ -134,7 +156,8 @@ export function ProgramDetailControls({
         throw new Error(payload.error || "Failed to update program");
       }
 
-      router.refresh();
+      setSavedLinks(links);
+      startRefresh(() => router.refresh());
     } catch (submitError) {
       setError(submitError instanceof Error ? submitError.message : "Failed to update program");
     } finally {
@@ -143,269 +166,270 @@ export function ProgramDetailControls({
   }
 
   return (
-    <article className="module-section-surface">
-      <div className="module-section-header">
-        <div className="module-section-heading">
-          <h2 className="module-section-title">Program details and links</h2>
-          <p className="module-section-description">
-            Update cycle details and linked records for program readiness.
-          </p>
-        </div>
-        <span className="flex h-11 w-11 items-center justify-center rounded-[0.5rem] bg-sky-500/12 text-sky-700 dark:text-sky-300">
-          <Settings2 className="h-5 w-5" />
-        </span>
-      </div>
+    <div className="space-y-6">
+      <ProgramProjectPicker
+        programId={program.id}
+        primaryProjectId={program.project_id}
+        projects={projects}
+        linkedProjectIds={selectedLinks.relatedProjects}
+        unreadable={projectsUnreadable || linksUnreadable}
+        busy={isSaving || isRefreshing}
+        onSaved={() => startRefresh(() => router.refresh())}
+      />
 
-      <form className="mt-5 space-y-4" onSubmit={handleSubmit}>
-        <div className="space-y-1.5">
-          <label htmlFor="program-control-title" className="text-compact font-semibold">
-            Title
-          </label>
-          <Input id="program-control-title" value={title} onChange={(event) => setTitle(event.target.value)} required />
+      <article className="module-section-surface">
+        <div className="module-section-header">
+          <div className="module-section-heading">
+            <h2 className="module-section-title">Program details and links</h2>
+            <p className="module-section-description">
+              Update cycle details and linked records for program readiness.
+            </p>
+          </div>
+          <span className="flex h-11 w-11 items-center justify-center rounded-[0.5rem] bg-sky-500/12 text-sky-700 dark:text-sky-300">
+            <Settings2 className="h-5 w-5" />
+          </span>
         </div>
 
-        <div className="grid gap-4 md:grid-cols-2">
+        <form className="mt-5 space-y-4" onSubmit={handleSubmit}>
           <div className="space-y-1.5">
-            <label htmlFor="program-control-cycle" className="text-compact font-semibold">
-              Cycle label
+            <label htmlFor="program-control-title" className="text-compact font-semibold">
+              Title
             </label>
-            <Input id="program-control-cycle" value={cycleName} onChange={(event) => setCycleName(event.target.value)} required />
+            <Input id="program-control-title" value={title} onChange={(event) => setTitle(event.target.value)} required />
+          </div>
+
+          <div className="grid gap-4 md:grid-cols-2">
+            <div className="space-y-1.5">
+              <label htmlFor="program-control-cycle" className="text-compact font-semibold">
+                Cycle label
+              </label>
+              <Input id="program-control-cycle" value={cycleName} onChange={(event) => setCycleName(event.target.value)} required />
+            </div>
+
+            <div className="space-y-1.5">
+              <label htmlFor="program-control-sponsor" className="text-compact font-semibold">
+                Sponsor agency
+              </label>
+              <Input
+                id="program-control-sponsor"
+                value={sponsorAgency}
+                onChange={(event) => setSponsorAgency(event.target.value)}
+                placeholder="Agency or MPO lead"
+              />
+            </div>
+          </div>
+
+          <div className="grid gap-4 md:grid-cols-2">
+            <div className="space-y-1.5">
+              <label htmlFor="program-control-status" className="text-compact font-semibold">
+                Status
+              </label>
+              <select
+                id="program-control-status"
+                className="flex h-11 w-full rounded-xl border border-input bg-background px-3.5 text-sm shadow-xs transition-[color,box-shadow,border-color] outline-none focus-visible:border-[color:var(--focus-ring-light)] focus-visible:ring-3 focus-visible:ring-[color:var(--focus-ring-light)]/35"
+                value={status}
+                onChange={(event) => setStatus(event.target.value)}
+              >
+                {PROGRAM_STATUS_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <label htmlFor="program-control-type" className="text-compact font-semibold">
+                Program type
+              </label>
+              <select
+                id="program-control-type"
+                className="flex h-11 w-full rounded-xl border border-input bg-background px-3.5 text-sm shadow-xs transition-[color,box-shadow,border-color] outline-none focus-visible:border-[color:var(--focus-ring-light)] focus-visible:ring-3 focus-visible:ring-[color:var(--focus-ring-light)]/35"
+                value={programType}
+                onChange={(event) => setProgramType(event.target.value)}
+              >
+                {PROGRAM_TYPE_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
 
           <div className="space-y-1.5">
-            <label htmlFor="program-control-sponsor" className="text-compact font-semibold">
-              Sponsor agency
-            </label>
-            <Input
-              id="program-control-sponsor"
-              value={sponsorAgency}
-              onChange={(event) => setSponsorAgency(event.target.value)}
-              placeholder="Agency or MPO lead"
-            />
-          </div>
-        </div>
-
-        <div className="grid gap-4 md:grid-cols-2">
-          <div className="space-y-1.5">
-            <label htmlFor="program-control-status" className="text-compact font-semibold">
-              Status
+            <label htmlFor="program-control-project" className="text-compact font-semibold">
+              Primary project
             </label>
             <select
-              id="program-control-status"
+              id="program-control-project"
               className="flex h-11 w-full rounded-xl border border-input bg-background px-3.5 text-sm shadow-xs transition-[color,box-shadow,border-color] outline-none focus-visible:border-[color:var(--focus-ring-light)] focus-visible:ring-3 focus-visible:ring-[color:var(--focus-ring-light)]/35"
-              value={status}
-              onChange={(event) => setStatus(event.target.value)}
+              value={projectId}
+              onChange={(event) => setProjectId(event.target.value)}
             >
-              {PROGRAM_STATUS_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
+              <option value="">No primary project</option>
+              {projects.map((projectOption) => (
+                <option key={projectOption.id} value={projectOption.id}>
+                  {projectOption.name}
                 </option>
               ))}
             </select>
           </div>
 
-          <div className="space-y-1.5">
-            <label htmlFor="program-control-type" className="text-compact font-semibold">
-              Program type
-            </label>
-            <select
-              id="program-control-type"
-              className="flex h-11 w-full rounded-xl border border-input bg-background px-3.5 text-sm shadow-xs transition-[color,box-shadow,border-color] outline-none focus-visible:border-[color:var(--focus-ring-light)] focus-visible:ring-3 focus-visible:ring-[color:var(--focus-ring-light)]/35"
-              value={programType}
-              onChange={(event) => setProgramType(event.target.value)}
-            >
-              {PROGRAM_TYPE_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
+          <div className="grid gap-4 md:grid-cols-2">
+            <div className="space-y-1.5">
+              <label htmlFor="program-control-fy-start" className="text-compact font-semibold">
+                Fiscal year start
+              </label>
+              <Input
+                id="program-control-fy-start"
+                type="number"
+                min={2000}
+                max={2300}
+                value={fiscalYearStart}
+                onChange={(event) => setFiscalYearStart(event.target.value)}
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label htmlFor="program-control-fy-end" className="text-compact font-semibold">
+                Fiscal year end
+              </label>
+              <Input
+                id="program-control-fy-end"
+                type="number"
+                min={2000}
+                max={2300}
+                value={fiscalYearEnd}
+                onChange={(event) => setFiscalYearEnd(event.target.value)}
+              />
+            </div>
           </div>
-        </div>
 
-        <div className="space-y-1.5">
-          <label htmlFor="program-control-project" className="text-compact font-semibold">
-            Primary project
-          </label>
-          <select
-            id="program-control-project"
-            className="flex h-11 w-full rounded-xl border border-input bg-background px-3.5 text-sm shadow-xs transition-[color,box-shadow,border-color] outline-none focus-visible:border-[color:var(--focus-ring-light)] focus-visible:ring-3 focus-visible:ring-[color:var(--focus-ring-light)]/35"
-            value={projectId}
-            onChange={(event) => setProjectId(event.target.value)}
-          >
-            <option value="">No primary project</option>
-            {projects.map((projectOption) => (
-              <option key={projectOption.id} value={projectOption.id}>
-                {projectOption.name}
-              </option>
-            ))}
-          </select>
-        </div>
+          <div className="grid gap-4 md:grid-cols-2">
+            <div className="space-y-1.5">
+              <label htmlFor="program-control-nomination" className="text-compact font-semibold">
+                Nomination due
+              </label>
+              <Input
+                id="program-control-nomination"
+                type="datetime-local"
+                value={nominationDueAt}
+                onChange={(event) => setNominationDueAt(event.target.value)}
+              />
+            </div>
 
-        <div className="grid gap-4 md:grid-cols-2">
+            <div className="space-y-1.5">
+              <label htmlFor="program-control-adoption" className="text-compact font-semibold">
+                Adoption target
+              </label>
+              <Input
+                id="program-control-adoption"
+                type="datetime-local"
+                value={adoptionTargetAt}
+                onChange={(event) => setAdoptionTargetAt(event.target.value)}
+              />
+            </div>
+          </div>
+
           <div className="space-y-1.5">
-            <label htmlFor="program-control-fy-start" className="text-compact font-semibold">
-              Fiscal year start
+            <label htmlFor="program-control-summary" className="text-compact font-semibold">
+              Summary
             </label>
-            <Input
-              id="program-control-fy-start"
-              type="number"
-              min={2000}
-              max={2300}
-              value={fiscalYearStart}
-              onChange={(event) => setFiscalYearStart(event.target.value)}
+            <Textarea
+              id="program-control-summary"
+              rows={4}
+              value={summary}
+              onChange={(event) => setSummary(event.target.value)}
+              placeholder="Capture the package intent, cycle posture, and missing evidence plainly."
             />
           </div>
 
-          <div className="space-y-1.5">
-            <label htmlFor="program-control-fy-end" className="text-compact font-semibold">
-              Fiscal year end
-            </label>
-            <Input
-              id="program-control-fy-end"
-              type="number"
-              min={2000}
-              max={2300}
-              value={fiscalYearEnd}
-              onChange={(event) => setFiscalYearEnd(event.target.value)}
-            />
-          </div>
-        </div>
+          {linksUnreadable ? (
+            <p className="text-sm text-muted-foreground">
+              The linked items could not be read. Saving leaves them as they are.
+            </p>
+          ) : (
+            <>
+              <div className="grid gap-4 lg:grid-cols-2">
+                <div className="space-y-1.5">
+                  <label htmlFor="program-control-plans" className="text-compact font-semibold">
+                    Linked plans
+                  </label>
+                  <select
+                    id="program-control-plans"
+                    multiple
+                    value={links.plan}
+                    onChange={(event) => chooseLinks("plan", event)}
+                    className="min-h-32 w-full rounded-xl border border-input bg-background px-3.5 py-3 text-sm shadow-xs outline-none focus-visible:border-[color:var(--focus-ring-light)] focus-visible:ring-3 focus-visible:ring-[color:var(--focus-ring-light)]/35"
+                  >
+                    {plans.map((option) => (
+                      <option key={option.id} value={option.id}>
+                        {option.title}
+                      </option>
+                    ))}
+                  </select>
+                </div>
 
-        <div className="grid gap-4 md:grid-cols-2">
-          <div className="space-y-1.5">
-            <label htmlFor="program-control-nomination" className="text-compact font-semibold">
-              Nomination due
-            </label>
-            <Input
-              id="program-control-nomination"
-              type="datetime-local"
-              value={nominationDueAt}
-              onChange={(event) => setNominationDueAt(event.target.value)}
-            />
-          </div>
+                <div className="space-y-1.5">
+                  <label htmlFor="program-control-reports" className="text-compact font-semibold">
+                    Linked reports
+                  </label>
+                  <select
+                    id="program-control-reports"
+                    multiple
+                    value={links.report}
+                    onChange={(event) => chooseLinks("report", event)}
+                    className="min-h-32 w-full rounded-xl border border-input bg-background px-3.5 py-3 text-sm shadow-xs outline-none focus-visible:border-[color:var(--focus-ring-light)] focus-visible:ring-3 focus-visible:ring-[color:var(--focus-ring-light)]/35"
+                  >
+                    {reports.map((option) => (
+                      <option key={option.id} value={option.id}>
+                        {option.title}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
 
-          <div className="space-y-1.5">
-            <label htmlFor="program-control-adoption" className="text-compact font-semibold">
-              Adoption target
-            </label>
-            <Input
-              id="program-control-adoption"
-              type="datetime-local"
-              value={adoptionTargetAt}
-              onChange={(event) => setAdoptionTargetAt(event.target.value)}
-            />
-          </div>
-        </div>
+              <div className="grid gap-4 lg:grid-cols-2">
+                <div className="space-y-1.5">
+                  <label htmlFor="program-control-campaigns" className="text-compact font-semibold">
+                    Linked engagement campaigns
+                  </label>
+                  <select
+                    id="program-control-campaigns"
+                    multiple
+                    value={links.engagement_campaign}
+                    onChange={(event) => chooseLinks("engagement_campaign", event)}
+                    className="min-h-32 w-full rounded-xl border border-input bg-background px-3.5 py-3 text-sm shadow-xs outline-none focus-visible:border-[color:var(--focus-ring-light)] focus-visible:ring-3 focus-visible:ring-[color:var(--focus-ring-light)]/35"
+                  >
+                    {engagementCampaigns.map((option) => (
+                      <option key={option.id} value={option.id}>
+                        {option.title}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
 
-        <div className="space-y-1.5">
-          <label htmlFor="program-control-summary" className="text-compact font-semibold">
-            Summary
-          </label>
-          <Textarea
-            id="program-control-summary"
-            rows={4}
-            value={summary}
-            onChange={(event) => setSummary(event.target.value)}
-            placeholder="Capture the package intent, cycle posture, and missing evidence plainly."
-          />
-        </div>
+              <p className="text-xs text-muted-foreground">
+                Hold Command or Ctrl to select more than one.
+              </p>
+            </>
+          )}
 
-        <div className="grid gap-4 lg:grid-cols-2">
-          <div className="space-y-1.5">
-            <label htmlFor="program-control-plans" className="text-compact font-semibold">
-              Linked plans
-            </label>
-            <select
-              id="program-control-plans"
-              multiple
-              value={linkedPlanIds}
-              onChange={(event) => setLinkedPlanIds(readSelectedIds(event))}
-              className="min-h-32 w-full rounded-xl border border-input bg-background px-3.5 py-3 text-sm shadow-xs outline-none focus-visible:border-[color:var(--focus-ring-light)] focus-visible:ring-3 focus-visible:ring-[color:var(--focus-ring-light)]/35"
-            >
-              {plans.map((option) => (
-                <option key={option.id} value={option.id}>
-                  {option.title}
-                </option>
-              ))}
-            </select>
-          </div>
+          {error ? (
+            <p role="alert" className="rounded-[0.5rem] border border-red-300/80 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300">
+              {error}
+            </p>
+          ) : null}
 
-          <div className="space-y-1.5">
-            <label htmlFor="program-control-reports" className="text-compact font-semibold">
-              Linked reports
-            </label>
-            <select
-              id="program-control-reports"
-              multiple
-              value={linkedReportIds}
-              onChange={(event) => setLinkedReportIds(readSelectedIds(event))}
-              className="min-h-32 w-full rounded-xl border border-input bg-background px-3.5 py-3 text-sm shadow-xs outline-none focus-visible:border-[color:var(--focus-ring-light)] focus-visible:ring-3 focus-visible:ring-[color:var(--focus-ring-light)]/35"
-            >
-              {reports.map((option) => (
-                <option key={option.id} value={option.id}>
-                  {option.title}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-
-        <div className="grid gap-4 lg:grid-cols-2">
-          <div className="space-y-1.5">
-            <label htmlFor="program-control-campaigns" className="text-compact font-semibold">
-              Linked engagement campaigns
-            </label>
-            <select
-              id="program-control-campaigns"
-              multiple
-              value={linkedCampaignIds}
-              onChange={(event) => setLinkedCampaignIds(readSelectedIds(event))}
-              className="min-h-32 w-full rounded-xl border border-input bg-background px-3.5 py-3 text-sm shadow-xs outline-none focus-visible:border-[color:var(--focus-ring-light)] focus-visible:ring-3 focus-visible:ring-[color:var(--focus-ring-light)]/35"
-            >
-              {engagementCampaigns.map((option) => (
-                <option key={option.id} value={option.id}>
-                  {option.title}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="space-y-1.5">
-            <label htmlFor="program-control-project-links" className="text-compact font-semibold">
-              Additional related projects
-            </label>
-            <select
-              id="program-control-project-links"
-              multiple
-              value={linkedProjectIds}
-              onChange={(event) => setLinkedProjectIds(readSelectedIds(event))}
-              className="min-h-32 w-full rounded-xl border border-input bg-background px-3.5 py-3 text-sm shadow-xs outline-none focus-visible:border-[color:var(--focus-ring-light)] focus-visible:ring-3 focus-visible:ring-[color:var(--focus-ring-light)]/35"
-            >
-              {projects.map((option) => (
-                <option key={option.id} value={option.id}>
-                  {option.name}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-
-        <p className="text-xs text-muted-foreground">
-          Multi-select uses platform-native controls. Hold Command/Ctrl to keep multiple linked records selected.
-        </p>
-
-        {error ? (
-          <p role="alert" className="rounded-[0.5rem] border border-red-300/80 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300">
-            {error}
-          </p>
-        ) : null}
-
-        <Button type="submit" disabled={isSaving}>
-          {isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-          Save program record
-        </Button>
-      </form>
-    </article>
+          <Button type="submit" disabled={isSaving}>
+            {isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+            Save program record
+          </Button>
+        </form>
+      </article>
+    </div>
   );
 }

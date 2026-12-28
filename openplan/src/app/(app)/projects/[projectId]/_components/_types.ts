@@ -69,6 +69,8 @@ export type TimelineItem = {
   title: string;
   description: string;
   at: string | null;
+  /** The moment stands for a day somebody named, so its time of day is not shown. */
+  dayOnly?: boolean;
   badge: string;
   tone: "info" | "success" | "warning" | "danger" | "neutral";
 };

@@ -474,6 +474,7 @@ describe("a planner can move a risk and an issue from the project page", () => {
     render(
       <ProjectRiskAndDecisionLog
         projectId={PROJECT_ID}
+        calendar={{ timeZone: "UTC", source: "utc_fallback" }}
         workspaceId={WORKSPACE_ID}
         canWrite
         assigneeRoster={{ ok: true, members: [] }}
@@ -575,6 +576,7 @@ describe("a planner can move a risk and an issue from the project page", () => {
     render(
       <ProjectRiskAndDecisionLog
         projectId={PROJECT_ID}
+        calendar={{ timeZone: "UTC", source: "utc_fallback" }}
         workspaceId={WORKSPACE_ID}
         canWrite
         assigneeRoster={{ ok: true, members: [] }}

@@ -103,6 +103,7 @@ export function buildProjectTimelineItems({
         item.notes ||
         `${titleize(item.submittal_type)}${item.agency_label ? ` · ${item.agency_label}` : ""}`,
       at: item.submitted_at || item.due_date || item.created_at,
+      dayOnly: Boolean(item.submitted_at),
       badge: `Submittal · ${titleize(item.status)}`,
       tone: toneForSubmittalStatus(item.status),
     })),
@@ -148,6 +149,7 @@ export function buildProjectTimelineItems({
       title: item.title,
       description: item.rationale,
       at: item.decided_at || item.created_at,
+      dayOnly: Boolean(item.decided_at),
       badge: `Decision · ${titleize(item.status)}`,
       tone: toneForDecision(item.status),
     })),
