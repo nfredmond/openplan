@@ -6,10 +6,8 @@ import { ProjectFundingAwardCreator } from "@/components/projects/project-fundin
 import { StatusBadge } from "@/components/ui/status-badge";
 import { projectLinkAnchorId } from "@/lib/grants/opportunity-project-link";
 import { formatFundingOpportunityDecisionLabel } from "@/lib/programs/catalog";
-import {
-  type FundingOpportunityRow,
-  formatDateTime,
-} from "@/lib/grants/page-helpers";
+import type { FundingOpportunityRow } from "@/lib/grants/page-helpers";
+import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 type AwardedOpportunity = FundingOpportunityRow & {
   program: { id: string; title: string; funding_classification: string | null } | null;
@@ -23,6 +21,7 @@ export function GrantsAwardConversionSection({
   awardCommandCallout,
   canRecordClosure = false,
   canLinkProject,
+  workspaceCalendar,
 }: {
   awardedOpportunitiesMissingRecords: AwardedOpportunity[];
   awardConversionOpportunity: AwardedOpportunity | null;
@@ -32,6 +31,8 @@ export function GrantsAwardConversionSection({
   canRecordClosure?: boolean;
   /** May write grants (programs.write). Only then does the opportunity's card have a project link to go to. */
   canLinkProject: boolean;
+  /** Null when the workspace calendar could not be read. Times then say UTC. */
+  workspaceCalendar: WorkspaceCalendar | null;
 }) {
   return (
     <article id="grants-award-conversion-lane" className="module-section-surface">
@@ -106,7 +107,7 @@ export function GrantsAwardConversionSection({
                 </div>
 
                 <div className="mt-3 flex flex-wrap gap-2 text-sm text-muted-foreground">
-                  <span className="module-inline-item">Updated {formatDateTime(opportunity.updated_at)}</span>
+                  <span className="module-inline-item">Updated {formatWorkspaceRecordTime(opportunity.updated_at, workspaceCalendar)}</span>
                   <span className="module-inline-item">Decision {formatFundingOpportunityDecisionLabel(opportunity.decision_state)}</span>
                   <span className="module-inline-item">Agency {opportunity.agency_name ?? "Not set"}</span>
                 </div>

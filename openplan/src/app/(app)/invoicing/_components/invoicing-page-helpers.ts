@@ -139,13 +139,6 @@ export function formatCurrency(value: number): string {
   return formatMoney(value, { precision: "cents" });
 }
 
-export function formatDateTime(value: string | null | undefined): string {
-  if (!value) return "N/A";
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return "N/A";
-  return parsed.toLocaleString("en-US");
-}
-
 /**
  * Compatibility re-export for the invoicing lanes, which import their helpers
  * from this one module. Point them at `@/lib/supabase/pending-schema` and delete
