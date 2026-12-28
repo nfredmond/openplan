@@ -469,7 +469,7 @@ describe("/api/funding-opportunities/[opportunityId]/narrative-draft — today's
         id: DRAFT_ID,
         opportunity_id: OPPORTUNITY_ID,
         draft_markdown: "Drafted narrative paragraphs.",
-        model: "claude-opus-5-5",
+        model: "claude-opus-5-6",
         source: "ai",
         created_at: "2026-10-11T00:00:00.000Z",
       },
