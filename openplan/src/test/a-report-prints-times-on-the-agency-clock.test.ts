@@ -70,10 +70,7 @@ describe("a project status report for an agency on Central time", () => {
         meetings: { count: 1, latestTitle: "Downtown business owners", latestAt: MEETING },
       },
     });
-    // The project-record snapshot is one of the blocks after the appendix heading.
-    const appendix = text(
-      [...doc.querySelectorAll("#records-appendix ~ section")].find((section) => text(section.querySelector("h2")) === "Project records provenance") ?? null
-    );
+    const appendix = text(doc.querySelector("#records-appendix"));
     expect(appendix).toMatch(/Latest: Build the north side first • Jul 14, 2026(?!,)/);
     expect(appendix).toContain("Latest: Downtown business owners • Oct 8, 2026, 18:30 CDT");
   });

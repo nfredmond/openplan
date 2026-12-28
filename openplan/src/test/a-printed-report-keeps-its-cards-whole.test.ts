@@ -5,7 +5,7 @@
  * jsdom lays nothing out, so this checks the next best thing: that the real
  * markup of a status report is matched by the rules that keep it whole.
  */
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createDefaultReportSections } from "@/lib/reports/catalog";
 import { buildReportHtml, type ReportGenerationData } from "@/lib/reports/html";
 import { safetyReportData } from "./fixtures/grants/safety-exports";
@@ -81,9 +81,22 @@ describe("a printed project status report", () => {
     }
   });
 
+  afterEach(() => vi.unstubAllEnvs());
+
+  it.each(["project_status", "board_packet"] as const)("keeps checksums and links in one short %s file note", (kind) => {
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://plans.example.gov");
+    const doc = statusReport(kind);
+    const note = doc.querySelector("#records-appendix")!;
+    expect(note.textContent).toContain("a".repeat(64));
+    expect(note.querySelector("a[href*='#project-meetings']")).toBeTruthy();
+    expect(note.querySelector("a[href*='#project-governance']")).toBeTruthy();
+    expect(doc.body.textContent).not.toMatch(/Payload schema|internal actor identifier|registered for this cell|Legacy study-place context|No crash acquisition|operator control profile/);
+    expect(note.querySelectorAll(".metric-card, .run-card")).toHaveLength(0);
+  });
+
   it("forces no new page, so no page is left nearly empty ahead of the appendix", () => {
     const doc = statusReport();
-    expect(doc.querySelector("#records-appendix h2")?.textContent).toBe("Appendix: OpenPlan records behind this report");
+    expect(doc.querySelector("#records-appendix h2")?.textContent).toBe("How this file was made");
     expect(selectorsWith(doc, /break-(before|after):\s*(page|always)/)).toEqual([]);
     expect(doc.documentElement.outerHTML).not.toMatch(/page-break-(before|after):\s*always/);
   });

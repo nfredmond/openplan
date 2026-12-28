@@ -2803,7 +2803,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
     );
     expect(metadata?.htmlContent).toContain("Worst matched facility APE 237.62% exceeds the 50% claim-grade threshold.");
     expect(metadata?.htmlContent).toContain("Observed count validation");
-    expect(metadata?.htmlContent).toContain("Modeling claim posture");
+    expect(metadata?.htmlContent).toContain("Model evidence:");
     expect(metadata?.htmlContent).toContain("not describe it as a validated behavioral forecast or certified calibration");
     expectProvenanceLanguageOnly(metadata?.htmlContent);
   });
@@ -2998,7 +2998,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
               },
             },
           }),
-          htmlContent: expect.stringContaining("Project records provenance"),
+          htmlContent: expect.stringContaining("Project records"),
         }),
       })
     );
@@ -3100,7 +3100,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
     // It says which document it is …
     // `esc()` turns the apostrophe into `&#39;`, so the assertion is split
     // rather than written as prose that never appears in the output.
-    expect(html).toContain("Composed from this report");
+    expect(html).toContain("This report has its own section selection");
     expect(html).toContain("own section selection");
     expect(html).not.toContain("whole-plan export");
     // … names what it left out, because a reader cannot see an omission …
@@ -3870,7 +3870,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
               }),
             }),
           }),
-          htmlContent: expect.stringContaining("Governance and stage-gate provenance"),
+          htmlContent: expect.stringContaining("Project review"),
         }),
       })
     );
@@ -3878,14 +3878,14 @@ describe("POST /api/reports/[reportId]/generate", () => {
     const generatedArtifact = artifactsInsertMock.mock.calls.at(-1)?.[0];
     const generatedHtml = generatedArtifact?.metadata_json?.htmlContent;
 
-    expect(generatedHtml).toContain("Evidence chain summary");
+    expect(generatedHtml).toContain("How this file was made");
     // Names, not stored ids (KI-2026-11-14-304): the template, the gate and the missing artifact.
     expect(generatedHtml).toContain("California Stage-Gate Scaffold");
     expect(generatedHtml).not.toContain("ca_stage_gates_v0_1");
     expect(generatedHtml).toContain("1 pass");
-    expect(generatedHtml).toContain("1 hold");
+    expect(generatedHtml).toContain("1 on hold");
     expect(generatedHtml).toContain("Civil rights plan is still missing.");
-    expect(generatedHtml).toContain("Missing artifacts: Civil rights/DBE/ADA/Title VI compliance plan.");
+    expect(generatedHtml).toContain("Missing records: Civil rights/DBE/ADA/Title VI compliance plan.");
     expect(generatedHtml).toContain("Agreements, Procurement, and Civil Rights Setup");
     expect(generatedHtml).not.toContain("G02_AGREEMENTS_PROCUREMENT_CIVIL_RIGHTS");
     expect(generatedHtml).toContain('href="https://plans.example.gov/projects/44444444-4444-4444-8444-444444444444#project-governance');
@@ -5364,10 +5364,10 @@ describe("POST /api/reports/[reportId]/generate", () => {
     });
     const { payloadSha256, ...material } = readiness;
     expect(payloadSha256, "Pending custody hashes its actual disclosed read state").toBe(createHash("sha256").update(canonicalizeActionPayload(material)).digest("hex"));
-    expect(contextText, "Actual HTML discloses schema-pending jurisdiction").toContain("SCHEMA-PENDING");
-    expect(contextText, "Actual HTML retains truthful pending disclosure").toContain(String(readiness.disclosure));
+    expect(contextText, "Actual HTML discloses schema-pending jurisdiction").toContain("project jurisdiction could not be read");
+    expect(contextText, "Actual HTML retains truthful pending disclosure").toContain("adopting authority, legal requirements and local support remain unknown");
     expect(contextText, "Actual HTML prints pending payload hash").toContain(String(payloadSha256));
-    expect(contextText, "Actual HTML prints pending schema identity").toContain(String(readiness.schema));
+    expect(contextText, "The schema identity stays in metadata").not.toContain(String(readiness.schema));
     expect(contextText, "Pending HTML never substitutes an unset or unresolved declaration").not.toMatch(/No separate declaration|explicitly unresolved|Legacy study-place context|Human-declared project context/);
     expect(source.projectGeographyReadState, "Custody retains readable study geography").toBe("ok");
     expect(html, "Actual report retains readable study boundary").toContain("Uploaded study boundary");

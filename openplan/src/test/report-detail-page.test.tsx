@@ -2184,7 +2184,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
       screen.getByText(/Snapshot Draft · 7 ready \/ 12 items/i)
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/Downtown alternatives: 3\/28\/2026.*3\/28\/2026/i)
+      screen.getByText(/Downtown alternatives: Mar 28, 2026.*Mar 28, 2026/i)
     ).toBeInTheDocument();
     expect(
       screen.getByText(/Deliverables: 2 -> 3\./i)
@@ -2233,7 +2233,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     await renderReport("packet");
 
     expect(screen.queryByText(/^Not yet$/i)).not.toBeInTheDocument();
-    expect(screen.getAllByText(/3\/28\/2026/i).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Mar 28, 2026/i).length).toBeGreaterThan(0);
   });
 
   it("reads the live gate board for this report's project, not the whole workspace", async () => {

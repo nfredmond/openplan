@@ -464,24 +464,29 @@ function listMarkup(items: ProjectItem[], emptyMessage: string): string {
     .join("")}</ul>`;
 }
 
-function jurisdictionReadinessMarkup(payload: ReportGenerationData["jurisdictionReadiness"]): string {
+function jurisdictionReadinessMarkup(payload: ReportGenerationData["jurisdictionReadiness"], nested = false): string {
   if (!payload) return "";
 
   if (payload.schema === "openplan.report-project-jurisdiction-schema-pending.v1") {
-    return `<section id="project-jurisdiction-context"><h2>Project jurisdiction context</h2><p>${esc(payload.disclosure)}</p>
-      <p>Project revision: ${esc(payload.projectRevision ?? "Unavailable")}. Readiness payload SHA-256: ${esc(payload.payloadSha256)}.</p>
-      <p>Payload schema: ${esc(payload.schema)}. Scope: ${esc(payload.scope.replace(/_/g, " "))}. Registry SHA-256: ${esc(payload.registrySha256)}. Study geography read state: ${esc(payload.studyAreaReadState)}.</p></section>`;
+    return `<div id="project-jurisdiction-context"><h3>Project jurisdiction</h3>
+      <p>The project jurisdiction could not be read. The adopting authority, legal requirements and local support remain unknown.</p>
+      <p>Study area: ${esc(payload.studyAreaReadState)}. Project revision: ${esc(payload.projectRevision ?? "Unavailable")}.</p>
+      <p>Jurisdiction record SHA-256: ${esc(payload.payloadSha256)}. Registry SHA-256: ${esc(payload.registrySha256)}.</p></div>`;
   }
 
-  if (payload.schema === "openplan.project-jurisdiction-readiness-response.v2" || payload.schema === "openplan.project-jurisdiction-readiness-export.v3" || payload.schema === "openplan.project-jurisdiction-readiness-export.v4") {
-    return `<section id="project-jurisdiction-context"><h2>Project jurisdiction context</h2><p>${esc(payload.disclosure)}</p>
-      <p>${"projectRevision" in payload ? `Project revision: ${esc(payload.projectRevision ?? "Unavailable")}.` : "Jurisdiction context and registry inputs; project evidence revision is recorded separately."} Readiness payload SHA-256: ${esc(payload.payloadSha256)}. Study geometry retains its own identity and coordinates.</p>
-      ${(payload.schema === "openplan.project-jurisdiction-readiness-export.v3" || payload.schema === "openplan.project-jurisdiction-readiness-export.v4") ? `<p>Payload schema: ${esc(payload.schema)}. Scope: ${esc(payload.scope.replace(/_/g, " "))}. Registry: ${esc(payload.registryVersion)}; SHA-256: ${esc(payload.registrySha256)}. ${esc(payload.attribution)} Recorded at: ${esc(payload.context?.recordedAt ? formatDateTime(payload.context.recordedAt) : "No separate declaration")}.</p>` : ""}
-      ${payload.entries.length ? payload.entries.map(entry => `<article><h3>${esc(entry.declaration?.label ?? "Legacy study-place context")}</h3><p>${esc(entry.assessmentScope)}</p>
-        ${entry.declaration ? `<p>Kind: ${esc(entry.declaration.kind)}. Source reference: ${esc(entry.declaration.reference ?? "None")}. Identity: ${esc(entry.declaration.identity === "staff_declared" ? "Unverified staff declaration" : "Server-resolved identity")}.</p><p>Declared country: ${esc(entry.declaration.countryCode ?? "Unspecified")}; subdivision: ${esc(entry.declaration.subdivisionCode ?? "Unspecified")}; scope: ${esc(entry.declaration.scope)}.</p>` : ""}
-        ${jurisdictionReadinessMarkup(entry.assessment)}
-        ${entry.administrativeGuidance ? `<h4>Separate administrative state-level guidance, identity unverified</h4>${jurisdictionReadinessMarkup(entry.administrativeGuidance)}` : ""}</article>`).join("") : "<p>Jurisdiction explicitly unresolved. No study-place fallback applies.</p>"}
-      </section>`;
+  if ("entries" in payload) {
+    return `<div id="project-jurisdiction-context"><h3>Project jurisdiction</h3>
+      <p>${payload.context
+        ? "The recorded jurisdiction does not establish adopting authority or legal requirements."
+        : "No separate jurisdiction has been declared. Adopting authority and legal requirements remain unresolved."}
+        ${payload.context?.recordedAt ? `Recorded ${esc(formatDateTime(payload.context.recordedAt))}.` : ""}
+        ${"projectRevision" in payload && payload.projectRevision ? `Project revision: ${esc(formatDateTime(payload.projectRevision))}.` : ""}</p>
+      ${payload.entries.length ? payload.entries.map(entry => `<div>
+        ${entry.declaration ? `<p><strong>${esc(entry.declaration.label)}</strong> · ${esc(entry.declaration.kind)} · ${esc(entry.declaration.scope)} · ${esc(entry.declaration.countryCode ?? "Country unspecified")} · ${esc(entry.declaration.subdivisionCode ?? "Subdivision unspecified")}. ${esc(entry.assessmentScope)}. Source: ${esc(entry.declaration.reference ?? "Not recorded")}.</p>` : ""}
+        ${jurisdictionReadinessMarkup(entry.assessment, true)}
+        ${entry.administrativeGuidance ? `<p>Separate state guidance only. Identity unverified.</p>${jurisdictionReadinessMarkup(entry.administrativeGuidance, true)}` : ""}</div>`).join("") : "<p>Jurisdiction explicitly unresolved.</p>"}
+      <p>Jurisdiction record SHA-256: ${esc(payload.payloadSha256)}<br/>Registry SHA-256: ${esc(payload.registrySha256)}</p>
+      </div>`;
   }
   // Jobs with the same answer share one card. A place OpenPlan has not
   // assessed gave the same card once per job, five times over two pages.
@@ -493,36 +498,15 @@ function jurisdictionReadinessMarkup(payload: ReportGenerationData["jurisdiction
     else grouped.set(key, { report, labels: [report.job.label] });
   }
   const reports = [...grouped.values()]
-    .map(({ report, labels }) => `<article class="run-card">
-      <div class="run-head">
-        <div>
-          <h3>${esc(labels.join(", "))}</h3>
-          <p class="meta">${esc(report.statusLabel)}</p>
-        </div>
-      </div>
-      <p>${esc(report.applicability)}</p>
-      <ul class="record-list">${report.limitations.map((limit) => `<li>${esc(limit)}</li>`).join("")}</ul>
-      ${report.authorities.length > 0
-        ? `<div class="transparency-grid">${report.authorities.map((authority) => `<div class="transparency-item">
-            <strong>${esc(authority.label)}</strong>
-            <span class="meta">${esc(authority.agency)} • ${esc(authority.url)}</span>
-          </div>`).join("")}</div>`
-        : ""}
-      ${report.sources.length > 0
-        ? `<div class="transparency-grid">${report.sources.map((source) => `<div class="transparency-item">
-            <strong>${esc(source.path)}</strong>
-            <span class="meta">sha256:${esc(source.sha256)}</span>
-          </div>`).join("")}</div>`
-        : `<p class="empty">No evidence-backed claim is registered for this cell.</p>`}
-    </article>`)
+    .map(({ report, labels }) => `<p>${esc(labels.join(", "))}: ${esc(report.statusLabel)}.
+      ${report.status === "unassessed" ? "" : esc([report.applicability, ...report.limitations].join(" "))}
+      ${report.authorities.map(authority => `${esc(authority.label)} (${esc(authority.agency)}) ${esc(authority.url)}`).join(" · ")}
+      ${report.sources.map(source => `<br/>${esc(source.path)} · sha256:${esc(source.sha256)}`).join("")}</p>`)
     .join("");
-
-  return `<section id="jurisdiction-readiness">
-    <h2 class="section-title">Jurisdiction readiness</h2>
-    <p>Can OpenPlan do this here? This packet records the current evidence-backed answer for ${esc(payload.jurisdiction.label)}. Unassessed work does not inherit another jurisdiction's claim.</p>
-    <p class="meta">Registry ${esc(payload.registryVersion ?? "unknown")} • sha256:${esc(payload.registrySha256)}</p>
-    <div class="metrics-stack">${reports}</div>
-  </section>`;
+  return `<div><h3>OpenPlan support for ${esc(payload.jurisdiction.label)}</h3>
+    ${reports}
+    ${nested ? "" : `<p>Registry ${esc(payload.registryVersion ?? "unknown")} · sha256:${esc(payload.registrySha256)}</p>`}
+  </div>`;
 }
 
 /** Whether a record's date is later than the moment (or, for a stored date, the agency's day) the report was generated. */
@@ -1180,28 +1164,11 @@ function projectRecordsProvenanceMarkup(data: ReportGenerationData): string {
     { label: "Meetings", anchor: "project-meetings", value: data.projectRecordsSnapshot.meetings },
   ];
 
-  return `<section>
-    <h2 class="section-title">Project records provenance</h2>
-    <p>This artifact includes a compact snapshot of attached project records captured at generation time so reviewers can see the latest named evidence behind the packet.</p>
-    <div class="metrics-stack">
-      ${entries
-        .map(
-          ({ label, anchor, value }) => `<article class="metric-card">
-            <span class="metric-label">${esc(label)}</span>
-            <strong>${value.count}</strong>
-            <p>${
-              value.latestTitle
-                ? `Latest: ${esc(value.latestTitle)}${
-                    value.latestAt ? ` • ${esc(formatRecordDate(value.latestAt))}` : ""
-                  }`
-                : "No attached records in this snapshot."
-            }</p>
-            ${appLinkParagraph(`/projects/${data.project.id}#${anchor}`, `Open ${label.toLowerCase()}`)}
-          </article>`
-        )
-        .join("")}
-    </div>
-  </section>`;
+  return `<h3>Project records</h3>
+    <ul class="record-list">${entries.map(({ label, anchor, value }) =>
+      `<li>${appLinkMarkup(`/projects/${data.project.id}#${anchor}`, label) || label}: ${value.count}.
+        ${value.latestTitle ? `Latest: ${esc(value.latestTitle)}${value.latestAt ? ` • ${esc(formatRecordDate(value.latestAt))}` : ""}` : ""}</li>`
+    ).join("")}</ul>`;
 }
 
 /**
@@ -1392,7 +1359,7 @@ function packetSafetyBodyMarkup(data: ReportGenerationData): string {
   }
 
   if (built.kind === "none") {
-    return `<p>No crash acquisition is included in this packet. This does not establish whether the project has crash data or whether collisions occurred. Review the project's Safety acquisitions, select the evidence to cite, save the report, and generate it again.</p>`;
+    return `<p>This report includes no crash data. This does not establish whether the project has crash data or whether collisions occurred.</p>`;
   }
 
   const acquisitionMarkup = built.acquisitions
@@ -1627,51 +1594,13 @@ function stageGateProvenanceMarkup(data: ReportGenerationData): string {
   const blockedGate = stageGateSnapshot.blockedGate;
   const nextGate = stageGateSnapshot.nextGate;
 
-  return `<section>
-    <h2 class="section-title">Governance and stage-gate provenance</h2>
-    <p>This artifact includes a compact stage-gate snapshot captured at generation time using the active OpenPlan stage-gate summary.</p>
-    <div class="metrics-stack">
-      <article class="metric-card">
-        <span class="metric-label">Template</span>
-        <strong>${esc(stageGateTemplateName(stageGateSnapshot.templateId))}</strong>
-        <p>Version ${esc(stageGateSnapshot.templateVersion)} • ${stageGateSnapshot.passCount} pass • ${stageGateSnapshot.holdCount} hold • ${stageGateSnapshot.notStartedCount} not started</p>
-        ${appLinkParagraph(`/projects/${data.project.id}#project-governance`, "Open governance")}
-      </article>
-      <article class="metric-card">
-        <span class="metric-label">Blocked gate</span>
-        <strong>${esc(blockedGate ? blockedGate.name : "No gate on hold")}</strong>
-        <p>${
-          blockedGate
-            ? `${esc(blockedGate.rationale)}${
-                blockedGate.missingArtifacts.length > 0
-                  ? ` Missing artifacts: ${esc(blockedGate.missingArtifacts.map((id) => stageGateEvidenceTitle(stageGateSnapshot.templateId, id)).join(", "))}.`
-                  : ""
-              }`
-            : "No formal HOLD decision is recorded in this snapshot."
-        }</p>
-      </article>
-      <article class="metric-card">
-        <span class="metric-label">Next gate</span>
-        <strong>${esc(nextGate ? nextGate.name : "Gate sequence complete")}</strong>
-        <p>${
-          nextGate
-            ? `${nextGate.requiredEvidenceCount} required evidence item${
-                nextGate.requiredEvidenceCount === 1 ? "" : "s"
-              } • ${nextGate.operatorControlEvidenceCount} operator control profile${
-                nextGate.operatorControlEvidenceCount === 1 ? "" : "s"
-              }`
-            : "Every gate in the active template currently has a recorded PASS decision."
-        }</p>
-      </article>
-      <article class="metric-card">
-        <span class="metric-label">Control health</span>
-        <strong>${stageGateSnapshot.controlHealth.totalOperatorControlEvidenceCount}</strong>
-        <p>${stageGateSnapshot.controlHealth.gatesWithOperatorControlsCount} gate${
-          stageGateSnapshot.controlHealth.gatesWithOperatorControlsCount === 1 ? "" : "s"
-        } in this template include operator control evidence.</p>
-      </article>
-    </div>
-  </section>`;
+  return `<h3>Project review</h3>
+    <p>${esc(stageGateTemplateName(stageGateSnapshot.templateId))} (version ${esc(stageGateSnapshot.templateVersion)}).
+      ${stageGateSnapshot.passCount} passed, ${stageGateSnapshot.holdCount} on hold, ${stageGateSnapshot.notStartedCount} not started.
+      ${appLinkMarkup(`/projects/${data.project.id}#project-governance`, "Review record")}</p>
+    ${blockedGate ? `<p>On hold: ${esc(blockedGate.name)}. ${esc(blockedGate.rationale)}
+      ${blockedGate.missingArtifacts.length ? `Missing records: ${esc(blockedGate.missingArtifacts.map(id => stageGateEvidenceTitle(stageGateSnapshot.templateId, id)).join(", "))}.` : ""}</p>` : ""}
+    ${nextGate ? `<p>Next review: ${esc(nextGate.name)}. Required records: ${nextGate.requiredEvidenceCount}.</p>` : ""}`;
 }
 
 function latestScenarioTimestamp(values: Array<string | null | undefined>): string | null {
@@ -1732,36 +1661,11 @@ function scenarioRecordsText(records: ReturnType<typeof buildScenarioSpineAggreg
 }
 
 function evidenceChainMarkup(summary: EvidenceChainSummary): string {
-  return `<section>
-    <h2 class="section-title">Evidence chain summary</h2>
-    <p>This packet summarizes the current planning evidence chain captured at generation time so reviewers can quickly see what source surfaces support the artifact.</p>
-    <div class="metrics-grid">
-      <div><span class="metric-label">Linked runs</span><strong>${summary.linkedRunCount}</strong></div>
-      <div><span class="metric-label">Scenario sets</span><strong>${summary.scenarioSetLinkCount}</strong></div>
-      <div><span class="metric-label">Scenario assumptions</span><strong>${summary.scenarioAssumptionSetCount}</strong></div>
-      <div><span class="metric-label">Scenario data packages</span><strong>${summary.scenarioDataPackageCount}</strong></div>
-      <div><span class="metric-label">Indicator snapshots</span><strong>${summary.scenarioIndicatorSnapshotCount}</strong></div>
-      <div><span class="metric-label">Project record groups</span><strong>${summary.projectRecordGroupCount}</strong></div>
-      <div><span class="metric-label">Project records</span><strong>${summary.totalProjectRecordCount}</strong></div>
-      <div><span class="metric-label">Engagement posture</span><strong>${esc(summary.engagementLabel)}</strong></div>
-      <div><span class="metric-label">Handoff-ready input</span><strong>${summary.engagementReadyForHandoffCount}/${summary.engagementItemCount}</strong></div>
-      <div><span class="metric-label">Stage-gate posture</span><strong>${esc(summary.stageGateLabel)}</strong></div>
-      <div><span class="metric-label">Governance counts</span><strong>${summary.stageGatePassCount} pass • ${summary.stageGateHoldCount} hold</strong></div>
-      <div><span class="metric-label">Modeling evidence</span><strong>${summary.modelingEvidenceCount ?? 0}</strong></div>
-      <div><span class="metric-label">Modeling claim posture</span><strong>${esc(summary.modelingEvidenceClaimLabel ?? "Not linked")}</strong></div>
-      <div><span class="metric-label">Crash acquisitions</span><strong>${summary.safetyAcquisitionCount ?? 0}</strong></div>
-    </div>
-    ${
-      summary.scenarioSharedSpinePendingCount > 0
-        ? `<p class="meta" style="margin-top: 14px;">Scenario shared-spine schema was pending for ${summary.scenarioSharedSpinePendingCount} linked set${summary.scenarioSharedSpinePendingCount === 1 ? "" : "s"} at generation.</p>`
-        : ""
-    }
-    ${
-      summary.stageGateBlockedGateLabel
-        ? `<p class="meta" style="margin-top: 14px;">Blocked gate at generation: ${esc(summary.stageGateBlockedGateLabel)}</p>`
-        : ""
-    }
-  </section>`;
+  return `<p>OpenPlan used the records available when this report was generated. Project records: ${summary.totalProjectRecordCount}.
+    Analysis runs: ${summary.linkedRunCount}. Public input records: ${summary.engagementItemCount}.
+    ${summary.modelingEvidenceCount ? `Model evidence: ${summary.modelingEvidenceCount} (${esc(summary.modelingEvidenceClaimLabel ?? "status unknown")}).` : ""}
+    ${summary.safetyAcquisitionCount ? `Crash data sources: ${summary.safetyAcquisitionCount}.` : ""}
+    ${summary.scenarioSharedSpinePendingCount ? `Scenario records were unavailable for ${summary.scenarioSharedSpinePendingCount} linked sets.` : ""}</p>`;
 }
 
 function modelingEvidenceMarkup(modelingEvidence: ReportModelingEvidence[]): string {
@@ -2185,9 +2089,9 @@ function sectionMarkup(sectionKey: string, data: ReportGenerationData): string {
     return `<div class="warning-box">
       <strong>How to read this report</strong>
       <p>${hasEvidence
-        ? "This report is a structured packet assembled from current OpenPlan evidence. Reviewers should treat its cited records as evidence-backed output, not freeform narrative copy."
-        : "This packet contains structured planning context, but no linked evidence is counted in its evidence chain. Use it as a briefing draft, not an evidence-backed recommendation or a release-ready decision packet."}</p>
-      <p>Generated on ${esc(formatDateTime(data.generatedAt))}. Project last updated ${esc(formatDateTime(data.project.updated_at))}. Review run-level transparency notes before external release.</p>
+        ? "The cited records document the project as of the report date."
+        : "This draft has no linked evidence to support a recommendation or decision."}</p>
+      <p>Generated on ${esc(formatDateTime(data.generatedAt))}. Project last updated ${esc(formatDateTime(data.project.updated_at))}.</p>
       ${data.scenarioSetLinks.length > 0 ? `<p>Scenario sets linked: ${data.scenarioSetLinks.length}. Scenario records: ${scenarioRecordsText(scenarioSpineAggregate)}.</p>` : ""}
       ${(scenarioSpineAggregate.latestAssumptionSetUpdatedAt || scenarioSpineAggregate.latestDataPackageUpdatedAt || scenarioSpineAggregate.latestIndicatorSnapshotAt) ? `<p>Latest scenario records: ${scenarioSpineAggregate.latestAssumptionSetUpdatedAt ? `assumptions ${esc(formatDateTime(scenarioSpineAggregate.latestAssumptionSetUpdatedAt))}` : "assumptions unavailable"}${scenarioSpineAggregate.latestDataPackageUpdatedAt ? ` • packages ${esc(formatDateTime(scenarioSpineAggregate.latestDataPackageUpdatedAt))}` : ""}${scenarioSpineAggregate.latestIndicatorSnapshotAt ? ` • indicators ${esc(formatDateTime(scenarioSpineAggregate.latestIndicatorSnapshotAt))}` : ""}</p>` : ""}
       ${acceptedNarrativeProvenanceMarkup(data.acceptedNarratives ?? [])}
@@ -2397,6 +2301,10 @@ ${PACKET_GEOGRAPHY_SVG_STYLES}
       .block-title { margin-top: 18px; }
       h4 { margin: 16px 0 8px; font-size: 16px; }
       .comment-body { margin: 4px 0 0; white-space: pre-line; }
+      #records-appendix { font-size: 14px; line-height: 1.35; }
+      #records-appendix h3 { margin: 10px 0 4px; font-size: 16px; }
+      #records-appendix p { margin: 4px 0; font-size: inherit; }
+      #records-appendix ul { gap: 4px; }
       .two-col, .facts { align-items: start; align-content: start; }
       @media print {
         main { padding: 0; }
@@ -2405,6 +2313,7 @@ ${PACKET_GEOGRAPHY_SVG_STYLES}
         h1 { font-size: 28px; }
         .hero p, p { margin: 6px 0; font-size: 11pt; line-height: 1.35; }
         .section-title { margin-bottom: 8px; font-size: 18px; }
+        #records-appendix { font-size: 10pt; break-inside: avoid; }
         #project_overview, #cover_page { break-inside: avoid; }
         .facts, .metrics-grid, .two-col, .metrics-stack { gap: 8px; }
         .facts { margin: 0; }
@@ -2501,7 +2410,7 @@ function projectReportHtml(input: ReportGenerationData): string {
    * snapshots, scenario basis) go in an appendix at the back. Safety action
    * plans moved first (KI-2026-11-14-304); on December 24, 2026 the same order
    * replaced the older one, which put those records ahead of every section, for
-   * all project reports. Nothing is dropped.
+   * all project reports. The full supporting records stay in the saved metadata.
    */
   const projectGeography = projectGeographyMarkup(
     data,
@@ -2530,18 +2439,18 @@ function projectReportHtml(input: ReportGenerationData): string {
       jurisdictionReadinessMarkup(data.jurisdictionReadiness),
       stageGateProvenanceMarkup(data),
       projectRecordsProvenanceMarkup(data),
-      scenarioBasisMarkup(data),
     ]),
+    scenarioBasisMarkup(data),
   ].join("");
   return reportDocument(data.report, generatedAt, { project: data.project, runs: data.runs.length }, body);
 }
 
-/** The back appendix of a project report: a heading that says what follows, then the records. */
+/** Keep source links and checksums in the file. The full snapshots stay with the issued report. */
 function recordsAppendixMarkup(blocks: readonly string[]): string {
   return `<section id="records-appendix">
-    <h2 class="section-title">Appendix: OpenPlan records behind this report</h2>
-    <p>The evidence chain, what OpenPlan's readiness registry says for this place, and the stage-gate, project-record and scenario snapshots, as recorded when this report was generated. They describe OpenPlan and the project record, not the findings above.</p>
-  </section>${blocks.join("")}`;
+    <h2 class="section-title">How this file was made</h2>
+    ${blocks.join("")}
+  </section>`;
 }
 
 /** One section of a campaign report, or null when it has nothing to print. */
