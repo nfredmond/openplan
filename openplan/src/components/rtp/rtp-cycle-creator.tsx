@@ -13,6 +13,7 @@ import {
   type GuidedFlowStep,
 } from "@/components/ui/guided-flow";
 import { RTP_CYCLE_STATUS_OPTIONS } from "@/lib/rtp/catalog";
+import { instantFromWallClock, UTC_TIME_ZONE } from "@/lib/time/workspace-calendar";
 import { StudyAreaPicker } from "@/components/models/study-area-picker";
 
 type CreateResponse = {
@@ -73,7 +74,12 @@ const INITIAL_VALUES: RtpCycleValues = {
  * IT STILL DOES NOT NAVIGATE. A cycle is created from the board a planner is
  * working on, so the flow closes and the board refreshes underneath.
  */
-export function RtpCycleCreator() {
+export function RtpCycleCreator({
+  timeZone = UTC_TIME_ZONE,
+}: {
+  /** The workspace's zone. Review times are typed on this clock, the one the plan shows them on. */
+  timeZone?: string;
+}) {
   const router = useRouter();
   // Drives the StudyAreaPicker only. `rtp_cycles` stores no boundary — the
   // cycle keeps a label and a display pin, not a geometry.
@@ -242,7 +248,12 @@ export function RtpCycleCreator() {
               <Input {...flow.text("adoptionTargetDate")} type="date" />
             </GuidedFlowRow>
 
-            <GuidedFlowRow flow={flow} name="publicReviewOpenAt" label="Public review opens">
+            <GuidedFlowRow
+              flow={flow}
+              name="publicReviewOpenAt"
+              label="Public review opens"
+              hint={`Review times use ${timeZone}.`}
+            >
               <Input {...flow.text("publicReviewOpenAt")} type="datetime-local" />
             </GuidedFlowRow>
 
@@ -260,7 +271,7 @@ export function RtpCycleCreator() {
         ),
       },
     ],
-    [pickerCorridorText]
+    [pickerCorridorText, timeZone]
   );
 
   const flow = useGuidedFlow<RtpCycleValues>({
@@ -282,12 +293,8 @@ export function RtpCycleCreator() {
           horizonStartYear: values.horizonStartYear ? Number(values.horizonStartYear) : undefined,
           horizonEndYear: values.horizonEndYear ? Number(values.horizonEndYear) : undefined,
           adoptionTargetDate: values.adoptionTargetDate || undefined,
-          publicReviewOpenAt: values.publicReviewOpenAt
-            ? new Date(values.publicReviewOpenAt).toISOString()
-            : undefined,
-          publicReviewCloseAt: values.publicReviewCloseAt
-            ? new Date(values.publicReviewCloseAt).toISOString()
-            : undefined,
+          publicReviewOpenAt: instantFromWallClock(values.publicReviewOpenAt, timeZone) ?? undefined,
+          publicReviewCloseAt: instantFromWallClock(values.publicReviewCloseAt, timeZone) ?? undefined,
           summary: values.summary || undefined,
           anchorLatitude: values.anchorLatitude.trim() ? Number(values.anchorLatitude) : undefined,
           anchorLongitude: values.anchorLongitude.trim()
@@ -295,6 +302,12 @@ export function RtpCycleCreator() {
             : undefined,
         }),
       });
+
+      // The button is not offered to a viewer. This is a role changed while the
+      // form was open.
+      if (response.status === 403) {
+        throw new Error("Your role cannot create plans. An owner, admin or member can.");
+      }
 
       const payload = (await response.json()) as CreateResponse;
       if (!response.ok) {

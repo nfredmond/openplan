@@ -1,4 +1,11 @@
 import { getReportPacketWorkStatus, type ReportStatusTone } from "@/lib/reports/packet-labels";
+import {
+  calendarDayOf,
+  formatRecordedMoment,
+  formatWorkspaceTime,
+  UTC_TIME_ZONE,
+  type WorkspaceCalendar,
+} from "@/lib/time/workspace-calendar";
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   return value && typeof value === "object" && !Array.isArray(value)
@@ -267,20 +274,55 @@ export function formatRtpPortfolioRoleLabel(value: string | null | undefined): s
   return RTP_PORTFOLIO_ROLE_OPTIONS.find((option) => option.value === value)?.label ?? titleizeRtpValue(value);
 }
 
+/**
+ * How many projects a plan links, and how many hold each role:
+ * "9 linked: 6 constrained, 2 illustrative, 1 candidate". Every role that is
+ * present is named, so the parts always add up to the total.
+ */
+export function summarizeRtpPortfolioRoles(roles: ReadonlyArray<string | null | undefined>): string {
+  if (roles.length === 0) return "None linked";
+  const counts = new Map<string, number>([["constrained", 0], ["illustrative", 0], ["candidate", 0]]);
+  for (const role of roles) {
+    const name = role?.trim() || "no role";
+    counts.set(name, (counts.get(name) ?? 0) + 1);
+  }
+  const parts = [...counts]
+    .filter(([, count]) => count > 0)
+    .map(([name, count]) => `${count} ${name === "no role" ? name : formatRtpPortfolioRoleLabel(name).toLowerCase()}`);
+  return `${roles.length} linked: ${parts.join(", ")}`;
+}
+
 export function formatRtpChapterStatusLabel(value: string | null | undefined): string {
   return RTP_CHAPTER_STATUS_OPTIONS.find((option) => option.value === value)?.label ?? titleizeRtpValue(value);
 }
 
-export function formatRtpDateTime(value: string | null | undefined): string {
-  if (!value) return "Unknown";
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString("en-US");
+/**
+ * A plan date such as the adoption target: "October 1, 2026". It is a calendar
+ * day with no time, so no zone may move it.
+ */
+export function formatRtpDate(value: string | null | undefined): string {
+  if (!value) return "Not set";
+  return formatRecordedMoment(calendarDayOf(value, UTC_TIME_ZONE), UTC_TIME_ZONE) ?? value;
 }
 
-export function formatRtpDate(value: string | null | undefined): string {
-  if (!value) return "Unknown";
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleDateString("en-US");
+/**
+ * When public review opens and closes, on the workspace's clock with the zone
+ * named once: "May 1, 2026 at 08:00 to June 15, 2026 at 23:59 (America/Denver)".
+ * Both ends are instants, so the zone decides which day each one is.
+ */
+export function formatRtpReviewWindow(
+  openAt: string | null | undefined,
+  closeAt: string | null | undefined,
+  /** Null when the workspace calendar could not be read. */
+  calendar: WorkspaceCalendar | null,
+  /** How each end is written. A file that must stand alone passes `formatWorkspaceRecordTime`. */
+  formatTime: typeof formatWorkspaceTime = formatWorkspaceTime
+): string {
+  if (!openAt || !closeAt) return "Not set";
+  const open = formatTime(openAt, calendar);
+  const close = formatTime(closeAt, calendar);
+  const zone = /\s\([^()]*\)$/.exec(close)?.[0];
+  return `${zone && open.endsWith(zone) ? open.slice(0, -zone.length) : open} to ${close}`;
 }
 
 export function rtpCycleStatusTone(status: string | null | undefined): "info" | "success" | "warning" | "danger" | "neutral" {
@@ -349,7 +391,7 @@ export function buildRtpCycleReadiness({
       label: "Public review window",
       ready: hasReviewWindow,
       detail: hasReviewWindow
-        ? `${formatRtpDateTime(publicReviewOpenAt)} to ${formatRtpDateTime(publicReviewCloseAt)}`
+        ? formatRtpReviewWindow(publicReviewOpenAt, publicReviewCloseAt, null)
         : "Add the dates public review opens and closes.",
     },
   ];
@@ -394,11 +436,14 @@ export function buildRtpAdoptionRecordProofSummary({
   requiredChaptersCompleteCount,
   packetRecordCount,
   generatedPacketCount,
+  calendar,
 }: {
   status: string | null | undefined;
   adoptionTargetDate: string | null | undefined;
   publicReviewOpenAt: string | null | undefined;
   publicReviewCloseAt: string | null | undefined;
+  /** The clock for the review window. Null when it could not be read. */
+  calendar: WorkspaceCalendar | null;
   requiredChapterCount: number;
   requiredChaptersReadyForReviewCount: number;
   requiredChaptersCompleteCount: number;
@@ -423,7 +468,7 @@ export function buildRtpAdoptionRecordProofSummary({
       label: "Public review window",
       ready: hasReviewWindow,
       detail: hasReviewWindow
-        ? `Review window recorded from ${formatRtpDate(publicReviewOpenAt)} through ${formatRtpDate(publicReviewCloseAt)}.`
+        ? `Review window recorded: ${formatRtpReviewWindow(publicReviewOpenAt, publicReviewCloseAt, calendar)}.`
         : "Record both the public review open and close dates so the operator can verify the review record.",
     },
     {

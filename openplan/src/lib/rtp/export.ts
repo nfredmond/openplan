@@ -11,7 +11,9 @@ import {
   buildRtpCycleWorkflowSummary,
   formatRtpChapterStatusLabel,
   formatRtpCycleStatusLabel,
+  formatRtpDate,
   formatRtpPortfolioRoleLabel,
+  formatRtpReviewWindow,
   titleizeRtpValue,
   type RtpPublicReviewSummary,
 } from "@/lib/rtp/catalog";
@@ -38,11 +40,7 @@ import {
 import type { PortfolioFundingSnapshot, ProjectFundingProfileScan } from "@/lib/projects/funding";
 import { formatMoney } from "@/lib/money/format";
 import {
-  calendarDayOf,
-  formatRecordedMoment,
   formatWorkspaceRecordTime,
-  timeZoneInputLabel,
-  UTC_TIME_ZONE,
   type WorkspaceCalendar,
 } from "@/lib/time/workspace-calendar";
 
@@ -223,39 +221,9 @@ function esc(value: string): string {
  */
 type RtpExportCalendar = WorkspaceCalendar | null;
 
-/**
- * A stored day as "March 15, 2027". A date-only value (the adoption target) is
- * printed as stored and never shifted: read as an instant it is midnight UTC,
- * which is the evening before on a server west of UTC.
- */
-function formatRtpExportDay(value: string | null | undefined, calendar: RtpExportCalendar): string {
-  if (!value) return "Not set";
-  const day = calendarDayOf(value, calendar?.timeZone ?? UTC_TIME_ZONE);
-  return (day && formatRecordedMoment(day, UTC_TIME_ZONE)) ?? value;
-}
-
 /** An instant with its clock and zone named: "May 20, 2027 at 23:59 (America/Los_Angeles)". */
 function formatRtpExportMoment(value: string | null | undefined, calendar: RtpExportCalendar): string {
   return value ? formatWorkspaceRecordTime(value, calendar) : "Not set";
-}
-
-/**
- * The public review window on the workspace calendar, with the zone named once.
- *
- * Both ends are instants a planner typed in local time. Printed as a day in
- * the server's zone, a review closing at 11:59 pm Pacific on May 20 read as
- * May 21 on the hosted site.
- */
-function formatRtpReviewWindow(
-  openAt: string | null | undefined,
-  closeAt: string | null | undefined,
-  calendar: RtpExportCalendar
-): string {
-  if (!openAt || !closeAt) return "Not set";
-  const zone = ` (${calendar ? timeZoneInputLabel(calendar) : "UTC, workspace calendar unavailable"})`;
-  const open = formatRtpExportMoment(openAt, calendar);
-  const close = formatRtpExportMoment(closeAt, calendar);
-  return `${open.endsWith(zone) && close.endsWith(zone) ? open.slice(0, -zone.length) : open} to ${close}`;
 }
 
 function formatRtpExportCurrency(value: number | null | undefined): string {
@@ -312,9 +280,9 @@ function buildRtpAdoptionRecordChecklist(input: {
   cycle: RtpExportCycle;
   chapters: RtpExportChapter[];
   stats: ReturnType<typeof buildRtpExportStats>;
-  calendar: RtpExportCalendar;
+  reviewWindow: string;
 }): Array<{ label: string; status: string; detail: string }> {
-  const { cycle, chapters, stats, calendar } = input;
+  const { cycle, chapters, stats, reviewWindow } = input;
   const adoptionChapter = chapters.find(
     (chapter) =>
       chapter.section_type === "compliance" ||
@@ -331,12 +299,12 @@ function buildRtpAdoptionRecordChecklist(input: {
     },
     {
       label: "Adoption target",
-      status: formatRtpExportDay(cycle.adoption_target_date, calendar),
+      status: formatRtpDate(cycle.adoption_target_date),
       detail: cycle.adoption_target_date ? "" : "No adoption target date is recorded.",
     },
     {
       label: "Public review window",
-      status: formatRtpReviewWindow(cycle.public_review_open_at, cycle.public_review_close_at, calendar),
+      status: reviewWindow,
       detail: publicReviewReady ? "" : "The public review open and close dates are not both recorded.",
     },
     {
@@ -665,7 +633,13 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput): string {
   const composition: RtpExportComposition = options?.composition ?? "whole_plan";
   const stats = buildRtpExportStats({ cycle, chapters, linkedProjects, campaigns });
   const calendar = options?.calendar ?? null;
-  const adoptionRecordChecklist = buildRtpAdoptionRecordChecklist({ cycle, chapters, stats, calendar });
+  const reviewWindow = formatRtpReviewWindow(
+    cycle.public_review_open_at,
+    cycle.public_review_close_at,
+    calendar,
+    formatWorkspaceRecordTime
+  );
+  const adoptionRecordChecklist = buildRtpAdoptionRecordChecklist({ cycle, chapters, stats, reviewWindow });
   const titleSuffix = options?.titleSuffix ?? "OpenPlan RTP Export";
   const publicReviewSummary = options?.publicReviewSummary ?? null;
   const modelingEvidence = options?.modelingEvidence ?? [];
@@ -695,10 +669,8 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput): string {
     </p>
 
     <div class="grid">
-      <div class="card"><strong>Adoption target</strong><br/>${esc(formatRtpExportDay(cycle.adoption_target_date, calendar))}</div>
-      <div class="card"><strong>Public review window</strong><br/>${esc(
-        formatRtpReviewWindow(cycle.public_review_open_at, cycle.public_review_close_at, calendar)
-      )}</div>
+      <div class="card"><strong>Adoption target</strong><br/>${esc(formatRtpDate(cycle.adoption_target_date))}</div>
+      <div class="card"><strong>Public review window</strong><br/>${esc(reviewWindow)}</div>
       <div class="card"><strong>Linked projects</strong><br/>${linkedProjects.length}</div>
       <div class="card"><strong>Engagement targets</strong><br/>${campaigns.length}</div>
     </div>
@@ -953,15 +925,9 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput): string {
         .map((check) => {
           // A missing check's own detail is an instruction to staff, so it is not printed.
           if (!check.ready) return `<div class="card"><strong>${esc(check.label)}</strong><br/>Not recorded</div>`;
-          // The shared readiness check prints its dates in the server's zone
-          // with no zone named. This document prints them on the workspace
-          // calendar, as everywhere else in it.
-          const detail =
-            check.key === "adoption_target"
-              ? formatRtpExportDay(cycle.adoption_target_date, calendar)
-              : check.key === "public_review_window"
-                ? formatRtpReviewWindow(cycle.public_review_open_at, cycle.public_review_close_at, calendar)
-                : check.detail;
+          // The shared check reads the review window in UTC. This document
+          // prints it on the workspace calendar, as everywhere else in it.
+          const detail = check.key === "public_review_window" ? reviewWindow : check.detail;
           return `<div class="card"><strong>${esc(check.label)}</strong><br/>Ready<br/><span class="muted">${esc(detail)}</span></div>`;
         })
         .join("")}

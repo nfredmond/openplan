@@ -12,7 +12,7 @@ const quote = "Improve access to daily destinations.";
 const page = { documentId: document, extractionId: extraction, checksum: "original-v1", contentSha256: "pages-v1", page: 112, pageCount: 140, source: "text_layer", text: quote };
 const props = { rtpCycleId: "cycle", actorId: "actor", documents: [{ id: document, title: "SYNTHETIC prior plan" }], canWrite: true };
 function show(canWrite = true) {
-  const view = render(<ManualSourceIntake {...props} canWrite={canWrite} />);
+  const view = render(<ManualSourceIntake {...props} calendar={null} canWrite={canWrite} />);
   fireEvent.click(screen.getByText("Manual source entry"));
   return view;
 }

@@ -30,6 +30,7 @@ import { RtpEngagementCampaignCreator } from "@/components/rtp/rtp-engagement-ca
 import { RtpReportCreator } from "@/components/rtp/rtp-report-creator";
 import { EmptyState, StateBlock } from "@/components/ui/state-block";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { WorkspaceTimeZoneNote } from "@/components/workspaces/workspace-time-zone-note";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-membership-required";
 import { engagementStatusTone, titleizeEngagementValue } from "@/lib/engagement/catalog";
@@ -43,7 +44,6 @@ import {
   buildRtpPublicReviewSummary,
   formatRtpChapterStatusLabel,
   formatRtpCycleStatusLabel,
-  formatRtpDateTime,
   RTP_CHAPTER_TEMPLATES,
   rtpChapterStatusTone,
   rtpCycleStatusTone,
@@ -87,6 +87,7 @@ import {
 } from "@/lib/rtp/comment-response";
 import { formatMoney, ROUNDED_MONEY_NOTE_RECONCILES_TO_LEDGER } from "@/lib/money/format";
 import { createClient } from "@/lib/supabase/server";
+import { formatWorkspaceTime, loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
 import { PageTabNav } from "@/components/ui/page-tab-nav";
 import { PageTabPanel } from "@/components/ui/page-tab-panel";
@@ -193,7 +194,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
   // presenting the gaps as findings. See src/lib/ui/read-failures.ts.
   const reads = new ReadFailureLog();
 
-  const [chaptersResult, projectLinksResult, campaignsResult, packetReportsResult, defaultModelingClaimResult] = await Promise.all([
+  const [chaptersResult, projectLinksResult, campaignsResult, packetReportsResult, defaultModelingClaimResult, loadedCalendar] = await Promise.all([
     supabase
       .from("rtp_cycle_chapters")
       .select("id, chapter_key, title, section_type, status, sort_order, required, guidance, summary, content_markdown, updated_at")
@@ -224,7 +225,10 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
       .not("county_run_id", "is", null)
       .order("decided_at", { ascending: false })
       .limit(1),
+    loadWorkspaceCalendar(supabase, membership.workspace_id),
   ]);
+  const { timeZone } = loadedCalendar;
+  const calendar = loadedCalendar.readError ? null : loadedCalendar;
   classifyRead(reads, "the default modeling run for this workspace", defaultModelingClaimResult);
   const defaultModelingCountyRunId = defaultModelingClaimResult.error
     ? null
@@ -625,6 +629,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
     requiredChaptersCompleteCount: requiredChapterCompleteCount,
     packetRecordCount: packetReportsWithComparison.length,
     generatedPacketCount,
+    calendar,
   });
 
   const cycleTabs = buildRtpCycleTabs({
@@ -679,6 +684,15 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
         />
       ) : null}
 
+      {canWritePlans ? null : (
+        <p className="text-sm text-muted-foreground">You can view this plan but not change it.</p>
+      )}
+
+      <WorkspaceTimeZoneNote
+        calendar={calendar}
+        canSet={canAccessWorkspaceAction("workspace.configure", membership.role)}
+      />
+
       <PageTabNav tabs={cycleTabs} activeKey={activeTab} basePath={`/rtp/${cycle.id}`} searchParams={resolvedSearchParams} ariaLabel="RTP cycle sections" />
 
       <PageTabPanel tabKey="overview" active={activeTab === "overview"} className="mt-6 space-y-4">
@@ -698,26 +712,32 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
           scenarioComparisonReadyCount={scenarioComparisonReadyCount}
           workflow={workflow}
           cycle={cycle}
+          calendar={calendar}
         />
 
-        <RtpCycleDetailsEditor
-          rtpCycleId={cycle.id}
-          initialTitle={cycle.title}
-          initialGeographyLabel={cycle.geography_label}
-          initialHorizonStartYear={cycle.horizon_start_year}
-          initialHorizonEndYear={cycle.horizon_end_year}
-          initialAdoptionTargetDate={cycle.adoption_target_date}
-          initialPublicReviewOpenAt={cycle.public_review_open_at}
-          initialPublicReviewCloseAt={cycle.public_review_close_at}
-          initialSummary={cycle.summary}
-          initialAnchorLatitude={toOptionalNumber(cycle.anchor_latitude)}
-          initialAnchorLongitude={toOptionalNumber(cycle.anchor_longitude)}
-        />
+        {canWritePlans ? (
+          <>
+            <RtpCycleDetailsEditor
+              rtpCycleId={cycle.id}
+              initialTitle={cycle.title}
+              initialGeographyLabel={cycle.geography_label}
+              initialHorizonStartYear={cycle.horizon_start_year}
+              initialHorizonEndYear={cycle.horizon_end_year}
+              initialAdoptionTargetDate={cycle.adoption_target_date}
+              initialPublicReviewOpenAt={cycle.public_review_open_at}
+              initialPublicReviewCloseAt={cycle.public_review_close_at}
+              initialSummary={cycle.summary}
+              initialAnchorLatitude={toOptionalNumber(cycle.anchor_latitude)}
+              initialAnchorLongitude={toOptionalNumber(cycle.anchor_longitude)}
+              timeZone={timeZone}
+            />
 
-        <RtpCyclePhaseControls
-          cycle={{ id: cycle.id, status: cycle.status }}
-          linkedPacketReports={packetReports.map((report) => ({ id: report.id, title: report.title }))}
-        />
+            <RtpCyclePhaseControls
+              cycle={{ id: cycle.id, status: cycle.status }}
+              linkedPacketReports={packetReports.map((report) => ({ id: report.id, title: report.title }))}
+            />
+          </>
+        ) : null}
 
         <article className="module-section-surface">
           <div className="module-section-header">
@@ -733,12 +753,14 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
           </div>
 
           <div className="mt-4 grid gap-3 md:grid-cols-2">
-            <RtpReportCreator
-              rtpCycleId={cycle.id}
-              defaultTitle={`${cycle.title} Board / Binder`}
-              cycleStatus={cycle.status}
-              modelingCountyRunId={defaultModelingCountyRunId}
-            />
+            {canAccessWorkspaceAction("reports.write", membership.role) ? (
+              <RtpReportCreator
+                rtpCycleId={cycle.id}
+                defaultTitle={`${cycle.title} Board / Binder`}
+                cycleStatus={cycle.status}
+                modelingCountyRunId={defaultModelingCountyRunId}
+              />
+            ) : null}
             <Link href={`/rtp/${cycle.id}/document`} className="module-inline-action">
               Open digital RTP document
             </Link>
@@ -772,8 +794,8 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
                         <p className="text-sm font-semibold text-foreground">{report.title}</p>
                         <p className="mt-1 text-xs text-muted-foreground">
                           {report.generatedAt
-                            ? `Latest packet generated ${formatRtpDateTime(report.generatedAt)}`
-                            : `Report updated ${formatRtpDateTime(report.updated_at)}`}
+                            ? `Latest packet generated ${formatWorkspaceTime(report.generatedAt, calendar)}`
+                            : `Report updated ${formatWorkspaceTime(report.updated_at, calendar)}`}
                         </p>
                       </div>
                       <div className="flex flex-wrap gap-2">
@@ -1018,6 +1040,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
           rtpCycleId={cycle.id}
           initialEnabled={cycle.public_share_enabled ?? false}
           initialToken={cycle.public_share_token ?? null}
+          canWrite={canWritePlans}
         />
 
         <article className="module-section-surface">
@@ -1061,7 +1084,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
                         <p className="mt-1 text-sm text-muted-foreground">{chapter.guidance?.trim() || "No guidance yet."}</p>
                       </div>
                       <div className="text-right text-xs text-muted-foreground">
-                        <div>Updated {formatRtpDateTime(chapter.updated_at)}</div>
+                        <div>Updated {formatWorkspaceTime(chapter.updated_at, calendar)}</div>
                         <div>Key {chapter.chapter_key}</div>
                       </div>
                     </div>
@@ -1107,7 +1130,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
                       </div>
                     ) : null}
 
-                    {String(chapter.id).startsWith("template-") ? null : (
+                    {String(chapter.id).startsWith("template-") || !canWritePlans ? null : (
                       <RtpChapterControls
                         rtpCycleId={cycle.id}
                         userId={user.id}
@@ -1133,12 +1156,14 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
       <PageTabPanel tabKey="comments" active={activeTab === "comments"} className="mt-6 space-y-4">
         <RtpCommentResponseSection summary={commentResponseSummary} />
 
-        <RtpEngagementCampaignCreator
-          rtpCycleId={cycle.id}
-          chapterOptions={chapters
-            .filter((chapter) => !String(chapter.id).startsWith("template-"))
-            .map((chapter) => ({ id: chapter.id, title: chapter.title }))}
-        />
+        {canAccessWorkspaceAction("engagement.write", membership.role) ? (
+          <RtpEngagementCampaignCreator
+            rtpCycleId={cycle.id}
+            chapterOptions={chapters
+              .filter((chapter) => !String(chapter.id).startsWith("template-"))
+              .map((chapter) => ({ id: chapter.id, title: chapter.title }))}
+          />
+        ) : null}
 
         <article className="module-section-surface">
           <div className="module-section-header">
@@ -1307,7 +1332,11 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
           ) : cycleLevelCampaigns.length === 0 ? (
             <EmptyState
               title="No whole-cycle campaigns yet"
-              description="Create one above if you want a planwide comment or review target for this RTP update."
+              description={
+                canWritePlans
+                  ? "Create one above if you want a planwide comment or review target for this RTP update."
+                  : undefined
+              }
             />
           ) : (
             <div className="space-y-3">

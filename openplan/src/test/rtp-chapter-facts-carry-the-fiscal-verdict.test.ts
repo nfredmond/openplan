@@ -47,7 +47,10 @@ const CHAPTER = {
   guidance: null,
 };
 
-function factsWith(fiscalConstraint: Parameters<typeof buildRtpChapterFacts>[0]["fiscalConstraint"]) {
+function factsWith(
+  fiscalConstraint: Parameters<typeof buildRtpChapterFacts>[0]["fiscalConstraint"],
+  overrides: Partial<Pick<Parameters<typeof buildRtpChapterFacts>[0], "cycle" | "calendar">> = {}
+) {
   const readiness = buildRtpCycleReadiness({
     geographyLabel: CYCLE.geography_label,
     horizonStartYear: CYCLE.horizon_start_year,
@@ -60,6 +63,7 @@ function factsWith(fiscalConstraint: Parameters<typeof buildRtpChapterFacts>[0][
   return buildRtpChapterFacts({
     chapter: CHAPTER,
     cycle: CYCLE,
+    calendar: null,
     readiness,
     workflow: buildRtpCycleWorkflowSummary({ status: CYCLE.status, readiness }),
     linkedProjects: [],
@@ -68,6 +72,7 @@ function factsWith(fiscalConstraint: Parameters<typeof buildRtpChapterFacts>[0][
     modelingEvidence: [],
     fiscalConstraint,
     kbClaims: [],
+    ...overrides,
   }).map((fact) => fact.claim_text);
 }
 
@@ -129,5 +134,23 @@ describe("RTP chapter facts carry the cycle's fiscal verdict", () => {
 
     expect(fiscal).toBeDefined();
     expect(fiscal).not.toMatch(/Do not state or imply/);
+  });
+});
+
+describe("the dates a chapter draft may cite", () => {
+  it("are the workspace's days, with the zone named for the review window", () => {
+    const claims = factsWith(null, {
+      cycle: {
+        ...CYCLE,
+        adoption_target_date: "2026-10-01",
+        public_review_open_at: "2026-05-01T15:00:00+00:00",
+        public_review_close_at: "2026-06-16T05:00:00+00:00",
+      },
+      calendar: { timeZone: "America/Denver", source: "workspace_setting" },
+    });
+    expect(claims).toContain("The target board adoption date on record is October 1, 2026.");
+    expect(claims).toContain(
+      "The public review window on record runs May 1, 2026 at 09:00 to June 15, 2026 at 23:00 (America/Denver)."
+    );
   });
 });

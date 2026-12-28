@@ -20,6 +20,7 @@ import { Loader2, PencilLine } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { dateTimeInputOf, instantFromWallClock } from "@/lib/time/workspace-calendar";
 
 export type RtpCycleDetailsEditorProps = {
   rtpCycleId: string;
@@ -33,20 +34,12 @@ export type RtpCycleDetailsEditorProps = {
   initialSummary: string | null;
   initialAnchorLatitude: number | null;
   initialAnchorLongitude: number | null;
+  /**
+   * The workspace's zone. The review times are read and written on this clock,
+   * the one the plan's pages show them on, not on the browser's.
+   */
+  timeZone: string;
 };
-
-/**
- * An ISO timestamp as `datetime-local` wants it: LOCAL wall-clock, no zone.
- * `toISOString().slice(0,16)` would silently shift the agency's review window
- * by its UTC offset every time the form was opened and saved.
- */
-function toLocalDateTimeInput(iso: string | null): string {
-  if (!iso) return "";
-  const parsed = new Date(iso);
-  if (Number.isNaN(parsed.getTime())) return "";
-  const pad = (value: number) => String(value).padStart(2, "0");
-  return `${parsed.getFullYear()}-${pad(parsed.getMonth() + 1)}-${pad(parsed.getDate())}T${pad(parsed.getHours())}:${pad(parsed.getMinutes())}`;
-}
 
 function toDateInput(value: string | null): string {
   if (!value) return "";
@@ -70,6 +63,7 @@ export function RtpCycleDetailsEditor({
   initialSummary,
   initialAnchorLatitude,
   initialAnchorLongitude,
+  timeZone,
 }: RtpCycleDetailsEditorProps) {
   const router = useRouter();
   const [isOpen, setIsOpen] = useState(false);
@@ -78,8 +72,8 @@ export function RtpCycleDetailsEditor({
   const [horizonStartYear, setHorizonStartYear] = useState(numberToInput(initialHorizonStartYear));
   const [horizonEndYear, setHorizonEndYear] = useState(numberToInput(initialHorizonEndYear));
   const [adoptionTargetDate, setAdoptionTargetDate] = useState(toDateInput(initialAdoptionTargetDate));
-  const [publicReviewOpenAt, setPublicReviewOpenAt] = useState(toLocalDateTimeInput(initialPublicReviewOpenAt));
-  const [publicReviewCloseAt, setPublicReviewCloseAt] = useState(toLocalDateTimeInput(initialPublicReviewCloseAt));
+  const [publicReviewOpenAt, setPublicReviewOpenAt] = useState(dateTimeInputOf(initialPublicReviewOpenAt, timeZone));
+  const [publicReviewCloseAt, setPublicReviewCloseAt] = useState(dateTimeInputOf(initialPublicReviewCloseAt, timeZone));
   const [summary, setSummary] = useState(initialSummary ?? "");
   const [anchorLatitude, setAnchorLatitude] = useState(numberToInput(initialAnchorLatitude));
   const [anchorLongitude, setAnchorLongitude] = useState(numberToInput(initialAnchorLongitude));
@@ -130,8 +124,8 @@ export function RtpCycleDetailsEditor({
           horizonStartYear: startYear,
           horizonEndYear: endYear,
           adoptionTargetDate: adoptionTargetDate || null,
-          publicReviewOpenAt: publicReviewOpenAt ? new Date(publicReviewOpenAt).toISOString() : null,
-          publicReviewCloseAt: publicReviewCloseAt ? new Date(publicReviewCloseAt).toISOString() : null,
+          publicReviewOpenAt: instantFromWallClock(publicReviewOpenAt, timeZone),
+          publicReviewCloseAt: instantFromWallClock(publicReviewCloseAt, timeZone),
           summary: summary.trim() || null,
           anchorLatitude: hasLatitude ? Number(anchorLatitude) : null,
           anchorLongitude: hasLongitude ? Number(anchorLongitude) : null,
@@ -249,6 +243,7 @@ export function RtpCycleDetailsEditor({
             onChange={(event) => setPublicReviewCloseAt(event.target.value)}
           />
         </div>
+        <p className="text-label text-muted-foreground sm:col-span-2">Review times use {timeZone}.</p>
       </div>
 
       <div className="space-y-1">

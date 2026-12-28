@@ -233,6 +233,25 @@ export function formatWorkspaceRecordTime(
   return formatRecordedMoment(value, calendar?.timeZone ?? UTC_TIME_ZONE, label) ?? "date unavailable";
 }
 
+/**
+ * The same time with the zone's name alone. For a page or document that says
+ * once, with `describeTimeZoneGap`, when the workspace has no zone.
+ */
+export function formatWorkspaceTime(
+  value: string | null | undefined,
+  calendar: WorkspaceCalendar | null
+): string {
+  if (!value) return "date not recorded";
+  return formatRecordedMoment(value, calendar?.timeZone ?? UTC_TIME_ZONE) ?? "date unavailable";
+}
+
+/** Why a page's times are in UTC, or null when the workspace's zone is known. */
+export function describeTimeZoneGap(calendar: WorkspaceCalendar | null): string | null {
+  if (!calendar) return "The workspace time zone could not be read. Times are in UTC.";
+  if (calendar.source === "utc_fallback") return "No workspace time zone is set. Times are in UTC.";
+  return null;
+}
+
 /** Whether a value is a calendar day (`YYYY-MM-DD`) rather than an instant. */
 export function isDateOnly(value: string | null | undefined): boolean {
   return typeof value === "string" && DATE_ONLY.test(value.trim());

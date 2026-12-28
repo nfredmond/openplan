@@ -11,12 +11,9 @@ import { ReportReadFailureDisclosure, ReportUnreadableShell } from "@/components
 import { RtpReportDetail } from "@/components/reports/rtp-report-detail";
 import { summarizeEngagementItems } from "@/lib/engagement/summary";
 import { buildPortfolioFundingSnapshot, buildProjectFundingSnapshot, type FundingAwardLike, type FundingInvoiceLike } from "@/lib/projects/funding";
-import {
-  buildRtpCycleReadiness,
-  buildRtpCycleWorkflowSummary,
-  buildRtpPublicReviewSummary,
-} from "@/lib/rtp/catalog";
+import { buildRtpCycleReadiness, buildRtpCycleWorkflowSummary, buildRtpPublicReviewSummary } from "@/lib/rtp/catalog";
 import { createClient } from "@/lib/supabase/server";
+import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import {
   describeComparisonSnapshotAggregate,
@@ -496,6 +493,7 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
   const artifactList = (artifacts ?? []) as ReportArtifact[];
 
   if (report.rtp_cycle_id) {
+    const loadedCalendar = await loadWorkspaceCalendar(supabase, report.workspace_id);
     const enabledSectionKeys = Array.isArray(sourceContext?.enabledSectionKeys)
       ? sourceContext.enabledSectionKeys.filter(
           (item): item is string => typeof item === "string" && item.trim().length > 0
@@ -618,6 +616,7 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
       <ReportReadFailureDisclosure reads={reads} workspaceUnavailable={Boolean(workspaceReadError)} />
       <RtpReportDetail
         {...reportPermissions}
+        calendar={loadedCalendar.readError ? null : loadedCalendar}
         report={report}
         workspace={workspace}
         cycle={rtpCycle}
