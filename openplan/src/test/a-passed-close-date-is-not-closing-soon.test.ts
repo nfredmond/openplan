@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { isClosingSoonFundingOpportunity } from "@/lib/operations/funding-decision-status";
+import { isFundingDecisionDueSoon, isFundingWindowClosingSoon } from "@/lib/operations/funding-decision-status";
 
 /**
  * In a live Planner Agent test on 2026-10-11 the agent reported that the
@@ -15,35 +15,41 @@ import { isClosingSoonFundingOpportunity } from "@/lib/operations/funding-decisi
 const NOW = new Date("2026-10-11T18:00:00Z");
 const open = (closesAt: string | null, decisionDueAt: string | null = null) => ({
   opportunityStatus: "open",
+  decisionState: "monitor",
   closesAt,
   decisionDueAt,
 });
 
 describe("a passed close date is not closing soon", () => {
   it("does not count a close date eleven days past", () => {
-    expect(isClosingSoonFundingOpportunity(open("2026-09-30"), NOW)).toBe(false);
-    expect(isClosingSoonFundingOpportunity(open("2026-09-30T23:59:00Z"), NOW)).toBe(false);
+    expect(isFundingWindowClosingSoon(open("2026-09-30"), NOW)).toBe(false);
+    expect(isFundingWindowClosingSoon(open("2026-09-30T23:59:00Z"), NOW)).toBe(false);
   });
 
   it("still counts a close date inside the 14-day window", () => {
-    expect(isClosingSoonFundingOpportunity(open("2026-10-16"), NOW)).toBe(true);
+    expect(isFundingWindowClosingSoon(open("2026-10-16"), NOW)).toBe(true);
   });
 
   it("counts a date-only close date of today until the day has ended", () => {
-    expect(isClosingSoonFundingOpportunity(open("2026-10-11"), NOW)).toBe(true);
+    expect(isFundingWindowClosingSoon(open("2026-10-11"), NOW)).toBe(true);
   });
 
   it("does not count a close date outside the window", () => {
-    expect(isClosingSoonFundingOpportunity(open("2026-10-31"), NOW)).toBe(false);
+    expect(isFundingWindowClosingSoon(open("2026-10-31"), NOW)).toBe(false);
   });
 
-  it("does not count a passed decision due date standing in for a missing close date", () => {
-    // That is an overdue decision, counted separately, not a closing call.
-    expect(isClosingSoonFundingOpportunity(open(null, "2026-10-08"), NOW)).toBe(false);
-    expect(isClosingSoonFundingOpportunity(open(null, "2026-10-20"), NOW)).toBe(true);
+  it("never counts our own decision date as the funder's closing date", () => {
+    // A decision date is its own deadline: due soon, overdue, or neither.
+    expect(isFundingWindowClosingSoon(open(null, "2026-10-08"), NOW)).toBe(false);
+    expect(isFundingWindowClosingSoon(open(null, "2026-10-20"), NOW)).toBe(false);
+    expect(isFundingDecisionDueSoon(open(null, "2026-10-20"), NOW)).toBe(true);
+    expect(isFundingDecisionDueSoon(open(null, "2026-10-08"), NOW)).toBe(false);
+    expect(isFundingDecisionDueSoon(open(null, "2026-10-31"), NOW)).toBe(false);
+    expect(isFundingDecisionDueSoon({ ...open(null, "2026-10-20"), decisionState: "pursue" }, NOW)).toBe(false);
   });
 
-  it("does not count an opportunity that is not open", () => {
-    expect(isClosingSoonFundingOpportunity({ opportunityStatus: "upcoming", closesAt: "2026-10-16" }, NOW)).toBe(false);
+  it("counts an upcoming call that closes inside the window, like an open one", () => {
+    expect(isFundingWindowClosingSoon({ ...open("2026-10-16"), opportunityStatus: "upcoming" }, NOW)).toBe(true);
+    expect(isFundingWindowClosingSoon({ ...open("2026-10-16"), opportunityStatus: "closed" }, NOW)).toBe(false);
   });
 });
