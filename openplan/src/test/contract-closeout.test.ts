@@ -35,7 +35,7 @@ describe("unassessed hold overlap",()=>{
  it("retains cash and each hold without inferring their overlap or a release",()=>{
   const f=fixture();f.state.schemaVersion=7;f.add("dispute_open","20.00");
   expect(settlementPosition(f.state)[0]).toMatchObject({open:"100.01",retention:"10.00",disputed:"20.00",currentlyDue:null});
-  f.add("payment","95.01");const p=settlementPosition(f.state)[0];expect(p).toMatchObject({open:"5.00",payments:"95.01",retention:"10.00",disputed:"20.00",currentlyDue:null});expect(p.warnings.join(" ")).toContain("do not imply a release");
+  f.add("payment","95.01");const p=settlementPosition(f.state)[0];expect(p).toMatchObject({open:"5.00",payments:"95.01",retention:"10.00",disputed:"20.00",currentlyDue:null});expect(p.warnings.join(" ")).toContain("A payment does not release either one");
   expect(()=>closeoutPosition(f.state,{...f.command,financialSettled:true})).toThrow("Financial settlement");
   const csv=accountingHandoffCsv({formatVersion:3,state:f.state,position:closeoutPosition(f.state,f.command),request:f.command});expect(csv.split("\r\n").find(r=>r.startsWith('"invoice_total_currentlyDue"'))).toContain('"unassessed"');
   f.add("dispute_resolve","20.00");expect(settlementPosition(f.state)[0].currentlyDue).toBeNull();f.add("retention_release","10.00");expect(settlementPosition(f.state)[0].currentlyDue).toBe("5.00");
@@ -43,4 +43,4 @@ describe("unassessed hold overlap",()=>{
  });
 });
 
- it.each([null,"","usd"])("preserves an unknown invoice currency (%s) and refuses even zero-balance settlement",currency=>{const f=fixture();f.state.invoices[0].currency_code=currency;f.state.invoices[0].subtotal_amount="0.00";f.state.invoices[0].retention_amount="0.00";const p=settlementPosition(f.state)[0];expect(p.currency).toBe(currency??"unassessed");expect(p.open).toBe("0.00");expect(p.warnings.join(" ")).toContain("currency is unassessed");expect(()=>closeoutPosition(f.state,{...f.command,financialSettled:true})).toThrow("Financial settlement");expect(f.state.invoices[0].currency_code).toBe(currency);});
+ it.each([null,"","usd"])("preserves an unknown invoice currency (%s) and refuses even zero-balance settlement",currency=>{const f=fixture();f.state.invoices[0].currency_code=currency;f.state.invoices[0].subtotal_amount="0.00";f.state.invoices[0].retention_amount="0.00";const p=settlementPosition(f.state)[0];expect(p.currency).toBe(currency??"unassessed");expect(p.open).toBe("0.00");expect(p.warnings.join(" ")).toContain("states no valid currency");expect(()=>closeoutPosition(f.state,{...f.command,financialSettled:true})).toThrow("Financial settlement");expect(f.state.invoices[0].currency_code).toBe(currency);});

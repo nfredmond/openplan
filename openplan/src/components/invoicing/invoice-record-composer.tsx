@@ -15,6 +15,7 @@ import {
   type GuidedFlowStep,
 } from "@/components/ui/guided-flow";
 import { BILLING_BASIS_OPTIONS, SUPPORTING_DOCS_OPTIONS } from "@/lib/invoicing/invoice-records";
+import { invoiceDateOrderProblem } from "@/lib/invoicing/request-dates";
 import type { ReimbursementProfileBinding } from "@/lib/invoicing/reimbursement-profile-binding";
 import { formatMoney } from "@/lib/money/format";
 import { todayIn, timeZoneInputLabel, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
@@ -166,9 +167,9 @@ function InvoiceRecordComposerSession({
   const moneyFor=useCallback((value:number|string|null,values:InvoiceValues)=>{
     if(!values.fundingAwardId)return formatMoney(value,{precision:"cents"});
     const current=termsFor(values);
-    if(!current)return "Currency unassessed";
+    if(!current)return "Not known yet";
     if(!current.award.latest_handoff_revision_id)return formatMoney(value,{precision:"cents"});
-    return current.award.currency_code ? formatMoney(value,{precision:"cents",currency:current.award.currency_code,currencyDisplay:"code"}) : "Currency unassessed";
+    return current.award.currency_code ? formatMoney(value,{precision:"cents",currency:current.award.currency_code,currencyDisplay:"code"}) : "No currency stated";
   },[termsFor]);
   const [message, setMessage] = useState<string | null>(null);
 
@@ -185,7 +186,7 @@ function InvoiceRecordComposerSession({
       <p>Saving will assign this invoice to the award’s project, {projects.find((project) => project.id === current.award.project_id)?.name ?? "name unavailable"}.</p>
     ) : null;
     if (!current.award.latest_handoff_revision_id) {
-      return <>{projectNotice}<p>No retained award conditions are recorded. Award applicability remains unassessed.</p></>;
+      return <>{projectNotice}<p>No retained award conditions are recorded. OpenPlan cannot tell whether this award covers the request.</p></>;
     }
     if (!current.award.current_handoff_revision_id) {
       return <p role="alert">No effective award terms are available. Reimbursement cannot be saved against this managed award.</p>;
@@ -506,7 +507,8 @@ function InvoiceRecordComposerSession({
               message: "The period cannot end before it starts.",
             };
           }
-          return null;
+          const problem = invoiceDateOrderProblem(values);
+          return problem ? { field: "dueDate", message: problem } : null;
         },
         render: (flow) => (
           <>

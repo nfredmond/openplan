@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { exactInvoiceAmounts } from "@/lib/grants/award-handoff";
 import { BILLING_BASIS_OPTIONS, SUPPORTING_DOCS_OPTIONS } from "@/lib/invoicing/invoice-records";
+import { invoiceDateOrderProblem } from "@/lib/invoicing/request-dates";
 import { formatMoney } from "@/lib/money/format";
 import { moneyCents } from "@/lib/money/optional-amount";
 
@@ -94,9 +95,9 @@ export function draftRequestChanges(
       problem = "Enter the gross amount as a plain number, such as 1050.00, and retention from 0 to 100.";
     }
   }
-  if (!problem && draft.periodStart && draft.periodEnd && draft.periodEnd < draft.periodStart) {
-    problem = "The period cannot end before it starts.";
-  }
+  // A due date saved before its invoice date does not hold back the other fields.
+  const datesEntered = changes.invoiceDate !== undefined || changes.dueDate !== undefined;
+  problem ??= invoiceDateOrderProblem(datesEntered ? draft : { periodStart: draft.periodStart, periodEnd: draft.periodEnd });
   return { changes, problem };
 }
 

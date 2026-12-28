@@ -38,7 +38,7 @@ import { readFundAllocations, readFundRecipients, readFundRules, readMeasureLink
 import { buildMeasureReceiptLedger, toMeasureFundPeriodRead } from "@/lib/measures/receipts";
 import { measurePurposeResolver } from "@/lib/measures/statement-purposes";
 import { createClient } from "@/lib/supabase/server";
-import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { loadWorkspaceCalendar, verifiedCalendar } from "@/lib/time/workspace-calendar";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
 import { isUuid } from "@/lib/uuid";
@@ -212,9 +212,7 @@ export default async function MeasureFundPage({ params }: PageProps) {
     canWrite || canDecide ? loadWorkspaceCalendar(supabase, program.workspace_id) : null,
   ]);
   // The date fields limit to the workspace day only when that day is known. The routes check again.
-  const workspaceCalendar = calendar && !calendar.readError && (!calendar.setting || calendar.source === "workspace_setting")
-    ? { timeZone: calendar.timeZone, source: calendar.source }
-    : null;
+  const workspaceCalendar = calendar && verifiedCalendar(calendar);
 
   reads.check("the fund's periods", periodsResult);
   reads.check("the recipients", recipientsResult);

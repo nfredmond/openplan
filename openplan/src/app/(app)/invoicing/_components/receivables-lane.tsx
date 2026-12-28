@@ -19,7 +19,7 @@ import {
 import { engagementSummaryFor, loadEngagementBilledSummaries } from "@/lib/invoicing/engagement-summary-queries";
 import { summarizeUnbilledTime, type TimeEntryLike } from "@/lib/invoicing/time-billing";
 import { createClient } from "@/lib/supabase/server";
-import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { loadWorkspaceCalendar, verifiedCalendar } from "@/lib/time/workspace-calendar";
 import {
   insetClass,
   looksLikePendingSchema,
@@ -214,9 +214,7 @@ export async function ReceivablesLane({
 
   const calendar = await calendarRead;
   // Sent and paid dates are kept for good, so they wait for a calendar that was read and is valid.
-  const statusCalendar = !calendar.readError && (!calendar.setting || calendar.source === "workspace_setting")
-    ? { timeZone: calendar.timeZone, source: calendar.source }
-    : null;
+  const statusCalendar = verifiedCalendar(calendar);
   const engagementSummaries = await engagementSummariesRead;
   const receivableSummary = summarizeReceivables(invoices, new Date(), calendar.timeZone);
   const unbilledSummary = summarizeUnbilledTime(timeEntries);
