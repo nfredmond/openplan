@@ -101,11 +101,26 @@ describe("one invoice figure, two surfaces", () => {
     ]);
     createClientMock.mockResolvedValue(db);
     const { container } = render(await InvoicingCashStrip({ workspaceId: "w1" }));
-    expect(db.select).toHaveBeenCalledWith("id, status, amount, retention_percent, retention_amount, due_date", { count: "exact" });
+    expect(db.select).toHaveBeenCalledWith("id, status, amount, retention_percent, retention_amount, net_amount, due_date, award_handoff_revision_id, currency_code, handoff_applicable_revision_id", { count: "exact" });
     expect(db.eq).toHaveBeenCalledWith("workspace_id", "w1");
     expect(container.textContent).toContain("Outstanding reimbursements");
     expect(container.textContent).toContain("$360.00");
     expect(container.textContent).not.toContain("Claimed from funders");
+  });
+
+  it("shows award-bound requests in their own currency, and says why when they cannot be added", async () => {
+    const { InvoicingCashStrip } = await import("@/app/(app)/invoicing/_components/invoicing-cash-strip");
+    const bound = { status: "submitted", amount: "100.01", retention_percent: 0, retention_amount: "0.00", net_amount: "100.01", due_date: "2020-01-01", award_handoff_revision_id: "r1", currency_code: "EUR" };
+    createClientMock.mockResolvedValue(supabaseReturning([bound]));
+    const exact = render(await InvoicingCashStrip({ workspaceId: "w1" })).container.textContent?.replace(/\u00a0/g, " ");
+    expect(exact).toContain("EUR 100.01");
+    expect(exact).toContain("1 overdue totaling EUR 100.01");
+    expect(exact).not.toMatch(/\$|Not recorded/);
+    createClientMock.mockResolvedValue(supabaseReturning([bound, INVOICE_RECORDS[0]]));
+    const mixed = render(await InvoicingCashStrip({ workspaceId: "w1" })).container.textContent;
+    expect(mixed).toContain("Unassessed");
+    expect(mixed).toContain("Unbound or unknown-currency invoice coverage remains unassessed");
+    expect(mixed).not.toContain("Not recorded");
   });
 
   it.each([null, 4])("withholds a partial amount when the complete count is %s", async (count) => {

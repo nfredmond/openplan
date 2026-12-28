@@ -191,6 +191,54 @@ describe("the evidence behind an award's badge", () => {
   });
 });
 
+describe("the totals above requests bound to award terms", () => {
+  const tile = (label: string) => within(document.body).getByText(label, { selector: "p" }).parentElement!;
+  const lane = async (rows: Array<Record<string, unknown>>, resolvedParams: Record<string, string> = {}) => {
+    sources.rows = rows;
+    render(await ReimbursementLane({ workspaceId: "w1", canWriteInvoices: false, resolvedParams }));
+  };
+  const spaced = (text: string) => text.replace(/\u00a0/g, " ");
+
+  it("agrees with the paid row beneath it", async () => {
+    const item = await row();
+    expect(tile("Paid")).toHaveTextContent(/^PaidEUR\s100\.01$/);
+    expect(tile("Net requested")).toHaveTextContent(/^Net requestedEUR\s100\.01$/);
+    expect(tile("Outstanding")).toHaveTextContent(/^OutstandingEUR\s0\.00$/);
+    expect(item.getByText(/^Net EUR\s100\.01$/)).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(/Not recorded\b(?! by)|Version-bound/);
+  });
+
+  it("adds paid and outstanding exactly, and names what was refused as gross", async () => {
+    await lane([
+      invoice(),
+      invoice({ id: "i2", status: "submitted", amount: "50.00", retention_amount: "5.00", net_amount: "45.00", due_date: "2020-01-01" }),
+      invoice({ id: "i3", status: "rejected", amount: "9.00", retention_amount: "1.00", net_amount: "8.00" }),
+    ]);
+    expect(tile("Net requested")).toHaveTextContent(/EUR\s145\.01/);
+    expect(tile("Outstanding")).toHaveTextContent(/EUR\s45\.00/);
+    expect(document.body).toHaveTextContent(/1 rejected, holding EUR\s9\.00 gross the funder refused\./);
+    const queue = within(document.body).getByText("Follow up first: 1").closest("details")!;
+    expect(spaced(queue.textContent!)).toContain("EUR 45.00");
+    expect(queue).not.toHaveTextContent("$");
+  });
+
+  it("keeps a narrowed register's figures in the same currency", async () => {
+    await lane([invoice({ status: "submitted", due_date: "2020-01-01" })], { linkage: "linked" });
+    expect(document.body).toHaveTextContent(/EUR\s100\.01 net requested, EUR\s100\.01 outstanding\./);
+    cleanup();
+    await lane([invoice({ status: "submitted", due_date: "2020-01-01" })], { overdue: "overdue" });
+    expect(document.body).toHaveTextContent(/EUR\s100\.01 net past due\./);
+  });
+
+  it("says why amounts in two currencies are not added, without calling them unrecorded", async () => {
+    await lane([invoice(), invoice({ id: "i2", currency_code: "USD" }), invoice({ id: "i3", status: "rejected" })]);
+    for (const label of ["Net requested", "Outstanding", "Paid"]) expect(tile(label)).toHaveTextContent(`${label}Unassessed`);
+    expect(document.body).toHaveTextContent("One comparable invoice currency is not established");
+    expect(document.body).toHaveTextContent("1 rejected.");
+    expect(document.body).not.toHaveTextContent(/holding|\$/);
+  });
+});
+
 describe("actual reimbursement register row",()=>{
   const californiaCounty = {
     home_geography_source: "tigerweb", home_geography_kind: "county", home_geography_ref: "06057",

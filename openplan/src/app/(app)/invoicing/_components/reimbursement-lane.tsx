@@ -1,6 +1,5 @@
 import { withAwardObligation } from "@/lib/projects/award-obligation";
 import { formatWorkspaceRecordTime, loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
-import { ManagedInvoiceFacts } from "@/components/grants/managed-invoice-facts";
 import { InvoiceRegisterAmounts } from "@/components/invoicing/invoice-register-amounts";
 import Link from "next/link";
 import { InvoiceTriageLinkCopy } from "@/components/invoicing/invoice-triage-link-copy";
@@ -24,8 +23,8 @@ import {
   summarizeBillingInvoiceRecords,
   type FundingAwardSubstantiationMilestoneLike,
   type FundingAwardSubstantiationSubmittalLike,
-  type ManagedAwardOccurrence,
   type FundingAwardSubstantiationSummary,
+  type ManagedAwardOccurrence,
 } from "@/lib/invoicing/invoice-records";
 import {
   INTERIM_DEFAULT_RATIONALE,
@@ -34,8 +33,8 @@ import {
 } from "@/lib/invoicing/reimbursement-profile-binding";
 import { reimbursementProfileRegistry } from "@/lib/invoicing/reimbursement-profiles";
 import { buildInvoicingHref, buildInvoiceTriageHref } from "@/lib/invoicing/triage-links";
-import { readEveryPageByIds } from "@/lib/supabase/paged-read";
 import { loadWorkspaceOperationsSummaryForWorkspace, type WorkspaceOperationsSupabaseLike } from "@/lib/operations/workspace-summary";
+import { readEveryPageByIds } from "@/lib/supabase/paged-read";
 import { createClient } from "@/lib/supabase/server";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import { parseWorkspaceHomeGeography, resolveJurisdiction } from "@/lib/workspaces/home-geography";
@@ -48,6 +47,7 @@ import {
   insetClass,
   isInvoiceOverdue,
   looksLikePendingSchema,
+  netFigure,
   normalizeFocusedInvoiceId,
   normalizeInvoiceLinkageFilter,
   normalizeInvoiceOverdueFilter,
@@ -55,6 +55,7 @@ import {
   normalizeProjectFilterId,
   normalizeRelinkedInvoiceId,
   panelClass,
+  rejectedFigure,
   substantiationReadinessLabel,
   titleCase,
   toneForInvoiceStatus,
@@ -311,6 +312,7 @@ export async function ReimbursementLane({
   const linkageFilteredInvoiceRecords = filterBillingInvoiceRecordsByLinkage(registerScopedInvoiceRecords, linkageFilter);
   const filteredInvoiceRecords = filterBillingInvoiceRecordsByOverdueStatus(linkageFilteredInvoiceRecords, overdueFilter);
   const linkageScopedInvoiceSummary = summarizeBillingInvoiceRecords(linkageFilteredInvoiceRecords);
+  const linkedInvoiceSummary = summarizeBillingInvoiceRecords(filterBillingInvoiceRecordsByLinkage(invoiceRecords, "linked"));
   const invoicePriorityQueue = buildBillingInvoicePriorityQueue(registerScopedInvoiceRecords, {
     limit: 3,
     classifyRecord: (record, records, now) => classifyBillingInvoiceAwardSuggestion(record, records, workspaceFundingAwards, now),
@@ -355,55 +357,43 @@ export async function ReimbursementLane({
       value: "all" as const,
       label: "All",
       count: registerScopedInvoiceSummary.totalCount,
-      outstandingNetAmount: registerScopedInvoiceSummary.outstandingNetAmount,
-      claimedNetAmount: registerScopedInvoiceSummary.claimedNetAmount,
       overdueCount: registerScopedInvoiceSummary.overdueCount,
     },
     {
       value: "linked" as const,
       label: "With an award",
       count: registerScopedLinkageSummary.linkedCount,
-      outstandingNetAmount: registerScopedLinkageSummary.linkedOutstandingNetAmount,
-      claimedNetAmount: registerScopedLinkageSummary.linkedClaimedNetAmount,
       overdueCount: registerScopedLinkageSummary.linkedOverdueCount,
     },
     {
       value: "unlinked" as const,
       label: "Without an award",
       count: registerScopedLinkageSummary.unlinkedCount,
-      outstandingNetAmount: registerScopedLinkageSummary.unlinkedOutstandingNetAmount,
-      claimedNetAmount: registerScopedLinkageSummary.unlinkedClaimedNetAmount,
       overdueCount: registerScopedLinkageSummary.unlinkedOverdueCount,
     },
   ] satisfies Array<{
     value: BillingInvoiceLinkageFilter;
     label: string;
     count: number;
-    outstandingNetAmount: number;
-    claimedNetAmount: number;
     overdueCount: number;
   }>;
-  const activeLinkageFilterOption = linkageFilterOptions.find((option) => option.value === linkageFilter) ?? linkageFilterOptions[0];
   const overdueFilterOptions = [
     {
       value: "all" as const,
       label: "Any due date",
       count: linkageScopedInvoiceSummary.totalCount,
-      netAmount: linkageScopedInvoiceSummary.totalNetAmount,
     },
     {
       value: "overdue" as const,
       label: "Overdue only",
       count: linkageScopedInvoiceSummary.overdueCount,
-      netAmount: linkageScopedInvoiceSummary.overdueNetAmount,
     },
   ] satisfies Array<{
     value: BillingInvoiceOverdueFilter;
     label: string;
     count: number;
-    netAmount: number;
   }>;
-  const activeOverdueFilterOption = overdueFilterOptions.find((option) => option.value === overdueFilter) ?? overdueFilterOptions[0];
+  const rejectedAmount = rejectedFigure(invoiceSummary);
 
   return (
     <section className="space-y-4">
@@ -451,23 +441,25 @@ export async function ReimbursementLane({
                 requested of anyone, and a rejected request was refused. */}
             <div>
               <p className="text-xs font-semibold text-muted-foreground">Net requested</p>
-              <p className="mt-1 text-2xl font-semibold tracking-tight text-foreground">{formatCurrency(invoiceSummary.claimedNetAmount)}</p>
+              <p className="mt-1 text-2xl font-semibold tracking-tight text-foreground">{netFigure(invoiceSummary, "requested")}</p>
             </div>
             <div>
               <p className="text-xs font-semibold text-muted-foreground">Outstanding</p>
-              <p className="mt-1 text-2xl font-semibold tracking-tight text-foreground">{formatCurrency(invoiceSummary.outstandingNetAmount)}</p>
+              <p className="mt-1 text-2xl font-semibold tracking-tight text-foreground">{netFigure(invoiceSummary, "outstanding")}</p>
             </div>
             <div>
               <p className="text-xs font-semibold text-muted-foreground">Paid</p>
-              <p className="mt-1 text-2xl font-semibold tracking-tight text-foreground">{formatCurrency(invoiceSummary.paidNetAmount)}</p>
+              <p className="mt-1 text-2xl font-semibold tracking-tight text-foreground">{netFigure(invoiceSummary, "paid")}</p>
             </div>
             {/* In the same block as the figures: the award journey reads all four from it. */}
             <p className="text-sm text-muted-foreground sm:col-span-3">
               {requestCount(invoiceSummary.totalCount)}. Not counted: {invoiceSummary.draftCount} draft and {invoiceSummary.rejectedCount} rejected
-              {invoiceSummary.rejectedCount > 0 ? `, holding ${formatCurrency(invoiceSummary.rejectedNetAmount)} the funder refused` : ""}.
+              {invoiceSummary.rejectedCount > 0 && rejectedAmount ? `, holding ${rejectedAmount} the funder refused` : ""}.
             </p>
           </div>
-          {invoiceSummary.managed ? <ManagedInvoiceFacts facts={invoiceSummary.managed} /> : null}
+          {invoiceSummary.managed?.reasons.map((reason) => (
+            <p key={reason} className="mt-2 text-sm text-muted-foreground">{reason}</p>
+          ))}
           {invoiceLinkageSummary.unlinkedCount > 0 ? (
             <details className="mt-3 text-sm text-muted-foreground">
               <summary className="cursor-pointer font-semibold text-foreground">
@@ -476,7 +468,7 @@ export async function ReimbursementLane({
               <dl className="mt-2 grid gap-2 sm:grid-cols-3">
                 <div>
                   <dt>Net requested against awards</dt>
-                  <dd className="font-semibold text-foreground">{formatCurrency(invoiceLinkageSummary.linkedClaimedNetAmount)}</dd>
+                  <dd className="font-semibold text-foreground">{netFigure(linkedInvoiceSummary, "requested")}</dd>
                 </div>
                 <div>
                   <dt>Net requested without an award</dt>
@@ -532,7 +524,7 @@ export async function ReimbursementLane({
                       {invoice.project_id ? `Project ${projectNameById.get(invoice.project_id) ?? "name unavailable"}` : "Workspace-level record"}
                       {invoice.due_date ? ` · Due ${invoice.due_date}` : ""}
                     </span>
-                    <span className="font-semibold text-foreground">{formatCurrency(entry.netAmount)}</span>
+                    <span className="font-semibold text-foreground">{netFigure(summarizeBillingInvoiceRecords([invoice]), "unsettled")}</span>
                   </div>
                   <p className="mt-2 text-xs text-muted-foreground">{entry.reason}</p>
                   <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border/50 pt-3">
@@ -644,8 +636,8 @@ export async function ReimbursementLane({
         {!invoiceRegisterUnavailable && (activeProjectFilterId || linkageFilter !== "all" || overdueFilter !== "all") ? (
           <p className="mt-3 text-xs text-muted-foreground">
             {overdueFilter === "overdue"
-              ? `${formatCurrency(activeOverdueFilterOption.netAmount)} net past due.`
-              : `${formatCurrency(activeLinkageFilterOption.claimedNetAmount)} net requested, ${formatCurrency(activeLinkageFilterOption.outstandingNetAmount)} outstanding.`}
+              ? `${netFigure(summarizeBillingInvoiceRecords(filteredInvoiceRecords), "unsettled")} net past due.`
+              : `${netFigure(linkageScopedInvoiceSummary, "requested")} net requested, ${netFigure(linkageScopedInvoiceSummary, "outstanding")} outstanding.`}
           </p>
         ) : null}
 

@@ -2,10 +2,12 @@ import {
   invoiceNeedsAwardRelink,
   type BillingInvoiceLinkageFilter,
   type BillingInvoiceOverdueFilter,
+  type BillingInvoiceSummary,
   type FundingAwardSubstantiationReadiness,
   type FundingAwardSubstantiationSummary,
 } from "@/lib/invoicing/invoice-records";
 import { formatMoney } from "@/lib/money/format";
+import { moneyCents, moneyFromCents } from "@/lib/money/optional-amount";
 import { isDeadlinePast } from "@/lib/work/deadlines";
 
 export function titleCase(input: string | null | undefined): string {
@@ -140,6 +142,43 @@ export function formatWorkspaceIdSnippet(workspaceId: string): string {
  */
 export function formatCurrency(value: number): string {
   return formatMoney(value, { precision: "cents" });
+}
+
+/** The separately summed nets behind each figure. "unsettled" is what a request not yet paid or refused asks for. */
+const NET_FIGURE_PARTS = {
+  requested: ["paid", "outstanding"],
+  outstanding: ["outstanding"],
+  paid: ["paid"],
+  unsettled: ["outstanding", "draft"],
+} as const;
+
+/**
+ * A register net as text. Requests bound to award terms have no ordinary
+ * dollar total: they show their exact total in their own currency, or
+ * "Unassessed" when they cannot be added. `summary.managed.reasons` says why.
+ */
+export function netFigure(summary: BillingInvoiceSummary, figure: keyof typeof NET_FIGURE_PARTS): string {
+  const parts = NET_FIGURE_PARTS[figure];
+  const { managed } = summary;
+  if (!managed) return formatCurrency(parts.reduce((sum, part) => sum + summary[`${part}NetAmount`], 0));
+  let cents = BigInt(0);
+  for (const part of parts) {
+    const amount = managed[part];
+    if (amount === null) return "Unassessed";
+    cents += moneyCents(amount);
+  }
+  return formatManagedMoney(moneyFromCents(cents), managed.currency);
+}
+
+/** What the funder refused, or null when it cannot be added up. Award-bound requests total it gross. */
+export function rejectedFigure(summary: BillingInvoiceSummary): string | null {
+  if (!summary.managed) return formatCurrency(summary.rejectedNetAmount);
+  const { rejected, currency } = summary.managed;
+  return rejected === null ? null : `${formatManagedMoney(rejected, currency)} gross`;
+}
+
+function formatManagedMoney(value: number | string, currency: string | null): string {
+  return formatMoney(value, { precision: "cents", currency, currencyDisplay: "code" });
 }
 
 export function formatDateTime(value: string | null | undefined): string {
