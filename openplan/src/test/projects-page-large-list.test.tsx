@@ -158,7 +158,7 @@ describe("a workspace with 1,250 projects", () => {
     expect(view.container.textContent).not.toContain("another workspace");
     // The search box keeps what was typed, and the status links carry it.
     expect(screen.getByRole("searchbox", { name: "Search projects" })).toHaveValue("quarry road");
-    expect(screen.getByRole("link", { name: "On Hold (1)" })).toHaveAttribute("href", "/projects?status=on_hold&q=quarry+road#project-list");
+    expect(screen.getByRole("link", { name: "On hold (1)" })).toHaveAttribute("href", "/projects?status=on_hold&q=quarry+road#project-list");
   });
 
   /**
@@ -232,19 +232,19 @@ describe("a workspace with 1,250 projects", () => {
   it("counts on each status chip what tapping it shows", async () => {
     const all = await renderPage({ q: "QUARRY" });
     const chips = () => within(screen.getByRole("navigation", { name: "Project status" })).getAllByRole("link");
-    expect(chips().map((chip) => chip.textContent)).toEqual(["All (2)", "Active (1)", "On Hold (1)"]);
+    expect(chips().map((chip) => chip.textContent)).toEqual(["All (2)", "Active (1)", "On hold (1)"]);
     all.view.unmount();
 
     // Tapped, the chip shows that many, and the other counts stay put.
     const active = await renderPage({ q: "QUARRY", status: "active" });
     expect(active.names()).toHaveLength(1);
-    expect(chips().map((chip) => chip.textContent)).toEqual(["All (2)", "Active (1)", "On Hold (1)"]);
+    expect(chips().map((chip) => chip.textContent)).toEqual(["All (2)", "Active (1)", "On hold (1)"]);
     expect(chips()[1]).toHaveAttribute("aria-current", "true");
     active.view.unmount();
 
     // A status the search finds none of says so instead of disappearing.
     await renderPage({ q: "quarry road" });
-    expect(chips().map((chip) => chip.textContent)).toEqual(["All (1)", "Active (0)", "On Hold (1)"]);
+    expect(chips().map((chip) => chip.textContent)).toEqual(["All (1)", "Active (0)", "On hold (1)"]);
   });
 
   it("lands a search on the list and a page turn on its results", async () => {

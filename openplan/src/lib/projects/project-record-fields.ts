@@ -83,10 +83,10 @@ export const PROJECT_STATUS_LABELS: Record<ProjectStatus, string> = {
  * agency and country), so this is not the whole vocabulary.
  */
 export const PROJECT_PLAN_TYPE_OPTIONS = [
-  { value: "corridor_plan", label: "Corridor Plan" },
-  { value: "active_transportation_plan", label: "Active Transportation Plan" },
-  { value: "safety_plan", label: "Safety Plan" },
-  { value: "regional_plan", label: "Regional / Program Plan" },
+  { value: "corridor_plan", label: "Corridor plan" },
+  { value: "active_transportation_plan", label: "Active transportation plan" },
+  { value: "safety_plan", label: "Safety plan" },
+  { value: "regional_plan", label: "Regional / program plan" },
 ] as const;
 
 /**

@@ -4,6 +4,8 @@ import { CartographicSelectionLink } from "@/components/cartographic/cartographi
 import type { AerialProjectPosture } from "@/lib/aerial/public";
 import { formatMoney } from "@/lib/money/format";
 import type { ProjectPortfolioRow } from "@/lib/projects/portfolio";
+import { projectPlanTypeLabel } from "@/lib/projects/project-record-fields";
+import { projectPhaseText, projectStatusText } from "@/lib/projects/status-report";
 import { titleize } from "@/lib/reports/catalog";
 import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 
@@ -187,10 +189,10 @@ function ProjectCell({
         selection={{
           kind: "project",
           title: project.name,
-          kicker: `${titleize(project.plan_type)} · ${titleize(project.delivery_phase)}`,
+          kicker: `${projectPlanTypeLabel(project.plan_type)} · ${projectPhaseText(project.delivery_phase)}`,
           avatarChar: project.name[0],
           meta: [
-            { label: "status", value: titleize(project.status) },
+            { label: "status", value: projectStatusText(project.status) },
             { label: "reports", value: reportsReadFailed ? "—" : String(reportSummary.totalCount) },
             ...(reportSummary.attentionCount > 0
               ? [{ label: "need attention", value: String(reportSummary.attentionCount), tone: "warn" as const }]
@@ -203,7 +205,7 @@ function ProjectCell({
         {project.name}
       </CartographicSelectionLink>
       <p className="text-xs font-semibold text-foreground">
-        {titleize(project.status)} · {titleize(project.delivery_phase)} · {titleize(project.plan_type)}
+        {projectStatusText(project.status)} · {projectPhaseText(project.delivery_phase)} · {projectPlanTypeLabel(project.plan_type)}
       </p>
       {project.summary ? <p className="line-clamp-2 text-sm text-muted-foreground">{project.summary}</p> : null}
       <p className="text-xs text-muted-foreground">

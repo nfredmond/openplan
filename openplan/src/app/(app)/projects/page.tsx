@@ -6,6 +6,7 @@ import { Download } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { navLabel } from "@/components/nav/nav-registry";
 import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
+import { projectStatusText } from "@/lib/projects/status-report";
 import { ProjectWorkspaceCreator } from "@/components/projects/project-workspace-creator";
 import {
   ProjectPortfolioImporter,
@@ -29,7 +30,6 @@ import {
   getReportPacketWorkStatus,
   parseStoredComparisonSnapshotAggregate,
   parseStoredEvidenceChainSummary,
-  titleize,
 } from "@/lib/reports/catalog";
 import { PACKET_FRESHNESS_LABELS } from "@/lib/reports/packet-labels";
 import { FigureRow } from "@/components/ui/figure-row";
@@ -512,7 +512,7 @@ export default async function ProjectsPage({
     { status: null, label: "All", count: searchedProjects.length },
     ...[...new Set(projects.map((project) => project.status))].sort().map((status) => ({
       status,
-      label: titleize(status),
+      label: projectStatusText(status),
       count: searchedProjects.filter((project) => project.status === status).length,
     })),
   ];
@@ -721,7 +721,7 @@ export default async function ProjectsPage({
                   {!listQuery.q
                     ? "No projects match the current filter."
                     : statusFilter
-                      ? `No ${titleize(statusFilter).toLowerCase()} project matches "${listQuery.q}".`
+                      ? `No ${projectStatusText(statusFilter).toLowerCase()} project matches "${listQuery.q}".`
                       : `No project matches "${listQuery.q}".`}{" "}
                   {/* Same place as the "Clear search" link beside the search
                       box: the search goes, the status filter stays. */}

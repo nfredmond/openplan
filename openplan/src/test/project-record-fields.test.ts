@@ -50,10 +50,10 @@ describe("project record fields", () => {
   it("prints a stored plan type as a planner reads it, never as its stored code (KI-2026-11-16-036)", () => {
     // Each value the new-project form offers prints the label the form shows for it.
     expect(PROJECT_PLAN_TYPE_OPTIONS.map((option) => projectPlanTypeLabel(option.value))).toEqual([
-      "Corridor Plan",
-      "Active Transportation Plan",
-      "Safety Plan",
-      "Regional / Program Plan",
+      "Corridor plan",
+      "Active transportation plan",
+      "Safety plan",
+      "Regional / program plan",
     ]);
     for (const option of PROJECT_PLAN_TYPE_OPTIONS) expect(projectPlanTypeLabel(option.value)).not.toContain("_");
     // A stored code the form does not offer prints as words.
