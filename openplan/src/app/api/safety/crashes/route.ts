@@ -206,7 +206,7 @@ export async function GET(request: NextRequest) {
     // fall back to the newest acquisition in the current context.
     let ingestLookup = supabase
         .from("safety_crash_ingests")
-        .select(`${SAFETY_CRASH_EVIDENCE_INGEST_PROJECTION}, coverage_state`)
+        .select(query.matchArea ? `${SAFETY_CRASH_EVIDENCE_INGEST_PROJECTION}, coverage_state` : SAFETY_CRASH_EVIDENCE_INGEST_PROJECTION)
         .eq("workspace_id", query.workspaceId)
         .order("created_at", { ascending: false })
         .limit(1);
