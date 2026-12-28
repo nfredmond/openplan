@@ -21,7 +21,7 @@ describe("dataset lineage readiness", () => {
 
     expect(readiness).toMatchObject({
       level: "complete",
-      label: "Lineage complete",
+      label: "All details recorded",
       readyCount: 10,
       totalCount: 10,
       missing: [],
@@ -62,7 +62,7 @@ describe("dataset lineage readiness", () => {
     });
 
     expect(readiness.level).toBe("usable");
-    expect(readiness.missing).toContain("Geometry attachment");
+    expect(readiness.missing).toContain("Map layer");
   });
 
   it("separates partial and not-ready lineage", () => {
