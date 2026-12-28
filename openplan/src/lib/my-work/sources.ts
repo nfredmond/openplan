@@ -1,5 +1,5 @@
 import { lookupStageGateInTemplate } from "@/lib/stage-gates/gate-vocabulary";
-import { fundingAwardObligationStanding } from "@/lib/programs/catalog";
+import { formatFundingAwardRiskFlagLabel, fundingAwardObligationStanding } from "@/lib/programs/catalog";
 import { awardRowObligationMet, milestoneObligationMetOn } from "@/lib/projects/award-obligation";
 /**
  * MY WORK's source descriptors — one entry per table that can put something on
@@ -1317,7 +1317,7 @@ const awardObligationsSource: MyWorkSource = {
           : deadlineBadge("Obligation", overdue),
         detail: [
           review ? `Recorded obligation deadline ${formatWorkDeadlineDate(dueOn, timeZone)}. ${review}` : `Funds must be obligated by ${formatWorkDeadlineDate(dueOn, timeZone)}`,
-          risk && risk !== "none" ? `risk flag: ${risk}` : null,
+          risk && risk !== "none" ? `Marked ${formatFundingAwardRiskFlagLabel(risk)}` : null,
         ]
           .filter(Boolean)
           .join(" · "),
@@ -1402,7 +1402,7 @@ const awardExpendituresSource: MyWorkSource = {
         badge: deadlineBadge("Spending", overdue),
         detail: [
           `Funds must be spent by ${formatWorkDeadlineDate(dueOn, timeZone)}`,
-          risk && risk !== "none" ? `risk flag: ${risk}` : null,
+          risk && risk !== "none" ? `Marked ${formatFundingAwardRiskFlagLabel(risk)}` : null,
         ]
           .filter(Boolean)
           .join(" · "),
