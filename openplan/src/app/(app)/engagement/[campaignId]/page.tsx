@@ -962,7 +962,7 @@ export default async function EngagementCampaignDetailPage({
           reportCount={reportRecords.length}
           updatedAt={campaign.updated_at}
         />
-        {canManageContextLayers ? <SurveyReviewQueue campaignId={campaign.id} /> : null}
+        {canManageContextLayers ? <SurveyReviewQueue campaignId={campaign.id} calendar={{ timeZone: workspaceCalendar.timeZone, source: workspaceCalendar.source }} /> : null}
         <div className="mt-6 min-w-0 space-y-6">
         {/* Refresh Activity each time its tab opens. */}
         {activeTab === "responses" && <EngagementNotificationsInbox campaignId={campaign.id} initialNotifications={notifications} />}

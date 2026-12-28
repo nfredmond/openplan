@@ -1,5 +1,6 @@
 import type { EngagementReviewSnapshot } from "./review-export";
 import { loadPublishedCloseLoopEntries } from "./close-loop";
+import { ENGAGEMENT_ITEM_ACTIONABLE_STATUSES } from "./catalog";
 import { hasPrivateEngagementMetadata } from "./comment-matrix";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { readEveryPage } from "@/lib/supabase/paged-read";
@@ -1130,15 +1131,59 @@ export async function loadSurveyRequestReceipt(supabase: QueryClient, campaignId
   return supabase.from("engagement_survey_response_sessions").select("id, request_sha256, created_at").eq("campaign_id", campaignId).eq("request_id", requestId).maybeSingle();
 }
 
-/** Staff caller must establish engagement.write before passing the privileged client. */
-export async function loadSurveyReviewPage(supabase: QueryClient, campaignId: string, page: number) {
-  const sessions = await supabase.from("engagement_survey_response_sessions").select("id, status, submitted_by, moderation_notes, configuration_version_id, created_at, updated_at", { count: "exact" })
-    .eq("campaign_id", campaignId).order("created_at", { ascending: true }).order("id").range(page * 20, page * 20 + 19);
+const SURVEY_REVIEW_PAGE_SIZE = 20;
+
+/**
+ * One page of received survey responses, oldest first. Staff caller must
+ * establish engagement.write before passing the privileged client.
+ *
+ * `waitingOnly` keeps to the responses that still need a person. `waitingTotal`
+ * is always counted, so the heading can say how many wait in either view. A
+ * page past the end answers with the last page: approving the only response on
+ * page two must not leave the reviewer asking for a page that no longer exists.
+ *
+ * Each response's answers come back in the order its survey asked them, read
+ * from the survey definition it was saved under.
+ */
+export async function loadSurveyReviewPage(supabase: QueryClient, campaignId: string, page: number, options: { waitingOnly?: boolean } = {}) {
+  const waitingStatuses = [...ENGAGEMENT_ITEM_ACTIONABLE_STATUSES];
+  const waiting = await supabase.from("engagement_survey_response_sessions").select("id", { count: "exact", head: true }).eq("campaign_id", campaignId).in("status", waitingStatuses);
+  const received = await supabase.from("engagement_survey_response_sessions").select("id", { count: "exact", head: true }).eq("campaign_id", campaignId);
+  if (waiting.error || received.error || waiting.count === null || received.count === null) return { error: waiting.error?.message ?? received.error?.message ?? "Response count unavailable" };
+
+  const listed = options.waitingOnly ? waiting.count : received.count;
+  const pageCount = Math.max(1, Math.ceil(listed / SURVEY_REVIEW_PAGE_SIZE));
+  const shownPage = Math.min(page, pageCount - 1);
+  const from = shownPage * SURVEY_REVIEW_PAGE_SIZE;
+  let query = supabase.from("engagement_survey_response_sessions").select("id, status, submitted_by, moderation_notes, configuration_version_id, created_at, updated_at").eq("campaign_id", campaignId);
+  if (options.waitingOnly) query = query.in("status", waitingStatuses);
+  const sessions = await query.order("created_at", { ascending: true }).order("id").range(from, from + SURVEY_REVIEW_PAGE_SIZE - 1);
   if (sessions.error || !sessions.data) return { error: sessions.error?.message ?? "Response list unavailable" };
+
   const ids = sessions.data.map((row) => row.id as string);
-  const answers = ids.length ? await pageSurveyRows<Record<string, unknown>>((from, to) => supabase.from("engagement_survey_answers").select("id, session_id, question_prompt_snapshot, question_type, answer_text, answer_json").eq("campaign_id", campaignId).in("session_id", ids).order("session_id").order("id").range(from, to)) : { rows: [], error: null };
+  type ReviewAnswer = { id: string; session_id: string; question_id: string | null } & Record<string, unknown>;
+  const answers = ids.length ? await pageSurveyRows<ReviewAnswer>((first, last) => supabase.from("engagement_survey_answers").select("id, session_id, question_id, question_prompt_snapshot, question_type, answer_text, answer_json").eq("campaign_id", campaignId).in("session_id", ids).order("session_id").order("id").range(first, last)) : { rows: [], error: null };
   if (answers.error) return { error: answers.error.message };
-  return { sessions: sessions.data, answers: answers.rows, total: sessions.count ?? 0, page };
+
+  const versionIds = [...new Set(sessions.data.map((row) => row.configuration_version_id as string | null).filter((id): id is string => Boolean(id)))];
+  const versions = versionIds.length ? await supabase.from("engagement_configuration_versions").select("id, definition_json").eq("campaign_id", campaignId).in("id", versionIds) : { data: [], error: null };
+  if (versions.error) return { error: versions.error.message };
+  const askedOrder = new Map(((versions.data ?? []) as { id: string; definition_json: { questions?: { id: string }[] } | null }[])
+    .map((version) => [version.id, (version.definition_json?.questions ?? []).map((question) => question.id)]));
+  const versionBySession = new Map(sessions.data.map((row) => [row.id as string, row.configuration_version_id as string | null]));
+  /** A question the saved survey does not hold sorts after the ones it does. */
+  const place = (answer: ReviewAnswer) => {
+    const index = (askedOrder.get(versionBySession.get(answer.session_id) ?? "") ?? []).indexOf(answer.question_id ?? "");
+    return index < 0 ? Number.MAX_SAFE_INTEGER : index;
+  };
+  return {
+    sessions: sessions.data,
+    answers: [...answers.rows].sort((a, b) => place(a) - place(b)),
+    waitingTotal: waiting.count,
+    receivedTotal: received.count,
+    page: shownPage,
+    pageCount,
+  };
 }
 
 type CampaignPublicCopyRow = Record<string, unknown>;
