@@ -21,6 +21,7 @@ export function GrantsAwardConversionSection({
   awardConversionOpportunity,
   activeFocusedOpportunityId,
   awardCommandCallout,
+  timeZone,
   canRecordClosure = false,
   canLinkProject,
 }: {
@@ -29,6 +30,7 @@ export function GrantsAwardConversionSection({
   activeFocusedOpportunityId: string | null;
   awardCommandCallout: ReactNode | null;
   /** Owner or admin (awards.close): may record an award as already closed. */
+  timeZone?: string;
   canRecordClosure?: boolean;
   /** May write grants (programs.write). Only then does the opportunity's card have a project link to go to. */
   canLinkProject: boolean;
@@ -58,6 +60,7 @@ export function GrantsAwardConversionSection({
           }`}
         >
           <ProjectFundingAwardCreator
+            timeZone={timeZone}
             projectId={awardConversionOpportunity.project?.id ?? ""}
             opportunityOptions={[{ id: awardConversionOpportunity.id, title: awardConversionOpportunity.title }]}
             defaultOpportunityId={awardConversionOpportunity.id}

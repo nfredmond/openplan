@@ -1,3 +1,4 @@
+import { checkObligationDate } from "@/lib/projects/award-obligation";
 import { readAssistantExecutionSource } from "@/lib/assistant/action-approval-server";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
@@ -86,7 +87,7 @@ const updateRecordSchema = z.discriminatedUnion("recordType", [
     summary: z.string().trim().max(2000).optional(),
     targetDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(isCalendarDay).nullable().optional(),
     ownerLabel: z.string().trim().max(120).optional(),
-    actualDate:z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+    actualDate: z.string().date().nullable().optional(),
     status: z.enum(["not_started", "scheduled", "in_progress", "blocked", "complete"]).optional(),
     note: z.string().trim().max(2000).optional(),
     assigneeUserId: z.string().uuid().nullable().optional(),
@@ -260,7 +261,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 
     // KI-2026-11-16-140: completing an award's obligation milestone records the
     // date it was obligated, so the Funding scan can stop counting its due date.
-    if (parsed.data.recordType === "milestone" && parsed.data.status === "complete" && !parsed.data.actualDate) {
+    if (parsed.data.recordType === "milestone" && (parsed.data.status === "complete" || parsed.data.actualDate)) {
       const kind = await supabase
         .from("project_milestones")
         .select("milestone_type, actual_date")
@@ -268,8 +269,13 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         .eq("project_id", project.id)
         .maybeSingle();
       if (kind.error) return NextResponse.json({ error: "Record origin unavailable" }, { status: 503 });
-      if (kind.data?.milestone_type === "obligation" && !kind.data.actual_date) {
-        return NextResponse.json({ error: "Completing an obligation milestone needs the date the award was obligated." }, { status: 400 });
+      if (kind.data?.milestone_type === "obligation") {
+        const day = parsed.data.actualDate === undefined ? kind.data.actual_date : parsed.data.actualDate;
+        if (!day) {
+          return NextResponse.json({ error: "Completing an obligation milestone needs the date the award was obligated." }, { status: 400 });
+        }
+        const refusal = await checkObligationDate(supabase, project.workspace_id, day);
+        if (refusal) return NextResponse.json({ error: refusal.error }, { status: refusal.status });
       }
     }
 

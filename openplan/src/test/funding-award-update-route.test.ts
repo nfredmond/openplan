@@ -338,6 +338,12 @@ describe("PATCH /api/funding-awards/[awardId]", () => {
       ["is", "handoff_origin_revision_id", null],
     ];
 
+    it.each(["2099-01-01", "2026-02-30"])("refuses %s before changing the award or its milestone", async (day) => {
+      expect((await save(day, "2026-04-10")).status).toBe(400);
+      expect(awardUpdateMock).not.toHaveBeenCalled();
+      expect(milestoneUpdates).toEqual([]);
+    });
+
     it("rebuilds the funding posture when it is recorded or cleared", async () => {
       expect((await save("2026-04-10", null)).status).toBe(200);
       expect(rebuildProjectRtpPostureMock).toHaveBeenCalledTimes(1);

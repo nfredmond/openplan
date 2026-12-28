@@ -1,3 +1,4 @@
+import { checkObligationDate } from "@/lib/projects/award-obligation";
 import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import { managedCloseout } from "@/lib/grants/award-handoff-server";
 import { readAssistantExecutionSource } from "@/lib/assistant/action-approval-server";
@@ -159,7 +160,7 @@ const patchFundingAwardSchema = z
      */
     expenditureDeadlineAt: z.string().datetime().nullable().optional(),
     /** The date the award was obligated, authorized or allocated (20261117000200). */
-    obligatedOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+    obligatedOn: z.string().date().nullable().optional(),
     expectedCurrentRevisionId:z.string().uuid().optional(),
     spendingStatus: z.enum(FUNDING_AWARD_SPENDING_STATUSES).optional(),
     riskFlag: z.enum(FUNDING_AWARD_RISK_FLAGS).optional(),
@@ -571,6 +572,10 @@ async function handleFieldEdit({
   payload,
   startedAt,
 }: HandlerInput): Promise<NextResponse> {
+  if (payload.obligatedOn) {
+    const refusal = await checkObligationDate(supabase, award.workspace_id, payload.obligatedOn);
+    if (refusal) return NextResponse.json({ error: refusal.error }, { status: refusal.status });
+  }
   const patch = buildFieldPatch(payload);
 
   if (payload.spendingStatus !== undefined) {

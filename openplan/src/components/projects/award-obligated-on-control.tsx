@@ -1,5 +1,8 @@
 "use client";
 
+import { todayIn } from "@/lib/time/workspace-calendar";
+import { OBLIGATION_DATE_MESSAGE } from "@/lib/projects/award-obligation";
+
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
@@ -13,11 +16,13 @@ import { Loader2 } from "lucide-react";
  */
 export function AwardObligatedOnControl({
   awardId,
+  timeZone = "UTC",
   obligatedOn,
   canWrite,
 }: {
   awardId: string;
   obligatedOn: string | null | undefined;
+  timeZone?: string;
   canWrite: boolean;
 }) {
   const router = useRouter();
@@ -26,7 +31,12 @@ export function AwardObligatedOnControl({
 
   if (obligatedOn === undefined) return null;
 
+  const today = todayIn(timeZone);
   async function save() {
+    if (draft > todayIn(timeZone)) {
+      setState({ kind: "failed", message: OBLIGATION_DATE_MESSAGE });
+      return;
+    }
     setState({ kind: "saving" });
     try {
       const response = await fetch(`/api/funding-awards/${awardId}`, {
@@ -56,12 +66,13 @@ export function AwardObligatedOnControl({
   return (
     <div className="mt-1.5">
       <p className="text-label text-muted-foreground">
-        Obligated on <span className="font-semibold text-foreground">{obligatedOn ?? "Not recorded"}</span>
+        {obligatedOn && obligatedOn > today ? "Check future obligation date" : "Obligated on"} <span className="font-semibold text-foreground">{obligatedOn ?? "Not recorded"}</span>
       </p>
       {canWrite ? (
         <div className="mt-1.5 flex flex-wrap items-center gap-2">
           <input
             type="date"
+            max={today}
             aria-label="Date the award was obligated, authorized or allocated"
             value={draft}
             onChange={(event) => {

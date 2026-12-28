@@ -1,3 +1,4 @@
+import { todayInWorkspace, type WorkspaceCalendarReader } from "@/lib/time/workspace-calendar";
 import { awardObligationMetOn } from "@/lib/projects/funding";
 import { CLOSED_MILESTONE_STATUS } from "@/lib/work/deadlines";
 
@@ -9,6 +10,16 @@ import { CLOSED_MILESTONE_STATUS } from "@/lib/work/deadlines";
  */
 
 type Row = Record<string, unknown>;
+
+export const OBLIGATION_DATE_MESSAGE = "Enter the date the award was obligated, today or earlier. Use the obligation deadline for a planned date.";
+
+export async function checkObligationDate(db: WorkspaceCalendarReader, workspaceId: string, day: string) {
+  const calendar = await todayInWorkspace(db, workspaceId);
+  if (calendar.readError || (calendar.setting && calendar.source !== "workspace_setting")) {
+    return { status: 503, error: "The workspace calendar could not be checked. Try again before recording the obligation." };
+  }
+  return day > calendar.today ? { status: 400, error: OBLIGATION_DATE_MESSAGE } : null;
+}
 
 /** A to-one embed arrives as an object, or as an array from an untyped client. */
 function one(value: unknown): Row | null {

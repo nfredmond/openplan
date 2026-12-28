@@ -61,7 +61,7 @@ import {
   type ProjectRecordLaneSupabaseLike,
 } from "./_components/_record-lanes";
 import { ProjectUnreadableNotice } from "./_components/project-unreadable-notice";
-import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { loadWorkspaceCalendar, todayIn } from "@/lib/time/workspace-calendar";
 import { ProjectBudgetPanel } from "./_components/project-budget-panel";
 import { ProjectFundingPanel } from "./_components/project-funding-panel";
 import { ProjectDeliveryBoard } from "./_components/project-delivery-board";
@@ -754,8 +754,10 @@ export default async function ProjectDetailPage({
       }));
   const awardInvoiceTotalsWithheldReason = countedReadWithheldReason(awardInvoicesResult, awardInvoiceRows.length, { failed: "Award invoice records could not be read, so no reimbursement totals are shown.", withheld: "Reimbursement totals withheld", records: "award invoice records" });
   const obligationCompletedOnByAwardId = await loadObligationCompletedOnByAwardId(supabase, project.id, fundingAwardIds.length > 0, reads);
+  const obligationToday = todayIn(calendar.timeZone);
   const awardsWithObligations = fundingAwards.map((award) => ({
     ...award,
+    obligationToday,
     obligation_completed_on: obligationCompletedOnByAwardId.get(award.id) ?? null,
   }));
   const fundingStackSummary = buildProjectFundingStackSummary(

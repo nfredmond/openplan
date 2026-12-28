@@ -466,6 +466,7 @@ export function ProjectFundingPanel({
             />
 
             <ProjectFundingAwardCreator
+              timeZone={timeZone}
               projectId={projectId}
               opportunityOptions={fundingOpportunities.map((opportunity) => ({ id: opportunity.id, title: opportunity.title }))}
               canRecordClosure={canCloseAwards}
@@ -554,7 +555,7 @@ export function ProjectFundingPanel({
                         expenditureDeadlineAt={award.expenditure_deadline_at}
                         canWrite={canWriteAwards}
                       />}
-                      <AwardObligatedOnControl awardId={award.id} obligatedOn={award.obligated_on} canWrite={canWriteAwards} />
+                      <AwardObligatedOnControl timeZone={timeZone} awardId={award.id} obligatedOn={award.obligated_on} canWrite={canWriteAwards} />
 
                       {/*
                         Gross claimed beside net paid, each labelled, because

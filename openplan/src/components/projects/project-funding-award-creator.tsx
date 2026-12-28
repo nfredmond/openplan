@@ -1,5 +1,8 @@
 "use client";
 
+import { todayIn } from "@/lib/time/workspace-calendar";
+import { OBLIGATION_DATE_MESSAGE } from "@/lib/projects/award-obligation";
+
 import { readTypedAmount, typedAmountOrThrow } from "@/lib/money/typed-amount";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -67,6 +70,7 @@ export function ProjectFundingAwardCreator({
   defaultTitle,
   titleLabel = "Record a funding award",
   description,
+  timeZone = "UTC",
   canRecordClosure = false,
 }: {
   projectId: string;
@@ -82,10 +86,12 @@ export function ProjectFundingAwardCreator({
    * route refuses (review 95).
    */
   canRecordClosure?: boolean;
+  timeZone?: string;
 }) {
   const router = useRouter();
   const [message, setMessage] = useState<string | null>(null);
 
+  const today = todayIn(timeZone);
   const steps = useMemo<GuidedFlowStep<AwardValues>[]>(
     () => [
       {
@@ -264,6 +270,9 @@ export function ProjectFundingAwardCreator({
           { name: "expenditureDeadlineAt", label: "an expenditure deadline" },
           { name: "notes", label: "notes" },
         ],
+        check: (values) => values.obligatedOn > today
+          ? { field: "obligatedOn", message: OBLIGATION_DATE_MESSAGE }
+          : null,
         render: (flow) => (
           <>
             <GuidedFlowRow flow={flow} name="obligationDueAt" label="Obligation due">
@@ -276,7 +285,7 @@ export function ProjectFundingAwardCreator({
               label="Obligated on"
               hint="The date of the executed agreement, E-76 authorization or allocation, as your program uses. Costs before it are generally not reimbursable."
             >
-              <Input {...flow.text("obligatedOn")} type="date" />
+              <Input {...flow.text("obligatedOn")} type="date" max={today} />
             </GuidedFlowRow>
 
             {/*
@@ -308,7 +317,7 @@ export function ProjectFundingAwardCreator({
         ),
       },
     ],
-    [opportunityOptions, canRecordClosure]
+    [opportunityOptions, canRecordClosure, today]
   );
 
   const flow = useGuidedFlow<AwardValues>({

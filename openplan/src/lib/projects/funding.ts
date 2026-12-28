@@ -1,3 +1,4 @@
+import { latestTodayAnywhere } from "@/lib/time/workspace-calendar";
 import { reportReviewSuffix } from "@/lib/projects/report-review-scope";
 import type { PacketFreshnessStanding } from "@/lib/reports/packet-freshness-rules";
 import { assessedFundingNumber, sumAssessedFunding, comparableAwardFunding, type ComparableFunding, type ComparableAward } from "@/lib/grants/award-handoff";
@@ -19,6 +20,7 @@ export type FundingAwardLike = ComparableAward & AwardClosureFacts & {
   obligation_due_at?: string | null;
   /** The date the award was obligated, authorized or allocated (20261117000200). */
   obligated_on?: string | null;
+  obligationToday?: string;
   /** The actual date on the award's completed obligation milestone, when the caller read it. */
   obligation_completed_on?: string | null;
   updated_at?: string | null;
@@ -34,8 +36,10 @@ export type FundingAwardLike = ComparableAward & AwardClosureFacts & {
  * award with either no longer has an obligation deadline ahead of it.
  */
 export function awardObligationMetOn(award: FundingAwardLike): { date: string; source: "milestone" | "award" } | null {
-  if (award.obligated_on) return { date: award.obligated_on, source: "award" };
-  if (award.obligation_completed_on) return { date: award.obligation_completed_on, source: "milestone" };
+  if (!award.obligated_on && !award.obligation_completed_on) return null;
+  const today = award.obligationToday ?? latestTodayAnywhere();
+  if (award.obligated_on && award.obligated_on <= today) return { date: award.obligated_on, source: "award" };
+  if (award.obligation_completed_on && award.obligation_completed_on <= today) return { date: award.obligation_completed_on, source: "milestone" };
   return null;
 }
 

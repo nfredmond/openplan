@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { GrantsFundingNeedEditorSection } from "@/components/grants/grants-funding-need-editor-section";
 import { GrantsOpportunityCreatorSection } from "@/components/grants/grants-opportunity-creator-section";
 import { GrantsOpportunityRegistrySection } from "@/components/grants/grants-opportunity-registry-section";
-import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { loadWorkspaceCalendar, todayIn } from "@/lib/time/workspace-calendar";
 import { GrantsAwardsReimbursementSection } from "@/components/grants/grants-awards-reimbursement-section";
 import { GrantsModelingTriageSection } from "@/components/grants/grants-modeling-triage-section";
 import { GrantsReimbursementTriageSection } from "@/components/grants/grants-reimbursement-triage-section";
@@ -380,8 +380,10 @@ export default async function GrantsPage({
     );
 
 
+  const obligationToday = todayIn(calendar.timeZone);
   const fundingAwards = ((fundingAwardsData ?? []) as FundingAwardRow[]).map((award) => ({
     ...award,
+    obligationToday,
     opportunity: normalizeJoinedRecord(award.funding_opportunities),
     program: normalizeJoinedRecord(award.programs),
     project: normalizeJoinedRecord(award.projects),
@@ -906,6 +908,7 @@ export default async function GrantsPage({
 
       <PageTabPanel tabKey="awards" active={activeTab === "awards"} className="grid gap-6">
           <GrantsAwardConversionSection
+            timeZone={calendar.timeZone}
             canRecordClosure={canAccessWorkspaceAction("awards.close", membership.role)}
             canLinkProject={canWritePrograms}
             awardedOpportunitiesMissingRecords={awardedOpportunitiesMissingRecords}

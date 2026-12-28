@@ -313,6 +313,24 @@ describe("ProjectFundingAwardCreator", () => {
     expect(await screen.findByText(/recordClosedOnImport/)).toBeTruthy();
   });
 
+  it("keeps a planned obligation out of the actual date", () => {
+    const send = vi.fn();
+    vi.stubGlobal("fetch", send);
+    try {
+      renderCreator();
+      openToSpending();
+      advanceToEnd(false);
+      const actual = screen.getByLabelText("Obligated on");
+      fireEvent.change(actual, { target: { value: "2099-01-01" } });
+      submit();
+      expect(actual).toHaveValue("2099-01-01");
+      expect(send).not.toHaveBeenCalled();
+      expect(screen.getAllByText(/today or earlier/).length).toBeGreaterThan(0);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("keeps an ordinary open award free of any closure claim", async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,

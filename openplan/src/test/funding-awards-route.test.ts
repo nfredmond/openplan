@@ -235,6 +235,22 @@ describe("/api/funding-awards", () => {
     );
   });
 
+  it("refuses an obligation that is still tomorrow in the workspace", async () => {
+    vi.useFakeTimers({ now: new Date("2026-04-11T01:00:00Z"), toFake: ["Date"] });
+    try {
+      workspaceTimeZone = "America/Los_Angeles";
+      const send = (obligatedOn: string) => postFundingAwards(jsonRequest({
+        projectId: PROJECT_ID, title: "ATP award", awardedAmount: 1000, obligatedOn,
+      }));
+      expect((await send("2026-04-11")).status).toBe(400);
+      expect(awardsInsertMock).not.toHaveBeenCalled();
+      expect((await send("2026-04-10")).status).toBe(201);
+    } finally {
+      workspaceTimeZone = null;
+      vi.useRealTimers();
+    }
+  });
+
   it("files the obligation milestone as complete when the award is already obligated", async () => {
     const send = (obligatedOn?: string) =>
       postFundingAwards(jsonRequest({
