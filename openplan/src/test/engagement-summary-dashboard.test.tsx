@@ -26,6 +26,14 @@ function summaries(node: ReactNode): EngagementBilledSummary[] {
   });
 }
 
+/** The currency each engagement bar was handed, in page order. */
+function barCurrencies(node: ReactNode): Array<string | null | undefined> {
+  return Children.toArray(node).flatMap((child) => {
+    if (!isValidElement<{ summary?: EngagementBilledSummary; currencyCode?: string | null; children?: ReactNode }>(child)) return [];
+    return child.type === EngagementNteBar ? [child.props.currencyCode] : barCurrencies(child.props.children);
+  });
+}
+
 describe("ESComplete dashboard caller", () => {
   beforeEach(() => {
     calls.length = 0; results.clear(); rpc.mockReset();
@@ -45,6 +53,21 @@ describe("ESComplete dashboard caller", () => {
       { table: "client_invoices", method: "order", args: ["created_at", { ascending: false }] },
       { table: "client_invoices", method: "limit", args: [500] },
     ]);
+  });
+  // The bar once printed every figure as "4032.45 (currency unassessed)" beside invoices that all said USD.
+  it("hands the bar its invoices' currency only when a complete register shows they all state the same one", async () => {
+    const invoice = (id: string, currency_code: string | null, status = "sent") =>
+      ({ id, client_id: "client-1", engagement_id: "eng-1", status, subtotal_amount: 1, total_amount: 1, invoice_number: id, currency_code });
+    const lane = async (rows: unknown[]) => {
+      results.set("client_invoices", { data: rows, error: null });
+      return barCurrencies(await ReceivablesLane({ workspaceId: "workspace-1", canWriteInvoices: false }));
+    };
+    expect(await lane([invoice("a", "USD"), invoice("b", "USD", "draft"), invoice("c", "CAD", "void")])).toEqual(["USD"]);
+    expect(await lane([invoice("a", "USD"), invoice("b", "CAD")])).toEqual([null]);
+    expect(await lane([invoice("a", "USD"), invoice("b", null)])).toEqual([null]);
+    // A register cut off at its limit may hide an invoice in another currency.
+    expect(await lane(Array.from({ length: 500 }, (_, i) => invoice(`i-${i}`, "USD")))).toEqual([null]);
+    expect(await lane(Array.from({ length: 499 }, (_, i) => invoice(`i-${i}`, "USD")))).toEqual(["USD"]);
   });
   it("does not turn a failed workspace summary into totals from the visible register", async () => {
     rpc.mockResolvedValueOnce({ data: null, error: { code: "42501", message: "permission denied" } });

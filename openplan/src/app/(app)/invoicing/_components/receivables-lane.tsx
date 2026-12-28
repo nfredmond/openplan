@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { SetupPendingNotice } from "@/components/ui/setup-pending-notice";
-import { formatInvoiceMoney } from "@/lib/invoicing/invoice-currency";
+import { formatInvoiceMoney, sharedInvoiceCurrency } from "@/lib/invoicing/invoice-currency";
 import { InvoiceBalance } from "@/components/invoicing/contracts/invoice-balance";
 import { ClientComposer, type ClientComposerRecord } from "@/components/invoicing/client-composer";
 import { ClientInvoiceComposer } from "@/components/invoicing/client-invoice-composer";
@@ -413,7 +413,10 @@ export async function ReceivablesLane({
                               />
                             </div>
                             <div className="mt-2">
-                              <EngagementNteBar summary={billed} currencyCode={null} />
+                              <EngagementNteBar
+                                summary={billed}
+                                currencyCode={sharedInvoiceCurrency(invoices, engagement.id, invoices.length < INVOICE_LIST_LIMIT)}
+                              />
                             </div>
                           </li>
                         );

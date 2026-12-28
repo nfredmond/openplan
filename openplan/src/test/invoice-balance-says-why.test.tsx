@@ -74,7 +74,7 @@ describe("the balance under an invoice", () => {
     mocks.contractAccess.mockResolvedValue(allowed("finance"));
     mocks.settlementPosition.mockReturnValue([{ ...position, currency: "", currentlyDue: null }]);
     const html = await render();
-    expect(html).toContain("Documented open balance 4032.45 (currency unassessed); currently due unassessed;");
+    expect(html).toContain("Documented open balance 4032.45 (no currency stated); currently due not known yet;");
     expect(html).not.toContain("$");
   });
 
@@ -88,10 +88,10 @@ describe("the balance under an invoice", () => {
       expect(html).not.toContain("<a");
     });
 
-  it("says unassessed only when that is the reason", async () => {
+  it("says no balance is recorded only when that is the reason", async () => {
     mocks.contractAccess.mockResolvedValue(failed);
     const html = await render();
-    expect(html).toContain("Documented settlement balance is unassessed.");
+    expect(html).toContain("No balance is recorded for this invoice yet.");
     expect(html).toContain(settlementLink);
     expect(html).not.toContain("access");
   });

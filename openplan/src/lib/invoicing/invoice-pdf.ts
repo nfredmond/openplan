@@ -178,9 +178,9 @@ export function buildClientInvoiceHtml(data: ClientInvoicePdfData): string {
     const nte = billed?.source?.state === "complete" ? billed.notToExceed : data.engagement.not_to_exceed_amount;
     let ntePart = "";
     if (billed?.unavailable?.notToExceed) {
-      ntePart = "<p>Legacy ceiling calculation unavailable (invalid amount); agreement terms unassessed.</p>";
+      ntePart = "<p>The not-to-exceed on record is not a valid amount.</p>";
     } else if (nte !== null && nte !== undefined) {
-      ntePart = `<p>Not-to-exceed ${esc(formatEngagementMoney(billed?.notToExceed ?? nte))}; agreement terms unassessed.</p>`;
+      ntePart = `<p>Not-to-exceed ${esc(formatEngagementMoney(billed?.notToExceed ?? nte))}.</p>`;
     }
     if (billed?.source && billed.source.state !== "complete") {
       ntePart += `<p>Engagement invoice summary ${billed.source.state === "pending" ? "pending schema upgrade" : "source unavailable"}. Gross billed, remaining and draft positions are unknown.</p>`;
