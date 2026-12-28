@@ -51,8 +51,8 @@ describe("normal-user recorded deadline editor", () => {
     expect(transport).not.toHaveBeenCalled();
     await open();
     expect(screen.getByText(/Browser time zone:/).textContent).toContain("Asia/Kolkata");
-    expect(screen.getByText(props.closesAt)).toBeTruthy();
-    expect(screen.getByText(props.decisionDueAt)).toBeTruthy();
+    expect(screen.getByText("October 19, 2026 at 23:53 (Asia/Kolkata)")).toBeTruthy();
+    expect(screen.getByText(/October 20, 2026 at 18:45/)).toBeTruthy();
     fireEvent.change(screen.getByLabelText(closing), { target: { value: "2026-10-21T11:45" } });
     fireEvent.click(screen.getByRole("button", { name: "Save dates" }));
     await screen.findByText("Recorded dates saved.");
@@ -188,7 +188,7 @@ describe("normal-user recorded deadline editor", () => {
     transport.mockImplementationOnce(async () => response({ error: "Synthetic permission read failure" }, 500));
     render(<FundingOpportunityDeadlineEditor {...props} />); await open(false);
     expect((await screen.findByRole("alert")).textContent).toContain("Synthetic permission read failure");
-    expect(screen.getByText(props.closesAt)).toBeTruthy();
+    expect(screen.getByText(/October 19, 2026 at 23:53/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Save dates" })).toBeDisabled(); expect(patches()).toEqual([]);
   });
 
@@ -221,11 +221,11 @@ describe("normal-user recorded deadline editor", () => {
     expect(patches()).toEqual([]); expect(refresh).not.toHaveBeenCalled();
   });
 
-  it("keeps a missing browser zone explicit and never substitutes UTC", async () => {
+  it("shows UTC for reference but never edits without a browser zone", async () => {
     vi.mocked(deadlineEdit.browserDeadlineTimeZone).mockReturnValue(null);
     render(<FundingOpportunityDeadlineEditor {...props} />); await open(false);
     expect((await screen.findByRole("alert")).textContent).toContain("browser time zone could not be read");
-    expect(screen.getByText(props.closesAt)).toBeTruthy();
+    expect(screen.getByText("October 19, 2026 at 18:23 (UTC)")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Save dates" })).toBeDisabled(); expect(transport).not.toHaveBeenCalled();
   });
 
@@ -263,7 +263,7 @@ describe("normal-user recorded deadline editor", () => {
     view.rerender(<FundingOpportunityDeadlineEditor {...next} />);
     await act(async () => { finish?.(response({ opportunity: saved() })); });
     expect(refresh).not.toHaveBeenCalled(); expect(screen.queryByLabelText(closing)).toBeNull();
-    await open(); expect(screen.getByText(next.closesAt)).toBeTruthy();
+    await open(); expect(screen.getByText(/October 22, 2026 at 17:30/)).toBeTruthy();
     patchReply = response({ opportunity: saved(next) });
     fireEvent.change(screen.getByLabelText(decision), { target: { value: "" } });
     fireEvent.click(screen.getByRole("button", { name: "Save dates" }));
@@ -280,7 +280,7 @@ describe("normal-user recorded deadline editor", () => {
       fit_notes: null, readiness_notes: null, decision_rationale: null, decided_at: null, summary: null,
       created_at: "2026-10-18T00:00:00Z", updated_at: "2026-10-18T00:00:00Z", programs: null, projects: null, program: null, project: null,
     }} activeFocusedOpportunityId={null} projectGrantModelingEvidence={null} />);
-    await open(); expect(screen.getByText(props.closesAt)).toBeTruthy();
+    await open(); expect(screen.getByText(/October 19, 2026 at 23:53/)).toBeTruthy();
     fireEvent.change(screen.getByLabelText(decision), { target: { value: "" } });
     fireEvent.click(screen.getByRole("button", { name: "Save dates" })); await screen.findByText("Recorded dates saved.");
     expect(patches()[0][0]).toBe(`/api/funding-opportunities/${props.opportunityId}`);

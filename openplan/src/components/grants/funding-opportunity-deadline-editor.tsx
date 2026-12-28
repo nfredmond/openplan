@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { formatDeadline } from "@/lib/grants/page-helpers";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -149,11 +150,11 @@ function DeadlineForm({ opportunityId, workspaceId, closesAt, decisionDueAt, dec
   const changed = GRANT_DEADLINE_FIELDS.some(({ name }) => draft[name] !== initial.draft[name]);
   return (
     <div className="mt-3 space-y-3 rounded-[0.5rem] border border-border p-4">
-      <p className="text-sm text-muted-foreground">These dates are saved in OpenPlan. They do not confirm that the funder amended its notice. Check the official notice before relying on them.</p>
-      <p className="text-sm">Browser time zone: {initial.zone ?? "unavailable"}. Enter local times to the minute. Unchanged dates keep their original precision. When clocks repeat an hour, edits use its first occurrence.</p>
+      <p className="text-sm text-muted-foreground">Check the funder’s notice for official deadlines.</p>
+      <p className="text-sm">Browser time zone: {initial.zone ?? "unavailable"}. Enter local times. A repeated hour uses its first occurrence.</p>
       <dl className="space-y-1 text-sm">
-        <div><dt className="font-semibold">Saved application closing</dt><dd className="break-all">{closesAt ?? "Not recorded"}</dd></div>
-        <div><dt className="font-semibold">Saved grant decision</dt><dd className="break-all">{decisionDueAt ?? "Not recorded"}</dd></div>
+        <div><dt className="font-semibold">Saved application closing</dt><dd className="break-words">{closesAt ? formatDeadline(closesAt, "closes", initial.zone ?? "UTC") : "Not recorded"}</dd></div>
+        <div><dt className="font-semibold">Saved grant decision</dt><dd className="break-words">{decisionDueAt ? formatDeadline(decisionDueAt, "decision", initial.zone ?? "UTC") : "Not recorded"}</dd></div>
       </dl>
       {access === "checking" ? <p role="status">Checking your permission to edit dates.</p> : null}
       {access === "readOnly" ? <p role="status">Your current access does not allow date changes.</p> : null}
