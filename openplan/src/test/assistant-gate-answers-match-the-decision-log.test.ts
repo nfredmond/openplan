@@ -130,19 +130,13 @@ describe("an unreadable gate log is not answered as a clean gate board", () => {
     expect(spoken).toContain("could not be read");
     expect(spoken).toContain(PROJECT_STAGE_GATE_DECISIONS_UNAVAILABLE);
     expect(spoken).not.toContain("permission denied");
-    expect(spoken).not.toContain("No stage gate is currently recorded on HOLD.");
-    expect(spoken).not.toContain("does not show a formal held stage gate");
-    // The same finding list also reported the missing-artifact list as absent,
-    // which is another statement about a gate record nothing read.
-    expect(spoken).not.toContain("No explicit missing-artifact list is recorded");
+    expect(spoken).not.toContain("No stage gate is on hold.");
   });
 
-  it("still reports an absent missing-artifact list when the log WAS read", () => {
+  it("still says nothing is on hold when the log WAS read", () => {
     const response = buildAssistantResponse(buildProjectContext({}), "project-blockers");
 
-    expect(response.findings.join(" ")).toContain(
-      "No explicit missing-artifact list is recorded on the current gate surface."
-    );
+    expect(response.summary).toBe("No stage gate is on hold.");
   });
 
   it("refuses to report zero passes, because zero here means unknown", () => {
@@ -151,7 +145,7 @@ describe("an unreadable gate log is not answered as a clean gate board", () => {
 
     expect(blockers.evidence?.join(" ")).toContain("unknown");
     expect(blockers.evidence?.join(" ")).not.toContain("0/0/0");
-    expect(brief.evidence?.join(" ")).toContain("Stage-gate pass count: unknown");
+    expect(brief.evidence?.join(" ")).toContain("unknown");
   });
 
   it("does not put 'No hold gate' on the preview tile", () => {

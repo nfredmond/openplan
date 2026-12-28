@@ -364,7 +364,7 @@ describe("assistant funding operations", () => {
     );
     const action = links.find((link) => link.id === "workspace-funding-agent");
 
-    expect(action?.label).toBe("Review funding sourcing gaps in panel");
+    expect(action?.label).toBe("Review funding sourcing gaps");
     expect(action?.statusLabel).toBe("1 need sourcing");
   });
 
@@ -459,7 +459,7 @@ describe("assistant funding operations", () => {
     );
     const action = links.find((link) => link.id === "workspace-funding-agent");
 
-    expect(action?.label).toBe("Review funding decision gaps in panel");
+    expect(action?.label).toBe("Review funding decision gaps");
     expect(action?.statusLabel).toBe("1 need decisions");
   });
 
@@ -556,7 +556,7 @@ describe("assistant funding operations", () => {
     );
     const action = links.find((link) => link.id === "workspace-funding-agent");
 
-    expect(action?.label).toBe("Review awarded funding records in panel");
+    expect(action?.label).toBe("Review awarded funding records");
     expect(action?.statusLabel).toBe("1 award record missing");
   });
 
@@ -653,7 +653,7 @@ describe("assistant funding operations", () => {
     );
     const action = links.find((link) => link.id === "workspace-funding-agent");
 
-    expect(action?.label).toBe("Review reimbursement packet starts in panel");
+    expect(action?.label).toBe("Review reimbursement packet starts");
     expect(action?.href).toBe("/grants?focusProjectId=project-gap#grants-reimbursement-composer");
     expect(action?.statusLabel).toBe("1 need packet");
   });
@@ -700,7 +700,7 @@ describe("assistant funding operations", () => {
     );
     const action = links.find((link) => link.id === "workspace-funding-agent");
 
-    expect(action?.label).toBe("Review reimbursement follow-through in panel");
+    expect(action?.label).toBe("Review reimbursement follow-through");
     expect(action?.href).toBe("/grants#grants-reimbursement-triage");
     expect(action?.statusLabel).toBe("1 reimbursement active");
   });
@@ -861,7 +861,7 @@ describe("assistant funding operations", () => {
       expect(action.executeAction.fundingAwardId).toBe("award-1");
     }
 
-    expect(fundingAgent?.label).toBe("Review invoice award relinks in panel");
+    expect(fundingAgent?.label).toBe("Review invoice award link");
     expect(fundingAgent?.href).toBe("/grants?focusInvoiceId=invoice-1#grants-reimbursement-triage");
     expect(fundingAgent?.statusLabel).toBe("1 possible link");
     expect(fundingAgent?.reason).toContain("possible invoice award links to review");

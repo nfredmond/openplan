@@ -122,11 +122,12 @@ describe("assistant RTP funding preview", () => {
   it("surfaces RTP funding release review in workspace preview copy", () => {
     const preview = buildAssistantPreview(buildWorkspaceContext());
 
-    expect(preview.summary).toMatch(/1 current RTP packet still needs grants follow-through/i);
-    expect(preview.facts).toContain(
-      "RTP grants follow-through: 1 current RTP packet still needs grants follow-through before the packets can be treated as settled."
-    );
-    expect(preview.stats.some((stat) => stat.label === "RTP funding review" && stat.value === "1")).toBe(true);
-    expect(preview.operatorCue?.title).toBe("Open RTP grants follow-through");
+    // Said once, as the next step, with somewhere to go.
+    expect(preview.operatorCue).toMatchObject({
+      title: "Settle funding for RTP packets",
+      detail: "1 RTP packet lists projects with funding still to settle.",
+      href: expect.stringMatching(/^\/grants/),
+    });
+    expect([preview.summary, ...preview.facts].join(" ")).not.toContain("still to settle");
   });
 });

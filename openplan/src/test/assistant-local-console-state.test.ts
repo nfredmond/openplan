@@ -32,13 +32,12 @@ describe("assistant local console state adapters", () => {
     expect(adapted.summary).toBe(preview.summary);
     expect(adapted.facts).toEqual(preview.facts);
     expect(adapted.boardStateCue).toEqual({
-      label: "How this panel is set up",
+      label: "Your suggested actions",
       title: localConsoleState.title,
       detail: localConsoleState.detail,
       items: [
-        "View: triage",
-        "Filter: what needs doing now",
-        "Pinned: 3",
+        "Showing: what needs doing now",
+        "Pinned or snoozed: 3",
         "Snoozed: 1",
         "Coming back soon: 1",
       ],
@@ -62,7 +61,13 @@ describe("assistant local console state adapters", () => {
     expect(adapted.findings).toEqual(response.findings);
     expect(adapted.evidence).toEqual(response.evidence);
     expect(adapted.boardStateCue?.title).toBe(localConsoleState.title);
-    expect(adapted.boardStateCue?.items).toContain("Filter: what needs doing now");
+    expect(adapted.boardStateCue?.items).toContain("Showing: what needs doing now");
+
+    // Nothing pinned, snoozed or filtered: no card of zeros above the answer.
+    const untouched = { ...localConsoleState, shapedCount: 0, snoozedCount: 0, returningSoonCount: 0, filter: "all" as const };
+    expect(applyLocalConsoleStateToResponse(response, untouched).boardStateCue).toBeUndefined();
+    // One pin and nothing snoozed says only that.
+    expect(applyLocalConsoleStateToResponse(response, { ...untouched, shapedCount: 1 }).boardStateCue?.items).toEqual(["Pinned or snoozed: 1"]);
   });
 
   it("returns the original object shape when no local console state is supplied", () => {

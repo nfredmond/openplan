@@ -224,9 +224,9 @@ const BASELINE: Readonly<Record<string, number>> = {
   lane: 0,
   legible: 1,
   migration: 0,
-  mode: 10,
+  mode: 9,
   "moderation queue": 1,
-  operator: 28,
+  operator: 26,
   // M2d.3 uses Nathaniel's requested reimbursement packet terminology for retained funder files.
   packet: 72,
   payload: 2,

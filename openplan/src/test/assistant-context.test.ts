@@ -277,11 +277,10 @@ describe("the RTP cycle copilot over a failed chapter read", () => {
     const context = await loadAssistantContext(chaptersDenied(), "user-1", RTP_TARGET);
     if (!context || context.kind !== "rtp_cycle") throw new Error("Expected an RTP cycle context");
 
-    expect(buildAssistantPreview(context).facts[0]).toMatch(/^Read failure: this copilot could not read RTP chapters/);
+    expect(buildAssistantPreview(context).facts[0]).toMatch(/^OpenPlan could not read RTP chapters\. Treat it as unknown, not zero/);
 
     const response = buildAssistantResponse(context, "rtp-brief");
-    expect(response.findings[0]).toMatch(/^Read failure: this copilot could not read RTP chapters/);
-    expect(response.caution).toContain("Do not state a count, a total, or an absence");
+    expect(response.findings[0]).toMatch(/^OpenPlan could not read RTP chapters\. Treat it as unknown, not zero/);
     expect(response.findings.join("\n")).not.toContain("0 chapters are in scope");
 
     // The evidence list is a SEPARATE code path from the findings, and the
@@ -750,9 +749,9 @@ describe("the project copilot over a failed funding read", () => {
 
     const facts = buildAssistantPreview(context).facts.join("\n");
 
-    expect(facts).toContain("Unknown: the project control counts.");
+    expect(facts).toContain("Unknown: the project's deliverables, decisions and meetings.");
     expect(facts).toContain("statement timeout");
-    expect(facts).not.toContain("0 deliverables, 0 decisions, and 0 meetings");
+    expect(facts).not.toContain("No deliverables, decisions or meetings");
   });
 
   it("marks the risk tile unknown rather than reporting zero open risks", async () => {

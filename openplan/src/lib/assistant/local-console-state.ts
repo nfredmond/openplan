@@ -45,17 +45,18 @@ export function describeConsoleFilter(filter: AssistantLocalConsoleFilter): stri
   }
 }
 
-function buildBoardStateCue(localConsoleState: AssistantLocalConsoleState): AssistantBoardStateCue {
+/** The planner's own pins, snoozes and filter. Nothing to say when none are set. */
+function buildBoardStateCue(state: AssistantLocalConsoleState): AssistantBoardStateCue | undefined {
+  if (state.shapedCount === 0 && state.filter === "all") return undefined;
   return {
-    label: "How this panel is set up",
-    title: localConsoleState.title,
-    detail: localConsoleState.detail,
+    label: "Your suggested actions",
+    title: state.title,
+    detail: state.detail,
     items: [
-      `View: ${localConsoleState.viewMode}`,
-      `Filter: ${describeConsoleFilter(localConsoleState.filter)}`,
-      `Pinned: ${localConsoleState.shapedCount}`,
-      `Snoozed: ${localConsoleState.snoozedCount}`,
-      `Coming back soon: ${localConsoleState.returningSoonCount}`,
+      ...(state.filter === "all" ? [] : [`Showing: ${describeConsoleFilter(state.filter)}`]),
+      ...(state.shapedCount > 0 ? [`Pinned or snoozed: ${state.shapedCount}`] : []),
+      ...(state.snoozedCount > 0 ? [`Snoozed: ${state.snoozedCount}`] : []),
+      ...(state.returningSoonCount > 0 ? [`Coming back soon: ${state.returningSoonCount}`] : []),
     ],
   };
 }

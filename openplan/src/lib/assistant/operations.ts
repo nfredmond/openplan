@@ -244,19 +244,19 @@ function buildWorkspaceOperations(context: WorkspaceAssistantContext): Assistant
       : null;
 
   return compactQuickLinks([
-    quickLink("workspace-brief-agent", "Generate workspace brief", "/dashboard", {
+    quickLink("workspace-brief-agent", "Summarize this workspace", "/dashboard", {
       targetKind: "workspace",
       actionClass: "review_controls",
       executionMode: "future_agent_action",
       priority: "primary",
-      statusLabel: "In-panel action",
+      statusLabel: "Answers here",
       reason: "Answers here in Planner Agent, without moving you off this page.",
       approval: "safe",
       auditEvent: "assistant.operation.workspace.brief_agent",
       auditNote: "This reads and summarises only. It changes nothing.",
       workflowId: "workspace-overview",
       prompt: "Give me the key workspace brief and the next operator move.",
-      promptLabel: "Generate workspace brief",
+      promptLabel: "Summarize this workspace",
     }),
     context.operationsSummary.nextCommand && nextCommandLink
       ? quickLink("workspace-next-command", nextCommandLink.label, resolveWorkspaceCommandHref(context.operationsSummary.nextCommand), {
@@ -469,20 +469,20 @@ function buildWorkspaceOperations(context: WorkspaceAssistantContext): Assistant
       ? quickLink(
           "workspace-funding-agent",
           context.operationsSummary.counts.projectFundingNeedAnchorProjects > 0
-            ? "Review missing funding targets in panel"
+            ? "Review missing funding targets"
             : context.operationsSummary.counts.projectFundingSourcingProjects > 0
-              ? "Review funding sourcing gaps in panel"
+              ? "Review funding sourcing gaps"
               : context.operationsSummary.counts.projectFundingDecisionProjects > 0
-                ? "Review funding decision gaps in panel"
+                ? "Review funding decision gaps"
                 : context.operationsSummary.counts.projectFundingAwardRecordProjects > 0
-                  ? "Review awarded funding records in panel"
+                  ? "Review awarded funding records"
                   : invoiceRelinkCommand
-                    ? "Review invoice award relinks in panel"
+                    ? "Review invoice award link"
                   : reimbursementStartCommand
-                    ? "Review reimbursement packet starts in panel"
+                    ? "Review reimbursement packet starts"
                     : reimbursementAdvanceCommand
-                      ? "Review reimbursement follow-through in panel"
-            : "Review funding gaps in panel",
+                      ? "Review reimbursement follow-through"
+            : "Review funding gaps",
           (fundingAnchorCommand
             ? resolveWorkspaceCommandHref(fundingAnchorCommand)
             : fundingSourcingCommand
@@ -559,20 +559,20 @@ function buildWorkspaceOperations(context: WorkspaceAssistantContext): Assistant
               : "Which project funding gaps need attention across this workspace, and where should I start?",
           promptLabel:
             context.operationsSummary.counts.projectFundingNeedAnchorProjects > 0
-              ? "Review missing funding targets in panel"
+              ? "Review missing funding targets"
               : context.operationsSummary.counts.projectFundingSourcingProjects > 0
-                ? "Review funding sourcing gaps in panel"
+                ? "Review funding sourcing gaps"
                 : context.operationsSummary.counts.projectFundingDecisionProjects > 0
-                ? "Review funding decision gaps in panel"
+                ? "Review funding decision gaps"
                 : context.operationsSummary.counts.projectFundingAwardRecordProjects > 0
-                  ? "Review awarded funding records in panel"
+                  ? "Review awarded funding records"
                   : invoiceRelinkCommand
-                    ? "Review invoice award relinks in panel"
+                    ? "Review invoice award link"
                   : reimbursementStartCommand
-                    ? "Review reimbursement packet starts in panel"
+                    ? "Review reimbursement packet starts"
                     : reimbursementAdvanceCommand
-                      ? "Review reimbursement follow-through in panel"
-              : "Review funding gaps in panel",
+                      ? "Review reimbursement follow-through"
+              : "Review funding gaps",
         }
         )
       : null,
@@ -926,14 +926,14 @@ function buildProjectOperations(context: ProjectAssistantContext): AssistantQuic
       ? quickLink(
           "project-funding-agent",
           (context.fundingSummary.closingSoonCount ?? 0) > 0
-            ? "Check funding deadline posture in panel"
+            ? "Check funding deadlines"
             : (awardRecordCount ?? 0) > 0
-              ? "Check awarded funding record posture in panel"
+              ? "Check awarded funding records"
               : exactInvoiceAwardRelink
-                ? "Check invoice award relink in panel"
+                ? "Check invoice award link"
               : awardCount > 0 && (uninvoicedAwardAmount ?? 0) > 0
-                ? "Check reimbursement status in panel"
-                : "Check funding posture in panel",
+                ? "Check reimbursement status"
+                : "Check funding",
           `/projects/${context.project.id}#project-funding-opportunities`,
         {
           targetKind: "project",
@@ -978,30 +978,30 @@ function buildProjectOperations(context: ProjectAssistantContext): AssistantQuic
           prompt: "What funding opportunities, award records, reimbursements, or funding gaps need action on this project right now?",
           promptLabel:
             (context.fundingSummary.closingSoonCount ?? 0) > 0
-              ? "Check funding deadline posture in panel"
+              ? "Check funding deadlines"
               : (awardRecordCount ?? 0) > 0
-                ? "Check awarded funding record posture in panel"
+                ? "Check awarded funding records"
                 : exactInvoiceAwardRelink
-                  ? "Check invoice award relink in panel"
+                  ? "Check invoice award link"
                 : awardCount > 0 && (uninvoicedAwardAmount ?? 0) > 0
-                  ? "Check reimbursement status in panel"
-                  : "Check funding posture in panel",
+                  ? "Check reimbursement status"
+                  : "Check funding",
         }
       )
     : null,
-    quickLink("project-blockers-agent", "Check blockers in panel", `/projects/${context.project.id}`, {
+    quickLink("project-blockers-agent", "Check blockers", `/projects/${context.project.id}`, {
       targetKind: "project",
       actionClass: "review_controls",
       executionMode: "future_agent_action",
       priority: "primary",
-      statusLabel: "In-panel action",
+      statusLabel: "Answers here",
       reason: "Answers here in Planner Agent, instead of sending you to the project page first.",
       approval: "safe",
       auditEvent: "assistant.operation.project.blockers_agent",
       auditNote: "This reads and summarises only. It changes no project data.",
       workflowId: "project-blockers",
       prompt: "What is blocking this project right now?",
-      promptLabel: "Check blockers in panel",
+      promptLabel: "Check blockers",
     }),
     /**
      * A gate the board can name, with required evidence and no recorded verdict,
@@ -1132,26 +1132,26 @@ function buildRtpRegistryOperations(context: RtpRegistryAssistantContext): Assis
   const primaryRegistryWorkflow =
     registryPosture === "generate"
       ? {
-          label: "Plan first RTP packets in panel",
+          label: "Plan first RTP packets",
           reason: "Some RTP cycles still have no generated packet, so first-packet planning outranks refresh or release review.",
           workflowId: "rtp-registry-generate",
           prompt: "Which RTP cycles still need a first board packet, and where should I start?",
-          promptLabel: "Plan first RTP packets in panel",
+          promptLabel: "Plan first RTP packets",
         }
       : registryPosture === "refresh"
         ? {
-            label: "Plan RTP refresh queue in panel",
+            label: "Plan RTP refresh queue",
             reason: "The registry has stale RTP packets, so refresh planning outranks release review.",
             workflowId: "rtp-registry-refresh",
             prompt: "Which RTP packets are stale across the registry, and what should I refresh first?",
-            promptLabel: "Plan RTP refresh queue in panel",
+            promptLabel: "Plan RTP refresh queue",
           }
         : {
-            label: "Review RTP release-review queue in panel",
+            label: "Review RTP release-review queue",
             reason: "The registry packet queue is materially current enough that release review is the next step.",
             workflowId: "rtp-registry-release",
             prompt: "Which RTP packet is most ready for release review right now, and what should I verify before release?",
-            promptLabel: "Review RTP release-review queue in panel",
+            promptLabel: "Review RTP release-review queue",
           };
   return compactQuickLinks([
     context.recommendedCycle?.packetFreshnessLabel === PACKET_FRESHNESS_LABELS.NO_PACKET && context.recommendedCycle.packetReportCount === 0
@@ -1183,7 +1183,7 @@ function buildRtpRegistryOperations(context: RtpRegistryAssistantContext): Assis
       actionClass: "review_controls",
       executionMode: "future_agent_action",
       priority: "primary",
-      statusLabel: "In-panel action",
+      statusLabel: "Answers here",
       reason: primaryRegistryWorkflow.reason,
       approval: "safe",
       auditEvent: "assistant.operation.rtp_registry.brief_agent",
@@ -1247,26 +1247,26 @@ function buildRtpOperations(context: RtpAssistantContext): AssistantQuickLink[] 
   const primaryCycleWorkflow =
     cyclePosture === "generate"
       ? {
-          label: "Plan first RTP packet in panel",
+          label: "Plan first RTP packet",
           reason: "This cycle still lacks a usable current packet artifact, so first-generation planning outranks refresh or release review.",
           workflowId: "rtp-packet-generate",
           prompt: "What does this RTP cycle need before creating its first board packet?",
-          promptLabel: "Plan first RTP packet in panel",
+          promptLabel: "Plan first RTP packet",
         }
       : cyclePosture === "refresh"
         ? {
-            label: "Plan RTP refresh in panel",
+            label: "Plan RTP refresh",
             reason: "This cycle's lead RTP packet is stale against current cycle state, so refresh planning outranks release review.",
             workflowId: "rtp-packet-refresh",
             prompt: "What changed in this RTP cycle, and what should I verify before refreshing its board packet?",
-            promptLabel: "Plan RTP refresh in panel",
+            promptLabel: "Plan RTP refresh",
           }
         : {
-            label: "Run RTP release review in panel",
+            label: "Run RTP release review",
             reason: "This cycle's lead RTP packet is current enough that release review is the next step.",
             workflowId: "rtp-packet-release",
             prompt: "Is this RTP cycle's current board packet ready for release review, and what should I verify first?",
-            promptLabel: "Run RTP release review in panel",
+            promptLabel: "Run RTP release review",
           };
   /**
    * The scaffold is offered ONLY when the fiscal engine itself says the plan
@@ -1350,7 +1350,7 @@ function buildRtpOperations(context: RtpAssistantContext): AssistantQuickLink[] 
       actionClass: "review_controls",
       executionMode: "future_agent_action",
       priority: "primary",
-      statusLabel: "In-panel action",
+      statusLabel: "Answers here",
       reason: primaryCycleWorkflow.reason,
       approval: "safe",
       auditEvent: "assistant.operation.rtp.brief_agent",
@@ -1406,19 +1406,19 @@ function buildRtpOperations(context: RtpAssistantContext): AssistantQuickLink[] 
 
 function buildPlanOperations(context: PlanAssistantContext): AssistantQuickLink[] {
   return compactQuickLinks([
-    quickLink("plan-gaps-agent", "Check plan gaps in panel", `/plans/${context.plan.id}`, {
+    quickLink("plan-gaps-agent", "Check plan gaps", `/plans/${context.plan.id}`, {
       targetKind: "plan",
       actionClass: "inspect_readiness",
       executionMode: "future_agent_action",
       priority: "primary",
-      statusLabel: "In-panel action",
+      statusLabel: "Answers here",
       reason: "Answers here in Planner Agent, before you open the full plan record.",
       approval: "safe",
       auditEvent: "assistant.operation.plan.gaps_agent",
       auditNote: "This reads and summarises only. It changes nothing in the plan.",
       workflowId: "plan-gaps",
       prompt: "What is this plan still missing, and what should I fix next?",
-      promptLabel: "Check plan gaps in panel",
+      promptLabel: "Check plan gaps",
     }),
     context.operationsSummary.nextCommand
       ? quickLink("plan-next-command", `Open ${context.operationsSummary.nextCommand.title}`, resolveWorkspaceCommandHref(context.operationsSummary.nextCommand), {
@@ -1656,14 +1656,14 @@ function buildProgramOperations(context: ProgramAssistantContext): AssistantQuic
       ? quickLink(
         "program-funding-agent",
           (context.fundingSummary.closingSoonCount ?? 0) > 0
-            ? "Check funding deadline posture in panel"
+            ? "Check funding deadlines"
             : (awardRecordCount ?? 0) > 0
-              ? "Check awarded funding record posture in panel"
+              ? "Check awarded funding records"
               : exactInvoiceAwardRelink
-                ? "Check invoice award relink in panel"
+                ? "Check invoice award link"
               : awardCount > 0 && (uninvoicedAwardAmount ?? 0) > 0
-                ? "Check reimbursement status in panel"
-                : "Check funding posture in panel",
+                ? "Check reimbursement status"
+                : "Check funding",
           `/programs/${context.program.id}#program-funding-opportunities`,
         {
           targetKind: "program",
@@ -1708,30 +1708,30 @@ function buildProgramOperations(context: ProgramAssistantContext): AssistantQuic
           prompt: "Which funding opportunities, award records, reimbursements, or funding gaps tied to this package need action next, and why?",
           promptLabel:
             (context.fundingSummary.closingSoonCount ?? 0) > 0
-              ? "Check funding deadline posture in panel"
+              ? "Check funding deadlines"
               : (awardRecordCount ?? 0) > 0
-                ? "Check awarded funding record posture in panel"
+                ? "Check awarded funding records"
                 : exactInvoiceAwardRelink
-                  ? "Check invoice award relink in panel"
+                  ? "Check invoice award link"
                 : awardCount > 0 && (uninvoicedAwardAmount ?? 0) > 0
-                  ? "Check reimbursement status in panel"
-                  : "Check funding posture in panel",
+                  ? "Check reimbursement status"
+                  : "Check funding",
         }
       )
       : null,
-    quickLink("program-packet-agent", "Check packet freshness in panel", `/programs/${context.program.id}`, {
+    quickLink("program-packet-agent", "Check packet freshness", `/programs/${context.program.id}`, {
       targetKind: "program",
       actionClass: "review_packet",
       executionMode: "future_agent_action",
       priority: "primary",
-      statusLabel: "In-panel action",
+      statusLabel: "Answers here",
       reason: "Checks the packet here in Planner Agent, before you navigate away.",
       approval: "safe",
       auditEvent: "assistant.operation.program.packet_agent",
       auditNote: "This reads and summarises only. It changes no packet.",
       workflowId: "program-packet",
       prompt: "What packet or evidence work does this program need next?",
-      promptLabel: "Check packet freshness in panel",
+      promptLabel: "Check packet freshness",
     }),
     context.packetSummary.recommendedReport
       ? quickLink("program-recommended-packet", "Open recommended packet", `/reports/${context.packetSummary.recommendedReport.id}`, {
@@ -1800,19 +1800,19 @@ function buildProgramOperations(context: ProgramAssistantContext): AssistantQuic
 
 function buildScenarioOperations(context: ScenarioAssistantContext): AssistantQuickLink[] {
   return compactQuickLinks([
-    quickLink("scenario-compare-agent", "Compare scenarios in panel", `/scenarios/${context.scenarioSet.id}`, {
+    quickLink("scenario-compare-agent", "Compare scenarios", `/scenarios/${context.scenarioSet.id}`, {
       targetKind: "scenario_set",
       actionClass: "review_analysis",
       executionMode: "future_agent_action",
       priority: "primary",
-      statusLabel: "In-panel action",
+      statusLabel: "Answers here",
       reason: "Compares them here in Planner Agent, without moving you off this page.",
       approval: "safe",
       auditEvent: "assistant.operation.scenario.compare_agent",
       auditNote: "This reads and summarises only. It changes no scenario data.",
       workflowId: "scenario-compare",
       prompt: "Compare the ready alternatives against baseline and tell me what moved.",
-      promptLabel: "Compare scenarios in panel",
+      promptLabel: "Compare scenarios",
     }),
     quickLink("scenario-record", "Open scenario set", `/scenarios/${context.scenarioSet.id}`, {
       targetKind: "scenario_set",
@@ -1902,7 +1902,7 @@ function buildModelOperations(context: ModelAssistantContext): AssistantQuickLin
      * choice and presses launch themselves.
      */
     context.recentModelRuns.length === 0 && !context.schemaPending
-      ? quickLink("model-first-run-guide", "Plan the first model run in panel", `/models/${context.model.id}`, {
+      ? quickLink("model-first-run-guide", "Plan the first model run", `/models/${context.model.id}`, {
           targetKind: "model",
           actionClass: "inspect_readiness",
           executionMode: "future_agent_action",
@@ -1915,22 +1915,22 @@ function buildModelOperations(context: ModelAssistantContext): AssistantQuickLin
           auditNote: "This reads and explains only. It creates no run and launches nothing.",
           workflowId: laneWorkflow("model", "model-launch").workflowId,
           prompt: "Walk me through setting up and launching this model's first run.",
-          promptLabel: "Plan the first model run in panel",
+          promptLabel: "Plan the first model run",
         })
       : null,
-    quickLink("model-readiness-agent", "Check model readiness in panel", `/models/${context.model.id}`, {
+    quickLink("model-readiness-agent", "Check model readiness", `/models/${context.model.id}`, {
       targetKind: "model",
       actionClass: "inspect_readiness",
       executionMode: "future_agent_action",
       priority: "primary",
-      statusLabel: "In-panel action",
+      statusLabel: "Answers here",
       reason: "Answers here in Planner Agent, before you open the full model page.",
       approval: "safe",
       auditEvent: "assistant.operation.model.readiness_agent",
       auditNote: "This reads and summarises only. It does not launch or change the model.",
       workflowId: "model-readiness",
       prompt: "Is this model ready for serious use, and what still needs work?",
-      promptLabel: "Check model readiness in panel",
+      promptLabel: "Check model readiness",
     }),
     quickLink("model-record", "Open model record", `/models/${context.model.id}`, {
       targetKind: "model",
@@ -1968,49 +1968,49 @@ function buildReportOperations(context: ReportAssistantContext): AssistantQuickL
     context.kind === "rtp_packet_report"
       ? packetPosture === "generate"
         ? {
-            label: "Plan first RTP packet in panel",
+            label: "Plan first RTP packet",
             reason: "This RTP packet record still lacks its first generated artifact, so first-generation planning outranks release review.",
             workflowId: "rtp-packet-generate",
             prompt: "What does this RTP packet need before generating its first board packet artifact?",
-            promptLabel: "Plan first RTP packet in panel",
+            promptLabel: "Plan first RTP packet",
           }
         : packetPosture === "refresh"
           ? {
-              label: "Plan RTP packet refresh in panel",
+              label: "Plan RTP packet refresh",
               reason: "The RTP packet is stale against current cycle state, so refresh planning outranks release review.",
               workflowId: "rtp-packet-refresh",
               prompt: "What changed since the last RTP packet generation, and what should I verify before refreshing it?",
-              promptLabel: "Plan RTP packet refresh in panel",
+              promptLabel: "Plan RTP packet refresh",
             }
           : rtpReleaseReviewSummary?.state === "review-loop-open"
             ? {
-                label: "Close RTP review loop in panel",
+                label: "Close RTP review loop",
                 reason: rtpReleaseReviewSummary.detail,
                 workflowId: "rtp-packet-release",
                 prompt: "What is still open in this RTP packet's review loop, and what should close before release review is treated as settled?",
-                promptLabel: "Close RTP review loop in panel",
+                promptLabel: "Close RTP review loop",
               }
             : rtpReleaseReviewSummary?.state === "comment-basis-forming"
               ? {
-                  label: "Check RTP comment basis in panel",
+                  label: "Check RTP comment basis",
                   reason: rtpReleaseReviewSummary.detail,
                   workflowId: "rtp-packet-release",
                   prompt: "What comment-response basis is still missing from this RTP packet before release review is treated as settled?",
-                  promptLabel: "Check RTP comment basis in panel",
+                  promptLabel: "Check RTP comment basis",
                 }
               : {
-                  label: "Run RTP release check in panel",
+                  label: "Run RTP release check",
                   reason: rtpReleaseReviewSummary?.detail ?? "The RTP packet is current enough that release review is the next step.",
                   workflowId: "rtp-packet-release",
                   prompt: "Is this RTP board packet ready for release review, and what still needs verification before release?",
-                  promptLabel: "Run RTP release check in panel",
+                  promptLabel: "Run RTP release check",
                 }
       : {
-          label: "Run release check in panel",
+          label: "Run release check",
           reason: "Checks it here in Planner Agent, before you open the full report.",
           workflowId: "report-release",
           prompt: "Is this report ready for release review, and what still needs verification?",
-          promptLabel: "Run release check in panel",
+          promptLabel: "Run release check",
         };
   return compactQuickLinks([
     context.kind === "rtp_packet_report" && packetPosture !== "release"
@@ -2051,7 +2051,7 @@ function buildReportOperations(context: ReportAssistantContext): AssistantQuickL
       actionClass: "review_packet",
       executionMode: "future_agent_action",
       priority: "primary",
-      statusLabel: "In-panel action",
+      statusLabel: "Answers here",
       reason: primaryPacketWorkflow.reason,
       approval: "safe",
       auditEvent: "assistant.operation.report.release_agent",
@@ -2108,14 +2108,14 @@ function buildRunOperations(context: RunAssistantContext): AssistantQuickLink[] 
   return compactQuickLinks([
     quickLink(
       "run-brief-agent",
-      context.baselineRun ? "Compare run in panel" : "Generate run brief",
+      context.baselineRun ? "Compare run" : "Summarize this run",
       buildAnalysisHref(context.run.id, context.baselineRun?.id ?? null),
       {
         targetKind: "run",
         actionClass: "review_analysis",
         executionMode: "future_agent_action",
         priority: "primary",
-        statusLabel: "In-panel action",
+        statusLabel: "Answers here",
         reason: context.baselineRun
           ? "Runs the grounded comparison read inside Planner Agent before you move into full Analysis Studio."
           : "Runs the grounded run brief inside Planner Agent without leaving the current screen.",
@@ -2126,7 +2126,7 @@ function buildRunOperations(context: RunAssistantContext): AssistantQuickLink[] 
         prompt: context.baselineRun
           ? "Compare this run to baseline and tell me what changed."
           : "Give me a concise operator brief for this run.",
-        promptLabel: context.baselineRun ? "Compare run in panel" : "Generate run brief",
+        promptLabel: context.baselineRun ? "Compare run" : "Summarize this run",
       }
     ),
     quickLink(
@@ -2194,7 +2194,8 @@ function buildGrantsLaneOperations(context: WorkspaceAssistantContext): Assistan
   const lane = context.moduleLane?.module === "grants" ? context.moduleLane : null;
   const opportunities = lane?.opportunities ?? null;
   const workspaceId = context.workspace.id;
-  const deadlineCount = opportunities ? opportunities.closingSoon + opportunities.overdueDecision : 0;
+  const dueSoonCount = opportunities ? opportunities.closingSoon + (opportunities.decisionBeforeCloseSoon ?? 0) : 0;
+  const deadlineCount = dueSoonCount + (opportunities?.overdueDecision ?? 0);
   /**
    * "Awards missing invoices" is the WORKSPACE summary's observation, not this
    * lane's: the grants lane counts awards but never reads the invoice register,
@@ -2209,18 +2210,18 @@ function buildGrantsLaneOperations(context: WorkspaceAssistantContext): Assistan
   return compactQuickLinks([
     quickLink(
       "grants-lane-brief-agent",
-      deadlineCount > 0 ? "Review grant decisions due in panel" : "Generate grants brief",
+      deadlineCount > 0 ? "Show decisions and deadlines" : "Summarize grants",
       "/grants",
       {
         targetKind: "grants",
         actionClass: "review_controls",
         executionMode: "future_agent_action",
         priority: "primary",
-        statusLabel: "In-panel action",
+        statusLabel: "Answers here",
         reason:
           deadlineCount > 0
-            ? "Review the approaching deadlines and overdue decisions before preparing a general brief."
-            : "Answers here in Planner Agent, without moving you off this page.",
+            ? "Lists what is due soon or overdue."
+            : "Answers here in Planner Agent.",
         approval: "safe",
         auditEvent: "assistant.operation.grants.brief_agent",
         auditNote: "This reads and summarises only. It changes no funding record.",
@@ -2232,7 +2233,10 @@ function buildGrantsLaneOperations(context: WorkspaceAssistantContext): Assistan
           targetKind: "grants",
           actionClass: "review_controls",
           priority: "primary",
-          statusLabel: `${opportunities.closingSoon} due soon · ${opportunities.overdueDecision} overdue`,
+          statusLabel: [
+            dueSoonCount > 0 ? `${dueSoonCount} due soon` : null,
+            opportunities.overdueDecision > 0 ? `${opportunities.overdueDecision} overdue` : null,
+          ].filter(Boolean).join(" · "),
           reason: `${describeFundingDeadlines(opportunities)}${opportunities.lead ? ` Review ${opportunities.lead.title} first.` : ""}`,
           approval: "review",
           auditEvent: "assistant.operation.grants.deadlines",
@@ -2261,11 +2265,11 @@ function buildGrantsLaneOperations(context: WorkspaceAssistantContext): Assistan
           }
         )
       : null,
-    quickLink("grants-lane-surface", "Open grants register", "/grants", {
+    quickLink("grants-lane-surface", "Open Grants", "/grants", {
       targetKind: "grants",
       actionClass: "open_surface",
       priority: "secondary",
-      statusLabel: "Register open",
+      statusLabel: "Page",
       reason: "Use the grants register for the full opportunity and award record.",
       approval: "safe",
       auditEvent: "assistant.operation.grants.surface",
@@ -2288,14 +2292,14 @@ function buildInvoicingLaneOperations(context: WorkspaceAssistantContext): Assis
   return compactQuickLinks([
     quickLink(
       "invoicing-lane-brief-agent",
-      outstandingCount > 0 ? "Review outstanding reimbursements in panel" : "Generate invoicing brief",
+      outstandingCount > 0 ? "Review outstanding reimbursements" : "Summarize invoicing",
       buildInvoicingHref({ workspaceId, linkage: "all", overdue: "all" }),
       {
         targetKind: "invoicing",
         actionClass: "review_controls",
         executionMode: "future_agent_action",
         priority: "primary",
-        statusLabel: "In-panel action",
+        statusLabel: "Answers here",
         reason:
           outstandingCount > 0
             ? `${outstandingCount} reimbursement invoice${outstandingCount === 1 ? " is" : "s are"} submitted or approved and not yet paid, so the outstanding queue outranks a general brief.`
@@ -2332,7 +2336,7 @@ function buildInvoicingLaneOperations(context: WorkspaceAssistantContext): Assis
         targetKind: "invoicing",
         actionClass: "open_surface",
         priority: "secondary",
-        statusLabel: "Register open",
+        statusLabel: "Page",
         reason: "Use the invoicing register for the full reimbursement and receivable record.",
         approval: "safe",
         auditEvent: "assistant.operation.invoicing.surface",
@@ -2363,14 +2367,14 @@ function buildEngagementLaneOperations(context: WorkspaceAssistantContext): Assi
   return compactQuickLinks([
     quickLink(
       "engagement-lane-brief-agent",
-      moderationCount > 0 ? "Review moderation queue in panel" : "Review publication state in panel",
+      moderationCount > 0 ? "Review moderation queue" : "Review publication state",
       "/engagement",
       {
         targetKind: "engagement",
         actionClass: "review_controls",
         executionMode: "future_agent_action",
         priority: "primary",
-        statusLabel: "In-panel action",
+        statusLabel: "Answers here",
         reason:
           moderationCount > 0
             ? "Public submissions are waiting on moderation, so the queue outranks a general brief."
@@ -2419,7 +2423,7 @@ function buildEngagementLaneOperations(context: WorkspaceAssistantContext): Assi
       targetKind: "engagement",
       actionClass: "open_surface",
       priority: "secondary",
-      statusLabel: "Register open",
+      statusLabel: "Page",
       reason: "Use the engagement register for the full campaign list and publication record.",
       approval: "safe",
       auditEvent: "assistant.operation.engagement.surface",
@@ -2439,14 +2443,14 @@ function buildSafetyLaneOperations(context: WorkspaceAssistantContext): Assistan
   return compactQuickLinks([
     quickLink(
       "safety-lane-brief-agent",
-      lane?.severityMix != null ? "Review severity mix in panel" : "Generate safety brief",
+      lane?.severityMix != null ? "Review severity mix" : "Summarize safety",
       "/safety",
       {
         targetKind: "safety",
         actionClass: "review_controls",
         executionMode: "future_agent_action",
         priority: "primary",
-        statusLabel: "In-panel action",
+        statusLabel: "Answers here",
         reason:
           lane?.severityMix != null
             ? "A ready crash import has a countable severity mix, so the mix and its completeness caveat are the strongest read available."
@@ -2505,17 +2509,17 @@ function buildAerialLaneOperations(context: WorkspaceAssistantContext): Assistan
     quickLink(
       "aerial-lane-brief-agent",
       (processing?.failed ?? 0) > 0 || custodyPendingCount > 0
-        ? "Review processing jobs in panel"
+        ? "Review processing jobs"
         : (packages?.ready ?? 0) > 0
-          ? "Review package readiness in panel"
-          : "Generate aerial brief",
+          ? "Review package readiness"
+          : "Summarize aerial",
       "/aerial",
       {
         targetKind: "aerial",
         actionClass: "review_controls",
         executionMode: "future_agent_action",
         priority: "primary",
-        statusLabel: "In-panel action",
+        statusLabel: "Answers here",
         reason:
           (processing?.failed ?? 0) > 0 || custodyPendingCount > 0
             ? "Processing jobs have failed or hold incomplete artifact custody, so the job queue outranks a general brief."
@@ -2565,7 +2569,7 @@ function buildAerialLaneOperations(context: WorkspaceAssistantContext): Assistan
       targetKind: "aerial",
       actionClass: "open_surface",
       priority: "secondary",
-      statusLabel: "Register open",
+      statusLabel: "Page",
       reason: "Use the aerial register for the full mission, processing, and package record.",
       approval: "safe",
       auditEvent: "assistant.operation.aerial.surface",
@@ -2585,14 +2589,14 @@ function buildKnowledgeBaseLaneOperations(context: WorkspaceAssistantContext): A
   return compactQuickLinks([
     quickLink(
       "knowledge-base-lane-brief-agent",
-      (documents?.extractionFailed ?? 0) > 0 ? "Review extraction failures in panel" : "Generate knowledge base brief",
+      (documents?.extractionFailed ?? 0) > 0 ? "Review extraction failures" : "Summarize knowledge base",
       "/knowledge-base",
       {
         targetKind: "knowledge_base",
         actionClass: "review_controls",
         executionMode: "future_agent_action",
         priority: "primary",
-        statusLabel: "In-panel action",
+        statusLabel: "Answers here",
         reason:
           (documents?.extractionFailed ?? 0) > 0
             ? "Documents failed text extraction and cannot be retrieved from, so those failures outrank a general brief."
@@ -2651,17 +2655,17 @@ function buildDataHubLaneOperations(context: WorkspaceAssistantContext): Assista
     quickLink(
       "data-hub-lane-brief-agent",
       (refreshJobs?.failed ?? 0) > 0
-        ? "Review failed refresh jobs in panel"
+        ? "Review failed refresh jobs"
         : degradedConnectorCount > 0
-          ? "Review connector states in panel"
-          : "Generate data hub brief",
+          ? "Review connector states"
+          : "Summarize data hub",
       "/data-hub",
       {
         targetKind: "data_hub",
         actionClass: "review_controls",
         executionMode: "future_agent_action",
         priority: "primary",
-        statusLabel: "In-panel action",
+        statusLabel: "Answers here",
         reason:
           (refreshJobs?.failed ?? 0) > 0
             ? "Recent refresh jobs failed, so what did not refresh outranks a general brief."

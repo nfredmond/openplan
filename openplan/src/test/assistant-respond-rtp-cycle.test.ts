@@ -151,14 +151,14 @@ describe("assistant RTP cycle grants follow-through", () => {
     const preview = buildAssistantPreview(buildRtpCycleContext());
 
     expect(preview.facts.join(" ")).toContain("grants follow-through");
-    expect(preview.operatorCue?.title).toBe("Open RTP grants follow-through");
-    expect(preview.operatorCue?.detail).toContain("grants follow-through");
+    expect(preview.operatorCue?.title).toBe("Settle funding for RTP packets");
+    expect(preview.operatorCue?.detail).toContain("projects with funding still to settle");
   });
 
   it("aligns RTP cycle response copy to Grants when release review is grants-routed", () => {
     const response = buildAssistantResponse(buildRtpCycleContext(), "rtp-packet-release");
 
-    expect(response.summary).toContain("grants follow-through");
+    expect(response.summary).toContain("projects with funding still to settle");
     expect(response.findings.join(" ")).toContain("grants follow-through is still open");
     expect(response.nextSteps.join(" ")).toContain("Resolve the grants follow-through");
   });
