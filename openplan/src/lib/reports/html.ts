@@ -2188,7 +2188,7 @@ function engagementSummaryMarkup(data: EngagementMarkupContext): string {
           )}%</strong></div>
           <div><span class="metric-label">Recent activity</span><strong>${counts.recentActivity.count}</strong></div>
         </div>
-        <p>Counts include staff records. The comment list includes only approved public comments, including those with no category.</p>
+        ${data.engagement.approvedComments ? "<p>Totals include staff records. The list below includes only approved public comments, with or without a category.</p>" : ""}
       </div>
     </div>
     ${engagementApprovedCommentsMarkup(data)}

@@ -250,6 +250,7 @@ describe("a campaign report holding a project's sections", () => {
 
     const unread = text(campaignReport({}, [item("a", "approved", undefined)]).querySelector("#engagement_summary"));
     expect(unread).not.toContain("Approved comments");
+    expect(unread).not.toContain("The list below");
     expect(unread).not.toContain("No comments have been approved yet.");
   });
 });
