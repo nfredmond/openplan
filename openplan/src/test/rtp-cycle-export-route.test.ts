@@ -283,6 +283,16 @@ describe("GET /api/rtp-cycles/[rtpCycleId]/export", () => {
     });
   });
 
+  it("keeps plan periods readable beside the money columns in print and on a phone", async () => {
+    const html = await (await callExport()).text();
+    expect(html).toContain('<meta name="viewport"');
+    expect(html).toContain('<div class="financial-scroll"');
+    expect(html).toContain('<table class="financial-table">');
+    expect(html).toMatch(/\.financial-scroll\s*\{[^}]*overflow-x: auto/);
+    expect(html).toMatch(/\.financial-table td:first-child\s*\{[^}]*min-width: 10em/);
+    expect(html).toMatch(/@media print[\s\S]*\.financial-scroll\s*\{[^}]*overflow: visible/);
+  });
+
   it("carries the funding basis the board packet carries", async () => {
     const response = await callExport();
     expect(response.status).toBe(200);

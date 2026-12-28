@@ -737,7 +737,7 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput): string {
     <p>${esc(describeRtpFiscalConstraint(fiscal))}</p>
     ${
       fiscal.bands.length > 0
-        ? `<table class="financial-table"><thead><tr><th>Period</th><th>Revenue</th><th>Projects</th><th>O&amp;M</th><th>Balance</th></tr></thead><tbody>${fiscal.bands
+        ? `<div class="financial-scroll" tabindex="0" role="region" aria-label="Revenue and costs by period"><table class="financial-table"><thead><tr><th>Period</th><th>Revenue</th><th>Projects</th><th>O&amp;M</th><th>Balance</th></tr></thead><tbody>${fiscal.bands
             .map(
               (band) => `<tr><td>${esc(band.label)} (${band.startYear}–${band.endYear})</td><td>${esc(
                 formatRtpExportCurrency(band.revenue)
@@ -747,7 +747,7 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput): string {
                 band.verdict === "not_determined" ? "—" : formatRtpExportCurrency(band.balance)
               )}</td></tr>`
             )
-            .join("")}</tbody></table>`
+            .join("")}</tbody></table></div>`
         : '<p class="muted">No horizon periods have been declared for this plan, so revenue and costs belong to no period.</p>'
     }`
         : // Enabled but not supplied. Stated, never silent — a blank financial
@@ -985,6 +985,7 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput): string {
 <html lang="en">
 <head>
   <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>${esc(cycle.title)} · ${esc(titleSuffix)}</title>
   <style>
     body { font-family: Inter, Arial, sans-serif; color: #16202a; margin: 40px; line-height: 1.5; }
@@ -993,9 +994,10 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput): string {
     .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 20px 0; }
     .card { border: 1px solid #d8dee4; border-radius: 16px; padding: 16px; background: #fff; }
     .section { margin-top: 28px; }
+    .financial-scroll { overflow-x: auto; }
     .financial-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
     .financial-table th, .financial-table td { padding: 8px; border-bottom: 1px solid #d8dee4; text-align: right; vertical-align: top; }
-    .financial-table th:first-child, .financial-table td:first-child { text-align: left; overflow-wrap: anywhere; }
+    .financial-table th:first-child, .financial-table td:first-child { text-align: left; min-width: 10em; overflow-wrap: break-word; }
     .financial-table th { background: #f4f4f5; }
     .pill { display: inline-block; padding: 4px 10px; border-radius: 999px; border: 1px solid #d8dee4; font-size: 12px; margin-right: 8px; }
     .eyebrow { margin: 0 0 4px; color: #3e4a55; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
@@ -1048,7 +1050,16 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput): string {
     .chapter-markdown a { color: #34404a; text-decoration: underline; text-underline-offset: 2px; }
     .chapter-markdown strong { font-weight: 600; color: #16202a; }
     .chapter-markdown hr { border: 0; border-top: 1px solid #dadfe4; margin: 1.2em 0; }
+    @media screen and (max-width: 640px) {
+      body { margin: 16px; overflow-wrap: anywhere; }
+      .grid, .scan-grid { grid-template-columns: 1fr; }
+      .financial-table { overflow-wrap: normal; }
+    }
     @media print {
+      body { margin: 0; }
+      .financial-scroll { overflow: visible; }
+      .financial-table { font-size: 9pt; }
+      .financial-table th, .financial-table td { padding: 4px; }
       h1, h2, h3, h4 { break-after: avoid; }
       .card, .scan-card, .packet-scan-summary, tr { break-inside: avoid; }
       p, li { orphans: 3; widows: 3; }
