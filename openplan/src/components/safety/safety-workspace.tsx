@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import type mapboxgl from "mapbox-gl";
+import { OperatorDetail } from "@/components/ui/read-failure-notice";
 import { StudyAreaPicker } from "@/components/models/study-area-picker";
 // The BACKGROUND PICKER IS THE PORTAL LANE'S, IMPORTED, NOT COPIED. It holds no
 // style ids, takes resolved choices, and renders nothing when a deployment
@@ -923,9 +924,15 @@ export function SafetyWorkspace({
         return;
       }
       if (!res.ok || !body) {
-        setError(res.status === 401 || res.status === 403
-          ? "Check that you are signed in and have permission to save crashes. Then try again."
-          : "OpenPlan could not save the crash data. Try again in a few minutes.");
+        if (res.status === 401 || res.status === 403) {
+          setError("Check that you are signed in and have permission to save crashes. Then try again.");
+        } else if (res.status === 409) {
+          setError("The area does not match this project. Open Safety from the project or clear the project selection.");
+        } else if (res.status === 400) {
+          setError("Check the study boundary and years, then try again.");
+        } else {
+          setError("OpenPlan could not save the crash data. Try again in a few minutes.");
+        }
         return;
       }
 
@@ -1031,6 +1038,13 @@ export function SafetyWorkspace({
         // The crashes already on screen for this area stay. Replacing them
         // with this attempt would show its zeros as a result.
         setFailedAttempt(summary);
+        // A failed attempt can have a successful HTTP response. Keep its
+        // timestamp and source details in coverage, with advice at the button.
+        setError(summary.fetchError === CRASH_STORE_NEEDS_WRITE_ACCESS
+          ? "Ask an editor to retrieve and save the crashes."
+          : describeCrashRetrievalFailure(summary.fetchError).kind === "not_saved"
+            ? "OpenPlan could not save the crash data. Try again in a few minutes."
+            : "The source did not return the requested crash data. Try again in a few minutes.");
       } else {
         // A live read must not survive alongside a stored acquisition.
         setLiveRead(null);
@@ -1774,13 +1788,15 @@ export function SafetyWorkspace({
       <section className="rounded-lg border p-4 text-sm" aria-label="Crash data coverage">
         {failedAttempt && retrievalFailure ? (
           <div
-            role="alert"
+            role={error ? undefined : "alert"}
             data-testid="safety-retrieval-failed"
             className={`flex flex-col items-start gap-2${nothingRetrieved ? "" : " mb-3 border-b pb-3"}`}
           >
             <p className="font-medium text-destructive">{retrievalFailure.title}</p>
-            {retrievalFailure.reason ? (
-              <p className="break-words text-muted-foreground">{retrievalFailure.reason}</p>
+            {retryCannotHelp ? <p>{retrievalFailure.reason}</p> : retrievalFailure.reason ? (
+              <OperatorDetail summary="Details for the site administrator">
+                <p className="break-words">{retrievalFailure.reason}</p>
+              </OperatorDetail>
             ) : null}
             <p className="text-muted-foreground">
               Tried {formatWorkspaceRecordTime(failedAttempt.createdAt, calendar)}.

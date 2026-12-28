@@ -707,6 +707,10 @@ describe("SafetyWorkspace coverage disclosure", () => {
     fireEvent.click(screen.getByRole("button", { name: /Retrieve crash data/i }));
     const failure = await screen.findByTestId("safety-retrieval-failed");
     expect(failure).toHaveTextContent("data.ca.gov unreachable");
+    expect(within(failure).getByText("data.ca.gov unreachable")).not.toBeVisible();
+    const alert = screen.getByRole("alert");
+    expect(alert.closest("header")).toContainElement(screen.getByRole("button", { name: /Retrieve crash data/i }));
+    expect(alert).toHaveTextContent(/try again/i);
     const coverage = screen.getByLabelText("Crash data coverage");
     expect(within(coverage).getByText(/1,180 reported ·/)).toBeInTheDocument();
     expect(coverage).not.toHaveTextContent(/\b0 reported/);
@@ -1014,7 +1018,13 @@ describe("SafetyWorkspace coverage disclosure", () => {
       await waitFor(() => expect(postedYears(fetchMock)).toEqual(five));
     });
 
-    it.each([500, 0])("keeps the last result and gives plain retry advice on error %s", async (status) => {
+    it.each([
+      [500, /could not save the crash data/i],
+      [0, /check your connection/i],
+      [403, /permission to save crashes/i],
+      [400, /check the study boundary/i],
+      [409, /area does not match this project/i],
+    ] as const)("keeps the last result and gives plain retry advice on error %s", async (status, advice) => {
       vi.stubGlobal("fetch", vi.fn(async (_url: unknown, init?: RequestInit) => {
         if (init?.method !== "POST") return mockCrashResponse();
         if (!status) throw new TypeError("Failed to fetch");
@@ -1022,7 +1032,7 @@ describe("SafetyWorkspace coverage disclosure", () => {
       }));
       render(<SafetyWorkspace workspaceId="ws-1" latestIngest={ingest()} studyArea={seededStudyArea()} />);
       fireEvent.click(screen.getByRole("button", { name: "Retrieve crash data" }));
-      const notice = await screen.findByText(status ? /could not save the crash data/i : /check your connection/i);
+      const notice = await screen.findByText(advice);
       expect(notice).toHaveAttribute("role", "alert");
       expect(screen.queryByText(/database raw error|Failed to fetch/)).toBeNull();
       expect(screen.getByText(/1,180 reported ·/)).toBeInTheDocument();
