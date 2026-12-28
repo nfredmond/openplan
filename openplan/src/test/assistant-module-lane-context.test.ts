@@ -241,7 +241,7 @@ describe("module lane loaders", () => {
       { id: "opp-9", title: "Upcoming, closing in a week", opportunity_status: "upcoming", has_source_backed_issuance: false, decision_state: "monitor", closes_at: iso(7), decision_due_at: null, program_id: null, updated_at: iso(-1) },
       // Our own decision date is not the funder's closing date. The workspace
       // count read it as one when no closing date was recorded.
-      { id: "opp-10", title: "Decision date only", opportunity_status: "open", has_source_backed_issuance: false, decision_state: "monitor", closes_at: null, decision_due_at: iso(4), program_id: null, updated_at: iso(-1) },
+      { id: "opp-10", title: "Decision date only", opportunity_status: "open", has_source_backed_issuance: false, decision_state: "monitor", closes_at: null, decision_due_at: iso(9), program_id: null, updated_at: iso(-1) },
     ];
 
     const supabase = createRecordingSupabase({
@@ -272,8 +272,7 @@ describe("module lane loaders", () => {
     expect(lane?.closingSoon).toBe(2);
     expect(lane?.decisionSoon).toBe(1);
     // Grants and a project's funding snapshot count the same two calls.
-    const closing = (rows: typeof sharedRows) => rows.filter((row) => isOpportunityClosingSoon(row)).map((row) => row.id);
-    expect(closing(sharedRows)).toEqual(["opp-1", "opp-9"]);
+    expect(sharedRows.filter((row) => isOpportunityClosingSoon(row as never)).map((row) => row.id)).toEqual(["opp-1", "opp-9"]);
     expect(
       buildProjectFundingSnapshot({ profile: null, awards: [], opportunities: sharedRows as never, invoices: [] })
         .closingSoonOpportunityCount
