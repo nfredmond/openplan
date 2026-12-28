@@ -6,11 +6,13 @@ import {
   type ProjectAssigneeRoster,
 } from "@/components/projects/record-assignee";
 import { RecordAssigneeControl } from "@/components/projects/record-assignee-control";
+import { RecordEditControl } from "@/components/projects/record-edit-control";
 import {
   titleize,
   toneForDecision,
   toneForRiskSeverity,
 } from "./_helpers";
+import { RecordRows } from "./record-rows";
 import type {
   DecisionRow,
   IssueRow,
@@ -58,6 +60,8 @@ type ProjectRiskAndDecisionLogProps = {
   issuesReadFailed?: boolean;
   decisionsReadFailed?: boolean;
   meetingsReadFailed?: boolean;
+  /** Lanes holding more rows than were read. */
+  truncated?: { risks: boolean; issues: boolean; decisions: boolean; meetings: boolean };
   /**
    * The workspace roster, or an explicit failure, for the issue lane's
    * assignee. Required for the same reason `projectId` is: an optional prop the
@@ -68,6 +72,11 @@ type ProjectRiskAndDecisionLogProps = {
    */
   assigneeRoster: ProjectAssigneeRoster;
 };
+
+/** A risk that no longer counts as open — the same rule the page's Open risks figure uses. */
+function isSettledRisk(risk: RiskRow): boolean {
+  return risk.status === "closed" || risk.status === "mitigated";
+}
 
 /** The one sentence every unreadable lane shows, in the lane's own words. */
 function readFailureCopy(label: string): string {
@@ -86,9 +95,16 @@ export function ProjectRiskAndDecisionLog({
   issuesReadFailed = false,
   decisionsReadFailed = false,
   meetingsReadFailed = false,
+  truncated,
   assigneeRoster,
   timeZone,
 }: ProjectRiskAndDecisionLogProps) {
+  // Open work first, newest change first within each; settled rows wait behind "Show all".
+  const orderedRisks = [...(risks ?? [])].sort((left, right) => Number(isSettledRisk(left)) - Number(isSettledRisk(right)));
+  const orderedIssues = [...(issues ?? [])].sort(
+    (left, right) => Number(left.status === "resolved") - Number(right.status === "resolved")
+  );
+
   return (
     <>
       <div className="grid gap-6 xl:grid-cols-2">
@@ -108,8 +124,8 @@ export function ProjectRiskAndDecisionLog({
           ) : !risks || risks.length === 0 ? (
             <div className="module-empty-state mt-5 text-sm">No risks recorded yet.</div>
           ) : (
-            <div className="mt-5 module-record-list">
-              {risks.map((risk) => (
+            <RecordRows rows={orderedRisks} visible={6} truncated={truncated?.risks}>
+              {(risk) => (
                 <div key={risk.id} className="module-record-row">
                   <div className="module-record-main">
                     <div className="module-record-kicker">
@@ -131,10 +147,17 @@ export function ProjectRiskAndDecisionLog({
                         currentStatus={risk.status}
                       />
                     </div>
+                    <RecordEditControl
+                      projectId={projectId}
+                      recordId={risk.id}
+                      recordType="risk"
+                      values={{ title: risk.title, description: risk.description, severity: risk.severity, mitigation: risk.mitigation }}
+                      canWrite={canWrite}
+                    />
                   </div>
                 </div>
-              ))}
-            </div>
+              )}
+            </RecordRows>
           )}
         </article>
 
@@ -154,8 +177,8 @@ export function ProjectRiskAndDecisionLog({
           ) : !issues || issues.length === 0 ? (
             <div className="module-empty-state mt-5 text-sm">No issues logged yet.</div>
           ) : (
-            <div className="mt-5 module-record-list">
-              {issues.map((issue) => (
+            <RecordRows rows={orderedIssues} visible={6} truncated={truncated?.issues}>
+              {(issue) => (
                 <div key={issue.id} className="module-record-row">
                   <div className="module-record-main">
                     <div className="module-record-kicker">
@@ -188,10 +211,17 @@ export function ProjectRiskAndDecisionLog({
                       currentAssigneeUserId={issue.assignee_user_id}
                       canWrite={canWrite}
                     />
+                    <RecordEditControl
+                      projectId={projectId}
+                      recordId={issue.id}
+                      recordType="issue"
+                      values={{ title: issue.title, description: issue.description, severity: issue.severity, ownerLabel: issue.owner_label }}
+                      canWrite={canWrite}
+                    />
                   </div>
                 </div>
-              ))}
-            </div>
+              )}
+            </RecordRows>
           )}
         </article>
       </div>
@@ -213,8 +243,8 @@ export function ProjectRiskAndDecisionLog({
           ) : !decisions || decisions.length === 0 ? (
             <div className="module-empty-state mt-5 text-sm">No decisions logged yet.</div>
           ) : (
-            <div className="mt-5 module-record-list">
-              {decisions.map((decision) => (
+            <RecordRows rows={decisions} visible={6} truncated={truncated?.decisions}>
+              {(decision) => (
                 <div key={decision.id} className="module-record-row">
                   <div className="module-record-main">
                     <div className="module-record-kicker">
@@ -232,8 +262,8 @@ export function ProjectRiskAndDecisionLog({
                     ) : null}
                   </div>
                 </div>
-              ))}
-            </div>
+              )}
+            </RecordRows>
           )}
         </article>
 
@@ -253,8 +283,8 @@ export function ProjectRiskAndDecisionLog({
           ) : !meetings || meetings.length === 0 ? (
             <div className="module-empty-state mt-5 text-sm">No meetings logged yet.</div>
           ) : (
-            <div className="mt-5 module-record-list">
-              {meetings.map((meeting) => (
+            <RecordRows rows={meetings} visible={6} truncated={truncated?.meetings}>
+              {(meeting) => (
                 <div key={meeting.id} className="module-record-row">
                   <div className="module-record-main">
                     <div className="module-record-kicker">
@@ -273,8 +303,8 @@ export function ProjectRiskAndDecisionLog({
                     </div>
                   </div>
                 </div>
-              ))}
-            </div>
+              )}
+            </RecordRows>
           )}
         </article>
       </div>

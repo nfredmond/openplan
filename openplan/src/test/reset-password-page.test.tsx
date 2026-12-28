@@ -68,6 +68,19 @@ describe("ResetPasswordPage refusals", () => {
     expect(screen.queryByText(/Auth session missing/)).not.toBeInTheDocument();
   });
 
+  it.each([
+    { code: "reauthentication_needed", message: "provider text one" },
+    { code: "current_password_required", message: "provider text two" },
+  ])("sends a signed-in person to the emailed link when the site refuses with $code", async (error) => {
+    updateUserMock.mockResolvedValue({ error: { ...error, status: 400 } });
+    await submit();
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Sign out, then choose Forgot password? to change it from an emailed link.");
+    expect(alert).not.toHaveTextContent(error.message);
+    expect(screen.getByLabelText("New password")).toHaveValue("OpenPlan!2026");
+  });
+
   it("still goes to the dashboard when the password is saved", async () => {
     updateUserMock.mockResolvedValue({ error: null });
     await submit();

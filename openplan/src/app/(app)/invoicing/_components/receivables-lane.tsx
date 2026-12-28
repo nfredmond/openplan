@@ -213,6 +213,10 @@ export async function ReceivablesLane({
     : ((deliverablesRead.data ?? []) as Array<{ id: string; project_id: string; title: string }>);
 
   const calendar = await calendarRead;
+  // Sent and paid dates are kept for good, so they wait for a calendar that was read and is valid.
+  const statusCalendar = !calendar.readError && (!calendar.setting || calendar.source === "workspace_setting")
+    ? { timeZone: calendar.timeZone, source: calendar.source }
+    : null;
   const engagementSummaries = await engagementSummariesRead;
   const receivableSummary = summarizeReceivables(invoices, new Date(), calendar.timeZone);
   const unbilledSummary = summarizeUnbilledTime(timeEntries);
@@ -452,6 +456,9 @@ export async function ReceivablesLane({
                               invoiceNumber={invoice.invoice_number}
                               status={invoice.status}
                               canWrite={canWriteInvoices}
+                              workspaceCalendar={statusCalendar}
+                              invoiceDate={invoice.invoice_date}
+                              sentDate={invoice.sent_date}
                             />
                           </div>
                         </li>

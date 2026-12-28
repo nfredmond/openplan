@@ -45,6 +45,14 @@ type CitedCountyRunItem = {
 };
 
 /**
+ * The timeline's own window on each lane. The lanes are read in full now, and
+ * the timeline keeps looking at the rows it always did: the first 8 dated rows
+ * and the 6 most recently changed of everything else.
+ */
+const DATED_LANE_WINDOW = 8;
+const LANE_WINDOW = 6;
+
+/**
  * Assembles the project activity timeline from every record lane, newest
  * first, capped. Extracted from the page (which sits at the max-lines cap) —
  * pure presentation shaping, no I/O.
@@ -79,7 +87,7 @@ export function buildProjectTimelineItems({
   limit?: number;
 }): TimelineItem[] {
   return [
-    ...milestones.map((item) => ({
+    ...milestones.slice(0, DATED_LANE_WINDOW).map((item) => ({
       id: `milestone-${item.id}`,
       type: "milestone",
       title: item.title,
@@ -88,7 +96,7 @@ export function buildProjectTimelineItems({
       badge: `Milestone · ${titleize(item.status)}`,
       tone: toneForMilestoneStatus(item.status),
     })),
-    ...submittals.map((item) => ({
+    ...submittals.slice(0, DATED_LANE_WINDOW).map((item) => ({
       id: `submittal-${item.id}`,
       type: "submittal",
       title: item.title,
@@ -108,7 +116,7 @@ export function buildProjectTimelineItems({
       badge: `Invoice · ${titleize(item.status)}`,
       tone: toneForInvoiceStatus(item.status),
     })),
-    ...(deliverables ?? []).map((item) => ({
+    ...(deliverables ?? []).slice(0, LANE_WINDOW).map((item) => ({
       id: `deliverable-${item.id}`,
       type: "deliverable",
       title: item.title,
@@ -117,7 +125,7 @@ export function buildProjectTimelineItems({
       badge: `Deliverable · ${titleize(item.status)}`,
       tone: toneForDeliverableStatus(item.status),
     })),
-    ...(risks ?? []).map((item) => ({
+    ...(risks ?? []).slice(0, LANE_WINDOW).map((item) => ({
       id: `risk-${item.id}`,
       type: "risk",
       title: item.title,
@@ -126,7 +134,7 @@ export function buildProjectTimelineItems({
       badge: `Risk · ${titleize(item.severity)}`,
       tone: toneForRiskSeverity(item.severity),
     })),
-    ...(issues ?? []).map((item) => ({
+    ...(issues ?? []).slice(0, LANE_WINDOW).map((item) => ({
       id: `issue-${item.id}`,
       type: "issue",
       title: item.title,
@@ -135,7 +143,7 @@ export function buildProjectTimelineItems({
       badge: `Issue · ${titleize(item.status)}`,
       tone: toneForRiskSeverity(item.severity),
     })),
-    ...(decisions ?? []).map((item) => ({
+    ...(decisions ?? []).slice(0, LANE_WINDOW).map((item) => ({
       id: `decision-${item.id}`,
       type: "decision",
       title: item.title,
@@ -144,7 +152,7 @@ export function buildProjectTimelineItems({
       badge: `Decision · ${titleize(item.status)}`,
       tone: toneForDecision(item.status),
     })),
-    ...(meetings ?? []).map((item) => ({
+    ...(meetings ?? []).slice(0, LANE_WINDOW).map((item) => ({
       id: `meeting-${item.id}`,
       type: "meeting",
       title: item.title,
