@@ -89,6 +89,20 @@ describe("HelpPage", () => {
     }
   });
 
+  it("gives the same list the same heading in Corridor Analysis", () => {
+    // Two of the steps are optional, so the heading may not call them requirements.
+    const workbench = readFileSync(
+      path.join(process.cwd(), "src/app/(app)/explore/_components/explore-workbench.tsx"),
+      "utf8",
+    );
+    const heading = workbench.match(
+      /analysis-studio-inline-meta-label">([^<]+)<\/p>\s*<ul className="analysis-studio-checklist">\s*\{bootstrapChecklist\.map/,
+    );
+    render(<HelpPage />);
+    expect(screen.getByRole("heading", { name: "Getting started" })).toBeInTheDocument();
+    expect(heading?.[1]).toBe("Getting started");
+  });
+
   it("does not say the dashboard checklist tracks every step listed here", () => {
     const checklist = readFileSync(
       path.join(process.cwd(), "src/components/onboarding/first-run-checklist.tsx"),
