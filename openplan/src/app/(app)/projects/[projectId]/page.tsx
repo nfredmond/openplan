@@ -1281,7 +1281,7 @@ export default async function ProjectDetailPage({
       </PageTabPanel>
 
       <PageTabPanel tabKey="delivery" active={activeTab === "delivery"}>
-          <ProjectRecordComposer projectId={project.id} workspaceId={project.workspace_id} recordTypes={deliverableReadState === "readable" ? ["milestone", "submittal", "deliverable"] : ["milestone", "submittal"]} />
+          <ProjectRecordComposer projectId={project.id} workspaceId={project.workspace_id} calendar={calendar} recordTypes={deliverableReadState === "readable" ? ["milestone", "submittal", "deliverable"] : ["milestone", "submittal"]} />
 
           <ProjectDeliveryBoard
             project={project}
@@ -1406,7 +1406,7 @@ export default async function ProjectDetailPage({
       </PageTabPanel>
 
       <PageTabPanel tabKey="record" active={activeTab === "record"}>
-          <ProjectRecordComposer projectId={project.id} workspaceId={project.workspace_id} recordTypes={["risk", "issue", "decision", "meeting"]} />
+          <ProjectRecordComposer projectId={project.id} workspaceId={project.workspace_id} calendar={calendar} recordTypes={["risk", "issue", "decision", "meeting"]} />
 
           <ProjectRiskAndDecisionLog
             projectId={project.id}
