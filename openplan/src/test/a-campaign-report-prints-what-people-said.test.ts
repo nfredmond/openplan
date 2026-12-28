@@ -77,6 +77,22 @@ describe("a campaign report holding a project's sections", () => {
     expect(staffOnly).toContain("1 approved staff note is not printed.");
   });
 
+  it("locates a group of comments with its limits and uses plain labels", () => {
+    const doc = campaignReport({}, ITEMS, CATEGORIES, {
+      clusterCount: 1, significantCount: 0, testedCount: 0, epsMeters: 200, minPoints: 5,
+      alpha: 0.05, zCritical: null, globalNegativeSharePct: null, sentimentAvailable: false,
+      caveat: "DBSCAN clusters, Bonferroni-adjusted",
+      clusters: [{ clusterId: 1, nItems: 5, nNegative: 0, clusterNegativeSharePct: null, globalNegativeSharePct: null,
+        zScore: null, significant: false, testable: false, centroid: [-104.9876, 39.7532], footprint: null, itemIds: [] }],
+    });
+    const group = text(doc.querySelector(".comment-areas"));
+    expect(group).toContain("5 comments");
+    expect(group).toContain("39.753°N, 104.988°W");
+    expect(group).toContain("do not represent the whole community");
+    expect(text(doc.body)).not.toMatch(/DBSCAN|Bonferroni|Handoff-ready|Actionable review/);
+    expect(doc.querySelector("style")?.textContent).toMatch(/\.comment-areas\s*\{[^}]*break-inside: avoid/);
+  });
+
   it("prints the approved comments under their categories, after the overview", () => {
     const doc = campaignReport();
     expect(sectionIds(doc)).toEqual(["project_overview", "engagement_summary", "methods_assumptions"]);

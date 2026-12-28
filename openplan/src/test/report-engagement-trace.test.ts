@@ -166,7 +166,7 @@ describe("the project packet carries the comment-to-decision trace", () => {
     // The numbers themselves, so a shared mistake in both documents still fails here.
     expect(trace.counts).toEqual({ contributions: 6, byState: { approved: 5, rejected: 1, pending: 0, flagged: 0 }, publishedResponses: 1, decisionLinkActions: 2 });
     expect(reviewText).toContain("2 saved actions across the entire consultation");
-    expect(packet).toContain("6 contributions: 5 approved, 1 withheld, 0 pending, 0 flagged. 1 published staff response. 2 decision-link actions");
+    expect(packet).toContain("6 contributions: 5 approved, 1 withheld, 0 pending, 0 flagged. 1 published staff response. 2 changes to decision links");
   });
 
   it("discloses a failed response read as unknown, never as no responses", async () => {
@@ -185,7 +185,7 @@ describe("the project packet carries the comment-to-decision trace", () => {
     const text = words(packetHtml(trace));
 
     expect(text).toContain("Decision links could not be read. They are unknown here, not none. Reported cause: OpenPlan could not confirm this request.");
-    expect(text).toContain("decision-link actions unknown");
+    expect(text).toContain("Changes to decision links unknown");
     expect(text).toContain("Decision links unknown: the read failed.");
     expect(text).not.toContain("No decision link recorded");
   });

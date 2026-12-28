@@ -71,6 +71,8 @@ import {
 } from "@/lib/reports/safety-evidence-section";
 import {
   buildPacketGeographyFigure,
+  formatLatitude,
+  formatLongitude,
   PROJECT_GEOGRAPHY_SECTION_KEY,
   PROJECT_GEOGRAPHY_SECTION_TITLE,
   type PacketGeographyFigure,
@@ -828,33 +830,22 @@ function engagementHotspotsMarkup(data: EngagementMarkupContext): string {
     return "";
   }
 
-  const significant = hotspots.clusters.filter((cluster) => cluster.significant);
-  const rows = (significant.length > 0 ? significant : hotspots.clusters).slice(0, 4);
-  const heading =
-    significant.length > 0
-      ? `${significant.length} elevated-concern cluster${significant.length === 1 ? "" : "s"} (screening)`
-      : `${hotspots.clusterCount} comment cluster${hotspots.clusterCount === 1 ? "" : "s"}`;
-  const baseline =
-    hotspots.sentimentAvailable && hotspots.globalNegativeSharePct !== null
-      ? ` • baseline ${hotspots.globalNegativeSharePct}% negative`
-      : "";
-
-  return `<div style="margin-top: 18px;">
-    <h3>Spatial hotspots (screening)</h3>
-    <p>${esc(heading)}${esc(baseline)}.</p>
-    <ul class="record-list">${rows
-      .map((cluster, index) => {
-        const share =
-          cluster.clusterNegativeSharePct !== null ? ` • ${cluster.clusterNegativeSharePct}% negative` : "";
-        const z = cluster.zScore !== null ? ` • z=${cluster.zScore.toFixed(2)}` : "";
-        const flag = cluster.significant ? " • elevated (screening)" : "";
-        return `<li>
-          <strong>Cluster ${index + 1}</strong>
-          <span class="meta">${cluster.nItems} comment${cluster.nItems === 1 ? "" : "s"}${esc(share)}${esc(z)}${esc(flag)}</span>
-        </li>`;
-      })
-      .join("")}</ul>
-    <p class="meta">${esc(hotspots.caveat)}</p>
+  const areas = hotspots.clusters.slice(0, 4);
+  const sentiment = hotspots.sentimentAvailable && hotspots.globalNegativeSharePct !== null
+    ? ` AI estimated that ${hotspots.globalNegativeSharePct}% of mapped comments were negative. These estimates can be wrong. A higher share is flagged only when enough comments are available and the difference passes a test adjusted for the number of areas compared.`
+    : "";
+  return `<div class="comment-areas">
+    <h3>Areas with nearby comments</h3>
+    <p>Each group marks nearby pins on the map. The comments suggest places to investigate and do not represent the whole community.${esc(sentiment)}</p>
+    ${areas.length < hotspots.clusterCount ? `<p>Showing ${areas.length} of ${hotspots.clusterCount} groups.</p>` : ""}
+    <ul class="record-list">${areas.map(cluster => {
+      const [lng, lat] = cluster.centroid ?? [NaN, NaN];
+      const place = Math.abs(lat) <= 90 && Math.abs(lng) <= 180
+        ? `Approximate center: ${formatLatitude(lat)}, ${formatLongitude(lng)}` : "Location unavailable";
+      const share = sentiment && cluster.clusterNegativeSharePct !== null
+        ? ` · ${cluster.clusterNegativeSharePct}% negative${cluster.significant ? " (higher than the campaign overall)" : ""}` : "";
+      return `<li>${esc(place)} · ${plural(cluster.nItems, "comment", "comments")}${esc(share)}</li>`;
+    }).join("")}</ul>
   </div>`;
 }
 
@@ -1058,8 +1049,10 @@ function engagementTraceMarkup(data: EngagementMarkupContext): string {
     ? "Published staff responses unknown"
     : plural(counts.publishedResponses, "published staff response", "published staff responses");
   const actionCount = counts.decisionLinkActions === null
-    ? "decision-link actions unknown"
-    : plural(counts.decisionLinkActions, "decision-link action", "decision-link actions");
+    ? "Changes to decision links unknown"
+    : counts.decisionLinkActions === 0
+      ? "No changes to decision links were recorded"
+      : plural(counts.decisionLinkActions, "change to decision links", "changes to decision links");
   const failures = [
     trace.responseReadError
       ? `<p><strong>Staff responses could not be read.</strong> They are unknown here, not zero. Reported cause: ${esc(trace.responseReadError)}</p>`
@@ -1075,8 +1068,8 @@ function engagementTraceMarkup(data: EngagementMarkupContext): string {
       : `<p class="empty">No staff response has been published for this campaign.</p>`;
   return `<div style="margin-top: 18px;">
     <h3>From comment to decision</h3>
-    <p>${plural(counts.contributions, "contribution", "contributions")}: ${counts.byState.approved} approved, ${counts.byState.rejected} withheld, ${counts.byState.pending} pending, ${counts.byState.flagged} flagged. ${responseCount}. ${actionCount} (links, refreshes and withdrawals).</p>
-    <p class="meta">Counted as in the internal engagement review files. Withheld comments, names, review notes and demographics are left out of this packet.</p>
+    <p>${plural(counts.contributions, "contribution", "contributions")}: ${counts.byState.approved} approved, ${counts.byState.rejected} withheld, ${counts.byState.pending} pending, ${counts.byState.flagged} flagged. ${responseCount}. ${actionCount}.</p>
+    <p>This list omits withheld comments, names, review notes and demographics.</p>
     ${failures}
     ${responses}
   </div>`;
@@ -1091,15 +1084,14 @@ function engagementHandoffMarkup(data: EngagementMarkupContext): string {
   const currentCounts = data.engagement?.counts ?? null;
 
   return `<div class="warning-box" style="margin-top: 18px;">
-    <strong>Report origin: ${esc(titleize(provenance.origin))}</strong>
-    <p>${esc(provenance.reason)}</p>
-    <p>Created from <strong>${esc(provenance.campaign.title)}</strong> and snapshot captured ${esc(
+    <strong>Campaign records</strong>
+    <p>Records from <strong>${esc(provenance.campaign.title)}</strong> as of ${esc(
       formatDateTime(provenance.capturedAt)
     )}.</p>
-    <p>Handoff snapshot: ${provenance.counts.readyForHandoffCount} ready for handoff • ${provenance.counts.totalItems} total items • ${provenance.counts.actionableCount} actionable review • ${provenance.counts.uncategorizedItems} uncategorized.</p>
+    <p>When added to the report: ${provenance.counts.readyForHandoffCount} approved and categorized • ${provenance.counts.totalItems} total items • ${provenance.counts.actionableCount} pending or flagged • ${provenance.counts.uncategorizedItems} uncategorized.</p>
     ${
       currentCounts
-        ? `<p>Current live campaign counts: ${currentCounts.moderationQueue.readyForHandoffCount} ready for handoff • ${currentCounts.totalItems} total items.</p>`
+        ? `<p>When the file was made: ${currentCounts.moderationQueue.readyForHandoffCount} approved and categorized • ${currentCounts.totalItems} total items.</p>`
         : ""
     }
   </div>`;
@@ -2178,26 +2170,20 @@ function engagementSummaryMarkup(data: EngagementMarkupContext): string {
           <div><span class="metric-label">Campaign status</span><strong>${esc(titleize(campaign.status))}</strong></div>
           <div><span class="metric-label">Engagement type</span><strong>${esc(titleize(campaign.engagement_type))}</strong></div>
           <div><span class="metric-label">Total items</span><strong>${counts.totalItems}</strong></div>
-          <div><span class="metric-label">Handoff-ready</span><strong>${counts.moderationQueue.readyForHandoffCount}</strong></div>
+          <div><span class="metric-label">Approved and categorized</span><strong>${counts.moderationQueue.readyForHandoffCount}</strong></div>
         </div>
       </div>
       <div>
-        <h3>Moderation and coverage</h3>
+        <h3>Review and locations</h3>
         <div class="metrics-grid">
-          <div><span class="metric-label">Actionable review</span><strong>${counts.moderationQueue.actionableCount}</strong></div>
+          <div><span class="metric-label">Pending or flagged</span><strong>${counts.moderationQueue.actionableCount}</strong></div>
           <div><span class="metric-label">Uncategorized</span><strong>${counts.uncategorizedItems}</strong></div>
-          <div><span class="metric-label">Geolocated share</span><strong>${Math.round(
+          <div><span class="metric-label">Share on the map</span><strong>${Math.round(
             counts.geographyCoverage.geolocatedShare * 100
           )}%</strong></div>
           <div><span class="metric-label">Recent activity</span><strong>${counts.recentActivity.count}</strong></div>
         </div>
-        <p>${
-          counts.moderationQueue.readyForHandoffCount > 0
-            ? esc(
-                `${counts.moderationQueue.readyForHandoffCount} approved and categorized items are ready for planning review.`
-              )
-            : "No items are currently both approved and categorized."
-        }</p>
+        <p>Counts include staff records. The comment list includes only approved public comments, including those with no category.</p>
       </div>
     </div>
     ${engagementApprovedCommentsMarkup(data)}
@@ -2226,14 +2212,14 @@ function engagementSummaryMarkup(data: EngagementMarkupContext): string {
         }
       </div>
       <div>
-        <h3>Source mix</h3>
+        <h3>Sources</h3>
         ${
           sources.length > 0
             ? `<ul class="record-list">${sources
                 .map(
                   (source) => `<li>
                     <strong>${esc(titleize(source.sourceType))}</strong>
-                    <span class="meta">${source.count} items • ${source.geolocatedCount} geolocated • ${source.flaggedCount} flagged</span>
+                    <span class="meta">${source.count} items • ${source.geolocatedCount} on the map • ${source.flaggedCount} flagged</span>
                   </li>`
                 )
                 .join("")}</ul>`
@@ -2303,6 +2289,7 @@ ${PACKET_GEOGRAPHY_SVG_STYLES}
       .source-url, .source-line { overflow-wrap: anywhere; }
       .block-title { margin-top: 18px; }
       h4 { margin: 16px 0 8px; font-size: 16px; }
+      .comment-areas { break-inside: avoid; margin-top: 18px; }
       .comment-body { margin: 4px 0 0; white-space: pre-line; }
       #records-appendix { font-size: 14px; line-height: 1.35; }
       #records-appendix h3 { margin: 10px 0 4px; font-size: 16px; }
@@ -2483,7 +2470,7 @@ function campaignSectionMarkup(sectionKey: string, data: CampaignReportGeneratio
       <div><span class="metric-label">Campaign status</span><strong>${esc(titleize(campaign.status))}</strong></div>
       <div><span class="metric-label">Engagement type</span><strong>${esc(titleize(campaign.engagement_type))}</strong></div>
       <div><span class="metric-label">Total items</span><strong>${counts.totalItems}</strong></div>
-      <div><span class="metric-label">Handoff-ready</span><strong>${counts.moderationQueue.readyForHandoffCount}</strong></div>
+      <div><span class="metric-label">Approved and categorized</span><strong>${counts.moderationQueue.readyForHandoffCount}</strong></div>
     </div>
     ${data.report.summary ? "" : `<p>${esc(campaign.summary || "No executive summary has been authored yet. This packet reflects current engagement records and cited run evidence only.")}</p>`}
     ${engagementHandoffMarkup(data)}`;
@@ -2523,8 +2510,8 @@ function campaignSectionMarkup(sectionKey: string, data: CampaignReportGeneratio
   if (sectionKey === "methods_assumptions" || sectionKey === "assumptions_provenance" || sectionKey === "appendix_references") {
     return `<div class="warning-box">
       <strong>How to read this report</strong>
-      <p>This report is a structured packet assembled from a single engagement campaign's current OpenPlan records and cited run evidence. Reviewers should treat it as evidence-backed output, not freeform narrative copy.</p>
-      <p>Generated on ${esc(formatDateTime(data.generatedAt))}. Campaign last updated ${esc(formatDateTime(campaign.updated_at))}. Review the moderation and synthesis caveats before external release.</p>
+      <p>These comments describe the views of people who participated in this campaign.</p>
+      <p>Generated on ${esc(formatDateTime(data.generatedAt))}. Campaign last updated ${esc(formatDateTime(campaign.updated_at))}.</p>
     </div>`;
   }
 

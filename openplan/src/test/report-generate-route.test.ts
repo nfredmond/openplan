@@ -4224,12 +4224,10 @@ describe("POST /api/reports/[reportId]/generate", () => {
     const generatedArtifact = artifactsInsertMock.mock.calls.at(-1)?.[0];
     const generatedHtml = generatedArtifact?.metadata_json?.htmlContent;
 
-    expect(generatedHtml).toContain("Report origin: Engagement Campaign Handoff");
-    expect(generatedHtml).toContain(
-      "Created from an engagement campaign to preserve handoff-ready public input context for project reporting."
-    );
-    expect(generatedHtml).toContain("Handoff snapshot: 9 ready for handoff • 14 total items");
-    expect(generatedHtml).toContain("Current live campaign counts: 1 ready for handoff • 1 total items.");
+    expect(generatedHtml).toContain("Campaign records");
+    expect(generatedHtml).not.toContain("handoff-ready public input context");
+    expect(generatedHtml).toContain("When added to the report: 9 approved and categorized • 14 total items");
+    expect(generatedHtml).toContain("When the file was made: 1 approved and categorized • 1 total items.");
     expect(generatedHtml).toContain('href="https://plans.example.gov/engagement/99999999-9999-4999-8999-999999999999');
     expect(generatedHtml).toContain('href="https://plans.example.gov/engage/share-token-12345');
     expect(generatedHtml).not.toMatch(/public consensus|public approval|community endorsement/i);
@@ -4597,7 +4595,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
       expect(engagementItemsSelectMock).toHaveBeenCalledWith(
         "id, campaign_id, parent_item_id, category_id, title, body, status, source_type, metadata_json, latitude, longitude, moderation_notes, created_at, updated_at"
       );
-      expect(text).toContain("2 contributions: 1 approved, 1 withheld, 0 pending, 0 flagged. 1 published staff response. 1 decision-link action");
+      expect(text).toContain("2 contributions: 1 approved, 1 withheld, 0 pending, 0 flagged. 1 published staff response. 1 change to decision links");
       expect(text).toContain(`Walking safety on Fifth Avenue Response ${traceAddress.responseId}`);
       expect(text).toContain(`Answers 1 contribution Near misses crossing Fifth at Cedar (${CROSSING})`);
       expect(text).toContain(`SYNTHETIC decision · Proposed · SYNTHETIC linked project`);
