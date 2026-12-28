@@ -6,6 +6,7 @@ import { presentRunSummary } from "@/lib/analysis/run-summary-presentation";
 import type { LinkedRunRow, ReportArtifact, ReportSectionRow, TypedRunCitation } from "./_types";
 
 type Props = {
+  timeZone?: string;
   reportId: string;
   sectionList: ReportSectionRow[];
   enabledSectionsCount: number;
@@ -20,6 +21,7 @@ type Props = {
 };
 
 export function ReportCompositionAudit({
+  timeZone,
   reportId,
   sectionList,
   enabledSectionsCount,
@@ -119,7 +121,7 @@ export function ReportCompositionAudit({
                     {summary.text}
                   </p>
                   <p className="mt-2 text-label text-muted-foreground">
-                    Created {formatDateTime(run.created_at)}
+                    Created {formatDateTime(run.created_at, timeZone)}
                   </p>
                 </div>
                 );
@@ -202,7 +204,7 @@ export function ReportCompositionAudit({
                     {artifact.artifact_kind.toUpperCase()} artifact
                   </h3>
                   <p className="text-label text-muted-foreground">
-                    Generated {formatDateTime(artifact.generated_at)}
+                    Generated {formatDateTime(artifact.generated_at, timeZone)}
                   </p>
                 </div>
                 <div className="flex shrink-0 items-center gap-3">

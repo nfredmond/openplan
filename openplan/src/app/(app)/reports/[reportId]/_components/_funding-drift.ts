@@ -35,7 +35,8 @@ type FundingSnapshotLike = {
  */
 export function buildFundingPostureDriftItem(
   storedFundingSnapshot: FundingSnapshotLike | null,
-  liveFundingSnapshot: FundingSnapshotLike | null
+  liveFundingSnapshot: FundingSnapshotLike | null,
+  timeZone?: string
 ): DriftItem | null {
   if (!storedFundingSnapshot || !liveFundingSnapshot) {
     return null;
@@ -129,7 +130,7 @@ export function buildFundingPostureDriftItem(
         ...fundingValueChanges,
         ...fundingLabelChanges,
         fundingTimingChanged
-          ? `Funding source timing: ${formatCompactDateTime(storedFundingSnapshot.latestSourceUpdatedAt)} -> ${formatCompactDateTime(liveFundingSnapshot.latestSourceUpdatedAt)}.`
+          ? `Funding source timing: ${formatCompactDateTime(storedFundingSnapshot.latestSourceUpdatedAt, timeZone)} -> ${formatCompactDateTime(liveFundingSnapshot.latestSourceUpdatedAt, timeZone)}.`
           : null,
       ].filter((value): value is string => Boolean(value)).join(" ") ||
       "Funding counts, posture labels, and reimbursement state still match the latest artifact snapshot.",

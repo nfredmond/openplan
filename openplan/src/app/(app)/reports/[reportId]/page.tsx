@@ -1,3 +1,4 @@
+import { resolveWorkspaceTimeZone } from "@/lib/time/workspace-calendar";
 import { assertCompleteFundingRead } from "@/lib/grants/award-handoff";
 import { completeReportSourceReviewSummary, reportUncomparedSourceLabel, unassessedSourceLabels } from "@/lib/reports/source-review-posture";
 import { reportJurisdictionState } from "@/lib/reports/jurisdiction-freshness";
@@ -177,7 +178,7 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
       // under the template this workspace is BOUND to, not the registry
       // default. `STAGE_GATE_BINDING_WORKSPACE_COLUMNS` is imported rather than
       // retyped — retyping the projection is the known failure mode.
-      .select(`id, name, slug, ${STAGE_GATE_BINDING_WORKSPACE_COLUMNS}`)
+      .select(`id, name, slug, time_zone, ${STAGE_GATE_BINDING_WORKSPACE_COLUMNS}`)
       .eq("id", report.workspace_id)
       .maybeSingle(),
     supabase
@@ -213,11 +214,12 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
   ]);
 
   // A missing or misrouted workspace cannot establish this report's binding.
-  const workspaceRow = workspaceResult.data as { id: string; name: string | null; slug: string | null } | null;
+  const workspaceRow = workspaceResult.data as { id: string; name: string | null; slug: string | null; time_zone?: unknown; home_country_code?: unknown } | null;
   const workspaceReadError = workspaceResult.error ?? (
     !workspaceRow || workspaceRow.id !== report.workspace_id
       ? { message: "The workspace review template could not be read." } : null);
   const workspace = workspaceReadError ? null : workspaceRow;
+  const { timeZone } = resolveWorkspaceTimeZone(workspace);
   const {
     artifactsUnreadable,
     sectionsUnreadable,
@@ -414,7 +416,7 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
   const storedScenarioSpineSummary = parseStoredScenarioSpineSummary(latestArtifact?.metadata_json ?? null);
   const storedFundingSnapshot = parseStoredFundingSnapshot(latestArtifact?.metadata_json ?? null);
   const currentReportComparisonAggregate = parseStoredComparisonSnapshotAggregate(latestArtifact?.metadata_json ?? null);
-  const currentReportComparisonDigest = describeComparisonSnapshotAggregate(currentReportComparisonAggregate);
+  const currentReportComparisonDigest = describeComparisonSnapshotAggregate(currentReportComparisonAggregate, timeZone);
   const liveFundingSnapshot = project
     ? buildProjectFundingSnapshot({
         ...projectFundingRows,
@@ -450,7 +452,7 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
   const stageGateSnapshot = asStageGateSnapshot(sourceContext?.stageGateSnapshot);
   const scenarioSetLinks = asScenarioSetLinks(sourceContext?.scenarioSetLinks);
   const fundingSnapshot = storedFundingSnapshot ?? liveFundingSnapshot;
-  const fundingSummaryDigest = describeFundingSnapshot(fundingSnapshot);
+  const fundingSummaryDigest = describeFundingSnapshot(fundingSnapshot, timeZone);
   const projectRecordsSnapshotSource = asRecord(sourceContext?.projectRecordsSnapshot);
   const projectRecordsSnapshot = [
     {
@@ -560,7 +562,7 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
       capturedAt: latestArtifact?.generated_at ?? null,
     });
     const rtpComparisonDigest = describeComparisonSnapshotAggregate(
-      parseStoredComparisonSnapshotAggregate(latestArtifact?.metadata_json ?? null)
+      parseStoredComparisonSnapshotAggregate(latestArtifact?.metadata_json ?? null), timeZone
     );
     const currentRtpChapterRows = (rtpChapters ?? []) as Array<{ id: string; status: string | null }>;
     const currentRtpProjectLinks = (rtpProjectLinks ?? []) as Array<{ id: string }>;
@@ -617,6 +619,7 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
       <>
       <ReportReadFailureDisclosure reads={reads} workspaceUnavailable={Boolean(workspaceReadError)} />
       <RtpReportDetail
+        timeZone={timeZone}
         {...reportPermissions}
         report={report}
         workspace={workspace}
@@ -1055,6 +1058,7 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
   const artifactSafetyDriftItem = buildArtifactSafetyReadDriftItem(latestArtifact?.metadata_json);
   if (artifactSafetyDriftItem) driftItems.push(artifactSafetyDriftItem);
   const safetyDriftItem = buildProjectSafetyDriftItem({
+    timeZone,
     readFailed: safetyEvidenceLiveReadFailure,
     result: latestSafetyIngestResult,
     packetGeneratedAt,
@@ -1062,6 +1066,7 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
   if (safetyDriftItem) driftItems.push(safetyDriftItem);
 
   const engagementDriftItem = buildEngagementDriftItem({
+    timeZone,
     campaign: engagementCampaign, snapshot: engagementCampaignSnapshot, snapshotCapturedAt: engagementSnapshotCapturedAt,
     snapshotTotalItems: engagementSnapshotTotalItems, snapshotReadyForHandoff: engagementSnapshotReadyForHandoff, liveCounts: liveEngagementCounts,
     // A campaign report made in the report builder has no handoff snapshot, only what its packet recorded.
@@ -1101,7 +1106,7 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
       if (countChanged) {
         scenarioChanges.push(`${link.scenarioSetTitle}: assumptions ${retainedSpine.assumptionSetCount} -> ${currentSpine.assumptionSetCount}, packages ${retainedSpine.dataPackageCount} -> ${currentSpine.dataPackageCount}, indicators ${retainedSpine.indicatorSnapshotCount} -> ${currentSpine.indicatorSnapshotCount}, comparisons ${retainedSpine.comparisonSnapshotCount} -> ${currentSpine.comparisonSnapshotCount}.`);
       } else if (timestampChanged || snapshotChanged) {
-        scenarioChanges.push(`${link.scenarioSetTitle}: ${formatCompactDateTime(link.scenarioSetUpdatedAt)} -> ${formatCompactDateTime(currentSetAt)}. Scenario-set timing or a retained comparison snapshot changed since generation.`);
+        scenarioChanges.push(`${link.scenarioSetTitle}: ${formatCompactDateTime(link.scenarioSetUpdatedAt, timeZone)} -> ${formatCompactDateTime(currentSetAt, timeZone)}. Scenario-set timing or a retained comparison snapshot changed since generation.`);
       }
     }
     driftItems.push({
@@ -1146,7 +1151,7 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
 
       if (item.value.latestAt !== currentEntry.latestAt) {
         timingChanges.push(
-          `${item.label}: ${formatCompactDateTime(item.value.latestAt)} -> ${formatCompactDateTime(currentEntry.latestAt)}.`
+          `${item.label}: ${formatCompactDateTime(item.value.latestAt, timeZone)} -> ${formatCompactDateTime(currentEntry.latestAt, timeZone)}.`
         );
       }
     }
@@ -1177,7 +1182,7 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
   // render never saw, and here the claim is denominated in dollars.
   const fundingPostureDrift = projectFundingRows.unreadable
     ? null
-    : buildFundingPostureDriftItem(storedFundingSnapshot, liveFundingSnapshot);
+    : buildFundingPostureDriftItem(storedFundingSnapshot, liveFundingSnapshot, timeZone);
   if (fundingPostureDrift) {
     driftItems.push(fundingPostureDrift);
   }
@@ -1262,6 +1267,7 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
     <>
     <PlanningContextStripForProject requestedProjectId={query.projectId} project={project} error={projectResult.error} className="mb-4" /><ReportReadFailureDisclosure reads={reads} workspaceUnavailable={Boolean(workspaceReadError)} />
     <ReportStandardDetail
+      timeZone={timeZone}
       {...reportPermissions}
       guidedComparison={guidedPanel}
       searchParams={query}

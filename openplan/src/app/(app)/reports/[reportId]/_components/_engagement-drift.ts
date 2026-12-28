@@ -8,6 +8,7 @@ import type {
 } from "./_types";
 
 export function buildEngagementDriftItem(input: {
+  timeZone?: string;
   campaign: EngagementCampaignLinkRow | null;
   snapshot: EngagementCampaignSnapshot | null;
   snapshotCapturedAt: string | null;
@@ -57,7 +58,7 @@ export function buildEngagementDriftItem(input: {
     label: "Engagement handoff",
     status,
     detail:
-      `Snapshot ${snapshotStatus ? `${titleize(snapshotStatus)} · ` : ""}${snapshotReadyForHandoff ?? 0} ready / ${snapshotTotalItems ?? 0} items · ${formatCompactDateTime(snapshotUpdatedAt)}. ` +
-      `Live ${titleize(campaign.status)} · ${liveReadyForHandoff} ready / ${liveCounts.totalItems} items · ${formatCompactDateTime(campaign.updated_at)}.`,
+      `Snapshot ${snapshotStatus ? `${titleize(snapshotStatus)} · ` : ""}${snapshotReadyForHandoff ?? 0} ready / ${snapshotTotalItems ?? 0} items · ${formatCompactDateTime(snapshotUpdatedAt, input.timeZone)}. ` +
+      `Live ${titleize(campaign.status)} · ${liveReadyForHandoff} ready / ${liveCounts.totalItems} items · ${formatCompactDateTime(campaign.updated_at, input.timeZone)}.`,
   };
 }

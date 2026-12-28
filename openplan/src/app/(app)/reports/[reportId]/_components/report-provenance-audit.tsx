@@ -29,6 +29,7 @@ type EvidenceChainSummary = ReturnType<typeof buildEvidenceChainSummary>;
 type StoredScenarioSpineSummary = ReturnType<typeof parseStoredScenarioSpineSummary>;
 
 type Props = {
+  timeZone?: string;
   runAudit: RunAuditEntry[];
   citationLinksUnreadable?: boolean;
   runs: LinkedRunRow[];
@@ -57,6 +58,7 @@ type Props = {
 };
 
 export function ReportProvenanceAudit({
+  timeZone,
   runAudit,
   citationLinksUnreadable = false,
   runs,
@@ -282,7 +284,8 @@ export function ReportProvenanceAudit({
                 {formatDateTime(
                   typeof sourceContext?.projectUpdatedAt === "string"
                     ? sourceContext.projectUpdatedAt
-                    : projectUpdatedAt
+                    : projectUpdatedAt,
+                  timeZone
                 )}
               </p>
             </div>
@@ -323,7 +326,7 @@ export function ReportProvenanceAudit({
                     engagementSnapshotTotalItems !== null ? (
                       <p className="mt-2 text-xs text-muted-foreground">
                         {engagementSnapshotCapturedAt
-                          ? `Snapshot captured ${formatDateTime(engagementSnapshotCapturedAt)}`
+                          ? `Snapshot captured ${formatDateTime(engagementSnapshotCapturedAt, timeZone)}`
                           : "Snapshot timing unavailable"}
                         {engagementSnapshotReadyForHandoff !== null
                           ? ` · ${engagementSnapshotReadyForHandoff} ready for handoff`
@@ -336,7 +339,7 @@ export function ReportProvenanceAudit({
                   </div>
                 ) : null}
                 <p className="mt-2 text-xs text-muted-foreground">
-                  Updated {formatDateTime(engagementCampaign.updated_at)} ·{" "}
+                  Updated {formatDateTime(engagementCampaign.updated_at, timeZone)} ·{" "}
                   {engagementPublicHref ? "Public page available" : "Public page unavailable"}
                   {engagementCampaign.allow_public_submissions
                     ? engagementCampaign.submissions_closed_at
@@ -584,7 +587,7 @@ export function ReportProvenanceAudit({
                   {item.value.latestTitle
                     ? `Latest: ${item.value.latestTitle}${
                         item.value.latestAt
-                          ? ` · ${formatDateTime(item.value.latestAt)}`
+                          ? ` · ${formatDateTime(item.value.latestAt, timeZone)}`
                           : ""
                       }`
                     : "No attached records in this artifact snapshot."}
@@ -669,16 +672,16 @@ export function ReportProvenanceAudit({
                 {link.scenarioSetUpdatedAt || link.latestMatchedEntryUpdatedAt ? (
                   <p className="mt-2 text-xs text-muted-foreground">
                     {link.scenarioSetUpdatedAt
-                      ? `Scenario set updated ${formatDateTime(link.scenarioSetUpdatedAt)}`
+                      ? `Scenario set updated ${formatDateTime(link.scenarioSetUpdatedAt, timeZone)}`
                       : "Scenario set timing unavailable"}
                     {link.latestMatchedEntryUpdatedAt
-                      ? ` · Matched entries updated ${formatDateTime(link.latestMatchedEntryUpdatedAt)}`
+                      ? ` · Matched entries updated ${formatDateTime(link.latestMatchedEntryUpdatedAt, timeZone)}`
                       : ""}
                     {link.sharedSpine?.latestIndicatorSnapshotAt
-                      ? ` · Indicators updated ${formatDateTime(link.sharedSpine.latestIndicatorSnapshotAt)}`
+                      ? ` · Indicators updated ${formatDateTime(link.sharedSpine.latestIndicatorSnapshotAt, timeZone)}`
                       : ""}
                     {link.sharedSpine?.latestComparisonSnapshotUpdatedAt
-                      ? ` · Comparisons updated ${formatDateTime(link.sharedSpine.latestComparisonSnapshotUpdatedAt)}`
+                      ? ` · Comparisons updated ${formatDateTime(link.sharedSpine.latestComparisonSnapshotUpdatedAt, timeZone)}`
                       : ""}
                   </p>
                 ) : null}
@@ -710,7 +713,7 @@ export function ReportProvenanceAudit({
                             ? `${snapshot.candidateEntryLabel} vs ${link.baselineLabel ?? "Baseline"}`
                             : "Saved comparison snapshot"}
                           {snapshot.updatedAt
-                            ? ` · Updated ${formatDateTime(snapshot.updatedAt)}`
+                            ? ` · Updated ${formatDateTime(snapshot.updatedAt, timeZone)}`
                             : ""}
                           {` · ${snapshot.indicatorDeltaCount} indicator delta${snapshot.indicatorDeltaCount === 1 ? "" : "s"}`}
                         </p>
@@ -754,7 +757,7 @@ export function ReportProvenanceAudit({
                           ? ` · ${entry.attachedRunTitle}`
                           : " · Run unavailable"}
                         {entry.runCreatedAt
-                          ? ` · Run ${formatDateTime(entry.runCreatedAt)}`
+                          ? ` · Run ${formatDateTime(entry.runCreatedAt, timeZone)}`
                           : ""}
                       </p>
                     </div>

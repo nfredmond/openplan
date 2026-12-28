@@ -1,3 +1,4 @@
+import { formatEvidenceTimestamp } from "@/lib/grants/evidence-timestamp";
 import { comparableFundingDisclosure, readComparableFunding } from "@/lib/grants/award-handoff";
 import { isDateOnly } from "@/lib/time/workspace-calendar";
 import { type EvidenceChainSummary } from "@/lib/reports/evidence-chain";
@@ -1212,7 +1213,8 @@ export function describeEvidenceChainSummary(
 }
 
 export function describeComparisonSnapshotAggregate(
-  summary: ReportComparisonSnapshotAggregate | null | undefined
+  summary: ReportComparisonSnapshotAggregate | null | undefined,
+  timeZone?: string
 ): ReportComparisonSnapshotDigest | null {
   if (!summary || summary.comparisonSnapshotCount <= 0) {
     return null;
@@ -1222,7 +1224,7 @@ export function describeComparisonSnapshotAggregate(
   const readyLabel = `${summary.readyComparisonSnapshotCount} ready`;
   const deltaLabel = `${summary.indicatorDeltaCount} indicator delta${summary.indicatorDeltaCount === 1 ? "" : "s"}`;
   const updatedLabel = summary.latestComparisonSnapshotUpdatedAt
-    ? `Latest comparison updated ${formatDateTime(summary.latestComparisonSnapshotUpdatedAt)}`
+    ? `Latest comparison updated ${formatDateTime(summary.latestComparisonSnapshotUpdatedAt, timeZone)}`
     : "Latest comparison timing unavailable";
   const sourceContextSnapshotCount = summary.sourceContextSnapshotCount ?? 0;
   const exportReadySnapshotCount = summary.exportReadySnapshotCount ?? 0;
@@ -1257,13 +1259,14 @@ export function describeComparisonSnapshotAggregate(
 }
 
 export function describeFundingSnapshot(
-  summary: ReportFundingSnapshot | null | undefined
+  summary: ReportFundingSnapshot | null | undefined,
+  timeZone?: string
 ): ReportFundingDigest | null {
   if (!summary) {
     return null;
   }
 
-  if (summary.comparableFunding) return {headline:"Recorded award ceilings; coverage unassessed",detail:comparableFundingDisclosure(summary.comparableFunding),timingDetail:summary.latestSourceUpdatedAt ? `Funding sources current through ${formatDateTime(summary.latestSourceUpdatedAt)}.` : null};
+  if (summary.comparableFunding) return {headline:"Recorded award ceilings; coverage unassessed",detail:comparableFundingDisclosure(summary.comparableFunding),timingDetail:summary.latestSourceUpdatedAt ? `Funding sources current through ${formatDateTime(summary.latestSourceUpdatedAt, timeZone)}.` : null};
 
   const headlineParts = [
     summary.awardCount > 0 ? `${summary.awardCount} award${summary.awardCount === 1 ? "" : "s"}` : null,
@@ -1297,7 +1300,7 @@ export function describeFundingSnapshot(
   ].filter((value): value is string => Boolean(value));
 
   const timingDetail = summary.latestSourceUpdatedAt
-    ? `Funding snapshot reflects source records through ${formatDateTime(summary.latestSourceUpdatedAt)}.`
+    ? `Funding snapshot reflects source records through ${formatDateTime(summary.latestSourceUpdatedAt, timeZone)}.`
     : null;
 
   return {
@@ -1309,7 +1312,12 @@ export function describeFundingSnapshot(
   };
 }
 
-function formatDateTimeIn(value: string | null | undefined, timeZone: "UTC" | undefined): string {
+/** Report screens and generated documents share a clock. Stored fact hashes keep their original UTC text. */
+export function formatDateTime(value: string | null | undefined, timeZone?: string): string {
+  return value ? formatEvidenceTimestamp(value, timeZone) : "Unknown";
+}
+
+export function formatFactDateTime(value: string | null | undefined): string {
   if (!value) return "Unknown";
   const parsed = new Date(value);
   if (Number.isNaN(parsed.getTime())) return value;
@@ -1318,21 +1326,5 @@ function formatDateTimeIn(value: string | null | undefined, timeZone: "UTC" | un
       ? parsed.toLocaleDateString("en-US", { timeZone: "UTC" })
       : value;
   }
-  return timeZone ? parsed.toLocaleString("en-US", { timeZone }) : parsed.toLocaleString("en-US");
-}
-
-/** A timestamp for a screen, in the time zone of whatever renders it. */
-export function formatDateTime(value: string | null | undefined): string {
-  return formatDateTimeIn(value, undefined);
-}
-
-/**
- * A timestamp inside a stored fact claim. Accepted narratives keep a hash of
- * their facts, so the text must not move with the server's time zone. Always
- * UTC, and on a UTC host byte-identical to `formatDateTime`, so hashes stored
- * by the hosted site (which runs in UTC) still match. No zone label: adding
- * one would change every stored hash.
- */
-export function formatFactDateTime(value: string | null | undefined): string {
-  return formatDateTimeIn(value, "UTC");
+  return parsed.toLocaleString("en-US", { timeZone: "UTC" });
 }

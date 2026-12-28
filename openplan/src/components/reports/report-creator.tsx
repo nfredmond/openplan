@@ -1,4 +1,5 @@
 "use client";
+import { formatDateTime } from "@/lib/reports/catalog";
 import { GuidedComparisonPicker } from "@/components/reports/guided-comparison-picker";
 
 /**
@@ -193,6 +194,7 @@ type ReportFlowValues = {
 };
 
 export function ReportCreator({
+  timeZone,
   projects,
   runs,
   modelingCountyRuns = [],
@@ -201,6 +203,7 @@ export function ReportCreator({
   projectsUnreadable = false,
   safetyIngestOptionsByProject = {},
 }: {
+  timeZone?: string;
   projects: ProjectOption[];
   runs: RunOption[];
   modelingCountyRuns?: ModelingCountyRunOption[];
@@ -459,7 +462,7 @@ export function ReportCreator({
                         {safetyOptions.map((option) => (
                           <option key={option.id} value={option.id}>
                             {option.sourceLabel} · {option.crashCount.toLocaleString("en-US")} reported ·{" "}
-                            {new Date(option.createdAt).toLocaleDateString("en-US")}
+                            {formatDateTime(option.createdAt, timeZone)}
                           </option>
                         ))}
                       </select>
@@ -578,7 +581,7 @@ export function ReportCreator({
                               {run.title}
                             </span>
                             <span className="block text-label text-muted-foreground">
-                              {new Date(run.created_at).toLocaleString("en-US")}
+                              {formatDateTime(run.created_at, timeZone)}
                             </span>
                           </span>
                         </label>

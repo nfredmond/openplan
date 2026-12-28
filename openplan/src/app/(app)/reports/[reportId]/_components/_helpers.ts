@@ -318,8 +318,8 @@ export function summarizeScenarioSources(scenarioSetId: string, rows: {
   };
 }
 
-export function formatCompactDateTime(value: string | null | undefined): string {
-  return value ? formatDateTime(value) : "Unavailable";
+export function formatCompactDateTime(value: string | null | undefined, timeZone?: string): string {
+  return value ? formatDateTime(value, timeZone) : "Unavailable";
 }
 
 /** Report packets disclose rounding. Unavailable totals remain unassessed. */

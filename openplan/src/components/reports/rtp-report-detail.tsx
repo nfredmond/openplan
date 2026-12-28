@@ -91,6 +91,7 @@ function formatCurrency(value: number | null | undefined) {
 }
 
 export function RtpReportDetail({
+  timeZone,
   canWrite = false,
   permissionsUnavailable = false,
   artifactsUnreadable = false,
@@ -104,6 +105,7 @@ export function RtpReportDetail({
   generationContext,
   currentContext,
 }: {
+  timeZone?: string;
   canWrite?: boolean;
   permissionsUnavailable?: boolean;
   artifactsUnreadable?: boolean;
@@ -503,7 +505,7 @@ export function RtpReportDetail({
                 </p>
                 <p className="mt-1 text-xs text-amber-800/90 dark:text-amber-200/90">
                   {report.rtp_basis_stale_marked_at
-                    ? `Marked stale on ${new Date(report.rtp_basis_stale_marked_at).toLocaleString("en-US")}. Regenerate the packet to re-ground it on the new run.`
+                    ? `Marked stale on ${formatDateTime(report.rtp_basis_stale_marked_at, timeZone)}. Regenerate the packet to re-ground it on the new run.`
                     : "Regenerate the packet to re-ground it on the new run."}
                 </p>
               </div>
@@ -518,8 +520,8 @@ export function RtpReportDetail({
               <div className="flex flex-wrap items-center gap-2">
                 <StatusBadge tone={packetFreshness.tone}>{packetFreshness.label}</StatusBadge>
                 <StatusBadge tone={releaseReviewSummary.tone}>{releaseReviewSummary.label}</StatusBadge>
-                {cycle ? <StatusBadge tone="neutral">Cycle updated {formatDateTime(cycle.updated_at)}</StatusBadge> : null}
-                {latestArtifactGeneratedAt ? <StatusBadge tone="neutral">Packet generated {formatDateTime(latestArtifactGeneratedAt)}</StatusBadge> : null}
+                {cycle ? <StatusBadge tone="neutral">Cycle updated {formatDateTime(cycle.updated_at, timeZone)}</StatusBadge> : null}
+                {latestArtifactGeneratedAt ? <StatusBadge tone="neutral">Packet generated {formatDateTime(latestArtifactGeneratedAt, timeZone)}</StatusBadge> : null}
                 {comparisonDigest ? <StatusBadge tone="info">Comparison-backed</StatusBadge> : null}
               </div>
               <p className="mt-3 text-sm text-muted-foreground">{releaseReviewSummary.detail}</p>
@@ -667,7 +669,7 @@ export function RtpReportDetail({
                     : `${changedDriftItems.length} drift ${changedDriftItems.length === 1 ? "signal" : "signals"}`}
                 </StatusBadge>
                 {currentContext.cycleUpdatedAt ? (
-                  <StatusBadge tone="neutral">Current source updated {formatDateTime(currentContext.cycleUpdatedAt)}</StatusBadge>
+                  <StatusBadge tone="neutral">Current source updated {formatDateTime(currentContext.cycleUpdatedAt, timeZone)}</StatusBadge>
                 ) : null}
               </div>
               <div className="mt-4 space-y-2">
@@ -694,7 +696,7 @@ export function RtpReportDetail({
             <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
               <div className="module-metric-card">
                 <p className="module-metric-label">Packet generated</p>
-                <p className="module-metric-value text-sm">{formatDateTime(generationContext.generatedAt)}</p>
+                <p className="module-metric-value text-sm">{formatDateTime(generationContext.generatedAt, timeZone)}</p>
               </div>
               <div className="module-metric-card">
                 <p className="module-metric-label">Chapters in scope</p>
@@ -831,7 +833,7 @@ export function RtpReportDetail({
                       {index === 0 ? <StatusBadge tone="success">Latest packet artifact</StatusBadge> : null}
                     </div>
                     <p className="text-sm font-medium text-foreground">Artifact {artifact.id.slice(0, 12)}</p>
-                    <p className="text-sm text-muted-foreground">Generated {formatDateTime(artifact.generated_at)}</p>
+                    <p className="text-sm text-muted-foreground">Generated {formatDateTime(artifact.generated_at, timeZone)}</p>
                     <a
                       href={`/api/reports/${report.id}/artifacts/${artifact.id}/download`}
                       className="module-inline-action w-fit"
@@ -877,7 +879,7 @@ export function RtpReportDetail({
                   <p className="mt-3 whitespace-pre-wrap text-sm text-muted-foreground">
                     {cycle.summary?.trim() || "No cycle summary recorded yet."}
                   </p>
-                  <p className="mt-3 text-xs text-muted-foreground">Updated {formatDateTime(cycle.updated_at)}</p>
+                  <p className="mt-3 text-xs text-muted-foreground">Updated {formatDateTime(cycle.updated_at, timeZone)}</p>
                 </div>
               </div>
             ) : (

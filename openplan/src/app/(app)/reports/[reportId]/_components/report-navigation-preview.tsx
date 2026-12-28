@@ -7,6 +7,7 @@ import type { EngagementCampaignLinkRow, ReportArtifact } from "./_types";
 import { ReportArtifactPreview } from "./report-artifact-preview";
 
 type Props = {
+  timeZone?: string;
   reportId: string;
   projectId: string | null;
   engagementCampaign: EngagementCampaignLinkRow | null;
@@ -16,6 +17,7 @@ type Props = {
 };
 
 export function ReportNavigationPreview({
+  timeZone,
   reportId,
   projectId,
   engagementCampaign,
@@ -119,7 +121,7 @@ export function ReportNavigationPreview({
               ) : null}
               {latestArtifact ? (
                 <StatusBadge tone="info">
-                  {formatDateTime(latestArtifact.generated_at)}
+                  {formatDateTime(latestArtifact.generated_at, timeZone)}
                 </StatusBadge>
               ) : null}
             </div>

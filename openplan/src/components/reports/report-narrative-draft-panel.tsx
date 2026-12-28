@@ -1,5 +1,6 @@
 "use client";
 
+import { formatDateTime } from "@/lib/reports/catalog";
 import { useMemo, useState } from "react";
 import {
   Check,
@@ -49,24 +50,13 @@ export type ReportNarrativeDraftSection = {
   title: string;
 };
 
-function formatCreatedAt(value: string | null | undefined): string {
-  if (!value) return "unknown time";
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return value;
-  return parsed.toLocaleString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
-}
-
 export function ReportNarrativeDraftPanel({
+  timeZone,
   reportId,
   sections,
   initialDrafts,
 }: {
+  timeZone?: string;
   reportId: string;
   sections: ReportNarrativeDraftSection[];
   initialDrafts: Record<string, ReportNarrativeDraftRow | null>;
@@ -94,6 +84,7 @@ export function ReportNarrativeDraftPanel({
       <div className="mt-5 space-y-5">
         {sections.map((section) => (
           <SectionDraftCard
+            timeZone={timeZone}
             key={section.sectionKey}
             reportId={reportId}
             section={section}
@@ -106,10 +97,12 @@ export function ReportNarrativeDraftPanel({
 }
 
 function SectionDraftCard({
+  timeZone,
   reportId,
   section,
   initialDraft,
 }: {
+  timeZone?: string;
   reportId: string;
   section: ReportNarrativeDraftSection;
   initialDraft: ReportNarrativeDraftRow | null;
@@ -287,7 +280,7 @@ function SectionDraftCard({
       {draft ? (
         <div className="mt-3 space-y-2">
           <p className="text-label font-semibold text-foreground/70">
-            AI draft{draft.model ? ` · ${draft.model}` : ""} · {formatCreatedAt(draft.created_at)}
+            AI draft{draft.model ? ` · ${draft.model}` : ""} · {formatDateTime(draft.created_at, timeZone)}
           </p>
           <DraftGroundingLine draft={draft} anchorId={`narrative-grounding-line-${section.sectionKey}`} />
           {draft.status === "draft" ? (

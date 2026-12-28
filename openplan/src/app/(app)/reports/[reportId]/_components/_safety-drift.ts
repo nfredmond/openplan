@@ -50,6 +50,7 @@ export function describeSafetyEvidenceReadFailure(
 
 /** Compare a packet snapshot with the project crash acquisition register. */
 export function buildProjectSafetyDriftItem(input: {
+  timeZone?: string;
   readFailed: boolean;
   result: SafetyIngestReadResult;
   packetGeneratedAt: string | null;
@@ -62,7 +63,7 @@ export function buildProjectSafetyDriftItem(input: {
     label: "Crash evidence",
     status: changed ? "updated" : "unchanged",
     detail: changed
-      ? `A newer project crash acquisition is not in this packet. Packet generated ${formatCompactDateTime(input.packetGeneratedAt)}; latest crash evidence attached ${formatCompactDateTime(latest.created_at)}.`
+      ? `A newer project crash acquisition is not in this packet. Packet generated ${formatCompactDateTime(input.packetGeneratedAt, input.timeZone)}; latest crash evidence attached ${formatCompactDateTime(latest.created_at, input.timeZone)}.`
       : "The latest project crash acquisition predates this packet.",
   };
 }

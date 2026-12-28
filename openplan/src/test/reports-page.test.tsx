@@ -93,6 +93,9 @@ const safetyIngestSelectMock = vi.fn((projection: string) =>
 );
 
 const fromMock = vi.fn((table: string) => {
+  if (table === "workspaces") return { select: () => ({ eq: () => ({ maybeSingle: async () => ({
+    data: { time_zone: "America/Chicago" }, error: null,
+  }) }) }) };
   if (table === "reports") {
     return { select: reportsSelectMock };
   }
@@ -505,6 +508,12 @@ describe("ReportsPage", () => {
     expect(projectsSelectMock).toHaveBeenCalledWith(expect.stringContaining(PROJECT_JURISDICTION_COLUMNS));
       expect(packetProjectionMock).toHaveBeenCalledWith(expect.stringContaining("report_artifacts!report_id(id, generated_at, sourceContext:metadata_json->sourceContext::text"));
     expect(screen.getAllByText(/Project jurisdiction context or registry inputs changed/).length).toBeGreaterThan(0);
+  });
+
+  it("prints registry and file times on the same workspace calendar", async () => {
+    render(await ReportsPage({ searchParams: Promise.resolve({}) }));
+    expect(document.body.textContent).toContain("Updated Mar 28, 2026, 16:10 CDT");
+    expect(document.body.textContent).toContain("Generated Mar 28, 2026, 15:00 CDT");
   });
 
   it("keeps the workspace report registry readable without offering viewer writes", async () => {

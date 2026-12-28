@@ -1144,6 +1144,13 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
       }
     });
 
+  it("shows report dates on the report workspace calendar", async () => {
+    workspaceMaybeSingleMock.mockResolvedValueOnce({ data: { ...(await workspaceMaybeSingleMock()).data, time_zone: "America/Chicago" }, error: null });
+    render(await ReportDetailPage({ params: Promise.resolve({ reportId: "72000000-0000-4000-8000-000000000001" }) }));
+    expect(document.body.textContent).toContain("Created Mar 28, 2026, 12:00 CDT");
+    expect(document.body.textContent).toContain("Updated Mar 28, 2026, 13:05 CDT");
+  });
+
   it("defaults standard report detail to read-only when permission props are omitted", async () => {
     selectNarrativeAccessFixture();
     const page = await ReportDetailPage({ params: Promise.resolve({ reportId: "72000000-0000-4000-8000-000000000001" }) });
@@ -2247,7 +2254,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     expect(stageGateIdOrderMock).toHaveBeenCalledExactlyOnceWith("id", { ascending: false });
     expect(stageGateLimitMock).toHaveBeenCalledExactlyOnceWith(200);
     expect(stageGateRangeMock).not.toHaveBeenCalled();
-    expect(workspaceSelectMock).toHaveBeenCalledWith(`id, name, slug, ${STAGE_GATE_BINDING_WORKSPACE_COLUMNS}`);
+    expect(workspaceSelectMock).toHaveBeenCalledWith(`id, name, slug, time_zone, ${STAGE_GATE_BINDING_WORKSPACE_COLUMNS}`);
     expect(workspaceEqMock).toHaveBeenCalledWith("id", "workspace-1");
   });
 

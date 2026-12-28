@@ -76,6 +76,7 @@ const REPORT_HEADER_ANCHORS = [
 ] as const;
 
 type ReportStandardDetailProps = {
+  timeZone?: string;
   canWrite?: boolean;
   permissionsUnavailable?: boolean;
   guidedComparison?: ComponentProps<typeof ReportDetailControls>["guidedComparison"];
@@ -130,6 +131,7 @@ type ReportStandardDetailProps = {
 };
 
 export function ReportStandardDetail({
+  timeZone,
   canWrite = false,
   permissionsUnavailable = false,
   guidedComparison,
@@ -281,6 +283,7 @@ export function ReportStandardDetail({
       <div id="report-controls">
         {citationLinksUnreadable ? <p role="alert">Saved run citations could not be read. Reload this report before changing its evidence selections. Existing downloads remain available.</p> : null}
         {canWrite && !citationLinksUnreadable ? <ReportDetailControls
+          timeZone={timeZone}
           report={{
             id: report.id,
             title: report.title,
@@ -356,7 +359,7 @@ export function ReportStandardDetail({
           <p className="module-summary-value text-base">
             {latestArtifact?.generated_at ?? report.generated_at
               ? formatDateTime(
-                  latestArtifact?.generated_at ?? report.generated_at
+                  latestArtifact?.generated_at ?? report.generated_at, timeZone
                 )
               : "Not yet"}
           </p>
@@ -382,10 +385,10 @@ export function ReportStandardDetail({
 
       <div className="module-inline-list mt-4">
         <span className="module-inline-item">
-          Created {formatDateTime(report.created_at)}
+          Created {formatDateTime(report.created_at, timeZone)}
         </span>
         <span className="module-inline-item">
-          Updated {formatDateTime(report.updated_at)}
+          Updated {formatDateTime(report.updated_at, timeZone)}
         </span>
         {report.latest_artifact_kind ? (
           <span className="module-inline-item">
@@ -394,7 +397,7 @@ export function ReportStandardDetail({
         ) : null}
         {project?.updated_at ? (
           <span className="module-inline-item">
-            Project snapshot {formatDateTime(project.updated_at)}
+            Project snapshot {formatDateTime(project.updated_at, timeZone)}
           </span>
         ) : null}
       </div>
@@ -428,7 +431,7 @@ export function ReportStandardDetail({
           <p>Saved drafts could not be verified. Reload this report before reviewing or editing drafts.</p>
         </article>
       ) : narrativeDraftPanelProps ? canWrite
-        ? <ReportNarrativeDraftPanel {...narrativeDraftPanelProps} />
+        ? <ReportNarrativeDraftPanel timeZone={timeZone} {...narrativeDraftPanelProps} />
         : <article id="report-narrative-draft-panel" className="module-section-surface">
             <h2 className="module-section-title">Section narrative drafts</h2>
             <p>Only accepted drafts appear in the generated report.</p>
@@ -447,11 +450,12 @@ export function ReportStandardDetail({
           </article>
         : null}
 
-      <ReportNavigationPreview {...navigationPreviewProps} />
+      <ReportNavigationPreview timeZone={timeZone} {...navigationPreviewProps} />
       </PageTabPanel>
 
       <PageTabPanel tabKey="evidence" active={activeTab === "evidence"}>
       <ReportCompositionAudit
+        timeZone={timeZone}
         {...compositionAuditProps}
         savedRunCount={savedRunCount}
         canWrite={canWrite}
@@ -461,6 +465,7 @@ export function ReportStandardDetail({
 
       <PageTabPanel tabKey="history" active={activeTab === "history"}>
       <ReportProvenanceAudit
+        timeZone={timeZone}
         {...provenanceAuditProps}
         savedRunCount={savedRunCount}
         citationLinksUnreadable={citationLinksUnreadable}
