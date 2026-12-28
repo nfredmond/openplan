@@ -152,7 +152,7 @@ describe("ClientInvoiceComposer", () => {
     fireEvent.change(screen.getByLabelText("Quantity"),{target:{value:"1"}});
     fireEvent.change(screen.getByLabelText("Unit rate"),{target:{value:"1000"}});
     const totals=within(screen.getByText("Invoice totals").closest("aside") as HTMLElement);
-    expect(totals.getAllByText("1000.00 (no currency stated)")).toHaveLength(2);
+    expect(totals.getAllByText("1,000.00 (no currency stated)")).toHaveLength(2);
     fireEvent.submit(screen.getByRole("button",{name:"Save client invoice"}).closest("form")!);
     expect(fetchMock).not.toHaveBeenCalled();
     expect(screen.getByRole("alert")).toHaveTextContent("Enter the invoice currency");
@@ -268,13 +268,13 @@ describe("ClientInvoiceComposer", () => {
     fireEvent.change(screen.getByLabelText("Unit rate"), { target: { value: "1.01" } });
     const totals = within(screen.getByText("Invoice totals").closest("aside") as HTMLElement);
     expect(totals.getAllByText(invoiceAmount)).toHaveLength(2);
-    expect(screen.getByText(/carries a 50000.00 \(no currency stated\) not-to-exceed/)).toBeInTheDocument();
+    expect(screen.getByText(/carries a 50,000.00 \(no currency stated\) not-to-exceed/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Save client invoice" }));
     await waitFor(() => expect(screen.getByText("Client invoice saved as draft.")).toBeInTheDocument());
     const notice = screen.getByText(/This invoice takes the engagement to/).textContent!;
-    expect(notice).toContain("90999999999999.09 (no currency stated) projected gross billing");
-    expect(notice).toContain("50000.01 (no currency stated) not-to-exceed");
-    expect(notice).toContain("90999999949999.08 (no currency stated) over");
+    expect(notice).toContain("90,999,999,999,999.09 (no currency stated) projected gross billing");
+    expect(notice).toContain("50,000.01 (no currency stated) not-to-exceed");
+    expect(notice).toContain("90,999,999,949,999.08 (no currency stated) over");
     expect(notice).toContain("The not-to-exceed states no currency, and invoices on this engagement may state different ones.");
     expect(notice).not.toMatch(/unassessed|legacy/i);
     expect(notice).toContain("These figures compare the numbers only, not the terms of the agreement.");

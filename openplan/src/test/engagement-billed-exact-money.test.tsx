@@ -101,10 +101,10 @@ describe("engagement exact money", () => {
     const html = renderToStaticMarkup(<EngagementNteBar summary={summary} currencyCode="EUR" />);
     expect(html).toContain("€44,999,999,999,999.55 gross billed before retention");
     expect(html).toContain("€44,999,999,999,999.55 gross remains in draft");
-    expect(html).toContain("Not-to-exceed 999999999999.99 (no currency stated). Check it against the agreement in contract management.");
+    expect(html).toContain("Not-to-exceed 999,999,999,999.99 (no currency stated). Check it against the agreement in contract management.");
     expect(html).not.toMatch(/unassessed|legacy/i);
-    expect(renderToStaticMarkup(<EngagementNteBar summary={summary} />)).toContain("44999999999999.55 (no currency stated)");
-    expect(formatInvoiceMoney("90999999999999.09", "local-unit")).toBe("90999999999999.09 local-unit");
+    expect(renderToStaticMarkup(<EngagementNteBar summary={summary} />)).toContain("44,999,999,999,999.55 (no currency stated)");
+    expect(formatInvoiceMoney("90999999999999.09", "local-unit")).toBe("90,999,999,999,999.09 local-unit");
     expect(formatInvoiceMoney("90999999999999.09", "EUR")).toBe("€90,999,999,999,999.09");
     expect(formatInvoiceMoney("bad", null)).toBe("Amount unavailable");
     expect(formatInvoiceMoney(null, null)).toBe("Not recorded");
@@ -123,10 +123,11 @@ describe("engagement exact money", () => {
     const summary = buildEngagementBilledSummary({ id: "eng-1", not_to_exceed_amount: "60000" }, invoices);
     const html = renderToStaticMarkup(<EngagementNteBar summary={summary} currencyCode={currency} />);
     // The not-to-exceed is the engagement's own figure and states no currency, so it is given none.
-    expect(html).toContain("$4,032.45 gross billed before retention. Not-to-exceed 60000.00 (no currency stated). Check it against the agreement in contract management. $10.00 gross remains in draft.");
+    expect(html).toContain("$4,032.45 gross billed before retention. Not-to-exceed 60,000.00 (no currency stated). Check it against the agreement in contract management. $10.00 gross remains in draft.");
     expect(html).not.toMatch(/unassessed|legacy/i);
-    // Stored hundredths are kept in a currency that has no minor unit.
-    expect(renderToStaticMarkup(<EngagementNteBar summary={summary} currencyCode="JPY" />)).toContain("¥4,032.45 gross billed before retention.");
+    // The bar and the invoice rows on the same page write a currency with no minor unit the same way.
+    expect(formatInvoiceMoney("4032.45", "JPY")).toBe("¥4,032");
+    expect(renderToStaticMarkup(<EngagementNteBar summary={summary} currencyCode="JPY" />)).toContain("¥4,032 gross billed before retention.");
   });
 
   it("names no currency when the invoices differ, state none, or were not all read", () => {

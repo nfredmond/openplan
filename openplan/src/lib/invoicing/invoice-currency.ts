@@ -1,4 +1,4 @@
-import { formatMoney, isSupportedCurrency } from "@/lib/money/format";
+import { formatMoney, isSupportedCurrency, MONEY_DISPLAY_LOCALE } from "@/lib/money/format";
 import { moneyCents } from "@/lib/money/optional-amount";
 
 export const ENGAGEMENT_CURRENCY_DISCLOSURE = "The not-to-exceed states no currency, and invoices on this engagement may state different ones. These figures compare the numbers only, not the terms of the agreement.";
@@ -24,10 +24,10 @@ export function formatInvoiceMoney(amount: number | string | null | undefined, c
   if (code && isSupportedCurrency(code)) {
     return formatMoney(amount, { precision: "cents", currency: code });
   }
-  // A figure with no currency keeps its plain digits and says so. No number
+  // A figure with no currency gets no symbol and says so. No number
   // conversion may discard aggregate cents on this fallback path.
   const magnitude = cents < BigInt(0) ? -cents : cents;
-  const text = `${cents < BigInt(0) ? "-" : ""}${magnitude / BigInt(100)}.${String(magnitude % BigInt(100)).padStart(2, "0")}`;
+  const text = `${cents < BigInt(0) ? "-" : ""}${new Intl.NumberFormat(MONEY_DISPLAY_LOCALE).format(magnitude / BigInt(100))}.${String(magnitude % BigInt(100)).padStart(2, "0")}`;
   return `${text} ${code || NO_CURRENCY_STATED}`;
 }
 
