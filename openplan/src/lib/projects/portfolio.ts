@@ -291,6 +291,11 @@ function buildBurnColumn(inputs: ProjectPortfolioInputs, projectId: string): Por
   };
 }
 
+export const PORTFOLIO_BURN_BASIS_LABELS: Record<PortfolioBurnBasis, string> = {
+  stated_budget: "of the project budget",
+  deliverable_budgets: "of the deliverable budgets",
+};
+
 /**
  * One row per project, in the order the caller listed them.
  *

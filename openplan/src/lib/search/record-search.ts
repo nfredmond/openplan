@@ -118,9 +118,14 @@ export function recordTitleMatchesQuery(title: string, query: string): boolean {
 
 /**
  * 0: the name is what was typed. 1: it starts with it. 2: every typed word
- * starts a word. 3: found inside words.
+ * starts a word. 3: found inside words. The search box ranks page names with
+ * the same numbers, so a page and a record are compared on one scale.
  */
-function matchRank(title: string, query: string, words: readonly string[]): number {
+export function recordMatchRank(
+  title: string,
+  query: string,
+  words: readonly string[] = recordSearchWords(query)
+): number {
   const lower = title.toLowerCase();
   const typed = query.toLowerCase();
   if (lower === typed) return 0;
@@ -156,7 +161,7 @@ export async function searchWorkspaceRecords(
     right.updatedAt - left.updatedAt || left.title.localeCompare(right.title);
   const bestFirst = (rows: FoundRow[]) => {
     if (!typed) return rows.sort(newestFirst);
-    const ranks = new Map(rows.map((row) => [row, matchRank(row.title, normalized, words)]));
+    const ranks = new Map(rows.map((row) => [row, recordMatchRank(row.title, normalized, words)]));
     return rows.sort((left, right) => (ranks.get(left) ?? 3) - (ranks.get(right) ?? 3) || newestFirst(left, right));
   };
 
