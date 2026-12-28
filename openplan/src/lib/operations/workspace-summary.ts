@@ -8,6 +8,7 @@ import {
   isAwardedFundingOpportunity,
   isFundingDecisionDueSoon,
   isFundingWindowClosingSoon,
+  nearestFundingDeadline,
   isCurrentFundingCall,
   isOverdueFundingDecision,
   isPendingFundingDecision,
@@ -1978,7 +1979,7 @@ export function buildWorkspaceOperationsSummary({
   const firstComparisonBackedReport = reportRows.find(
     (report) => (report.comparisonAggregate?.comparisonSnapshotCount ?? 0) > 0
   );
-  const firstClosingOpportunity = [...new Set([...closingCalls, ...decisionSoonCalls])].sort(compareFundingDecisionTiming)[0];
+  const firstClosingOpportunity = nearestFundingDeadline(currentCalls, (item) => item, now)?.call;
   const firstClosingProgram = firstClosingOpportunity?.programId
     ? programs.find((program) => program.id === firstClosingOpportunity.programId) ?? null
     : null;

@@ -74,6 +74,7 @@ import {
   isAwardedFundingOpportunity,
   isFundingDecisionDueSoon,
   isFundingWindowClosingSoon,
+  nearestFundingDeadline,
   isCurrentFundingCall,
   isOverdueFundingDecision,
   isPendingFundingDecision,
@@ -1649,16 +1650,13 @@ async function loadGrantsLaneSummary(
 
   const now = new Date();
   const currentCalls = currentFundingCalls(opportunityRows, now);
-  const closing = currentCalls
-    .filter((row) => isFundingWindowClosingSoon(fundingDeadlineFacts(row), now))
-    .sort((left, right) => Date.parse(left.closes_at!) - Date.parse(right.closes_at!));
-  const decisionSoon = currentCalls
-    .filter((row) => isFundingDecisionDueSoon(fundingDeadlineFacts(row), now))
-    .sort((left, right) => Date.parse(left.decision_due_at!) - Date.parse(right.decision_due_at!));
+  const closing = currentCalls.filter((row) => isFundingWindowClosingSoon(fundingDeadlineFacts(row), now));
+  const decisionSoon = currentCalls.filter((row) => isFundingDecisionDueSoon(fundingDeadlineFacts(row), now));
   const overdue = currentCalls
     .filter((row) => isOverdueFundingDecision(fundingDeadlineFacts(row), now))
     .sort((left, right) => Date.parse(left.decision_due_at!) - Date.parse(right.decision_due_at!));
-  const lead = closing[0] ?? decisionSoon[0] ?? overdue[0];
+  const nearest = nearestFundingDeadline(currentCalls, fundingDeadlineFacts, now);
+  const lead = nearest?.call ?? overdue[0];
 
   const awardedAmounts = awardRows
     .map((row) => row.awarded_amount)
@@ -1690,7 +1688,7 @@ async function loadGrantsLaneSummary(
                 decisionState: lead.decision_state,
                 closesAt: lead.closes_at,
                 decisionDueAt: lead.decision_due_at,
-                deadlineKind: closing.length ? "close" : "decision",
+                deadlineKind: nearest?.kind ?? "decision",
               }
             : null,
         },

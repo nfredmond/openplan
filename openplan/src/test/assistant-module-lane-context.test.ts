@@ -284,6 +284,43 @@ describe("module lane loaders", () => {
   });
 
   it.each([
+    {
+      reason: "an upcoming call that closes before an open one",
+      first: { opportunity_status: "upcoming", closes_at: iso(2), decision_due_at: null },
+      kind: "close",
+    },
+    {
+      reason: "a decision due before another call closes",
+      first: { opportunity_status: "open", closes_at: iso(60), decision_due_at: iso(1) },
+      kind: "decision",
+    },
+  ])("grants: the lane and the workspace summary both lead with $reason", async ({ first, kind }) => {
+    const row = { has_source_backed_issuance: false, decision_state: "monitor", program_id: null, updated_at: iso(-1) };
+    // The later call comes first in the list, so list order cannot pick the lead.
+    const rows = [
+      { ...row, id: "later", title: "Closes in twelve days", opportunity_status: "open", closes_at: iso(12), decision_due_at: null },
+      { ...row, id: "first", title: "Nearest deadline", ...first },
+    ];
+    const supabase = createRecordingSupabase({
+      workspaceId: "ws-grants-lead",
+      responses: { funding_opportunities: { data: rows, count: 2, error: null } },
+    });
+    const context = await loadLane("grants", supabase, "ws-grants-lead");
+    if (context.moduleLane?.module !== "grants") throw new Error("wrong lane");
+    expect(context.moduleLane.opportunities?.lead).toMatchObject({ id: "first", deadlineKind: kind });
+
+    const { buildWorkspaceOperationsSummaryFromSourceRows } = await vi.importActual<
+      typeof import("@/lib/operations/workspace-summary")
+    >("@/lib/operations/workspace-summary");
+    const summary = buildWorkspaceOperationsSummaryFromSourceRows({
+      projects: [], plans: [], programs: [], reports: [], fundingOpportunities: rows,
+    });
+    const item = summary.fullCommandQueue.find((entry) => entry.key === "funding-windows-closing");
+    expect(item?.targetOpportunityId).toBe("first");
+    expect(item?.detail).toContain("Nearest deadline is the first deadline to reopen.");
+  });
+
+  it.each([
     { reason: "missing count", count: null, issued: false },
     { reason: "truncated list", count: 2, issued: false },
     { reason: "missing issuance", count: 1, issued: undefined },

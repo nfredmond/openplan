@@ -157,3 +157,28 @@ export function isFundingDecisionDueSoon(
   const ahead = facts.decisionDueAt ? new Date(facts.decisionDueAt).getTime() - now.getTime() : Number.NaN;
   return ahead <= FUNDING_CLOSING_SOON_WINDOW_MS;
 }
+
+/**
+ * The call to name first among those near a deadline, by the date that makes
+ * each one near: its closing date, or its decision date. Nothing else ranks
+ * them. An open call closing in twelve days was once named ahead of an
+ * upcoming one closing in two, and ahead of a decision due tomorrow.
+ */
+export function nearestFundingDeadline<T>(
+  calls: readonly T[],
+  factsOf: (call: T) => Parameters<typeof isFundingWindowClosingSoon>[0] & Pick<FundingOpportunityDeadlineFacts, "decisionDueAt">,
+  now: Date
+): { call: T; kind: "close" | "decision" } | null {
+  let nearest: { call: T; kind: "close" | "decision"; at: number } | null = null;
+  for (const call of calls) {
+    const facts = factsOf(call);
+    const dates = [
+      isFundingWindowClosingSoon(facts, now) ? { kind: "close" as const, at: Date.parse(facts.closesAt!) } : null,
+      isFundingDecisionDueSoon(facts, now) ? { kind: "decision" as const, at: Date.parse(facts.decisionDueAt!) } : null,
+    ];
+    for (const date of dates) {
+      if (date && (!nearest || date.at < nearest.at)) nearest = { call, ...date };
+    }
+  }
+  return nearest && { call: nearest.call, kind: nearest.kind };
+}
