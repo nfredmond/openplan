@@ -3,7 +3,6 @@
 import { useId, useRef, useState } from "react";
 import { Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { importSpatialFileAsync } from "@/lib/geo/spatial-file-import";
 import { CORRIDOR_MAX_VERTICES } from "@/lib/cartographic/corridor-vocabulary";
 
 /**
@@ -206,6 +205,8 @@ async function readShapeFile(
   fileName: string,
   bytes: Uint8Array
 ): Promise<ShapeFileRead> {
+  // Fetched when a file is chosen, so the project page does not download the file reader to open.
+  const { importSpatialFileAsync } = await import("@/lib/geo/spatial-file-import");
   const imported = await importSpatialFileAsync({ filename: fileName, bytes, featureCap: null });
   if (!imported.ok) return { ok: false, message: imported.message };
 

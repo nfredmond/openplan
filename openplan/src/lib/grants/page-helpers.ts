@@ -9,7 +9,6 @@ import {
 } from "@/lib/grants/modeling-evidence";
 import type { buildProjectFundingStackSummary } from "@/lib/projects/funding";
 import { buildInvoiceTriageHref } from "@/lib/invoicing/triage-links";
-import { formatMoney } from "@/lib/money/format";
 import { isAwardedFundingOpportunity } from "@/lib/operations/funding-decision-status";
 import { isDeadlinePast } from "@/lib/work/deadlines";
 
@@ -337,10 +336,7 @@ export function buildFocusedOpportunityCardHref(opportunityId: string | null | u
   return `/grants?${params.toString()}#funding-opportunity-${opportunityId}`;
 }
 
-export function formatCurrency(value: number | string | null | undefined) {
-  if (value === null || value === undefined || value === "" || !Number.isFinite(Number(value))) return "Unassessed";
-  return formatMoney(value, { precision: "cents", absent:"Unassessed" });
-}
+export { formatCurrency } from "@/lib/grants/award-currency";
 
 export function titleize(value: string | null | undefined): string {
   if (!value) return "Unknown";

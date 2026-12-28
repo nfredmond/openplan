@@ -4,7 +4,14 @@ import { type EvidenceChainSummary } from "@/lib/reports/evidence-chain";
 import {
   PACKET_FRESHNESS_DETAIL,
   PACKET_FRESHNESS_LABELS,
+  getReportPacketWorkStatus,
+  type ReportPacketWorkStatus,
+  type ReportStatusTone,
 } from "@/lib/reports/packet-labels";
+
+// The packet work status lives with the packet labels so a browser component
+// can name a packet's next step without loading this whole catalog.
+export { getReportPacketWorkStatus, type ReportPacketWorkStatus, type ReportStatusTone } from "@/lib/reports/packet-labels";
 import { type ProjectFundingSnapshot } from "@/lib/projects/funding";
 import {
   PROJECT_GEOGRAPHY_SECTION_KEY,
@@ -30,23 +37,9 @@ export const REPORT_STATUS_OPTIONS = [
 
 export type ReportType = (typeof REPORT_TYPE_OPTIONS)[number]["value"];
 export type ReportStatus = (typeof REPORT_STATUS_OPTIONS)[number]["value"];
-export type ReportStatusTone =
-  | "info"
-  | "success"
-  | "warning"
-  | "danger"
-  | "neutral";
-
 export type ReportJurisdictionState = "untracked" | "current" | "changed" | "unavailable" | "not-applicable";
 
 export type ReportPacketFreshness = {
-  label: string;
-  tone: ReportStatusTone;
-  detail: string;
-};
-
-export type ReportPacketWorkStatus = {
-  key: "generate-first" | "refresh" | "review-evidence" | "release-review";
   label: string;
   tone: ReportStatusTone;
   detail: string;
@@ -148,43 +141,6 @@ export type RtpRegistryDominantActionKey =
   | "refreshArtifact"
   | "releaseReview"
   | "traceFollowUp";
-
-export function getReportPacketWorkStatus(
-  freshnessLabel: string
-): ReportPacketWorkStatus {
-  switch (freshnessLabel) {
-    case "Comparison evidence unassessed":
-      return { key: "review-evidence", label: "Review comparison evidence", tone: "warning",
-        detail: "The saved comparison is linked. Review the source files and their history before relying on it." };
-    case PACKET_FRESHNESS_LABELS.NO_PACKET:
-      return {
-        key: "generate-first",
-        label: "Generate first packet",
-        tone: "warning",
-        detail:
-          "No current packet artifact exists yet, so first-packet generation should happen before release review starts.",
-      };
-    case PACKET_FRESHNESS_LABELS.REFRESH_RECOMMENDED:
-      return {
-        key: "refresh",
-        label: "Refresh packet",
-        tone: "warning",
-        detail:
-          "The latest packet artifact is behind the current source state, so refresh it before release review continues.",
-      };
-    case PACKET_FRESHNESS_LABELS.CURRENT:
-      return {
-        key: "release-review",
-        label: "Release review ready",
-        tone: "success",
-        detail:
-          "The latest packet artifact is aligned with the current source state and ready for release review.",
-      };
-    default:
-      return { key: "review-evidence", label: "Review source evidence", tone: "warning",
-        detail: "Some current inputs or historical baselines cannot be compared. Review the evidence limits before handoff." };
-  }
-}
 
 export function getReportPacketActionLabel(freshnessLabel: string) {
   if (freshnessLabel === "Source evidence unassessed") return "Next action: open this report and review the unassessed source evidence.";

@@ -1,4 +1,4 @@
-import { getReportPacketWorkStatus, type ReportStatusTone } from "@/lib/reports/catalog";
+import { getReportPacketWorkStatus, type ReportStatusTone } from "@/lib/reports/packet-labels";
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   return value && typeof value === "object" && !Array.isArray(value)
