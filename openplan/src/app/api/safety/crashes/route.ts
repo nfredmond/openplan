@@ -88,6 +88,10 @@ import type { HighInjuryNetworkCrash } from "@/lib/safety/high-injury-network";
 const DEFAULT_LIMIT = 2000;
 const MAX_LIMIT = 5000;
 
+// The study-area lookup also restores the coverage banner. Keep this literal
+// schema-checked and test it against the shared evidence projection.
+const AREA_INGEST_COLUMNS = "id, project_id, min_lon, min_lat, max_lon, max_lat, status, source_id, source_label, attribution, severity_completeness, crash_count, geocoded_count, stored_count, truncated, years_requested, created_at, dimension_coverage, party_completeness, party_count, involvement_basis, published_through, published_through_provenance, coverage_state";
+
 const querySchema = z.object({
   workspaceId: z.string().uuid(),
   /** Exact acquisition named by the coverage banner. */
@@ -205,7 +209,7 @@ export async function GET(request: NextRequest) {
     // source pull. The requested id is tenant- and project-scoped; without one,
     // fall back to the newest acquisition in the current context.
     const ingests = query.matchArea
-      ? supabase.from("safety_crash_ingests").select(`${SAFETY_CRASH_EVIDENCE_INGEST_PROJECTION}, coverage_state`)
+      ? supabase.from("safety_crash_ingests").select(AREA_INGEST_COLUMNS)
       : supabase.from("safety_crash_ingests").select(SAFETY_CRASH_EVIDENCE_INGEST_PROJECTION);
     let ingestLookup = ingests
       .eq("workspace_id", query.workspaceId)
