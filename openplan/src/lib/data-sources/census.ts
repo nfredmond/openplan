@@ -662,6 +662,7 @@ async function fetchCorridorTractGeoids(
     const payload = await fetchJsonWithRetry<{
       features?: Array<{ attributes?: { GEOID?: string; CENTLAT?: string; CENTLON?: string } }>;
       error?: unknown;
+      exceededTransferLimit?: boolean;
     }>(url, undefined, {
       timeoutMs: 20000,
       retries: 1,
@@ -670,6 +671,8 @@ async function fetchCorridorTractGeoids(
     });
 
     if (!payload || payload.error || !Array.isArray(payload.features)) return null;
+    // A list the service cut short would clip the corridor to part of itself.
+    if (payload.exceededTransferLimit) return null;
 
     const geoids = new Set<string>();
     for (const feat of payload.features) {
@@ -698,13 +701,18 @@ async function fetchCorridorTractGeoids(
  */
 export const TOUCHING_TRACT_MAX_VERTICES = 2000;
 
-/** Esri reads a clockwise ring as an outer boundary; GeoJSON writes them the other way. */
-function clockwiseRing(ring: number[][]): number[][] {
+/**
+ * Esri reads a clockwise ring as an outer boundary and a counterclockwise one
+ * as a hole cut out of it. GeoJSON says which ring is which by position and
+ * does not promise a direction, so each ring is turned to match its role.
+ */
+function esriRing(ring: number[][], hole: boolean): number[][] {
   let doubledArea = 0;
   for (let i = 0; i < ring.length - 1; i += 1) {
     doubledArea += (ring[i + 1][0] - ring[i][0]) * (ring[i + 1][1] + ring[i][1]);
   }
-  return doubledArea >= 0 ? ring : [...ring].reverse();
+  const clockwise = doubledArea >= 0;
+  return clockwise !== hole ? ring : [...ring].reverse();
 }
 
 /**
@@ -712,9 +720,13 @@ function clockwiseRing(ring: number[][]): number[][] {
  * group center point. Asks the same TIGERweb layer which block groups intersect
  * the corridor's outline and keeps each one's 11-digit tract.
  *
+ * Holes are sent as holes, so a tract wholly inside an excluded area is not
+ * counted as touched.
+ *
  * Returns null when the answer cannot be trusted to be whole: the outline is
- * over the vertex cap, the request failed, the service reported an error, or it
- * cut the list short. The caller then keeps the county set and says so.
+ * over the vertex cap or has a ring that is not one, the request failed, the
+ * service reported an error, or it cut the list short. The caller then keeps
+ * the county set and says so.
  */
 async function fetchTouchingTractGeoids(
   corridorGeojson: { type: string; coordinates: number[][][] | number[][][][] }
@@ -723,19 +735,16 @@ async function fetchTouchingTractGeoids(
     corridorGeojson.type === "Polygon"
       ? [corridorGeojson.coordinates as number[][][]]
       : (corridorGeojson.coordinates as number[][][][]);
-  const outerRings = polygons
-    .map((polygon) => polygon[0])
-    .filter((ring): ring is number[][] => Array.isArray(ring) && ring.length >= 4);
-  const vertexCount = outerRings.reduce((sum, ring) => sum + ring.length, 0);
-  if (outerRings.length === 0 || vertexCount > TOUCHING_TRACT_MAX_VERTICES) return null;
-  if (!outerRings.every((ring) => ring.every(([lon, lat]) => Number.isFinite(lon) && Number.isFinite(lat)))) {
-    return null;
-  }
+  const rings = polygons.flatMap((polygon) => polygon.map((ring, index) => ({ ring, hole: index > 0 })));
+  const isRing = (ring: number[][]) =>
+    Array.isArray(ring) && ring.length >= 4 && ring.every(([lon, lat]) => Number.isFinite(lon) && Number.isFinite(lat));
+  if (rings.length === 0 || !rings.every(({ ring }) => isRing(ring))) return null;
+  if (rings.reduce((sum, { ring }) => sum + ring.length, 0) > TOUCHING_TRACT_MAX_VERTICES) return null;
 
   const body = new URLSearchParams({
     where: "1=1",
     geometry: JSON.stringify({
-      rings: outerRings.map((ring) => clockwiseRing(ring).map(([lon, lat]) => [lon, lat])),
+      rings: rings.map(({ ring, hole }) => esriRing(ring, hole).map(([lon, lat]) => [lon, lat])),
       spatialReference: { wkid: 4326 },
     }),
     geometryType: "esriGeometryPolygon",

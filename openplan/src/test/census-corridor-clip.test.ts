@@ -403,11 +403,148 @@ describe("fetchCensusForCorridor, a corridor too narrow to hold a center point",
     expect(censusIncompleteNote(summary.clip)).toBeNull();
   });
 
+  it("does not trust a center point list the service cut short", async () => {
+    // Two of the corridor's tracts came back and the service said there were
+    // more. Clipping to those two would call part of the corridor the whole.
+    routeFetch({ ...TIGER_FEATURES, exceededTransferLimit: true });
+    const summary = await fetchCensusForCorridor(TRIANGLE);
+
+    expect(touchingRequests()).toHaveLength(1);
+    expect(summary.clip.status).toBe("unclipped_county_fallback");
+    expect(summary.totalPopulation).toBe(6000);
+  });
+
   it("does not ask the second question when a center point is inside", async () => {
     routeFetch(TIGER_FEATURES, TOUCHING_FEATURES);
     const summary = await fetchCensusForCorridor(TRIANGLE);
 
     expect(summary.clip.status).toBe("clipped");
     expect(touchingRequests()).toHaveLength(0);
+  });
+});
+
+// A study area shaped like a ring: a band 0.01 degrees wide around a center
+// that is not part of the study. GeoJSON's own winding: outer ring
+// counterclockwise, hole clockwise.
+const RING_OUTER = [
+  [-121.8, 38.5],
+  [-121.7, 38.5],
+  [-121.7, 38.6],
+  [-121.8, 38.6],
+  [-121.8, 38.5],
+];
+const RING_HOLE = [
+  [-121.79, 38.51],
+  [-121.79, 38.59],
+  [-121.71, 38.59],
+  [-121.71, 38.51],
+  [-121.79, 38.51],
+];
+const RING_STUDY_AREA = { type: "Polygon" as const, coordinates: [RING_OUTER, RING_HOLE] };
+
+// Where each block group sits, for the stand-in service below. Tract A is in
+// the band. Tract D is wholly inside the excluded center.
+const BLOCK_GROUP_POINTS: Array<{ geoid: string; at: [number, number] }> = [
+  { geoid: "061130001001", at: [-121.795, 38.55] },
+  { geoid: "061130003001", at: [-121.75, 38.55] },
+];
+
+function turnsClockwise(ring: number[][]) {
+  let sum = 0;
+  for (let i = 0; i < ring.length - 1; i += 1) sum += (ring[i + 1][0] - ring[i][0]) * (ring[i + 1][1] + ring[i][1]);
+  return sum > 0;
+}
+
+function ringHolds(ring: number[][], [x, y]: [number, number]) {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i, i += 1) {
+    const [xi, yi] = ring[i];
+    const [xj, yj] = ring[j];
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+// Answers the way the real service reads a polygon: clockwise rings are area,
+// counterclockwise rings are cut out of it.
+function standInIntersects(body: unknown) {
+  const { rings } = JSON.parse(new URLSearchParams(String(body)).get("geometry") ?? "{}") as { rings: number[][][] };
+  return {
+    features: BLOCK_GROUP_POINTS.filter(
+      ({ at }) =>
+        rings.some((ring) => turnsClockwise(ring) && ringHolds(ring, at)) &&
+        !rings.some((ring) => !turnsClockwise(ring) && ringHolds(ring, at))
+    ).map(({ geoid }) => ({ attributes: { GEOID: geoid } })),
+  };
+}
+
+// The only center point in the rectangle is tract D's, inside the excluded center.
+const CENTER_IN_THE_HOLE = {
+  features: [{ attributes: { GEOID: "061130003001", CENTLAT: "+38.55", CENTLON: "-121.75" } }],
+};
+
+function routeRingFetch(tigerResponse: unknown = CENTER_IN_THE_HOLE) {
+  routeFetch(tigerResponse);
+  const route = fetchJsonWithRetryMock.getMockImplementation() as (url: string, init?: RequestInit) => Promise<unknown>;
+  fetchJsonWithRetryMock.mockImplementation((url: string, init?: RequestInit) =>
+    url.includes("tigerweb.geo.census.gov") && init?.method === "POST"
+      ? Promise.resolve(standInIntersects(init.body))
+      : route(url, init)
+  );
+}
+
+describe("fetchCensusForCorridor, a study area with an excluded center", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("does not count a tract wholly inside the excluded center", async () => {
+    routeRingFetch();
+    const summary = await fetchCensusForCorridor(RING_STUDY_AREA);
+
+    expect(summary.tracts.map((t) => t.geoid)).toEqual(["06113000100"]);
+    expect(summary.totalPopulation).toBe(1000);
+    expect(summary.clip).toEqual({ status: "touching_tracts", corridorTracts: 1, countyTracts: 3, counties: 1 });
+  });
+
+  it("turns each ring to match its role, whichever way it was drawn", async () => {
+    const sent = async (coordinates: number[][][]) => {
+      vi.clearAllMocks();
+      routeRingFetch();
+      await fetchCensusForCorridor({ type: "Polygon", coordinates });
+      const [, init] = touchingRequests()[0] as [string, RequestInit];
+      return JSON.parse(new URLSearchParams(String(init.body)).get("geometry") ?? "null").rings as number[][][];
+    };
+    const asEsri = [[...RING_OUTER].reverse(), [...RING_HOLE].reverse()];
+
+    expect(turnsClockwise(asEsri[0])).toBe(true);
+    expect(turnsClockwise(asEsri[1])).toBe(false);
+    expect(await sent([RING_OUTER, RING_HOLE])).toEqual(asEsri);
+    expect(await sent([[...RING_OUTER].reverse(), [...RING_HOLE].reverse()])).toEqual(asEsri);
+  });
+
+  it("counts a hole's points against the vertex cap", async () => {
+    const south = Array.from({ length: TOUCHING_TRACT_MAX_VERTICES - 3 }, (_, i) => [
+      -121.8 + (0.1 * i) / (TOUCHING_TRACT_MAX_VERTICES - 4),
+      38.5,
+    ]);
+    const outer = [...south, [-121.7, 38.6], [-121.8, 38.6], [-121.8, 38.5]];
+    expect(outer).toHaveLength(TOUCHING_TRACT_MAX_VERTICES);
+    routeRingFetch();
+    const summary = await fetchCensusForCorridor({ type: "Polygon", coordinates: [outer, RING_HOLE] });
+
+    expect(touchingRequests()).toHaveLength(0);
+    expect(summary.clip.status).toBe("unclipped_county_fallback");
+  });
+
+  it("keeps the county fallback for a hole that is not a ring", async () => {
+    routeRingFetch({ features: [] });
+    const summary = await fetchCensusForCorridor({
+      type: "Polygon",
+      coordinates: [RING_OUTER, RING_HOLE.slice(0, 3)],
+    });
+
+    expect(touchingRequests()).toHaveLength(0);
+    expect(summary.clip.status).toBe("unclipped_county_fallback");
   });
 });
