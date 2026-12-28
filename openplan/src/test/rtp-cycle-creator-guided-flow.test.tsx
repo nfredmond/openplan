@@ -44,7 +44,7 @@ function next() {
 function openToArea(name = "2050 Regional Transportation Plan") {
   render(<RtpCycleCreator />);
   fireEvent.click(screen.getByTestId("rtp-cycle-creator-open"));
-  fireEvent.change(screen.getByLabelText("Cycle name"), { target: { value: name } });
+  fireEvent.change(screen.getByLabelText("Plan name"), { target: { value: name } });
   next();
 }
 
@@ -52,7 +52,7 @@ describe("the plan cycle creator", () => {
   it("gives the operations board back its space", () => {
     render(<RtpCycleCreator />);
     expect(screen.getByTestId("rtp-cycle-creator-open")).toBeInTheDocument();
-    expect(screen.queryByLabelText("Cycle name")).toBeNull();
+    expect(screen.queryByLabelText("Plan name")).toBeNull();
     // The map is not mounted until the step that needs it is reached.
     expect(screen.queryByTestId("study-area-picker-stub")).toBeNull();
   });
@@ -64,7 +64,7 @@ describe("the plan cycle creator", () => {
     fireEvent.change(screen.getByLabelText("Public review opens"), {
       target: { value: "2027-01-05T09:00" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Create the cycle" }));
+    fireEvent.click(screen.getByRole("button", { name: "Create the plan" }));
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
@@ -97,7 +97,7 @@ describe("the plan cycle creator", () => {
     fireEvent.change(screen.getByLabelText("Map pin latitude"), { target: { value: "39.26" } });
     fireEvent.change(screen.getByLabelText("Map pin longitude"), { target: { value: "-121.02" } });
     next();
-    fireEvent.click(screen.getByRole("button", { name: "Create the cycle" }));
+    fireEvent.click(screen.getByRole("button", { name: "Create the plan" }));
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     const body = JSON.parse(String((fetchMock.mock.calls[0] as [string, RequestInit])[1].body));
@@ -122,7 +122,7 @@ describe("the plan cycle creator", () => {
     next();
     fireEvent.change(screen.getByLabelText("First horizon year"), { target: { value: "2048" } });
     fireEvent.change(screen.getByLabelText("Last horizon year"), { target: { value: "2028" } });
-    fireEvent.click(screen.getByRole("button", { name: "Create the cycle" }));
+    fireEvent.click(screen.getByRole("button", { name: "Create the plan" }));
 
     expect(
       screen.getAllByText(/last year cannot come before the first year/i).length
@@ -133,7 +133,7 @@ describe("the plan cycle creator", () => {
   it("stays on the board rather than navigating away", async () => {
     openToArea();
     next();
-    fireEvent.click(screen.getByRole("button", { name: "Create the cycle" }));
+    fireEvent.click(screen.getByRole("button", { name: "Create the plan" }));
 
     await waitFor(() => expect(refreshMock).toHaveBeenCalled());
     expect(pushMock).not.toHaveBeenCalled();
@@ -145,7 +145,7 @@ describe("the plan cycle creator", () => {
     next();
 
     expect(
-      screen.getAllByText(/Give the cycle a name before you create it/i).length
+      screen.getAllByText(/Give the plan a name before you create it/i).length
     ).toBeGreaterThanOrEqual(1);
     expect(fetchMock).not.toHaveBeenCalled();
   });

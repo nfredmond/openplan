@@ -201,18 +201,20 @@ function collectCopy(): string[] {
  * 0 is the assertion that it stays gone.
  */
 const BASELINE: Readonly<Record<string, number>> = {
-  artifact: 26,
+  artifact: 19,
   attribute: 3,
   basemap: 2,
-  basis: 21,
+  // 22 on 2026-12-25: a draft request can now be edited, and its form has the same
+  // "Billing basis" field as the form that records one.
+  basis: 22,
   bootstrap: 0,
-  cadence: 3,
+  cadence: 1,
   campaign: 49,
   "claim tier": 1,
   compose: 1,
   deterministic: 0,
-  downstream: 7,
-  durable: 1,
+  downstream: 6,
+  durable: 0,
   entity: 0,
   geometry: 9,
   "governance hold": 1,
@@ -226,19 +228,19 @@ const BASELINE: Readonly<Record<string, number>> = {
   "moderation queue": 1,
   operator: 28,
   // M2d.3 uses Nathaniel's requested reimbursement packet terminology for retained funder files.
-  packet: 89,
+  packet: 66,
   payload: 2,
   populate: 1,
-  posture: 11,
-  preset: 9,
+  posture: 8,
+  preset: 5,
   provenance: 6,
   readiness: 26,
   // Safety must distinguish crash records from people killed or injured.
   // 232 on 2026-11-02, not new copy: an `&mdash;` in rtp-horizon-band-editor.tsx
   // put a `;` in that paragraph, so LOOKS_LIKE_CODE skipped it. Without the dash
   // the scan reads it, and its two uses ("nowhere to record revenue") are the verb.
-  record: 222,
-  registry: 9,
+  record: 206,
+  registry: 6,
   resolve: 2,
   scaffold: 3,
   schema: 2,
@@ -247,11 +249,11 @@ const BASELINE: Readonly<Record<string, number>> = {
   "study area": 20,
   submission: 3,
   surface: 7,
-  trace: 4,
+  trace: 0,
   upstream: 0,
   // The cross-workspace package notice uses the real membership object three
   // times: where work waits, what is active, and what the caller can switch.
-  workspace: 105,
+  workspace: 102,
 };
 
 describe("planner copy says the plain thing", () => {

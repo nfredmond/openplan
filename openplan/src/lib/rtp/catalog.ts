@@ -327,7 +327,7 @@ export function buildRtpCycleReadiness({
       key: "geography",
       label: "Geography label",
       ready: Boolean(geographyLabel?.trim()),
-      detail: geographyLabel?.trim() ? geographyLabel.trim() : "Add the geography this RTP cycle covers.",
+      detail: geographyLabel?.trim() ? geographyLabel.trim() : "Add the area this plan covers.",
     },
     {
       key: "horizon",
@@ -336,7 +336,7 @@ export function buildRtpCycleReadiness({
       detail:
         typeof horizonStartYear === "number" && typeof horizonEndYear === "number"
           ? `${horizonStartYear}–${horizonEndYear}`
-          : "Add the start and end years for the long-range RTP horizon.",
+          : "Add the first and last year of the plan.",
     },
     {
       key: "adoption_target",
@@ -350,7 +350,7 @@ export function buildRtpCycleReadiness({
       ready: hasReviewWindow,
       detail: hasReviewWindow
         ? `${formatRtpDateTime(publicReviewOpenAt)} to ${formatRtpDateTime(publicReviewCloseAt)}`
-        : "Add a public review open/close window before treating the cycle as review-ready.",
+        : "Add the dates public review opens and closes.",
     },
   ];
 
@@ -359,8 +359,8 @@ export function buildRtpCycleReadiness({
 
   if (missingChecks.length === 0) {
     return {
-      label: "Foundation ready",
-      reason: "Core RTP cycle metadata is in place for portfolio and chapter work.",
+      label: "Setup complete",
+      reason: "The plan area, years and dates are set.",
       tone: "success",
       ready: true,
       readyCheckCount,
@@ -373,7 +373,7 @@ export function buildRtpCycleReadiness({
 
   return {
     label: readyCheckCount >= 2 ? "In progress" : "Needs setup",
-    reason: missingChecks[0]?.detail ?? "Add the missing cycle metadata before using this as an RTP control object.",
+    reason: missingChecks[0]?.detail ?? "Add the plan area, years and dates.",
     tone: readyCheckCount === 0 ? "neutral" : "warning",
     ready: false,
     readyCheckCount,
@@ -499,19 +499,19 @@ export function buildRtpCycleWorkflowSummary({
 }): RtpCycleWorkflowSummary {
   if (status === "adopted") {
     return {
-      label: "Adopted cycle",
-      detail: "The plan is adopted. Keep its projects, comments and funding up to date.",
+      label: "Adopted",
+      detail: "This plan is adopted.",
       tone: "success",
-      actionItems: ["Check that the project list is current.", "Keep the adopted document and board reports linked."],
+      actionItems: ["Check that the project list is current.", "Keep the adoption documents with the plan."],
     };
   }
 
   if (status === "public_review") {
     return {
       label: "Public review active",
-      detail: "The plan is out for public review. Give every comment period a start and end date.",
+      detail: "This plan is in public review.",
       tone: "info",
-      actionItems: ["Check the public review dates.", "Prepare the comment responses and board report."],
+      actionItems: ["Check the public review dates.", "Prepare comment responses and the board packet."],
     };
   }
 
@@ -526,10 +526,10 @@ export function buildRtpCycleWorkflowSummary({
   }
 
   return {
-    label: "Ready for build-out",
-    detail: "The area, years and dates are set. Add projects, chapters and public comments next.",
+    label: "Ready to start",
+    detail: "The plan area, years and dates are set.",
     tone: "success",
-    actionItems: ["Add projects to the plan.", "Start the chapters.", "Set up public comments."],
+    actionItems: ["Link projects.", "Start the chapters.", "Set up public engagement."],
   };
 }
 

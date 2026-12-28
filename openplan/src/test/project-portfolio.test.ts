@@ -47,7 +47,10 @@ const RELATIONS: Record<
   Record<string, { parent: string; fk: string; toMany?: boolean; childFk?: string }>
 > = {
   project_deliverables: { projects: { parent: "projects", fk: "project_id" } },
-  project_milestones: { projects: { parent: "projects", fk: "project_id" } },
+  project_milestones: {
+    projects: { parent: "projects", fk: "project_id" },
+    funding_awards: { parent: "funding_awards", fk: "funding_award_id" },
+  },
   project_submittals: { projects: { parent: "projects", fk: "project_id" } },
   project_spend_entries: { projects: { parent: "projects", fk: "project_id" } },
   client_invoices: {
@@ -397,6 +400,21 @@ describe("the next-deadline column", () => {
     // The submittal on 08-18 beats both of P2's deliverables.
     expect(p2?.deadlines.next).toMatchObject({ kind: "submittal", dueOn: "2026-08-18", isOverdue: false });
     expect(p2?.deadlines.overdueCount).toBe(0);
+  });
+
+  it("does not count a sent submittal as next due or overdue", async () => {
+    const db = buildDb();
+    // Due before NOW. Sent, it is with the reviewer; in draft it is late.
+    db.project_submittals.push({ id: "s-sent", project_id: P2, title: "Sent packet", status: "submitted", due_date: "2026-07-20" });
+    const sent = (await summarize(db)).summary.rows.find((row) => row.id === P2);
+    expect(sent?.deadlines.overdueCount).toBe(0);
+    expect(sent?.deadlines.next).toMatchObject({ kind: "submittal", title: "Authorization packet", dueOn: "2026-08-18" });
+
+    db.project_submittals.find((row) => row.id === "s-sent")!.status = "draft";
+    const draft = (await summarize(db)).summary.rows.find((row) => row.id === P2);
+    expect(draft?.deadlines.overdueCount).toBe(1);
+    expect(draft?.deadlines.next).toMatchObject({ title: "Sent packet", isOverdue: true });
+    expect(draft?.deadlines.openDatedCount).toBe((sent?.deadlines.openDatedCount ?? 0) + 1);
   });
 
   it("is unavailable rather than zero when ANY of its three lanes failed", async () => {

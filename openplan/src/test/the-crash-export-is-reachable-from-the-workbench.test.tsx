@@ -31,6 +31,7 @@ vi.mock("@/components/models/study-area-picker", () => ({
       ],
     });
     return (
+      <>
       <button
         onClick={() => {
           onCorridorChange(shape);
@@ -45,12 +46,15 @@ vi.mock("@/components/models/study-area-picker", () => ({
       >
         pick-ca-county
       </button>
+      <button onClick={() => onCorridorChange(shape)}>draw-area</button>
+      </>
     );
   },
 }));
 
 import { SafetyWorkspace } from "@/components/safety/safety-workspace";
-import type { SafetyIngestSummary } from "@/lib/safety/client-types";
+import { CrashExportButton } from "@/components/safety/crash-export-button";
+import type { SafetyCrashFeature, SafetyIngestSummary, SafetyLiveCrashRead } from "@/lib/safety/client-types";
 
 /**
  * THE SHIPPED-INVISIBLE DEFECT CLASS, guarded for this feature specifically.
@@ -174,6 +178,35 @@ describe("a planner can actually download the crashes they are looking at", () =
     expect(new URL(navigatedTo!, "http://localhost").searchParams.get("format")).toBe("geojson");
   });
 
+  it("fetches the crash history table and shows a refusal without leaving the page", async () => {
+    const reason = "24,000 crashes match and this table can count 20,000. Choose fewer years or a smaller area.";
+    const fetchMock = vi.fn(async (url: string) =>
+      String(url).includes("/export")
+        ? ({ ok: false, json: async () => ({ error: reason }) } as Response)
+        : crashResponse(1089)
+    );
+    vi.stubGlobal("fetch", fetchMock as unknown as typeof fetch);
+    render(<SafetyWorkspace workspaceId="ws-1" latestIngest={ingest()} />);
+    fireEvent.click(screen.getByText("pick-ca-county"));
+    fireEvent.click(await screen.findByRole("button", { name: "Crash history table (CSV)" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(reason);
+    expect(navigatedTo).toBeNull();
+    const url = new URL(String(fetchMock.mock.calls.find(([href]) => String(href).includes("/export"))![0]), "http://localhost");
+    expect(url.pathname).toBe("/api/safety/crashes/export");
+    expect(url.searchParams.get("format")).toBe("history");
+    expect(url.searchParams.get("studyArea")).toBe("Nevada County");
+  });
+
+  it("does not send a drawn area's raw geometry as its name", async () => {
+    // The route accepts 200 characters, so a geometry there fails every format.
+    render(<SafetyWorkspace workspaceId="ws-1" latestIngest={ingest()} />);
+    fireEvent.click(screen.getByText("draw-area"));
+    await waitFor(() => expect(screen.getByRole("button", { name: /Download CSV/ })).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: /Download CSV/ }));
+    expect(new URL(navigatedTo!, "http://localhost").searchParams.has("studyArea")).toBe(false);
+  });
+
   it("says why the control is unavailable rather than greying out in silence", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => crashResponse(0)) as unknown as typeof fetch);
     render(<SafetyWorkspace workspaceId="ws-1" latestIngest={ingest()} />);
@@ -183,5 +216,78 @@ describe("a planner can actually download the crashes they are looking at", () =
       expect(screen.getByText(/Nothing matches these filters in this extent yet/)).toBeInTheDocument();
     });
     expect(screen.getByRole("button", { name: /Download CSV/ })).toBeDisabled();
+  });
+});
+
+describe("the crash history table from a live read", () => {
+  const crash: SafetyCrashFeature = {
+    type: "Feature",
+    geometry: { type: "Point", coordinates: [-100, 40] },
+    properties: {
+      kind: "safety_crash", id: "live:1", externalId: "1", sourceId: "fars-national", collisionDate: null, collisionYear: 2023,
+      severity: "fatal", killedCount: 2, injuredCount: null, pedestrianInvolved: true, bicyclistInvolved: false,
+      motorcyclistInvolved: false, collisionType: null, lighting: null, weather: null,
+    },
+  };
+  const read: SafetyLiveCrashRead = {
+    sourceId: "fars-national", sourceLabel: "National fatal crash file", attribution: null, coverageState: "fars_fatal_only",
+    severityCompleteness: "fatal_only", crashCount: 3, geocodedCount: 1, truncated: false, yearsRequested: [2022, 2023],
+    yearsCovered: [2023], collection: { type: "FeatureCollection", features: [crash] }, retrievedAt: "2026-12-24T20:00:00.000Z",
+  };
+  const saved: Blob[] = [];
+  const filters = {};
+
+  function open(over: Partial<SafetyLiveCrashRead> = {}) {
+    saved.length = 0;
+    vi.stubGlobal("fetch", vi.fn());
+    URL.createObjectURL = (blob) => { saved.push(blob as Blob); return "blob:table"; };
+    URL.revokeObjectURL = () => undefined;
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+    const button = (props: Partial<Parameters<typeof CrashExportButton>[0]> = {}) => (
+      <CrashExportButton
+        workspaceId="ws-1" projectId={null} bbox={{ minLon: -101, minLat: 39, maxLon: -99, maxLat: 41 }} filters={filters}
+        studyAreaLabel={null} liveFeatures={[crash]} liveRead={{ ...read, ...over }} disabledReason={null} {...props}
+      />
+    );
+    const { rerender } = render(button());
+    fireEvent.click(screen.getByRole("button", { name: "Crash history table (CSV)" }));
+    return (props: Parameters<typeof button>[0]) => rerender(button(props));
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("is built in the browser from the crashes held", async () => {
+    open({ publishedThrough: "2023-12-31" });
+    await waitFor(() => expect(saved).toHaveLength(1));
+    const csv = await saved[0].text();
+    expect(csv).toContain("2023,1,1,Not in this source");
+    expect(csv).toContain("2 of the 3 reported crashes in this retrieval have no coordinates and are not counted in this table.");
+    expect(csv).not.toContain("counted in the totals");
+    expect(csv).toContain("runs through 2023-12-31.");
+    expect(csv).toContain("Years with no matching crashes,2022.");
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("is withheld when the read stopped at the record cap", async () => {
+    open({ truncated: true });
+    expect(await screen.findByRole("alert")).toHaveTextContent(/record cap/);
+    expect(saved).toHaveLength(0);
+  });
+
+  it.each([
+    ["area", { bbox: { minLon: -100.5, minLat: 39, maxLon: -99, maxLat: 41 } }],
+    ["acquisition", { ingestId: "ingest-2" }],
+    ["live read", { liveRead: { ...read, retrievedAt: "2026-12-24T21:00:00.000Z" } }],
+    ["filters", { filters: { yearFrom: 2023 } }],
+  ])("clears the reason when the %s changes, and keeps it otherwise", async (_what, change) => {
+    const update = open({ truncated: true });
+    await screen.findByRole("alert");
+    update({});
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    update(change);
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });

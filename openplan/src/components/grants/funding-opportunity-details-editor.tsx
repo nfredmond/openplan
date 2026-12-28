@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -24,6 +24,11 @@ type Props = {
   details: OpportunityDetails;
   /** The title and agency still match a catalog program, which picks the application template. */
   fromCatalog: boolean;
+  /**
+   * The catalog program this title names. The catalog matches by title alone,
+   * and a program tracked for another project still shows as tracked.
+   */
+  catalogProgramName?: string | null;
 };
 
 const TEXT_FIELDS = [
@@ -49,7 +54,13 @@ function toDraft(details: OpportunityDetails): Draft {
  * PATCH route, sending only the fields that changed. Mounted only for callers
  * who may write grants. Dates, project and decision have their own controls.
  */
-export function FundingOpportunityDetailsEditor({ opportunityId, workspaceId, details, fromCatalog }: Props) {
+export function FundingOpportunityDetailsEditor({
+  opportunityId,
+  workspaceId,
+  details,
+  fromCatalog,
+  catalogProgramName = null,
+}: Props) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -57,11 +68,19 @@ export function FundingOpportunityDetailsEditor({ opportunityId, workspaceId, de
   const pageValues = JSON.stringify(details);
   const [saved, setSaved] = useState<{ over: string; details: OpportunityDetails } | null>(null);
   const current = saved?.over === pageValues ? saved.details : details;
+  // Closing the form removes the button that had focus. Without this, a
+  // keyboard user is sent back to the top of a long page.
+  const summary = useRef<HTMLElement>(null);
+  const close = () => {
+    setOpen(false);
+    summary.current?.focus();
+  };
 
   return (
     <>
       <details className="mt-4" open={open}>
         <summary
+          ref={summary}
           className="cursor-pointer text-sm font-semibold text-foreground"
           onClick={(event) => {
             event.preventDefault();
@@ -78,12 +97,13 @@ export function FundingOpportunityDetailsEditor({ opportunityId, workspaceId, de
             workspaceId={workspaceId}
             details={current}
             fromCatalog={fromCatalog}
+            catalogProgramName={catalogProgramName}
             onBusy={setBusy}
-            onCancel={() => setOpen(false)}
+            onCancel={close}
             onSaved={(next) => {
               setSaved({ over: pageValues, details: next });
-              setOpen(false);
               setMessage("Details saved.");
+              close();
             }}
           />
         ) : null}
@@ -102,6 +122,7 @@ function DetailsForm({
   workspaceId,
   details,
   fromCatalog,
+  catalogProgramName = null,
   onBusy,
   onCancel,
   onSaved,
@@ -120,6 +141,8 @@ function DetailsForm({
     (name) => draft[name].trim() !== initial[name].trim()
   );
   const losesTemplate = fromCatalog && (changedFields.includes("title") || changedFields.includes("agencyName"));
+  const leavesCatalog =
+    catalogProgramName !== null && draft.title.trim().toLowerCase() !== catalogProgramName.trim().toLowerCase();
 
   function update(name: keyof Draft, value: string) {
     setDraft((previous) => ({ ...previous, [name]: value }));
@@ -231,6 +254,11 @@ function DetailsForm({
           onChange={(event) => update("summary", event.target.value)}
         />
       </div>
+      {leavesCatalog ? (
+        <p role="status" className="text-muted-foreground">
+          With a new title, the catalog will no longer count this opportunity as {catalogProgramName}.
+        </p>
+      ) : null}
       {losesTemplate ? (
         <p role="status" className="text-muted-foreground">
           With a new title or agency, you will need to pick the application template by hand.

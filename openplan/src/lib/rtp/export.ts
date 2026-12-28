@@ -41,6 +41,14 @@ import {
   type ProjectFundingProfileScan,
 } from "@/lib/projects/funding";
 import { formatMoney } from "@/lib/money/format";
+import {
+  calendarDayOf,
+  formatRecordedMoment,
+  formatWorkspaceRecordTime,
+  timeZoneInputLabel,
+  UTC_TIME_ZONE,
+  type WorkspaceCalendar,
+} from "@/lib/time/workspace-calendar";
 
 export type RtpExportCycle = {
   id: string;
@@ -213,16 +221,45 @@ function esc(value: string): string {
     .replaceAll("'", "&#39;");
 }
 
-export function formatRtpExportDate(value: string | null | undefined): string {
+/**
+ * The calendar this document's dates are read on. Null when the workspace
+ * calendar was not supplied or could not be read; times are then UTC and say so.
+ */
+type RtpExportCalendar = WorkspaceCalendar | null;
+
+/**
+ * A stored day as "March 15, 2027". A date-only value (the adoption target) is
+ * printed as stored and never shifted: read as an instant it is midnight UTC,
+ * which is the evening before on a server west of UTC.
+ */
+function formatRtpExportDay(value: string | null | undefined, calendar: RtpExportCalendar): string {
   if (!value) return "Not set";
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleDateString("en-US");
+  const day = calendarDayOf(value, calendar?.timeZone ?? UTC_TIME_ZONE);
+  return (day && formatRecordedMoment(day, UTC_TIME_ZONE)) ?? value;
 }
 
-function formatRtpExportDateTime(value: string | null | undefined): string {
-  if (!value) return "Not set";
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString("en-US");
+/** An instant with its clock and zone named: "May 20, 2027 at 23:59 (America/Los_Angeles)". */
+function formatRtpExportMoment(value: string | null | undefined, calendar: RtpExportCalendar): string {
+  return value ? formatWorkspaceRecordTime(value, calendar) : "Not set";
+}
+
+/**
+ * The public review window on the workspace calendar, with the zone named once.
+ *
+ * Both ends are instants a planner typed in local time. Printed as a day in
+ * the server's zone, a review closing at 11:59 pm Pacific on May 20 read as
+ * May 21 on the hosted site.
+ */
+function formatRtpReviewWindow(
+  openAt: string | null | undefined,
+  closeAt: string | null | undefined,
+  calendar: RtpExportCalendar
+): string {
+  if (!openAt || !closeAt) return "Not set";
+  const zone = ` (${calendar ? timeZoneInputLabel(calendar) : "UTC, workspace calendar unavailable"})`;
+  const open = formatRtpExportMoment(openAt, calendar);
+  const close = formatRtpExportMoment(closeAt, calendar);
+  return `${open.endsWith(zone) && close.endsWith(zone) ? open.slice(0, -zone.length) : open} to ${close}`;
 }
 
 function formatRtpExportCurrency(value: number | null | undefined): string {
@@ -279,8 +316,9 @@ function buildRtpAdoptionRecordChecklist(input: {
   cycle: RtpExportCycle;
   chapters: RtpExportChapter[];
   stats: ReturnType<typeof buildRtpExportStats>;
+  calendar: RtpExportCalendar;
 }): Array<{ label: string; status: string; detail: string }> {
-  const { cycle, chapters, stats } = input;
+  const { cycle, chapters, stats, calendar } = input;
   const adoptionChapter = chapters.find(
     (chapter) =>
       chapter.section_type === "compliance" ||
@@ -293,41 +331,27 @@ function buildRtpAdoptionRecordChecklist(input: {
     {
       label: "Cycle status",
       status: formatRtpCycleStatusLabel(cycle.status),
-      detail:
-        cycle.status === "adopted"
-          ? "Marked adopted for the permanent RTP record."
-          : "Not yet marked adopted; keep draft/public-review posture visible for reviewers.",
+      detail: cycle.status === "adopted" ? "" : "This plan is not adopted yet.",
     },
     {
       label: "Adoption target",
-      status: formatRtpExportDate(cycle.adoption_target_date),
-      detail: cycle.adoption_target_date
-        ? "Target date is available for board calendar and packet cover checks."
-        : "Add an adoption target date before board packet circulation.",
+      status: formatRtpExportDay(cycle.adoption_target_date, calendar),
+      detail: cycle.adoption_target_date ? "" : "No adoption target date is recorded.",
     },
     {
       label: "Public review window",
-      status: publicReviewReady
-        ? `${formatRtpExportDate(cycle.public_review_open_at)} → ${formatRtpExportDate(cycle.public_review_close_at)}`
-        : "Not set",
-      detail: publicReviewReady
-        ? "Review window is recorded for comment-response and adoption findings."
-        : "Record both public review open and close dates before adoption findings.",
+      status: formatRtpReviewWindow(cycle.public_review_open_at, cycle.public_review_close_at, calendar),
+      detail: publicReviewReady ? "" : "The public review open and close dates are not both recorded.",
     },
     {
-      label: "Adoption/compliance chapter",
+      label: "Adoption and compliance chapter",
       status: adoptionChapter ? formatRtpChapterStatusLabel(adoptionChapter.status) : "Missing",
-      detail: adoptionChapter
-        ? `${adoptionChapter.title} is present in the chapter record.`
-        : "Add the adoption package and compliance appendix chapter to preserve the board record.",
+      detail: adoptionChapter ? adoptionChapter.title : "This plan has no adoption or compliance chapter.",
     },
     {
-      label: "Chapter record",
-      status: `${chapterRecordReady}/${chapters.length} complete or ready`,
-      detail:
-        chapters.length > 0
-          ? "Use the chapter digest as the board packet completeness backstop."
-          : "Create RTP chapters before circulating a board packet.",
+      label: "Chapters",
+      status: `${chapterRecordReady} of ${chapters.length} complete or ready for review`,
+      detail: chapters.length > 0 ? "" : "This plan has no chapters yet.",
     },
   ];
 }
@@ -375,10 +399,9 @@ function buildRtpPacketScanSummary(input: {
   const visibleSections = enabledSectionKeys.map((key) => titleizeRtpValue(key)).join(" · ");
 
   return `
-  <section class="packet-scan-summary" aria-label="Packet scan summary">
+  <section class="packet-scan-summary" aria-label="At a glance">
     <div>
-      <p class="eyebrow">Release-review scan summary</p>
-      <p class="muted">Use this packet summary for a quick completeness pass before sharing the RTP export with reviewers.</p>
+      <p class="eyebrow">At a glance</p>
     </div>
     <div class="scan-grid">
       <div class="scan-card"><strong>${esc(`${stats.chapterCompleteCount + stats.chapterReadyForReviewCount}/${chapters.length}`)}</strong><span>chapters complete or ready</span></div>
@@ -393,7 +416,7 @@ function buildRtpPacketScanSummary(input: {
   </section>`;
 }
 
-function modelingEvidenceMarkup(modelingEvidence: RtpExportModelingEvidence[]): string {
+function modelingEvidenceMarkup(modelingEvidence: RtpExportModelingEvidence[], calendar: RtpExportCalendar): string {
   return `
   <section class="section modeling-evidence">
     <h2>Assignment modeling claim posture</h2>
@@ -421,7 +444,7 @@ function modelingEvidenceMarkup(modelingEvidence: RtpExportModelingEvidence[]): 
           <h3>${esc(item.geographyLabel?.trim() || item.runName?.trim() || "County model run")}</h3>
           <p class="muted">${esc(item.runName?.trim() || "County run")} · ${esc(
             titleizeRtpValue(item.stage || "unknown")
-          )} · updated ${esc(formatRtpExportDateTime(item.updatedAt))}</p>
+          )} · updated ${esc(formatRtpExportMoment(item.updatedAt, calendar))}</p>
           ${
             claim
               ? `<p><strong>${esc(modelingClaimStatusLabel(claim.claimStatus))}:</strong> ${esc(
@@ -477,6 +500,7 @@ function fundingSourceContextMarkup(input: {
   fundingSnapshot?: PortfolioFundingSnapshot | null;
   fundingProfileScans?: RtpExportFundingProfileScan[] | null;
   fundingSourceContextReadiness?: RtpExportFundingSourceContextReadiness | null;
+  calendar: RtpExportCalendar;
 }): string {
   const fundingSnapshot = input.fundingSnapshot ?? null;
   const fundingProfileScans = input.fundingProfileScans ?? [];
@@ -525,7 +549,7 @@ function fundingSourceContextMarkup(input: {
                   `<li><strong>${esc(item.projectName ?? "Linked project")}</strong> · ${esc(
                     formatRtpPortfolioRoleLabel(item.portfolioRole ?? "candidate")
                   )} · ${esc(item.scan.label)}<br/><span class="muted">${esc(item.scan.nextAction)}</span><br/><span class="muted">Latest funding source update: ${esc(
-                    formatRtpExportDateTime(item.latestFundingSourceUpdatedAt)
+                    formatRtpExportMoment(item.latestFundingSourceUpdatedAt, input.calendar)
                   )}</span></li>`
               )
               .join("")}</ul>`
@@ -594,6 +618,14 @@ export type RtpExportOptions = {
    * and only the second one is a statement about the plan.
    */
   transcriptions: Readonly<Record<string, TranscriptionRecord>> | null;
+  /**
+   * The workspace calendar every date and time in this document is read on.
+   *
+   * `null` means it could not be read. Times are then printed in UTC and the
+   * document says the workspace calendar was unavailable, so a board never
+   * reads a UTC clock as its own.
+   */
+  calendar: WorkspaceCalendar | null;
 };
 
 type RtpExportSubject = {
@@ -641,7 +673,8 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput): string {
   const enabledSectionKeys = resolveEnabledSectionKeys(options?.sectionKeys);
   const composition: RtpExportComposition = options?.composition ?? "whole_plan";
   const stats = buildRtpExportStats({ cycle, chapters, linkedProjects, campaigns });
-  const adoptionRecordChecklist = buildRtpAdoptionRecordChecklist({ cycle, chapters, stats });
+  const calendar = options?.calendar ?? null;
+  const adoptionRecordChecklist = buildRtpAdoptionRecordChecklist({ cycle, chapters, stats, calendar });
   const titleSuffix = options?.titleSuffix ?? "OpenPlan RTP Export";
   const publicReviewSummary = options?.publicReviewSummary ?? null;
   const modelingEvidence = options?.modelingEvidence ?? [];
@@ -649,6 +682,7 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput): string {
     fundingSnapshot: options?.fundingSnapshot ?? null,
     fundingProfileScans: options?.fundingProfileScans ?? null,
     fundingSourceContextReadiness: options?.fundingSourceContextReadiness ?? null,
+    calendar,
   });
 
   const sections: string[] = [];
@@ -670,11 +704,9 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput): string {
     </p>
 
     <div class="grid">
-      <div class="card"><strong>Adoption target</strong><br/>${esc(formatRtpExportDate(cycle.adoption_target_date))}</div>
+      <div class="card"><strong>Adoption target</strong><br/>${esc(formatRtpExportDay(cycle.adoption_target_date, calendar))}</div>
       <div class="card"><strong>Public review window</strong><br/>${esc(
-        cycle.public_review_open_at && cycle.public_review_close_at
-          ? `${formatRtpExportDate(cycle.public_review_open_at)} → ${formatRtpExportDate(cycle.public_review_close_at)}`
-          : "Not set"
+        formatRtpReviewWindow(cycle.public_review_open_at, cycle.public_review_close_at, calendar)
       )}</div>
       <div class="card"><strong>Linked projects</strong><br/>${linkedProjects.length}</div>
       <div class="card"><strong>Engagement targets</strong><br/>${campaigns.length}</div>
@@ -880,15 +912,15 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput): string {
     sections.push(`
   <section class="section">
     <h2>Engagement posture</h2>
-    <p class="muted">${esc(`${stats.cycleTargetedCampaignCount} cycle-targeted · ${stats.chapterTargetedCampaignCount} chapter-targeted`)}</p>
-    ${publicReviewSummary ? `<div class="card" style="margin-bottom:12px;"><h3>${esc(publicReviewSummary.label)}</h3><p>${esc(publicReviewSummary.detail)}</p><p class="muted">${esc(`${publicReviewSummary.cycleLevelCampaignCount ?? stats.cycleTargetedCampaignCount} cycle targets · ${publicReviewSummary.chapterLevelCampaignCount ?? stats.chapterTargetedCampaignCount} chapter targets · ${publicReviewSummary.readyCommentCount ?? 0} ready comments · ${publicReviewSummary.pendingCommentCount ?? 0} pending comments`)}</p></div>` : '<p class="muted">No public-review posture was supplied when this document was generated, so the comment counts below are the only account of the review period given here.</p>'}
+    <p class="muted">${esc(`${stats.cycleTargetedCampaignCount} for the whole plan · ${stats.chapterTargetedCampaignCount} for one chapter`)}</p>
+    ${publicReviewSummary ? `<div class="card" style="margin-bottom:12px;"><h3>${esc(publicReviewSummary.label)}</h3><p>${esc(publicReviewSummary.detail)}</p><p class="muted">${esc(`${publicReviewSummary.cycleLevelCampaignCount ?? stats.cycleTargetedCampaignCount} for the whole plan · ${publicReviewSummary.chapterLevelCampaignCount ?? stats.chapterTargetedCampaignCount} for one chapter · ${publicReviewSummary.readyCommentCount ?? 0} ready comments · ${publicReviewSummary.pendingCommentCount ?? 0} pending comments`)}</p></div>` : '<p class="muted">No public-review posture was supplied when this document was generated, so the comment counts below are the only account of the review period given here.</p>'}
     ${campaigns.length === 0 ? '<p class="muted">No RTP-linked engagement campaigns yet.</p>' : ""}
     <ul>
       ${campaigns
         .map(
           (campaign) => `<li><strong>${esc(campaign.title)}</strong> · ${esc(titleizeRtpValue(campaign.status))} · ${esc(
             titleizeRtpValue(campaign.engagement_type)
-          )}${campaign.rtp_cycle_chapter_id ? " · chapter-targeted" : " · cycle-targeted"}<br/>${esc(
+          )}${campaign.rtp_cycle_chapter_id ? " · for one chapter" : " · for the whole plan"}<br/>${esc(
             campaign.summary?.trim() || "No engagement summary recorded yet."
           )}</li>`
         )
@@ -899,33 +931,50 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput): string {
   }
 
   if (enabledSectionKeys.includes("adoption_readiness")) {
+    // The shared readiness summary words a missing item as an instruction to
+    // staff ("Add a target board adoption date."). A board reads this document,
+    // so it states what is not recorded and lists no next steps.
+    const readinessReason = stats.readiness.ready
+      ? stats.readiness.reason
+      : `Not recorded: ${stats.readiness.missingCheckLabels.map((label) => label.toLowerCase()).join(", ")}.`;
+    const workflowDetail =
+      stats.workflow.detail === stats.readiness.reason ? readinessReason : stats.workflow.detail;
     sections.push(`
   <section class="section">
     <h2>Adoption readiness</h2>
     <div class="card" style="margin-bottom:12px;">
       <h3>${esc(stats.readiness.label)}</h3>
-      <p>${esc(stats.readiness.reason)}</p>
-      <p class="muted">${esc(stats.workflow.label)} · ${esc(stats.workflow.detail)}</p>
+      <p>${esc(readinessReason)}</p>
+      <p class="muted">${esc(stats.workflow.label)} · ${esc(workflowDetail)}</p>
     </div>
     <div class="card" style="margin-bottom:12px;">
       <h3>Adoption record checklist</h3>
-      <p class="muted">Board packet readiness, public-review dates, and adoption/compliance chapter posture in one scan-friendly record.</p>
       <ul class="compact-list">
         ${adoptionRecordChecklist
           .map(
-            (item) => `<li><strong>${esc(item.label)}:</strong> ${esc(item.status)}<br/><span class="muted">${esc(item.detail)}</span></li>`
+            (item) => `<li><strong>${esc(item.label)}:</strong> ${esc(item.status)}${item.detail ? `<br/><span class="muted">${esc(item.detail)}</span>` : ""}</li>`
           )
           .join("")}
       </ul>
     </div>
     <div class="grid">
       ${stats.readiness.checks
-        .map(
-          (check) => `<div class="card"><strong>${esc(check.label)}</strong><br/>${esc(check.ready ? "Ready" : "Missing")}<br/><span class="muted">${esc(check.detail)}</span></div>`
-        )
+        .map((check) => {
+          // A missing check's own detail is an instruction to staff, so it is not printed.
+          if (!check.ready) return `<div class="card"><strong>${esc(check.label)}</strong><br/>Not recorded</div>`;
+          // The shared readiness check prints its dates in the server's zone
+          // with no zone named. This document prints them on the workspace
+          // calendar, as everywhere else in it.
+          const detail =
+            check.key === "adoption_target"
+              ? formatRtpExportDay(cycle.adoption_target_date, calendar)
+              : check.key === "public_review_window"
+                ? formatRtpReviewWindow(cycle.public_review_open_at, cycle.public_review_close_at, calendar)
+                : check.detail;
+          return `<div class="card"><strong>${esc(check.label)}</strong><br/>Ready<br/><span class="muted">${esc(detail)}</span></div>`;
+        })
         .join("")}
     </div>
-    ${stats.readiness.nextSteps.length > 0 ? `<ul>${stats.readiness.nextSteps.map((item) => `<li>${esc(item)}</li>`).join("")}</ul>` : ""}
   </section>`);
   }
 
@@ -933,19 +982,17 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput): string {
   // section from a document — not the empty-string return inside the builder,
   // which this guard made unreachable — and a modeling section that vanishes
   // when there is no model is indistinguishable from a plan that has one.
-  sections.push(modelingEvidenceMarkup(modelingEvidence));
+  sections.push(modelingEvidenceMarkup(modelingEvidence, calendar));
 
   if (enabledSectionKeys.includes("appendix_references")) {
     sections.push(`
   <section class="section">
     <h2>Appendix and references</h2>
     <div class="card">
-      <p><strong>Packet composition:</strong> ${esc(enabledSectionKeys.join(", "))}</p>
-      <p><strong>Cycle updated:</strong> ${esc(new Date(cycle.updated_at).toLocaleString("en-US"))}</p>
+      <p><strong>Plan last updated:</strong> ${esc(formatRtpExportMoment(cycle.updated_at, calendar))}</p>
       <p><strong>Chapter count:</strong> ${chapters.length}</p>
       <p><strong>Linked projects:</strong> ${linkedProjects.length}</p>
       <p><strong>Engagement targets:</strong> ${campaigns.length}</p>
-      <p class="muted">Use the linked digital RTP document view and dedicated export surfaces for companion review materials.</p>
     </div>
   </section>`);
   }
@@ -1025,7 +1072,7 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput): string {
   </style>
 </head>
 <body>
-  <p class="muted">${esc(titleSuffix)} · Generated ${esc(new Date().toLocaleString("en-US"))}</p>
+  <p class="muted">${esc(titleSuffix)} · Generated ${esc(formatRtpExportMoment(new Date().toISOString(), calendar))}</p>
   <h1>${esc(cycle.title)}</h1>
   ${buildRtpPacketScanSummary({ enabledSectionKeys, composition, stats, chapters, linkedProjects, campaigns })}
   ${sections.join("\n")}

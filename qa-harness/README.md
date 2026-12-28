@@ -92,8 +92,8 @@ page with low-contrast text below the first screen (KI-2026-11-17-032).
   `budgetSha256`). A proof refuses to start from a checkout with changes.
 - Confirmation: the link is never an argument. When sign-up asks for
   confirmation the script waits for the file named by `--confirm-link-file`
-  (and `--second-confirm-link-file` for the second account), opens the link and
-  records only a SHA-256 of its token.
+  (and `--second-confirm-link-file` for the second account), opens the link,
+  presses the page's button and records only a SHA-256 of its token.
 - Each key screen is checked at 1440 and 390 px, light and dark: screenshot,
   console errors (scrubbed), page-level horizontal scroll and serious or
   critical axe nodes (tags wcag2a, wcag2aa, wcag21a, wcag21aa).

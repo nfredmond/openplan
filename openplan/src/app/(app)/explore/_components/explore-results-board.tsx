@@ -576,9 +576,9 @@ export function ExploreResultsBoard({
   const comparisonHeadlineDeltas = comparisonDeltas.filter((delta) => COMPARISON_HEADLINE_KEYS.has(delta.key));
   const comparisonSupportingDeltas = comparisonDeltas.filter((delta) => !COMPARISON_HEADLINE_KEYS.has(delta.key));
   const comparisonChangedDeltas = comparisonDeltas.filter((delta) => delta.delta !== null && delta.delta !== 0);
-  // Every incomparable metric carries the same sentence (the refusal is a
-  // property of the PAIR of runs, not of the metric), so the first one is the
-  // reason for all of them.
+  // A refusal is a property of the PAIR of runs, not of the metric. The first
+  // incomparable metric is the overall score, which carries every reason that
+  // applies (transit method, census area), so its sentence leads the card.
   const comparisonIncomparableDeltas = comparisonDeltas.filter((delta) => delta.incomparable);
   const comparisonIncomparableReason = comparisonIncomparableDeltas[0]?.incomparableReason ?? null;
   const comparisonNarrativeLead = getComparisonNarrativeLead(

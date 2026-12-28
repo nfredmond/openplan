@@ -15,6 +15,8 @@ type ProjectPostureUnifiedProps = {
   rtpPostureUpdatedAt: string | null;
   aerialPosture: AerialProjectPosture | null;
   aerialPostureUpdatedAt: string | null;
+  /** The workspace's time zone. Every time here is printed on its clock. */
+  timeZone: string;
 };
 
 function toneForReimbursementStatus(status: string): Tone {
@@ -38,6 +40,7 @@ export function ProjectPostureUnified({
   rtpPostureUpdatedAt,
   aerialPosture,
   aerialPostureUpdatedAt,
+  timeZone,
 }: ProjectPostureUnifiedProps) {
   const hasRtp = rtpPosture !== null;
   const hasAerial = aerialPosture !== null;
@@ -84,7 +87,7 @@ export function ProjectPostureUnified({
                 </StatusBadge>
               </div>
               <p className="text-label text-muted-foreground">
-                Last updated {fmtDateTime(rtpPostureUpdatedAt)}
+                Last updated {fmtDateTime(rtpPostureUpdatedAt, timeZone)}
               </p>
             </div>
             <p className="mt-2 text-sm font-medium leading-relaxed text-foreground">
@@ -126,7 +129,7 @@ export function ProjectPostureUnified({
                 </StatusBadge>
               </div>
               <p className="text-label text-muted-foreground">
-                Last updated {fmtDateTime(aerialPostureUpdatedAt)}
+                Last updated {fmtDateTime(aerialPostureUpdatedAt, timeZone)}
               </p>
             </div>
             <p className="mt-2 text-sm font-medium leading-relaxed text-foreground">

@@ -30,7 +30,7 @@
  *    app-wide inbox instead of a project-and-money queue — before it, the only
  *    way to learn that a run had failed or that residents were waiting was to
  *    open the module and look.
- * 5. `workspace_deadlines` — grant decisions, award obligations and invoice
+ * 5. `workspace_deadlines` — grant decisions, award obligations, award spend-by dates and invoice
  *    windows. These tables carry no assignee column, so NOTHING here is ever
  *    presented as assigned to anyone: inventing an owner for a grant deadline
  *    would put a name on an obligation nobody accepted.
@@ -75,6 +75,7 @@ export const MY_WORK_SOURCE_IDS = [
   "grant_decisions",
   "grant_application_due",
   "award_obligations",
+  "award_expenditures",
   "invoice_windows",
 ] as const;
 

@@ -2333,7 +2333,7 @@ async function loadProjectContext(
       .eq("project_id", project.id),
     supabase
       .from("funding_awards")
-      .select("id, project_id, funding_opportunity_id, awarded_amount, match_amount, risk_flag, obligation_due_at, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at", { count: "exact" })
+      .select("id, project_id, funding_opportunity_id, awarded_amount, match_amount, risk_flag, obligation_due_at, obligated_on, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at", { count: "exact" })
       .eq("project_id", project.id),
     supabase
       .from("billing_invoice_records")
@@ -3328,7 +3328,7 @@ async function loadProgramContext(
       .eq("program_id", program.id),
     supabase
       .from("funding_awards")
-      .select("id, project_id, funding_opportunity_id, awarded_amount, match_amount, risk_flag, obligation_due_at, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at", { count: "exact" })
+      .select("id, project_id, funding_opportunity_id, awarded_amount, match_amount, risk_flag, obligation_due_at, obligated_on, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at", { count: "exact" })
       .eq("program_id", program.id),
     program.project_id
       ? supabase.from("project_submittals").select("id", { count: "exact" }).eq("project_id", program.project_id).eq("submittal_type", "reimbursement")
@@ -3365,7 +3365,7 @@ async function loadProgramContext(
   const explicitPlanCount = links.filter((link) => link.link_type === "plan").length;
   const explicitReportCount = links.filter((link) => link.link_type === "report").length;
   const explicitCampaignCount = links.filter((link) => link.link_type === "engagement_campaign").length;
-  const explicitProjectCount = links.filter((link) => link.link_type === "project_record").length;
+  const explicitProjectCount = links.filter((link) => link.link_type === "project_record" && link.linked_id !== program.project_id).length;
   const planCount = explicitPlanCount + (plansResult.data?.length ?? 0);
   const engagementCampaignCount = explicitCampaignCount + (campaignsResult.data?.length ?? 0);
   const fundingOpportunities = (fundingOpportunitiesResult.data ?? []) as AssistantFundingOpportunity[];
