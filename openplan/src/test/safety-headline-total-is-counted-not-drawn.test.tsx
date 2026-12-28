@@ -83,6 +83,7 @@ let failingBand: string | null = null;
 
 /** True to make the MATCHED-count query fail, leaving only the capped fallback. */
 let failMatchedCount = false;
+let failRearEndCount = false;
 
 /**
  * A Supabase stand-in that records what each query was built from.
@@ -115,6 +116,11 @@ function makeRecordingClient() {
       }
       if (!entry.head) return { data: [], count: null, error: null };
       if (!entry.calls.some((call) => call.op === "gte")) return { data: null, count: 7, error: null };
+      const last = entry.calls.at(-1);
+      if (failRearEndCount && last?.op === "in" && last.column === CRASH_DIMENSION_COLUMNS.collision_type
+        && last.values.includes("rear_end")) {
+        return { data: null, count: 0, error: { message: "count failed" } };
+      }
       const selectsFailingBand =
         failingBand !== null &&
         entry.calls.some(
@@ -240,6 +246,7 @@ describe("the study-area total and the map cannot be built from different filter
     recorded.length = 0;
     failingBand = null;
     failMatchedCount = false;
+    failRearEndCount = false;
   });
 
   it("counts one head query per declared filter value, plus the rows and the matched count", async () => {
@@ -258,6 +265,14 @@ describe("the study-area total and the map cannot be built from different filter
     const rowQueries = queries.filter((entry) => !entry.head);
     expect(rowQueries).toHaveLength(1);
     expect(queries.filter((entry) => entry.head)).toHaveLength(valueCount + 1);
+  });
+
+  it("keeps a failed filter count distinct from zero without hiding other counts", async () => {
+    failRearEndCount = true;
+    const body = await (await GET(crashRequest({}))).json();
+    expect(body.facetTotals.collision_type.rear_end).toBeNull();
+    expect(body.facetTotals.collision_type.head_on).toBe(7);
+    expect(body.severityTotals.fatal).toBe(7);
   });
 
   it("gives every band count the row query's exact filters plus one severity predicate", async () => {

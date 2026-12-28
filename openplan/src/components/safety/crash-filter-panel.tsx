@@ -174,7 +174,7 @@ export function CrashFilterPanel({
         <p className="text-xs text-muted-foreground">
           {live
             ? "Counts include only the crashes shown on the map from this live read."
-            : "Counts include all stored crashes matching these filters in view, even those beyond the map limit."}
+            : "Counts include matching stored crashes in this area, even those beyond the map limit."}
         </p>
       )}
       <div className="flex flex-wrap gap-x-6 gap-y-3">
