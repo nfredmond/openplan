@@ -473,8 +473,8 @@ class RtpExportEnvelope {
 export type SealedRtpExportDocument = RtpExportEnvelope;
 
 /** The one way an exported RTP document becomes HTML. */
-export function renderRtpExportDocumentHtml(document: SealedRtpExportDocument): string {
-  return buildRtpExportHtml(RtpExportEnvelope.open(document));
+export function renderRtpExportDocumentHtml(document: SealedRtpExportDocument, generatedAt?: string): string {
+  return buildRtpExportHtml(RtpExportEnvelope.open(document), generatedAt);
 }
 
 /**

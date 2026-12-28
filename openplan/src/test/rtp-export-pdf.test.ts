@@ -32,6 +32,7 @@ const CHAPTER_COUNT = 24;
 function packetHtml() {
   return buildRtpExportHtml({
     priorityCriteria: CA_CRITERIA,
+    options: { calendar: { timeZone: "America/Chicago", source: "workspace_setting" } },
     cycle: {
       id: "cycle-1",
       workspace_id: "workspace-1",
@@ -52,7 +53,7 @@ function packetHtml() {
       section_type: "financial_plan",
       status: "ready_for_review",
       summary: `Summary for chapter ${i + 1}.`,
-      guidance: "",
+      guidance: "Private editor note",
       content_markdown: `Body content for chapter ${i + 1}. `.repeat(12),
       sort_order: i * 10,
     })),
@@ -124,6 +125,9 @@ describe("RTP board packet PDF", () => {
   it("keeps EVERY chapter, not the first N that fit on one page", async () => {
     const { drawn } = await renderPacket();
 
+    expect(drawn).not.toContain("Private editor note");
+    expect(drawn).toContain("Apr 19, 2026, 19:00 CDT");
+    expect(drawn).toContain("May 19, 2026, 19:00 CDT");
     for (let i = 1; i <= CHAPTER_COUNT; i += 1) {
       expect(drawn).toContain(`Chapter ${i} — Corridor Element`);
     }

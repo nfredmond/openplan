@@ -822,8 +822,8 @@ export async function POST(request: NextRequest, context: RouteContext) {
       const modelingEvidenceMetadata = summarizeReportModelingEvidenceForMetadata(modelingEvidence);
       const modelingEvidenceClaimStatuses = extractReportModelingEvidenceClaimStatuses(modelingEvidence);
 
-      const html = renderRtpExportDocumentHtml(built.document);
       const generatedAt = new Date().toISOString();
+      const html = renderRtpExportDocumentHtml(built.document, generatedAt);
       const artifactId = crypto.randomUUID();
       let rtpPdfStoragePath: string | null = null;
       let pdfEngine: ReportPdfEngine | null = null;
@@ -837,7 +837,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
         // missing Chrome is a typesetting tier, not a failed deliverable.
         const rendered = await renderReportPdf(html, {
           title: reportTitleForPdf,
-          generatedAt,
+          generatedAt: null, // The cover already prints the workspace time. Avoid a second, raw UTC stamp.
           footerLabel: "OpenPlan",
         });
         pdfEngine = rendered.engine;
@@ -1286,7 +1286,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
         // tier, not a failed deliverable.
         const rendered = await renderReportPdf(html, {
           title: reportTitleForPdf,
-          generatedAt,
+          generatedAt: null, // The cover already prints the workspace time. Avoid a second, raw UTC stamp.
           footerLabel: "OpenPlan",
         });
         pdfEngine = rendered.engine;
@@ -2737,7 +2737,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
       // tier, not a failed deliverable.
       const rendered = await renderReportPdf(exportHtml, {
         title: reportTitleForPdf,
-        generatedAt,
+        generatedAt: null, // The cover already prints the workspace time. Avoid a second, raw UTC stamp.
         footerLabel: "OpenPlan",
       });
       pdfEngine = rendered.engine;

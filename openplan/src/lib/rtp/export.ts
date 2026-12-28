@@ -643,7 +643,7 @@ export type RtpExportDocumentInput = RtpExportSubject & { options: RtpExportOpti
  */
 export type RtpExportHtmlInput = RtpExportSubject & { options?: Partial<RtpExportOptions> };
 
-export function buildRtpExportHtml(input: RtpExportHtmlInput): string {
+export function buildRtpExportHtml(input: RtpExportHtmlInput, generatedAt = new Date().toISOString()): string {
   const { cycle, chapters, linkedProjects, campaigns, priorityCriteria, options } = input;
   const enabledSectionKeys = resolveEnabledSectionKeys(options?.sectionKeys);
   const composition: RtpExportComposition = options?.composition ?? "whole_plan";
@@ -1056,7 +1056,7 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput): string {
   </style>
 </head>
 <body>
-  <p class="muted">${esc(titleSuffix)} · Generated ${esc(formatRtpExportMoment(new Date().toISOString(), calendar))}</p>
+  <p class="muted">${esc(titleSuffix)} · Generated ${esc(formatRtpExportMoment(generatedAt, calendar))}</p>
   <h1>${esc(cycle.title)}</h1>
   ${buildRtpPacketScanSummary({ enabledSectionKeys, composition, stats, chapters, linkedProjects, campaigns })}
   ${sections.join("\n")}

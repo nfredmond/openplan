@@ -1440,6 +1440,9 @@ describe("POST /api/reports/[reportId]/generate", () => {
 
     expect(response.status).toBe(200);
     expect(renderReportPdfMock).toHaveBeenCalledTimes(1);
+    const [document, options] = renderReportPdfMock.mock.calls[0];
+    expect(document).toContain(formatEvidenceTimestamp(artifactsInsertMock.mock.calls[0][0].generated_at as string));
+    expect(options.generatedAt).toBeNull();
     expect(serviceStorageFromMock).toHaveBeenCalledWith("report-artifacts");
     expect(serviceStorageUploadMock).toHaveBeenCalledTimes(1);
     const uploadArgs = serviceStorageUploadMock.mock.calls[0];
@@ -1872,6 +1875,9 @@ describe("POST /api/reports/[reportId]/generate", () => {
         const response = await generate("pdf");
 
         expect(response.status).toBe(200);
+        const [document, options] = renderReportPdfMock.mock.calls[0];
+        expect(document).toContain(formatEvidenceTimestamp(artifactsInsertMock.mock.calls[0][0].generated_at as string));
+        expect(options.generatedAt).toBeNull();
         expect(serviceStorageUploadMock).toHaveBeenCalledTimes(1);
         const [path, bytes] = serviceStorageUploadMock.mock.calls[0];
         expect(String(path).endsWith(".pdf")).toBe(true);

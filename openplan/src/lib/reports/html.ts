@@ -472,7 +472,7 @@ function jurisdictionReadinessMarkup(payload: ReportGenerationData["jurisdiction
   if (payload.schema === "openplan.report-project-jurisdiction-schema-pending.v1") {
     return `<div id="project-jurisdiction-context"><h3>Project jurisdiction</h3>
       <p>The project jurisdiction could not be read. The adopting authority, legal requirements and local support remain unknown.</p>
-      <p>Study area: ${esc(payload.studyAreaReadState)}. Project revision: ${esc(payload.projectRevision ?? "Unavailable")}.</p>
+      <p>Study area: ${esc(payload.studyAreaReadState)}. Project revision: ${esc(payload.projectRevision ? formatDateTime(payload.projectRevision) : "Unavailable")}.</p>
       <p>Jurisdiction record SHA-256: ${esc(payload.payloadSha256)}. Registry SHA-256: ${esc(payload.registrySha256)}.</p></div>`;
   }
 
