@@ -1,3 +1,4 @@
+import { PACKET_FRESHNESS_LABELS } from "@/lib/reports/packet-labels";
 import { comparableFundingDisclosure } from "@/lib/grants/award-handoff";
 import { artifactGenerationWritebackIsCurrent, resolveTrackedReportSourceUpdatedAt } from "@/lib/reports/report-registry-freshness";
 import Link from "next/link";
@@ -22,6 +23,7 @@ import {
   formatReportTypeLabel,
   getReportPacketFreshness,
   reportStatusTone,
+  titleize,
 } from "@/lib/reports/catalog";
 import { resolveRtpFundingFollowThrough } from "@/lib/operations/grants-links";
 import { formatMoney, ROUNDED_MONEY_NOTE_RECONCILES_TO_LEDGER } from "@/lib/money/format";
@@ -55,6 +57,41 @@ function compareCountMetric(label: string, generated: number | null, current: nu
     label,
     status: "count_changed" as const,
     detail: `Generated with ${generated ?? 0}, current source is ${current ?? 0}.`,
+  };
+}
+
+/** The explanation is editorial copy. Compare the values shown in the row. */
+function compareStatus(label: string, generated: string | null, current: string | null) {
+  if (!generated || !current) return null;
+  return generated === current
+    ? { label, status: "unchanged" as const, detail: `Still ${current}.` }
+    : { label, status: "updated" as const, detail: `Generated as ${generated}. Current source is ${current}.` };
+}
+
+function compareFunding(saved: PortfolioFundingSnapshot | null, live: PortfolioFundingSnapshot | null) {
+  if (!saved || !live) return null;
+  const label = "Funding posture";
+  const fields = [
+    ["Linked projects", saved.linkedProjectCount, live.linkedProjectCount],
+    ["Funded projects", saved.fundedProjectCount, live.fundedProjectCount],
+    ["Likely covered", saved.likelyCoveredProjectCount, live.likelyCoveredProjectCount],
+    ["Reimbursement", saved.reimbursementLabel, live.reimbursementLabel],
+    ["Uncovered dollars", saved.unfundedAfterLikelyAmount, live.unfundedAfterLikelyAmount],
+    ["Outstanding reimbursement in dollars", saved.outstandingReimbursementAmount, live.outstandingReimbursementAmount],
+  ] as const;
+  const differences = fields.filter(([, before, after]) => before !== after)
+    .map(([name, before, after]) => `${name}: ${before ?? "unknown"} to ${after ?? "unknown"}.`).join(" ");
+  const countsChanged = saved.linkedProjectCount !== live.linkedProjectCount ||
+    saved.fundedProjectCount !== live.fundedProjectCount || saved.likelyCoveredProjectCount !== live.likelyCoveredProjectCount ||
+    saved.gapProjectCount !== live.gapProjectCount;
+  if (!differences && !countsChanged && saved.label === live.label) {
+    return { label, status: "unchanged" as const, detail: `Still ${live.label}. ${live.reimbursementLabel}.` };
+  }
+  const describe = (snapshot: PortfolioFundingSnapshot) =>
+    `${snapshot.label} with ${snapshot.gapProjectCount} gap project${snapshot.gapProjectCount === 1 ? "" : "s"}`;
+  return {
+    label, status: countsChanged ? "count_changed" as const : "updated" as const,
+    detail: `Generated as ${describe(saved)}; current source is ${describe(live)}. ${differences}`.trim(),
   };
 }
 
@@ -213,7 +250,7 @@ export function RtpReportDetail({
   const enabledSections = sections.filter((section) => section.enabled).length;
   const latestArtifactGeneratedAt = artifacts[0]?.generated_at ?? report.generated_at;
   const writebackCurrent = artifactGenerationWritebackIsCurrent(artifacts[0]?.metadata_json, report.updated_at);
-  const packetFreshness = getReportPacketFreshness({
+  const timestampFreshness = getReportPacketFreshness({
     latestArtifactKind: report.latest_artifact_kind,
     generatedAt: latestArtifactGeneratedAt,
     generationWritebackCurrent: writebackCurrent,
@@ -229,10 +266,6 @@ export function RtpReportDetail({
         actionItems: [],
       }
     : null;
-  const releaseReviewSummary = buildRtpReleaseReviewSummary({
-    packetFreshnessLabel: packetFreshness.label,
-    publicReviewSummary: currentPublicReviewSummary,
-  });
   const grantsFollowThrough = resolveRtpFundingFollowThrough(
     currentContext.fundingSnapshot ?? generationContext.fundingSnapshot
   );
@@ -274,36 +307,9 @@ export function RtpReportDetail({
       generationContext.readyCommentCount,
       currentContext.readyCommentCount
     ),
-    generationContext.readinessLabel || currentContext.readinessLabel
-      ? {
-          label: "Readiness posture",
-          status:
-            generationContext.readinessLabel === currentContext.readinessLabel &&
-            generationContext.readinessReason === currentContext.readinessReason
-              ? ("unchanged" as const)
-              : ("updated" as const),
-          detail:
-            generationContext.readinessLabel === currentContext.readinessLabel &&
-            generationContext.readinessReason === currentContext.readinessReason
-              ? `Still ${currentContext.readinessLabel ?? generationContext.readinessLabel ?? "unknown"}.`
-              : `Generated as ${generationContext.readinessLabel ?? "unknown"}; current source is ${currentContext.readinessLabel ?? "unknown"}.`,
-        }
-      : null,
-    generationContext.workflowLabel || currentContext.workflowLabel
-      ? {
-          label: "Workflow posture",
-          status:
-            generationContext.workflowLabel === currentContext.workflowLabel &&
-            generationContext.workflowDetail === currentContext.workflowDetail
-              ? ("unchanged" as const)
-              : ("updated" as const),
-          detail:
-            generationContext.workflowLabel === currentContext.workflowLabel &&
-            generationContext.workflowDetail === currentContext.workflowDetail
-              ? `Still ${currentContext.workflowLabel ?? generationContext.workflowLabel ?? "unknown"}.`
-              : `Generated as ${generationContext.workflowLabel ?? "unknown"}; current source is ${currentContext.workflowLabel ?? "unknown"}.`,
-        }
-      : null,
+    compareCountMetric("Approved comments", generationContext.approvedCommentCount, currentContext.approvedCommentCount),
+    compareStatus("Readiness posture", generationContext.readinessLabel, currentContext.readinessLabel),
+    compareStatus("Workflow posture", generationContext.workflowLabel, currentContext.workflowLabel),
     // `enabledSectionKeys === null` is the live section list being UNKNOWN, not
     // empty: comparing a generated packet against it would report every section
     // as removed since generation.
@@ -316,85 +322,16 @@ export function RtpReportDetail({
             : ("updated" as const),
           detail: areKeySetsEqual(generationContext.enabledSectionKeys, currentContext.enabledSectionKeys)
             ? "Enabled section set still matches the packet artifact."
-            : `Generated with ${generationContext.enabledSectionKeys.length} sections; current source has ${currentContext.enabledSectionKeys.length}.`,
+            : `Generated with ${normalizeKeys(generationContext.enabledSectionKeys).map(titleize).join(", ") || "no sections"}. Current sections: ${normalizeKeys(currentContext.enabledSectionKeys).map(titleize).join(", ") || "none"}.`,
         }
       : null,
-    generationContext.presetStatusLabel || currentContext.presetStatusLabel
-      ? {
-          label: "Preset alignment",
-          status:
-            generationContext.presetStatusLabel === currentContext.presetStatusLabel &&
-            generationContext.presetLabel === currentContext.presetLabel
-              ? ("unchanged" as const)
-              : ("updated" as const),
-          detail:
-            generationContext.presetStatusLabel === currentContext.presetStatusLabel &&
-            generationContext.presetLabel === currentContext.presetLabel
-              ? generationContext.presetDetail ?? currentContext.presetDetail ?? "Preset alignment unchanged."
-              : `Generated as ${generationContext.presetStatusLabel ?? "unknown"}; current source is ${currentContext.presetStatusLabel ?? "unknown"}.`,
-        }
-      : null,
-    generationContext.publicReviewLabel || currentContext.publicReviewLabel
-      ? {
-          label: "Public review foundation",
-          status:
-            generationContext.publicReviewLabel === currentContext.publicReviewLabel &&
-            generationContext.publicReviewDetail === currentContext.publicReviewDetail &&
-            generationContext.pendingCommentCount === currentContext.pendingCommentCount &&
-            generationContext.readyCommentCount === currentContext.readyCommentCount
-              ? ("unchanged" as const)
-              : generationContext.pendingCommentCount !== currentContext.pendingCommentCount ||
-                  generationContext.readyCommentCount !== currentContext.readyCommentCount ||
-                  generationContext.cycleLevelCampaignCount !== currentContext.cycleLevelCampaignCount ||
-                  generationContext.chapterLevelCampaignCount !== currentContext.chapterLevelCampaignCount
-                ? ("count_changed" as const)
-                : ("updated" as const),
-          detail:
-            generationContext.publicReviewLabel === currentContext.publicReviewLabel &&
-            generationContext.publicReviewDetail === currentContext.publicReviewDetail &&
-            generationContext.pendingCommentCount === currentContext.pendingCommentCount &&
-            generationContext.readyCommentCount === currentContext.readyCommentCount
-              ? `Still ${currentContext.publicReviewLabel ?? generationContext.publicReviewLabel ?? "unknown"}.`
-              : `Generated as ${generationContext.publicReviewLabel ?? "unknown"} with ${generationContext.readyCommentCount ?? 0} ready and ${generationContext.pendingCommentCount ?? 0} pending comments; current source is ${currentContext.publicReviewLabel ?? "unknown"} with ${currentContext.readyCommentCount ?? 0} ready and ${currentContext.pendingCommentCount ?? 0} pending comments.`,
-        }
-      : null,
-    // Withheld outright when the LIVE funding snapshot is unknown while the
-    // generated one exists. This row is the fiscal claim on an RTP packet — gap
-    // projects, reimbursement posture, uncovered dollars — and a live snapshot
-    // built from four reads that failed describes a cycle with no money in it.
-    // Publishing that as drift tells a funder the awards went away.
-    currentContext.fundingSnapshot === null && generationContext.fundingSnapshot
-      ? null
-      : generationContext.fundingSnapshot || currentContext.fundingSnapshot
-      ? {
-          label: "Funding posture",
-          status:
-            generationContext.fundingSnapshot?.linkedProjectCount === currentContext.fundingSnapshot?.linkedProjectCount &&
-            generationContext.fundingSnapshot?.fundedProjectCount === currentContext.fundingSnapshot?.fundedProjectCount &&
-            generationContext.fundingSnapshot?.likelyCoveredProjectCount === currentContext.fundingSnapshot?.likelyCoveredProjectCount &&
-            generationContext.fundingSnapshot?.gapProjectCount === currentContext.fundingSnapshot?.gapProjectCount &&
-            generationContext.fundingSnapshot?.label === currentContext.fundingSnapshot?.label &&
-            generationContext.fundingSnapshot?.reimbursementLabel === currentContext.fundingSnapshot?.reimbursementLabel &&
-            generationContext.fundingSnapshot?.unfundedAfterLikelyAmount === currentContext.fundingSnapshot?.unfundedAfterLikelyAmount &&
-            generationContext.fundingSnapshot?.outstandingReimbursementAmount === currentContext.fundingSnapshot?.outstandingReimbursementAmount
-              ? ("unchanged" as const)
-              : generationContext.fundingSnapshot?.linkedProjectCount !== currentContext.fundingSnapshot?.linkedProjectCount ||
-                  generationContext.fundingSnapshot?.fundedProjectCount !== currentContext.fundingSnapshot?.fundedProjectCount ||
-                  generationContext.fundingSnapshot?.likelyCoveredProjectCount !== currentContext.fundingSnapshot?.likelyCoveredProjectCount ||
-                  generationContext.fundingSnapshot?.gapProjectCount !== currentContext.fundingSnapshot?.gapProjectCount
-                ? ("count_changed" as const)
-                : ("updated" as const),
-          detail:
-            generationContext.fundingSnapshot && currentContext.fundingSnapshot
-              ? generationContext.fundingSnapshot.label === currentContext.fundingSnapshot.label &&
-                generationContext.fundingSnapshot.reimbursementLabel === currentContext.fundingSnapshot.reimbursementLabel &&
-                generationContext.fundingSnapshot.gapProjectCount === currentContext.fundingSnapshot.gapProjectCount &&
-                generationContext.fundingSnapshot.outstandingReimbursementAmount === currentContext.fundingSnapshot.outstandingReimbursementAmount
-                ? `Still ${currentContext.fundingSnapshot.label}. ${currentContext.fundingSnapshot.reimbursementLabel}.`
-                : `Generated as ${generationContext.fundingSnapshot.label} with ${generationContext.fundingSnapshot.gapProjectCount} gap project${generationContext.fundingSnapshot.gapProjectCount === 1 ? "" : "s"}; current source is ${currentContext.fundingSnapshot.label} with ${currentContext.fundingSnapshot.gapProjectCount} gap project${currentContext.fundingSnapshot.gapProjectCount === 1 ? "" : "s"}. Reimbursement shifted from ${generationContext.fundingSnapshot.reimbursementLabel} to ${currentContext.fundingSnapshot.reimbursementLabel}.`
-              : "Funding posture was not captured on both sides of the RTP packet comparison yet.",
-        }
-      : null,
+    compareStatus(
+      "Preset alignment",
+      [generationContext.presetLabel, generationContext.presetStatusLabel].filter(Boolean).join(" · "),
+      [currentContext.presetLabel, currentContext.presetStatusLabel].filter(Boolean).join(" · ")
+    ),
+    compareStatus("Public review foundation", generationContext.publicReviewLabel, currentContext.publicReviewLabel),
+    compareFunding(generationContext.fundingSnapshot, currentContext.fundingSnapshot),
   ].filter(
     (
       item
@@ -405,6 +342,14 @@ export function RtpReportDetail({
     } => Boolean(item)
   );
   const changedDriftItems = driftItems.filter((item) => item.status !== "unchanged");
+  const packetFreshness = timestampFreshness.label === PACKET_FRESHNESS_LABELS.CURRENT && changedDriftItems.length
+    ? { label: PACKET_FRESHNESS_LABELS.REFRESH_RECOMMENDED, tone: "warning" as const,
+        detail: "Source records differ from the generated packet. Review the changes below before using it." }
+    : timestampFreshness;
+  const releaseReviewSummary = buildRtpReleaseReviewSummary({
+    packetFreshnessLabel: packetFreshness.label,
+    publicReviewSummary: currentPublicReviewSummary,
+  });
 
   return (
     <section className="module-page grid-cols-1">
@@ -459,6 +404,7 @@ export function RtpReportDetail({
         <div className="space-y-6">
           <div id="report-controls">
           {canWrite ? <ReportDetailControls
+            timeZone={timeZone}
             report={{
               id: report.id,
               title: report.title,

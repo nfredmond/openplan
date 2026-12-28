@@ -104,9 +104,9 @@ describe("RtpReportDetail", () => {
           generatedAt: "2026-03-28T18:00:00.000Z",
           enabledSectionKeys: ["project_pipeline"],
           readinessLabel: "Ready",
-          readinessReason: "Packet is aligned.",
+          readinessReason: "Earlier readiness wording.",
           workflowLabel: "On track",
-          workflowDetail: "All source sections are captured.",
+          workflowDetail: "Older wording for the same status.",
           chapterCount: 8,
           chapterCompleteCount: 8,
           chapterReadyForReviewCount: 8,
@@ -118,7 +118,7 @@ describe("RtpReportDetail", () => {
           presetDetail: null,
           fundingSnapshot: null,
           publicReviewLabel: "Comment-response foundation ready",
-          publicReviewDetail: "2 approved comments are ready for packet handoff and the current RTP packet is in place for review closure.",
+          publicReviewDetail: "Earlier public review wording.",
           publicReviewTone: "success",
           cycleLevelCampaignCount: 1,
           chapterLevelCampaignCount: 0,
@@ -174,6 +174,7 @@ describe("RtpReportDetail", () => {
     expect(screen.queryByText("Synthetic packet preview")).not.toBeInTheDocument();
 
 
+    expect(screen.getByText("No source drift detected")).toBeInTheDocument();
     expect(screen.getAllByText("Packet current").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Release review ready").length).toBeGreaterThan(0);
     expect(screen.getByText(/Next operator move: Open release review\./i)).toBeInTheDocument();
@@ -290,6 +291,8 @@ describe("RtpReportDetail", () => {
       />
     );
 
+    expect(screen.queryByText("Packet current")).not.toBeInTheDocument();
+    expect(screen.getAllByText("Refresh recommended").length).toBeGreaterThan(0);
     expect(screen.getByText("Grant actions")).toBeInTheDocument();
     expect(screen.getAllByText("Public review active").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Review loop still open").length).toBeGreaterThan(0);
