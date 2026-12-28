@@ -96,7 +96,8 @@ export interface CensusTractData {
  *                             the corridor touches, each counted whole.
  * - `unclipped_county_fallback` — both lookups failed or were refused, so figures
  *                             cover the WHOLE overlapping county set.
- * - `empty`                 — no resolvable geography or no ACS data; figures are zero.
+ * - `empty`                 — no resolvable geography, or a county's ACS read did not
+ *                             come back (`countiesNotRead`); figures are zero.
  */
 export type CensusClipStatus = "clipped" | "touching_tracts" | "unclipped_county_fallback" | "empty";
 
@@ -116,6 +117,22 @@ export interface CensusClipProvenance {
   countyTracts: number;
   /** Number of counties the corridor bbox overlaps. */
   counties: number;
+  /**
+   * Counties whose census read did not come back. Set only when there are any,
+   * and then the status is `empty`: figures from the other counties are withheld
+   * because they would be a short total standing in for the whole one.
+   */
+  countiesNotRead?: number;
+}
+
+/** What a reader is told when a county's census read did not come back. Null when all did. */
+export function censusIncompleteNote(clip: CensusClipProvenance): string | null {
+  const notRead = clip.countiesNotRead ?? 0;
+  if (notRead === 0) return null;
+  return (
+    `The census read did not finish for ${notRead} of ${clip.counties} ` +
+    `${clip.counties === 1 ? "county" : "counties"} here, so census figures are withheld. Run the analysis again.`
+  );
 }
 
 /**
@@ -247,7 +264,10 @@ export function censusUniverseUnavailableNote(
 ): string | null {
   if (census.measured[universe]) return null;
   if (!census.measured.tracts) {
-    return "No census tract data was returned for this study area, so nothing here was measured.";
+    return (
+      censusIncompleteNote(census.clip) ??
+      "No census tract data was returned for this study area, so nothing here was measured."
+    );
   }
   switch (universe) {
     case "population":
@@ -422,6 +442,89 @@ async function resolveCountiesFromBbox(bbox: BBox): Promise<Array<{ state: strin
 }
 
 /**
+ * One county's tracts, or null when the read did not come back. Every county
+ * has a tract, so a header with no rows is not an answer either.
+ */
+async function fetchAcsForCounty({
+  state,
+  county,
+}: {
+  state: string;
+  county: string;
+}): Promise<CensusTractData[] | null> {
+  const url = withCensusApiKey(
+    `${CENSUS_BASE}/${ACS_YEAR}/${ACS_DATASET}?get=NAME,${VARIABLES}` +
+      `&for=tract:*&in=state:${state}%20county:${county}`
+  );
+
+  const rows = await fetchJsonWithRetry<string[][]>(url, undefined, {
+    timeoutMs: 14000,
+    retries: 1,
+    cacheTtlMs: 6 * 60 * 60 * 1000,
+    cacheKey: `acs:${ACS_YEAR}:${state}:${county}`,
+  });
+
+  if (!Array.isArray(rows) || rows.length < 2) {
+    return null;
+  }
+
+  const header = rows[0];
+  const colIndex = (name: string) => header.indexOf(name);
+
+  return rows.slice(1).map((row) => {
+    const num = (col: string): number => {
+      const val = parseInt(row[colIndex(col)], 10);
+      return isNaN(val) || val < 0 ? 0 : val;
+    };
+    const numOrNull = (col: string): number | null => {
+      const val = parseInt(row[colIndex(col)], 10);
+      return isNaN(val) || val < 0 ? null : val;
+    };
+
+    const totalPop = num("B01003_001E");
+    const totalPopRace = num("B03002_001E");
+    const whiteNonHisp = num("B03002_003E");
+    const povertyTotal = num("B17001_001E");
+    const belowPoverty = num("B17001_002E");
+    const zeroVehOwner = num("B25044_003E");
+    const zeroVehRenter = num("B25044_010E");
+    const totalHH = num("B25044_001E");
+
+    const stFips = row[colIndex("state")];
+    const coFips = row[colIndex("county")];
+    const trFips = row[colIndex("tract")];
+
+    return {
+      geoid: `${stFips}${coFips}${trFips}`,
+      state: stFips,
+      county: coFips,
+      tract: trFips,
+      population: totalPop,
+      medianIncome: numOrNull("B19013_001E"),
+      totalCommuters: num("B08301_001E"),
+      transitCommuters: num("B08301_010E"),
+      walkCommuters: num("B08301_019E"),
+      bikeCommuters: num("B08301_018E"),
+      wfhCommuters: num("B08301_021E"),
+      zeroVehicleHouseholds: zeroVehOwner + zeroVehRenter,
+      totalHouseholds: totalHH,
+      pctMinority: totalPopRace > 0 ? Math.round(((totalPopRace - whiteNonHisp) / totalPopRace) * 1000) / 10 : 0,
+      pctBelowPoverty: povertyTotal > 0 ? Math.round((belowPoverty / povertyTotal) * 1000) / 10 : 0,
+      popWhiteNonHispanic: whiteNonHisp,
+      popBelowPoverty: belowPoverty,
+      povertyUniverse: povertyTotal,
+      raceUniverse: totalPopRace,
+      overlayAvailability: {
+        pctMinority: totalPopRace > 0 && numOrNull("B03002_003E") !== null,
+        pctBelowPoverty: povertyTotal > 0 && numOrNull("B17001_002E") !== null,
+        zeroVehiclePct: totalHH > 0 && numOrNull("B25044_003E") !== null && numOrNull("B25044_010E") !== null,
+        transitCommutePct: num("B08301_001E") > 0 && numOrNull("B08301_010E") !== null,
+      },
+    } satisfies CensusTractData;
+  });
+}
+
+/**
  * Fetch ACS data for all tracts in the given counties.
  *
  * Exported so census-tract ingestion reuses the exact same national ACS query
@@ -430,82 +533,7 @@ async function resolveCountiesFromBbox(bbox: BBox): Promise<Array<{ state: strin
 export async function fetchAcsForCounties(
   counties: Array<{ state: string; county: string }>
 ): Promise<CensusTractData[]> {
-  const countyResults = await Promise.all(
-    counties.map(async ({ state, county }) => {
-      const url = withCensusApiKey(
-        `${CENSUS_BASE}/${ACS_YEAR}/${ACS_DATASET}?get=NAME,${VARIABLES}` +
-          `&for=tract:*&in=state:${state}%20county:${county}`
-      );
-
-      const rows = await fetchJsonWithRetry<string[][]>(url, undefined, {
-        timeoutMs: 14000,
-        retries: 1,
-        cacheTtlMs: 6 * 60 * 60 * 1000,
-        cacheKey: `acs:${ACS_YEAR}:${state}:${county}`,
-      });
-
-      if (!rows || rows.length < 2) {
-        return [] as CensusTractData[];
-      }
-
-      const header = rows[0];
-      const colIndex = (name: string) => header.indexOf(name);
-
-      return rows.slice(1).map((row) => {
-        const num = (col: string): number => {
-          const val = parseInt(row[colIndex(col)], 10);
-          return isNaN(val) || val < 0 ? 0 : val;
-        };
-        const numOrNull = (col: string): number | null => {
-          const val = parseInt(row[colIndex(col)], 10);
-          return isNaN(val) || val < 0 ? null : val;
-        };
-
-        const totalPop = num("B01003_001E");
-        const totalPopRace = num("B03002_001E");
-        const whiteNonHisp = num("B03002_003E");
-        const povertyTotal = num("B17001_001E");
-        const belowPoverty = num("B17001_002E");
-        const zeroVehOwner = num("B25044_003E");
-        const zeroVehRenter = num("B25044_010E");
-        const totalHH = num("B25044_001E");
-
-        const stFips = row[colIndex("state")];
-        const coFips = row[colIndex("county")];
-        const trFips = row[colIndex("tract")];
-
-        return {
-          geoid: `${stFips}${coFips}${trFips}`,
-          state: stFips,
-          county: coFips,
-          tract: trFips,
-          population: totalPop,
-          medianIncome: numOrNull("B19013_001E"),
-          totalCommuters: num("B08301_001E"),
-          transitCommuters: num("B08301_010E"),
-          walkCommuters: num("B08301_019E"),
-          bikeCommuters: num("B08301_018E"),
-          wfhCommuters: num("B08301_021E"),
-          zeroVehicleHouseholds: zeroVehOwner + zeroVehRenter,
-          totalHouseholds: totalHH,
-          pctMinority: totalPopRace > 0 ? Math.round(((totalPopRace - whiteNonHisp) / totalPopRace) * 1000) / 10 : 0,
-          pctBelowPoverty: povertyTotal > 0 ? Math.round((belowPoverty / povertyTotal) * 1000) / 10 : 0,
-          popWhiteNonHispanic: whiteNonHisp,
-          popBelowPoverty: belowPoverty,
-          povertyUniverse: povertyTotal,
-          raceUniverse: totalPopRace,
-          overlayAvailability: {
-            pctMinority: totalPopRace > 0 && numOrNull("B03002_003E") !== null,
-            pctBelowPoverty: povertyTotal > 0 && numOrNull("B17001_002E") !== null,
-            zeroVehiclePct: totalHH > 0 && numOrNull("B25044_003E") !== null && numOrNull("B25044_010E") !== null,
-            transitCommutePct: num("B08301_001E") > 0 && numOrNull("B08301_010E") !== null,
-          },
-        } satisfies CensusTractData;
-      });
-    })
-  );
-
-  return countyResults.flat();
+  return (await Promise.all(counties.map(fetchAcsForCounty))).flatMap((tracts) => tracts ?? []);
 }
 
 /**
@@ -763,7 +791,8 @@ async function fetchTouchingTractGeoids(
  * is corridor-honest — not whole counties. When no center point falls inside
  * (a road-width corridor) or that lookup failed, it keeps the tracts the corridor
  * touches instead. Falls back to the unclipped set only when that second lookup
- * also fails or is refused, so a run never errors.
+ * also fails or is refused, so a run never errors. When any county's figures did
+ * not come back, it reports none at all: see `censusIncompleteNote`.
  */
 export async function fetchCensusForCorridor(
   corridorGeojson: { type: string; coordinates: number[][][] | number[][][][] }
@@ -779,73 +808,84 @@ export async function fetchCensusForCorridor(
     return summarizeCensusTracts([]);
   }
 
-  const [tracts, clipGeoids] = await Promise.all([
-    fetchAcsForCounties(counties),
+  // Each county's tracts, or null when its read did not come back.
+  const acsByCounty = new Map<string, CensusTractData[] | null>();
+  const readCounties = async (keys: string[]) => {
+    const reads = await Promise.all(
+      keys.map((key) => fetchAcsForCounty({ state: key.slice(0, 2), county: key.slice(2, 5) }))
+    );
+    keys.forEach((key, index) => acsByCounty.set(key, reads[index]));
+  };
+  const countyTracts = () =>
+    Array.from(
+      new Map(
+        Array.from(acsByCounty.values())
+          .flatMap((tracts) => tracts ?? [])
+          .map((tract) => [tract.geoid, tract])
+      ).values()
+    );
+  // The tracts among `geoids` that have figures. The corner and center points
+  // can miss a county the corridor crosses, so any such county is read first.
+  const tractsAmong = async (geoids: Set<string> | null) => {
+    if (!geoids || geoids.size === 0) return [];
+    await readCounties(
+      Array.from(new Set(Array.from(geoids, (geoid) => geoid.slice(0, 5)))).filter((key) => !acsByCounty.has(key))
+    );
+    return countyTracts().filter((tract) => geoids.has(tract.geoid));
+  };
+
+  const [, clipGeoids] = await Promise.all([
+    readCounties(counties.map(({ state, county }) => `${state}${county}`)),
     fetchCorridorTractGeoids(corridorGeojson, bbox),
   ]);
-
-  let dedupedTracts = Array.from(
-    new Map(tracts.map((tract) => [tract.geoid, tract])).values()
-  );
 
   // Tracts whose TIGER centroid falls inside the drawn corridor. Empty when the
   // clip was unavailable (TIGERweb hiccup → clipGeoids null) OR matched nothing
   // (a corridor smaller than any tract centroid, or a GEOID mismatch).
-  const corridorTracts =
-    clipGeoids && clipGeoids.size > 0
-      ? dedupedTracts.filter((tract) => clipGeoids.has(tract.geoid))
-      : [];
+  const corridorTracts = await tractsAmong(clipGeoids);
   const isClipped = corridorTracts.length > 0;
 
   // No center point inside: keep the tracts the corridor touches. A road-width
   // corridor holds no block group center point, and the county set is the wrong
   // answer for a road study.
   let touchingTracts: CensusTractData[] = [];
-  let countyCount = counties.length;
   if (!isClipped) {
     const touchingGeoids = await fetchTouchingTractGeoids(corridorGeojson);
-    if (touchingGeoids && touchingGeoids.size > 0) {
-      // The corner and center points can miss a county the corridor crosses.
-      const known = new Set(counties.map(({ state, county }) => `${state}${county}`));
-      const missedCounties = Array.from(
-        new Set(Array.from(touchingGeoids, (geoid) => geoid.slice(0, 5)))
-      )
-        .filter((key) => !known.has(key))
-        .map((key) => ({ state: key.slice(0, 2), county: key.slice(2, 5) }));
-      if (missedCounties.length > 0) {
-        const more = await fetchAcsForCounties(missedCounties);
-        dedupedTracts = Array.from(
-          new Map([...dedupedTracts, ...more].map((tract) => [tract.geoid, tract])).values()
-        );
-        countyCount += missedCounties.length;
-      }
-      const matched = dedupedTracts.filter((tract) => touchingGeoids.has(tract.geoid));
-      // Every touched tract must have its figures. A partial set would be a
-      // total that is short without saying so, so it takes the county fallback.
-      if (matched.length === touchingGeoids.size) {
-        touchingTracts = matched;
-      }
+    const matched = await tractsAmong(touchingGeoids);
+    // Every touched tract must have its figures. A partial set would be a
+    // total that is short without saying so, so it takes the county fallback.
+    if (touchingGeoids && matched.length === touchingGeoids.size) {
+      touchingTracts = matched;
     }
   }
+
+  // A county whose read did not come back leaves every total short, whichever
+  // set is kept. Withhold them all and say why, so no screen, report or file
+  // can show the counties that answered as the whole study area.
+  const countiesNotRead = Array.from(acsByCounty.values()).filter((tracts) => tracts === null).length;
+  if (countiesNotRead > 0) {
+    return summarizeCensusTracts([], {
+      status: "empty",
+      corridorTracts: 0,
+      countyTracts: 0,
+      counties: acsByCounty.size,
+      countiesNotRead,
+    });
+  }
+
+  const allTracts = countyTracts();
   const isTouching = touchingTracts.length > 0;
 
   // Keep the county set when both lookups yield nothing so a run never errors —
   // but record that fallback honestly so downstream disclosure can say the
   // figures cover the whole county, not the corridor. Never present a fallback
   // as a clip.
-  const resultTracts = isClipped ? corridorTracts : isTouching ? touchingTracts : dedupedTracts;
+  const resultTracts = isClipped ? corridorTracts : isTouching ? touchingTracts : allTracts;
   const clip: CensusClipProvenance = {
-    status:
-      dedupedTracts.length === 0
-        ? "empty"
-        : isClipped
-          ? "clipped"
-          : isTouching
-            ? "touching_tracts"
-            : "unclipped_county_fallback",
+    status: isClipped ? "clipped" : isTouching ? "touching_tracts" : "unclipped_county_fallback",
     corridorTracts: isClipped ? corridorTracts.length : touchingTracts.length,
-    countyTracts: dedupedTracts.length,
-    counties: countyCount,
+    countyTracts: allTracts.length,
+    counties: acsByCounty.size,
   };
 
   return summarizeCensusTracts(resultTracts, clip);

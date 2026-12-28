@@ -9,6 +9,8 @@ vi.mock("@/lib/data-sources/http", () => ({
 import {
   CENSUS_TOUCHING_TRACTS_NOTE,
   TOUCHING_TRACT_MAX_VERTICES,
+  censusIncompleteNote,
+  censusUniverseUnavailableNote,
   fetchCensusForCorridor,
 } from "@/lib/data-sources/census";
 
@@ -47,15 +49,25 @@ const ACS_ROWS = [
 
 // The second lookup is the only POST this module sends: which block groups
 // touch the corridor's outline. `touchingResponse` answers it; the first lookup
-// (center points in the rectangle) gets `tigerResponse`.
-function routeFetch(tigerResponse: unknown, touchingResponse: unknown = null) {
+// (center points in the rectangle) gets `tigerResponse`. `nextCountyAcs` is what
+// the neighboring county's figures read returns, and null is a read that failed.
+// `northCornersFips` puts the rectangle's two north corners in another county.
+function routeFetch(
+  tigerResponse: unknown,
+  touchingResponse: unknown = null,
+  nextCountyAcs: unknown = NEXT_COUNTY_ACS_ROWS,
+  northCornersFips = "061130001001000"
+) {
   fetchJsonWithRetryMock.mockImplementation((url: string, init?: RequestInit) => {
-    if (url.includes("geo.fcc.gov")) return Promise.resolve({ Block: { FIPS: "061130001001000" } });
+    if (url.includes("geo.fcc.gov")) {
+      const north = url.includes("latitude=38.58") || url.includes("latitude=38.5511");
+      return Promise.resolve({ Block: { FIPS: north ? northCornersFips : "061130001001000" } });
+    }
     if (url.includes("tigerweb.geo.census.gov")) {
       return Promise.resolve(init?.method === "POST" ? touchingResponse : tigerResponse);
     }
     if (url.includes("api.census.gov")) {
-      return Promise.resolve(url.includes("county:067") ? NEXT_COUNTY_ACS_ROWS : ACS_ROWS);
+      return Promise.resolve(url.includes("county:067") ? nextCountyAcs : ACS_ROWS);
     }
     return Promise.resolve(null);
   });
@@ -127,6 +139,37 @@ describe("fetchCensusForCorridor — corridor clip", () => {
       countyTracts: 3,
       counties: 1,
     });
+  });
+
+  it("reads a county the corner points missed when a center point inside is in it", async () => {
+    routeFetch({
+      features: [
+        ...TIGER_FEATURES.features,
+        { attributes: { GEOID: "060670099001", CENTLAT: "+38.55", CENTLON: "-121.79" } },
+      ],
+    });
+    const summary = await fetchCensusForCorridor(TRIANGLE);
+
+    expect(summary.tracts.map((t) => t.geoid).sort()).toEqual(["06067009900", "06113000100", "06113000200"]);
+    expect(summary.totalPopulation).toBe(3500);
+    expect(summary.clip).toEqual({ status: "clipped", corridorTracts: 3, countyTracts: 5, counties: 2 });
+  });
+
+  it("withholds a clip when the county of a center point inside was not read", async () => {
+    routeFetch(
+      {
+        features: [
+          ...TIGER_FEATURES.features,
+          { attributes: { GEOID: "060670099001", CENTLAT: "+38.55", CENTLON: "-121.79" } },
+        ],
+      },
+      null,
+      null
+    );
+    const summary = await fetchCensusForCorridor(TRIANGLE);
+
+    expect(summary.tracts).toEqual([]);
+    expect(summary.clip).toMatchObject({ status: "empty", counties: 2, countiesNotRead: 1 });
   });
 
   it("falls back to the unclipped county set when TIGERweb fails (never errors a run)", async () => {
@@ -294,6 +337,70 @@ describe("fetchCensusForCorridor, a corridor too narrow to hold a center point",
     expect(summary.clip.status).toBe("unclipped_county_fallback");
     expect(summary.clip.corridorTracts).toBe(0);
     expect(summary.totalPopulation).toBe(6000);
+  });
+
+  it("withholds every figure when a newly found county's read fails", async () => {
+    // The strip touches a tract in each of two counties. The second county's
+    // figures never arrive, so the first county alone would be a short total.
+    routeFetch(
+      NO_CENTER_INSIDE,
+      { features: [{ attributes: { GEOID: "061130001001" } }, { attributes: { GEOID: "060670099001" } }] },
+      null
+    );
+    const summary = await fetchCensusForCorridor(NARROW_CORRIDOR);
+
+    expect(summary.tracts).toEqual([]);
+    expect(summary.totalPopulation).toBe(0);
+    expect(summary.measured.tracts).toBe(false);
+    expect(summary.clip).toEqual({
+      status: "empty",
+      corridorTracts: 0,
+      countyTracts: 0,
+      counties: 2,
+      countiesNotRead: 1,
+    });
+    const note =
+      "The census read did not finish for 1 of 2 counties here, so census figures are withheld. Run the analysis again.";
+    expect(censusIncompleteNote(summary.clip)).toBe(note);
+    expect(censusUniverseUnavailableNote(summary, "population")).toBe(note);
+  });
+
+  it("treats a header with no rows as a county that was not read", async () => {
+    routeFetch(
+      NO_CENTER_INSIDE,
+      { features: [{ attributes: { GEOID: "061130001001" } }, { attributes: { GEOID: "060670099001" } }] },
+      [NEXT_COUNTY_ACS_ROWS[0]]
+    );
+    const summary = await fetchCensusForCorridor(NARROW_CORRIDOR);
+
+    expect(summary.tracts).toEqual([]);
+    expect(summary.clip.countiesNotRead).toBe(1);
+  });
+
+  it("withholds the county fallback when one of its counties was not read", async () => {
+    // Two corner points sit in the next county, its read fails, and both
+    // lookups fail too. One county's tracts are not the whole county set.
+    const down = { error: { message: "TIGERweb down" } };
+    routeFetch(down, down, null, "060670099001000");
+    const summary = await fetchCensusForCorridor(NARROW_CORRIDOR);
+
+    expect(summary.tracts).toEqual([]);
+    expect(summary.clip).toMatchObject({ status: "empty", counties: 2, countiesNotRead: 1 });
+  });
+
+  it("says nothing about unread counties when every county answered", async () => {
+    const down = { error: { message: "TIGERweb down" } };
+    routeFetch(down, down, NEXT_COUNTY_ACS_ROWS, "060670099001000");
+    const summary = await fetchCensusForCorridor(NARROW_CORRIDOR);
+
+    expect(summary.clip).toEqual({
+      status: "unclipped_county_fallback",
+      corridorTracts: 0,
+      countyTracts: 5,
+      counties: 2,
+    });
+    expect(summary.totalPopulation).toBe(7200);
+    expect(censusIncompleteNote(summary.clip)).toBeNull();
   });
 
   it("does not ask the second question when a center point is inside", async () => {

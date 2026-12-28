@@ -654,6 +654,24 @@ describe("/api/analysis records the transit measurement on the run", () => {
     expect(String(census.note)).toContain("whole overlapping county set (12 tracts across 1 county)");
   });
 
+  it("says a county's census read did not finish, in the summary and on the snapshot", async () => {
+    fetchCensusForCorridorMock.mockResolvedValue({
+      ...CENSUS_FIXTURE,
+      totalPopulation: 0,
+      clip: { status: "empty" as const, corridorTracts: 0, countyTracts: 0, counties: 2, countiesNotRead: 1 },
+      measured: { tracts: false, population: false, commuteMode: false, vehicleAccess: false, income: false },
+    });
+    const metrics = await persistedMetrics(TRANSIT_FIXTURE);
+    const summary = (runsInsertMock.mock.calls[0][0] as { summary_text: string }).summary_text;
+    const census = (metrics.sourceSnapshots as Record<string, unknown>).census as Record<string, unknown>;
+
+    const sentence =
+      "The census read did not finish for 1 of 2 counties here, so census figures are withheld. Run the analysis again.";
+    expect(summary).toContain(`**Demographics:** Not measured. ${sentence}`);
+    expect(summary).toContain("population: not measured");
+    expect(census.note).toBe(sentence);
+  });
+
   it("keeps the corridor scale and neither notice for a corridor with center points inside", async () => {
     const metrics = await persistedMetrics(TRANSIT_FIXTURE);
     const summary = (runsInsertMock.mock.calls[0][0] as { summary_text: string }).summary_text;
