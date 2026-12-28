@@ -76,7 +76,7 @@ function pageMatchRank(command: AppNavPaletteCommand, query: string): number | n
     if (!hidden.some((hiddenWord) => hiddenWord.startsWith(word))) return null;
     inName = false;
   }
-  return inName ? recordMatchRank(command.label, query, words) : PAGE_KEYWORD_RANK;
+  return inName ? recordMatchRank(command.label, query) : PAGE_KEYWORD_RANK;
 }
 
 /**
