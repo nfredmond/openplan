@@ -600,7 +600,15 @@ describe("the document a board reads", () => {
       })),
       lines: [], projects: [],
     });
-    const html = render({ fiscalConstraint });
+    // A calculated figure with cents, as the escalated totals have.
+    const html = render({
+      fiscalConstraint: {
+        ...fiscalConstraint,
+        bands: fiscalConstraint.bands.map((band, index) => (index === 0 ? { ...band, revenue: 130477318.38 } : band)),
+      },
+    });
+    expect(html).toContain("<td>$130,477,318</td>");
+    expect(html).not.toContain("318.38");
     expect(html).toMatch(/<div class="financial-table-wrap" role="region" aria-label="[^"]+" tabindex="0"><table class="financial-table">/);
     expect(html).toContain('Near term <span class="period-years">(2027–2030)</span>');
     expect(html).toMatch(/\.financial-table-wrap \{ overflow-x: auto/);
