@@ -255,14 +255,15 @@ describe("buildRtpExportHtml", () => {
     });
 
     expect(html).toContain("Funding source context");
-    expect(html).toContain("Captured during packet generation");
+    expect(html).not.toContain("Review source context and funding-source criteria");
+    expect(html).not.toContain("1 linked project funding scan needs operator review");
     expect(html).toContain("Partially funded");
     expect(html).toContain("$500,000");
     expect(html).toContain("$250,000");
     expect(html).toContain("SR-49 safety package");
-    expect(html).toContain("Funding profile needs operator review");
-    expect(html).toContain("Operator-review caveat");
-    expect(html).toContain("not legal compliance automation, award prediction, or autonomous approval");
+    expect(html).toContain("Funding details need review");
+    expect(html).toContain("The agency must review these figures");
+    expect(html).toContain("do not establish legal compliance, predict awards or authorize spending");
     expect(html).not.toMatch(/grant-award/i);
     expect(html).not.toMatch(/legal (?:sign-off|approval|determination) (?:is|was) (?:ready|complete|granted)/i);
     expect(html).not.toMatch(/autonomous (?:approval|planning|decision) (?:is|was) (?:ready|complete|granted)/i);
@@ -312,6 +313,8 @@ describe("buildRtpExportHtml", () => {
       options: { titleSuffix: "OpenPlan RTP Packet" },
     });
 
+    expect(html).not.toContain("No editorial guidance");
+    expect(html).not.toContain("Chapter campaigns");
     expect(html).toMatch(/<style>[\s\S]*\.chapter-markdown\s*\{/);
     expect(html).toMatch(/<style>[\s\S]*\.chapter-markdown-table-wrap\s*\{/);
     expect(html).toContain('<div class="chapter-markdown-table-wrap">');

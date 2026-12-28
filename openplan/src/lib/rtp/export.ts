@@ -66,7 +66,7 @@ export type RtpExportChapter = {
   section_type: string;
   status: string;
   summary: string | null;
-  guidance: string | null;
+  guidance?: string | null;
   content_markdown: string | null;
   sort_order: number;
 };
@@ -364,14 +364,14 @@ function describeRtpExportComposition(
   const excluded = DEFAULT_RTP_EXPORT_SECTION_KEYS.filter((key) => !enabledSectionKeys.includes(key));
 
   if (composition === "whole_plan") {
-    return "Composed as a whole-plan export: every section of the plan is included, with no report-specific section selection applied.";
+    return "This whole-plan export includes all sections.";
   }
 
   if (excluded.length === 0) {
-    return "Composed from this report's own section selection; every section of the plan is included.";
+    return "This report’s own section selection includes all sections.";
   }
 
-  return `Composed from this report's own section selection. ${excluded.length} of ${DEFAULT_RTP_EXPORT_SECTION_KEYS.length} sections are excluded from this document and say nothing here: ${excluded
+  return `This report has its own section selection. ${excluded.length} of ${DEFAULT_RTP_EXPORT_SECTION_KEYS.length} sections are excluded from this document: ${excluded
     .map((key) => titleizeRtpValue(key))
     .join(", ")}.`;
 }
@@ -499,14 +499,18 @@ function fundingSourceContextMarkup(input: {
   // the portfolio section ended without saying whether the plan's money had
   // been looked at at all. The three branches below each state their own gap.
 
-  const caveat =
-    readiness?.operatorReviewCaveat ??
-    "Operator review required. This funding/source-context scan supports planning packet review only; it is not legal compliance automation, award prediction, or autonomous approval.";
+  const fundingStatus = {
+    ready: "Funding information recorded",
+    attention: "Funding details need review",
+    blocked: "Unresolved funding issues",
+    not_started: "Funding review has not started",
+    unknown: "Funding status unknown",
+  };
 
   return `
     <div class="card funding-source-context" style="margin-top:12px;">
       <h3>Funding source context</h3>
-      <p class="muted">Captured during packet generation so RTP funding language can be reviewed against the project funding basis used for this artifact.</p>
+      <p class="muted">Project funding records as of the date of this report.</p>
       ${
         fundingSnapshot
           ? `<div class="grid">
@@ -519,11 +523,8 @@ function fundingSourceContextMarkup(input: {
       }
       ${
         readiness
-          ? `<p><strong>${esc(readiness.label)}:</strong> ${esc(readiness.detail)}</p>
-             <p class="muted">${esc(
-               `${readiness.readyProjectScanCount} ready · ${readiness.attentionProjectScanCount} attention · ${readiness.blockedProjectScanCount} blocked project scans; ${readiness.modelingEvidenceCount} modeling evidence item(s); ${readiness.engagementReadyForHandoffCount} engagement item(s) ready for handoff.`
-             )}</p>`
-          : '<p class="muted">No funding source-context readiness was captured when this document was generated, so nothing here says whether the funding basis is fit for outside use.</p>'
+          ? `<p>Project funding records with issues needing review: ${readiness.attentionProjectScanCount}. Incomplete or blocked: ${readiness.blockedProjectScanCount}.</p>`
+          : '<p class="muted">No funding review was recorded.</p>'
       }
       ${
         fundingProfileScans.length > 0
@@ -532,14 +533,14 @@ function fundingSourceContextMarkup(input: {
                 (item) =>
                   `<li><strong>${esc(item.projectName ?? "Linked project")}</strong> · ${esc(
                     formatRtpPortfolioRoleLabel(item.portfolioRole ?? "candidate")
-                  )} · ${esc(item.scan.label)}<br/><span class="muted">${esc(item.scan.nextAction)}</span><br/><span class="muted">Latest funding source update: ${esc(
+                  )} · ${esc(fundingStatus[item.scan.status] ?? fundingStatus.unknown)}<br/><span class="muted">Latest funding source update: ${esc(
                     formatRtpExportMoment(item.latestFundingSourceUpdatedAt, input.calendar)
                   )}</span></li>`
               )
               .join("")}</ul>`
-          : '<p class="muted">No linked-project funding scans were captured.</p>'
+          : '<p class="muted">No project funding reviews were recorded.</p>'
       }
-      <p class="muted"><strong>Operator-review caveat:</strong> ${esc(caveat)}</p>
+      <p class="muted">The agency must review these figures. They do not establish legal compliance, predict awards or authorize spending.</p>
     </div>`;
 }
 
@@ -642,18 +643,6 @@ export type RtpExportHtmlInput = RtpExportSubject & { options?: Partial<RtpExpor
 
 export function buildRtpExportHtml(input: RtpExportHtmlInput): string {
   const { cycle, chapters, linkedProjects, campaigns, priorityCriteria, options } = input;
-  const campaignsByChapter = new Map<string, RtpExportCampaign[]>();
-  const cycleCampaigns: RtpExportCampaign[] = [];
-  for (const campaign of campaigns) {
-    if (campaign.rtp_cycle_chapter_id) {
-      const current = campaignsByChapter.get(campaign.rtp_cycle_chapter_id) ?? [];
-      current.push(campaign);
-      campaignsByChapter.set(campaign.rtp_cycle_chapter_id, current);
-    } else {
-      cycleCampaigns.push(campaign);
-    }
-  }
-
   const enabledSectionKeys = resolveEnabledSectionKeys(options?.sectionKeys);
   const composition: RtpExportComposition = options?.composition ?? "whole_plan";
   const stats = buildRtpExportStats({ cycle, chapters, linkedProjects, campaigns });
@@ -708,14 +697,10 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput): string {
         (chapter) => `<div class="card" style="margin-bottom:12px;">
           <h3>${esc(chapter.title)}</h3>
           <p class="muted">${esc(titleizeRtpValue(chapter.section_type))} · ${esc(formatRtpChapterStatusLabel(chapter.status))}</p>
-          <p>${esc(chapter.summary?.trim() || "No working summary yet.")}</p>
-          <div class="chapter-markdown">${
-            chapter.content_markdown?.trim()
-              ? renderChapterMarkdownToHtml(chapter.content_markdown)
-              : esc("No draft chapter content yet.")
-          }</div>
-          <p class="muted">${esc(chapter.guidance?.trim() || "No editorial guidance yet.")}</p>
-          <p><strong>Chapter campaigns:</strong> ${campaignsByChapter.get(chapter.id)?.length ?? 0}</p>
+          ${chapter.summary?.trim() ? `<p>${esc(chapter.summary.trim())}</p>` : ""}
+          ${chapter.content_markdown?.trim()
+            ? `<div class="chapter-markdown">${renderChapterMarkdownToHtml(chapter.content_markdown)}</div>`
+            : '<p class="muted">This chapter has no draft text yet.</p>'}
         </div>`
       )
       .join("")}
@@ -910,7 +895,6 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput): string {
         )
         .join("")}
     </ul>
-    ${cycleCampaigns.length > 0 ? `<p class="muted">Cycle-level campaigns: ${cycleCampaigns.length}</p>` : ""}
   </section>`);
   }
 

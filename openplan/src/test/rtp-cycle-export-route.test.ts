@@ -293,6 +293,19 @@ describe("GET /api/rtp-cycles/[rtpCycleId]/export", () => {
     expect(html).toMatch(/@media print[\s\S]*\.financial-scroll\s*\{[^}]*overflow: visible/);
   });
 
+  it("prints the chapter text or its absence and keeps editorial notes private", async () => {
+    const chapter = rows.rtp_cycle_chapters[0];
+    Object.assign(chapter, { guidance: "Private editing instructions", content_markdown: "   ", summary: null });
+    const html = await (await callExport()).text();
+    expect(html).toContain("This chapter has no draft text yet.");
+    expect(html).not.toContain("Private editing instructions");
+    expect(selects.rtp_cycle_chapters.join()).not.toContain("guidance");
+    chapter.content_markdown = "Revised chapter text.";
+    const revised = await (await callExport()).text();
+    expect(revised).toContain("Revised chapter text.");
+    expect(revised).not.toContain("This chapter has no draft text yet.");
+  });
+
   it("carries the funding basis the board packet carries", async () => {
     const response = await callExport();
     expect(response.status).toBe(200);

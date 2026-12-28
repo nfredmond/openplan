@@ -105,7 +105,7 @@ export const RTP_EXPORT_CYCLE_COLUMNS =
   "id, workspace_id, title, status, geography_label, horizon_start_year, horizon_end_year, adoption_target_date, public_review_open_at, public_review_close_at, summary, financial_basis_year, annual_inflation_rate, updated_at";
 
 export const RTP_EXPORT_CHAPTER_COLUMNS =
-  "id, title, section_type, status, summary, guidance, content_markdown, sort_order";
+  "id, title, section_type, status, summary, content_markdown, sort_order";
 
 export const RTP_EXPORT_LINKED_PROJECT_COLUMNS =
   "id, project_id, portfolio_role, priority_rationale, priority_scores, horizon_band_id, estimated_cost, cost_basis_year, projects(id, name, status, delivery_phase, summary, updated_at)";

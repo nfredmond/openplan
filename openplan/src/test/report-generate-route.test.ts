@@ -3379,11 +3379,11 @@ describe("POST /api/reports/[reportId]/generate", () => {
 
     const htmlContent = String(generatedArtifact?.metadata_json?.htmlContent ?? "");
     expect(htmlContent).toContain("Funding source context");
-    expect(htmlContent).toContain("Captured during packet generation");
+    expect(htmlContent).toContain("Project funding records as of the date");
     expect(htmlContent).toContain("Nevada County Safety Action Program");
-    expect(htmlContent).toContain("Funding profile needs operator review");
-    expect(htmlContent).toContain("Operator-review caveat");
-    expect(htmlContent).toContain("not legal compliance automation, award prediction, or autonomous approval");
+    expect(htmlContent).toContain("Funding details need review");
+    expect(htmlContent).toContain("The agency must review these figures");
+    expect(htmlContent).toContain("do not establish legal compliance, predict awards or authorize spending");
     expect(htmlContent).not.toMatch(/grant-award/i);
     expect(htmlContent).not.toMatch(/legal (?:sign-off|approval|determination) (?:is|was) (?:ready|complete|granted)/i);
     expect(htmlContent).not.toMatch(/autonomous (?:approval|planning|decision) (?:is|was) (?:ready|complete|granted)/i);

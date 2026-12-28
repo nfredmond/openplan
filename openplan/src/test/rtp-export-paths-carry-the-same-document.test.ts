@@ -419,7 +419,7 @@ describe("a difference between the two RTP documents is rendered, never silent",
     });
     expect(absent).toContain("Funding source context");
     expect(absent).toContain("No portfolio funding snapshot was captured.");
-    expect(absent).toContain("No funding source-context readiness was captured");
+    expect(absent).toContain("No funding review was recorded");
 
     // Built by the real builders, never described: a hand-written snapshot
     // proves the assertion and not the feature.
@@ -450,7 +450,7 @@ describe("a difference between the two RTP documents is rendered, never silent",
     });
     expect(present).toContain("Funding source context");
     expect(present).not.toContain("No portfolio funding snapshot was captured.");
-    expect(present).not.toContain("No funding source-context readiness was captured");
+    expect(present).not.toContain("No funding review was recorded");
   });
 
   it("states the absence of a public-review posture, and stops saying so once one is supplied", () => {
