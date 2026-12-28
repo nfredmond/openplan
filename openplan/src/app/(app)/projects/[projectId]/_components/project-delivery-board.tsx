@@ -195,7 +195,7 @@ export function ProjectDeliveryBoard({
           <div className="module-summary-card">
             <p className="module-summary-label">Pending submittals</p>
             <p className="module-summary-value">{atLeast(projectControlsSummary.pendingSubmittalCount, truncated?.submittals)}</p>
-            <p className="module-summary-detail">{projectControlsSummary.overdueSubmittalCount} overdue for review or agency response.</p>
+            <p className="module-summary-detail">{projectControlsSummary.overdueSubmittalCount} overdue to send.</p>
           </div>
           <div className="module-summary-card">
             <p className="module-summary-label">Overdue controls</p>
@@ -211,7 +211,10 @@ export function ProjectDeliveryBoard({
             <p className="module-summary-label">Control deadlines</p>
             <p className="module-summary-value">{projectControlsSummary.deadlineSummary.totalCount}</p>
             <p className="module-summary-detail">
-              {projectControlsSummary.deadlineSummary.overdueCount} overdue · {projectControlsSummary.deadlineSummary.upcomingCount} upcoming.
+              {projectControlsSummary.deadlineSummary.overdueCount} overdue · {projectControlsSummary.deadlineSummary.upcomingCount} upcoming
+              {projectControlsSummary.deadlineSummary.withReviewerCount > 0
+                ? ` · ${projectControlsSummary.deadlineSummary.withReviewerCount} with reviewer`
+                : ""}.
             </p>
           </div>
         </div>
@@ -344,7 +347,10 @@ export function ProjectDeliveryBoard({
               <StatusBadge tone={projectControlsSummary.deadlineSummary.overdueCount > 0 ? "danger" : "info"}>
                 {projectControlsSummary.deadlineSummary.overdueCount > 0
                   ? `${projectControlsSummary.deadlineSummary.overdueCount} overdue`
-                  : `${projectControlsSummary.deadlineSummary.upcomingCount} upcoming`}
+                  : projectControlsSummary.deadlineSummary.upcomingCount === 0 &&
+                      projectControlsSummary.deadlineSummary.withReviewerCount > 0
+                    ? `${projectControlsSummary.deadlineSummary.withReviewerCount} with reviewer`
+                    : `${projectControlsSummary.deadlineSummary.upcomingCount} upcoming`}
               </StatusBadge>
             </div>
             <div className="mt-4 space-y-3">
@@ -531,15 +537,27 @@ export function ProjectDeliveryBoard({
                           : ""}
                     </p>
                     <div className="mt-3">
-                      <RecordStatusAdvanceButton
-                        projectId={project.id}
-                        recordId={milestone.id}
-                        recordType="milestone"
-                        currentStatus={milestone.status}
-                        completeNeedsDate={milestone.milestone_type === "obligation" && !milestone.actual_date}
-                        completionDateRecorded={Boolean(milestone.actual_date)}
-                        today={today}
-                      />
+                      {/* A status saved here cannot undo the award's date, so the
+                          control gives way to it. Work set by award conditions
+                          keeps its own recorded outcome. */}
+                      {milestone.recorded && !milestone.handoff_origin_revision_id ? (
+                        <p className="text-xs text-muted-foreground">
+                          Complete because the award is obligated.{" "}
+                          <Link href="?tab=funding" className="module-inline-action">
+                            Change the date
+                          </Link>
+                        </p>
+                      ) : (
+                        <RecordStatusAdvanceButton
+                          projectId={project.id}
+                          recordId={milestone.id}
+                          recordType="milestone"
+                          currentStatus={(milestone.recorded ?? milestone).status}
+                          completeNeedsDate={milestone.milestone_type === "obligation" && !(milestone.recorded ?? milestone).actual_date}
+                          completionDateRecorded={Boolean((milestone.recorded ?? milestone).actual_date)}
+                          today={today}
+                        />
+                      )}
                     </div>
                     {/* Reassign or unassign — the chip above only READS. */}
                     <RecordAssigneeControl

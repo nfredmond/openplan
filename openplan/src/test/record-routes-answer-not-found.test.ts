@@ -47,7 +47,6 @@ const ROUTE_GROUPS = readdirSync(APP_DIR).filter(
 const PAGES_ANSWER_THEMSELVES: Record<string, string> = {
   "(app)/aerial/missions/[missionId]": "Mission and edit pages read the mission and call notFound() for no row.",
   "(app)/county-runs/[countyRunId]": "The page reads the run through the reader's client and calls notFound() for no row.",
-  "(app)/engagement/[campaignId]": "Campaign and preview pages read the campaign and call notFound() for no row.",
   "(app)/grants/bca/[projectId]": "The page reads the project and the reader's role and calls notFound() for either refusal.",
   "(app)/invoicing/engagements/[engagementId]": "The contract read raises one refusal for a missing contract and a reader with no role on it, which the page turns into notFound().",
   "(app)/land-use-plans/[planId]": "The page reads the plan's id through the reader's client and calls notFound() for no row.",
@@ -174,6 +173,7 @@ describe("every record route answers a real 404 for a record the reader cannot s
     // A walk that found nothing would pass every check below.
     expect(names.length).toBeGreaterThanOrEqual(15);
     for (const name of [
+      "(app)/engagement/[campaignId]",
       "(app)/plans/[planId]",
       "(app)/programs/[programId]",
       "(app)/projects/[projectId]",

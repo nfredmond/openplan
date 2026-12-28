@@ -8,6 +8,8 @@
  */
 
 import type { StudyAreaBbox } from "@/lib/models/study-area";
+import { boundaryAreaSquareMiles, clipCrashRecordsToBoundary } from "@/lib/safety/crash-study-area";
+import type { TransitAreaBasis } from "./method";
 
 /** Statute miles per degree of latitude. The same constant `crashes.ts` uses. */
 const MILES_PER_DEGREE = 69.0;
@@ -20,6 +22,37 @@ export function bboxAreaSquareMiles(bbox: StudyAreaBbox): number {
   // Floored so a degenerate rectangle cannot divide a density by zero. A study
   // area this small is smaller than a single city block.
   return Math.max(0.01, latDist * lonDist);
+}
+
+/**
+ * The stops inside a corridor's outline, and the area a density divides by.
+ *
+ * The same clip and the same polygon area the crash lane uses, for the reason
+ * above: the two densities sit side by side and must describe one area. It is
+ * all or nothing. An outline that cannot be read, or one stop that cannot be
+ * placed against it, keeps every stop and the rectangle's area, with
+ * `areaBasis: "rectangle"` so the method can say so. A count that is part
+ * outline and part rectangle would be a count of neither.
+ *
+ * `areaBasis` is null when no outline was given, which is the old behaviour.
+ */
+export function clipStopsToStudyArea<T extends { latitude: number; longitude: number }>(
+  stops: readonly T[],
+  bbox: StudyAreaBbox,
+  boundary: unknown
+): { stops: T[]; areaSquareMiles: number; areaBasis: TransitAreaBasis | null } {
+  const rectangle = bboxAreaSquareMiles(bbox);
+  if (boundary === null || boundary === undefined) {
+    return { stops: [...stops], areaSquareMiles: rectangle, areaBasis: null };
+  }
+
+  const polygonArea = boundaryAreaSquareMiles(boundary);
+  const clipped = clipCrashRecordsToBoundary(stops, bbox, { geometry: boundary, source: "drawn_area" });
+  if (polygonArea === null || clipped.studyArea.basis !== "place_boundary") {
+    return { stops: [...stops], areaSquareMiles: rectangle, areaBasis: "rectangle" };
+  }
+
+  return { stops: clipped.records, areaSquareMiles: Math.max(0.01, polygonArea), areaBasis: "corridor" };
 }
 
 /** True when the two rectangles share any area at all (edges touching counts). */

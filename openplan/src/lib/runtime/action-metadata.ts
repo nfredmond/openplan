@@ -83,7 +83,7 @@ export const ACTION_METADATA: ActionMetadataRegistry = {
       "Fetches the selected transit feed again from the address already recorded for it, and stores the result as a new version. It cannot supply an address, and it cannot adopt a refetch the collapse check withholds.",
     // `approval_required`, NOT `review`, and this reverses the tier this action
     // was first planned with. `review` shows no approval dialog at all:
-    // `app-copilot.tsx` routes only `approval_required` through
+    // `app-copilot-panel.tsx` routes only `approval_required` through
     // `requestActionApproval`, a `review` action goes to
     // `requestActionExecutionFingerprint` with `requireApproval: false`, the
     // approvals route mints no row, and `verifyAssistantActionApproval`

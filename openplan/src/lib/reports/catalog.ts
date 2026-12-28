@@ -317,9 +317,9 @@ export type ReportSectionPresetComparable = {
 /**
  * Which record a report targets. Exactly one target exists per report
  * (`reports_target_presence`): a project, an RTP cycle, or — for standalone
- * campaigns with no linked project — an engagement campaign. Campaign targets
- * use the standard section templates for their report type; only RTP cycles
- * carry target-specific templates.
+ * campaigns with no linked project — an engagement campaign. A campaign
+ * target takes its report type's sections that apply to a campaign, plus what
+ * was heard. RTP cycles carry their own templates.
  */
 export type ReportTargetKind = "project" | "rtp_cycle" | "engagement_campaign";
 export const RTP_PACKET_PRESET_STAGES = [
@@ -682,6 +682,74 @@ export function describeRtpPacketPresetStage(stage: RtpPacketPresetStage): strin
   }
 }
 
+/**
+ * Sections that read a project record. A campaign report has no project, so
+ * they are left out of its section list and its printed report. The map
+ * section is here too: a campaign report cites model runs, which save no map.
+ */
+export const CAMPAIGN_NOT_APPLICABLE_SECTION_KEYS: ReadonlySet<string> = new Set([
+  PROJECT_GEOGRAPHY_SECTION_KEY,
+  PROJECT_SAFETY_SECTION_KEY,
+  "deliverables",
+  "risks_issues",
+  "decisions_meetings",
+  "project_records_digest",
+  "activity_timeline",
+  "artifacts_context",
+]);
+
+/** The section of a campaign report that prints what people said. */
+export const CAMPAIGN_HEARD_SECTION_KEY = "engagement_summary";
+export const CAMPAIGN_HEARD_SECTION_TITLE = "What we heard";
+export const CAMPAIGN_OVERVIEW_SECTION_TITLE = "Campaign overview";
+
+/** Sections that open a report. What we heard goes straight after them. */
+const CAMPAIGN_OPENING_SECTION_KEYS: ReadonlySet<string> = new Set([
+  "project_overview",
+  "cover_page",
+  "status_snapshot",
+  "executive_summary",
+]);
+
+/**
+ * Where "What we heard" goes in a campaign report's section list: after the
+ * opening sections, ahead of everything else. Takes the keys in print order.
+ */
+export function campaignHeardSectionIndex(sectionKeys: readonly string[]): number {
+  let index = 0;
+  while (index < sectionKeys.length && CAMPAIGN_OPENING_SECTION_KEYS.has(sectionKeys[index])) index += 1;
+  return index;
+}
+
+/**
+ * Whether a campaign report adds "What we heard" to its saved section list. It
+ * does when the list has no row for it at all, as a list made before campaigns
+ * had their own has none. A row that is there and switched off stays off.
+ */
+export function campaignReportAddsHeardSection(sections: ReadonlyArray<{ section_key: string }>): boolean {
+  return !sections.some((section) => section.section_key === CAMPAIGN_HEARD_SECTION_KEY);
+}
+
+/** A report type's sections for a campaign: what applies, plus what we heard. */
+function buildCampaignSectionTemplates(reportType: ReportType): ReportSectionTemplate[] {
+  const applicable = SECTION_TEMPLATES[reportType]
+    .filter((section) => !CAMPAIGN_NOT_APPLICABLE_SECTION_KEYS.has(section.sectionKey))
+    .map((section) =>
+      section.sectionKey === "project_overview" ? { ...section, title: CAMPAIGN_OVERVIEW_SECTION_TITLE } : section
+    );
+  const heardAt = campaignHeardSectionIndex(applicable.map((section) => section.sectionKey));
+  const heard: ReportSectionTemplate = {
+    sectionKey: CAMPAIGN_HEARD_SECTION_KEY,
+    title: CAMPAIGN_HEARD_SECTION_TITLE,
+    enabled: true,
+    sortOrder: heardAt,
+  };
+  return [...applicable.slice(0, heardAt), heard, ...applicable.slice(heardAt)].map((section, index) => ({
+    ...section,
+    sortOrder: index,
+  }));
+}
+
 export function createDefaultTargetedReportSections(
   reportType: ReportType,
   targetKind: ReportTargetKind,
@@ -692,7 +760,9 @@ export function createDefaultTargetedReportSections(
       ? buildRtpPacketPresetTemplates(resolveRtpPacketPresetStage(options?.rtpCycleStatus))
       : targetKind === "rtp_cycle"
         ? RTP_SECTION_TEMPLATES[reportType]
-        : null;
+        : targetKind === "engagement_campaign"
+          ? buildCampaignSectionTemplates(reportType)
+          : null;
   const templates = targetTemplates ?? SECTION_TEMPLATES[reportType];
   return templates.map((section) => ({
     ...section,

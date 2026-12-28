@@ -72,6 +72,47 @@ describe("FundingOpportunityDecisionControls", () => {
     );
   });
 
+  // With Awarded saved, the panel still said "Keep monitoring or add support
+  // first" and offered "Set decision to Monitor".
+  describe("modeling advice once the pursue-or-skip call is behind", () => {
+    const support = {
+      title: "Modeling posture",
+      summary: "No visible modeling-backed packet is linked yet.",
+      readinessNoteSuggestion: "Keep this opportunity in monitor posture.",
+      decisionRationaleSuggestion: "Stay in monitor posture.",
+      recommendedNextActionTitle: "Keep monitoring or add support first",
+      recommendedNextActionSummary: "Add support before relying on modeling language.",
+      recommendedDecisionState: "monitor" as const,
+    };
+    const mount = (state: "monitor" | "pursue" | "under_review" | "awarded" | "denied" | "skip") =>
+      render(<FundingOpportunityDecisionControls opportunityId="opp-1" initialDecisionState={state} modelingSupport={support} />);
+    const advice = () => screen.queryByText("Keep monitoring or add support first");
+
+    it.each(["under_review", "awarded", "denied"] as const)("gives none for a decision saved as %s", (state) => {
+      mount(state);
+      expect(advice()).toBeNull();
+      expect(screen.queryByText("Modeling-aware decision support")).toBeNull();
+      expect(screen.queryByRole("button", { name: /Set decision to/ })).toBeNull();
+      expect(screen.queryByRole("button", { name: /Use in/ })).toBeNull();
+      // The decision itself can still be changed and saved.
+      expect(screen.getByLabelText("Decision state")).toHaveValue(state);
+      expect(screen.getByRole("button", { name: "Save decision" })).toBeEnabled();
+    });
+
+    it.each(["monitor", "pursue", "skip"] as const)("still gives it while the decision is %s", (state) => {
+      mount(state);
+      expect(advice()).toBeInTheDocument();
+    });
+
+    it("follows the decision as the planner changes it", () => {
+      mount("awarded");
+      fireEvent.change(screen.getByLabelText("Decision state"), { target: { value: "pursue" } });
+      expect(screen.getByRole("button", { name: "Set decision to Monitor" })).toBeEnabled();
+      fireEvent.change(screen.getByLabelText("Decision state"), { target: { value: "awarded" } });
+      expect(advice()).toBeNull();
+    });
+  });
+
   const AWARD_HREF = "/grants?focusOpportunityId=opp-1#grants-award-conversion-composer";
 
   function mountWithSaves(...statuses: string[]) {

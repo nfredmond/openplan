@@ -169,6 +169,9 @@ function contribution(stops: StopSpec[], covering: boolean) {
       WEEKDAYS.map((day) => ({
         stop_id: stop.stopId,
         service_day: day,
+        // Inside the study area. These tests give no outline, so nothing reads them.
+        latitude: 38.55,
+        longitude: -121.75,
         trips_per_day: 40,
         first_departure_seconds: 21_600,
         last_departure_seconds: 79_200,
