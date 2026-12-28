@@ -20,6 +20,9 @@ import { titleizeEngagementValue, engagementStatusTone } from "@/lib/engagement/
 import { resolvePageTab } from "@/lib/ui/page-tabs";
 import { buildPlanTabs } from "./_tabs";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
+import { canAccessWorkspaceAction, isReadOnlyWorkspaceRole } from "@/lib/auth/role-matrix";
+import { readRecordWorkspaceRole } from "@/lib/workspaces/membership";
+import { ReadOnlyAccessNote } from "@/components/workspaces/read-only-access-note";
 import { createClient } from "@/lib/supabase/server";
 import {
   buildPlanArtifactCoverage,
@@ -227,6 +230,10 @@ export default async function PlanDetailPage({
   if (!plan) {
     notFound();
   }
+
+  // plans.write, as the plan update route checks.
+  const workspaceRole = await readRecordWorkspaceRole(supabase, user.id, plan.workspace_id, reads);
+  const canEdit = canAccessWorkspaceAction("plans.write", workspaceRole);
 
   const [
     projectsResult,
@@ -720,7 +727,7 @@ export default async function PlanDetailPage({
       supportingModels: supportingModelsUnreadable,
       supportingModelLinks: supportingModelLinksUnreadable,
     },
-  });
+  }).filter((tab) => tab.key !== "edit" || canEdit);
   const activeTab = resolvePageTab(planTabs, resolvedSearchParams.tab, "overview");
 
   return (
@@ -741,6 +748,7 @@ export default async function PlanDetailPage({
           "Keep policy intent, linked scenarios, engagement, and report outputs together in one clear record."
         }
       />
+      {isReadOnlyWorkspaceRole(workspaceRole) ? <ReadOnlyAccessNote /> : null}
 
       {reads.any ? (
         <StateBlock
@@ -1304,12 +1312,14 @@ export default async function PlanDetailPage({
         </div>
       </PageTabPanel>
 
-      <PageTabPanel tabKey="edit" active={activeTab === "edit"}>
-        <PlanDetailControls
-          plan={plan}
-          projects={(projectsResult.data ?? []).map((project) => ({ id: project.id, name: project.name }))}
-        />
-      </PageTabPanel>
+      {canEdit ? (
+        <PageTabPanel tabKey="edit" active={activeTab === "edit"}>
+          <PlanDetailControls
+            plan={plan}
+            projects={(projectsResult.data ?? []).map((project) => ({ id: project.id, name: project.name }))}
+          />
+        </PageTabPanel>
+      ) : null}
     </section>
   );
 }
