@@ -390,6 +390,11 @@ const EMPTY_STUDY_AREA_SEED: SafetyStudyAreaSeed = {
 
 type SafetyWorkspaceProps = {
   workspaceId: string;
+  /**
+   * reports.write. Retrieval stays offered to every role: the route reads
+   * crashes for a read-only member wherever nothing would be stored.
+   */
+  canWriteReports: boolean;
   latestIngest: SafetyIngestSummary | null;
   /** The same area's newest successful retrieval, sent when the newest attempt failed. */
   lastGoodIngest?: SafetyIngestSummary | null;
@@ -455,6 +460,7 @@ function describeExtentKm2(scope: {
 
 export function SafetyWorkspace({
   workspaceId,
+  canWriteReports,
   latestIngest,
   lastGoodIngest = null,
   calendar = null,
@@ -1552,7 +1558,7 @@ export function SafetyWorkspace({
             {/* Said before the press (KI-2026-08-31-015): an acquisition is
                 attached to a project when it is made, and only a project's
                 acquisitions can be chosen as report evidence. */}
-            {projectId === "" && !ingesting ? (
+            {canWriteReports && projectId === "" && !ingesting ? (
               <p className="mt-2 text-xs text-muted-foreground" data-testid="safety-no-project-warning">
                 Without a project, these crashes cannot go into a report.
               </p>
@@ -2012,6 +2018,7 @@ export function SafetyWorkspace({
             </>}
             {response ? (
               <HighInjuryNetworkPanel
+                canWriteReports={canWriteReports}
                 // A new acquisition or report list starts a fresh selection.
                 key={`${ingest.id}:${projectId}`}
                 network={response.highInjuryNetwork}

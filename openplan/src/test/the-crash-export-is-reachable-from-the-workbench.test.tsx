@@ -135,7 +135,7 @@ describe("a planner can actually download the crashes they are looking at", () =
   });
 
   it("offers CSV and GeoJSON on the Safety workbench once a study area is set", async () => {
-    render(<SafetyWorkspace workspaceId="ws-1" latestIngest={ingest()} />);
+    render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={ingest()} />);
     fireEvent.click(screen.getByText("pick-ca-county"));
 
     await waitFor(() => {
@@ -145,7 +145,7 @@ describe("a planner can actually download the crashes they are looking at", () =
   });
 
   it("sends the browser to the EXPORT route, carrying the workbench's own filters", async () => {
-    render(<SafetyWorkspace workspaceId="ws-1" latestIngest={ingest()} />);
+    render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={ingest()} />);
     fireEvent.click(screen.getByText("pick-ca-county"));
     await waitFor(() => screen.getByRole("button", { name: /Download CSV/ }));
 
@@ -170,7 +170,7 @@ describe("a planner can actually download the crashes they are looking at", () =
   });
 
   it("asks for GeoJSON when GeoJSON is what was clicked", async () => {
-    render(<SafetyWorkspace workspaceId="ws-1" latestIngest={ingest()} />);
+    render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={ingest()} />);
     fireEvent.click(screen.getByText("pick-ca-county"));
     await waitFor(() => screen.getByRole("button", { name: /Download GeoJSON/ }));
 
@@ -186,7 +186,7 @@ describe("a planner can actually download the crashes they are looking at", () =
         : crashResponse(1089)
     );
     vi.stubGlobal("fetch", fetchMock as unknown as typeof fetch);
-    render(<SafetyWorkspace workspaceId="ws-1" latestIngest={ingest()} />);
+    render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={ingest()} />);
     fireEvent.click(screen.getByText("pick-ca-county"));
     fireEvent.click(await screen.findByRole("button", { name: "Crash history table (CSV)" }));
 
@@ -200,7 +200,7 @@ describe("a planner can actually download the crashes they are looking at", () =
 
   it("does not send a drawn area's raw geometry as its name", async () => {
     // The route accepts 200 characters, so a geometry there fails every format.
-    render(<SafetyWorkspace workspaceId="ws-1" latestIngest={ingest()} />);
+    render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={ingest()} />);
     fireEvent.click(screen.getByText("draw-area"));
     await waitFor(() => expect(screen.getByRole("button", { name: /Download CSV/ })).toBeEnabled());
     fireEvent.click(screen.getByRole("button", { name: /Download CSV/ }));
@@ -209,7 +209,7 @@ describe("a planner can actually download the crashes they are looking at", () =
 
   it("says why the control is unavailable rather than greying out in silence", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => crashResponse(0)) as unknown as typeof fetch);
-    render(<SafetyWorkspace workspaceId="ws-1" latestIngest={ingest()} />);
+    render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={ingest()} />);
     fireEvent.click(screen.getByText("pick-ca-county"));
 
     await waitFor(() => {
