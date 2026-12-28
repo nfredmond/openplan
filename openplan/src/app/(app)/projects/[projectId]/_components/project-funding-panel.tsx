@@ -706,7 +706,7 @@ export function ProjectFundingPanel({
                         <p className="module-record-stamp">Updated {fmtDateTime(opportunity.updated_at, timeZone)}</p>
                       </div>
                       <p className="module-record-summary">
-                        {opportunity.summary || "No summary recorded yet for this funding opportunity."}
+                        {opportunity.summary || "No summary yet."}
                       </p>
                     </div>
 

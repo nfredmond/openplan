@@ -2150,7 +2150,7 @@ export function buildWorkspaceOperationsSummary({
       moduleKey: "grants",
       moduleLabel: "Grants",
       title: "Record awarded funding",
-      detail: `${fundingAwardRecordProjects.length} project funding stack${fundingAwardRecordProjects.length === 1 ? " has" : "s have"} an award indication but no funding-award record yet.${firstFundingAwardRecordProject ? ` Start with ${firstFundingAwardRecordProject.project.name} and review ${firstFundingAwardRecordProject.awardedOpportunity.title}, ${firstFundingAwardRecordProject.awardedOpportunity.has_source_backed_issuance ? "which has documented issuance" : "which is marked awarded"}, before recording an award entry.` : ""}`,
+      detail: `${fundingAwardRecordProjects.length} project funding stack${fundingAwardRecordProjects.length === 1 ? " has" : "s have"} an award indication but no funding-award record yet.${firstFundingAwardRecordProject ? ` Start with ${firstFundingAwardRecordProject.project.name}: review ${firstFundingAwardRecordProject.awardedOpportunity.title}, ${firstFundingAwardRecordProject.awardedOpportunity.has_source_backed_issuance ? "which has documented issuance" : "which is marked awarded"}, before recording an award entry.` : ""}`,
       href: firstFundingAwardRecordProject
         ? `/projects/${firstFundingAwardRecordProject.project.id}#project-funding-opportunities`
         : "/projects",
@@ -2182,7 +2182,7 @@ export function buildWorkspaceOperationsSummary({
       moduleKey: "grants",
       moduleLabel: "Grants",
       title: "Start reimbursement packets",
-      detail: `${reimbursementStartProjects.length} project funding stack${reimbursementStartProjects.length === 1 ? " has" : "s have"} committed awards with uninvoiced dollars but no reimbursement packet started yet.${firstReimbursementStartProject ? ` Start with ${firstReimbursementStartProject.project.name} and start the packet against ${formatCurrency(firstReimbursementStartProject.summary.uninvoicedAwardAmount)} still uninvoiced.` : ""}`,
+      detail: `${reimbursementStartProjects.length} project funding stack${reimbursementStartProjects.length === 1 ? " has" : "s have"} committed awards with uninvoiced dollars but no reimbursement packet started yet.${firstReimbursementStartProject ? ` Start with ${firstReimbursementStartProject.project.name}: start the packet against ${formatCurrency(firstReimbursementStartProject.summary.uninvoicedAwardAmount)} still uninvoiced.` : ""}`,
       href: firstReimbursementStartProject
         ? `/projects/${firstReimbursementStartProject.project.id}#project-submittals`
         : "/projects",
@@ -2288,7 +2288,7 @@ export function buildWorkspaceOperationsSummary({
       moduleKey: "grants",
       moduleLabel: "Grants",
       title: "Source project funding opportunities",
-      detail: `${fundingSourcingProjects.length} project funding stack${fundingSourcingProjects.length === 1 ? " has" : "s have"} a recorded funding need but still no linked funding opportunities.${firstFundingSourcingProject ? ` Start with ${firstFundingSourcingProject.project.name} and source candidate programs.` : ""}`,
+      detail: `${fundingSourcingProjects.length} project funding stack${fundingSourcingProjects.length === 1 ? " has" : "s have"} a recorded funding need but still no linked funding opportunities.${firstFundingSourcingProject ? ` Start with ${firstFundingSourcingProject.project.name}: source candidate programs.` : ""}`,
       href: firstFundingSourcingProject
         ? `/projects/${firstFundingSourcingProject.project.id}#project-funding-opportunities`
         : "/projects",
@@ -2315,7 +2315,7 @@ export function buildWorkspaceOperationsSummary({
       moduleKey: "grants",
       moduleLabel: "Grants",
       title: "Advance project funding decisions",
-      detail: `${fundingDecisionProjects.length} project funding stack${fundingDecisionProjects.length === 1 ? " has" : "s have"} linked opportunities but nothing marked pursue yet.${firstFundingDecisionProject?.leadOpportunity ? ` ${firstFundingDecisionProject.leadOpportunity.title} is the first grant decision to advance for ${firstFundingDecisionProject.project.name}.` : firstFundingDecisionProject ? ` Start with ${firstFundingDecisionProject.project.name} and choose the lead opportunity.` : ""}${firstFundingDecisionProjectModelingDetail ? ` ${firstFundingDecisionProjectModelingDetail}` : ""}`,
+      detail: `${fundingDecisionProjects.length} project funding stack${fundingDecisionProjects.length === 1 ? " has" : "s have"} linked opportunities but nothing marked pursue yet.${firstFundingDecisionProject?.leadOpportunity ? ` ${firstFundingDecisionProject.leadOpportunity.title} is the first grant decision to advance for ${firstFundingDecisionProject.project.name}.` : firstFundingDecisionProject ? ` Start with ${firstFundingDecisionProject.project.name}: choose the lead opportunity.` : ""}${firstFundingDecisionProjectModelingDetail ? ` ${firstFundingDecisionProjectModelingDetail}` : ""}`,
       href: firstFundingDecisionProject
         ? `/projects/${firstFundingDecisionProject.project.id}#project-funding-opportunities`
         : "/projects",

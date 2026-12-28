@@ -153,7 +153,7 @@ export function GrantsOpportunityRegistrySection({
 
       {showModelingCaveat ? (
         <p className="mt-3 text-sm text-muted-foreground">
-          Sorted by timing and decision, then by how strong each project's modeling support is. The order is planning support, not a sign of award chances.
+          Sorted by timing and decision, then by how strong each project&apos;s modeling support is. The order is planning support, not a sign of award chances.
         </p>
       ) : null}
 

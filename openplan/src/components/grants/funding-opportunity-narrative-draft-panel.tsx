@@ -104,8 +104,8 @@ export function FundingOpportunityNarrativeDraftPanel({
         <div>
           <h4 className="font-semibold text-foreground">Grant narrative draft</h4>
           <p className="mt-1 text-muted-foreground">
-            Drafts three to five paragraphs on need and readiness from this opportunity, its
-            project's funding and saved modeling evidence. Review it before you use it.
+            Drafts three to five paragraphs on need and readiness from this opportunity, the
+            funding of its project and saved modeling evidence. Review it before you use it.
           </p>
         </div>
         <StatusBadge tone="warning">AI draft: review before use</StatusBadge>
