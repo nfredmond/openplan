@@ -22,7 +22,6 @@ import {
   normalizeInvoicingDirection,
   noticeClass,
   panelClass,
-  titleCase,
   type InvoicingDirection,
 } from "./_components/invoicing-page-helpers";
 import { ReceivablesLane } from "./_components/receivables-lane";
@@ -190,7 +189,7 @@ export default async function InvoicingPage({
       <PageHeader title={navLabel("/invoicing")} description={DIRECTION_DESCRIPTIONS[direction]}>
         <p className="text-sm text-muted-foreground">
           Showing <strong className="font-semibold text-foreground">{selection.workspace.name ?? formatWorkspaceIdSnippet(workspaceId)}</strong>.
-          Your role: <strong className="font-semibold text-foreground">{titleCase(membership.role)}</strong>. {ACCESS_NOTE}
+          Your role: <strong className="font-semibold text-foreground">{workspaceRoleLabel(membership.role)}</strong>. {ACCESS_NOTE}
         </p>
       </PageHeader>
 

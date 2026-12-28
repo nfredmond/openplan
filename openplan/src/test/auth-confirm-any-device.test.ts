@@ -172,12 +172,12 @@ describe("/auth/confirm", () => {
     for (const next of [ORIGIN, `${ORIGIN}/`, ""]) {
       const query: Record<string, string> = { token_hash: "h", type: "recovery" };
       if (next) query.next = next;
-      expect(landing(await confirm(get("/auth/confirm", query))).href).toBe(`${ORIGIN}/reset-password`);
+      expect(landing(await pressButton(press(query))).href).toBe(`${ORIGIN}/reset-password`);
     }
   });
 
   it("opens the dashboard for a confirmation link whose next is the bare site address", async () => {
-    const response = await confirm(get("/auth/confirm", { token_hash: "h", type: "signup", next: `${ORIGIN}/` }));
+    const response = await pressButton(press({ token_hash: "h", type: "signup", next: `${ORIGIN}/` }));
     expect(landing(response).href).toBe(`${ORIGIN}/dashboard`);
   });
 
