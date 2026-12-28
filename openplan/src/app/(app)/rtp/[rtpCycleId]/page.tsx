@@ -9,6 +9,8 @@ import { RtpFinancialElementSection } from "./_components/rtp-financial-element-
 import { RtpCycleProjectMap } from "@/components/rtp/rtp-cycle-project-map";
 import { RtpCommentResponseSection } from "./_components/rtp-comment-response-section";
 import { RtpProgrammeLists } from "./_components/rtp-programme-lists";
+import { RtpAddProjects } from "@/components/rtp/rtp-add-projects";
+import { loadRtpAddableProjects } from "@/lib/rtp/addable-projects";
 import type {
   BillingInvoiceRow,
   EngagementCampaignRow,
@@ -328,6 +330,15 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
   // a viewer sees the plan's finances and no controls, rather than controls that
   // 403 when used.
   const canWritePlans = canAccessWorkspaceAction("plans.write", membership.role);
+  // Offered only when this page knows which projects the plan already lists.
+  const addableProjects =
+    canWritePlans && projectLinksState === "ok" && cycle.status !== "archived"
+      ? await loadRtpAddableProjects(supabase, {
+          workspaceId: cycle.workspace_id,
+          linkedProjectIds: projectLinks.map((link) => link.project_id),
+        })
+      : null;
+  if (addableProjects) reads.check("the projects that can be added to this plan", addableProjects);
 
   const linkedProjectIds = projectLinks.map((link) => link.project_id);
   const [fundingProfilesResult, fundingAwardsResult, fundingOpportunitiesResult, billingInvoicesResult] = await Promise.all([
@@ -799,6 +810,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
         <RtpCycleProjectMap rtpCycleId={cycle.id} />
 
         <RtpProgrammeLists
+          cycleId={cycle.id}
           entries={projectLinksWithFunding.map((link) => ({
             id: link.id,
             portfolioRole: link.portfolio_role,
@@ -826,6 +838,20 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
           bands={financialElement.bands}
           readFailed={projectLinksState === "failed"}
           fundingReadFailed={fundingReadFailed}
+          canAddProjects={(addableProjects?.projects.length ?? 0) > 0}
+          addProjects={
+            addableProjects ? (
+              <RtpAddProjects
+                rtpCycleId={cycle.id}
+                projects={addableProjects.projects}
+                workspaceProjectCount={addableProjects.workspaceProjectCount}
+                bands={financialElement.bands}
+                bandsLoadFailed={horizonBandsState === "failed"}
+                loadFailed={Boolean(addableProjects.error)}
+                adopted={cycle.status === "adopted"}
+              />
+            ) : null
+          }
         />
 
         <article className="module-section-surface">
@@ -851,7 +877,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
           ) : projectLinks.length === 0 ? (
             <EmptyState
               title="No linked projects yet"
-              description="Attach projects to this cycle from each project's detail page. Once projects are linked, this list shows which ones fit within expected revenues (constrained) and which are illustrative."
+              description="No projects are in this plan yet."
             />
           ) : (
             <div className="space-y-3">
@@ -1052,7 +1078,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
                     <div className="rounded-[0.5rem] border border-border/70 bg-muted/25 px-4 py-3">
                       <h4 className="min-w-0 break-words [overflow-wrap:anywhere] text-label font-semibold text-muted-foreground">Chapter status</h4>
                       <p className="mt-2 text-sm text-muted-foreground">
-                        {chapter.summary?.trim() || "No chapter summary yet. This shell is ready for chapter-level narrative, evidence, and comment threading."}
+                        {chapter.summary?.trim() || "No summary yet."}
                       </p>
                     </div>
 
@@ -1066,9 +1092,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
                           }}
                         />
                       ) : (
-                        <p className="mt-2 text-sm text-muted-foreground">
-                          No draft chapter content yet. Start writing the actual RTP section text here.
-                        </p>
+                        <p className="mt-2 text-sm text-muted-foreground">No text yet.</p>
                       )}
                     </div>
 
@@ -1095,15 +1119,17 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
                     {String(chapter.id).startsWith("template-") || !canWritePlans ? null : (
                       <RtpChapterControls
                         rtpCycleId={cycle.id}
+                        userId={user.id}
                         chapter={{
                           id: chapter.id,
                           title: chapter.title,
                           status: chapter.status,
-                        guidance: chapter.guidance,
-                        summary: chapter.summary,
-                        contentMarkdown: chapter.content_markdown,
-                      }}
-                    />
+                          guidance: chapter.guidance,
+                          summary: chapter.summary,
+                          contentMarkdown: chapter.content_markdown,
+                          updatedAt: chapter.updated_at,
+                        }}
+                      />
                     )}
                   </article>
                 );

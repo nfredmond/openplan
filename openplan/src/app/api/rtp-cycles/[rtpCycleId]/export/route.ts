@@ -6,6 +6,7 @@ import { renderReportPdf } from "@/lib/reports/pdf";
 import {
   buildRtpCycleExportInput,
   renderRtpExportDocumentHtml,
+  renderRtpProjectListCsv,
   RTP_EXPORT_CYCLE_COLUMNS,
   type RtpExportInputCycleRow,
   type RtpExportInputSupabaseLike,
@@ -16,7 +17,7 @@ const paramsSchema = z.object({
 });
 
 const formatSchema = z.object({
-  format: z.enum(["html", "pdf"]).default("html"),
+  format: z.enum(["html", "pdf", "csv"]).default("html"),
 });
 
 type RouteContext = {
@@ -112,6 +113,26 @@ export async function GET(request: NextRequest, context: RouteContext) {
         pendingSchema: built.refusal.pending,
       });
       return NextResponse.json(built.refusal.body, { status: built.refusal.status });
+    }
+
+    if (parsedFormat.data.format === "csv") {
+      // The project list from the same sealed document, one row per project.
+      const projectList = renderRtpProjectListCsv(built.document);
+      audit.info("export_generated", {
+        rtpCycleId: cycle.id,
+        format: "csv",
+        projectCount: projectList.projectCount,
+        durationMs: Date.now() - startedAt,
+      });
+      return new NextResponse(projectList.csv, {
+        status: 200,
+        headers: {
+          "content-type": "text/csv; charset=utf-8",
+          "content-disposition": `attachment; filename="${projectList.filename}"`,
+          "cache-control": "private, no-store",
+          "x-content-type-options": "nosniff",
+        },
+      });
     }
 
     // The document is SEALED: there is no expression here that can add to, drop

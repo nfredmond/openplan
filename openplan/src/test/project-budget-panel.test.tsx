@@ -26,8 +26,7 @@ describe("ProjectBudgetPanel", () => {
     });
 
     render(
-      <ProjectBudgetPanel
-        spendEntry="allowed"
+      <ProjectBudgetPanel spendEntries={[]} canWriteSpend
         projectId={PROJECT_ID}
         snapshot={snapshot}
         pendingSchema={NO_PENDING}
@@ -64,8 +63,7 @@ describe("ProjectBudgetPanel", () => {
     });
 
     render(
-      <ProjectBudgetPanel
-        spendEntry="allowed"
+      <ProjectBudgetPanel spendEntries={[]} canWriteSpend
         projectId={PROJECT_ID}
         snapshot={snapshot}
         pendingSchema={NO_PENDING}
@@ -88,8 +86,7 @@ describe("ProjectBudgetPanel", () => {
     });
 
     render(
-      <ProjectBudgetPanel
-        spendEntry="allowed"
+      <ProjectBudgetPanel spendEntries={[]} canWriteSpend
         projectId={PROJECT_ID}
         snapshot={snapshot}
         pendingSchema={{ deliverableBudgetColumns: true, spendEntries: true, clientInvoices: true }}
@@ -115,20 +112,9 @@ describe("ProjectBudgetPanel", () => {
 });
 
 
-it.each([
-  { spendEntry: "allowed" as const, form: true, line: false },
-  { spendEntry: "owner_admin_only" as const, form: false, line: true },
-  { spendEntry: "read_only" as const, form: false, line: false },
-])("offers the spend form only to a role the spend route accepts ($spendEntry)", ({ spendEntry, form, line }) => {
-  const snapshot = buildProjectBudgetSnapshot({ project: { budget_amount: 100 }, deliverables: [], spendEntries: [], billedLines: [] });
-  render(<ProjectBudgetPanel spendEntry={spendEntry} projectId={PROJECT_ID} snapshot={snapshot} pendingSchema={NO_PENDING} deliverableOptions={[]} />);
-  expect(screen.queryAllByTestId("project-spend-entry-form")).toHaveLength(form ? 1 : 0);
-  expect(screen.queryAllByText("Owners and admins record spending.")).toHaveLength(line ? 1 : 0);
-});
-
 it("withholds financial numbers and pace when any snapshot source fails", () => {
   const snapshot = buildProjectBudgetSnapshot({ project: null, deliverables: [], spendEntries: [], billedLines: [] });
-  render(<ProjectBudgetPanel spendEntry="allowed" projectId={PROJECT_ID} snapshot={snapshot} pendingSchema={NO_PENDING}
+  render(<ProjectBudgetPanel spendEntries={[]} canWriteSpend projectId={PROJECT_ID} snapshot={snapshot} pendingSchema={NO_PENDING}
     inputsUnavailable deliverableOptions={[]} />);
   expect(screen.getByRole("status")).toHaveTextContent(/Budget totals and pace are unavailable/);
   expect(screen.queryByText("$0.00")).not.toBeInTheDocument();
@@ -139,7 +125,7 @@ it("withholds financial numbers and pace when any snapshot source fails", () => 
 
 it("identifies the snapshot migration instead of prescribing old source migrations", () => {
   const snapshot = buildProjectBudgetSnapshot({ project: null, deliverables: [] });
-  render(<ProjectBudgetPanel spendEntry="allowed" projectId={PROJECT_ID} snapshot={snapshot}
+  render(<ProjectBudgetPanel spendEntries={[]} canWriteSpend projectId={PROJECT_ID} snapshot={snapshot}
     pendingSchema={{ ...NO_PENDING, snapshot: true }} deliverableOptions={[]} />);
   expect(screen.getByText(/Apply the project budget complete-inputs migration/)).toBeInTheDocument();
   expect(screen.queryByText(/client invoicing migration/)).not.toBeInTheDocument();
@@ -150,7 +136,7 @@ it("identifies the snapshot migration instead of prescribing old source migratio
 it("keeps financial totals available when only the assignee column is pending", () => {
   const snapshot = buildProjectBudgetSnapshot({ project: null, deliverables: [] });
   const pending = { ...NO_PENDING, deliverableAssigneeColumn: true };
-  render(<ProjectBudgetPanel spendEntry="allowed" projectId={PROJECT_ID} snapshot={snapshot} pendingSchema={pending} deliverableOptions={[]} />);
+  render(<ProjectBudgetPanel spendEntries={[]} canWriteSpend projectId={PROJECT_ID} snapshot={snapshot} pendingSchema={pending} deliverableOptions={[]} />);
   expect(screen.queryByText(/Budget totals and pace are unavailable/)).not.toBeInTheDocument();
   expect(screen.getAllByText("$0.00")).toHaveLength(3);
 });

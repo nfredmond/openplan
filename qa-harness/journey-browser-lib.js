@@ -251,6 +251,19 @@ async function readHealth({ origin, point, mode, expectedCommit, readings, findi
 }
 
 /**
+ * /auth/confirm redeems its one-time token only when a person presses the
+ * page's button, so a mail scanner cannot use the link up. A link that goes
+ * through the auth host lands past that page and has nothing to press.
+ */
+async function pressEmailedLinkButton(page) {
+  if (new URL(page.url()).pathname !== '/auth/confirm') return;
+  await Promise.all([
+    page.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: 60000 }),
+    page.click('form[method=post] button[type=submit]'),
+  ]);
+}
+
+/**
  * Sign up through the screen with the workspace name `organization`, then
  * confirm by the emailed link when the installation asks for one. The link is
  * read from `confirmFile`, never taken as an argument; it and its token go
@@ -301,6 +314,7 @@ async function signUpAndConfirm({ page, origin, mode, email, password, organizat
   lib.checkConfirmLinkOrigin(link, allowed);
   await page.goto(link, { waitUntil: 'domcontentloaded', timeout: 120000 });
   link = '';
+  await pressEmailedLinkButton(page);
   await settle(page, 2500);
   if (page.url().includes('/sign-in')) {
     await page.type('#email', email);
@@ -607,6 +621,7 @@ module.exports = {
   clickPlaceResult,
   resolvePlaceResult,
   pickStudyPlace,
+  pressEmailedLinkButton,
   readHealth,
   readJson,
   readWholeScreen,

@@ -4315,11 +4315,46 @@ describe("POST /api/reports/[reportId]/generate", () => {
     expectProvenanceLanguageOnly(generatedHtml);
   });
 
+  it("prints a campaign packet's times on the workspace's clock", async () => {
+    reportMaybeSingleMock.mockResolvedValueOnce({
+      data: {
+        id: "11111111-1111-4111-8111-111111111111", workspace_id: "33333333-3333-4333-8333-333333333333", project_id: null,
+        rtp_cycle_id: null, engagement_campaign_id: "99999999-9999-4999-8999-999999999999", title: "What we heard", summary: null,
+        report_type: "project_status", status: "draft", created_at: "2026-12-24T21:05:00.000Z",
+      },
+      error: null,
+    });
+    workspaceMaybeSingleMock.mockResolvedValueOnce({
+      data: { id: "33333333-3333-4333-8333-333333333333", name: "Prairie agency", time_zone: "America/Chicago", home_country_code: "US" },
+      error: null,
+    });
+    sectionsOrderMock.mockResolvedValueOnce({
+      data: [{ id: "section-1", section_key: "engagement_summary", title: "What we heard", enabled: true, sort_order: 0, config_json: {} }],
+      error: null,
+    });
+    reportRunsOrderMock.mockResolvedValueOnce({ data: [], error: null });
+
+    const response = await postGenerate(
+      new NextRequest("http://localhost/api/reports/1/generate", {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ format: "html" }),
+      }),
+      { params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }) }
+    );
+
+    expect(response.status).toBe(200);
+    expect(workspaceSelectMock).toHaveBeenCalledWith("id, name, time_zone, home_country_code");
+    const html = String(artifactsInsertMock.mock.calls.at(-1)?.[0]?.metadata_json?.htmlContent ?? "");
+    expect(html).toContain("Dec 24, 2026, 15:05 CST");
+    expect(html).not.toContain("21:05 UTC");
+  });
+
   describe("a campaign with more comments than the server returns in one response", () => {
     const CAMPAIGN_ID = "99999999-9999-4999-8999-999999999999";
     // `title` names an approved contribution in the comment-to-decision trace.
+    // `metadata_json` and `parent_item_id` are what keep a private item, and a
+    // reply to one, out of the approved comments a packet prints.
     const ITEM_COLUMNS =
-      "id, campaign_id, category_id, title, status, source_type, latitude, longitude, moderation_notes, created_at, updated_at";
+      "id, campaign_id, parent_item_id, category_id, title, body, status, source_type, metadata_json, latitude, longitude, moderation_notes, created_at, updated_at";
 
     // 1,234 comments: past PostgREST's 1,000-row cap, so a read that stops
     // after one request counts 1,000 and reports no error.
@@ -4477,10 +4512,10 @@ describe("POST /api/reports/[reportId]/generate", () => {
     const CROSSING = "d90d2cdc-483f-45c7-83d1-d403c5ba75c6";
     const BILLING = "c0fa4477-9d37-4d75-bccc-1630e2b28ab8";
     const traceItems = [
-      { id: CROSSING, campaign_id: traceAddress.campaignId, category_id: "category-1", title: "Near misses crossing Fifth at Cedar", status: "approved",
-        source_type: "public", latitude: null, longitude: null, moderation_notes: null, created_at: "2026-11-02T07:01:00Z", updated_at: "2026-11-02T07:10:00Z" },
-      { id: BILLING, campaign_id: traceAddress.campaignId, category_id: null, title: "Utility billing question", status: "rejected",
-        source_type: "public", latitude: null, longitude: null, moderation_notes: "SYNTHETIC off-topic reason", created_at: "2026-11-02T07:05:00Z", updated_at: "2026-11-02T07:12:00Z" },
+      { id: CROSSING, campaign_id: traceAddress.campaignId, category_id: "category-1", title: "Near misses crossing Fifth at Cedar", body: "SYNTHETIC approved words", status: "approved",
+        source_type: "public", parent_item_id: null, metadata_json: {}, latitude: null, longitude: null, moderation_notes: null, created_at: "2026-11-02T07:01:00Z", updated_at: "2026-11-02T07:10:00Z" },
+      { id: BILLING, campaign_id: traceAddress.campaignId, category_id: null, title: "Utility billing question", body: "SYNTHETIC rejected words", status: "rejected",
+        source_type: "public", parent_item_id: null, metadata_json: {}, latitude: null, longitude: null, moderation_notes: "SYNTHETIC off-topic reason", created_at: "2026-11-02T07:05:00Z", updated_at: "2026-11-02T07:12:00Z" },
     ];
     const published = {
       id: traceAddress.responseId, campaign_id: traceAddress.campaignId, category_id: null, theme_title: "Walking safety on Fifth Avenue",
@@ -4559,7 +4594,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
       expect(rpcMock).toHaveBeenCalledWith("read_engagement_response_snapshot", { p_campaign: traceAddress.campaignId, p_published_only: false });
       expect(rpcMock).toHaveBeenCalledWith("read_engagement_decision_links", { p_campaign: traceAddress.campaignId });
       expect(engagementItemsSelectMock).toHaveBeenCalledWith(
-        "id, campaign_id, category_id, title, status, source_type, latitude, longitude, moderation_notes, created_at, updated_at"
+        "id, campaign_id, parent_item_id, category_id, title, body, status, source_type, metadata_json, latitude, longitude, moderation_notes, created_at, updated_at"
       );
       expect(text).toContain("2 contributions: 1 approved, 1 withheld, 0 pending, 0 flagged. 1 published staff response. 1 decision-link action");
       expect(text).toContain(`Walking safety on Fifth Avenue Response ${traceAddress.responseId}`);
@@ -4568,6 +4603,10 @@ describe("POST /api/reports/[reportId]/generate", () => {
       expect(text).toContain(`Link record ${saved.id} · link`);
       expect(text).not.toContain("Utility billing question");
       expect(text).not.toContain("SYNTHETIC off-topic reason");
+      // What was said: the approved comment's words, never the rejected one's.
+      expect(text).toContain("1 approved comment.");
+      expect(text).toContain("Near misses crossing Fifth at Cedar SYNTHETIC approved words");
+      expect(text).not.toContain("SYNTHETIC rejected words");
     });
 
     it("prints the same trace in a packet that targets the campaign itself", async () => {
@@ -4597,6 +4636,8 @@ describe("POST /api/reports/[reportId]/generate", () => {
       expect(rpcMock).toHaveBeenCalledWith("read_engagement_decision_links", { p_campaign: traceAddress.campaignId });
       expect(text).toContain(`Answers 1 contribution Near misses crossing Fifth at Cedar (${CROSSING})`);
       expect(text).toContain(`Link record ${traceDecisionRow().id} · link`);
+      expect(text).toContain("SYNTHETIC approved words");
+      expect(text).not.toContain("SYNTHETIC rejected words");
     });
 
     it("still generates, and says the responses are unknown, when the response read fails", async () => {
@@ -4611,7 +4652,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
     });
   });
 
-  it("renders disclosed not-applicable blocks for project-scoped sections on a campaign packet", async () => {
+  it("leaves project-scoped sections out of a campaign packet and records which", async () => {
     reportMaybeSingleMock.mockResolvedValueOnce({
       data: {
         id: "11111111-1111-4111-8111-111111111111",
@@ -4627,8 +4668,8 @@ describe("POST /api/reports/[reportId]/generate", () => {
       },
       error: null,
     });
-    // The generic create path seeds the standard project_status templates on
-    // a campaign target; every enabled key must render, never 500.
+    // A campaign report made before campaigns had their own section list
+    // holds a project's sections. It must still generate, never 500.
     sectionsOrderMock.mockResolvedValueOnce({
       data: [
         { id: "section-1", section_key: "project_overview", title: "Project overview", enabled: true, sort_order: 0, config_json: {} },
@@ -4654,15 +4695,54 @@ describe("POST /api/reports/[reportId]/generate", () => {
     expect(response.status).toBe(200);
     const generatedArtifact = artifactsInsertMock.mock.calls.at(-1)?.[0];
     const generatedHtml = String(generatedArtifact?.metadata_json?.htmlContent ?? "");
-    // The overview renders the campaign as the packet subject, disclosed.
-    expect(generatedHtml).toContain("This packet targets the engagement campaign directly; no project is attached.");
-    // Project-scoped sections are disclosed gaps, not fabricated content.
-    expect(generatedHtml).toContain("Not applicable to a campaign-scoped report");
-    expect(generatedHtml).not.toContain("No project activity is attached yet.");
+    // The overview is the campaign's, and what was heard is printed.
+    expect(generatedHtml).toContain("Campaign overview");
+    expect(generatedHtml).toContain("What we heard");
+    // Project-scoped sections are left out, not printed empty or made up.
+    expect(generatedHtml).not.toContain("Not applicable");
+    expect(generatedHtml).not.toContain("Recent activity timeline");
+    expect(generatedHtml).not.toContain("No activity recorded to date.");
     const sourceContext = generatedArtifact?.metadata_json?.sourceContext as Record<string, unknown>;
     expect(sourceContext).toMatchObject({
       notApplicableSectionKeys: ["deliverables", "risks_issues", "activity_timeline"],
+      // The record names the section the report added, since it was printed.
+      enabledSectionKeys: ["project_overview", "deliverables", "risks_issues", "activity_timeline", "engagement_summary"],
+      enabledSectionCount: 5,
     });
+  });
+
+  it("leaves what we heard out of a campaign packet whose section is switched off, and out of its record", async () => {
+    reportMaybeSingleMock.mockResolvedValueOnce({
+      data: {
+        id: "11111111-1111-4111-8111-111111111111", workspace_id: "33333333-3333-4333-8333-333333333333", project_id: null,
+        rtp_cycle_id: null, engagement_campaign_id: "99999999-9999-4999-8999-999999999999", title: "Campaign packet", summary: null,
+        report_type: "project_status", status: "draft", created_at: "2026-03-14T00:00:00.000Z",
+      },
+      error: null,
+    });
+    sectionsOrderMock.mockResolvedValueOnce({
+      data: [
+        { id: "section-1", section_key: "project_overview", title: "Campaign overview", enabled: true, sort_order: 0, config_json: {} },
+        { id: "section-2", section_key: "engagement_summary", title: "What we heard", enabled: false, sort_order: 1, config_json: {} },
+      ],
+      error: null,
+    });
+    reportRunsOrderMock.mockResolvedValueOnce({ data: [], error: null });
+
+    const response = await postGenerate(
+      new NextRequest("http://localhost/api/reports/1/generate", {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ format: "html" }),
+      }),
+      { params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }) }
+    );
+
+    expect(response.status).toBe(200);
+    const generatedArtifact = artifactsInsertMock.mock.calls.at(-1)?.[0];
+    const generatedHtml = String(generatedArtifact?.metadata_json?.htmlContent ?? "");
+    expect(generatedHtml).toContain("Campaign overview");
+    expect(generatedHtml).not.toContain("What we heard");
+    expect(generatedHtml).not.toContain('id="engagement_summary"');
+    expect(generatedArtifact?.metadata_json?.sourceContext).toMatchObject({ enabledSectionKeys: ["project_overview"], enabledSectionCount: 1 });
   });
 
   it("renders cited typed runs on a campaign packet", async () => {

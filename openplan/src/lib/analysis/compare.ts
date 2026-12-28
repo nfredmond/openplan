@@ -64,6 +64,68 @@ export const TRANSIT_SENSITIVE_METRIC_KEYS = new Set([
   "overallScore",
 ]);
 
+/**
+ * The metrics that move when the census figures cover a different area.
+ *
+ * A run counted over the whole county set and a run counted over the tracts a
+ * corridor touches describe different groups of people, so the gap between
+ * their shares says nothing about the corridor. The two shares and the equity
+ * score are built from tract figures. The accessibility score reads the commute
+ * and zero-vehicle shares, and the overall score carries both scores.
+ *
+ * Safety, transit stops and fatal crashes are NOT here: none of them reads a
+ * census figure.
+ */
+export const CENSUS_SENSITIVE_METRIC_KEYS = new Set([
+  "pctDisadvantaged",
+  "pctZeroVehicle",
+  "equityScore",
+  "accessibilityScore",
+  "overallScore",
+]);
+
+const CENSUS_AREA_PHRASES: Record<string, string> = {
+  clipped: "tracts centered inside the corridor",
+  touching_tracts: "every tract the corridor touches",
+  unclipped_county_fallback: "the whole county set",
+  empty: "no census tracts",
+};
+
+/** The area a run's census figures cover, as the run recorded it. Null when it did not. */
+function censusClipStatus(metrics: MetricsRecord): string | null {
+  const snapshots = metrics.sourceSnapshots;
+  const census =
+    snapshots && typeof snapshots === "object" ? (snapshots as Record<string, unknown>).census : null;
+  const status = census && typeof census === "object" ? (census as Record<string, unknown>).clipStatus : null;
+  return typeof status === "string" && status.length > 0 ? status : null;
+}
+
+/**
+ * Why two runs' census figures cannot be subtracted. Null when they can.
+ *
+ * Stored runs are never rewritten, so a run from before this was recorded stays
+ * silent. Two silent runs still compare, as they always did. One silent run
+ * beside one that stated its area does not, because nothing shows they match.
+ */
+function censusAreaRefusal(currentMetrics: MetricsRecord, baselineMetrics: MetricsRecord): string | null {
+  const current = censusClipStatus(currentMetrics);
+  const baseline = censusClipStatus(baselineMetrics);
+  if (current === baseline) return null;
+
+  if (current === null || baseline === null) {
+    return (
+      `Census area not recorded: ${current === null ? "this run" : "the baseline"} did not record what area ` +
+      `its census figures cover, so no delta is shown.`
+    );
+  }
+
+  return (
+    `Different census areas: this run counted ${CENSUS_AREA_PHRASES[current] ?? "another area"}, the baseline ` +
+    `counted ${CENSUS_AREA_PHRASES[baseline] ?? "another area"}. A difference between them is a change in the ` +
+    `area counted, not a change in the corridor, so no delta is shown.`
+  );
+}
+
 function asNumber(value: unknown): number | null {
   if (typeof value === "number" && Number.isFinite(value)) {
     return value;
@@ -89,6 +151,7 @@ export function buildMetricDeltas(
     resolveTransitMethod(currentMetrics),
     resolveTransitMethod(baselineMetrics)
   );
+  const censusRefusal = censusAreaRefusal(currentMetrics, baselineMetrics);
 
   return COMPARISON_METRICS.map(({ key, label }) => {
     const headline = ["overallScore", "accessibilityScore", "safetyScore", "equityScore"].includes(key);
@@ -98,8 +161,13 @@ export function buildMetricDeltas(
     const baseline = headline
       ? scoreValueForPresentation(baselineMetrics, key as HeadlineScoreKey)
       : asNumber(baselineMetrics[key]);
-    const incomparableReason =
-      transitRefusal !== null && TRANSIT_SENSITIVE_METRIC_KEYS.has(key) ? transitRefusal : null;
+    // A score that carries both kinds of figure can be refused for both reasons,
+    // and the reader is owed each one.
+    const reasons = [
+      transitRefusal !== null && TRANSIT_SENSITIVE_METRIC_KEYS.has(key) ? transitRefusal : null,
+      censusRefusal !== null && CENSUS_SENSITIVE_METRIC_KEYS.has(key) ? censusRefusal : null,
+    ].filter((reason): reason is string => reason !== null);
+    const incomparableReason = reasons.length > 0 ? reasons.join(" ") : null;
 
     if (current === null || baseline === null || incomparableReason !== null) {
       return {

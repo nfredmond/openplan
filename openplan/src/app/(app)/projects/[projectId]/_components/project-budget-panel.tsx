@@ -2,13 +2,17 @@ import { compareMoney } from "@/lib/money/optional-amount";
 import { Wallet } from "lucide-react";
 import { SetupPendingNotice } from "@/components/ui/setup-pending-notice";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { ProjectSpendEntryControls } from "@/components/projects/project-spend-entry-controls";
 import { ProjectSpendEntryForm } from "@/components/projects/project-spend-entry-form";
 import {
   DELIVERABLE_PACE_LABELS,
   deliverableBudgetPaceTone,
   type ProjectBudgetSnapshot,
 } from "@/lib/projects/budget";
+import type { ProjectSpendEntryRow } from "@/lib/projects/budget-queries";
+import { compareDateValues, formatWorkDeadlineDate } from "@/lib/work/deadlines";
 import { fmtCurrency } from "./_helpers";
+import { RecordRows } from "./record-rows";
 
 export type ProjectBudgetPanelPendingSchema = {
   snapshot?: boolean;
@@ -23,11 +27,10 @@ type ProjectBudgetPanelProps = {
   pendingSchema: ProjectBudgetPanelPendingSchema;
   inputsUnavailable?: boolean;
   deliverableOptions: Array<{ id: string; title: string }>;
-  /**
-   * Whether this member may add to the spend ledger: owners and admins, as the
-   * spend route checks. "read_only" is a viewer, whose page already says so.
-   */
-  spendEntry: "allowed" | "owner_admin_only" | "read_only";
+  /** Every entry the direct spend figure adds up. */
+  spendEntries: ProjectSpendEntryRow[];
+  /** Whether this member holds invoices.write, which the spend routes require. */
+  canWriteSpend: boolean;
 };
 
 /**
@@ -40,8 +43,9 @@ export function ProjectBudgetPanel({
   snapshot,
   pendingSchema,
   deliverableOptions,
+  spendEntries,
+  canWriteSpend,
   inputsUnavailable = false,
-  spendEntry,
 }: ProjectBudgetPanelProps) {
   const unavailable = inputsUnavailable || [pendingSchema.snapshot, pendingSchema.deliverableBudgetColumns,
     pendingSchema.spendEntries, pendingSchema.clientInvoices].some(Boolean);
@@ -55,6 +59,11 @@ export function ProjectBudgetPanel({
         : snapshot.budgetCoverage === "complete"
           ? `All ${deliverableCount} deliverables budgeted.`
           : `${budgetedCount} of ${deliverableCount} deliverables budgeted.`;
+
+  const orderedEntries = [...spendEntries].sort(
+    (left, right) => compareDateValues(right.entry_date, left.entry_date) || compareDateValues(right.created_at, left.created_at)
+  );
+  const deliverableTitles = new Map(deliverableOptions.map((deliverable) => [deliverable.id, deliverable.title]));
 
   return (
     <article id="project-budget-pace" className="module-section-surface scroll-mt-24">
@@ -183,12 +192,40 @@ export function ProjectBudgetPanel({
           )}
         </div>
 
-        {spendEntry === "allowed" ? (
-          <ProjectSpendEntryForm projectId={projectId} deliverableOptions={deliverableOptions} />
-        ) : spendEntry === "owner_admin_only" ? (
-          <p className="text-sm text-muted-foreground">Owners and admins record spending.</p>
-        ) : null}
+        {canWriteSpend ? <ProjectSpendEntryForm projectId={projectId} deliverableOptions={deliverableOptions} /> : null}
       </div>
+
+      <section aria-labelledby="project-spend-entries-heading" className="mt-6">
+        <h3 id="project-spend-entries-heading" className="text-sm font-semibold text-foreground">Spending entries</h3>
+        {orderedEntries.length === 0 ? (
+          <div className="module-empty-state mt-3 text-sm">No spending yet.</div>
+        ) : (
+          <RecordRows rows={orderedEntries} visible={10}>
+            {(entry) => (
+              <div key={entry.id} className="module-record-row">
+                <div className="module-record-main">
+                  <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
+                    <h4 className="module-record-title min-w-0 break-words">{entry.description}</h4>
+                    <p className="text-sm font-semibold tabular-nums text-foreground">{fmtCurrency(entry.amount)}</p>
+                  </div>
+                  <p className="mt-1 text-label text-muted-foreground">
+                    {[
+                      formatWorkDeadlineDate(entry.entry_date) ?? "No date",
+                      entry.vendor_label,
+                      entry.deliverable_id ? deliverableTitles.get(entry.deliverable_id) : null,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </p>
+                  {canWriteSpend ? (
+                    <ProjectSpendEntryControls projectId={projectId} entry={entry} deliverableOptions={deliverableOptions} />
+                  ) : null}
+                </div>
+              </div>
+            )}
+          </RecordRows>
+        )}
+      </section>
 
       <p className="mt-4 text-label text-muted-foreground">
         Draft client invoices are disclosed separately and never counted as billed.

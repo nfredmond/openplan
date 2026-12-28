@@ -3365,7 +3365,7 @@ async function loadProgramContext(
   const explicitPlanCount = links.filter((link) => link.link_type === "plan").length;
   const explicitReportCount = links.filter((link) => link.link_type === "report").length;
   const explicitCampaignCount = links.filter((link) => link.link_type === "engagement_campaign").length;
-  const explicitProjectCount = links.filter((link) => link.link_type === "project_record").length;
+  const explicitProjectCount = links.filter((link) => link.link_type === "project_record" && link.linked_id !== program.project_id).length;
   const planCount = explicitPlanCount + (plansResult.data?.length ?? 0);
   const engagementCampaignCount = explicitCampaignCount + (campaignsResult.data?.length ?? 0);
   const fundingOpportunities = (fundingOpportunitiesResult.data ?? []) as AssistantFundingOpportunity[];
@@ -3925,11 +3925,15 @@ async function loadReportContext(
   }
 
   const [projectResult, rtpCycleResult, sectionsResult, reportRunLinksResult, artifactsResult] = await Promise.all([
-    supabase
-      .from("projects")
-      .select("id, name, summary, updated_at")
-      .eq("id", report.project_id)
-      .maybeSingle(),
+    // A regional or campaign report has no project. Asking for one anyway is a
+    // failed read, which told the assistant every such report had lost its project.
+    report.project_id
+      ? supabase
+          .from("projects")
+          .select("id, name, summary, updated_at")
+          .eq("id", report.project_id)
+          .maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
     report.rtp_cycle_id
       ? supabase
           .from("rtp_cycles")

@@ -80,11 +80,11 @@ describe("ProjectEvidenceAndActivity", () => {
     { label: "one mission", extra: ONE_MISSION, controls: 3 },
   ])("shows aerial records to a read-only member without the controls ($label)", ({ extra, controls }) => {
     const props = { ...baseProps("proj-a"), ...extra };
-    const { unmount } = render(<ProjectEvidenceAndActivity {...props} />);
+    const { unmount } = render(<ProjectEvidenceAndActivity timeZone="UTC" {...props} />);
     expect(screen.getAllByTestId("aerial-write-control")).toHaveLength(controls);
     unmount();
 
-    render(<ProjectEvidenceAndActivity {...props} canWrite={false} />);
+    render(<ProjectEvidenceAndActivity timeZone="UTC" {...props} canWrite={false} />);
     expect(screen.queryAllByTestId("aerial-write-control")).toHaveLength(0);
     if (controls === 3) {
       expect(screen.getByText("Bridge approach survey")).toBeInTheDocument();
@@ -95,7 +95,7 @@ describe("ProjectEvidenceAndActivity", () => {
   });
 
   it("sends the first-run prompt to Corridor analysis carrying this project", () => {
-    render(<ProjectEvidenceAndActivity {...baseProps("proj-a")} />);
+    render(<ProjectEvidenceAndActivity timeZone="UTC" {...baseProps("proj-a")} />);
 
     const link = screen.getByText("Corridor analysis").closest("a");
     expect(link?.getAttribute("href")).toBe("/explore?projectId=proj-a");
@@ -104,7 +104,7 @@ describe("ProjectEvidenceAndActivity", () => {
   it("threads whichever project the page is on, rather than hardcoding one", () => {
     // Varied binding: one fixture cannot tell "threads the id" from
     // "hardcodes its value".
-    render(<ProjectEvidenceAndActivity {...baseProps("proj-b")} />);
+    render(<ProjectEvidenceAndActivity timeZone="UTC" {...baseProps("proj-b")} />);
 
     const link = screen.getByText("Corridor analysis").closest("a");
     expect(link?.getAttribute("href")).toBe("/explore?projectId=proj-b");

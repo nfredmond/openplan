@@ -62,6 +62,77 @@ describe("normal-user recorded deadline editor", () => {
     expect(refresh).toHaveBeenCalledTimes(1);
   });
 
+  // The card refreshes after a save and hands the editor the saved dates. That
+  // used to start the editor afresh, so the confirmation showed for half a second.
+  it("keeps the confirmation when the page refreshes with the saved dates", async () => {
+    const view = render(<FundingOpportunityDeadlineEditor {...props} />); await open();
+    fireEvent.change(screen.getByLabelText(closing), { target: { value: "2026-10-21T11:45" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save dates" }));
+    await screen.findByText("Recorded dates saved.");
+    view.rerender(<FundingOpportunityDeadlineEditor {...props} closesAt="2026-10-21T06:15:00.000Z" />);
+    expect(screen.getByRole("status")).toHaveTextContent("Recorded dates saved.");
+    expect(screen.queryByLabelText(closing)).toBeNull();
+
+    // It is this save's message only: other dates, another record or reopening the form end it.
+    view.rerender(<FundingOpportunityDeadlineEditor {...props} closesAt="2026-11-01T00:00:00.000Z" />);
+    expect(screen.queryByText("Recorded dates saved.")).toBeNull();
+    view.rerender(<FundingOpportunityDeadlineEditor {...props} closesAt="2026-10-21T06:15:00.000Z" />);
+    expect(screen.getByText("Recorded dates saved.")).toBeInTheDocument();
+    view.rerender(<FundingOpportunityDeadlineEditor {...props} opportunityId="33333333-3333-4333-8333-333333333333" closesAt="2026-10-21T06:15:00.000Z" />);
+    expect(screen.queryByText("Recorded dates saved.")).toBeNull();
+    view.rerender(<FundingOpportunityDeadlineEditor {...props} closesAt="2026-10-21T06:15:00.000Z" />);
+    await open();
+    expect(screen.queryByText("Recorded dates saved.")).toBeNull();
+    expect((screen.getByLabelText(closing) as HTMLInputElement).value).toBe("2026-10-21T11:45");
+  });
+
+  // January 20 was saved as the pursue-or-skip date of a call closing January 4, without a word.
+  it("warns, without refusing, when the decision deadline falls after applications close", async () => {
+    const note = "The decision deadline is after applications close.";
+    const view = render(<FundingOpportunityDeadlineEditor {...props} />); await open();
+    // The fixture's own dates are already in that order: closing the 19th, decision the 20th.
+    expect(screen.getByText(note)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(decision), { target: { value: "2026-10-19T09:00" } });
+    expect(screen.queryByText(note)).toBeNull();
+    fireEvent.change(screen.getByLabelText(decision), { target: { value: "2026-10-25T09:00" } });
+    expect(screen.getByText(note)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(closing), { target: { value: "" } });
+    expect(screen.queryByText(note)).toBeNull();
+    fireEvent.change(screen.getByLabelText(closing), { target: { value: "2026-10-21T11:45" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Save dates" }));
+    await screen.findByText(`Recorded dates saved. ${note}`);
+    expect(JSON.parse(String(patches()[0][1]?.body))).toEqual({ closesAt: "2026-10-21T06:15:00.000Z", decisionDueAt: "2026-10-25T03:30:00.000Z" });
+    view.unmount();
+
+    // Once the application is in, the date is the funder's decision, which does follow closing.
+    for (const decisionState of ["under_review", "awarded", "denied"]) {
+      const later = render(<FundingOpportunityDeadlineEditor {...props} decisionState={decisionState} />); await open();
+      expect(screen.queryByText(note)).toBeNull();
+      later.unmount();
+    }
+    render(<FundingOpportunityDeadlineEditor {...props} decisionState="monitor" />); await open();
+    expect(screen.getByText(note)).toBeInTheDocument();
+  });
+
+  it("returns focus to Edit recorded dates after a save, through the refresh, and after Cancel", async () => {
+    const view = render(<FundingOpportunityDeadlineEditor {...props} />);
+    const summary = screen.getByText("Edit recorded dates");
+    const focus = vi.spyOn(summary, "focus");
+    await open();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(focus).toHaveBeenCalledTimes(1);
+
+    await open();
+    fireEvent.change(screen.getByLabelText(closing), { target: { value: "2026-10-21T11:45" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save dates" }));
+    await screen.findByText("Recorded dates saved.");
+    expect(focus).toHaveBeenCalledTimes(2);
+    // The refresh must not replace the element that now has focus.
+    view.rerender(<FundingOpportunityDeadlineEditor {...props} closesAt="2026-10-21T06:15:00.000Z" />);
+    expect(screen.getByText("Edit recorded dates")).toBe(summary);
+  });
+
   it("clears only the selected date and preserves the untouched microsecond timestamp", async () => {
     render(<FundingOpportunityDeadlineEditor {...props} />); await open();
     fireEvent.change(screen.getByLabelText(decision), { target: { value: "" } });

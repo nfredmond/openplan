@@ -77,6 +77,9 @@ export function createSynthesisGenerationTasks(rawRecords: unknown, input: unkno
       while (start < field.text.length) {
         const fragment = (end: number) => part({ text: field.text.slice(start, end), start, end, length: field.text.length });
         let low = start + 1, high = Math.min(field.text.length, start + limit), best = start;
+        // Most comments fit whole. The size only grows with the end, so the
+        // search below would also stop at the full length: skip its probes.
+        if (high === field.text.length && fits(fragment(high))) { best = high; low = high + 1; }
         while (low <= high) {
           const middle = Math.floor((low + high) / 2), end = safeEnd(field.text, middle);
           if (end <= start) { low = middle + 1; continue; }

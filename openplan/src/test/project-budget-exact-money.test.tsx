@@ -39,7 +39,7 @@ function portfolio(budget: string | null, count = 101, actual = "100999999999998
     projectIds: ["p"], projectsTruncated: false, projectBudgets: lane([{ id: "p", budget_amount: budget }]),
     deliverables: lane(Array.from({ length: count }, (_, index) => ({ id: `d${index}`, project_id: "p", title: "Study", status: null, due_date: null, budget_amount: "999999999999.99" }))),
     milestones: lane([]), submittals: lane([]),
-    spendEntries: lane([{ project_id: "p", deliverable_id: null, amount: actual }]),
+    spendEntries: lane([{ project_id: "p", deliverable_id: "d0", amount: actual }]),
     billedLines: lane([]), deliverableBudgetColumnsPending: false, reads: new ReadFailureLog(), rowLimitPerLane: 10000,
   };
   return buildProjectPortfolioSummary({ projects: [{ id: "p", name: "Study", status: "active", deliveryPhase: "planning", updatedAt: "2026-10-16" }], inputs, now: new Date("2026-10-16") }).rows[0].burn;
@@ -164,7 +164,7 @@ describe("exact project budget money", () => {
       spendEntries: [{ deliverable_id: "d", amount: total }],
       billedLines: [{ deliverable_id: "d", amount: total, invoice_status: "sent" }, { deliverable_id: "d", amount: total, invoice_status: "draft" }],
     });
-    const { container } = render(<ProjectBudgetPanel spendEntry="allowed" projectId="p" snapshot={result} pendingSchema={{ deliverableBudgetColumns: false, spendEntries: false, clientInvoices: false }} deliverableOptions={[]} />);
+    const { container } = render(<ProjectBudgetPanel spendEntries={[]} canWriteSpend projectId="p" snapshot={result} pendingSchema={{ deliverableBudgetColumns: false, spendEntries: false, clientInvoices: false }} deliverableOptions={[]} />);
     expect(container.textContent).toContain("$100,999,999,999,998.99");
     expect(container.textContent).toContain("-$0.01 remaining");
     expect(container.textContent).toContain("Drafted (not billed) $100,999,999,999,998.99");
