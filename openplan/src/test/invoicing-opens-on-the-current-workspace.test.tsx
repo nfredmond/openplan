@@ -1,3 +1,4 @@
+import { use } from "react";
 import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -14,6 +15,7 @@ vi.mock("server-only", () => ({}));
 */
 const membershipsEqMock = vi.fn();
 const loadCurrentMock = vi.fn();
+const stripRead = vi.hoisted(() => ({ pending: null as Promise<void> | null }));
 
 vi.mock("next/navigation", () => ({ redirect: vi.fn(() => { throw new Error("redirect"); }) }));
 vi.mock("next/link", () => ({
@@ -33,7 +35,10 @@ vi.mock("@/lib/workspaces/current", async () => {
   return { ...actual, loadCurrentWorkspaceMembership: (...args: unknown[]) => loadCurrentMock(...args) };
 });
 vi.mock("@/app/(app)/invoicing/_components/invoicing-cash-strip", () => ({
-  InvoicingCashStrip: ({ workspaceId }: { workspaceId: string }) => <div data-testid="cash-strip">{workspaceId}</div>,
+  InvoicingCashStrip: ({ workspaceId }: { workspaceId: string }) => {
+    if (stripRead.pending) use(stripRead.pending);
+    return <div data-testid="cash-strip">{workspaceId}</div>;
+  },
 }));
 vi.mock("@/app/(app)/invoicing/_components/reimbursement-lane", () => ({
   ReimbursementLane: () => <div data-testid="reimbursement-lane" />,
@@ -51,6 +56,7 @@ const MEMBERSHIPS = [
 
 beforeEach(() => {
   vi.clearAllMocks();
+  stripRead.pending = null;
   membershipsEqMock.mockResolvedValue({ data: MEMBERSHIPS, error: null });
   loadCurrentMock.mockResolvedValue({ membership: MEMBERSHIPS[1], workspace: { id: "ws-b", name: "City Streets" } });
 });
@@ -60,6 +66,14 @@ describe("invoices open on the current workspace", () => {
     render(await InvoicingPage({ searchParams: Promise.resolve({ direction }) }));
     expect(screen.getByText(/All workspace members can review these records\. Only workspace owners and administrators can add or change them\./)).toBeInTheDocument();
     expect(screen.queryByText(/Reads are workspace-wide|Nothing here bills you|OpenPlan is free and open source/)).toBeNull();
+  });
+
+  it("shows the register while the client balances are still being read", async () => {
+    stripRead.pending = new Promise(() => {});
+    render(await InvoicingPage({ searchParams: Promise.resolve({}) }));
+    expect(screen.getByTestId("reimbursement-lane")).toBeVisible();
+    expect(screen.getByRole("status")).toHaveTextContent("Loading balances…");
+    expect(screen.queryByTestId("cash-strip")).toBeNull();
   });
 
   it("opens the header's workspace instead of asking which one", async () => {

@@ -32,6 +32,7 @@ import {
 } from "@/lib/reports/catalog";
 import { PACKET_FRESHNESS_LABELS } from "@/lib/reports/packet-labels";
 import { fmtDateTime, titleize, toneForStatus } from "./_helpers";
+import { atLeast } from "./record-rows";
 import type {
   AvailableModelRun,
   ExistingRtpLink,
@@ -96,6 +97,8 @@ type ProjectPostureHeaderProps = {
    */
   openRiskCount: number | null;
   openIssueCount: number | null;
+  /** Lanes holding more rows than were read: their counts print as "At least". */
+  countsTruncated?: { milestones: boolean; submittals: boolean; risks: boolean; issues: boolean };
   /** Knowledge Base documents attached to this project; null when the count is unavailable (schema pending / read failed). */
   kbDocumentCount: number | null;
   reportRecordCount: number;
@@ -112,6 +115,8 @@ type ProjectPostureHeaderProps = {
   projectGrantModelingEvidence: ProjectGrantModelingEvidence | null;
   projectGrantModelingReadiness: ReturnType<typeof describeProjectGrantModelingReadiness>;
   projectGrantModelingSupport: ReturnType<typeof buildGrantDecisionModelingSupport>;
+  /** The workspace's time zone. Every time here is printed on its clock. */
+  timeZone: string;
 };
 
 export function ProjectPostureHeader({
@@ -135,6 +140,7 @@ export function ProjectPostureHeader({
   deliverableReadState = "readable",
   openRiskCount,
   openIssueCount,
+  countsTruncated,
   kbDocumentCount,
   reportRecordCount,
   reportListReadState = "readable",
@@ -150,6 +156,7 @@ export function ProjectPostureHeader({
   projectGrantModelingEvidence,
   projectGrantModelingReadiness,
   projectGrantModelingSupport,
+  timeZone,
 }: ProjectPostureHeaderProps) {
   // Rendered unconditionally when a binding exists, so the disclosure cannot be
   // lost by forgetting a branch; `isJurisdictionAssumed` decides how loudly.
@@ -187,7 +194,7 @@ export function ProjectPostureHeader({
             <span className="module-record-chip"><span>Type</span><strong>{titleize(project.plan_type)}</strong></span>
           </div>
           <p className="text-label text-muted-foreground">
-            {titleize(project.delivery_phase)} · Delivery {titleize(projectControlsSummary.controlHealth)}{rtpReadable && linkedRtpCycleCount > 0 ? ` · RTP ${linkedRtpCycleCount} linked` : ""} · {workspaceName ?? "Unknown workspace"} · Updated {fmtDateTime(project.updated_at)}
+            {titleize(project.delivery_phase)} · Delivery {titleize(projectControlsSummary.controlHealth)}{rtpReadable && linkedRtpCycleCount > 0 ? ` · RTP ${linkedRtpCycleCount} linked` : ""} · {workspaceName ?? "Unknown workspace"} · Updated {fmtDateTime(project.updated_at, timeZone)}
           </p>
           {/*
             No heading here. The project's name is the PAGE's `h1`, rendered
@@ -221,7 +228,7 @@ export function ProjectPostureHeader({
             </div>
             <div className="module-summary-card">
               <p className="module-summary-label">Open risks</p>
-              <p className="module-summary-value">{openRiskCount ?? "—"}</p>
+              <p className="module-summary-value">{openRiskCount === null ? "—" : atLeast(openRiskCount, countsTruncated?.risks)}</p>
               <p className="module-summary-detail">
                 {openRiskCount === null
                   ? "Risk count unavailable: the risk register could not be read, so this is not zero."
@@ -230,7 +237,7 @@ export function ProjectPostureHeader({
             </div>
             <div className="module-summary-card">
               <p className="module-summary-label">Open issues</p>
-              <p className="module-summary-value">{openIssueCount ?? "—"}</p>
+              <p className="module-summary-value">{openIssueCount === null ? "—" : atLeast(openIssueCount, countsTruncated?.issues)}</p>
               <p className="module-summary-detail">
                 {openIssueCount === null
                   ? "Issue count unavailable: the issue log could not be read, so this is not zero."
@@ -239,12 +246,12 @@ export function ProjectPostureHeader({
             </div>
             <div className="module-summary-card">
               <p className="module-summary-label">Milestones</p>
-              <p className="module-summary-value">{projectControlsSummary.milestoneCount}</p>
+              <p className="module-summary-value">{atLeast(projectControlsSummary.milestoneCount, countsTruncated?.milestones)}</p>
               <p className="module-summary-detail">Phase checkpoints and deadlines on the record.</p>
             </div>
             <div className="module-summary-card">
               <p className="module-summary-label">Pending submittals</p>
-              <p className="module-summary-value">{projectControlsSummary.pendingSubmittalCount}</p>
+              <p className="module-summary-value">{atLeast(projectControlsSummary.pendingSubmittalCount, countsTruncated?.submittals)}</p>
               <p className="module-summary-detail">Packets still in draft, in review, or sent and awaiting a reply.</p>
             </div>
             <div className="module-summary-card">
@@ -432,6 +439,7 @@ export function ProjectPostureHeader({
             <ReportPacketCommandQueue
               title="Report review tasks"
               description={singleReport ? "Check the recommendation before sharing this report." : "Review actions for the reports listed below."}
+              total={reportRecordCount}
               items={projectReportQueueItems}
               emptyLabel={singleReport ? "No action is pending for this report." : "Nothing is waiting on this project’s reports right now."}
             />

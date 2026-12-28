@@ -199,6 +199,7 @@ describe("/my-work page wiring", () => {
     expect(element.type).toBe(MyWorkBoard);
     expect(element.props.roster).toBe(roster);
     expect(element.props.isViewer).toBe(false);
+    expect(loadMyWorkMock.mock.calls.at(-1)?.[1]).toMatchObject({ readOnly: false });
 
     // VARY THE BINDING on the role too.
     loadWorkspaceContextMock.mockResolvedValue({
@@ -207,6 +208,7 @@ describe("/my-work page wiring", () => {
     });
     const viewerElement = await renderPage();
     expect(viewerElement.props.isViewer).toBe(true);
+    expect(loadMyWorkMock.mock.calls.at(-1)?.[1]).toMatchObject({ readOnly: true });
   });
 
   it("hands the board a week-ahead sheet built from the same queue, and the workspace's name", async () => {

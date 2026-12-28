@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 
 import { MyWorkBoard } from "@/components/my-work/my-work-board";
 import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-membership-required";
+import { isReadOnlyWorkspaceRole } from "@/lib/auth/role-matrix";
 import { loadMyWork, loadOtherWorkspaceDecisionPackageWork } from "@/lib/my-work/query";
 import { normalizeMyWorkScope } from "@/lib/my-work/types";
 import { buildWeekAhead } from "@/lib/my-work/week-ahead";
@@ -69,6 +70,7 @@ export default async function MyWorkPage({
   }
 
   const workspaceId = membership.workspace_id;
+  const isViewer = isReadOnlyWorkspaceRole(membership.role);
   const scope = normalizeMyWorkScope((await searchParams)?.scope);
 
   const reads = new ReadFailureLog();
@@ -79,7 +81,7 @@ export default async function MyWorkPage({
       // the dashboard and the reminder digest use. A failed read answers UTC.
       loadWorkspaceCalendar(supabase, workspaceId),
     ]);
-    const work = await loadMyWork(supabase, { workspaceId, userId: user.id, scope, roster, timeZone });
+    const work = await loadMyWork(supabase, { workspaceId, userId: user.id, scope, roster, timeZone, readOnly: isViewer });
     return { roster, timeZone, work };
   };
   // Only the queue needs the roster and the calendar, so nothing else waits for them.
@@ -111,7 +113,7 @@ export default async function MyWorkPage({
       readFailureSummary={reads.describe()}
       roster={roster}
       departedIncludedInUnassigned={work.departedIncludedInUnassigned}
-      isViewer={membership.role === "viewer"}
+      isViewer={isViewer}
       otherWorkspaceDecisionPackageWork={otherDecisionPackageWork.workspaces}
       timeZone={timeZone}
       // Built from the queue above. Printing reads nothing more.

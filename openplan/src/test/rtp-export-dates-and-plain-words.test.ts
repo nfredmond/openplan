@@ -1,0 +1,187 @@
+/**
+ * THE RTP DOCUMENT A BOARD READS: every date on the agency's own calendar,
+ * every time with its zone named, and no notes to staff.
+ *
+ * The cover printed "Generated 12/25/2026, 4:10:00 AM" for a document made at
+ * 8:10 pm Pacific on December 24: the server's UTC clock with no zone named.
+ * The public review window is two instants a planner typed in local time, and
+ * it printed as a day in the server's zone, so a review closing at 11:59 pm
+ * Pacific on May 20 read as May 21. On a server west of UTC the adoption
+ * target, a calendar day, printed one day early.
+ *
+ * The zone is set before any date is formatted, so the day-early case runs
+ * wherever this file does.
+ */
+process.env.TZ = "America/Los_Angeles";
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { buildRtpExportHtml, type RtpExportHtmlInput } from "@/lib/rtp/export";
+import type { WorkspaceCalendar } from "@/lib/time/workspace-calendar";
+
+const PACIFIC: WorkspaceCalendar = { timeZone: "America/Los_Angeles", source: "workspace_setting" };
+const NO_ZONE_SET: WorkspaceCalendar = { timeZone: "UTC", source: "utc_fallback" };
+
+function render(
+  calendar: WorkspaceCalendar | null | undefined,
+  cycle: Partial<RtpExportHtmlInput["cycle"]> = {}
+): string {
+  const input: RtpExportHtmlInput = {
+    priorityCriteria: [],
+    cycle: {
+      id: "cycle-1",
+      workspace_id: "workspace-1",
+      title: "2050 Regional Transportation Plan",
+      status: "public_review",
+      geography_label: "Example region",
+      horizon_start_year: 2027,
+      horizon_end_year: 2050,
+      // A DATE column: a calendar day with no time.
+      adoption_target_date: "2027-03-15",
+      // 8:00 am and 11:59 pm Pacific, stored as instants.
+      public_review_open_at: "2027-05-01T15:00:00.000Z",
+      public_review_close_at: "2027-05-21T06:59:00.000Z",
+      summary: "A plan for the region.",
+      updated_at: "2026-12-20T01:30:00.000Z",
+      ...cycle,
+    },
+    chapters: [],
+    linkedProjects: [],
+    campaigns: [
+      { id: "c1", title: "Draft plan open house", status: "open", engagement_type: "map_comment", summary: null, rtp_cycle_chapter_id: null },
+      { id: "c2", title: "Transit chapter survey", status: "open", engagement_type: "survey", summary: null, rtp_cycle_chapter_id: "chapter-1" },
+    ],
+    options: calendar === undefined ? {} : { calendar },
+  };
+  return buildRtpExportHtml(input);
+}
+
+/** What a reader sees: tags and the style sheet removed. */
+function readerText(html: string): string {
+  return html.replace(/<style[\s\S]*?<\/style>/g, " ").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+}
+
+describe("the RTP document's dates", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    // 8:10 pm Pacific on December 24.
+    vi.setSystemTime(new Date("2026-12-25T04:10:00.000Z"));
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it("prints the adoption target as the stored day, not the day before", () => {
+    const text = readerText(render(PACIFIC));
+    expect(text).toContain("Adoption target March 15, 2027");
+    expect(text).toContain("Adoption target: March 15, 2027");
+    expect(text).not.toContain("March 14");
+    expect(text).not.toContain("3/14/2027");
+  });
+
+  it("prints the public review window on the workspace calendar with the zone named once", () => {
+    const text = readerText(render(PACIFIC));
+    expect(text).toContain("May 1, 2027 at 08:00 to May 20, 2027 at 23:59 (America/Los_Angeles)");
+    expect(text).not.toContain("May 21");
+  });
+
+  it("says UTC out loud when the workspace has no time zone, and when the calendar could not be read", () => {
+    expect(readerText(render(NO_ZONE_SET))).toContain(
+      "May 1, 2027 at 15:00 to May 21, 2027 at 06:59 (UTC, no workspace time zone set)"
+    );
+    for (const unread of [null, undefined]) {
+      const text = readerText(render(unread));
+      expect(text).toContain("May 1, 2027 at 15:00 to May 21, 2027 at 06:59 (UTC, workspace calendar unavailable)");
+      expect(text).toContain("Generated December 25, 2026 at 04:10 (UTC, workspace calendar unavailable)");
+    }
+  });
+
+  it("stamps the cover and the appendix in the workspace's zone", () => {
+    const text = readerText(render(PACIFIC));
+    expect(text).toContain("Generated December 24, 2026 at 20:10 (America/Los_Angeles)");
+    expect(text).toContain("Plan last updated: December 19, 2026 at 17:30 (America/Los_Angeles)");
+  });
+
+  it("prints no time of day without a zone after it", () => {
+    for (const calendar of [PACIFIC, NO_ZONE_SET, null]) {
+      const text = readerText(render(calendar));
+      const times = [...text.matchAll(/\b\d{1,2}:\d{2}(?::\d{2})?(?:\s?[AP]M)?/g)];
+      expect(times.length).toBeGreaterThanOrEqual(4);
+      const unzoned = times.filter((match) => {
+        const after = text.slice(match.index! + match[0].length, match.index! + match[0].length + 60);
+        return !/^(?: to [A-Z][a-z]+ \d{1,2}, \d{4} at \d{2}:\d{2})? \((?:UTC|[A-Z][A-Za-z_]+\/)/.test(after);
+      });
+      expect(unzoned.map((match) => match[0])).toEqual([]);
+    }
+  });
+});
+
+describe("the RTP document's words", () => {
+  it("carries no note to staff and no stored section key", () => {
+    const html = render(PACIFIC);
+    for (const gone of [
+      "cycle_overview",
+      "appendix_references",
+      "Packet composition",
+      "scan-friendly",
+      "export surfaces",
+      "completeness pass",
+      "Release-review",
+      "posture visible for reviewers",
+      "before board packet circulation",
+      "before adoption findings",
+      "completeness backstop",
+      "chapter-targeted",
+      "cycle-targeted",
+    ]) {
+      expect(html, gone).not.toContain(gone);
+    }
+  });
+
+  it("keeps the four counts under a plain heading and says who each campaign is for", () => {
+    const text = readerText(render(PACIFIC));
+    expect(text).toContain("At a glance");
+    expect(text).toContain("0/0 chapters complete or ready");
+    expect(text).toContain("2 engagement targets attached");
+    expect(text).toContain("1 for the whole plan · 1 for one chapter");
+    expect(text).toMatch(/Draft plan open house · Open · Map Comment · for the whole plan/);
+    expect(text).toMatch(/Transit chapter survey · Open · Survey · for one chapter/);
+  });
+
+  it("states what is missing from the adoption record without telling staff what to do", () => {
+    const text = readerText(render(PACIFIC));
+    expect(text).toContain("Cycle status: Public Review This plan is not adopted yet.");
+    expect(text).toContain("Adoption and compliance chapter: Missing This plan has no adoption or compliance chapter.");
+    expect(text).toContain("Chapters: 0 of 0 complete or ready for review This plan has no chapters yet.");
+  });
+
+  it("says a setup item is not recorded, without telling staff to add it", () => {
+    const text = readerText(
+      render(PACIFIC, {
+        status: "draft",
+        adoption_target_date: null,
+        public_review_open_at: null,
+        public_review_close_at: null,
+      })
+    );
+    expect(text).toContain("In progress Not recorded: adoption target, public review window.");
+    expect(text).toContain("Setup still needed · Not recorded: adoption target, public review window.");
+    expect(text).toContain("Adoption target Not recorded");
+    expect(text).toContain("Public review window Not recorded");
+    // What is recorded still prints as it did.
+    expect(text).toContain("Geography label Ready Example region");
+    expect(text).toContain("Horizon years Ready 2027–2050");
+    for (const gone of [
+      "Add a target board adoption date",
+      "Add the dates public review opens and closes",
+      "Add the area this plan covers",
+      "Add the first and last year of the plan",
+    ]) {
+      expect(text, gone).not.toContain(gone);
+    }
+  });
+
+  it("still says the setup is complete when nothing is missing", () => {
+    const text = readerText(render(PACIFIC, { status: "draft" }));
+    expect(text).toContain("Setup complete The plan area, years and dates are set.");
+    expect(text).toContain("Ready to start · The plan area, years and dates are set.");
+    expect(text).not.toContain("Not recorded:");
+  });
+});

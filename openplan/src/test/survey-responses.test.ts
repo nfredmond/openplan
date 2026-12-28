@@ -451,6 +451,82 @@ describe("aggregateCampaignSurvey — a zero is only a count when the reads succ
     expect(result.questions.find(q=>q.configurationVersionId===null)).toMatchObject({answeredCount:1,interpretationUnavailable:true,aggregation:null});
   });
 
+  describe("one question is one result card until the question itself changes", () => {
+    const bus = { id: "o-bus", label: "Bus", sort_order: 0 };
+    const bike = { id: "o-bike", label: "Bike", sort_order: 1 };
+    const travel = (over: Record<string, unknown> = {}) => ({
+      id: "q", question_type: "single_choice", prompt: "How do you travel?", config_json: { allow_other: false }, sort_order: 0, options: [bus, bike], ...over,
+    });
+    const version = (id: string, created_at: string, questions: unknown[]) => ({ id, created_at, definition_json: { campaign: { title: id }, questions } });
+    const pick = (optionId: string, versionId: string) => ({
+      question_id: "q", question_type: "single_choice", answer_json: { option_id: optionId }, question_prompt_snapshot: "How do you travel?",
+      engagement_survey_response_sessions: { configuration_version_id: versionId },
+    });
+    const run = (versions: unknown[], answers: unknown[], current?: string | null) =>
+      aggregateCampaignSurvey(mockReadClient({
+        engagement_configuration_versions: { rows: versions as Record<string, unknown>[] },
+        engagement_survey_response_sessions: { rows: answers.map(() => SESSION_ROW) },
+        engagement_survey_answers: { rows: answers as Record<string, unknown>[] },
+      }), "camp-1", current);
+
+    it("combines answers given before and after a change that left the question alone", async () => {
+      // The saved definition is campaign-wide, so a new closing date, a
+      // translation or a reorder starts a new one. The question a resident
+      // answered is the same, and so is its card.
+      const result = await run([
+        version("v1", "2026-11-01T00:00:00Z", [travel()]),
+        version("v2", "2026-11-02T00:00:00Z", [travel({ sort_order: 3, config_json: { allow_other: false }, options: [{ ...bike, sort_order: 0 }, { ...bus, sort_order: 1 }] })]),
+      ], [pick("o-bus", "v1"), pick("o-bus", "v2"), pick("o-bike", "v2")]);
+
+      expect(result.questions).toHaveLength(1);
+      expect(result.questions[0]).toMatchObject({ answeredCount: 3, configurationVersionId: "v2" });
+      // Choices are listed in the order of the newest saved copy.
+      expect((result.questions[0].aggregation as { rows: { label: string; count: number }[] }).rows).toMatchObject([
+        { label: "Bike", count: 1 }, { label: "Bus", count: 2 },
+      ]);
+    });
+
+    it.each([
+      ["wording", { prompt: "How do you get here?" }],
+      ["settings", { config_json: { allow_other: true } }],
+      ["a choice's label", { options: [{ ...bus, label: "Bus or train" }, bike] }],
+      ["the choices offered", { options: [bus] }],
+    ])("keeps answers apart when %s changed", async (_what, change) => {
+      const result = await run([
+        version("v1", "2026-11-01T00:00:00Z", [travel()]),
+        version("v2", "2026-11-02T00:00:00Z", [travel(change)]),
+      ], [pick("o-bus", "v1"), pick("o-bus", "v2")]);
+
+      expect(result.questions.map((q) => q.answeredCount)).toEqual([1, 1]);
+    });
+
+    it("says which card is the question as asked today, and lists it first", async () => {
+      const other = { id: "q0", question_type: "free_text", prompt: "Anything else?", config_json: {}, sort_order: 0, options: [] };
+      const gone = { id: "q9", question_type: "free_text", prompt: "Dropped question", config_json: {}, sort_order: 9, options: [] };
+      const text = (questionId: string, versionId: string) => ({
+        question_id: questionId, question_type: "free_text", answer_json: { text: "x" }, answer_text: "x",
+        engagement_survey_response_sessions: { configuration_version_id: versionId },
+      });
+      const result = await run([
+        version("v1", "2026-11-01T00:00:00Z", [travel({ prompt: "How do you get here?" }), gone]),
+        version("v2", "2026-11-02T00:00:00Z", [other, travel()]),
+      ], [text("q9", "v1"), pick("o-bus", "v1"), pick("o-bus", "v2"), text("q0", "v2")], "v2");
+
+      expect(result.questions.map((q) => [q.prompt, q.asked])).toEqual([
+        ["Anything else?", "now"],
+        ["How do you travel?", "now"],
+        ["How do you get here?", "changed"],
+        ["Dropped question", "removed"],
+      ]);
+    });
+
+    it("claims nothing about which card is current when it was not told", async () => {
+      const result = await run([version("v1", "2026-11-01T00:00:00Z", [travel()])], [pick("o-bus", "v1")]);
+
+      expect(result.questions[0].asked).toBeUndefined();
+    });
+  });
+
   it("surfaces a failed SESSION read behind the zero it would otherwise report", async () => {
     const result = await aggregateCampaignSurvey(
       mockReadClient({

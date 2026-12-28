@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import mapboxgl from "mapbox-gl";
+import type mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
 
 import { MapUnavailableNotice } from "@/components/ui/map-unavailable-notice";
@@ -35,7 +35,7 @@ export function ProjectSavedMap({ collection }: { collection: GeoJSON.FeatureCol
     const container = containerRef.current;
     if (!container || !hasFeatures || cannotStart || MAP_ENGINE.kind === "none") return;
 
-    return startMap(MAP_ENGINE, mapboxgl, (gl) => {
+    return startMap(MAP_ENGINE, (gl) => {
       const map = new gl.Map({
         container,
         style: styleForEngine(MAP_ENGINE, "mapbox://styles/mapbox/light-v11") as string,

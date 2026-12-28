@@ -33,6 +33,7 @@
 import { loadMyWork } from "@/lib/my-work/query";
 import type { MyWorkItem, MyWorkResult, MyWorkScope } from "@/lib/my-work/types";
 import type { ProjectAssigneeRoster } from "@/lib/projects/assignee-roster";
+import { splitTopLevel } from "./split-top-level";
 
 // ── The fake ────────────────────────────────────────────────────────────────
 
@@ -48,10 +49,16 @@ const RELATIONS: Record<string, Record<string, { fk: string; parent: string }>> 
   },
   land_use_plan_versions: { land_use_plans: { fk: "plan_id", parent: "land_use_plans" } },
   project_deliverables: { projects: { fk: "project_id", parent: "projects" } },
-  active_project_milestones: { projects: { fk: "project_id", parent: "projects" } },
+  active_project_milestones: {
+    projects: { fk: "project_id", parent: "projects" },
+    funding_awards: { fk: "funding_award_id", parent: "funding_awards" },
+  },
   active_project_submittals: { projects: { fk: "project_id", parent: "projects" } },
   legacy_calendar_funding_awards: { projects: { fk: "project_id", parent: "projects" } },
-  project_milestones: { projects: { fk: "project_id", parent: "projects" } },
+  project_milestones: {
+    projects: { fk: "project_id", parent: "projects" },
+    funding_awards: { fk: "funding_award_id", parent: "funding_awards" },
+  },
   project_submittals: { projects: { fk: "project_id", parent: "projects" } },
   project_issues: { projects: { fk: "project_id", parent: "projects" } },
   stage_gate_decisions: { projects: { fk: "project_id", parent: "projects" } },
@@ -85,6 +92,7 @@ const RELATIONS: Record<string, Record<string, { fk: string; parent: string }>> 
  * the listed columns, ordered and limited per parent by `referencedTable`.
  */
 const CHILD_RELATIONS: Record<string, Record<string, { fk: string }>> = {
+  funding_awards: { project_milestones: { fk: "funding_award_id" } },
   model_runs: { model_run_stages: { fk: "run_id" } },
   reports: { report_artifacts: { fk: "report_id" } },
 };
@@ -119,24 +127,6 @@ function childRows(db: Db, table: string, name: string, row: Row, nodes: SelectN
 type SelectNode =
   | { kind: "column"; name: string }
   | { kind: "embed"; name: string; inner: boolean; children: SelectNode[] };
-
-function splitTopLevel(value: string): string[] {
-  const parts: string[] = [];
-  let depth = 0;
-  let current = "";
-  for (const ch of value) {
-    if (ch === "(") depth += 1;
-    if (ch === ")") depth -= 1;
-    if (ch === "," && depth === 0) {
-      parts.push(current);
-      current = "";
-    } else {
-      current += ch;
-    }
-  }
-  if (current.trim()) parts.push(current);
-  return parts;
-}
 
 function parseSelect(select: string): SelectNode[] {
   return splitTopLevel(select).map((rawPart) => {
@@ -415,6 +405,8 @@ export function createFakeSupabase(
   const countSelects: Record<string, string> = {};
   /** Every read, with each chained call in order, so a test can assert the filter it relies on. */
   const queries: Array<{ table: string; ops: Array<{ verb: string; args: unknown[] }> }> = [];
+  /** The column list of each entry in `queries`, at the same index. */
+  const querySelects: string[] = [];
   const client = {
     from(table: string) {
       return {
@@ -423,6 +415,7 @@ export function createFakeSupabase(
           if (options?.count) countSelects[table] = options.count;
           const ops: Array<{ verb: string; args: unknown[] }> = [];
           queries.push({ table, ops });
+          querySelects.push(select);
           const filters: Filter[] = [];
           const orders: OrderKey[] = [];
           let limitCount: number | null = null;
@@ -543,7 +536,7 @@ export function createFakeSupabase(
       };
     },
   };
-  return { client, selects, limits, queries, countSelects };
+  return { client, selects, limits, queries, querySelects, countSelects };
 }
 
 // ── Fixtures ────────────────────────────────────────────────────────────────
@@ -715,6 +708,17 @@ export function buildDb(): Db {
         due_date: "2026-07-01",
         agency_label: "State DOT district office",
         submittal_type: "progress_report",
+        assignee_user_id: ME,
+      },
+      {
+        // Sent and past its due date: with the reviewer, not late work.
+        id: "s-sent",
+        project_id: P1,
+        title: "Environmental packet",
+        status: "submitted",
+        due_date: "2026-08-03",
+        agency_label: "State DOT district office",
+        submittal_type: "other",
         assignee_user_id: ME,
       },
       {
@@ -1118,13 +1122,15 @@ export async function loadSeededMyWork(
     limitPerSource?: number;
     db?: Db;
     timeZone?: string;
+    readOnly?: boolean;
   } = {}
 ): Promise<{
   result: MyWorkResult;
   selects: Record<string, string>;
   limits: Record<string, number>;
+  reads: Pick<ReturnType<typeof createFakeSupabase>, "queries" | "querySelects">;
 }> {
-  const { client, selects, limits } = createFakeSupabase(options.db ?? buildDb(), options.failures);
+  const { client, selects, limits, queries, querySelects } = createFakeSupabase(options.db ?? buildDb(), options.failures);
   const result = await loadMyWork(client, {
     workspaceId: WS_A,
     userId: ME,
@@ -1133,8 +1139,23 @@ export async function loadSeededMyWork(
     limitPerSource: options.limitPerSource,
     now: NOW,
     timeZone: options.timeZone ?? "UTC",
+    readOnly: options.readOnly,
   });
-  return { result, selects, limits };
+  return { result, selects, limits, reads: { queries, querySelects } };
 }
 
 export const idsOf = (items: MyWorkItem[]) => items.map((item) => item.id);
+
+/**
+ * The columns one read asked for. Two My Work sources read the awards view,
+ * so the read is named by the column it orders on, not by its table alone.
+ */
+export function columnsRead(
+  reads: Pick<ReturnType<typeof createFakeSupabase>, "queries" | "querySelects">,
+  table: string,
+  orderColumn: string
+): string[] {
+  const index = reads.queries.findIndex((query) =>
+    query.table === table && query.ops.some((op) => op.verb === "order" && op.args[0] === orderColumn));
+  return (reads.querySelects[index] ?? "").split(",").map((column) => column.trim());
+}

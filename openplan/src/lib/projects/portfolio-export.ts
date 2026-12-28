@@ -1,6 +1,7 @@
 import * as XLSX from "xlsx";
 import JSZip from "jszip";
 import { formatReviewWorkbook } from "@/lib/export/review-workbook-layout";
+import { workspaceFileSlug } from "@/lib/export/workspace-slug";
 import { PORTFOLIO_IMPORT_MAX_ROWS } from "@/lib/projects/portfolio-workbook";
 import {
   PORTFOLIO_ROUND_TRIP_HEADERS,
@@ -156,12 +157,5 @@ export async function buildPortfolioRoundTripWorkbook(input: {
 }
 
 export function portfolioRoundTripFilename(workspaceName: string, generatedAt: Date): string {
-  const slug = workspaceName
-    .normalize("NFKD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLocaleLowerCase("en-US")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 64) || "workspace";
-  return `openplan-${slug}-projects-${generatedAt.toISOString().slice(0, 10)}.xlsx`;
+  return `openplan-${workspaceFileSlug(workspaceName)}-projects-${generatedAt.toISOString().slice(0, 10)}.xlsx`;
 }

@@ -34,7 +34,7 @@
 import { addDays } from "@/lib/dashboard/coming-up";
 import type { ProjectAssigneeRoster } from "@/lib/projects/assignee-roster";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
-import { instantFromWallClock, UTC_TIME_ZONE } from "@/lib/time/workspace-calendar";
+import { calendarDayOf, instantFromWallClock, UTC_TIME_ZONE } from "@/lib/time/workspace-calendar";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import { parseSortableDate, sortDeadlineItemsBy } from "@/lib/work/deadlines";
 import { isUuid } from "@/lib/uuid";
@@ -194,7 +194,26 @@ export type LoadMyWorkOptions = {
   dueOnOrBefore?: string;
   /** Read only the dated groups. */
   datedOnly?: boolean;
+  /** The caller may only read, so reviews that need an editor are neither read nor listed. */
+  readOnly?: boolean;
 };
+
+/**
+ * Reviews only someone who can edit the workspace can clear: comments to
+ * moderate, drafts to accept, runs and jobs to start again, packets to refresh.
+ * Decision packages and contract reviews are not here, because their own views
+ * list only what this person was named to decide.
+ */
+export const EDITOR_REVIEW_SOURCES: ReadonlySet<MyWorkSourceId> = new Set([
+  "engagement_moderation",
+  "failed_model_runs",
+  "stalled_model_runs",
+  "failed_county_runs",
+  "aerial_processing",
+  "narrative_drafts",
+  "stale_report_packets",
+  "stale_ss4a_seeds",
+]);
 
 /** The groups whose order column is the item's due date. */
 const MY_WORK_DATED_BLOCKS: readonly MyWorkBlockId[] = ["deadlines", "workspace_deadlines"];
@@ -344,6 +363,7 @@ function applyStaticFilters(query: WorkQuery, source: MyWorkSource): WorkQuery {
     if (filter.kind === "eq") next = next.eq(filter.column, filter.value);
     else if (filter.kind === "neq") next = next.neq(filter.column, filter.value);
     else if (filter.kind === "notNull") next = next.not(filter.column, "is", null);
+    else if (filter.kind === "isNull") next = next.is(filter.column, null);
     else if (filter.kind === "in") next = next.in(filter.column, filter.values);
     else next = next.not(filter.column, "in", `(${filter.values.join(",")})`);
   }
@@ -490,11 +510,23 @@ async function readSource(
 }
 
 /**
+ * Whether an award's deadline and its milestone's are the same day. The award
+ * holds an instant and the milestone a date, so they are compared as days on
+ * the workspace's calendar. An award date entered as a bare day is midnight
+ * UTC and equals the milestone's date outright.
+ */
+function sameDeadline(left: string | null, right: string | null, timeZone: string): boolean {
+  const instant = parseSortableDate(left);
+  if (!Number.isFinite(instant) || !Number.isFinite(parseSortableDate(right))) return false;
+  return instant === parseSortableDate(right) || calendarDayOf(left, timeZone) === calendarDayOf(right, timeZone);
+}
+
+/**
  * Collapse a mirrored obligation only when its readable deadline agrees.
  * A stale or unreadable milestone must not hide the award's current deadline.
  * Keep assignment and milestone status on the original project record.
  */
-function deduplicate(items: MyWorkItem[]): MyWorkItem[] {
+function deduplicate(items: MyWorkItem[], timeZone: string): MyWorkItem[] {
   const projectRecords = new Map<string, MyWorkItem[]>();
   for (const item of items) {
     if (item.block === "workspace_deadlines" || !item.dedupKey) continue;
@@ -506,8 +538,7 @@ function deduplicate(items: MyWorkItem[]): MyWorkItem[] {
     if (item.block !== "workspace_deadlines" || !item.dedupKey) return [item];
     const records = projectRecords.get(item.dedupKey);
     if (!records?.length) return [item];
-    const deadline = parseSortableDate(item.dueOn);
-    if (Number.isFinite(deadline) && records.every(record => parseSortableDate(record.dueOn) === deadline)) {
+    if (records.every((record) => sameDeadline(item.dueOn, record.dueOn, timeZone))) {
       return [];
     }
     return [{
@@ -547,11 +578,12 @@ export async function loadMyWork(
   const timeZone = options.timeZone || UTC_TIME_ZONE;
 
   const reads = new ReadFailureLog();
-  const sources = options.datedOnly
-    ? MY_WORK_SOURCES.filter((source) => dueDateColumn(source) !== null)
-    : MY_WORK_SOURCES;
+  const canClear = (source: { id: MyWorkSourceId }) => !options.readOnly || !EDITOR_REVIEW_SOURCES.has(source.id);
+  const sources = MY_WORK_SOURCES.filter(
+    (source) => canClear(source) && (!options.datedOnly || dueDateColumn(source) !== null)
+  );
   // The loader sources are undated, so a read of dated work skips them.
-  const loaderSources = options.datedOnly ? [] : MY_WORK_LOADER_SOURCES;
+  const loaderSources = options.datedOnly ? [] : MY_WORK_LOADER_SOURCES.filter(canClear);
   const loaderOutcomesRead = Promise.all(
     loaderSources.map((source) =>
       readLoaderSource(supabase, source, { workspaceId: options.workspaceId, limitPerSource })
@@ -606,7 +638,7 @@ export async function loadMyWork(
     perSource[source.id] = { count: 0, pending, failed };
   });
 
-  const kept = deduplicate(collected);
+  const kept = deduplicate(collected, timeZone);
 
   // Counts are what RENDERS, so they are taken after de-duplication — an
   // outcome saying "3" beside two visible rows is a report about the loader
