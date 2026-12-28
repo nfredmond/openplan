@@ -11,7 +11,6 @@ import {
 } from "@/lib/grants/modeling-evidence";
 import type { buildProjectFundingStackSummary } from "@/lib/projects/funding";
 import { buildInvoiceTriageHref } from "@/lib/invoicing/triage-links";
-import { formatMoney } from "@/lib/money/format";
 import { isAwardedFundingOpportunity, isFundingWindowClosingSoon } from "@/lib/operations/funding-decision-status";
 import { UTC_TIME_ZONE, formatRecordedMoment } from "@/lib/time/workspace-calendar";
 import { isDeadlinePast, validTimeZone } from "@/lib/work/deadlines";
@@ -336,11 +335,6 @@ export function buildFocusedOpportunityCardHref(opportunityId: string | null | u
 
   const params = new URLSearchParams({ focusOpportunityId: opportunityId });
   return `/grants?${params.toString()}#funding-opportunity-${opportunityId}`;
-}
-
-export function formatCurrency(value: number | string | null | undefined) {
-  if (value === null || value === undefined || value === "" || !Number.isFinite(Number(value))) return "Unassessed";
-  return formatMoney(value, { precision: "cents", absent:"Unassessed" });
 }
 
 export function titleize(value: string | null | undefined): string {

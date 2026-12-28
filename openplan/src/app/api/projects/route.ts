@@ -10,12 +10,14 @@ import {
   PROJECT_DEFAULT_DELIVERY_PHASE,
   PROJECT_DEFAULT_PLAN_TYPE,
   PROJECT_DEFAULT_STATUS,
+} from "@/lib/projects/project-record-fields";
+import {
   projectDeliveryPhaseSchema,
   projectNameSchema,
   projectPlanTypeSchema,
   projectStatusSchema,
   projectSummarySchema,
-} from "@/lib/projects/project-record-fields";
+} from "@/lib/projects/project-record-schemas";
 
 const createProjectSchema = z.object({
   projectName: projectNameSchema,

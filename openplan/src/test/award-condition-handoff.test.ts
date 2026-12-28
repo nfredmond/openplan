@@ -1,4 +1,4 @@
-import { formatCurrency as grantsCurrency } from "@/lib/grants/page-helpers";
+import { formatCurrency as grantsCurrency } from "@/lib/grants/award-currency";
 import { readFileSync } from "node:fs";
 import { blankComments } from "./migrations/read-migrations";
 // Prepared source only. These pure controls cannot prove SQL/RLS/storage, routes or UI.

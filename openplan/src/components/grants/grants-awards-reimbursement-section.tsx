@@ -20,8 +20,8 @@ import {
 import { buildInvoiceTriageHref } from "@/lib/invoicing/triage-links";
 import type { BillingInvoiceRow, FundingAwardRow } from "@/lib/grants/page-helpers";
 import { summarizeGrantsReimbursement } from "@/lib/grants/reimbursement-summary";
+import { formatCurrency } from "@/lib/grants/award-currency";
 import {
-  formatCurrency,
   getReimbursementActionLabel,
   isDecisionSoon,
   isInvoiceOverdue,

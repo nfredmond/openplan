@@ -1,6 +1,6 @@
 import { ProjectFundingProfileEditor } from "@/components/projects/project-funding-profile-editor";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { formatCurrency } from "@/lib/grants/page-helpers";
+import { formatCurrency } from "@/lib/grants/award-currency";
 
 export type FundingNeedEditorProjectContext = {
   project: { id: string; name: string };

@@ -1,5 +1,5 @@
 import { FundingOpportunityCreator } from "@/components/programs/funding-opportunity-creator";
-import { formatCurrency } from "@/lib/grants/page-helpers";
+import { formatCurrency } from "@/lib/grants/award-currency";
 import type { ProgramOption, ProjectOption } from "@/lib/grants/page-helpers";
 
 export type OpportunityCreatorMode = "sourcing" | "gap" | "default";

@@ -793,9 +793,9 @@ describe("GrantsPage", () => {
       expect(card?.textContent).not.toMatch(/No stored draft|Draft narrative|Regenerate draft/);
       expect(screen.queryByTestId("narrative-draft-panel")).toBeNull();
     } else {
-      expect(screen.getByTestId("narrative-draft-panel").textContent).toContain(
-        state === "saved" ? "Retained corridor draft" : "No stored draft yet"
-      );
+      expect(await within(screen.getByTestId("narrative-draft-panel")).findByText(
+        state === "saved" ? /Retained corridor draft/ : /No stored draft yet/
+      )).toBeInTheDocument();
       expect(screen.queryByText(/could not read the saved grant narrative/i)).toBeNull();
     }
   });
