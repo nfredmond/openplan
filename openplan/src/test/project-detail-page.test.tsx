@@ -1406,6 +1406,24 @@ describe("ProjectDetailPage", () => {
     expect(screen.getByRole("option", { name: /Harbor sketch 2050 · succeeded/ })).toBeInTheDocument();
   });
 
+  it("runs each tab from what is opened most to what is set once", async () => {
+    const inOrder = (names: Array<string | RegExp>) => {
+      const all = screen.getAllByRole("heading", { level: 2 });
+      return names.map((name) => all.indexOf(screen.getByRole("heading", { level: 2, name })));
+    };
+    await renderPage("overview");
+    const overview = inOrder([
+      "Project review", "Report status", "Linked project records", "Planning contracts", "Regional plan links",
+      "Jurisdiction support", "Project name, status and phase",
+    ]);
+    expect(overview).toEqual([...overview].sort((left, right) => left - right));
+
+    await rerenderOnTab("evidence");
+    const evidence = inOrder(["Project files", "Recent analysis runs", "Project location"]);
+    expect(evidence).toEqual([...evidence].sort((left, right) => left - right));
+    expect(screen.queryByRole("heading", { name: "Jurisdiction support" })).toBeNull();
+  });
+
   it("links to every overview section and keeps technical identifiers out of view", async () => {
     await renderPage("overview");
     const nav = within(screen.getByRole("navigation", { name: "On this overview" }));
@@ -2115,9 +2133,6 @@ describe("ProjectDetailPage", () => {
     expect(screen.getByText(/4\/9 retained report items ready for handoff/i)).toBeInTheDocument();
     expect(screen.getByText(/Screening and source context only\. No validated behavioral forecast or autonomous model decision is implied\./i)).toBeInTheDocument();
     const related = within(screen.getByRole("navigation", { name: "Related work" }));
-    expect(related.getByRole("link", { name: "Project overview" })).toHaveAttribute(
-      "href", "/projects/70000000-0000-4000-8000-000000000001"
-    );
     expect(related.getByRole("link", { name: "Public engagement" })).toHaveAttribute(
       "href", "/engagement?projectId=70000000-0000-4000-8000-000000000001"
     );

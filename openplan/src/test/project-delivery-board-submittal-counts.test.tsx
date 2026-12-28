@@ -83,7 +83,7 @@ describe("the delivery board's submittal counts", () => {
     renderBoard([], [packet("submitted")] as Records[1]);
 
     expect(card("Pending submittals")).toBe("Pending submittals1" + "0 overdue to send.");
-    expect(card("Control deadlines")).toBe("Control deadlines1" + "0 overdue · 0 upcoming · 1 with reviewer.");
+    expect(card("Deadlines")).toBe("Deadlines1" + "0 overdue · 0 upcoming · 1 with reviewer.");
     // One item is listed, and the badge above it counts that item.
     expect(listBadge("1 with reviewer")).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/agency response/);
@@ -93,7 +93,7 @@ describe("the delivery board's submittal counts", () => {
     renderBoard([], [packet("draft")] as Records[1]);
 
     expect(card("Pending submittals")).toBe("Pending submittals1" + "1 overdue to send.");
-    expect(card("Control deadlines")).toBe("Control deadlines1" + "1 overdue · 0 upcoming.");
+    expect(card("Deadlines")).toBe("Deadlines1" + "1 overdue · 0 upcoming.");
     expect(listBadge("1 overdue")).toBeInTheDocument();
   });
 
@@ -103,7 +103,7 @@ describe("the delivery board's submittal counts", () => {
       [packet("submitted")] as Records[1]
     );
 
-    expect(card("Control deadlines")).toBe("Control deadlines2" + "0 overdue · 1 upcoming · 1 with reviewer.");
+    expect(card("Deadlines")).toBe("Deadlines2" + "0 overdue · 1 upcoming · 1 with reviewer.");
     expect(listBadge("1 upcoming")).toBeInTheDocument();
   });
 });

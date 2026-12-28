@@ -175,7 +175,7 @@ export function ProjectDeliveryBoard({
             <div className="module-section-heading">
               <h2 className="module-section-title">Delivery status</h2>
               <p className="module-section-description">
-                Track due dates for milestones, submittals and invoices. Staff must confirm the exhibit and form numbers each funder requires.
+                Confirm the exhibit and form numbers each funder requires.
               </p>
             </div>
           </div>
@@ -185,7 +185,6 @@ export function ProjectDeliveryBoard({
           <div className="module-summary-card">
             <p className="module-summary-label">Delivery phase</p>
             <p className="module-summary-value text-base leading-tight">{titleize(project.delivery_phase)}</p>
-            <p className="module-summary-detail">Current top-level phase on the project record.</p>
           </div>
           <div className="module-summary-card">
             <p className="module-summary-label">Milestones</p>
@@ -198,17 +197,17 @@ export function ProjectDeliveryBoard({
             <p className="module-summary-detail">{projectControlsSummary.overdueSubmittalCount} overdue to send.</p>
           </div>
           <div className="module-summary-card">
-            <p className="module-summary-label">Overdue controls</p>
+            <p className="module-summary-label">Overdue</p>
             <p className="module-summary-value">{atLeast(projectControlsSummary.overdueMilestoneCount + projectControlsSummary.overdueSubmittalCount, truncated?.milestones || truncated?.submittals)}</p>
-            <p className="module-summary-detail">Milestones + submittals currently behind target dates.</p>
+            <p className="module-summary-detail">Milestones and submittals.</p>
           </div>
           <div className="module-summary-card">
             <p className="module-summary-label">Outstanding invoices</p>
             <p className="module-summary-value text-base leading-tight">{invoiceTotalsWithheldReason ? "Withheld" : fmtCurrency(invoiceSummary.outstandingNetAmount)}</p>
-            <p className="module-summary-detail">{invoiceTotalsWithheldReason ?? `${invoiceSummary.submittedCount} invoice record(s) still in review or payment flow.`}</p>
+            <p className="module-summary-detail">{invoiceTotalsWithheldReason ?? `${invoiceSummary.submittedCount} in review or payment.`}</p>
           </div>
           <div className="module-summary-card">
-            <p className="module-summary-label">Control deadlines</p>
+            <p className="module-summary-label">Deadlines</p>
             <p className="module-summary-value">{projectControlsSummary.deadlineSummary.totalCount}</p>
             <p className="module-summary-detail">
               {projectControlsSummary.deadlineSummary.overdueCount} overdue · {projectControlsSummary.deadlineSummary.upcomingCount} upcoming
@@ -247,7 +246,7 @@ export function ProjectDeliveryBoard({
             <p className="mt-2 text-sm text-muted-foreground">
               {projectControlsSummary.nextMilestone
                 ? `${titleize(projectControlsSummary.nextMilestone.phase_code)} · target ${fmtDateTime(projectControlsSummary.nextMilestone.target_date, timeZone)}`
-                : "Add the next phase checkpoint or approval target to make schedule pressure visible."}
+                : "Add the next checkpoint or approval date."}
             </p>
             <div className="mt-3">
               <Link
@@ -279,13 +278,13 @@ export function ProjectDeliveryBoard({
           </div>
           <div className="rounded-[0.75rem] border border-border/70 bg-background/80 p-5">
             <h3 className="text-sm font-semibold text-foreground">Invoices</h3>
-            <p className="mt-2 text-sm text-muted-foreground">{invoiceTotalsWithheldReason ? "Invoice totals withheld" : invoiceSummary.totalCount ? `${invoiceSummary.totalCount} invoice record(s)` : invoicesReadFailed ? "Invoice records unavailable" : "No invoice records yet"}</p>
+            <p className="mt-2 text-sm text-muted-foreground">{invoiceTotalsWithheldReason ? "Invoice totals withheld" : invoiceSummary.totalCount ? `${invoiceSummary.totalCount} ${invoiceSummary.totalCount === 1 ? "invoice" : "invoices"}` : invoicesReadFailed ? "Invoice records unavailable" : "No invoice records yet"}</p>
             <p className="mt-2 text-sm text-muted-foreground">
               {invoiceTotalsWithheldReason
                 ? invoiceTotalsWithheldReason
                 : invoiceSummary.totalCount
                 ? `${fmtCurrency(invoiceSummary.paidNetAmount)} paid · ${invoiceSummary.overdueCount} overdue. Net requested ${fmtCurrency(invoiceSummary.claimedNetAmount)}.${invoiceSummary.rejectedCount > 0 ? ` ${fmtCurrency(invoiceSummary.rejectedNetAmount)} rejected, not counted.` : ""}`
-                : "Add invoices here as you bill for project work, and this will track what is paid and what is late."}
+                : "Add invoices as you bill for project work."}
             </p>
             <div className="mt-3">
               <Link href="?tab=funding#project-invoices" className="module-inline-action w-fit">
@@ -297,7 +296,7 @@ export function ProjectDeliveryBoard({
           <div className="rounded-[0.75rem] border border-border/70 bg-background/80 p-5">
             <h3 className="text-sm font-semibold text-foreground">Next deadline</h3>
             <p className="mt-2 text-sm text-muted-foreground">
-              {projectControlsSummary.deadlineSummary.nextDeadline?.title ?? "No control deadlines recorded"}
+              {projectControlsSummary.deadlineSummary.nextDeadline?.title ?? "No deadlines recorded"}
             </p>
             <p className="mt-2 text-sm text-muted-foreground">
               {projectControlsSummary.deadlineSummary.nextDeadline
@@ -335,14 +334,103 @@ export function ProjectDeliveryBoard({
           </div>
         </div>
 
+        {(projectControlsSummary.attentionSummary.reportPackets.count > 0 ||
+          projectControlsSummary.attentionSummary.blockedMilestones.count > 0 ||
+          projectControlsSummary.attentionSummary.overdueMilestones.count > 0 ||
+          projectControlsSummary.attentionSummary.overdueSubmittals.count > 0 ||
+          projectControlsSummary.attentionSummary.overdueInvoices.count > 0) ? (
+          <div className="mt-5 rounded-[0.75rem] border border-border/70 bg-background/80 p-5">
+            <div className="flex items-center justify-between gap-3">
+              <h3 className="text-sm font-semibold text-foreground">Overdue and blocked work</h3>
+            </div>
+            <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-5">
+              {projectControlsSummary.attentionSummary.reportPackets.count > 0 ? (
+                <Link
+                  href={buildProjectControlHref(
+                    projectControlsSummary.attentionSummary.reportPackets.targetId,
+                    projectControlsSummary.attentionSummary.reportPackets.targetRowId
+                  )}
+                  className="rounded-[0.5rem] border border-border/60 bg-muted/20 px-4 py-3 transition hover:bg-muted/35"
+                >
+                  <p className="text-label font-semibold text-muted-foreground">Report packets</p>
+                  <p className="mt-2 text-lg font-semibold tracking-tight text-foreground">{projectControlsSummary.attentionSummary.reportPackets.count}</p>
+                  <p className="mt-1 text-sm text-muted-foreground">{projectControlsSummary.attentionSummary.reportPackets.detail ?? "Check the flagged reports."}</p>
+                  {recommendedReport ? (
+                    <p className="mt-2 text-xs text-muted-foreground">First: {recommendedReport.title}</p>
+                  ) : null}
+                </Link>
+              ) : null}
+              {projectControlsSummary.attentionSummary.blockedMilestones.count > 0 ? (
+                <Link
+                  href={buildProjectControlHref(
+                    projectControlsSummary.attentionSummary.blockedMilestones.targetId,
+                    projectControlsSummary.attentionSummary.blockedMilestones.targetRowId
+                  )}
+                  className="rounded-[0.5rem] border border-border/60 bg-muted/20 px-4 py-3 transition hover:bg-muted/35"
+                >
+                  <p className="text-label font-semibold text-muted-foreground">Blocked milestones</p>
+                  <p className="mt-2 text-lg font-semibold tracking-tight text-foreground">{projectControlsSummary.attentionSummary.blockedMilestones.count}</p>
+                  {firstBlockedMilestone ? (
+                    <p className="mt-2 text-xs text-muted-foreground">First: {firstBlockedMilestone.title}</p>
+                  ) : null}
+                </Link>
+              ) : null}
+              {projectControlsSummary.attentionSummary.overdueMilestones.count > 0 ? (
+                <Link
+                  href={buildProjectControlHref(
+                    projectControlsSummary.attentionSummary.overdueMilestones.targetId,
+                    projectControlsSummary.attentionSummary.overdueMilestones.targetRowId
+                  )}
+                  className="rounded-[0.5rem] border border-border/60 bg-muted/20 px-4 py-3 transition hover:bg-muted/35"
+                >
+                  <p className="text-label font-semibold text-muted-foreground">Overdue milestones</p>
+                  <p className="mt-2 text-lg font-semibold tracking-tight text-foreground">{projectControlsSummary.attentionSummary.overdueMilestones.count}</p>
+                  {firstOverdueMilestone ? (
+                    <p className="mt-2 text-xs text-muted-foreground">First: {firstOverdueMilestone.title}</p>
+                  ) : null}
+                </Link>
+              ) : null}
+              {projectControlsSummary.attentionSummary.overdueSubmittals.count > 0 ? (
+                <Link
+                  href={buildProjectControlHref(
+                    projectControlsSummary.attentionSummary.overdueSubmittals.targetId,
+                    projectControlsSummary.attentionSummary.overdueSubmittals.targetRowId
+                  )}
+                  className="rounded-[0.5rem] border border-border/60 bg-muted/20 px-4 py-3 transition hover:bg-muted/35"
+                >
+                  <p className="text-label font-semibold text-muted-foreground">Overdue submittals</p>
+                  <p className="mt-2 text-lg font-semibold tracking-tight text-foreground">{projectControlsSummary.attentionSummary.overdueSubmittals.count}</p>
+                  {firstOverdueSubmittal ? (
+                    <p className="mt-2 text-xs text-muted-foreground">First: {firstOverdueSubmittal.title}</p>
+                  ) : null}
+                </Link>
+              ) : null}
+              {projectControlsSummary.attentionSummary.overdueInvoices.count > 0 ? (
+                <Link
+                  href={buildProjectControlHref(
+                    projectControlsSummary.attentionSummary.overdueInvoices.targetId,
+                    projectControlsSummary.attentionSummary.overdueInvoices.targetRowId
+                  )}
+                  className="rounded-[0.5rem] border border-border/60 bg-muted/20 px-4 py-3 transition hover:bg-muted/35"
+                >
+                  <p className="text-label font-semibold text-muted-foreground">Overdue invoices</p>
+                  <p className="mt-2 text-lg font-semibold tracking-tight text-foreground">{projectControlsSummary.attentionSummary.overdueInvoices.count}</p>
+                  <p className="mt-1 text-sm text-muted-foreground">Late payments or missing invoice documents.</p>
+                  {firstOverdueInvoice ? (
+                    <p className="mt-2 text-xs text-muted-foreground">First: {firstOverdueInvoice.invoice_number}</p>
+                  ) : null}
+                </Link>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
+
         {projectControlsSummary.deadlineSummary.items.length > 0 ? (
           <div className="mt-5 rounded-[0.75rem] border border-border/70 bg-background/80 p-5">
             <div className="flex items-center justify-between gap-3">
               <div>
                 <h3 className="text-sm font-semibold text-foreground">Upcoming deadlines</h3>
-                <p className="mt-2 text-sm text-muted-foreground">
-                  These milestones, submittals and invoices appear in order of urgency.
-                </p>
+                <p className="mt-2 text-sm text-muted-foreground">Most urgent first.</p>
               </div>
               <StatusBadge tone={projectControlsSummary.deadlineSummary.overdueCount > 0 ? "danger" : "info"}>
                 {projectControlsSummary.deadlineSummary.overdueCount > 0
@@ -377,104 +465,6 @@ export function ProjectDeliveryBoard({
             </div>
           </div>
         ) : null}
-
-        {(projectControlsSummary.attentionSummary.reportPackets.count > 0 ||
-          projectControlsSummary.attentionSummary.blockedMilestones.count > 0 ||
-          projectControlsSummary.attentionSummary.overdueMilestones.count > 0 ||
-          projectControlsSummary.attentionSummary.overdueSubmittals.count > 0 ||
-          projectControlsSummary.attentionSummary.overdueInvoices.count > 0) ? (
-          <div className="mt-5 rounded-[0.75rem] border border-border/70 bg-background/80 p-5">
-            <div className="flex items-center justify-between gap-3">
-              <h3 className="text-sm font-semibold text-foreground">Overdue and blocked work</h3>
-            </div>
-            <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-5">
-              {projectControlsSummary.attentionSummary.reportPackets.count > 0 ? (
-                <Link
-                  href={buildProjectControlHref(
-                    projectControlsSummary.attentionSummary.reportPackets.targetId,
-                    projectControlsSummary.attentionSummary.reportPackets.targetRowId
-                  )}
-                  className="rounded-[0.5rem] border border-border/60 bg-muted/20 px-4 py-3 transition hover:bg-muted/35"
-                >
-                  <p className="text-label font-semibold text-muted-foreground">Report packets</p>
-                  <p className="mt-2 text-lg font-semibold tracking-tight text-foreground">{projectControlsSummary.attentionSummary.reportPackets.count}</p>
-                  <p className="mt-1 text-sm text-muted-foreground">{projectControlsSummary.attentionSummary.reportPackets.detail ?? "Review flagged report evidence before delivery review."}</p>
-                  {recommendedReport ? (
-                    <p className="mt-2 text-xs text-muted-foreground">First: {recommendedReport.title}</p>
-                  ) : null}
-                </Link>
-              ) : null}
-              {projectControlsSummary.attentionSummary.blockedMilestones.count > 0 ? (
-                <Link
-                  href={buildProjectControlHref(
-                    projectControlsSummary.attentionSummary.blockedMilestones.targetId,
-                    projectControlsSummary.attentionSummary.blockedMilestones.targetRowId
-                  )}
-                  className="rounded-[0.5rem] border border-border/60 bg-muted/20 px-4 py-3 transition hover:bg-muted/35"
-                >
-                  <p className="text-label font-semibold text-muted-foreground">Blocked milestones</p>
-                  <p className="mt-2 text-lg font-semibold tracking-tight text-foreground">{projectControlsSummary.attentionSummary.blockedMilestones.count}</p>
-                  <p className="mt-1 text-sm text-muted-foreground">Clear milestone blockers before the next delivery move.</p>
-                  {firstBlockedMilestone ? (
-                    <p className="mt-2 text-xs text-muted-foreground">First: {firstBlockedMilestone.title}</p>
-                  ) : null}
-                </Link>
-              ) : null}
-              {projectControlsSummary.attentionSummary.overdueMilestones.count > 0 ? (
-                <Link
-                  href={buildProjectControlHref(
-                    projectControlsSummary.attentionSummary.overdueMilestones.targetId,
-                    projectControlsSummary.attentionSummary.overdueMilestones.targetRowId
-                  )}
-                  className="rounded-[0.5rem] border border-border/60 bg-muted/20 px-4 py-3 transition hover:bg-muted/35"
-                >
-                  <p className="text-label font-semibold text-muted-foreground">Overdue milestones</p>
-                  <p className="mt-2 text-lg font-semibold tracking-tight text-foreground">{projectControlsSummary.attentionSummary.overdueMilestones.count}</p>
-                  <p className="mt-1 text-sm text-muted-foreground">Rebaseline checkpoints that are already behind target.</p>
-                  {firstOverdueMilestone ? (
-                    <p className="mt-2 text-xs text-muted-foreground">First: {firstOverdueMilestone.title}</p>
-                  ) : null}
-                </Link>
-              ) : null}
-              {projectControlsSummary.attentionSummary.overdueSubmittals.count > 0 ? (
-                <Link
-                  href={buildProjectControlHref(
-                    projectControlsSummary.attentionSummary.overdueSubmittals.targetId,
-                    projectControlsSummary.attentionSummary.overdueSubmittals.targetRowId
-                  )}
-                  className="rounded-[0.5rem] border border-border/60 bg-muted/20 px-4 py-3 transition hover:bg-muted/35"
-                >
-                  <p className="text-label font-semibold text-muted-foreground">Overdue submittals</p>
-                  <p className="mt-2 text-lg font-semibold tracking-tight text-foreground">{projectControlsSummary.attentionSummary.overdueSubmittals.count}</p>
-                  <p className="mt-1 text-sm text-muted-foreground">Bring late packets back into explicit review cadence.</p>
-                  {firstOverdueSubmittal ? (
-                    <p className="mt-2 text-xs text-muted-foreground">First: {firstOverdueSubmittal.title}</p>
-                  ) : null}
-                </Link>
-              ) : null}
-              {projectControlsSummary.attentionSummary.overdueInvoices.count > 0 ? (
-                <Link
-                  href={buildProjectControlHref(
-                    projectControlsSummary.attentionSummary.overdueInvoices.targetId,
-                    projectControlsSummary.attentionSummary.overdueInvoices.targetRowId
-                  )}
-                  className="rounded-[0.5rem] border border-border/60 bg-muted/20 px-4 py-3 transition hover:bg-muted/35"
-                >
-                  <p className="text-label font-semibold text-muted-foreground">Overdue invoices</p>
-                  <p className="mt-2 text-lg font-semibold tracking-tight text-foreground">{projectControlsSummary.attentionSummary.overdueInvoices.count}</p>
-                  <p className="mt-1 text-sm text-muted-foreground">Late payments or missing invoice documents.</p>
-                  {firstOverdueInvoice ? (
-                    <p className="mt-2 text-xs text-muted-foreground">First: {firstOverdueInvoice.invoice_number}</p>
-                  ) : null}
-                </Link>
-              ) : null}
-            </div>
-          </div>
-        ) : null}
-
-        <div className="module-note mt-5 text-sm">
-          Exact CALTRANS/LAPM exhibit/form IDs, claim packet generation, and agency-specific packet templates remain deferred. What works now is the operator control surface: milestone tracking, submittal tracking, and invoice register scaffolding tied to the project record.
-        </div>
       </article>
 
       {/* Two columns, not three: the invoice register moved to this project's

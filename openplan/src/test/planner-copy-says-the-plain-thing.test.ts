@@ -208,7 +208,7 @@ const BASELINE: Readonly<Record<string, number>> = {
   // "Billing basis" field as the form that records one.
   basis: 22,
   bootstrap: 0,
-  cadence: 1,
+  cadence: 0,
   campaign: 49,
   "claim tier": 1,
   compose: 1,
@@ -226,29 +226,29 @@ const BASELINE: Readonly<Record<string, number>> = {
   migration: 0,
   mode: 10,
   "moderation queue": 1,
-  operator: 28,
+  operator: 27,
   // M2d.3 uses Nathaniel's requested reimbursement packet terminology for retained funder files.
-  packet: 72,
+  packet: 68,
   payload: 2,
   populate: 1,
   posture: 9,
   preset: 7,
   provenance: 6,
-  readiness: 26,
+  readiness: 25,
   // Safety must distinguish crash records from people killed or injured.
   // 232 on 2026-11-02, not new copy: an `&mdash;` in rtp-horizon-band-editor.tsx
   // put a `;` in that paragraph, so LOOKS_LIKE_CODE skipped it. Without the dash
   // the scan reads it, and its two uses ("nowhere to record revenue") are the verb.
-  record: 210,
+  record: 204,
   registry: 6,
   resolve: 2,
-  scaffold: 3,
-  schema: 2,
+  scaffold: 2,
+  schema: 1,
   signal: 4,
   spine: 2,
   "study area": 20,
   submission: 3,
-  surface: 7,
+  surface: 6,
   trace: 0,
   upstream: 0,
   // The cross-workspace package notice uses the real membership object three

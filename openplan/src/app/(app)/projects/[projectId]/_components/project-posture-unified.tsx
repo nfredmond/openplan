@@ -67,9 +67,7 @@ export function ProjectPostureUnified({
           <div className="module-section-heading">
             <h2 className="module-section-title">Recorded funding and aerial evidence</h2>
             <p className="module-section-description">
-              These two lines are saved on the project itself, not recalculated when you open the page. So what you read here
-              is exactly what the last closeout, invoice update, or evidence package wrote, the same thing anyone else on your
-              team sees.
+              Saved by the last closeout, invoice update or evidence package. Not recalculated when you open this page.
             </p>
           </div>
         </div>

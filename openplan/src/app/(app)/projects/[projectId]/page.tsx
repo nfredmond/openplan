@@ -72,7 +72,6 @@ import { ProjectOverviewTab, ProjectContracts } from "./_components/project-over
 import { ProjectInvoiceRegister } from "./_components/project-invoice-register";
 import { ProjectActivityTimeline } from "./_components/project-activity-timeline";
 import { ProjectMapPresencePanel } from "./_components/project-map-presence-panel";
-import { ProjectJurisdictionReadiness } from "./_components/project-jurisdiction-readiness";
 import { placeIdentityOnly } from "@/lib/geographies/place-of-record";
 import { placeOfRecordFromProject } from "@/lib/projects/project-place";
 import {
@@ -1240,8 +1239,6 @@ export default async function ProjectDetailPage({
         />
       ) : null}
 
-      <ProjectJurisdictionReadiness project={project} />
-
       <PageTabNav tabs={projectTabs} activeKey={activeTab} basePath={`/projects/${project.id}`} searchParams={resolvedSearchParams} ariaLabel="Project sections" />
 
       <PageTabPanel tabKey="overview" active={activeTab === "overview"}>
@@ -1404,15 +1401,7 @@ export default async function ProjectDetailPage({
           />
       </PageTabPanel>
       <PageTabPanel tabKey="evidence" active={activeTab === "evidence"}>
-          <ProjectMapPresencePanel
-            projectId={project.id} projectAreaGeometry={project.place_geometry_geojson}
-            latitude={project.latitude}
-            longitude={project.longitude}
-            corridors={projectCorridors}
-            corridorsPending={projectCorridorsPending}
-            {...(projectMapHomeView ? { homeCenter: projectMapHomeView.center, homeZoom: projectMapHomeView.zoom } : {})}
-            canWrite={canAccessWorkspaceAction("plans.write", projectRole)}
-          />
+          <ProjectDocumentsPanel timeZone={calendar.timeZone} library={documentsLane.library} projectId={project.id} canGenerateEvidenceBundle={canAccessWorkspaceAction("programs.write", projectRole)} />
 
           <ProjectEvidenceAndActivity timeZone={calendar.timeZone}
             dataHubMigrationPending={dataHubMigrationPending}
@@ -1431,7 +1420,15 @@ export default async function ProjectDetailPage({
             projectPlaceLabel={project.place_label ?? null}
           />
 
-          <ProjectDocumentsPanel timeZone={calendar.timeZone} library={documentsLane.library} projectId={project.id} canGenerateEvidenceBundle={canAccessWorkspaceAction("programs.write", projectRole)} />
+          <ProjectMapPresencePanel
+            projectId={project.id} projectAreaGeometry={project.place_geometry_geojson}
+            latitude={project.latitude}
+            longitude={project.longitude}
+            corridors={projectCorridors}
+            corridorsPending={projectCorridorsPending}
+            {...(projectMapHomeView ? { homeCenter: projectMapHomeView.center, homeZoom: projectMapHomeView.zoom } : {})}
+            canWrite={canAccessWorkspaceAction("plans.write", projectRole)}
+          />
       </PageTabPanel>
 
       <PageTabPanel tabKey="record" active={activeTab === "record"}>

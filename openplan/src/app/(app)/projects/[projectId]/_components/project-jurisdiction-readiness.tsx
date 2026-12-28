@@ -11,9 +11,9 @@ export function ProjectJurisdictionReadiness({ project }: { project: ProjectJuri
   // Planner wording for a project with no declaration. The payload's own
   // disclosure stays as is: it is part of the hashed export that reports keep.
   const undeclared = payload.contextSource === "legacy_study_place";
-  return <section aria-labelledby="project-support-title" className="space-y-2 text-sm">
+  return <section aria-labelledby="project-support-title" className="module-section-surface space-y-2 text-sm">
     <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-      <h2 className="font-semibold" id="project-support-title">Jurisdiction support</h2>
+      <h2 className="module-section-title" id="project-support-title">Jurisdiction support</h2>
       <a className="block w-fit max-w-full underline underline-offset-2" href={`/api/projects/${project.id}/jurisdiction-readiness?download=1`}>Download assessment (JSON)</a>
     </div>
     <p className="text-muted-foreground">{undeclared ? "Jurisdiction not declared. This check uses the study place. It does not establish adopting authority or legal applicability." : payload.disclosure}</p>
