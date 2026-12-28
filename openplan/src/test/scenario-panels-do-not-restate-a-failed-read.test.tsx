@@ -39,6 +39,10 @@ function setTable(table: string, result: TableResult) {
   tableResults.set(table, result);
 }
 
+function setMemberRole(role: string) {
+  tableResults.set("workspace_members", { data: { role } as never, error: null });
+}
+
 function resultFor(table: string): TableResult {
   return tableResults.get(table) ?? { data: [], error: null };
 }
@@ -196,6 +200,7 @@ describe("the scenario entry registry, rendered for real, never restates a faile
       workspace: { name: "Test Agency" },
     });
 
+    setMemberRole("member");
     setTable("scenario_sets", { data: [SCENARIO_SET_ROW], error: null });
     setTable("projects", { data: [{ id: PROJECT_ID, workspace_id: WORKSPACE_ID, name: "Downtown Mobility Plan" }], error: null });
   });
@@ -228,6 +233,26 @@ describe("the scenario entry registry, rendered for real, never restates a faile
     expect(screen.getByText(/An empty registry here\s+is a failed read/i)).toBeInTheDocument();
     expect(screen.getByText(/readiness cannot be counted\.\s+This is not a count of zero/i)).toBeInTheDocument();
     expect(screen.getByText(/cannot say whether it has a baseline/i)).toBeInTheDocument();
+  });
+
+  it("keeps the registry readable for a read-only member and leaves every control out", async () => {
+    setTable("scenario_entries", { data: [ALTERNATIVE_ENTRY_ROW], error: null });
+
+    await renderDetailPage("alternatives");
+    expect(screen.getByText("Manage entry")).toBeInTheDocument();
+    expect(screen.getByText("Managed execution")).toBeInTheDocument();
+    cleanup();
+
+    setMemberRole("viewer");
+    await renderDetailPage("alternatives");
+    expect(screen.getAllByText(ALTERNATIVE_ENTRY_ROW.label).length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Your role has read-only access.")).toHaveLength(1);
+    expect(screen.queryByText("Manage entry")).not.toBeInTheDocument();
+    expect(screen.queryByText("Managed execution")).not.toBeInTheDocument();
+    // Opening the evidence is not a write.
+    expect(screen.queryAllByRole("button").map((button) => button.textContent?.trim())).toEqual(["Review in Studio"]);
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Edit scenario set" })).not.toBeInTheDocument();
   });
 
   it("does not say no model is anchored when the models read failed", async () => {

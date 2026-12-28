@@ -22,8 +22,6 @@ const NOT_YET_GATED = new Set([
   "aerial/missions/[missionId]/edit/page.tsx",
   "maps/page.tsx",
   "models/page.tsx",
-  "scenarios/[scenarioSetId]/page.tsx",
-  "scenarios/page.tsx",
 ]);
 
 function signedInPages(): string[] {

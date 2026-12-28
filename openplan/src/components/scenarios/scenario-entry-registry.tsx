@@ -129,6 +129,8 @@ type ScenarioEntryRegistryProps = {
   baselineEntryId: string | null;
   linkedReports: ScenarioLinkedReport[];
   unreadable?: ScenarioRegistryReadFailures;
+  /** scenarios.write, as the entry, run launch and report routes check. False shows the entries only. */
+  canWrite: boolean;
 };
 
 function fmtDateTime(value: string | null | undefined): string {
@@ -335,6 +337,7 @@ function ScenarioEntryCard({
   baselineLabel,
   linkedReports,
   unreadable,
+  canWrite,
 }: {
   scenarioSetId: string;
   scenarioSetTitle: string;
@@ -350,6 +353,7 @@ function ScenarioEntryCard({
   baselineLabel: string | null;
   linkedReports: ScenarioLinkedReport[];
   unreadable: ScenarioRegistryReadFailures;
+  canWrite: boolean;
 }) {
   const router = useRouter();
   const [entryType, setEntryType] = useState<ScenarioEntryType>(entry.entry_type as ScenarioEntryType);
@@ -501,7 +505,7 @@ function ScenarioEntryCard({
               <p className="module-record-stamp">Updated {fmtDateTime(entry.updated_at)}</p>
             </div>
             <p className="module-record-summary line-clamp-3">
-              {entry.summary || "No summary yet. Add one so this entry stays decision-legible later."}
+              {entry.summary || (canWrite ? "No summary yet. Add one so this entry stays decision-legible later." : "No summary yet.")}
             </p>
           </div>
         </div>
@@ -537,7 +541,7 @@ function ScenarioEntryCard({
                   .slice(0, 3)
                   .map(([key, value]) => `${key}: ${String(value)}`)
                   .join(" · ")
-              : "Add JSON assumptions so reviewers can see what changed without reading prose."}
+              : canWrite ? "Add JSON assumptions so reviewers can see what changed without reading prose." : null}
           </p>
         </div>
         <div>
@@ -554,10 +558,12 @@ function ScenarioEntryCard({
       <div className="mt-4 grid gap-3 rounded-[0.5rem] border border-border/70 bg-background/60 p-4 lg:grid-cols-3">
         <div className="space-y-3">
           <div>
-            <p className="text-xs font-semibold text-muted-foreground">Operator actions</p>
-            <p className="mt-2 text-sm text-muted-foreground">
-              Use the attached evidence in Analysis Studio, launch a new managed run from the linked model, or move directly into a report workflow when the comparison is ready.
-            </p>
+            <p className="text-xs font-semibold text-muted-foreground">{canWrite ? "Operator actions" : "Attached evidence"}</p>
+            {canWrite ? (
+              <p className="mt-2 text-sm text-muted-foreground">
+                Use the attached evidence in Analysis Studio, launch a new managed run from the linked model, or move directly into a report workflow when the comparison is ready.
+              </p>
+            ) : null}
           </div>
           <div className="flex flex-wrap gap-2">
             <Link href={analysisHref} className="inline-flex">
@@ -573,7 +579,7 @@ function ScenarioEntryCard({
                 </Button>
               </Link>
             ) : null}
-            {entry.entry_type === "alternative" && comparisonReadiness?.ready && reportDraft ? (
+            {canWrite && entry.entry_type === "alternative" && comparisonReadiness?.ready && reportDraft ? (
               <ScenarioReportCreateButton
                 projectId={projectId}
                 runIds={[baselineRunId ?? "", entry.attached_run_id ?? ""].filter(Boolean)}
@@ -584,6 +590,7 @@ function ScenarioEntryCard({
           </div>
         </div>
 
+        {canWrite ? (
         <div className="space-y-3">
           <div>
             <p className="text-xs font-semibold text-muted-foreground">Managed execution</p>
@@ -593,6 +600,7 @@ function ScenarioEntryCard({
           </div>
           <ScenarioEntryLaunchButton entry={entry} models={models} unreadable={unreadable} />
         </div>
+        ) : null}
 
         <div className="space-y-2">
           <p className="text-xs font-semibold text-muted-foreground">Report linkage</p>
@@ -617,7 +625,7 @@ function ScenarioEntryCard({
             <>
               <p className="text-sm font-medium">No linked reports yet</p>
               <p className="text-sm text-muted-foreground">
-                {comparisonReadiness?.ready
+                {canWrite && comparisonReadiness?.ready
                   ? "Create an analysis summary report from this ready comparison."
                   : "Reports will appear here after they reference this entry's attached run."}
               </p>
@@ -626,141 +634,143 @@ function ScenarioEntryCard({
         </div>
       </div>
 
-      <details className="mt-4 rounded-[0.5rem] border border-border/70 bg-background/60 p-4">
-        <summary className="cursor-pointer text-sm font-semibold tracking-tight text-foreground">
-          Manage entry
-        </summary>
+      {canWrite ? (
+        <details className="mt-4 rounded-[0.5rem] border border-border/70 bg-background/60 p-4">
+          <summary className="cursor-pointer text-sm font-semibold tracking-tight text-foreground">
+            Manage entry
+          </summary>
 
-        <form className="mt-4 space-y-4" onSubmit={handleSubmit}>
-          <div className="grid gap-4 md:grid-cols-2">
+          <form className="mt-4 space-y-4" onSubmit={handleSubmit}>
+            <div className="grid gap-4 md:grid-cols-2">
+              <div className="space-y-1.5">
+                <label htmlFor={`entry-type-${entry.id}`} className="text-sm font-medium">
+                  Entry type
+                </label>
+                <select
+                  id={`entry-type-${entry.id}`}
+                  className="flex h-11 w-full rounded-xl border border-input bg-background px-3.5 text-sm shadow-xs transition-[color,box-shadow,border-color] outline-none focus-visible:border-[color:var(--focus-ring-light)] focus-visible:ring-3 focus-visible:ring-[color:var(--focus-ring-light)]/35"
+                  value={entryType}
+                  onChange={(event) => setEntryType(event.target.value as ScenarioEntryType)}
+                >
+                  {entryTypeOptions.map((option) => (
+                    <option key={option} value={option}>
+                      {titleizeScenarioValue(option)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="space-y-1.5">
+                <label htmlFor={`entry-status-${entry.id}`} className="text-sm font-medium">
+                  Entry status
+                </label>
+                <select
+                  id={`entry-status-${entry.id}`}
+                  className="flex h-11 w-full rounded-xl border border-input bg-background px-3.5 text-sm shadow-xs transition-[color,box-shadow,border-color] outline-none focus-visible:border-[color:var(--focus-ring-light)] focus-visible:ring-3 focus-visible:ring-[color:var(--focus-ring-light)]/35"
+                  value={status}
+                  onChange={(event) => setStatus(event.target.value as ScenarioEntryStatus)}
+                >
+                  {SCENARIO_ENTRY_STATUSES.map((option) => (
+                    <option key={option} value={option}>
+                      {titleizeScenarioValue(option)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="grid gap-4 md:grid-cols-[1fr_160px]">
+              <div className="space-y-1.5">
+                <label htmlFor={`entry-label-${entry.id}`} className="text-sm font-medium">
+                  Label
+                </label>
+                <Input id={`entry-label-${entry.id}`} value={label} onChange={(event) => setLabel(event.target.value)} required />
+              </div>
+
+              <div className="space-y-1.5">
+                <label htmlFor={`entry-sort-${entry.id}`} className="text-sm font-medium">
+                  Sort order
+                </label>
+                <Input
+                  id={`entry-sort-${entry.id}`}
+                  type="number"
+                  min={0}
+                  value={sortOrder}
+                  onChange={(event) => setSortOrder(event.target.value)}
+                />
+              </div>
+            </div>
+
             <div className="space-y-1.5">
-              <label htmlFor={`entry-type-${entry.id}`} className="text-sm font-medium">
-                Entry type
+              <label htmlFor={`entry-run-${entry.id}`} className="text-sm font-medium">
+                Attached run
               </label>
               <select
-                id={`entry-type-${entry.id}`}
+                id={`entry-run-${entry.id}`}
                 className="flex h-11 w-full rounded-xl border border-input bg-background px-3.5 text-sm shadow-xs transition-[color,box-shadow,border-color] outline-none focus-visible:border-[color:var(--focus-ring-light)] focus-visible:ring-3 focus-visible:ring-[color:var(--focus-ring-light)]/35"
-                value={entryType}
-                onChange={(event) => setEntryType(event.target.value as ScenarioEntryType)}
+                value={attachedEvidence}
+                onChange={(event) => setAttachedEvidence(event.target.value)}
               >
-                {entryTypeOptions.map((option) => (
-                  <option key={option} value={option}>
-                    {titleizeScenarioValue(option)}
-                  </option>
-                ))}
+                <option value="">No run attached yet</option>
+                {runs.length > 0 ? (
+                  <optgroup label="Analysis Studio runs">
+                    {runs.map((run) => (
+                      <option key={run.id} value={`run:${run.id}`}>
+                        {run.title}
+                      </option>
+                    ))}
+                  </optgroup>
+                ) : null}
+                {entryModelRunOptions.length > 0 ? (
+                  <optgroup label="Worker model runs (screening-grade)">
+                    {entryModelRunOptions.map((option) => (
+                      <option key={option.id} value={`model:${option.id}`}>
+                        {formatModelRunOptionLabel(option)}
+                        {option.scenarioEntryId === entry.id ? " · launched from this entry" : ""}
+                      </option>
+                    ))}
+                  </optgroup>
+                ) : null}
               </select>
+              <p className="text-xs text-muted-foreground">
+                An entry carries exactly one attachment: an Analysis Studio run or a worker model run.
+                Clear it here if the evidence is stale or the wrong run was linked.
+              </p>
             </div>
 
             <div className="space-y-1.5">
-              <label htmlFor={`entry-status-${entry.id}`} className="text-sm font-medium">
-                Entry status
+              <label htmlFor={`entry-summary-${entry.id}`} className="text-sm font-medium">
+                Summary
               </label>
-              <select
-                id={`entry-status-${entry.id}`}
-                className="flex h-11 w-full rounded-xl border border-input bg-background px-3.5 text-sm shadow-xs transition-[color,box-shadow,border-color] outline-none focus-visible:border-[color:var(--focus-ring-light)] focus-visible:ring-3 focus-visible:ring-[color:var(--focus-ring-light)]/35"
-                value={status}
-                onChange={(event) => setStatus(event.target.value as ScenarioEntryStatus)}
-              >
-                {SCENARIO_ENTRY_STATUSES.map((option) => (
-                  <option key={option} value={option}>
-                    {titleizeScenarioValue(option)}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <div className="grid gap-4 md:grid-cols-[1fr_160px]">
-            <div className="space-y-1.5">
-              <label htmlFor={`entry-label-${entry.id}`} className="text-sm font-medium">
-                Label
-              </label>
-              <Input id={`entry-label-${entry.id}`} value={label} onChange={(event) => setLabel(event.target.value)} required />
-            </div>
-
-            <div className="space-y-1.5">
-              <label htmlFor={`entry-sort-${entry.id}`} className="text-sm font-medium">
-                Sort order
-              </label>
-              <Input
-                id={`entry-sort-${entry.id}`}
-                type="number"
-                min={0}
-                value={sortOrder}
-                onChange={(event) => setSortOrder(event.target.value)}
+              <Textarea
+                id={`entry-summary-${entry.id}`}
+                rows={3}
+                value={summary}
+                onChange={(event) => setSummary(event.target.value)}
               />
             </div>
-          </div>
 
-          <div className="space-y-1.5">
-            <label htmlFor={`entry-run-${entry.id}`} className="text-sm font-medium">
-              Attached run
-            </label>
-            <select
-              id={`entry-run-${entry.id}`}
-              className="flex h-11 w-full rounded-xl border border-input bg-background px-3.5 text-sm shadow-xs transition-[color,box-shadow,border-color] outline-none focus-visible:border-[color:var(--focus-ring-light)] focus-visible:ring-3 focus-visible:ring-[color:var(--focus-ring-light)]/35"
-              value={attachedEvidence}
-              onChange={(event) => setAttachedEvidence(event.target.value)}
-            >
-              <option value="">No run attached yet</option>
-              {runs.length > 0 ? (
-                <optgroup label="Analysis Studio runs">
-                  {runs.map((run) => (
-                    <option key={run.id} value={`run:${run.id}`}>
-                      {run.title}
-                    </option>
-                  ))}
-                </optgroup>
-              ) : null}
-              {entryModelRunOptions.length > 0 ? (
-                <optgroup label="Worker model runs (screening-grade)">
-                  {entryModelRunOptions.map((option) => (
-                    <option key={option.id} value={`model:${option.id}`}>
-                      {formatModelRunOptionLabel(option)}
-                      {option.scenarioEntryId === entry.id ? " · launched from this entry" : ""}
-                    </option>
-                  ))}
-                </optgroup>
-              ) : null}
-            </select>
-            <p className="text-xs text-muted-foreground">
-              An entry carries exactly one attachment: an Analysis Studio run or a worker model run.
-              Clear it here if the evidence is stale or the wrong run was linked.
-            </p>
-          </div>
+            <div className="space-y-1.5">
+              <label htmlFor={`entry-assumptions-${entry.id}`} className="text-sm font-medium">
+                Assumptions JSON
+              </label>
+              <Textarea
+                id={`entry-assumptions-${entry.id}`}
+                rows={6}
+                value={assumptionsText}
+                onChange={(event) => setAssumptionsText(event.target.value)}
+              />
+            </div>
 
-          <div className="space-y-1.5">
-            <label htmlFor={`entry-summary-${entry.id}`} className="text-sm font-medium">
-              Summary
-            </label>
-            <Textarea
-              id={`entry-summary-${entry.id}`}
-              rows={3}
-              value={summary}
-              onChange={(event) => setSummary(event.target.value)}
-            />
-          </div>
+            <FormError error={error} />
 
-          <div className="space-y-1.5">
-            <label htmlFor={`entry-assumptions-${entry.id}`} className="text-sm font-medium">
-              Assumptions JSON
-            </label>
-            <Textarea
-              id={`entry-assumptions-${entry.id}`}
-              rows={6}
-              value={assumptionsText}
-              onChange={(event) => setAssumptionsText(event.target.value)}
-            />
-          </div>
-
-          <FormError error={error} />
-
-          <Button type="submit" size="lg" disabled={isSaving}>
-            {isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-            Save entry
-          </Button>
-        </form>
-      </details>
+            <Button type="submit" size="lg" disabled={isSaving}>
+              {isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+              Save entry
+            </Button>
+          </form>
+        </details>
+      ) : null}
     </div>
   );
 }
@@ -777,6 +787,7 @@ export function ScenarioEntryRegistry({
   baselineEntryId,
   linkedReports,
   unreadable = {},
+  canWrite,
 }: ScenarioEntryRegistryProps) {
   const baselineEntry =
     entries.find((entry) => entry.id === baselineEntryId) ?? entries.find((entry) => entry.entry_type === "baseline") ?? null;
@@ -808,7 +819,7 @@ export function ScenarioEntryRegistry({
           </div>
         ) : !baselineEntry ? (
           <div className="module-empty-state mt-5 text-sm">
-            No baseline registered yet. Add one before expecting alternative comparisons to become decision-ready.
+            No baseline registered yet.{canWrite ? " Add one before expecting alternative comparisons to become decision-ready." : ""}
           </div>
         ) : (
           <div className="mt-5">
@@ -827,6 +838,7 @@ export function ScenarioEntryRegistry({
               baselineLabel={baselineEntry.label}
               linkedReports={linkedReports}
               unreadable={unreadable}
+              canWrite={canWrite}
             />
           </div>
         )}
@@ -848,7 +860,7 @@ export function ScenarioEntryRegistry({
             is a failed read, not an absence of alternatives.
           </div>
         ) : alternativeEntries.length === 0 ? (
-          <div className="module-empty-state mt-5 text-sm">No alternatives yet. Register one to start comparison tracking.</div>
+          <div className="module-empty-state mt-5 text-sm">No alternatives yet.{canWrite ? " Register one to start comparison tracking." : ""}</div>
         ) : (
           <div className="mt-5 module-record-list">
             {alternativeEntries.map((entry) => (
@@ -868,6 +880,7 @@ export function ScenarioEntryRegistry({
                 baselineLabel={baselineEntry?.label ?? null}
                 linkedReports={linkedReports}
                 unreadable={unreadable}
+                canWrite={canWrite}
               />
             ))}
           </div>

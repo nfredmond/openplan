@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ScenarioSpinePanel } from "@/components/scenarios/scenario-spine-panel";
 
@@ -50,7 +50,7 @@ function spine(overrides: Record<string, unknown> = {}) {
 const ok = (body: unknown) => ({ ok: true, json: async () => body });
 
 const renderPanel = async () => {
-  const result = render(<ScenarioSpinePanel scenarioSetId={SET_ID} />);
+  const result = render(<ScenarioSpinePanel scenarioSetId={SET_ID} canWrite />);
   await screen.findByRole("heading", { name: /Assumption sets/i });
   return result;
 };
@@ -155,13 +155,23 @@ describe("a scenario can record what it assumed", () => {
     expect(screen.queryByRole("button", { name: /^add$/i })).toBeNull();
   });
 
+  it("offers no add button to a reader who may not write", async () => {
+    await renderPanel();
+    expect(screen.getAllByRole("button", { name: /^add$/i }).length).toBeGreaterThan(0);
+    cleanup();
+
+    render(<ScenarioSpinePanel scenarioSetId={SET_ID} canWrite={false} />);
+    await screen.findByRole("heading", { name: /Assumption sets/i });
+    expect(screen.queryByRole("button", { name: /^add$/i })).toBeNull();
+  });
+
   it("does not report a failed read as an empty spine", async () => {
     (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({
       ok: false,
       json: async () => ({ error: "Failed to load scenario spine" }),
     });
 
-    render(<ScenarioSpinePanel scenarioSetId={SET_ID} />);
+    render(<ScenarioSpinePanel scenarioSetId={SET_ID} canWrite />);
 
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent(/problem reading the records, not a statement that there are none/i);

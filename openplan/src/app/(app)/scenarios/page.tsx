@@ -11,6 +11,8 @@ import { PageHeader } from "@/components/ui/page-header";
 import { navLabel } from "@/components/nav/nav-registry";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { EmptyState } from "@/components/ui/state-block";
+import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
+import { ReadOnlyAccessNote } from "@/components/workspaces/read-only-access-note";
 import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-membership-required";
 import { createClient } from "@/lib/supabase/server";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
@@ -117,6 +119,9 @@ export default async function ScenariosPage({
       />
     );
   }
+
+  // scenarios.write, as the scenario set create route checks.
+  const canWriteScenarios = canAccessWorkspaceAction("scenarios.write", membership.role);
 
   // Scoped to the active workspace — RLS grants ALL memberships, so without
   // the filter a multi-workspace member saw every workspace's scenario sets
@@ -244,13 +249,17 @@ export default async function ScenariosPage({
           // The creator's project picker is fed by the same read the filter
           // name uses. An empty picker after a failed read would tell the
           // planner this workspace has no projects.
-          <div id="create-scenario-set" className="scroll-mt-24">
-            <ScenarioSetCreator
-              projects={projectsData ?? []}
-              projectsUnreadable={projectsUnreadable}
-              initialProjectId={planningContext.status === "active" ? planningContext.project.id : null}
-            />
-          </div>
+          canWriteScenarios ? (
+            <div id="create-scenario-set" className="scroll-mt-24">
+              <ScenarioSetCreator
+                projects={projectsData ?? []}
+                projectsUnreadable={projectsUnreadable}
+                initialProjectId={planningContext.status === "active" ? planningContext.project.id : null}
+              />
+            </div>
+          ) : (
+            <ReadOnlyAccessNote />
+          )
         }
       >
         {projectFilterId ? (
@@ -377,10 +386,10 @@ title="Scenario sets unavailable"
               description={
                 hasActiveFilters
                   ? `This list is filtered to ${activeFilterLabels.join(", ")}. Clear the filters to see every scenario set you have. An empty filtered list is not a statement that none exist.`
-                  : "Scenarios lets you compare a baseline against alternatives (with the project, without it, or with a different design) before you recommend one. Create your first scenario set for a project you are studying."
+                  : `Scenarios lets you compare a baseline against alternatives (with the project, without it, or with a different design) before you recommend one.${canWriteScenarios ? " Create your first scenario set for a project you are studying." : ""}`
               }
               action={
-                hasActiveFilters ? undefined : (
+                hasActiveFilters || !canWriteScenarios ? undefined : (
                   <a href="#create-scenario-set" className="inline-flex items-center rounded border border-border px-3 py-1.5 text-sm font-medium text-foreground hover:bg-muted/40">
                     Create a scenario set
                   </a>
