@@ -124,31 +124,6 @@ describe("/api/assistant", () => {
     );
   });
 
-  it.each([
-    ["How many projects does this workspace have?", "projects", 13752, "13,752 projects"],
-    ["How many reports do we have?", "reports", 1, "1 report."],
-    ["How many runs are in this workspace?", "runs", 0, "0 runs"],
-    ["How many campaigns?", "engagement_campaigns", null, "could not count"],
-  ])("counts only authorized workspace records for %s", async (question, table, count, expected) => {
-    const eq = vi.fn().mockResolvedValue({ count, error: count === null ? { message: "private" } : null });
-    const select = vi.fn(() => ({ eq }));
-    const from = vi.fn(() => ({ select }));
-    createClientMock.mockResolvedValueOnce({ auth: { getUser: authGetUserMock }, from });
-    const res = await postAssistant(jsonRequest({ kind: "workspace", workspaceId: REPORT_ID, question }));
-    const body = await res.json();
-    expect(from).toHaveBeenCalledWith(table);
-    expect(select).toHaveBeenCalledWith("id", { count: "exact", head: true });
-    expect(eq).toHaveBeenCalledWith("workspace_id", WORKSPACE_ID);
-    expect(body.response.summary).toContain(expected);
-    expect(body.response.summary).not.toContain("private");
-    expect(body.response.note).toBeUndefined();
-  });
-
-  it("does not answer a filtered question with the workspace total", async () => {
-    const response = await postAssistant(jsonRequest({ kind: "workspace", question: "How many active projects?" }));
-    expect((await response.json()).response.title).toBe("Workspace overview");
-  });
-
   it("rejects oversized assistant requests before auth lookup", async () => {
     const response = await postAssistant(
       jsonRequest({
@@ -228,6 +203,31 @@ describe("/api/assistant", () => {
         title: "Workspace overview",
       }),
     });
+  });
+
+  it.each([
+    ["How many projects does this workspace have?", "projects", 13752, "13,752 projects"],
+    ["How many reports do we have?", "reports", 1, "1 report."],
+    ["How many runs are in this workspace?", "runs", 0, "0 runs"],
+    ["How many campaigns?", "engagement_campaigns", null, "could not count"],
+  ])("counts only authorized workspace records for %s", async (question, table, count, expected) => {
+    const eq = vi.fn().mockResolvedValue({ count, error: count === null ? { message: "private" } : null });
+    const select = vi.fn(() => ({ eq }));
+    const from = vi.fn(() => ({ select }));
+    createClientMock.mockResolvedValueOnce({ auth: { getUser: authGetUserMock }, from });
+    const res = await postAssistant(jsonRequest({ kind: "workspace", workspaceId: REPORT_ID, question }));
+    const body = await res.json();
+    expect(from).toHaveBeenCalledWith(table);
+    expect(select).toHaveBeenCalledWith("*", { count: "exact", head: true });
+    expect(eq).toHaveBeenCalledWith("workspace_id", WORKSPACE_ID);
+    expect(body.response.summary).toContain(expected);
+    expect(body.response.summary).not.toContain("private");
+    expect(body.response.note).toBeUndefined();
+  });
+
+  it("does not answer a filtered question with the workspace total", async () => {
+    const response = await postAssistant(jsonRequest({ kind: "workspace", question: "How many active projects?" }));
+    expect((await response.json()).response.title).toBe("Workspace overview");
   });
 
   it("returns 500 when assistant response building throws", async () => {

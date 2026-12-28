@@ -96,7 +96,7 @@ export async function POST(request: NextRequest) {
       // The preview contains only recent rows. Count as this member in the
       // workspace resolved by the authorized context, even on a project page.
       const { count, error } = await supabase.from(countable[record])
-        .select("id", { count: "exact", head: true })
+        .select("*", { count: "exact", head: true })
         .eq("workspace_id", context.workspace.id);
       const known = !error && count !== null && Number.isSafeInteger(count) && count >= 0;
       const response = {
