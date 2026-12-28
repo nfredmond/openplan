@@ -416,6 +416,7 @@ export default async function SafetyPage({
       ) : null}
 
       <SafetyWorkspace
+        actorId={user.id}
         workspaceId={workspaceId}
         latestIngest={latestIngest}
         lastGoodIngest={lastGoodIngest}

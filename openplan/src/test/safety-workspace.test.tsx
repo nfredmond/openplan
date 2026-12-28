@@ -62,7 +62,7 @@ vi.mock("@/components/models/study-area-picker", () => ({
     const poly = ring(-121.3, 39.1);
     const pick = (kind: string, geoid: string, shape = poly) => () => {
       onCorridorChange(shape);
-      onPlaceResolved?.({ kind, geoid, label: geoid, geojson: JSON.parse(shape), bbox: {} });
+      onPlaceResolved?.({ kind, geoid, label: geoid, geojson: JSON.parse(shape), bbox: { minLon: -121.3, minLat: 39.1, maxLon: -120.3, maxLat: 39.6 } });
     };
     return (
       <div>
@@ -243,6 +243,34 @@ describe("SafetyWorkspace coverage disclosure", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     fireEvent.click(within(filters).getByRole("button", { name: "Fatal (0)" }));
     await waitFor(() => expect(fetchMock.mock.calls.at(-1)?.[0]).toContain("ingestId=ingest-1"));
+  });
+
+  it("restores the selected place and years after retrieval in the same tab and workspace only", async () => {
+    const fetchMock = routedFetch();
+    vi.stubGlobal("fetch", fetchMock);
+    const workspace = <SafetyWorkspace workspaceId="ws-1" actorId="planner" latestIngest={null} />;
+    const first = render(workspace);
+    selectStudyArea();
+    fireEvent.change(screen.getByLabelText("Years of crashes to retrieve"), { target: { value: "5" } });
+    fireEvent.click(screen.getByRole("button", { name: "Retrieve crash data" }));
+    await screen.findByTestId("safety-years-requested");
+    first.unmount();
+    fetchMock.mockClear();
+    const other = render(<SafetyWorkspace workspaceId="ws-2" actorId="planner" latestIngest={null} />);
+    expect(screen.getByLabelText("Years of crashes to retrieve")).toHaveValue("4");
+    expect(fetchMock).not.toHaveBeenCalled();
+    other.unmount();
+    const inherited = render(<SafetyWorkspace workspaceId="ws-1" actorId="planner" latestIngest={null}
+      studyArea={{ ...seededStudyArea(), corridorText: seededStudyArea().corridorText.replaceAll("-121.3", "-121.2") }} />);
+    fireEvent.click(screen.getByRole("button", { name: /Reopen 06057/ }));
+    expect(screen.getByLabelText("Years of crashes to retrieve")).toHaveValue("5");
+    inherited.unmount();
+    fetchMock.mockClear();
+    render(workspace);
+    expect(screen.getByLabelText("Years of crashes to retrieve")).toHaveValue("5");
+    expect(fetchMock.mock.calls[0][0]).toContain("roadContextCountry=US");
+    expect(fetchMock.mock.calls[0][0]).toContain("matchArea=true");
+    sessionStorage.removeItem("openplan:safety:planner:ws-1:");
   });
 
   it("shows reported AND mappable counts, never just the smaller one", async () => {

@@ -43,7 +43,7 @@ import {
   separatesSeriousInjuries,
   seriousInjuryAvailabilityForRecord,
 } from "@/lib/safety/serious-injury-availability";
-import type { PlaceBoundaryResponse } from "@/lib/api/place-geographies";
+import { placeBoundaryResponseSchema, type PlaceBoundaryResponse } from "@/lib/api/place-geographies";
 import { SafetyCrashMap, safetyWorkspaceGisAnchorLayerId } from "./safety-crash-map";
 import { SafetyWorkspaceLayersPanel } from "./safety-workspace-layers-panel";
 import { SafetyLayerDeepLink } from "./safety-layer-deep-link";
@@ -382,6 +382,7 @@ const EMPTY_STUDY_AREA_SEED: SafetyStudyAreaSeed = {
 };
 
 type SafetyWorkspaceProps = {
+  actorId?: string;
   workspaceId: string;
   latestIngest: SafetyIngestSummary | null;
   /** The same area's newest successful retrieval, sent when the newest attempt failed. */
@@ -447,6 +448,7 @@ function describeExtentKm2(scope: {
 }
 
 export function SafetyWorkspace({
+  actorId,
   workspaceId,
   latestIngest,
   lastGoodIngest = null,
@@ -851,6 +853,35 @@ export function SafetyWorkspace({
         : null;
     return retried !== null && CRASH_YEAR_WINDOW_CHOICES.includes(retried) ? retried : CRASH_ANALYSIS_YEAR_WINDOW;
   });
+  // Retain the selection in this tab only. Always read the crashes and
+  // coverage again under the current membership, never from browser storage.
+  const [previousArea, setPreviousArea] = useState<{
+    text: string; place: PlaceBoundaryResponse | null; years: number;
+  } | null>(null);
+  const areaKey = actorId ? ["openplan", "safety", actorId, workspaceId, projectId].join(":") : null;
+  useEffect(() => {
+    if (!areaKey) return;
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(areaKey) ?? "null");
+      if (!saved || !CRASH_YEAR_WINDOW_CHOICES.includes(saved.yearWindow)) return;
+      const restored = placeBoundaryResponseSchema.nullable().safeParse(saved.place);
+      if (!restored.success) return;
+      const text = restored.data ? JSON.stringify(restored.data.geojson) : saved.corridorText;
+      if (typeof text !== "string" || !parseCorridorText(text)) return;
+      // A project or workspace area supplied on entry takes precedence.
+      if (studyArea.corridorText && studyArea.corridorText !== text) {
+        setPreviousArea({ text, place: restored.data, years: saved.yearWindow });
+        return;
+      }
+      if (!studyArea.corridorText) {
+        setCorridorText(text);
+        setPlace(restored.data);
+      }
+      if (newestHasResult) setYearWindow(saved.yearWindow);
+    } catch {
+      // Storage may be disabled. The picker still works without it.
+    }
+  }, [areaKey, studyArea.corridorText, newestHasResult]);
   const years = useMemo(() => recentCrashYears(new Date(), yearWindow), [yearWindow]);
 
   // A drawn or uploaded area has no identity the server can re-read, so its
@@ -894,6 +925,16 @@ export function SafetyWorkspace({
         );
       }
       if (!res.ok || !body) throw new Error(body?.error ?? "Crash ingest failed");
+
+      if (areaKey && (body.status === "ready" || body.status === "read_only")) {
+        try {
+          sessionStorage.setItem(areaKey, JSON.stringify({
+            place, corridorText: place ? undefined : corridorText, yearWindow,
+          }));
+        } catch {
+          // An oversized boundary must not turn a successful retrieval into a failure.
+        }
+      }
 
       // A LIVE READ is a different outcome from an acquisition, and is kept as
       // one all the way to the screen. It writes no acquisition row, so it must
@@ -1031,7 +1072,7 @@ export function SafetyWorkspace({
     } finally {
       setIngesting(false);
     }
-  }, [workspaceId, bbox, countyCode, projectId, years, yearWindow, place, drawnBoundary]);
+  }, [workspaceId, bbox, countyCode, projectId, years, yearWindow, place, drawnBoundary, areaKey, corridorText]);
 
   // Every acquisition and response belongs to the area it was retrieved for
   // and to no other. Keep the matching server-provided acquisition on initial
@@ -1631,6 +1672,21 @@ export function SafetyWorkspace({
       {/* Study area — the app's single geography front door, reused, not reinvented. */}
       <section className="rounded-lg border p-4" aria-label="Study area">
         <h2 className="mb-2 text-sm font-medium">Study area</h2>
+        {previousArea && previousArea.text !== corridorText && (
+          <button
+            type="button"
+            disabled={ingesting}
+            className="mb-2 text-sm underline"
+            onClick={() => {
+              setCorridorText(previousArea.text);
+              setPlace(previousArea.place);
+              setYearWindow(previousArea.years);
+              setPreviousArea(null);
+            }}
+          >
+            Reopen {previousArea.place?.label ?? "last study area"} (last {previousArea.years} years)
+          </button>
+        )}
         <StudyAreaPicker
           corridorText={corridorText}
           onCorridorChange={setCorridorText}
@@ -1638,7 +1694,7 @@ export function SafetyWorkspace({
           // Only while the inherited area is still the one in the box. The
           // moment a planner changes it, naming the OLD area would be labelling
           // a boundary that is no longer on screen.
-          externalLabel={inheritedAreaIsCurrent ? studyArea.originLabel : null}
+          externalLabel={inheritedAreaIsCurrent ? studyArea.originLabel : place?.label ?? null}
           // Engine advice is for model runs, not crash retrieval.
           showRunEngineHint={false}
         />
