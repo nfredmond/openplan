@@ -1,4 +1,5 @@
 import type { DatasetLineageReadinessLevel } from "./dataset-lineage-readiness";
+import { hasFittingMapLayer } from "./record-input";
 
 export type DatasetDependentOutputLevel = "output_ready" | "review_ready" | "blocked" | "registry_only";
 
@@ -15,8 +16,10 @@ export type DatasetDependentOutputContextInput = {
   status?: string | null;
   linkedProjectCount?: number | null;
   lineageLevel: DatasetLineageReadinessLevel;
-  overlayReady: boolean;
-  thematicReady: boolean;
+  /** Its geographic level is one a map can draw. A fact about the record, whatever its status. */
+  hasMappableGeography: boolean;
+  /** A map layer that fits its level and a color variable are set, whatever its status. */
+  hasMapLayerAndColor: boolean;
   latestRefreshStatus?: string | null;
   latestRefreshAt?: string | null;
 };
@@ -29,6 +32,24 @@ export type DatasetDependentOutputContext = {
   needs: string[];
   hints: DatasetDependentOutputHint[];
 };
+
+const MAPPABLE_LEVELS = new Set(["point", "route", "corridor", "tract", "county", "region", "statewide", "national"]);
+
+/** What a dataset record holds for maps, whatever its status. A map still draws only a Ready one. */
+export function datasetMapFacts(dataset: {
+  geography_scope: string;
+  geometry_attachment: string;
+  thematic_metric_key: string | null;
+}): Pick<DatasetDependentOutputContextInput, "hasMappableGeography" | "hasMapLayerAndColor"> {
+  return {
+    hasMappableGeography: MAPPABLE_LEVELS.has(dataset.geography_scope),
+    hasMapLayerAndColor: hasFittingMapLayer({
+      geographyScope: dataset.geography_scope,
+      geometryAttachment: dataset.geometry_attachment,
+      thematicMetricKey: dataset.thematic_metric_key,
+    }),
+  };
+}
 
 function normalized(value: string | null | undefined): string {
   return typeof value === "string" ? value.trim().toLowerCase() : "";
@@ -70,6 +91,12 @@ export function resolveDatasetDependentOutputContext(
   const statusNeedsReview = status === "stale" || status === "refreshing" || refreshStatus === "running" || refreshStatus === "queued";
   const lineageReportReady = isLineageReportReady(input.lineageLevel);
   const reportAppendixReady = hasProjectLink && statusReady && lineageReportReady && !refreshBlocked;
+  // A map draws only a Ready dataset, so each map use waits on the status as
+  // well as on its own field. The two are kept apart so that what is listed
+  // as needed is the thing that is really missing.
+  const overlayReady = statusReady && input.hasMappableGeography;
+  const thematicReady = statusReady && input.hasMapLayerAndColor;
+  const setReadyFirst = "Set the status to Ready first.";
 
   const hints: DatasetDependentOutputHint[] = [
     makeHint(
@@ -81,28 +108,39 @@ export function resolveDatasetDependentOutputContext(
     ),
     makeHint(
       "analysis_overlay",
-      "A mappable geography",
-      input.overlayReady,
+      "Showing on a map",
+      overlayReady,
       "Corridor analysis can draw this dataset as a coverage area.",
-      "Mark it ready and give it a geography before showing it on a map."
+      input.hasMappableGeography ? setReadyFirst : "Give it a geographic level a map can draw."
     ),
     makeHint(
       "thematic_map",
-      "A map layer and color variable",
-      input.thematicReady,
+      "Coloring a map",
+      thematicReady,
       "A map layer and a color variable are set.",
-      "Choose a map layer and a color variable before coloring a map by it."
+      input.hasMapLayerAndColor ? setReadyFirst : "Choose a map layer and a color variable."
     ),
     makeHint(
       "report_appendix",
-      "Report-ready details",
+      "Citing in a report",
       reportAppendixReady,
       "Enough is recorded to cite this in a report appendix after review.",
       "Needs ready status, most details recorded and a linked project before a report cites it."
     ),
   ];
 
-  const needs = hints.filter((hint) => !hint.ready).map((hint) => hint.label);
+  // What stands between this dataset and "Ready for reports", one entry for
+  // each thing that is really missing. A use that is not ready is not itself
+  // a need: a Draft dataset with its geography needs Ready status, not a
+  // geography. A map layer is never one, because a dataset is ready without
+  // it and several geographic levels have no layer that fits.
+  const needs = [
+    hasProjectLink ? null : "A linked project",
+    statusReady ? null : "Ready status",
+    input.hasMappableGeography ? null : "A mappable geography",
+    lineageReportReady ? null : "More recorded details",
+    refreshBlocked ? "A refresh that succeeds" : null,
+  ].filter((need): need is string => need !== null);
   const dependentOutputCount = hints.filter((hint) => hint.ready).length;
 
   if (statusBlocked || refreshBlocked) {
@@ -129,7 +167,7 @@ export function resolveDatasetDependentOutputContext(
     };
   }
 
-  if (reportAppendixReady && (input.thematicReady || input.overlayReady) && !statusNeedsReview) {
+  if (reportAppendixReady && (thematicReady || overlayReady) && !statusNeedsReview) {
     return {
       level: "output_ready",
       label: "Ready for reports",
@@ -145,7 +183,7 @@ export function resolveDatasetDependentOutputContext(
     label: statusNeedsReview ? "Check the refresh" : "Needs details",
     detail: statusNeedsReview
       ? "A project uses this dataset, but its refresh is unfinished or out of date. Check it before maps or reports rely on it."
-      : "A project uses this dataset. Add what is listed under Needs before a report cites it.",
+      : "A project uses this dataset. See what is listed under Needs before reports or maps rely on it.",
     dependentOutputCount,
     needs,
     hints,

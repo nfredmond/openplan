@@ -27,6 +27,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { ReadFailureNotice } from "@/components/ui/read-failure-notice";
 import { StatusBadge } from "@/components/ui/status-badge";
 import {
+  datasetMapFacts,
   resolveDatasetDependentOutputContext,
   toneForDatasetDependentOutputLevel,
 } from "@/lib/data-sources/dataset-dependent-output-context";
@@ -773,18 +774,11 @@ export default async function DataHubPage() {
                 const connector = dataset.connector_id ? connectorMap.get(dataset.connector_id) : null;
                 const links = datasetLinksByDataset.get(dataset.id) ?? [];
                 const latestRefreshJob = latestRefreshJobByDataset.get(dataset.id);
-                const overlayReady =
-                  dataset.status === "ready" &&
-                  ["point", "route", "corridor", "tract", "county", "region", "statewide", "national"].includes(
-                    dataset.geography_scope
-                  );
-                const thematicReady =
-                  dataset.status === "ready" &&
-                  Boolean(dataset.thematic_metric_key) &&
-                  ((dataset.geography_scope === "tract" && dataset.geometry_attachment === "analysis_tracts") ||
-                    ((dataset.geography_scope === "corridor" || dataset.geography_scope === "route") &&
-                      dataset.geometry_attachment === "analysis_corridor") ||
-                    (dataset.geography_scope === "point" && dataset.geometry_attachment === "analysis_crash_points"));
+                // What the record holds, apart from its status: a Draft dataset
+                // with a geography needs Ready status, not a geography.
+                const mapFacts = datasetMapFacts(dataset);
+                const overlayReady = dataset.status === "ready" && mapFacts.hasMappableGeography;
+                const thematicReady = dataset.status === "ready" && mapFacts.hasMapLayerAndColor;
                 const trustLabel = resolveDatasetTrustLabel({
                   connectorId: dataset.connector_id,
                   citationText: dataset.citation_text,
@@ -812,8 +806,7 @@ export default async function DataHubPage() {
                   status: dataset.status,
                   linkedProjectCount: links.length,
                   lineageLevel: lineageReadiness.level,
-                  overlayReady,
-                  thematicReady,
+                  ...mapFacts,
                   latestRefreshStatus: latestRefreshJob?.status,
                   latestRefreshAt: latestRefreshJob?.completed_at || latestRefreshJob?.started_at || latestRefreshJob?.created_at,
                 });

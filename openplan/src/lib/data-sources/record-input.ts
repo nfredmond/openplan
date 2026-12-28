@@ -108,3 +108,8 @@ export function mapLayerProblem(input: {
   }
   return null;
 }
+
+/** Whether a map layer is chosen, fits the geographic level and has a color variable. */
+export function hasFittingMapLayer(input: Parameters<typeof mapLayerProblem>[0]): boolean {
+  return Boolean(MAP_LAYER_LEVELS[input.geometryAttachment ?? ""]) && mapLayerProblem(input) === null;
+}

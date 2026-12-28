@@ -372,6 +372,38 @@ describe("DataHubPage", () => {
     }
   });
 
+  it("asks a draft dataset that has its geography and map layer for Ready status only", async () => {
+    const full = {
+      citation_text: "ACS 2023 table B03002", source_url: "https://example.org/acs", license_label: "Public domain",
+      vintage_label: "2023", schema_version: "v1", checksum: "sha256:abc", row_count: 120,
+      last_refreshed_at: "2026-08-01T00:00:00.000Z",
+    };
+    tableResults = {
+      data_datasets: {
+        data: [
+          { ...DATASET, ...full, id: "d-1", name: "Draft tracts", status: "draft", thematic_metric_key: "pctMinority" },
+          { ...DATASET, ...full, id: "d-2", name: "Unplaced table", geography_scope: "none", geometry_attachment: "none" },
+        ],
+        error: null,
+      },
+      projects: { data: [{ id: "p-1", name: "Main Street", status: "active", delivery_phase: null, updated_at: "2026-08-01T00:00:00.000Z" }], error: null },
+      data_dataset_project_links: {
+        data: ["d-1", "d-2"].map((dataset_id) => ({
+          dataset_id, project_id: "p-1", relationship_type: "reference", linked_at: "2026-08-01T00:00:00.000Z",
+        })),
+        error: null,
+      },
+    };
+
+    await renderPage();
+
+    const row = (name: string) => screen.getByText(name).closest(".module-record-row") as HTMLElement;
+    // Its level and layer are recorded, so neither is listed as needed.
+    expect(within(row("Draft tracts")).getByText("Needs: Ready status")).toBeInTheDocument();
+    // A Ready dataset with no level a map can draw is told exactly that.
+    expect(within(row("Unplaced table")).getByText("Needs: A mappable geography")).toBeInTheDocument();
+  });
+
   it("keeps an uninstalled database update separate from a failed read", async () => {
     tableResults = {
       data_datasets: { data: null, error: { message: 'relation "data_datasets" does not exist' } },
