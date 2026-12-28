@@ -29,6 +29,7 @@ import {
   fundingOpportunityDecisionTone,
   fundingOpportunityStatusTone,
   programStatusTone,
+  summarizePursuedDollars,
 } from "@/lib/programs/catalog";
 import {
   getReportNavigationHref,
@@ -41,11 +42,6 @@ import { formatMoney, ROUNDED_MONEY_NOTE } from "@/lib/money/format";
 import { readEveryPageAsResult } from "@/lib/supabase/paged-read";
 
 export const metadata = moduleMetadata("Programming cycles");
-
-/** Programming-cycle totals round to the dollar; the page discloses that once. */
-function formatCurrency(value: number | string | null | undefined) {
-  return formatMoney(value, { precision: "whole", absent: formatMoney(0, { precision: "whole" }) });
-}
 
 type ProgramsPageSearchParams = Promise<{
   projectId?: string;
@@ -195,13 +191,20 @@ export default async function ProgramsPage({
       .select("id, workspace_id, name, status, delivery_phase, updated_at")
       .eq("workspace_id", membership.workspace_id)
       .order("updated_at", { ascending: false }),
-    supabase
-      .from("funding_opportunities")
-      .select(
-        "id, workspace_id, program_id, project_id, title, opportunity_status, decision_state, agency_name, owner_label, cadence_label, expected_award_amount, opens_at, closes_at, decision_due_at, summary, created_at, updated_at, programs(id, title, funding_classification), projects(id, name)"
-      )
-      .eq("workspace_id", membership.workspace_id)
-      .order("updated_at", { ascending: false }),
+    // Paged: a single read stops at PostgREST's 1,000-row cap with no error.
+    readEveryPageAsResult<FundingOpportunityRow>(
+      (from, to) =>
+        supabase
+          .from("funding_opportunities")
+          .select(
+            "id, workspace_id, program_id, project_id, title, opportunity_status, decision_state, agency_name, owner_label, cadence_label, expected_award_amount, opens_at, closes_at, decision_due_at, summary, created_at, updated_at, programs(id, title, funding_classification), projects(id, name)"
+          )
+          .eq("workspace_id", membership.workspace_id)
+          .order("updated_at", { ascending: false })
+          .order("id", { ascending: true })
+          .range(from, to),
+      "The funding call read stopped before its last page."
+    ),
     // An opportunity's dates are shown on the workspace's clock, as on Grants.
     loadWorkspaceCalendar(supabase, membership.workspace_id),
   ]);
@@ -215,7 +218,7 @@ export default async function ProgramsPage({
   const fundingOpportunitiesData = fundingOpportunitiesResult.data;
 
   const programs = (programsData ?? []) as ProgramRow[];
-  const fundingOpportunities = ((fundingOpportunitiesData ?? []) as FundingOpportunityRow[])
+  const fundingOpportunities = (fundingOpportunitiesData ?? [])
     .map((opportunity) => ({
       ...opportunity,
       program: Array.isArray(opportunity.programs) ? (opportunity.programs[0] ?? null) : opportunity.programs ?? null,
@@ -657,12 +660,7 @@ export default async function ProgramsPage({
     });
   const openOpportunityCount = fundingOpportunities.filter((opportunity) => opportunity.opportunity_status === "open").length;
   const upcomingOpportunityCount = fundingOpportunities.filter((opportunity) => opportunity.opportunity_status === "upcoming").length;
-  const likelyOpportunityAmount = fundingOpportunities.reduce((sum, opportunity) => {
-    if (opportunity.decision_state !== "pursue" || opportunity.opportunity_status === "awarded" || opportunity.opportunity_status === "archived") {
-      return sum;
-    }
-    return sum + Number(opportunity.expected_award_amount ?? 0);
-  }, 0);
+  const pursuedDollars = summarizePursuedDollars(fundingOpportunities);
 
   return (
     <section className="module-page">
@@ -958,10 +956,12 @@ export default async function ProgramsPage({
                 {
                   // A failed read used to print $0 here, which reads as a finding.
                   label: "Likely dollars",
-                  value: fundingOpportunitiesUnreadable ? "—" : formatCurrency(likelyOpportunityAmount),
+                  value: fundingOpportunitiesUnreadable
+                    ? "—"
+                    : formatMoney(pursuedDollars.amount, { precision: "whole", absent: "Not set" }),
                   note: fundingOpportunitiesUnreadable
                     ? "Unavailable while funding calls cannot be read."
-                    : `For calls you are pursuing. ${ROUNDED_MONEY_NOTE}`,
+                    : `${pursuedDollars.note} ${ROUNDED_MONEY_NOTE}`,
                 },
                 {
                   label: "Missing a report",

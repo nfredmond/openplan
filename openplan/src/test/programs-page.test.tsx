@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import type { ComponentPropsWithoutRef } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { pagingFake } from "./helpers/paging-fake";
@@ -19,7 +19,9 @@ const projectsEqMock = vi.fn(() => ({ order: projectsOrderMock }));
 const projectsSelectMock = vi.fn(() => ({ eq: projectsEqMock }));
 
 const fundingOpportunitiesOrderMock = vi.fn();
-const fundingOpportunitiesEqMock = vi.fn(() => ({ order: fundingOpportunitiesOrderMock }));
+// Paged, through a fake that slices like PostgREST and holds its 1,000-row cap.
+const fundingOpportunitiesPaging = pagingFake(() => fundingOpportunitiesOrderMock(), { serverCap: 1000 });
+const fundingOpportunitiesEqMock = vi.fn(() => fundingOpportunitiesPaging.chain);
 const fundingOpportunitiesSelectMock = vi.fn(() => ({ eq: fundingOpportunitiesEqMock }));
 const workspaceCalendarMock = vi.fn();
 
@@ -199,6 +201,7 @@ describe("ProgramsPage", () => {
     });
 
     programLinksPaging.reset();
+    fundingOpportunitiesPaging.reset();
     programLinksInMock.mockResolvedValue({ data: [], error: null });
     projectsOrderMock.mockResolvedValue({ data: [], error: null });
     fundingOpportunitiesOrderMock.mockResolvedValue({ data: [], error: null });
@@ -282,6 +285,33 @@ describe("ProgramsPage", () => {
     const counts = screen.getAllByText("Queued").map((label) => label.parentElement?.textContent);
     expect(counts).toEqual(["Queued7", "Queued6"]);
     expect(screen.getAllByText("Showing the first 5")).toHaveLength(2);
+  });
+
+  it("totals every pursued call past the 1,000-row cap and says when amounts are missing", async () => {
+    const call = (id: string, amount: number | null, updatedAt = "2026-03-28T21:10:00.000Z") => ({
+      id, workspace_id: "workspace-1", program_id: null, project_id: null, title: `Call ${id}`,
+      opportunity_status: "open", decision_state: "pursue", expected_award_amount: amount,
+      created_at: updatedAt, updated_at: updatedAt,
+    });
+    fundingOpportunitiesOrderMock.mockResolvedValue({
+      data: [
+        ...Array.from({ length: 1000 }, (_, index) => call(`new-${index}`, 1000)),
+        call("oldest", 5000, "2025-01-01T18:00:00.000Z"),
+      ],
+      error: null,
+    });
+
+    await renderPage();
+    expect(screen.getByText("Likely dollars").parentElement).toHaveTextContent("$1,005,000");
+
+    cleanup();
+    fundingOpportunitiesPaging.reset();
+    fundingOpportunitiesOrderMock.mockResolvedValue({ data: [call("a", null), call("b", null)], error: null });
+
+    await renderPage();
+    const total = screen.getByText("Likely dollars").parentElement;
+    expect(total).toHaveTextContent("Not set");
+    expect(total).toHaveTextContent("0 of 2 pursued calls have an amount.");
   });
 
   it("names a program's lead and frequency as the form that records them does", async () => {

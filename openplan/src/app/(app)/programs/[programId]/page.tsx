@@ -37,6 +37,7 @@ import {
   fundingOpportunityDecisionTone,
   fundingOpportunityStatusTone,
   programStatusTone,
+  summarizePursuedDollars,
 } from "@/lib/programs/catalog";
 import {
   buildModelWorkspaceSummary,
@@ -62,10 +63,6 @@ import { readEveryPageAsResult } from "@/lib/supabase/paged-read";
 import { CAMPAIGN_ITEM_STATUS_COLUMNS, readEveryCampaignItem } from "@/lib/engagement/campaign-item-reads";
 import { isUuid } from "@/lib/uuid";
 import { loadProgramRowForRequest } from "./_components/program-row-for-request";
-
-function formatCurrency(value: number | string | null | undefined) {
-  return formatMoney(Number(value ?? 0), { precision: "whole" });
-}
 
 function mergeRecords<T extends { id: string }>(
   projectItems: T[],
@@ -317,13 +314,20 @@ export default async function ProgramDetailPage({
             .eq("project_id", program.project_id)
             .order("updated_at", { ascending: false })
         : Promise.resolve({ data: [], error: null }),
-      supabase
-        .from("funding_opportunities")
-        .select(
-          "id, workspace_id, program_id, project_id, title, opportunity_status, decision_state, agency_name, owner_label, cadence_label, expected_award_amount, opens_at, closes_at, decision_due_at, summary, created_at, updated_at, projects(id, name), has_source_backed_issuance"
-        )
-        .eq("program_id", program.id)
-        .order("updated_at", { ascending: false }),
+      // Paged: a single read stops at PostgREST's 1,000-row cap with no error.
+      readEveryPageAsResult<FundingOpportunityDetailRow>(
+        (from, to) =>
+          supabase
+            .from("funding_opportunities")
+            .select(
+              "id, workspace_id, program_id, project_id, title, opportunity_status, decision_state, agency_name, owner_label, cadence_label, expected_award_amount, opens_at, closes_at, decision_due_at, summary, created_at, updated_at, projects(id, name), has_source_backed_issuance"
+            )
+            .eq("program_id", program.id)
+            .order("updated_at", { ascending: false })
+            .order("id", { ascending: true })
+            .range(from, to),
+        "The funding opportunity read stopped before its last page."
+      ),
       // An opportunity's dates are shown on the workspace's clock, as on Grants.
       loadWorkspaceCalendar(supabase, program.workspace_id),
     ]);
@@ -693,16 +697,11 @@ export default async function ProgramDetailPage({
     };
   });
 
-  const fundingOpportunities = ((fundingOpportunitiesResult.data ?? []) as FundingOpportunityDetailRow[]).map((item) => ({
+  const fundingOpportunities = (fundingOpportunitiesResult.data ?? []).map((item) => ({
     ...item,
     project: Array.isArray(item.projects) ? (item.projects[0] ?? null) : item.projects ?? null,
   }));
-  const likelyOpportunityAmount = fundingOpportunities.reduce((sum, opportunity) => {
-    if (opportunity.has_source_backed_issuance || opportunity.decision_state !== "pursue" || opportunity.opportunity_status === "awarded" || opportunity.opportunity_status === "archived") {
-      return sum;
-    }
-    return sum + Number(opportunity.expected_award_amount ?? 0);
-  }, 0);
+  const pursuedDollars = summarizePursuedDollars(fundingOpportunities);
 
   // The readiness checklist and the workflow verdict are computed FROM those
   // counts. A zero that came from a failed read produces a confident "nothing is
@@ -949,12 +948,14 @@ export default async function ProgramDetailPage({
               <div className="module-summary-card">
                 <p className="module-summary-label">Likely dollars</p>
                 <p className="module-summary-value text-base leading-tight">
-                  {fundingOpportunitiesUnreadable ? UNKNOWN_COUNT : formatCurrency(likelyOpportunityAmount)}
+                  {fundingOpportunitiesUnreadable
+                    ? UNKNOWN_COUNT
+                    : formatMoney(pursuedDollars.amount, { precision: "whole", absent: "Not set" })}
                 </p>
                 <p className="module-summary-detail">
                   {fundingOpportunitiesUnreadable
                     ? "A dollar total cannot be shown when the opportunities behind it could not be read. A $0 here would read as a finding."
-                    : "Expected dollars attached to pursue decisions within this cycle."}
+                    : pursuedDollars.note}
                 </p>
               </div>
             </div>
