@@ -24,7 +24,7 @@ import { comparableFundingDisclosure, type ComparableFunding } from "@/lib/grant
  */
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { Download, FolderKanban } from "lucide-react";
+import { Download } from "lucide-react";
 import { EmptyState, StateBlock } from "@/components/ui/state-block";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { parseOptionalAmount } from "@/lib/money/optional-amount";
@@ -173,9 +173,6 @@ export function RtpProgrammeLists({
             appear first by score. Incomplete assessments follow without a priority ranking.
           </p>
         </div>
-        <span className="flex h-11 w-11 items-center justify-center rounded-[0.6rem] border border-border/70 bg-muted/40 text-muted-foreground">
-          <FolderKanban className="h-5 w-5" />
-        </span>
       </div>
 
       {!readFailed && (entries.length > 0 || addProjects) ? (
@@ -241,7 +238,18 @@ export function RtpProgrammeLists({
                         </h4>
                         <span className="text-sm tabular-nums">
                           {cost === null ? (
-                            <span className="text-muted-foreground">No cost recorded</span>
+                            <span className="text-muted-foreground">
+                              No cost recorded
+                              {addProjects && entry.project?.id ? (
+                                <Link
+                                  href={`/projects/${entry.project.id}#project-rtp-cycle`}
+                                  aria-label={`Add the plan cost for ${entry.project.name}`}
+                                  className="module-inline-action ml-2"
+                                >
+                                  Add cost
+                                </Link>
+                              ) : null}
+                            </span>
                           ) : (
                             <>
                               {formatMoney(cost, { precision: "whole" })}
