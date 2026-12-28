@@ -71,11 +71,14 @@ describe("SignUpPage", () => {
     expect(screen.queryByText(/link detected/i)).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText(/Work email/i), { target: { value: "planner@example.com" } });
     fireEvent.change(screen.getByLabelText(/^Password$/i), { target: { value: "OpenPlan!2026" } });
-    fireEvent.change(screen.getByLabelText(/^Organization$/i), { target: { value: "Nevada County TC" } });
+    // They are joining an agency that already exists, so they name none.
+    expect(screen.queryByLabelText(/^Organization$/i)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Create account/i }));
 
     await waitFor(() => {
-      expect(signUpMock).toHaveBeenCalled();
+      expect(signUpMock).toHaveBeenCalledWith(
+        expect.objectContaining({ options: expect.objectContaining({ data: { org_name: "Personal workspace" } }) })
+      );
     });
 
     await waitFor(() => {
@@ -83,6 +86,30 @@ describe("SignUpPage", () => {
       // page asks.
       expect(pushMock).toHaveBeenCalledWith("/invitations/invite-token-123");
     });
+  });
+
+  it("still asks everyone else for their organization", async () => {
+    render(<SignUpPage />);
+
+    expect(await screen.findByLabelText(/^Organization$/i)).toBeRequired();
+    fireEvent.change(screen.getByLabelText(/Work email/i), { target: { value: "planner@example.com" } });
+    fireEvent.change(screen.getByLabelText(/^Password$/i), { target: { value: "OpenPlan!2026" } });
+    fireEvent.change(screen.getByLabelText(/^Organization$/i), { target: { value: " Foothill COG " } });
+    fireEvent.click(screen.getByRole("button", { name: /Create account/i }));
+
+    await waitFor(() => {
+      expect(signUpMock).toHaveBeenCalledWith(
+        expect.objectContaining({ options: expect.objectContaining({ data: { org_name: "Foothill COG" } }) })
+      );
+    });
+  });
+
+  it("does not ask for an organization when only the redirect names the invitation", async () => {
+    searchParamsValue.set("redirect", "/invitations/invite-token-123");
+    render(<SignUpPage />);
+
+    expect(await screen.findByText("You were invited to a workspace.")).toBeInTheDocument();
+    expect(screen.queryByLabelText(/^Organization$/i)).not.toBeInTheDocument();
   });
 
   it("shows the password rule as text on the page, tied to the field", async () => {

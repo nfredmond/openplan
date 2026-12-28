@@ -281,6 +281,22 @@ describe("buildAssistantChatTools", () => {
     expect(query!.limit).toBe(ASSISTANT_CHAT_TOOL_LIST_LIMIT);
   });
 
+  it("list_milestones treats an obligated award's milestone as complete", async () => {
+    const milestone = (id: string, obligatedOn: string | null) => ({
+      id, project_id: "p1", title: id, milestone_type: "obligation", status: "scheduled", target_date: "2026-09-30", actual_date: null,
+      funding_awards: { obligated_on: obligatedOn }, projects: { id: "p1", name: "Main St Bridge", workspace_id: WORKSPACE_ID },
+    });
+    const list = async (input: Record<string, unknown>) => {
+      const supabase = createSupabaseMock({ project_milestones: [milestone("open", null), milestone("met", "2026-04-10")] });
+      const result = await toolExecute(buildTools({ supabase }).tools, "list_milestones")(input, CALL_OPTIONS);
+      expect(supabase.queries.find((entry) => entry.table === "project_milestones")!.columns).toContain("funding_awards(obligated_on)");
+      return (result.milestones as Array<Record<string, unknown>>).map((row) => [row.id, row.status, row.actualDate]);
+    };
+
+    expect(await list({})).toEqual([["open", "scheduled", null]]);
+    expect(await list({ includeComplete: true })).toEqual([["open", "scheduled", null], ["met", "complete", "2026-04-10"]]);
+  });
+
   it("list_milestones narrows to one project and can include completed milestones", async () => {
     const supabase = createSupabaseMock({ project_milestones: [] });
     const { tools } = buildTools({ supabase });

@@ -1,6 +1,6 @@
 import { exactCountResult } from "./helpers/exact-count-result";
 import { sortedSelectColumns } from "./helpers/sorted-select-columns";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import type { ComponentPropsWithoutRef } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -932,7 +932,7 @@ describe.each(FUNDING_READERS)("$name funding read disclosure and completeness",
     expect(screen.queryByText(failureTitle)).not.toBeInTheDocument();
     expect(screen.queryByText("Funding records unavailable")).not.toBeInTheDocument();
     const projections = {
-      funding_awards: "project_id, awarded_amount, match_amount, risk_flag, obligation_due_at, id, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at",
+      funding_awards: "project_id, awarded_amount, match_amount, risk_flag, obligation_due_at, obligated_on, id, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at",
       funding_opportunities: "project_id, decision_state, opportunity_status, expected_award_amount, has_source_backed_issuance",
       billing_invoice_records: "project_id, funding_award_id, status, amount, retention_percent, retention_amount, net_amount, due_date, award_handoff_revision_id, currency_code, handoff_applicable_revision_id",
     };
@@ -1089,5 +1089,115 @@ describe("cycle detail Projects withholds unavailable funding without hiding the
     expect(screen.queryByText("Project funding summary unavailable")).not.toBeInTheDocument();
     expect(screen.queryByText("Partial cycle data unavailable")).not.toBeInTheDocument();
     expect(screen.queryByText("Funding records unavailable")).not.toBeInTheDocument();
+  });
+});
+
+describe("a planner adds projects from the plan's own page", () => {
+  const WORKSPACE_PROJECTS = Array.from({ length: 12 }, (_, index) => ({
+    id: `project-${index + 1}`,
+    name: `Project ${index + 1}`,
+    status: "active",
+  }));
+  const link = (projectId: string) => ({
+    id: `link-${projectId}`,
+    project_id: projectId,
+    portfolio_role: "constrained",
+    priority_rationale: null,
+    priority_scores: {},
+    created_at: "2026-04-01T00:00:00.000Z",
+    projects: { id: projectId, name: projectId, status: "active", delivery_phase: null, summary: null, rtp_posture_updated_at: null },
+  });
+
+  beforeEach(() => {
+    tableResults.projects = { data: WORKSPACE_PROJECTS, error: null };
+    tableResults.project_rtp_cycle_links = { data: [link("project-2"), link("project-7")], error: null };
+  });
+
+  it("offers the ten projects the plan does not list, read from the plan's own workspace", async () => {
+    await renderDetail("projects");
+    fireEvent.click(screen.getByRole("button", { name: "Add projects" }));
+
+    const offered = screen.getAllByRole("checkbox").map((box) => box.closest("label")?.textContent);
+    expect(offered).toHaveLength(10);
+    expect(offered.some((text) => text?.startsWith("Project 2Active"))).toBe(false);
+    expect(offered.some((text) => text?.startsWith("Project 7Active"))).toBe(false);
+
+    const projectsQuery = fromMock.mock.results[fromMock.mock.calls.findIndex(([table]) => table === "projects")]
+      .value as { eq: ReturnType<typeof vi.fn> };
+    expect(projectsQuery.eq.mock.calls).toEqual([["workspace_id", CYCLE_ROW.workspace_id]]);
+  });
+
+  it("shows a viewer no control and does not read the workspace's projects for them", async () => {
+    loadCurrentWorkspaceMembershipMock.mockResolvedValue({
+      membership: { workspace_id: "workspace-1", role: "viewer" },
+      workspace: { id: "workspace-1", name: "Example Agency" },
+    });
+    await renderDetail("projects");
+    expect(screen.queryByRole("button", { name: "Add projects" })).not.toBeInTheDocument();
+    expect(selectCalls.projects).toBeUndefined();
+  });
+
+  it("offers nothing when the plan's own project list could not be read, or the plan is archived", async () => {
+    tableResults.project_rtp_cycle_links = { data: null, error: { message: "permission denied" } };
+    await renderDetail("projects");
+    expect(screen.queryByRole("button", { name: "Add projects" })).not.toBeInTheDocument();
+    expect(selectCalls.projects).toBeUndefined();
+    cleanup();
+
+    tableResults.project_rtp_cycle_links = { data: [], error: null };
+    tableResults.rtp_cycles = { data: { ...CYCLE_ROW, status: "archived" }, error: null };
+    await renderDetail("projects");
+    expect(screen.queryByRole("button", { name: "Add projects" })).not.toBeInTheDocument();
+  });
+
+  it("says the workspace's projects could not be loaded instead of 'nothing left to add'", async () => {
+    tableResults.projects = { data: null, error: { message: "permission denied for table projects" } };
+    await renderDetail("projects");
+    expect(screen.getByText("Partial cycle data unavailable")).toBeInTheDocument();
+
+    expect(screen.getByText(/list of projects to add could not be loaded/i)).toBeInTheDocument();
+    expect(screen.queryByText(/already in this plan/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add projects" })).not.toBeInTheDocument();
+  });
+
+  it("tells a new agency with no projects to make one, not to press a button that is not there", async () => {
+    tableResults.projects = { data: [], error: null };
+    tableResults.project_rtp_cycle_links = { data: [], error: null };
+    await renderDetail("projects");
+
+    expect(screen.getByText(/This workspace has no projects yet\./)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open Projects" })).toHaveAttribute("href", "/projects");
+    expect(screen.queryByText(/already in this plan/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add projects" })).not.toBeInTheDocument();
+    expect(screen.getByText("No projects linked")).toBeInTheDocument();
+    expect(screen.queryByText(/Use Add projects above/)).not.toBeInTheDocument();
+  });
+
+  it("does not point at the Add projects button when the workspace's projects could not be loaded", async () => {
+    tableResults.projects = { data: null, error: { message: "permission denied for table projects" } };
+    tableResults.project_rtp_cycle_links = { data: [], error: null };
+    await renderDetail("projects");
+
+    expect(screen.getByText(/list of projects to add could not be loaded/i)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add projects" })).not.toBeInTheDocument();
+    expect(screen.getByText("No projects linked")).toBeInTheDocument();
+    expect(screen.queryByText(/Use Add projects above/)).not.toBeInTheDocument();
+  });
+
+  it("points at the Add projects button when it is there and the plan lists nothing", async () => {
+    tableResults.project_rtp_cycle_links = { data: [], error: null };
+    await renderDetail("projects");
+
+    expect(screen.getByRole("button", { name: "Add projects" })).toBeInTheDocument();
+    expect(screen.getByText(/Use Add projects above/)).toBeInTheDocument();
+  });
+
+  it("says the periods could not be loaded in the sheet, not that the plan has none", async () => {
+    tableResults.rtp_horizon_bands = { data: null, error: { message: "permission denied" } };
+    await renderDetail("projects");
+    fireEvent.click(screen.getByRole("button", { name: "Add projects" }));
+
+    const period = screen.getByLabelText("Period") as HTMLSelectElement;
+    expect([...period.options].map((option) => option.text)).toEqual(["Periods could not be loaded"]);
   });
 });

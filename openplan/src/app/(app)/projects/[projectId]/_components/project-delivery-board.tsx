@@ -195,7 +195,7 @@ export function ProjectDeliveryBoard({
           <div className="module-summary-card">
             <p className="module-summary-label">Pending submittals</p>
             <p className="module-summary-value">{atLeast(projectControlsSummary.pendingSubmittalCount, truncated?.submittals)}</p>
-            <p className="module-summary-detail">{projectControlsSummary.overdueSubmittalCount} overdue for review or agency response.</p>
+            <p className="module-summary-detail">{projectControlsSummary.overdueSubmittalCount} overdue to send.</p>
           </div>
           <div className="module-summary-card">
             <p className="module-summary-label">Overdue controls</p>
@@ -211,7 +211,10 @@ export function ProjectDeliveryBoard({
             <p className="module-summary-label">Control deadlines</p>
             <p className="module-summary-value">{projectControlsSummary.deadlineSummary.totalCount}</p>
             <p className="module-summary-detail">
-              {projectControlsSummary.deadlineSummary.overdueCount} overdue · {projectControlsSummary.deadlineSummary.upcomingCount} upcoming.
+              {projectControlsSummary.deadlineSummary.overdueCount} overdue · {projectControlsSummary.deadlineSummary.upcomingCount} upcoming
+              {projectControlsSummary.deadlineSummary.withReviewerCount > 0
+                ? ` · ${projectControlsSummary.deadlineSummary.withReviewerCount} with reviewer`
+                : ""}.
             </p>
           </div>
         </div>
@@ -243,7 +246,7 @@ export function ProjectDeliveryBoard({
             <p className="mt-2 text-sm text-muted-foreground">{projectControlsSummary.nextMilestone?.title ?? "No upcoming milestone recorded"}</p>
             <p className="mt-2 text-sm text-muted-foreground">
               {projectControlsSummary.nextMilestone
-                ? `${titleize(projectControlsSummary.nextMilestone.phase_code)} · target ${fmtDateTime(projectControlsSummary.nextMilestone.target_date)}`
+                ? `${titleize(projectControlsSummary.nextMilestone.phase_code)} · target ${fmtDateTime(projectControlsSummary.nextMilestone.target_date, timeZone)}`
                 : "Add the next phase checkpoint or approval target to make schedule pressure visible."}
             </p>
             <div className="mt-3">
@@ -261,7 +264,7 @@ export function ProjectDeliveryBoard({
             <p className="mt-2 text-sm text-muted-foreground">{projectControlsSummary.nextSubmittal?.title ?? "No upcoming submittal recorded"}</p>
             <p className="mt-2 text-sm text-muted-foreground">
               {projectControlsSummary.nextSubmittal
-                ? `${titleize(projectControlsSummary.nextSubmittal.submittal_type)} · due ${fmtDateTime(projectControlsSummary.nextSubmittal.due_date)}`
+                ? `${titleize(projectControlsSummary.nextSubmittal.submittal_type)} · due ${fmtDateTime(projectControlsSummary.nextSubmittal.due_date, timeZone)}`
                 : "Add a packet, reimbursement claim or agency submittal to track its review dates."}
             </p>
             <div className="mt-3">
@@ -298,7 +301,7 @@ export function ProjectDeliveryBoard({
             </p>
             <p className="mt-2 text-sm text-muted-foreground">
               {projectControlsSummary.deadlineSummary.nextDeadline
-                ? `${projectControlsSummary.deadlineSummary.nextDeadline.label} · ${fmtDateTime(projectControlsSummary.deadlineSummary.nextDeadline.deadlineAt)}`
+                ? `${projectControlsSummary.deadlineSummary.nextDeadline.label} · ${fmtDateTime(projectControlsSummary.deadlineSummary.nextDeadline.deadlineAt, timeZone)}`
                 : "Add a due date to a milestone, submittal or invoice to track it here."}
             </p>
             <div className="mt-3 flex flex-wrap gap-2">
@@ -344,7 +347,10 @@ export function ProjectDeliveryBoard({
               <StatusBadge tone={projectControlsSummary.deadlineSummary.overdueCount > 0 ? "danger" : "info"}>
                 {projectControlsSummary.deadlineSummary.overdueCount > 0
                   ? `${projectControlsSummary.deadlineSummary.overdueCount} overdue`
-                  : `${projectControlsSummary.deadlineSummary.upcomingCount} upcoming`}
+                  : projectControlsSummary.deadlineSummary.upcomingCount === 0 &&
+                      projectControlsSummary.deadlineSummary.withReviewerCount > 0
+                    ? `${projectControlsSummary.deadlineSummary.withReviewerCount} with reviewer`
+                    : `${projectControlsSummary.deadlineSummary.upcomingCount} upcoming`}
               </StatusBadge>
             </div>
             <div className="mt-4 space-y-3">
@@ -363,7 +369,7 @@ export function ProjectDeliveryBoard({
                     <p className="mt-1 text-sm text-muted-foreground">{item.detail}</p>
                   </div>
                   <div className="text-right">
-                    <p className="text-sm font-medium text-foreground">{fmtDateTime(item.deadlineAt)}</p>
+                    <p className="text-sm font-medium text-foreground">{fmtDateTime(item.deadlineAt, timeZone)}</p>
                     <p className="mt-1 text-xs text-muted-foreground">{projectControlLinkLabel(item.targetId)}</p>
                   </div>
                 </Link>
@@ -518,28 +524,40 @@ export function ProjectDeliveryBoard({
                     <div className="space-y-1.5">
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <h3 className="module-record-title">{milestone.title}</h3>
-                        <p className="module-record-stamp">{milestone.target_date ? `Target ${fmtDateTime(milestone.target_date)}` : "No target date"}</p>
+                        <p className="module-record-stamp">{milestone.target_date ? `Target ${fmtDateTime(milestone.target_date, timeZone)}` : "No target date"}</p>
                       </div>
                       <p className="module-record-summary">{milestone.summary || milestone.notes || "No milestone summary yet."}</p>
                     </div>
                     <p className="mt-1.5 text-label text-muted-foreground">
                       {milestone.owner_label ? `${milestone.owner_label}` : ""}
                       {milestone.actual_date
-                        ? `${milestone.owner_label ? " · " : ""}Actual ${fmtDateTime(milestone.actual_date)}`
+                        ? `${milestone.owner_label ? " · " : ""}Actual ${fmtDateTime(milestone.actual_date, timeZone)}`
                         : milestone.status === "complete"
                           ? `${milestone.owner_label ? " · " : ""}No completion date`
                           : ""}
                     </p>
                     <div className="mt-3">
-                      <RecordStatusAdvanceButton
-                        projectId={project.id}
-                        recordId={milestone.id}
-                        recordType="milestone"
-                        currentStatus={milestone.status}
-                        completeNeedsDate={milestone.milestone_type === "obligation" && !milestone.actual_date}
-                        completionDateRecorded={Boolean(milestone.actual_date)}
-                        today={today}
-                      />
+                      {/* A status saved here cannot undo the award's date, so the
+                          control gives way to it. Work set by award conditions
+                          keeps its own recorded outcome. */}
+                      {milestone.recorded && !milestone.handoff_origin_revision_id ? (
+                        <p className="text-xs text-muted-foreground">
+                          Complete because the award is obligated.{" "}
+                          <Link href="?tab=funding" className="module-inline-action">
+                            Change the date
+                          </Link>
+                        </p>
+                      ) : (
+                        <RecordStatusAdvanceButton
+                          projectId={project.id}
+                          recordId={milestone.id}
+                          recordType="milestone"
+                          currentStatus={(milestone.recorded ?? milestone).status}
+                          completeNeedsDate={milestone.milestone_type === "obligation" && !(milestone.recorded ?? milestone).actual_date}
+                          completionDateRecorded={Boolean((milestone.recorded ?? milestone).actual_date)}
+                          today={today}
+                        />
+                      )}
                     </div>
                     {/* Reassign or unassign — the chip above only READS. */}
                     <RecordAssigneeControl
@@ -588,7 +606,7 @@ export function ProjectDeliveryBoard({
             </StatusBadge>
             <StatusBadge tone="neutral">{projectControlsSummary.pendingSubmittalCount} pending</StatusBadge>
             {projectControlsSummary.nextSubmittal ? (
-              <StatusBadge tone="info">Next due {fmtDateTime(projectControlsSummary.nextSubmittal.due_date)}</StatusBadge>
+              <StatusBadge tone="info">Next due {fmtDateTime(projectControlsSummary.nextSubmittal.due_date, timeZone)}</StatusBadge>
             ) : null}
           </div>
           {projectSubmittalsPending ? (
@@ -614,7 +632,7 @@ export function ProjectDeliveryBoard({
                     <div className="space-y-1.5">
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <h3 className="module-record-title">{submittal.title}</h3>
-                        <p className="module-record-stamp">{submittal.due_date ? `Due ${fmtDateTime(submittal.due_date)}` : "No due date"}</p>
+                        <p className="module-record-stamp">{submittal.due_date ? `Due ${fmtDateTime(submittal.due_date, timeZone)}` : "No due date"}</p>
                       </div>
                       <p className="module-record-summary">{submittal.notes || "No submittal notes yet."}</p>
                     </div>
@@ -727,7 +745,7 @@ export function ProjectDeliveryBoard({
                     <div className="space-y-1.5">
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <h3 className="module-record-title">{deliverable.title}</h3>
-                        {deliverable.due_date ? <p className="module-record-stamp">Due {fmtDateTime(deliverable.due_date)}</p> : null}
+                        {deliverable.due_date ? <p className="module-record-stamp">Due {fmtDateTime(deliverable.due_date, timeZone)}</p> : null}
                       </div>
                       <p className="module-record-summary">{deliverable.summary || "No summary yet."}</p>
                     </div>

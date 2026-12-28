@@ -4,12 +4,8 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { StateBlock } from "@/components/ui/state-block";
 import { StageGateDecisionRecorder, type StageGateRunOptions } from "@/components/projects/stage-gate-decision-recorder";
 import { projectReviewLabels } from "@/lib/stage-gates/template-registry";
+import { formatShortMoment } from "@/lib/time/workspace-calendar";
 import type { ProjectStageGateSummary, StageGateWorkflowState } from "@/lib/stage-gates/summary";
-
-function fmtDateTime(value: string): string {
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString("en-US");
-}
 
 /** Counts require a readable decision log. An unavailable count is not zero. */
 function countOrUnknown(summary: ProjectStageGateSummary, value: number): string {
@@ -33,6 +29,7 @@ export function ProjectStageGateBoard({
   projectId,
   canRecordDecision,
   runOptions,
+  timeZone,
 }: {
   stageGateSummary: ProjectStageGateSummary;
   workspaceId: string;
@@ -41,6 +38,8 @@ export function ProjectStageGateBoard({
   canRecordDecision: boolean;
   /** Runs loaded by the page, available as decision citations. */
   runOptions?: StageGateRunOptions;
+  /** The workspace's time zone. Every time here is printed on its clock. */
+  timeZone: string;
 }) {
   const labels = projectReviewLabels(stageGateSummary);
   const decisionsUnreadable = !stageGateSummary.decisionsRead.readable;
@@ -132,7 +131,7 @@ export function ProjectStageGateBoard({
               {gate.workflowState === "pass" || gate.workflowState === "hold" ? (
                 <>
                   <p className="text-xs text-muted-foreground">
-                    Latest decision · {gate.decidedAt ? fmtDateTime(gate.decidedAt) : "Date unavailable"}
+                    Latest decision · {formatShortMoment(gate.decidedAt, timeZone) ?? "Date unavailable"}
                   </p>
                   <p className="module-record-summary">{gate.rationale}</p>
                 </>
