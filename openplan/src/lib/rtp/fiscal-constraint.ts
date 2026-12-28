@@ -370,7 +370,7 @@ export function buildRtpFiscalConstraint(
     summaryBlockers.push({
       code: "no_horizon_bands",
       detail:
-        "This plan has no horizon bands, so costs and revenues belong to no period and cannot be compared. Add the periods this plan programmes money across.",
+        "This plan has no horizon bands, so costs and revenues belong to no period and cannot be compared. The timing of spending is unknown.",
     });
   }
 
@@ -403,7 +403,7 @@ export function buildRtpFiscalConstraint(
     summaryBlockers.push({
       code: "no_revenue_recorded",
       detail:
-        "No revenue assumptions have been recorded, so there is nothing to compare the programme against. Zero revenue is an empty financial element, not an over-committed plan.",
+        "No revenue assumptions have been recorded, so there is nothing to compare the program against. Zero revenue is an empty financial element, not an over-committed plan.",
     });
   }
 
@@ -528,9 +528,12 @@ export function describeRtpFiscalConstraint(summary: RtpFiscalConstraintSummary)
   const money = (value: number) =>
     formatMoney(value, { precision: "whole" });
 
-  if (summary.verdict === "constrained") {
-    return `The constrained programme totals ${money(summary.totalCost)} against ${money(summary.revenue)} of reasonably available revenue ${basisPhrase}, leaving ${money(summary.balance)} unprogrammed.`;
-  }
-
-  return `The constrained programme totals ${money(summary.totalCost)} against ${money(summary.revenue)} of reasonably available revenue ${basisPhrase}, ${money(Math.abs(summary.balance))} more than the plan can pay for.`;
+  const scope = summary.otherCost
+    ? `projects, operations and maintenance, and ${money(summary.otherCost)} in other costs`
+    : "projects plus operations and maintenance";
+  const total = `The constrained program totals ${money(summary.totalCost)} for ${scope}`;
+  const result = summary.verdict === "constrained"
+    ? `leaving ${money(summary.balance)} unprogrammed`
+    : `${money(Math.abs(summary.balance))} more than the plan can pay for`;
+  return `${total} against ${money(summary.revenue)} of reasonably available revenue ${basisPhrase}, ${result}.`;
 }

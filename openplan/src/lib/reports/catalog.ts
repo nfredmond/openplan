@@ -788,7 +788,7 @@ export function describeReportSectionKey(sectionKey: string | null | undefined):
     case "chapter_digest":
       return "Draft narrative coverage and workflow status across RTP chapters.";
     case "financial_element":
-      return "Revenue, operations and maintenance, and whether the constrained programme can be paid for.";
+      return "Revenue, operations and maintenance, and whether the constrained program can be paid for.";
     case "project_lists":
       return "What the plan commits to in each period, with each project's programmed cost.";
     case "portfolio_posture":
