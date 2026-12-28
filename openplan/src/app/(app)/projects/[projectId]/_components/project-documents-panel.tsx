@@ -10,9 +10,9 @@ import {
   type DocumentLibraryResult,
   type DocumentSourceOutcome,
 } from "@/lib/document-library/types";
+import { fmtDateTime } from "./_helpers";
 import { ProjectEvidenceBundlePanel } from "./project-evidence-bundle-panel";
 import { ProjectDecisionPackagePanel } from "./project-decision-package-panel";
-import { formatRecordStamp } from "@/lib/time/workspace-calendar";
 
 /**
  * The project's slice of the Document Library: every file OpenPlan holds or
@@ -33,10 +33,11 @@ import { formatRecordStamp } from "@/lib/time/workspace-calendar";
  *   inventory.
  */
 type ProjectDocumentsPanelProps = {
-  timeZone?: string;
   library: DocumentLibraryResult;
   projectId: string;
   canGenerateEvidenceBundle: boolean;
+  /** The workspace's time zone. Every time here is printed on its clock. */
+  timeZone: string;
 };
 
 /** The library's badge tones, mapped onto the app-wide StatusBadge vocabulary. */
@@ -65,9 +66,9 @@ type SourceGroup = {
   entries: DocumentLibraryEntry[];
 };
 
-function entryRow(entry: DocumentLibraryEntry, timeZone?: string) {
+function entryRow(entry: DocumentLibraryEntry, timeZone: string) {
   const meta = [
-    entry.createdAt ? formatRecordStamp(entry.createdAt, timeZone) : null,
+    entry.createdAt ? fmtDateTime(entry.createdAt, timeZone) : null,
     entry.byteSize !== null ? formatByteSize(entry.byteSize) : null,
   ].filter(Boolean);
   return (
@@ -99,7 +100,7 @@ function entryRow(entry: DocumentLibraryEntry, timeZone?: string) {
   );
 }
 
-function sourceGroupBlock({ source, outcome, entries }: SourceGroup, timeZone?: string) {
+function sourceGroupBlock({ source, outcome, entries }: SourceGroup, timeZone: string) {
   return (
     <div key={source.id} className="space-y-2">
       <h3 className="module-section-label">

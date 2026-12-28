@@ -10,6 +10,7 @@ import {
 } from "@/components/grants/funding-opportunity-narrative-draft-panel";
 import { FundingOpportunityApplicationWorkspace } from "@/components/grants/funding-opportunity-application-workspace";
 import { catalogKeyTrackedAs } from "@/lib/grants/application-templates";
+import { grantProgramTrackedAs } from "@/lib/grants/program-catalog";
 import { FundingOpportunityProjectLink } from "@/components/grants/funding-opportunity-project-link";
 import { StatusBadge } from "@/components/ui/status-badge";
 import type { ProjectBcaScreeningSummary } from "@/lib/grants/bca-evidence";
@@ -36,8 +37,8 @@ import {
   PURSUIT_KIND_LABELS,
   buildRecordAwardHref,
   formatDeadline,
-  isClosingSoon,
-  isDecisionSoon,
+  isOpportunityClosingSoon,
+  opportunityDecisionTiming,
   resolveOpportunityPursuitKind,
 } from "@/lib/grants/page-helpers";
 import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
@@ -97,8 +98,8 @@ export function GrantsOpportunityRegistryCard({
   const programHref = opportunity.program
     ? `/programs/${opportunity.program.id}#program-funding-opportunities`
     : null;
-  const closesSoon = isClosingSoon(opportunity.closes_at);
-  const decisionSoon = isDecisionSoon(opportunity.decision_due_at);
+  const closesSoon = isOpportunityClosingSoon(opportunity);
+  const decisionTiming = opportunityDecisionTiming(opportunity);
   const pursuitKind = resolveOpportunityPursuitKind(opportunity);
   const modelingReadiness = describeProjectGrantModelingReadiness(projectGrantModelingEvidence, modelingReadUnavailable);
   const decisionModelingSupport = buildGrantDecisionModelingSupport(
@@ -143,7 +144,8 @@ export function GrantsOpportunityRegistryCard({
           </StatusBadge>
           {isFocused ? <StatusBadge tone="info">Selected workspace priority</StatusBadge> : null}
           {closesSoon ? <StatusBadge tone="warning">Closing soon</StatusBadge> : null}
-          {decisionSoon ? <StatusBadge tone="warning">Decision due soon</StatusBadge> : null}
+          {decisionTiming === "soon" ? <StatusBadge tone="warning">Decision due soon</StatusBadge> : null}
+          {decisionTiming === "overdue" ? <StatusBadge tone="danger">Decision overdue</StatusBadge> : null}
           {projectGrantModelingEvidence ? <StatusBadge tone="info">Modeling-backed</StatusBadge> : null}
           {opportunity.program ? <StatusBadge tone="info">{opportunity.program.title}</StatusBadge> : null}
         </div>
@@ -165,12 +167,12 @@ export function GrantsOpportunityRegistryCard({
             <span className="module-record-chip">Solicitation {opportunity.solicitation_number}</span>
           ) : null}
           <span className="module-record-chip">Agency {opportunity.agency_name ?? "Not set"}</span>
-          <span className="module-record-chip">Owner {opportunity.owner_label ?? "Unassigned"}</span>
-          <span className="module-record-chip">Cadence {opportunity.cadence_label ?? "Not set"}</span>
+          <span className="module-record-chip">Lead contact {opportunity.owner_label ?? "Not set"}</span>
+          <span className="module-record-chip">Application frequency {opportunity.cadence_label ?? "Not set"}</span>
           <span className="module-record-chip">Likely {formatMoney(opportunity.expected_award_amount, { precision: "whole", absent: "Not set" })}</span>
           <span className="module-record-chip">Opens {formatDeadline(opportunity.opens_at, "opens", timeZone)}</span>
           <span className="module-record-chip">Closes {formatDeadline(opportunity.closes_at, "closes", timeZone)}</span>
-          <span className="module-record-chip">Decision due {formatWorkDeadlineDate(opportunity.decision_due_at, timeZone) ?? "Not set"}</span>
+          <span className="module-record-chip">Decision due {formatDeadline(opportunity.decision_due_at, "decision", timeZone)}</span>
           {projectGrantModelingEvidence ? (
             <>
               <span className="module-record-chip">
@@ -401,6 +403,7 @@ export function GrantsOpportunityRegistryCard({
               summary: opportunity.summary,
             }}
             fromCatalog={trackedCatalogKey !== null}
+            catalogProgramName={grantProgramTrackedAs(opportunity.title)?.name ?? null}
           />
         ) : null}
 
@@ -409,6 +412,7 @@ export function GrantsOpportunityRegistryCard({
           workspaceId={opportunity.workspace_id}
           closesAt={opportunity.closes_at}
           decisionDueAt={opportunity.decision_due_at}
+          decisionState={opportunity.decision_state}
         />
 
         <details className="mt-4" open={isFocused || undefined}>

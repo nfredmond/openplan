@@ -341,10 +341,11 @@ export async function GET(request: NextRequest) {
       };
     });
 
+    const policy = policyRow ? toTitleViPolicy(policyRow) : null;
     const result = compareServiceEquity({
       serviceDay,
       tracts,
-      policy: policyRow ? toTitleViPolicy(policyRow) : (null as never),
+      policy: policy ?? (null as never),
       tractServiceComputed: version.tract_service_computed_at !== null,
     });
 
@@ -353,6 +354,9 @@ export async function GET(request: NextRequest) {
       availableServiceDays: SERVICE_DAYS,
       feedVersionId: version.id,
       tractServiceComputedAt: version.tract_service_computed_at,
+      // The policy this result was measured under, so a download cites that
+      // one even if another adoption is recorded while the page is open.
+      policy,
       result,
     });
   } catch (error) {

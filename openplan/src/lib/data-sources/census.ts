@@ -91,16 +91,26 @@ export interface CensusTractData {
  * able to tell the difference.
  *
  * - `clipped`               — TIGER centroid clip succeeded; figures are corridor-scale.
- * - `unclipped_county_fallback` — clip was unavailable (TIGERweb hiccup) or matched
- *                             no tract (a corridor smaller than any tract centroid),
- *                             so figures cover the WHOLE overlapping county set.
+ * - `touching_tracts`       — no block group center point fell inside the corridor
+ *                             (a road-width corridor), so figures cover every tract
+ *                             the corridor touches, each counted whole.
+ * - `unclipped_county_fallback` — both lookups failed or were refused, so figures
+ *                             cover the WHOLE overlapping county set.
  * - `empty`                 — no resolvable geography or no ACS data; figures are zero.
  */
-export type CensusClipStatus = "clipped" | "unclipped_county_fallback" | "empty";
+export type CensusClipStatus = "clipped" | "touching_tracts" | "unclipped_county_fallback" | "empty";
+
+/** What a reader is told when the figures cover the tracts a corridor touches. */
+export const CENSUS_TOUCHING_TRACTS_NOTE =
+  "Figures cover every census tract this corridor touches. Tracts are counted whole, " +
+  "so this is more people than live inside the corridor.";
 
 export interface CensusClipProvenance {
   status: CensusClipStatus;
-  /** Tracts whose TIGER centroid falls inside the corridor (0 unless clipped). */
+  /**
+   * Tracts kept for the corridor: by center point when `clipped`, by touching
+   * the corridor when `touching_tracts`, and 0 otherwise.
+   */
   corridorTracts: number;
   /** Tracts in the overlapping counties — the size of the fallback set. */
   countyTracts: number;
@@ -654,15 +664,106 @@ async function fetchCorridorTractGeoids(
 }
 
 /**
+ * The most corner points the touching-tract lookup will send. A longer outline
+ * takes the county fallback and its warning instead of being thinned, because
+ * thinning a road-width corridor can move it off the road.
+ */
+export const TOUCHING_TRACT_MAX_VERTICES = 2000;
+
+/** Esri reads a clockwise ring as an outer boundary; GeoJSON writes them the other way. */
+function clockwiseRing(ring: number[][]): number[][] {
+  let doubledArea = 0;
+  for (let i = 0; i < ring.length - 1; i += 1) {
+    doubledArea += (ring[i + 1][0] - ring[i][0]) * (ring[i + 1][1] + ring[i][1]);
+  }
+  return doubledArea >= 0 ? ring : [...ring].reverse();
+}
+
+/**
+ * The tracts a corridor touches, for a corridor too narrow to hold any block
+ * group center point. Asks the same TIGERweb layer which block groups intersect
+ * the corridor's outline and keeps each one's 11-digit tract.
+ *
+ * Returns null when the answer cannot be trusted to be whole: the outline is
+ * over the vertex cap, the request failed, the service reported an error, or it
+ * cut the list short. The caller then keeps the county set and says so.
+ */
+async function fetchTouchingTractGeoids(
+  corridorGeojson: { type: string; coordinates: number[][][] | number[][][][] }
+): Promise<Set<string> | null> {
+  const polygons =
+    corridorGeojson.type === "Polygon"
+      ? [corridorGeojson.coordinates as number[][][]]
+      : (corridorGeojson.coordinates as number[][][][]);
+  const outerRings = polygons
+    .map((polygon) => polygon[0])
+    .filter((ring): ring is number[][] => Array.isArray(ring) && ring.length >= 4);
+  const vertexCount = outerRings.reduce((sum, ring) => sum + ring.length, 0);
+  if (outerRings.length === 0 || vertexCount > TOUCHING_TRACT_MAX_VERTICES) return null;
+  if (!outerRings.every((ring) => ring.every(([lon, lat]) => Number.isFinite(lon) && Number.isFinite(lat)))) {
+    return null;
+  }
+
+  const body = new URLSearchParams({
+    where: "1=1",
+    geometry: JSON.stringify({
+      rings: outerRings.map((ring) => clockwiseRing(ring).map(([lon, lat]) => [lon, lat])),
+      spatialReference: { wkid: 4326 },
+    }),
+    geometryType: "esriGeometryPolygon",
+    inSR: "4326",
+    spatialRel: "esriSpatialRelIntersects",
+    outFields: "GEOID",
+    returnGeometry: "false",
+    resultRecordCount: "5000",
+    f: "json",
+  });
+
+  try {
+    // A POST because the outline does not fit in a URL. It only reads, so a
+    // retry is safe. Not cached: the key would be the whole outline.
+    const payload = await fetchJsonWithRetry<{
+      features?: Array<{ attributes?: { GEOID?: string } }>;
+      error?: unknown;
+      exceededTransferLimit?: boolean;
+    }>(
+      TIGER_TRACT_LAYER,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: body.toString(),
+      },
+      { timeoutMs: 20000, retries: 1, retryNonIdempotentMethods: true }
+    );
+
+    if (!payload || payload.error || !Array.isArray(payload.features)) return null;
+    if (payload.exceededTransferLimit) return null;
+
+    const geoids = new Set<string>();
+    for (const feat of payload.features) {
+      const rawGeoid = String(feat.attributes?.GEOID ?? "");
+      // A block group id is 12 digits and a tract id is 11. Anything else is not
+      // an id this layer serves, and a list with one in it is not a whole answer.
+      if (!/^\d{11,12}$/.test(rawGeoid)) return null;
+      geoids.add(rawGeoid.slice(0, 11));
+    }
+    return geoids;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Main entry: fetch Census/ACS data for tracts inside a corridor.
  *
  * The county ACS fetch returns every tract in the overlapping counties; the
  * result is then CLIPPED to tracts whose centroid falls inside the drawn
  * corridor, so a modest corridor in a populous county resolves to its true
  * study-area scale (fewer false sketch-cap trips) and the population denominator
- * is corridor-honest — not whole counties. Falls back to the unclipped set when
- * the clip is unavailable (TIGERweb hiccup) or empty (a corridor smaller than
- * any tract centroid) so a run never errors.
+ * is corridor-honest — not whole counties. When no center point falls inside
+ * (a road-width corridor) or that lookup failed, it keeps the tracts the corridor
+ * touches instead. Falls back to the unclipped set only when that second lookup
+ * also fails or is refused, so a run never errors.
  */
 export async function fetchCensusForCorridor(
   corridorGeojson: { type: string; coordinates: number[][][] | number[][][][] }
@@ -683,7 +784,7 @@ export async function fetchCensusForCorridor(
     fetchCorridorTractGeoids(corridorGeojson, bbox),
   ]);
 
-  const dedupedTracts = Array.from(
+  let dedupedTracts = Array.from(
     new Map(tracts.map((tract) => [tract.geoid, tract])).values()
   );
 
@@ -694,22 +795,57 @@ export async function fetchCensusForCorridor(
     clipGeoids && clipGeoids.size > 0
       ? dedupedTracts.filter((tract) => clipGeoids.has(tract.geoid))
       : [];
-
-  // Keep the county set when the clip yields nothing so a run never errors — but
-  // record that fallback honestly so downstream disclosure can say the figures
-  // cover the whole county, not the corridor. Never present a fallback as a clip.
   const isClipped = corridorTracts.length > 0;
-  const resultTracts = isClipped ? corridorTracts : dedupedTracts;
+
+  // No center point inside: keep the tracts the corridor touches. A road-width
+  // corridor holds no block group center point, and the county set is the wrong
+  // answer for a road study.
+  let touchingTracts: CensusTractData[] = [];
+  let countyCount = counties.length;
+  if (!isClipped) {
+    const touchingGeoids = await fetchTouchingTractGeoids(corridorGeojson);
+    if (touchingGeoids && touchingGeoids.size > 0) {
+      // The corner and center points can miss a county the corridor crosses.
+      const known = new Set(counties.map(({ state, county }) => `${state}${county}`));
+      const missedCounties = Array.from(
+        new Set(Array.from(touchingGeoids, (geoid) => geoid.slice(0, 5)))
+      )
+        .filter((key) => !known.has(key))
+        .map((key) => ({ state: key.slice(0, 2), county: key.slice(2, 5) }));
+      if (missedCounties.length > 0) {
+        const more = await fetchAcsForCounties(missedCounties);
+        dedupedTracts = Array.from(
+          new Map([...dedupedTracts, ...more].map((tract) => [tract.geoid, tract])).values()
+        );
+        countyCount += missedCounties.length;
+      }
+      const matched = dedupedTracts.filter((tract) => touchingGeoids.has(tract.geoid));
+      // Every touched tract must have its figures. A partial set would be a
+      // total that is short without saying so, so it takes the county fallback.
+      if (matched.length === touchingGeoids.size) {
+        touchingTracts = matched;
+      }
+    }
+  }
+  const isTouching = touchingTracts.length > 0;
+
+  // Keep the county set when both lookups yield nothing so a run never errors —
+  // but record that fallback honestly so downstream disclosure can say the
+  // figures cover the whole county, not the corridor. Never present a fallback
+  // as a clip.
+  const resultTracts = isClipped ? corridorTracts : isTouching ? touchingTracts : dedupedTracts;
   const clip: CensusClipProvenance = {
     status:
       dedupedTracts.length === 0
         ? "empty"
         : isClipped
           ? "clipped"
-          : "unclipped_county_fallback",
-    corridorTracts: corridorTracts.length,
+          : isTouching
+            ? "touching_tracts"
+            : "unclipped_county_fallback",
+    corridorTracts: isClipped ? corridorTracts.length : touchingTracts.length,
     countyTracts: dedupedTracts.length,
-    counties: counties.length,
+    counties: countyCount,
   };
 
   return summarizeCensusTracts(resultTracts, clip);

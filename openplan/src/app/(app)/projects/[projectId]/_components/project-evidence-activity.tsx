@@ -11,7 +11,7 @@ import {
   type AerialMissionStatus,
   type AerialProjectPosture,
 } from "@/lib/aerial/public";
-import { titleize, toneForDatasetStatus } from "./_helpers";
+import { fmtDateTime, titleize, toneForDatasetStatus } from "./_helpers";
 import type {
   AerialMission,
   AerialPackage,
@@ -19,7 +19,6 @@ import type {
   RecentRun,
   TimelineItem,
 } from "./_types";
-import { formatRecordStamp } from "@/lib/time/workspace-calendar";
 
 /**
  * EVERY EMPTY STATE IN THIS FILE IS A CLAIM, AND THREE OF THEM WERE FED BY
@@ -37,7 +36,6 @@ import { formatRecordStamp } from "@/lib/time/workspace-calendar";
  * genuinely empty or unreachable, which is exactly why this class shipped.
  */
 type ProjectEvidenceAndActivityProps = {
-  timeZone?: string;
   dataHubMigrationPending: boolean;
   linkedDatasets: LinkedDatasetItem[];
   /** The dataset-link read failed for a reason that is not a pending migration. */
@@ -55,6 +53,8 @@ type ProjectEvidenceAndActivityProps = {
   projectId: string;
   /** The project's study area label, seeded into a new mission's geography note. */
   projectPlaceLabel: string | null;
+  /** The workspace's time zone. Every time here is printed on its clock. */
+  timeZone: string;
   /**
    * ACCEPTED AND IGNORED. The activity feed moved to `ProjectActivityTimeline`
    * so it sits with the record it summarises. Declared only, so callers written
@@ -119,7 +119,7 @@ export function ProjectEvidenceAndActivity({
                     <div className="space-y-1.5">
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <h3 className="module-record-title">{dataset.name}</h3>
-                        <p className="module-record-stamp">Refreshed {formatRecordStamp(dataset.lastRefreshedAt, timeZone)}</p>
+                        <p className="module-record-stamp">Refreshed {fmtDateTime(dataset.lastRefreshedAt, timeZone)}</p>
                       </div>
                       <p className="module-record-summary">{dataset.vintageLabel ? `Vintage: ${dataset.vintageLabel}` : "Vintage not captured yet."}</p>
                     </div>
@@ -164,7 +164,7 @@ export function ProjectEvidenceAndActivity({
                     <div className="space-y-1.5">
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <h3 className="module-record-title">{run.title}</h3>
-                        <p className="module-record-stamp">{formatRecordStamp(run.created_at, timeZone)}</p>
+                        <p className="module-record-stamp">{fmtDateTime(run.created_at, timeZone)}</p>
                       </div>
                       <p className="module-record-summary">{run.summary_text || "Run created with no summary yet."}</p>
                     </div>
@@ -257,7 +257,7 @@ export function ProjectEvidenceAndActivity({
                       <div className="space-y-1.5">
                         <div className="flex flex-wrap items-start justify-between gap-3">
                           <h3 className="module-record-title">{mission.title}</h3>
-                          <p className="module-record-stamp">Updated {formatRecordStamp(mission.updated_at, timeZone)}</p>
+                          <p className="module-record-stamp">Updated {fmtDateTime(mission.updated_at, timeZone)}</p>
                         </div>
                         {mission.geography_label ? (
                           <p className="module-record-summary">{mission.geography_label}</p>

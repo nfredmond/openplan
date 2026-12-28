@@ -4,8 +4,8 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { StateBlock } from "@/components/ui/state-block";
 import { StageGateDecisionRecorder, type StageGateRunOptions } from "@/components/projects/stage-gate-decision-recorder";
 import { projectReviewLabels } from "@/lib/stage-gates/template-registry";
-import type { ProjectStageGateSummary, StageGateWorkflowState } from "@/lib/stage-gates/summary";
 import { formatRecordStamp } from "@/lib/time/workspace-calendar";
+import type { ProjectStageGateSummary, StageGateWorkflowState } from "@/lib/stage-gates/summary";
 
 /** Counts require a readable decision log. An unavailable count is not zero. */
 function countOrUnknown(summary: ProjectStageGateSummary, value: number): string {
@@ -31,7 +31,6 @@ export function ProjectStageGateBoard({
   runOptions,
   timeZone,
 }: {
-  timeZone?: string;
   stageGateSummary: ProjectStageGateSummary;
   workspaceId: string;
   projectId: string;
@@ -39,6 +38,8 @@ export function ProjectStageGateBoard({
   canRecordDecision: boolean;
   /** Runs loaded by the page, available as decision citations. */
   runOptions?: StageGateRunOptions;
+  /** The workspace's time zone. Every time here is printed on its clock. */
+  timeZone: string;
 }) {
   const labels = projectReviewLabels(stageGateSummary);
   const decisionsUnreadable = !stageGateSummary.decisionsRead.readable;

@@ -167,10 +167,10 @@ describe("measure maintenance-of-effort upsert — an absent figure is not a wit
   });
 
   /**
-   * The browser sends "" for an empty money input, and `coerceOptionalMoney`
-   * turns it into null. That is a person clearing the box — an instruction —
-   * and it must reach the database as one rather than being dropped as "not
-   * sent". The two paths to `null` are the same answer and must behave alike.
+   * A caller that sends "" has `coerceOptionalMoney` turn it into null, the
+   * same instruction as an explicit null, and it must reach the database as
+   * one rather than being dropped as "not sent". The form never sends "": it
+   * leaves a blank box out (`moe-editor-keeps-the-saved-figure.test.tsx`).
    */
   it("treats an emptied input as an explicit withdrawal, not as an absent field", async () => {
     await upsertMoe(post({ ...BASE, requiredAmount: "", reportedAmount: 1310500 }), context());

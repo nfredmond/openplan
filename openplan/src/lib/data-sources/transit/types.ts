@@ -180,6 +180,14 @@ export type TransitFetchContext = {
    */
   client: SupabaseClient;
   signal?: AbortSignal;
+  /**
+   * The corridor's own outline, a GeoJSON Polygon or MultiPolygon.
+   *
+   * When given, an adapter counts the stops inside it and divides by its area.
+   * `bbox` stays the query filter. Without it, or when it cannot be read, the
+   * adapter counts the rectangle, and its method says which it did.
+   */
+  boundary?: unknown;
 };
 
 /**

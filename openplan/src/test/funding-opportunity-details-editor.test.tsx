@@ -103,6 +103,47 @@ describe("funding opportunity details editor", () => {
     expect(refresh).not.toHaveBeenCalled();
   });
 
+  // Saving unmounts the form and the button that had focus. Focus fell to the
+  // page body, so a keyboard user started again from the top of a long page.
+  it("returns focus to Edit details after a save and after Cancel", async () => {
+    transport.mockResolvedValue(reply(savedRow()));
+    render(editor());
+    const summary = screen.getByText("Edit details");
+    const focus = vi.spyOn(summary, "focus");
+    fireEvent.click(summary);
+    fireEvent.change(screen.getByLabelText("Lead contact"), { target: { value: "Rosa Diaz" } });
+    fireEvent.submit(screen.getByRole("button", { name: "Save details" }).closest("form")!);
+    await screen.findByText("Details saved.");
+    expect(focus).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("Edit details")).toBe(summary);
+
+    fireEvent.click(summary);
+    expect(focus).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(focus).toHaveBeenCalledTimes(2);
+  });
+
+  // The catalog matches a program by the opportunity's title alone. Renamed,
+  // this record drops off and the program can be tracked for its project twice.
+  // The words are about this record: tracked for a second project, the program
+  // still shows as tracked, so "will stop showing it as tracked" was untrue.
+  it("warns that a renamed opportunity drops off its catalog program", () => {
+    const warning = "With a new title, the catalog will no longer count this opportunity as Safe Streets Grant.";
+    const { unmount } = render(editor({ catalogProgramName: "Safe Streets Grant" }));
+    fireEvent.click(screen.getByText("Edit details"));
+    fireEvent.change(screen.getByLabelText("Agency"), { target: { value: "State DOT" } });
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: " safe streets GRANT " } });
+    expect(screen.queryByText(warning)).toBeNull();
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Truck route update" } });
+    expect(screen.getByText(warning)).toBeInTheDocument();
+    unmount();
+
+    render(editor());
+    fireEvent.click(screen.getByText("Edit details"));
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Truck route update" } });
+    expect(screen.queryByText(/catalog will no longer count/)).toBeNull();
+  });
+
   it("warns that a renamed catalog program loses its template start", () => {
     const warning = /pick the application template by hand/;
     const { unmount } = render(editor({ fromCatalog: true }));

@@ -313,7 +313,7 @@ export function buildRtpCycleReadiness({
   adoptionTargetDate,
   publicReviewOpenAt,
   publicReviewCloseAt,
-  timeZone,
+  timeZone = UTC_TIME_ZONE,
 }: {
   geographyLabel: string | null | undefined;
   horizonStartYear: number | null | undefined;

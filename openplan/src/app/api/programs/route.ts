@@ -14,6 +14,8 @@ import {
   PROGRAM_TYPE_OPTIONS,
   type ProgramLinkType,
 } from "@/lib/programs/catalog";
+import { readEveryPageAsResult } from "@/lib/supabase/paged-read";
+import { PROGRAM_LINKS_MAX, readLinkedRecords } from "@/lib/programs/links";
 import { CAMPAIGN_ITEM_STATUS_COLUMNS, readEveryCampaignItem } from "@/lib/engagement/campaign-item-reads";
 
 const PROGRAM_TYPES = PROGRAM_TYPE_OPTIONS.map((option) => option.value) as [string, ...string[]];
@@ -48,7 +50,7 @@ const createProgramSchema = z.object({
   nominationDueAt: z.string().datetime().optional(),
   adoptionTargetAt: z.string().datetime().optional(),
   summary: z.string().trim().max(4000).optional(),
-  links: z.array(programLinkInputSchema).max(40).optional(),
+  links: z.array(programLinkInputSchema).max(PROGRAM_LINKS_MAX).optional(),
 });
 
 type LinkInput = z.infer<typeof programLinkInputSchema>;
@@ -189,11 +191,9 @@ async function validateProgramLinks(
     const config = LINK_TARGET_CONFIG[linkType as ProgramLinkType];
     const ids = linksForType.map((link) => link.linkedId);
 
-    const { data, error } = await supabase
-      .from(config.table)
-      .select(config.select)
-      .eq("workspace_id", workspaceId)
-      .in("id", ids);
+    const { data, error } = await readLinkedRecords(ids, (batch) =>
+      supabase.from(config.table).select(config.select).eq("workspace_id", workspaceId).in("id", batch)
+    );
 
     if (error) {
       return { error, preparedLinks: null };
@@ -277,7 +277,17 @@ export async function GET(request: NextRequest) {
 
     const [linksResult, projectPlansResult, projectReportsResult, projectEngagementResult] = await Promise.all([
       programIds.length
-        ? supabase.from("program_links").select("id, program_id, link_type, linked_id, label").in("program_id", programIds)
+        ? // Paged: a single read stops at PostgREST's 1,000-row cap with no error.
+          readEveryPageAsResult<ProgramLinkRow, { message: string; code?: string | null }>(
+            (from, to) =>
+              supabase
+                .from("program_links")
+                .select("id, program_id, link_type, linked_id, label")
+                .in("program_id", programIds)
+                .order("id", { ascending: true })
+                .range(from, to),
+            "The program link read stopped before its last page."
+          )
         : Promise.resolve({ data: [], error: null }),
       projectIds.length ? supabase.from("plans").select("id, project_id").in("project_id", projectIds) : Promise.resolve({ data: [], error: null }),
       projectIds.length ? supabase.from("reports").select("id, project_id, status").in("project_id", projectIds) : Promise.resolve({ data: [], error: null }),
@@ -392,7 +402,7 @@ export async function GET(request: NextRequest) {
       const explicitPlanCount = links.filter((link) => link.link_type === "plan").length;
       const explicitReportCount = links.filter((link) => link.link_type === "report").length;
       const explicitEngagementCount = links.filter((link) => link.link_type === "engagement_campaign").length;
-      const explicitProjectCount = links.filter((link) => link.link_type === "project_record").length;
+      const explicitProjectCount = links.filter((link) => link.link_type === "project_record" && link.linked_id !== program.project_id).length;
       const explicitGeneratedReportCount = links.filter(
         (link) => link.link_type === "report" && explicitGeneratedReports.has(link.linked_id)
       ).length;

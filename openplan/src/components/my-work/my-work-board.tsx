@@ -86,7 +86,7 @@ const BLOCK_NOTES: Record<MyWorkBlockId, string> = {
   needs_review:
     "Work awaiting a review or decision. Contract items appear only when your designated role can take that next step.",
   workspace_deadlines:
-    "Plan reviews and process steps, grant applications and decisions, award obligations and invoice deadlines.",
+    "Plan reviews and process steps, grant applications and decisions, award and invoice deadlines.",
 };
 
 // Use the same sources as the loader, including reports that require several reads.
@@ -352,7 +352,9 @@ export function MyWorkBoard({
           </p>
         ) : blocks.needs_review.length === 0 ? (
           <p className="module-empty-state">
-            No items are listed for review. Failed model runs appear here for {FAILED_RUN_QUEUE_WINDOW_DAYS} days.
+            {isViewer
+              ? "Nothing is waiting for your decision. Comments, drafts and failed runs are listed only for people who can edit."
+              : `No items are listed for review. Failed model runs appear here for ${FAILED_RUN_QUEUE_WINDOW_DAYS} days.`}
           </p>
         ) : null}
       </article>

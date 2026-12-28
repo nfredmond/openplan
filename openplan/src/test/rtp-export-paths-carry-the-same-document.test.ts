@@ -472,6 +472,6 @@ describe("a difference between the two RTP documents is rendered, never silent",
       }),
     });
     expect(present).not.toContain("No public-review posture was supplied");
-    expect(present).toContain("cycle targets");
+    expect(present).toContain("0 for the whole plan · 0 for one chapter · 0 ready comments · 0 pending comments");
   });
 });

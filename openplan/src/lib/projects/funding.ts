@@ -4,7 +4,7 @@ import { assessedFundingNumber, sumAssessedFunding, comparableAwardFunding, type
 import { summarizeAwardBalances, type AwardClosureFacts } from "@/lib/grants/reimbursement-summary";
 import { roundCurrencyAmount, type BillingInvoiceRecordLike } from "@/lib/invoicing/invoice-records";
 import { formatMoney } from "@/lib/money/format";
-import { isAwardedFundingOpportunity } from "@/lib/operations/funding-decision-status";
+import { isAwardedFundingOpportunity, isFundingWindowClosingSoon } from "@/lib/operations/funding-decision-status";
 
 export type ProjectFundingProfileLike = {
   funding_need_amount?: number | string | null;
@@ -176,14 +176,6 @@ export type PortfolioFundingSnapshot = {
 function toNumber(value: number | string | null | undefined): number {
   const parsed = typeof value === "number" ? value : Number.parseFloat(String(value ?? "0"));
   return Number.isFinite(parsed) ? parsed : 0;
-}
-
-function isClosingSoon(value: string | null | undefined): boolean {
-  if (!value) return false;
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return false;
-  const diffMs = parsed.getTime() - Date.now();
-  return diffMs >= 0 && diffMs <= 14 * 24 * 60 * 60 * 1000;
 }
 
 function maxTimestamp(values: Array<string | null | undefined>): string | null {
@@ -829,8 +821,17 @@ export function buildProjectFundingSnapshot(input: {
       has_source_backed_issuance: opportunity.has_source_backed_issuance,
     })
   ).length;
+  const now = new Date();
   const closingSoonOpportunityCount = opportunities.filter((opportunity) =>
-    isClosingSoon(opportunity.closes_at)
+    isFundingWindowClosingSoon(
+      {
+        opportunityStatus: opportunity.opportunity_status,
+        decisionState: opportunity.decision_state,
+        closesAt: opportunity.closes_at,
+        has_source_backed_issuance: opportunity.has_source_backed_issuance,
+      },
+      now
+    )
   ).length;
   const reimbursementPacketCount = invoices.length;
 

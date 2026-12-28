@@ -31,7 +31,7 @@ import {
   reportStatusTone,
 } from "@/lib/reports/catalog";
 import { PACKET_FRESHNESS_LABELS } from "@/lib/reports/packet-labels";
-import { titleize, toneForStatus } from "./_helpers";
+import { fmtDateTime, titleize, toneForStatus } from "./_helpers";
 import { atLeast } from "./record-rows";
 import type {
   AvailableModelRun,
@@ -40,7 +40,6 @@ import type {
   ProjectRow,
   RtpCycleRow,
 } from "./_types";
-import { formatRecordStamp } from "@/lib/time/workspace-calendar";
 
 type ProjectReportEnriched = ProjectReportRow & {
   packetFreshness: ReturnType<typeof getReportPacketFreshness>;
@@ -63,7 +62,6 @@ type ProjectGrantModelingEvidence = {
 };
 
 type ProjectPostureHeaderProps = {
-  timeZone?: string;
   project: ProjectRow;
   workspaceName: string | null;
   /** An unreadable workspace or an unsupported template leaves review unavailable. */
@@ -117,6 +115,8 @@ type ProjectPostureHeaderProps = {
   projectGrantModelingEvidence: ProjectGrantModelingEvidence | null;
   projectGrantModelingReadiness: ReturnType<typeof describeProjectGrantModelingReadiness>;
   projectGrantModelingSupport: ReturnType<typeof buildGrantDecisionModelingSupport>;
+  /** The workspace's time zone. Every time here is printed on its clock. */
+  timeZone: string;
 };
 
 export function ProjectPostureHeader({
@@ -194,7 +194,7 @@ export function ProjectPostureHeader({
             <span className="module-record-chip"><span>Type</span><strong>{titleize(project.plan_type)}</strong></span>
           </div>
           <p className="text-label text-muted-foreground">
-            {titleize(project.delivery_phase)} · Delivery {titleize(projectControlsSummary.controlHealth)}{rtpReadable && linkedRtpCycleCount > 0 ? ` · RTP ${linkedRtpCycleCount} linked` : ""} · {workspaceName ?? "Unknown workspace"} · Updated {formatRecordStamp(project.updated_at, timeZone)}
+            {titleize(project.delivery_phase)} · Delivery {titleize(projectControlsSummary.controlHealth)}{rtpReadable && linkedRtpCycleCount > 0 ? ` · RTP ${linkedRtpCycleCount} linked` : ""} · {workspaceName ?? "Unknown workspace"} · Updated {fmtDateTime(project.updated_at, timeZone)}
           </p>
           {/*
             No heading here. The project's name is the PAGE's `h1`, rendered
@@ -439,6 +439,7 @@ export function ProjectPostureHeader({
             <ReportPacketCommandQueue
               title="Report review tasks"
               description={singleReport ? "Check the recommendation before sharing this report." : "Review actions for the reports listed below."}
+              total={reportRecordCount}
               items={projectReportQueueItems}
               emptyLabel={singleReport ? "No action is pending for this report." : "Nothing is waiting on this project’s reports right now."}
             />

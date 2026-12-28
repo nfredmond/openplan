@@ -215,11 +215,12 @@ export function formatWorkspaceRecordTime(
 
 /**
  * A short stamp for a list or a card: "Dec 24, 2026, 5:10 PM PST". The zone is
- * always named, because the reader may sit in another one. A date-only value is
- * the day alone. A missing value is "Unknown", and a value with no readable
- * instant is printed as stored.
+ * required and always named: the server's own clock printed a 2 p.m. meeting
+ * as 10 p.m. A workspace with no zone says UTC. A date-only value is the day
+ * alone. A missing value is "Unknown", and a value with no readable instant is
+ * printed as stored.
  */
-export function formatRecordStamp(value: string | null | undefined, timeZone: string = UTC_TIME_ZONE): string {
+export function formatRecordStamp(value: string | null | undefined, timeZone: string): string {
   if (!value) return "Unknown";
   const text = String(value).trim();
   const parsed = new Date(text);

@@ -23,8 +23,8 @@
  */
 
 import { fetchJsonWithRetry } from "../http";
-import { bboxAreaSquareMiles } from "./bbox";
-import { OSM_STOP_INVENTORY_METHOD } from "./method";
+import { clipStopsToStudyArea } from "./bbox";
+import { OSM_STOP_INVENTORY_METHOD, withTransitAreaBasis } from "./method";
 import { classifyTransitAccessTier, type TransitFetchContext, type TransitSourceAdapter } from "./types";
 
 export const TRANSIT_UNAVAILABLE_REASON =
@@ -42,8 +42,7 @@ export const osmOverpassAdapter: TransitSourceAdapter = {
   label: "OpenStreetMap stop inventory",
   attribution: "© OpenStreetMap contributors, ODbL.",
 
-  async fetch({ bbox }: TransitFetchContext) {
-    const area = bboxAreaSquareMiles(bbox);
+  async fetch({ bbox, boundary }: TransitFetchContext) {
 
     // Overpass QL (bbox ordering: south,west,north,east)
     const query = `
@@ -85,7 +84,15 @@ out tags center;
       const railStationKeys = new Set<string>();
       const ferryStopKeys = new Set<string>();
 
-      for (const el of data.elements) {
+      // The rectangle is the query. The corridor's outline, when one was given,
+      // decides which of the returned stops count and what area divides them.
+      const studyArea = clipStopsToStudyArea(
+        data.elements.map((el) => ({ el, latitude: el.lat as number, longitude: el.lon as number })),
+        bbox,
+        boundary
+      );
+
+      for (const { el } of studyArea.stops) {
         const tags = el.tags ?? {};
         const key =
           typeof el.id === "number"
@@ -107,7 +114,7 @@ out tags center;
       }
 
       const totalStops = stopKeys.size;
-      const stopsPerSqMile = Math.round((totalStops / area) * 10) / 10;
+      const stopsPerSqMile = Math.round((totalStops / studyArea.areaSquareMiles) * 10) / 10;
 
       return {
         kind: "answered" as const,
@@ -134,7 +141,9 @@ out tags center;
           // Overpass returns the whole bbox in one response; there is no paging
           // here to stop short, so this can only ever be false.
           truncated: false,
-          method: OSM_STOP_INVENTORY_METHOD,
+          method: studyArea.areaBasis
+            ? withTransitAreaBasis(OSM_STOP_INVENTORY_METHOD, studyArea.areaBasis)
+            : OSM_STOP_INVENTORY_METHOD,
           contributingSources: [{ id: "osm-overpass", label: "OpenStreetMap stop inventory" }],
         },
       };

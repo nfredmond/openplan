@@ -143,11 +143,11 @@ export function ProgramCycleMetadataCard({
           <p className="mt-1 text-sm font-semibold text-foreground">{program.sponsor_agency || "Not set"}</p>
         </div>
         <div className="rounded-[0.5rem] border border-border/70 bg-background/80 px-4 py-3">
-          <p className="text-label font-semibold text-muted-foreground">Owner</p>
-          <p className="mt-1 text-sm font-semibold text-foreground">{program.owner_label || "Unassigned"}</p>
+          <p className="text-label font-semibold text-muted-foreground">Program lead</p>
+          <p className="mt-1 text-sm font-semibold text-foreground">{program.owner_label || "Not set"}</p>
         </div>
         <div className="rounded-[0.5rem] border border-border/70 bg-background/80 px-4 py-3">
-          <p className="text-label font-semibold text-muted-foreground">Cadence</p>
+          <p className="text-label font-semibold text-muted-foreground">Program frequency</p>
           <p className="mt-1 text-sm font-semibold text-foreground">{program.cadence_label || "Not set"}</p>
         </div>
         <div className="rounded-[0.5rem] border border-border/70 bg-background/80 px-4 py-3">

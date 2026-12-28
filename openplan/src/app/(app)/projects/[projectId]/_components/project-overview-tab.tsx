@@ -39,9 +39,10 @@ export function ProjectOverviewTab({
   identity,
   canWriteIdentity,
   workspaceHomeGeographyLabel,
+  timeZone,
 }: {
   contractSection: ReactNode;
-  postureHeader: ComponentProps<typeof ProjectPostureHeader>;
+  postureHeader: Omit<ComponentProps<typeof ProjectPostureHeader>, "timeZone">;
   aerialCachedPosture: ComponentProps<typeof ProjectPostureUnified>["aerialPosture"];
   aerialCachedPostureUpdatedAt: string | null;
   spineSummary: ComponentProps<typeof ProjectSpineBoard>["summary"];
@@ -53,6 +54,8 @@ export function ProjectOverviewTab({
   identity: ComponentProps<typeof ProjectIdentityEditor>["project"];
   canWriteIdentity: boolean;
   workspaceHomeGeographyLabel: string;
+  /** The workspace's time zone. Every time here is printed on its clock. */
+  timeZone: string;
 }) {
   const project = postureHeader.project;
 
@@ -82,7 +85,7 @@ export function ProjectOverviewTab({
           </a>
         </Button>
       </div>
-      <ProjectPostureHeader {...postureHeader} />
+      <ProjectPostureHeader {...postureHeader} timeZone={timeZone} />
       {contractSection}
 
       <ProjectPostureUnified
@@ -90,10 +93,10 @@ export function ProjectOverviewTab({
         rtpPostureUpdatedAt={project.rtp_posture_updated_at}
         aerialPosture={aerialCachedPosture}
         aerialPostureUpdatedAt={aerialCachedPostureUpdatedAt}
-        timeZone={postureHeader.timeZone}
+        timeZone={timeZone}
       />
 
-      <ProjectSpineBoard summary={spineSummary} rollup={spineRollup} timeZone={postureHeader.timeZone} />
+      <ProjectSpineBoard summary={spineSummary} rollup={spineRollup} timeZone={timeZone} />
 
       <nav aria-label="Related work" className="flex flex-wrap gap-x-5 gap-y-2 text-sm font-medium underline underline-offset-4">
         <Link href={`/projects/${project.id}`}>Project overview</Link>
@@ -109,7 +112,7 @@ export function ProjectOverviewTab({
           projectId={project.id}
           canRecordDecision={canRecordDecision}
           runOptions={stageGateRunOptions}
-          timeZone={postureHeader.timeZone}
+          timeZone={timeZone}
         />
       ) : (
         <section id="project-governance" tabIndex={-1} aria-labelledby="project-review-heading" className="module-section-surface scroll-mt-24">

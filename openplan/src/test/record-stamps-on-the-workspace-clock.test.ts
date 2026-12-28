@@ -39,7 +39,7 @@ describe("formatRecordStamp", () => {
   });
 
   it("says UTC when the workspace has no zone, or one that cannot be read", () => {
-    expect(onEveryServer(() => formatRecordStamp("2026-12-25T01:10:00Z"))).toBe("Dec 25, 2026, 1:10 AM UTC");
+    expect(onEveryServer(() => formatRecordStamp("2026-12-25T01:10:00Z", "UTC"))).toBe("Dec 25, 2026, 1:10 AM UTC");
     expect(formatRecordStamp("2026-12-25T01:10:00Z", "Not/AZone")).toBe("Dec 25, 2026, 1:10 AM UTC");
   });
 
@@ -87,7 +87,7 @@ describe("a regional plan's dates", () => {
     expect(onEveryServer(window)).toBe("Dec 14, 2026, 7:00 AM PST to Feb 12, 2027, 11:00 PM PST");
   });
 
-  it("exports the same dates the page shows", () => {
+  it("exports the same dates on every server", () => {
     const html = onEveryServer(() =>
       buildRtpExportHtml({
         cycle,
@@ -95,12 +95,12 @@ describe("a regional plan's dates", () => {
         linkedProjects: [],
         campaigns: [],
         priorityCriteria: resolveRtpPriorityCriteria(null),
-        options: { timeZone: LA },
+        options: { calendar: { timeZone: LA, source: "workspace_setting" } },
       }).replace(/Generated [^<]*/, "")
     );
-    expect(html).toContain("6/17/2027");
-    expect(html).toContain("12/14/2026 → 2/12/2027");
-    expect(html).toContain("<strong>Cycle updated:</strong> Dec 24, 2026, 5:10 PM PST");
+    expect(html).toContain("June 17, 2027");
+    expect(html).toContain("December 14, 2026 at 07:00 to February 12, 2027 at 23:00 (America/Los_Angeles)");
+    expect(html).toContain("<strong>Plan last updated:</strong> December 24, 2026 at 17:10 (America/Los_Angeles)");
   });
 });
 
@@ -112,7 +112,6 @@ describe("no app page prints a date on the server's clock", () => {
   const LEFT = new Set([
     "aerial/missions/[missionId]/page.tsx",
     "explore/_components/_helpers.ts",
-    "projects/page.tsx",
     "projects/[projectId]/_components/project-decision-package-panel.tsx",
     "projects/[projectId]/_components/project-evidence-bundle-panel.tsx",
     "reports/[reportId]/_components/report-packet-review.tsx",

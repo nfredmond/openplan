@@ -36,6 +36,10 @@ export function toneForSupportingDocs(status: string): "info" | "success" | "war
   return "neutral";
 }
 
+export function requestCount(count: number): string {
+  return `${count} request${count === 1 ? "" : "s"}`;
+}
+
 /** Unsettled and past its due date, by the shared {@link isDeadlinePast} rule. */
 export function isInvoiceOverdue(
   status: string,
@@ -61,8 +65,8 @@ export function billingRowRiskState(invoice: InvoiceRegisterRow): {
   if (needsRelink && overdue) {
     return {
       tone: "danger",
-      title: "Needs relink, already overdue",
-      detail: "This invoice is still outside the funding-award reimbursement chain and is already late.",
+      title: "No award, overdue",
+      detail: "The due date has passed and no award is linked. Only linked requests appear in an award’s figures.",
       rowClassName: "border-amber-300/80 bg-amber-50/40 dark:border-amber-700/60 dark:bg-amber-950/15",
     };
   }
@@ -70,7 +74,7 @@ export function billingRowRiskState(invoice: InvoiceRegisterRow): {
   if (needsRelink) {
     return {
       tone: "warning",
-      title: "Needs award relink",
+      title: "No award",
       detail: "Check which award this invoice belongs to. Only linked requests appear in an award’s figures.",
       rowClassName: "border-amber-200/80 bg-amber-50/20 dark:border-amber-800/60 dark:bg-amber-950/10",
     };
@@ -79,8 +83,8 @@ export function billingRowRiskState(invoice: InvoiceRegisterRow): {
   if (overdue) {
     return {
       tone: "info",
-      title: "Linked, but overdue",
-      detail: "This invoice is already late even though it is attached to the reimbursement chain.",
+      title: "Overdue",
+      detail: null,
       rowClassName: "border-sky-200/80 bg-sky-50/20 dark:border-sky-800/60 dark:bg-sky-950/10",
     };
   }
@@ -187,6 +191,8 @@ export type InvoiceRegisterRow = import("@/lib/grants/award-handoff").ManagedInv
   consultant_name: string | null;
   billing_basis: string;
   status: string;
+  period_start?: string | null;
+  period_end?: string | null;
   invoice_date: string | null;
   due_date: string | null;
   amount: number | string | null;
@@ -212,6 +218,8 @@ export type InvoiceRegisterRow = import("@/lib/grants/award-handoff").ManagedInv
   over_ceiling_note?: string | null;
   notes: string | null;
   created_at: string | null;
+  /** The version an edit is made from. */
+  updated_at?: string | null;
   funding_awards:
     | {
         id: string;

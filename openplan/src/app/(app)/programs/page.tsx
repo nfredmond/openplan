@@ -15,7 +15,6 @@ import { ReadFailureLog } from "@/lib/ui/read-failures";
 import { createClient } from "@/lib/supabase/server";
 import { formatDeadline } from "@/lib/grants/page-helpers";
 import { formatRecordStamp, loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
-import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
 import {
   formatFundingOpportunityDecisionLabel,
@@ -38,6 +37,7 @@ import {
 import { PACKET_FRESHNESS_LABELS } from "@/lib/reports/packet-labels";
 import { moduleMetadata } from "@/lib/ui/page-title";
 import { formatMoney, ROUNDED_MONEY_NOTE } from "@/lib/money/format";
+import { readEveryPageAsResult } from "@/lib/supabase/paged-read";
 
 export const metadata = moduleMetadata("Programming cycles");
 
@@ -177,9 +177,8 @@ export default async function ProgramsPage({
   // A failed query must not appear as an empty list of programming cycles
   // or funding opportunities. Record the outcome of each read.
   const reads = new ReadFailureLog();
-  const calendarRead = loadWorkspaceCalendar(supabase, membership.workspace_id);
 
-  const [programsResult, projectsResult, fundingOpportunitiesResult] = await Promise.all([
+  const [programsResult, projectsResult, fundingOpportunitiesResult, calendar] = await Promise.all([
     // Scoped to the active workspace — RLS grants ALL memberships, so without
     // the filter a multi-workspace member saw every workspace's programs,
     // opportunities, and projects mixed (2026-08-03 review).
@@ -202,8 +201,10 @@ export default async function ProgramsPage({
       )
       .eq("workspace_id", membership.workspace_id)
       .order("updated_at", { ascending: false }),
+    // An opportunity's dates are shown on the workspace's clock, as on Grants.
+    loadWorkspaceCalendar(supabase, membership.workspace_id),
   ]);
-  const { timeZone } = await calendarRead;
+  const { timeZone } = calendar;
 
   const programsUnreadable = reads.check("the programming-cycle catalog", programsResult);
   reads.check("selectable projects", projectsResult);
@@ -243,7 +244,17 @@ export default async function ProgramsPage({
 
   const [linksResult, plansResult, projectReportsResult, campaignsResult, workProgramsResult, workProgramAdoptionResult] = await Promise.all([
     programIds.length
-      ? supabase.from("program_links").select("program_id, link_type, linked_id").in("program_id", programIds)
+      ? // Paged: a single read stops at PostgREST's 1,000-row cap with no error.
+        readEveryPageAsResult<{ program_id: string; link_type: string; linked_id: string }>(
+          (from, to) =>
+            supabase
+              .from("program_links")
+              .select("program_id, link_type, linked_id")
+              .in("program_id", programIds)
+              .order("id", { ascending: true })
+              .range(from, to),
+          "The program link read stopped before its last page."
+        )
       : Promise.resolve({ data: [], error: null }),
     projectIds.length ? supabase.from("plans").select("id, project_id").in("project_id", projectIds) : Promise.resolve({ data: [], error: null }),
     projectIds.length
@@ -451,7 +462,7 @@ export default async function ProgramsPage({
       const explicitPlanCount = links.filter((link) => link.link_type === "plan").length;
       const explicitReportCount = links.filter((link) => link.link_type === "report").length;
       const explicitCampaignCount = links.filter((link) => link.link_type === "engagement_campaign").length;
-      const explicitProjectCount = links.filter((link) => link.link_type === "project_record").length;
+      const explicitProjectCount = links.filter((link) => link.link_type === "project_record" && link.linked_id !== program.project_id).length;
       const planCount = explicitPlanCount + (program.project_id ? planCountsByProject.get(program.project_id) ?? 0 : 0);
       const reportCount = explicitReportCount + (program.project_id ? reportCountsByProject.get(program.project_id) ?? 0 : 0);
       const engagementCampaignCount =
@@ -595,15 +606,15 @@ export default async function ProgramsPage({
         (packetSummary.attentionCount > 0 || packetSummary.linkedReportCount === 0)
     );
   }).length;
-  const opportunityQueueItems = fundingOpportunities
-    .filter((opportunity) => {
-      if (!opportunity.program_id) return true;
-      const packetSummary = packetSummaryByProgramId.get(opportunity.program_id);
-      return Boolean(
-        packetSummary &&
-          (packetSummary.attentionCount > 0 || packetSummary.linkedReportCount === 0)
-      );
-    })
+  const queuedOpportunities = fundingOpportunities.filter((opportunity) => {
+    if (!opportunity.program_id) return true;
+    const packetSummary = packetSummaryByProgramId.get(opportunity.program_id);
+    return Boolean(
+      packetSummary &&
+        (packetSummary.attentionCount > 0 || packetSummary.linkedReportCount === 0)
+    );
+  });
+  const opportunityQueueItems = queuedOpportunities
     .slice(0, 5)
     .map((opportunity) => {
       const packetSummary = opportunity.program_id
@@ -776,6 +787,7 @@ export default async function ProgramsPage({
             <ReportPacketCommandQueue
               title="Report preparation priorities"
               description="The most pressing report work across your programming cycles, ahead of the full list below."
+              total={packetQueuePrograms.length}
               items={packetQueuePrograms.slice(0, 5).map((program) => ({
                 key: program.id,
                 href: program.packetSummary.recommendedReport
@@ -859,8 +871,8 @@ export default async function ProgramsPage({
                   </span>
                   <span className="module-record-chip">Window {formatFiscalWindow(program.fiscal_year_start, program.fiscal_year_end)}</span>
                   <span className="module-record-chip">Project {program.project?.name ?? "No primary project"}</span>
-                  <span className="module-record-chip">Owner {program.owner_label ?? "Unassigned"}</span>
-                  <span className="module-record-chip">Cadence {program.cadence_label ?? "Not set"}</span>
+                  <span className="module-record-chip">Program lead {program.owner_label ?? "Not set"}</span>
+                  <span className="module-record-chip">Program frequency {program.cadence_label ?? "Not set"}</span>
                   {rowBasisUnreadable ? (
                     <span className="module-record-chip">Linkage counts unavailable</span>
                   ) : (
@@ -983,6 +995,7 @@ export default async function ProgramsPage({
               <ReportPacketCommandQueue
                 title="Opportunities with report needs"
                 description="Open or upcoming calls whose program still needs a report written or refreshed."
+                total={queuedOpportunities.length}
                 items={opportunityQueueItems}
                 emptyLabel="No opportunity is waiting on a report right now."
               />
@@ -1020,12 +1033,12 @@ export default async function ProgramsPage({
 
                   <div className="module-record-meta">
                     <span className="module-record-chip">Agency {opportunity.agency_name ?? "Not set"}</span>
-                    <span className="module-record-chip">Owner {opportunity.owner_label ?? "Unassigned"}</span>
-                    <span className="module-record-chip">How often {opportunity.cadence_label ?? "Not set"}</span>
+                    <span className="module-record-chip">Lead contact {opportunity.owner_label ?? "Not set"}</span>
+                    <span className="module-record-chip">Application frequency {opportunity.cadence_label ?? "Not set"}</span>
                     <span className="module-record-chip">Likely {formatMoney(opportunity.expected_award_amount, { precision: "whole", absent: "Not set" })}</span>
                     <span className="module-record-chip">Opens {formatDeadline(opportunity.opens_at, "opens", timeZone)}</span>
                     <span className="module-record-chip">Closes {formatDeadline(opportunity.closes_at, "closes", timeZone)}</span>
-                    <span className="module-record-chip">Decision {formatWorkDeadlineDate(opportunity.decision_due_at, timeZone) ?? "Not set"}</span>
+                    <span className="module-record-chip">Decision due {formatDeadline(opportunity.decision_due_at, "decision", timeZone)}</span>
                     <span className="module-record-chip">Project {opportunity.project?.name ?? "None"}</span>
                     {opportunity.program_id && packetSummaryByProgramId.get(opportunity.program_id)?.attentionCount ? (
                       <span className="module-record-chip">

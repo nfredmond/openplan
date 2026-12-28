@@ -8,15 +8,15 @@ import {
   type AerialProjectPosture,
 } from "@/lib/aerial/public";
 import type { ProjectRtpPosture } from "@/lib/projects/rtp-posture-writeback";
-import { fmtCurrency, type Tone } from "./_helpers";
-import { formatRecordStamp } from "@/lib/time/workspace-calendar";
+import { fmtCurrency, fmtDateTime, type Tone } from "./_helpers";
 
 type ProjectPostureUnifiedProps = {
-  timeZone?: string;
   rtpPosture: ProjectRtpPosture | null;
   rtpPostureUpdatedAt: string | null;
   aerialPosture: AerialProjectPosture | null;
   aerialPostureUpdatedAt: string | null;
+  /** The workspace's time zone. Every time here is printed on its clock. */
+  timeZone: string;
 };
 
 function toneForReimbursementStatus(status: string): Tone {
@@ -87,7 +87,7 @@ export function ProjectPostureUnified({
                 </StatusBadge>
               </div>
               <p className="text-label text-muted-foreground">
-                Last updated {formatRecordStamp(rtpPostureUpdatedAt, timeZone)}
+                Last updated {fmtDateTime(rtpPostureUpdatedAt, timeZone)}
               </p>
             </div>
             <p className="mt-2 text-sm font-medium leading-relaxed text-foreground">
@@ -122,7 +122,7 @@ export function ProjectPostureUnified({
                 </StatusBadge>
               </div>
               <p className="text-label text-muted-foreground">
-                Last updated {formatRecordStamp(aerialPostureUpdatedAt, timeZone)}
+                Last updated {fmtDateTime(aerialPostureUpdatedAt, timeZone)}
               </p>
             </div>
             <p className="mt-2 text-sm font-medium leading-relaxed text-foreground">

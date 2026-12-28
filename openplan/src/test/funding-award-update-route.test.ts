@@ -46,6 +46,19 @@ const milestonesEqSecondMock = vi.fn(() => ({ eq: milestonesEqThirdMock }));
 const milestonesEqFirstMock = vi.fn(() => ({ eq: milestonesEqSecondMock }));
 const milestonesSelectMock = vi.fn(() => ({ eq: milestonesEqFirstMock }));
 const milestonesInsertMock = vi.fn();
+/** Each milestone update, with the filters that chose its rows, and what the write answers. */
+const milestoneUpdates: Array<{ patch: Record<string, unknown>; where: unknown[][] }> = [];
+const milestoneUpdateResultMock = vi.fn();
+function updateMilestones(patch: Record<string, unknown>) {
+  const update = { patch, where: [] as unknown[][] };
+  milestoneUpdates.push(update);
+  const chain = {
+    eq: (...args: unknown[]) => { update.where.push(["eq", ...args]); return chain; },
+    is: (...args: unknown[]) => { update.where.push(["is", ...args]); return chain; },
+    select: async () => milestoneUpdateResultMock(),
+  };
+  return chain;
+}
 const closeoutCommandMock = vi.fn();
 
 const mockAudit = {
@@ -141,6 +154,8 @@ describe("PATCH /api/funding-awards/[awardId]", () => {
     invoicesEqSecondMock.mockResolvedValue({ data: [], error: null });
     milestonesLimitMock.mockResolvedValue({ data: [], error: null });
     milestonesInsertMock.mockResolvedValue({ error: null });
+    milestoneUpdates.length = 0;
+    milestoneUpdateResultMock.mockReturnValue({ data: [{ id: "milestone-1" }], error: null });
     closeoutCommandMock.mockResolvedValue({ outcome: "done", result: { status: "closed", closedAt: "2026-11-17T03:00:00.000Z", reopenedAt: "2026-11-17T03:00:00.000Z" } });
     rebuildProjectRtpPostureMock.mockResolvedValue({
       posture: { status: "funded", pipelineStatus: "funded" },
@@ -164,6 +179,7 @@ describe("PATCH /api/funding-awards/[awardId]", () => {
           return {
             select: milestonesSelectMock,
             insert: (...args: unknown[]) => milestonesInsertMock(...args),
+            update: updateMilestones,
           };
         }
         if (table === "workspaces") {
@@ -305,6 +321,61 @@ describe("PATCH /api/funding-awards/[awardId]", () => {
 
     await patchFundingAward(patchRequest({ awardedAmount: 1_250_000 }), context());
     expect(rebuildProjectRtpPostureMock).toHaveBeenCalledTimes(1);
+  });
+
+  describe("the obligated date", () => {
+    const save = (obligatedOn: string | null, recorded: string | null) => {
+      awardMaybeSingleMock.mockResolvedValue({ data: awardRow({ obligated_on: recorded }), error: null });
+      return patchFundingAward(patchRequest({ obligatedOn }), context());
+    };
+    /** Only this award's own obligation milestone, completed on the date being replaced. */
+    const completedOn = (date: string) => [
+      ["eq", "funding_award_id", AWARD_ID],
+      ["eq", "project_id", PROJECT_ID],
+      ["eq", "milestone_type", "obligation"],
+      ["eq", "status", "complete"],
+      ["eq", "actual_date", date],
+      ["is", "handoff_origin_revision_id", null],
+    ];
+
+    it("rebuilds the funding posture when it is recorded or cleared", async () => {
+      expect((await save("2026-04-10", null)).status).toBe(200);
+      expect(rebuildProjectRtpPostureMock).toHaveBeenCalledTimes(1);
+      // Nothing was completed on an earlier date, so no milestone is touched.
+      expect(milestoneUpdates).toEqual([]);
+
+      await save(null, "2026-04-10");
+      expect(rebuildProjectRtpPostureMock).toHaveBeenCalledTimes(2);
+    });
+
+    it("reopens the milestone completed on a date that is cleared", async () => {
+      expect((await save(null, "2026-04-10")).status).toBe(200);
+      expect(milestoneUpdates).toHaveLength(1);
+      expect(milestoneUpdates[0].patch).toMatchObject({ status: "scheduled", actual_date: null });
+      expect(milestoneUpdates[0].where).toEqual(completedOn("2026-04-10"));
+      expect(lastUpdatePatch()).toEqual({ obligated_on: null });
+    });
+
+    it("moves the milestone with a corrected date and keeps it complete", async () => {
+      await save("2026-04-20", "2026-04-10");
+      expect(milestoneUpdates[0].patch).toMatchObject({ actual_date: "2026-04-20" });
+      expect(milestoneUpdates[0].patch).not.toHaveProperty("status");
+      expect(milestoneUpdates[0].where).toEqual(completedOn("2026-04-10"));
+    });
+
+    it("saves nothing when the milestone cannot be reopened", async () => {
+      milestoneUpdateResultMock.mockReturnValue({ data: null, error: { message: "connection reset" } });
+      const response = await save(null, "2026-04-10");
+      expect(response.status).toBe(500);
+      expect((await response.json()).error).toMatch(/nothing was saved/);
+      expect(awardUpdateMock).not.toHaveBeenCalled();
+    });
+
+    it("leaves milestones alone when the date is not part of the edit", async () => {
+      awardMaybeSingleMock.mockResolvedValue({ data: awardRow({ obligated_on: "2026-04-10" }), error: null });
+      await patchFundingAward(patchRequest({ notes: "Scope note" }), context());
+      expect(milestoneUpdates).toEqual([]);
+    });
   });
 
   it("refuses to close an award that its paid invoices have not covered", async () => {

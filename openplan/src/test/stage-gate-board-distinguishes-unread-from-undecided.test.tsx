@@ -17,7 +17,7 @@ function renderBoard(
   // Pinned to the CA template: these assertions count its nine gates, and the
   // builder no longer has a registry-default fallback to lean on.
   return render(
-    <ProjectStageGateBoard
+    <ProjectStageGateBoard timeZone="UTC"
       stageGateSummary={buildProjectStageGateSummary(decisions, { templateId: "ca_stage_gates_v0_1", projectId: PROJECT_ID, ...summaryOptions })}
       workspaceId={WORKSPACE_ID}
       projectId={PROJECT_ID}

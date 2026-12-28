@@ -3,16 +3,13 @@ import type { RtpEvidenceRunRow } from "@/lib/rtp/modeling-evidence";
 
 import type { RecentRun } from "./_types";
 import { formatMoney } from "@/lib/money/format";
-import { formatRecordStamp } from "@/lib/time/workspace-calendar";
+import { calendarDayOf } from "@/lib/time/workspace-calendar";
 
 export { titleize } from "@/lib/ui/value-label";
+/** A recorded time on the workspace's clock with its zone named, or a stored day as that day. */
+export { formatRecordStamp as fmtDateTime } from "@/lib/time/workspace-calendar";
 
 export type Tone = "info" | "success" | "warning" | "danger" | "neutral";
-
-/** A project's calendar day, such as a due date, or a UTC-named stamp for an instant. */
-export function fmtDateTime(value: string | null | undefined): string {
-  return formatRecordStamp(value);
-}
 
 /** Project money retains exact decimal strings and uses the shared absent-value contract. */
 export function fmtCurrency(value: number | string | null | undefined): string {
@@ -114,23 +111,25 @@ export type StageGateEvidenceRunRow = RtpEvidenceRunRow & { created_at?: string 
  * uuid. Model runs come from the succeeded-runs read the RTP evidence picker
  * shares; Analysis Studio runs from the page's recency list. County validation
  * runs are NOT loaded by this page, so that citation kind is deliberately
- * absent and keeps its manual id field.
+ * absent and keeps its manual id field. Each run carries the day it was made on
+ * the workspace's calendar.
  */
 export function buildStageGateRunOptions(
   modelRuns: StageGateEvidenceRunRow[],
-  analysisRuns: RecentRun[]
+  analysisRuns: RecentRun[],
+  timeZone: string
 ): StageGateRunOptions {
   return {
     modelRunId: modelRuns.map((run) => ({
       id: run.id,
       title: run.run_title,
       status: run.status,
-      createdAt: run.created_at ?? null,
+      createdAt: calendarDayOf(run.created_at, timeZone),
     })),
     runId: analysisRuns.map((run) => ({
       id: run.id,
       title: run.title,
-      createdAt: run.created_at,
+      createdAt: calendarDayOf(run.created_at, timeZone),
     })),
   };
 }

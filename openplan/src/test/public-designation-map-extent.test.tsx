@@ -1,6 +1,7 @@
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PublicDesignationMap } from "@/components/land-use-plans/public-designation-map";
+import { mapLibraryLoaded } from "@/test/helpers/map-library";
 
 const mocks = vi.hoisted(() => ({
   handlers: {} as Record<string, () => unknown>,
@@ -27,7 +28,11 @@ vi.mock("mapbox-gl", () => ({ default: {
 
 const endpoint = "/api/reports/synthetic/land-use-map/synthetic";
 const unavailable = "The retained designation extent is unavailable. Pan or zoom to choose a map view.";
-const show = (bbox: unknown) => render(<PublicDesignationMap endpoint={endpoint} bbox={bbox} label="Synthetic retained designation map" />);
+const show = async (bbox: unknown) => {
+  const view = render(<PublicDesignationMap endpoint={endpoint} bbox={bbox} label="Synthetic retained designation map" />);
+  await mapLibraryLoaded();
+  return view;
+};
 const load = () => act(async () => { await mocks.handlers.load(); });
 
 beforeEach(() => {
@@ -49,7 +54,7 @@ describe("retained designation extent", () => {
     ["south range", [1, -91, 3, 4]], ["north range", [1, 2, 3, 91]],
     ["reversed latitude", [1, 5, 3, 4]], ["reversed or wrapped longitude", [170, -10, -170, 10]],
   ])("refuses %s before camera construction and discloses unavailable extent", async (_name, bbox) => {
-    show(bbox); await load();
+    await show(bbox); await load();
     expect(mocks.cameras).toHaveLength(1);
     expect(mocks.cameras[0]).toMatchObject({ center: [0, 20], zoom: 1.5 });
     expect(mocks.fitBounds).not.toHaveBeenCalled();
@@ -63,7 +68,7 @@ describe("retained designation extent", () => {
     [[20, -40, 20, -30], [20, -35]],
     [[20, -40, 30, -40], [25, -40]],
   ])("frames valid ordinary extent %j without narrowing its geography", async (bbox, center) => {
-    show(bbox); await load();
+    await show(bbox); await load();
     expect(mocks.cameras[0]).toMatchObject({ center, zoom: 9 });
     expect(mocks.fitBounds).toHaveBeenCalledExactlyOnceWith(
       [[bbox[0], bbox[1]], [bbox[2], bbox[3]]], { padding: 36, maxZoom: 14, duration: 0 },
@@ -72,14 +77,14 @@ describe("retained designation extent", () => {
   });
 
   it.each([[0, 0, 0, 0], [180, 90, 180, 90]])("centres point extent %j without fitting a zero-size box", async (west, south, east, north) => {
-    show([west, south, east, north]); await load();
+    await show([west, south, east, north]); await load();
     expect(mocks.cameras[0]).toMatchObject({ center: [west, south], zoom: 9 });
     expect(mocks.fitBounds).not.toHaveBeenCalled();
     expect(screen.queryByText(unavailable)).toBeNull();
   });
 
   it("retains the fallback disclosure after a completed empty viewport query", async () => {
-    show([0, 0, Number.NaN, 1]); await load();
+    await show([0, 0, Number.NaN, 1]); await load();
     await waitFor(() => expect(screen.getByText("No designation features intersect this map view.")).toBeVisible());
     expect(screen.queryByText(unavailable)).not.toBeNull();
     expect(mocks.cameras).toHaveLength(1);
@@ -87,9 +92,9 @@ describe("retained designation extent", () => {
   });
 
   it("replaces an invalid extent with a valid recorded extent", async () => {
-    const view = show([0, 0, Number.NaN, 1]); await load();
+    const view = await show([0, 0, Number.NaN, 1]); await load();
     view.rerender(<PublicDesignationMap endpoint={endpoint} bbox={[20, -40, 30, -30]} label="Synthetic retained designation map" />);
-    await load();
+    await mapLibraryLoaded(); await load();
     expect(mocks.remove).toHaveBeenCalledOnce();
     expect(mocks.cameras).toHaveLength(2);
     expect(mocks.cameras[1]).toMatchObject({ center: [25, -35], zoom: 9 });
