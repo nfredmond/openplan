@@ -242,18 +242,22 @@ describe("the study-area total and the map cannot be built from different filter
     failMatchedCount = false;
   });
 
-  it("counts one head query per declared severity band, plus the rows and the matched count", async () => {
+  it("counts one head query per declared filter value, plus the rows and the matched count", async () => {
     const res = await GET(crashRequest({}));
     expect(res.status).toBe(200);
 
     const queries = crashQueries();
     // A guard on the guard: if the fake were never reached, everything below
     // would pass over an empty list.
-    expect(queries.length).toBe(CRASH_SEVERITY_BANDS.length + 2);
+    const valueCount = CRASH_FILTER_FACETS.reduce((sum, facet) => sum + facetValues(facet).length, 0);
+    expect(queries.length).toBe(valueCount + 2);
+    const body = await res.json();
+    expect(body.facetTotals.collision_type.rear_end).toBe(7);
+    expect(body.facetTotals.involvement.pedestrian).toBe(7);
 
     const rowQueries = queries.filter((entry) => !entry.head);
     expect(rowQueries).toHaveLength(1);
-    expect(queries.filter((entry) => entry.head)).toHaveLength(CRASH_SEVERITY_BANDS.length + 1);
+    expect(queries.filter((entry) => entry.head)).toHaveLength(valueCount + 1);
   });
 
   it("gives every band count the row query's exact filters plus one severity predicate", async () => {
@@ -271,7 +275,15 @@ describe("the study-area total and the map cannot be built from different filter
       const matched = heads.filter((entry) => serialize(entry.calls) === serialize(rows.calls));
       expect(matched, `matched count diverged for ${JSON.stringify(selection)}`).toHaveLength(1);
 
-      const bandQueries = heads.filter((entry) => entry !== matched[0]);
+      const values = heads.filter((entry) => entry !== matched[0]);
+      for (const entry of values) {
+        expect(entry.count).toBe("exact");
+        expect(entry.calls.slice(0, -1)).toEqual(rows.calls);
+      }
+      const bandQueries = values.filter((entry) => {
+        const last = entry.calls.at(-1);
+        return last?.op === "in" && last.column === SEVERITY_COLUMN;
+      });
       expect(bandQueries).toHaveLength(CRASH_SEVERITY_BANDS.length);
 
       const bandsCounted: string[] = [];
@@ -502,6 +514,13 @@ describe("the KSI headline is the study-area total", () => {
     expect(screen.getByTestId("safety-ksi-headline-label")).toHaveTextContent(
       `${TRUE_KSI.toLocaleString("en-US")} fatal or serious-injury crashes (bounding rectangle, not the place boundary · all your filters)`
     );
+  });
+
+  it("shows study-area filter counts and names a failed count beside its value", async () => {
+    renderSafety(crashResponse({ facetTotals: { collision_type: { rear_end: 2000, head_on: null } } }));
+    expect(await screen.findByRole("button", { name: "Fatal (277)" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Rear end (2,000)" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: /Head.on .*count unavailable/i })).toBeEnabled();
   });
 
   it("keeps the map's own count beside it, so both numbers are on screen", async () => {

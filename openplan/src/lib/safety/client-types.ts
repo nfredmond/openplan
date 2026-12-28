@@ -4,6 +4,7 @@
  * adapter implementations.
  */
 
+import type { CrashFacetId } from "./crash-filters";
 import type { CrashStudyAreaCoverage } from "./crash-study-area";
 import type { CrashSeverity } from "./sources/types";
 
@@ -117,6 +118,7 @@ export type SafetyCrashQueryResponse = SafetyCrashCollection & {
    * crashes in it, and a zero in the fatal row reads as good news.
    */
   severityTotals?: Readonly<Record<string, number>> | null;
+  facetTotals?: Partial<Record<CrashFacetId, Record<string, number | null>>>;
   /**
    * Matched rows the response could not render honestly — an unusable
    * coordinate pair or a severity outside the vocabulary.

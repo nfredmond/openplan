@@ -11,6 +11,8 @@ import {
   CRASH_FILTER_FACETS,
   CRASH_QUERY_PROJECTION,
   CRASH_SEVERITY_BANDS,
+  facetAvailability,
+  facetValues,
   parseFacetParam,
   restrictCrashQueryToSeverityBand,
   type CrashFilterSelection,
@@ -550,12 +552,28 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const [countResult, rowsResult, bandResults, concentrationResult, equityResult] = await Promise.all([
+    // Reuse the existing severity totals. Each other visible option adds one
+    // predicate to the same scoped query, including overlapping involvement flags.
+    const countFacets = () => Promise.all(CRASH_FILTER_FACETS
+      .filter((facet) => facet.id !== "severity" && !facetAvailability(facet, acquisition.dimensionCoverage).disabled)
+      .map(async (facet) => {
+        const chosen = selection[facet.id];
+        const values = facetValues(facet).filter((value) => !chosen?.length || chosen.includes(value));
+        const counts = await Promise.all(values.map(async (value) => {
+          const scoped = applyFilters(supabase.from("safety_crashes").select("id", { count: "exact", head: true }));
+          const { count, error } = await applyCrashFiltersToQuery(scoped, { [facet.id]: [value] });
+          return [value, !error && Number.isSafeInteger(count) ? count : null];
+        }));
+        return [facet.id, Object.fromEntries(counts)];
+      }));
+
+    const [countResult, rowsResult, bandResults, facetResults, concentrationResult, equityResult] = await Promise.all([
       applyFilters(supabase.from("safety_crashes").select("id", { count: "exact", head: true })),
       applyFilters(supabase.from("safety_crashes").select(CRASH_QUERY_PROJECTION))
         .order("collision_date", { ascending: false, nullsFirst: false })
         .limit(limit),
       Promise.all(CRASH_SEVERITY_BANDS.map((band) => countBand(band))),
+      countFacets(),
       concentrationRequest,
       supabase.rpc("safety_ksi_tract_burden_for_ingests", {
         p_workspace_id: query.workspaceId,
@@ -741,6 +759,7 @@ export async function GET(request: NextRequest) {
          * them up is exactly the understatement this field exists to end.
          */
         severityTotals,
+        facetTotals: Object.fromEntries(facetResults),
         ksiConcentrations,
         roadContext,
         roadContextCoverageLimit,

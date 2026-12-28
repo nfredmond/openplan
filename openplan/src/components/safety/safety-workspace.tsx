@@ -130,14 +130,7 @@ function filterLiveCrashFeatures(
   return features.filter((feature) => crashFeatureMatchesFilters(feature.properties, filters));
 }
 
-/**
- * How many of the crashes on screen carry each facet value.
- *
- * Counted off the VISIBLE features and captioned as such in the panel. They are
- * not a census of the record — a stored query is filtered in Postgres before it
- * arrives — and presenting them as one would let a planner read "Fatal (3)"
- * under an active filter as "this corridor had three fatal crashes".
- */
+/** Only a live read has all its points in the browser. */
 function countFacetValues(features: SafetyCrashFeature[]): CrashFacetCounts {
   const counts: CrashFacetCounts = {};
   for (const facet of CRASH_FILTER_FACETS) {
@@ -1078,8 +1071,11 @@ export function SafetyWorkspace({
     [ingest, storedYearsNotRead]
   );
 
-  const facetCounts = useMemo(() => countFacetValues(visibleFeatures), [visibleFeatures]);
-  const severityCounts = facetCounts.severity ?? {};
+  const facetCounts = useMemo(() => {
+    if (liveRead) return countFacetValues(visibleFeatures);
+    if (!response || response.custodyWarning) return undefined;
+    return { ...response.facetTotals, severity: response.severityTotals ?? {} };
+  }, [liveRead, visibleFeatures, response]);
 
   const collection: SafetyCrashCollection | null =
     liveRead || response ? { type: "FeatureCollection", features: visibleFeatures } : null;
@@ -1131,7 +1127,7 @@ export function SafetyWorkspace({
   // is `unclassifiedTotal` below; which of the two a sentence may use depends on
   // which lane produced the points, so they are paired with their scope in
   // `unclassifiedScope` rather than handed to a renderer as a bare number.
-  const unclassifiedVisible = severityCounts.unknown ?? 0;
+  const unclassifiedVisible = visibleFeatures.filter((feature) => feature.properties.severity === "unknown").length;
 
   const geocodingNote = ingest
     ? describeGeocodingShortfall(ingest.crashCount, ingest.geocodedCount)
@@ -1688,6 +1684,7 @@ export function SafetyWorkspace({
         selection={filters}
         onChange={setFilters}
         counts={facetCounts}
+        live={Boolean(liveRead)}
         dimensionCoverage={activeDimensionCoverage}
         severityCompleteness={activeCompleteness}
         sourceConfigured={sourceConfigured}
