@@ -11,11 +11,7 @@ import { ReportReadFailureDisclosure, ReportUnreadableShell } from "@/components
 import { RtpReportDetail } from "@/components/reports/rtp-report-detail";
 import { summarizeEngagementItems } from "@/lib/engagement/summary";
 import { buildPortfolioFundingSnapshot, buildProjectFundingSnapshot, type FundingAwardLike, type FundingInvoiceLike } from "@/lib/projects/funding";
-import {
-  buildRtpCycleReadiness,
-  buildRtpCycleWorkflowSummary,
-  buildRtpPublicReviewSummary,
-} from "@/lib/rtp/catalog";
+import { buildRtpCycleReadiness, buildRtpCycleWorkflowSummary, buildRtpPublicReviewSummary } from "@/lib/rtp/catalog";
 import { createClient } from "@/lib/supabase/server";
 import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
