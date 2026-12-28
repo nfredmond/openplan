@@ -514,15 +514,7 @@ export async function POST(request: NextRequest) {
       created_by: user.id,
       metadata_json:
         target.kind === "rtp_cycle"
-          ? {
-              queueTrace: {
-                action: "create_record",
-                actedAt: new Date().toISOString(),
-                actorUserId: user.id,
-                source: "reports.create",
-                detail: "Created RTP packet record.",
-              },
-            }
+          ? {}
           : writeCreationSelections(guidedSelection, safetyIngestSelections),
     };
 

@@ -69,6 +69,8 @@ export type TimelineItem = {
   title: string;
   description: string;
   at: string | null;
+  /** The moment stands for a day somebody named, so its time of day is not shown. */
+  dayOnly?: boolean;
   badge: string;
   tone: "info" | "success" | "warning" | "danger" | "neutral";
 };
@@ -131,7 +133,11 @@ export type MilestoneRow = {
   target_date: string | null;
   actual_date: string | null;
   notes: string | null;
+  /** Set when an award's terms made this row: the award owns its title and dates. */
+  handoff_origin_revision_id?: string | null;
   created_at: string;
+  /** What is stored, when the award's obligated date is what completes this milestone. */
+  recorded?: { status: string; actual_date: string | null };
 };
 
 export type SubmittalRow = {
@@ -147,6 +153,8 @@ export type SubmittalRow = {
   submitted_at: string | null;
   review_cycle: number;
   notes: string | null;
+  /** See MilestoneRow. */
+  handoff_origin_revision_id?: string | null;
   created_at: string;
 };
 

@@ -20,7 +20,8 @@ const programsInsertSelectMock = vi.fn(() => ({ single: programsSingleMock }));
 const programsInsertMock = vi.fn(() => ({ select: programsInsertSelectMock }));
 
 const projectMaybeSingleMock = vi.fn();
-const projectEqMock = vi.fn(() => ({ maybeSingle: projectMaybeSingleMock }));
+const projectInMock = vi.fn();
+const projectEqMock = vi.fn(() => ({ maybeSingle: projectMaybeSingleMock, in: projectInMock }));
 const projectSelectMock = vi.fn(() => ({ eq: projectEqMock }));
 
 const membershipMaybeSingleMock = vi.fn();
@@ -29,7 +30,9 @@ const membershipEqUserMock = vi.fn(() => ({ maybeSingle: membershipMaybeSingleMo
 const membershipSelectMock = vi.fn(() => ({ eq: vi.fn((column: string) => (column === "workspace_id" ? { eq: membershipEqUserMock } : { limit: membershipLimitMock, maybeSingle: membershipMaybeSingleMock })) }));
 
 const programLinksInMock = vi.fn();
-const programLinksSelectMock = vi.fn(() => ({ in: programLinksInMock }));
+// Paged, through a fake that slices like PostgREST and holds its 1,000-row cap.
+const programLinksPaging = pagingFake(() => programLinksInMock(), { serverCap: 1000 });
+const programLinksSelectMock = vi.fn(() => programLinksPaging.chain);
 const programLinksInsertMock = vi.fn();
 
 const plansProjectInMock = vi.fn();
@@ -164,6 +167,7 @@ function jsonRequest(payload: unknown) {
 describe("/api/programs", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    programLinksPaging.reset();
     engagementItemsPaging.reset();
 
     createApiAuditLoggerMock.mockReturnValue(mockAudit);
@@ -319,6 +323,24 @@ describe("/api/programs", () => {
     });
   });
 
+  it("GET counts every linked project past the 1,000-row cap, and the primary project once", async () => {
+    programLinksInMock.mockResolvedValue({
+      data: [PROJECT_ID, ...Array.from({ length: 1100 }, (_, index) => `project-${index}`)].map((linked_id, index) => ({
+        id: `link-${index}`,
+        program_id: PROGRAM_ID,
+        link_type: "project_record",
+        linked_id,
+        label: null,
+      })),
+      error: null,
+    });
+
+    const response = await getPrograms(new NextRequest("http://localhost/api/programs"));
+
+    const body = await response.json();
+    expect(body.programs[0].linkageCounts.relatedProjects).toBe(1101);
+  });
+
   /*
     PostgREST stops a response at 1,000 rows with no error. The linked
     campaign's comments were read in one request, so the workflow note counted
@@ -402,6 +424,27 @@ describe("/api/programs", () => {
       })
     );
     expect(loadCurrentWorkspaceMembershipMock).not.toHaveBeenCalled();
+  });
+
+  it("POST accepts a program with 60 linked projects", async () => {
+    const ids = Array.from({ length: 60 }, (_, index) => `44444444-4444-4444-8444-${String(index).padStart(12, "0")}`);
+    projectInMock.mockImplementation(async (_column: string, batch: string[]) => ({
+      data: batch.map((id) => ({ id, workspace_id: WORKSPACE_ID, name: "Project" })),
+      error: null,
+    }));
+
+    const response = await postPrograms(
+      jsonRequest({
+        projectId: PROJECT_ID,
+        title: "2027 TIP",
+        programType: "rtip",
+        cycleName: "2027",
+        links: ids.map((linkedId) => ({ linkType: "project_record", linkedId })),
+      })
+    );
+
+    expect(response.status).toBe(201);
+    expect(programLinksInsertMock.mock.calls[0][0]).toHaveLength(60);
   });
 
   it("POST without projectId uses the helper-selected current workspace", async () => {

@@ -1,5 +1,6 @@
 import { lookupStageGateInTemplate } from "@/lib/stage-gates/gate-vocabulary";
 import { fundingAwardObligationStanding } from "@/lib/programs/catalog";
+import { awardRowObligationMet, milestoneObligationMetOn } from "@/lib/projects/award-obligation";
 /**
  * MY WORK's source descriptors — one entry per table that can put something on
  * a planner's week, each declaring exactly how it is read and how its rows
@@ -41,9 +42,10 @@ import { classifyRunLiveness, stalenessMessage } from "@/lib/models/run-liveness
 import { isWorkerExecutedRunMode } from "@/lib/models/run-modes";
 import { isInterruptedModelRun } from "@/lib/models/run-status";
 import {
+  GRANT_DECISION_LABEL,
   isClosingSoonFundingOpportunity,
-  isOverdueFundingDecision,
-  isPendingFundingDecision,
+  isFundingDecisionOutstanding,
+  UNDECIDED_FUNDING_STATES,
 } from "@/lib/operations/funding-decision-status";
 import {
   calendarDateInTimeZone,
@@ -96,6 +98,7 @@ export type MyWorkStaticFilter =
   | { kind: "eq"; column: string; value: string }
   | { kind: "neq"; column: string; value: string }
   | { kind: "notNull"; column: string }
+  | { kind: "isNull"; column: string }
   | { kind: "in"; column: string; values: readonly string[] }
   | { kind: "notIn"; column: string; values: readonly string[] };
 
@@ -309,7 +312,7 @@ const milestonesSource: MyWorkSource = {
   block: "deadlines",
   table: "active_project_milestones",
   select:
-    "id, project_id, title, status, target_date, owner_label, assignee_user_id, milestone_type, phase_code, funding_award_id, projects!inner(id, name, workspace_id)",
+    "id, project_id, title, status, target_date, owner_label, assignee_user_id, milestone_type, phase_code, funding_award_id, funding_awards(obligated_on), projects!inner(id, name, workspace_id)",
   workspaceFilterColumn: "projects.workspace_id",
   assigneeColumn: "assignee_user_id",
   orderColumn: "target_date",
@@ -319,7 +322,8 @@ const milestonesSource: MyWorkSource = {
     { kind: "notNull", column: "target_date" },
   ],
   toItems: (rows, { now, timeZone }) =>
-    rows.map((row) => {
+    // Recording the award's obligated date finishes the milestone too.
+    rows.filter((row) => !milestoneObligationMetOn(row)).map((row) => {
       const project = embedded(row.projects);
       const dueOn = asString(row.target_date);
       const overdue = isDeadlinePast(dueOn, now);
@@ -1110,7 +1114,10 @@ const grantDecisionsSource: MyWorkSource = {
   orderColumn: "decision_due_at",
   orderAscending: true,
   dueIsInstant: true,
-  staticFilters: [{ kind: "notNull", column: "decision_due_at" }],
+  staticFilters: [
+    { kind: "notNull", column: "decision_due_at" },
+    { kind: "in", column: "decision_state", values: UNDECIDED_FUNDING_STATES },
+  ],
   toItems: (rows, { now, timeZone }) =>
     rows
       .map((row) => {
@@ -1125,9 +1132,9 @@ const grantDecisionsSource: MyWorkSource = {
           closesAt: asString(row.closes_at),
           decisionDueAt: asString(row.decision_due_at),
         };
-        if (!isPendingFundingDecision(facts)) return null as MyWorkItem | null;
+        if (!isFundingDecisionOutstanding(facts)) return null as MyWorkItem | null;
         const project = embedded(row.projects);
-        const overdue = isOverdueFundingDecision(facts, now);
+        const overdue = isDeadlinePast(facts.decisionDueAt, now);
         const closingSoon = isClosingSoonFundingOpportunity(facts, now);
         const agency = asString(row.agency_name);
         return {
@@ -1144,7 +1151,7 @@ const grantDecisionsSource: MyWorkSource = {
           ownerLabel: null,
           badge: overdue
             ? { label: "Decision overdue", tone: "danger" }
-            : { label: "Pursue-or-skip decision", tone: "info" },
+            : { label: GRANT_DECISION_LABEL, tone: "info" },
           detail: [
             agency,
             closingSoon ? "closing soon" : null,
@@ -1231,19 +1238,25 @@ const awardObligationsSource: MyWorkSource = {
   label: "Award obligations",
   readLabel: "funding awards",
   block: "workspace_deadlines",
-  table: "legacy_calendar_funding_awards",
+  // The base table, not `legacy_calendar_funding_awards`: that view was created
+  // before `obligated_on` existed and does not carry it. The first filter below
+  // is the view's own rule.
+  table: "funding_awards",
   select:
-    "id, project_id, title, obligation_due_at, spending_status, closure_basis, closed_at, risk_flag, projects!inner(id, name)",
+    "id, project_id, title, obligation_due_at, spending_status, closure_basis, closed_at, risk_flag, project_milestones(milestone_type, status, actual_date), projects!inner(id, name)",
   workspaceFilterColumn: "workspace_id",
   assigneeColumn: null,
   orderColumn: "obligation_due_at",
   orderAscending: true,
   dueIsInstant: true,
   staticFilters: [
+    { kind: "isNull", column: "current_handoff_revision_id" },
     { kind: "notNull", column: "obligation_due_at" },
+    { kind: "isNull", column: "obligated_on" },
   ],
   toItems: (rows, { now, timeZone }) =>
     rows.flatMap((row) => {
+      if (awardRowObligationMet(row)) return [];
       const project = embedded(row.projects);
       const dueOn = asString(row.obligation_due_at);
       const risk = asString(row.risk_flag);

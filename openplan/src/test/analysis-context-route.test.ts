@@ -13,10 +13,8 @@ const membershipEqWorkspaceMock = vi.fn(() => ({ eq: membershipEqUserMock }));
 const membershipSelectMock = vi.fn(() => ({ eq: membershipEqWorkspaceMock }));
 
 const projectMaybeSingleMock = vi.fn();
-const projectLimitMock = vi.fn(() => ({ maybeSingle: projectMaybeSingleMock }));
-const projectOrderMock = vi.fn(() => ({ limit: projectLimitMock }));
-// The explicit-projectId path chains a second .eq(id) then .maybeSingle();
-// the default path chains .order().limit().maybeSingle().
+// Only the operations summary loader orders projects.
+const projectOrderMock = vi.fn(() => ({ limit: vi.fn(() => ({ maybeSingle: projectMaybeSingleMock })) }));
 const projectEqIdMock = vi.fn(() => ({ maybeSingle: projectMaybeSingleMock }));
 const projectEqWorkspaceMock = vi.fn(() => ({ order: projectOrderMock, eq: projectEqIdMock }));
 const projectSelectMock = vi.fn(() => ({ eq: projectEqWorkspaceMock }));
@@ -224,7 +222,7 @@ describe("GET /api/analysis/context", () => {
 
   it("returns project and linked dataset context", async () => {
     const response = await getAnalysisContext(
-      new NextRequest("http://localhost/api/analysis/context?workspaceId=11111111-1111-4111-8111-111111111111")
+      new NextRequest("http://localhost/api/analysis/context?workspaceId=11111111-1111-4111-8111-111111111111&projectId=33333333-3333-4333-8333-333333333333")
     );
 
     expect(response.status).toBe(200);
@@ -245,9 +243,6 @@ describe("GET /api/analysis/context", () => {
       name: "Nevada County Safety Action Program",
       planType: "safety_plan",
     });
-    // No projectId param → the project is a recency fallback, and the
-    // response says so instead of presenting the guess as a choice.
-    expect((payload as { projectSelection?: string }).projectSelection).toBe("defaulted");
     expect(payload).toHaveProperty("operationsSummary", null);
     expect(mockAudit.warn).toHaveBeenCalledWith("operations_summary_optional_unavailable", {
       workspaceId: "11111111-1111-4111-8111-111111111111",
@@ -308,7 +303,7 @@ describe("GET /api/analysis/context", () => {
     });
 
     const response = await getAnalysisContext(
-      new NextRequest("http://localhost/api/analysis/context?workspaceId=11111111-1111-4111-8111-111111111111")
+      new NextRequest("http://localhost/api/analysis/context?workspaceId=11111111-1111-4111-8111-111111111111&projectId=33333333-3333-4333-8333-333333333333")
     );
 
     expect(response.status).toBe(200);
@@ -343,7 +338,7 @@ describe("GET /api/analysis/context", () => {
     });
 
     const response = await getAnalysisContext(
-      new NextRequest("http://localhost/api/analysis/context?workspaceId=11111111-1111-4111-8111-111111111111")
+      new NextRequest("http://localhost/api/analysis/context?workspaceId=11111111-1111-4111-8111-111111111111&projectId=33333333-3333-4333-8333-333333333333")
     );
 
     expect(response.status).toBe(200);
@@ -365,7 +360,7 @@ describe("GET /api/analysis/context", () => {
     });
 
     const response = await getAnalysisContext(
-      new NextRequest("http://localhost/api/analysis/context?workspaceId=11111111-1111-4111-8111-111111111111")
+      new NextRequest("http://localhost/api/analysis/context?workspaceId=11111111-1111-4111-8111-111111111111&projectId=33333333-3333-4333-8333-333333333333")
     );
 
     expect(response.status).toBe(200);
@@ -380,7 +375,7 @@ describe("GET /api/analysis/context", () => {
     expect(payload.counts).toMatchObject({ linkedDatasets: 0, overlayReadyDatasets: 0 });
   });
 
-  it("pins the context to an explicitly requested project and says the choice was explicit", async () => {
+  it("pins the context to the requested project", async () => {
     const response = await getAnalysisContext(
       new NextRequest(
         "http://localhost/api/analysis/context?workspaceId=11111111-1111-4111-8111-111111111111&projectId=33333333-3333-4333-8333-333333333333"
@@ -388,13 +383,9 @@ describe("GET /api/analysis/context", () => {
     );
 
     expect(response.status).toBe(200);
-    const payload = (await response.json()) as { project: { id: string } | null; projectSelection: string };
+    const payload = (await response.json()) as { project: { id: string } | null };
 
     expect(payload.project?.id).toBe("33333333-3333-4333-8333-333333333333");
-    expect(payload.projectSelection).toBe("explicit");
-    // The explicit path filters by id instead of taking the most recent row.
-    // (projectOrderMock cannot be asserted un-called here: the operations
-    // summary loader also walks the mocked projects table.)
     expect(projectEqIdMock).toHaveBeenCalledWith("id", "33333333-3333-4333-8333-333333333333");
   });
 
@@ -422,16 +413,20 @@ describe("GET /api/analysis/context", () => {
     expect(await response.json()).toMatchObject({ error: "Invalid projectId" });
   });
 
-  it("reports projectSelection none when the workspace has no projects", async () => {
-    projectMaybeSingleMock.mockResolvedValueOnce({ data: null, error: null });
-
+  it("names no project and no datasets until one is chosen, even when the workspace has projects", async () => {
     const response = await getAnalysisContext(
       new NextRequest("http://localhost/api/analysis/context?workspaceId=11111111-1111-4111-8111-111111111111")
     );
 
     expect(response.status).toBe(200);
-    const payload = (await response.json()) as { project: unknown; projectSelection: string };
+    const payload = (await response.json()) as {
+      project: unknown;
+      linkedDatasets: unknown[];
+      counts: { recentRuns: number };
+    };
     expect(payload.project).toBeNull();
-    expect(payload.projectSelection).toBe("none");
+    expect(payload.linkedDatasets).toEqual([]);
+    expect(payload.counts.recentRuns).toBe(1);
+    expect(datasetLinksSelectMock).not.toHaveBeenCalled();
   });
 });

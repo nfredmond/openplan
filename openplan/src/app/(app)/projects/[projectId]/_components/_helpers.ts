@@ -3,7 +3,7 @@ import type { RtpEvidenceRunRow } from "@/lib/rtp/modeling-evidence";
 
 import type { RecentRun } from "./_types";
 import { formatMoney } from "@/lib/money/format";
-import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
+import { calendarDayOf, formatShortMoment } from "@/lib/time/workspace-calendar";
 
 export type Tone = "info" | "success" | "warning" | "danger" | "neutral";
 
@@ -17,16 +17,17 @@ export function titleize(value: string | null | undefined): string {
     .join(" ");
 }
 
-/** Calendar-only records have no time zone or time of day to convert. */
-export function fmtDateTime(value: string | null | undefined): string {
+/**
+ * A recorded time on the workspace's clock, with its zone named. The zone is
+ * required: without it the server's own clock printed a 2 p.m. meeting as
+ * 10 p.m. A calendar-only value has no time to convert and stays its day.
+ */
+export function fmtDateTime(value: string | null | undefined, timeZone: string): string {
   if (!value) return "Unknown";
+  // A day that does not exist is shown as stored rather than rolled forward.
   const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return value;
-  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-    if (parsed.toISOString().slice(0, 10) !== value) return value;
-    return formatWorkDeadlineDate(value) ?? value;
-  }
-  return parsed.toLocaleString("en-US");
+  if (Number.isNaN(parsed.getTime()) || (/^\d{4}-\d{2}-\d{2}$/.test(value) && parsed.toISOString().slice(0, 10) !== value)) return value;
+  return formatShortMoment(value, timeZone) ?? value;
 }
 
 /** Project money retains exact decimal strings and uses the shared absent-value contract. */
@@ -129,23 +130,25 @@ export type StageGateEvidenceRunRow = RtpEvidenceRunRow & { created_at?: string 
  * uuid. Model runs come from the succeeded-runs read the RTP evidence picker
  * shares; Analysis Studio runs from the page's recency list. County validation
  * runs are NOT loaded by this page, so that citation kind is deliberately
- * absent and keeps its manual id field.
+ * absent and keeps its manual id field. Each run carries the day it was made on
+ * the workspace's calendar.
  */
 export function buildStageGateRunOptions(
   modelRuns: StageGateEvidenceRunRow[],
-  analysisRuns: RecentRun[]
+  analysisRuns: RecentRun[],
+  timeZone: string
 ): StageGateRunOptions {
   return {
     modelRunId: modelRuns.map((run) => ({
       id: run.id,
       title: run.run_title,
       status: run.status,
-      createdAt: run.created_at ?? null,
+      createdAt: calendarDayOf(run.created_at, timeZone),
     })),
     runId: analysisRuns.map((run) => ({
       id: run.id,
       title: run.title,
-      createdAt: run.created_at,
+      createdAt: calendarDayOf(run.created_at, timeZone),
     })),
   };
 }

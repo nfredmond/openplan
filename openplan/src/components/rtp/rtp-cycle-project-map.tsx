@@ -29,7 +29,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import mapboxgl from "mapbox-gl";
+import type mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { Map as MapIcon } from "lucide-react";
@@ -349,7 +349,7 @@ export function RtpCycleProjectMap(props: RtpCycleProjectMapProps) {
     const container = containerRef.current;
     if (!container || mapRef.current) return;
 
-    return startMap(MAP_ENGINE, mapboxgl, (gl) => {
+    return startMap(MAP_ENGINE, (gl) => {
       const first = latestCollectionRef.current?.features[0]?.geometry.coordinates ?? null;
       const map = new gl.Map({
         container,
@@ -559,7 +559,7 @@ export function RtpCycleProjectMap(props: RtpCycleProjectMapProps) {
                 <p className="mx-auto mt-1.5 max-w-prose text-sm text-muted-foreground">
                   {collection && collection.matchedCount > 0
                     ? "Open a project from the lists above and set its location. Each one you place appears here, coloured by its role in this plan."
-                    : "Attach projects to this cycle from a project's own page, then record where each one is. The map fills in as they are placed."}
+                    : "Add projects to this plan, then record where each one is. The map fills in as they are placed."}
                 </p>
               )}
             </div>

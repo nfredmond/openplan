@@ -1,6 +1,8 @@
 export { ProjectContracts } from "@/components/invoicing/contracts/project-contracts";
 import type { ComponentProps, ReactNode } from "react";
 import Link from "next/link";
+import { Download } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { ProjectIdentityEditor } from "@/components/projects/project-identity-editor";
 import { ProjectStageGateBoard } from "@/components/projects/project-stage-gate-board";
 import { ProjectPostureHeader } from "./project-posture-header";
@@ -37,9 +39,10 @@ export function ProjectOverviewTab({
   identity,
   canWriteIdentity,
   workspaceHomeGeographyLabel,
+  timeZone,
 }: {
   contractSection: ReactNode;
-  postureHeader: ComponentProps<typeof ProjectPostureHeader>;
+  postureHeader: Omit<ComponentProps<typeof ProjectPostureHeader>, "timeZone">;
   aerialCachedPosture: ComponentProps<typeof ProjectPostureUnified>["aerialPosture"];
   aerialCachedPostureUpdatedAt: string | null;
   spineSummary: ComponentProps<typeof ProjectSpineBoard>["summary"];
@@ -51,6 +54,8 @@ export function ProjectOverviewTab({
   identity: ComponentProps<typeof ProjectIdentityEditor>["project"];
   canWriteIdentity: boolean;
   workspaceHomeGeographyLabel: string;
+  /** The workspace's time zone. Every time here is printed on its clock. */
+  timeZone: string;
 }) {
   const project = postureHeader.project;
 
@@ -67,7 +72,20 @@ export function ProjectOverviewTab({
           <a key={id} href={`#${id}`} className="inline-flex min-h-10 items-center underline underline-offset-4">{label}</a>
         ))}
       </nav>
-      <ProjectPostureHeader {...postureHeader} />
+      <div className="flex flex-wrap gap-2">
+        <Button asChild variant="outline" size="sm">
+          <a href={`/api/projects/${project.id}/fact-sheet`} download>
+            <Download aria-hidden="true" />
+            Fact sheet (PDF)
+          </a>
+        </Button>
+        <Button asChild variant="outline" size="sm">
+          <a href={`/api/projects/${project.id}/fact-sheet?format=html`} target="_blank" rel="noreferrer">
+            Fact sheet (web page)
+          </a>
+        </Button>
+      </div>
+      <ProjectPostureHeader {...postureHeader} timeZone={timeZone} />
       {contractSection}
 
       <ProjectPostureUnified
@@ -75,9 +93,10 @@ export function ProjectOverviewTab({
         rtpPostureUpdatedAt={project.rtp_posture_updated_at}
         aerialPosture={aerialCachedPosture}
         aerialPostureUpdatedAt={aerialCachedPostureUpdatedAt}
+        timeZone={timeZone}
       />
 
-      <ProjectSpineBoard summary={spineSummary} rollup={spineRollup} />
+      <ProjectSpineBoard summary={spineSummary} rollup={spineRollup} timeZone={timeZone} />
 
       <nav aria-label="Related work" className="flex flex-wrap gap-x-5 gap-y-2 text-sm font-medium underline underline-offset-4">
         <Link href={`/projects/${project.id}`}>Project overview</Link>
@@ -93,6 +112,7 @@ export function ProjectOverviewTab({
           projectId={project.id}
           canRecordDecision={canRecordDecision}
           runOptions={stageGateRunOptions}
+          timeZone={timeZone}
         />
       ) : (
         <section id="project-governance" tabIndex={-1} aria-labelledby="project-review-heading" className="module-section-surface scroll-mt-24">

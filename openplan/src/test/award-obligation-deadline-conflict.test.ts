@@ -9,7 +9,7 @@ describe("award obligation deadline conflicts", () => {
     const award = db.funding_awards.find(row => row.id === AWARD_MIRRORED)!;
     award.obligation_due_at = "2026-08-01T00:00:00Z";
     const { result, selects, reads } = await loadSeededMyWork({ db });
-    expect(columnsRead(reads, "legacy_calendar_funding_awards", "obligation_due_at")).toContain("obligation_due_at");
+    expect(columnsRead(reads, "funding_awards", "obligation_due_at")).toContain("obligation_due_at");
     expect(selects.active_project_milestones.split(", ")).toContain("target_date");
     expect(selects.active_project_milestones.split(", ")).toContain("funding_award_id");
     const current = result.items.find(item => item.id === AWARD_MIRRORED);
