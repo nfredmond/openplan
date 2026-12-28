@@ -42,7 +42,9 @@ export function resolveDatasetTrustLabel(dataset: DatasetProvenanceInput): Datas
   if (hasOrigin && hasCitation && hasLicense && hasVersion && hasIntegrity && hasRefresh) {
     return {
       level: "verified",
-      label: "Source verified",
+      // Six fields a planner typed are filled in. OpenPlan has not opened the
+      // address or compared the checksum, so the label claims only the record.
+      label: "Source fully recorded",
       detail: "Source, citation, license, version, checksum and refresh date are recorded.",
       missing,
     };
