@@ -683,6 +683,12 @@ describe("GrantsPage", () => {
     expect(within(figure).getByText(`1 recorded award. ${missingProjects} project${missingProjects === 1 ? "" : "s"} missing an award record`)).toBeInTheDocument();
   });
 
+  it("offers manual entry beside the opportunities register", async () => {
+    await renderPage({ tab: "opportunities" });
+    const register = screen.getByText("Workspace funding opportunities").closest("article")!;
+    expect(within(register).getByTestId("funding-opportunity-creator")).toBeInTheDocument();
+  });
+
   it.each(["opportunities", "awards"])("shows unavailable rather than zero when the %s read fails", async (source) => {
     const query = source === "opportunities" ? fundingOpportunitiesOrderMock : fundingAwardsOrderMock;
     query.mockResolvedValue({ data: null, count: null, error: { message: "read denied" } });

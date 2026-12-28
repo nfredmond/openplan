@@ -79,6 +79,7 @@ export function FundingOpportunityCreator({
   projects,
   defaultProgramId,
   defaultProjectId,
+  compact = false,
   title = "New funding opportunity",
   description = "Record active and upcoming grant or formula opportunities and their linked projects and programs.",
 }: {
@@ -87,6 +88,7 @@ export function FundingOpportunityCreator({
   defaultProgramId?: string | null;
   defaultProjectId?: string | null;
   title?: string;
+  compact?: boolean;
   description?: string;
 }) {
   const router = useRouter();
@@ -317,19 +319,8 @@ export function FundingOpportunityCreator({
     },
   });
 
-  return (
-    <article className="module-section-surface">
-      <div className="module-section-header">
-        <div className="module-section-heading">
-          <h2 className="module-section-title">{title}</h2>
-          <p className="module-section-description">{description}</p>
-        </div>
-        <span className="flex h-11 w-11 items-center justify-center rounded-[0.5rem] bg-emerald-500/12 text-emerald-700 dark:text-emerald-300">
-          <CalendarPlus2 className="h-5 w-5" />
-        </span>
-      </div>
-
-      <div className="mt-5 flex flex-wrap items-center gap-3">
+  const controls = (
+    <>
         <Button
           type="button"
           onClick={() => {
@@ -349,9 +340,23 @@ export function FundingOpportunityCreator({
             {message}
           </p>
         ) : null}
-      </div>
-
       <GuidedFlow flow={flow} />
+    </>
+  );
+  if (compact) return <div className="flex flex-wrap items-center gap-3">{controls}</div>;
+
+  return (
+    <article className="module-section-surface">
+      <div className="module-section-header">
+        <div className="module-section-heading">
+          <h2 className="module-section-title">{title}</h2>
+          <p className="module-section-description">{description}</p>
+        </div>
+        <span className="flex h-11 w-11 items-center justify-center rounded-[0.5rem] bg-emerald-500/12 text-emerald-700 dark:text-emerald-300">
+          <CalendarPlus2 className="h-5 w-5" />
+        </span>
+      </div>
+      <div className="mt-5 flex flex-wrap items-center gap-3">{controls}</div>
     </article>
   );
 }

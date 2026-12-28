@@ -29,6 +29,7 @@ type NormalizedOpportunity = FundingOpportunityRow & {
 };
 
 export function GrantsOpportunityRegistrySection({
+  creator,
   filteredOpportunities,
   opportunitiesCount,
   selectedStatus,
@@ -48,6 +49,7 @@ export function GrantsOpportunityRegistrySection({
   timeZone,
   recordedAwardOpportunityIds,
 }: {
+  creator?: ReactNode;
   filteredOpportunities: NormalizedOpportunity[];
   opportunitiesCount: number;
   selectedStatus: StatusFilter;
@@ -83,6 +85,7 @@ export function GrantsOpportunityRegistrySection({
             </p>
           </div>
         </div>
+        {creator}
         <span className="module-inline-item">
           <Sparkles className="h-3.5 w-3.5" />
           <strong>{filteredOpportunities.length}</strong> shown

@@ -2,6 +2,7 @@ import { loadReportPacketFreshness, packetEvidenceUnavailable } from "@/lib/repo
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import { redirect } from "next/navigation";
 import { GrantsFundingNeedEditorSection } from "@/components/grants/grants-funding-need-editor-section";
+import { FundingOpportunityCreator } from "@/components/programs/funding-opportunity-creator";
 import { GrantsOpportunityCreatorSection } from "@/components/grants/grants-opportunity-creator-section";
 import { GrantsOpportunityRegistrySection } from "@/components/grants/grants-opportunity-registry-section";
 import { loadWorkspaceCalendar, todayIn } from "@/lib/time/workspace-calendar";
@@ -831,6 +832,9 @@ export default async function GrantsPage({
 
       <PageTabPanel tabKey="opportunities" active={activeTab === "opportunities"} className="grid gap-6">
           <GrantsOpportunityRegistrySection
+            creator={canWritePrograms ? (
+              <FundingOpportunityCreator compact programs={programOptions} projects={projectOptions} />
+            ) : null}
             filteredOpportunities={filteredOpportunities}
             opportunitiesCount={opportunities.length}
             selectedStatus={selectedStatus}
