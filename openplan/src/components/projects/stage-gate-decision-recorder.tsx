@@ -8,6 +8,7 @@ import { useInlineFormFocus } from "@/components/projects/use-inline-form-focus"
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
+import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 
 /**
  * Record a PASS or HOLD against one gate.
@@ -46,6 +47,7 @@ export type StageGateRunOption = {
   id: string;
   title: string;
   status?: string | null;
+  /** The day it was made, already on the workspace's calendar. */
   createdAt?: string | null;
 };
 
@@ -60,10 +62,8 @@ export type StageGateRunOptions = Partial<Record<Exclude<RunCitationKind, "none"
 function runOptionLabel(option: StageGateRunOption): string {
   const parts = [option.title || option.id];
   if (option.status) parts.push(option.status);
-  if (option.createdAt) {
-    const parsed = new Date(option.createdAt);
-    if (!Number.isNaN(parsed.getTime())) parts.push(parsed.toLocaleDateString("en-US"));
-  }
+  const createdOn = formatWorkDeadlineDate(option.createdAt);
+  if (createdOn) parts.push(createdOn);
   // The short id tail lets a planner match the choice against a run id they
   // have in hand (a report citation, a colleague's note) without pasting it.
   parts.push(option.id.slice(0, 8));

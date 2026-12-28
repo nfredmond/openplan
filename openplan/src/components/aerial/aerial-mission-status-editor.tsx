@@ -18,6 +18,7 @@ export function AerialMissionStatusEditor({
   const router = useRouter();
   const [status, setStatus] = useState<AerialMissionStatus>(currentStatus);
   const [isPending, startTransition] = useTransition();
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function handleChange(next: AerialMissionStatus) {
@@ -26,6 +27,7 @@ export function AerialMissionStatusEditor({
 
     const previous = status;
     setStatus(next);
+    setSaving(true);
 
     try {
       const response = await fetch(`/api/aerial/missions/${missionId}`, {
@@ -33,25 +35,31 @@ export function AerialMissionStatusEditor({
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ status: next }),
       });
-      const payload = (await response.json()) as { error?: string };
-      if (!response.ok) throw new Error(payload.error || "Update failed");
+      if (!response.ok) {
+        const payload = (await response.json().catch(() => ({}))) as { error?: string };
+        setStatus(previous);
+        setError(payload.error ? `Status not changed: ${payload.error}` : "Status not changed. Try again.");
+        return;
+      }
       startTransition(() => router.refresh());
     } catch {
       setStatus(previous);
-      setError("Failed to update status");
+      setError("Status not changed. Could not reach the server. Try again.");
+    } finally {
+      setSaving(false);
     }
   }
 
   return (
     <div className="flex flex-col gap-1">
       <div className="flex items-center gap-2">
-        <StatusBadge tone={isPending ? "neutral" : aerialMissionStatusTone(status)}>
+        <StatusBadge tone={saving || isPending ? "neutral" : aerialMissionStatusTone(status)}>
           {formatAerialMissionStatusLabel(status)}
         </StatusBadge>
         <select
           className="h-6 rounded-[0.25rem] border border-border/60 bg-background px-1.5 text-label text-muted-foreground outline-none focus-visible:border-primary/50 focus-visible:ring-2 focus-visible:ring-primary/20"
           value={status}
-          disabled={isPending}
+          disabled={saving || isPending}
           onChange={(e) => handleChange(e.target.value as AerialMissionStatus)}
           aria-label="Update mission status"
         >
@@ -60,7 +68,7 @@ export function AerialMissionStatusEditor({
           ))}
         </select>
       </div>
-      {error ? <p className="text-label text-destructive">{error}</p> : null}
+      {error ? <p role="alert" className="text-label text-destructive">{error}</p> : null}
     </div>
   );
 }

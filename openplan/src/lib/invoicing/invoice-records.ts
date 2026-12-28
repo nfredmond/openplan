@@ -1,6 +1,21 @@
 import { managedInvoiceTotals, type ManagedInvoice, type ManagedInvoiceTotals } from "@/lib/grants/award-handoff";
 import { isDeadlinePast } from "@/lib/work/deadlines";
 
+export const BILLING_BASIS_OPTIONS = [
+  { value: "time_and_materials", label: "Time and materials" },
+  { value: "lump_sum", label: "Lump sum" },
+  { value: "cost_plus", label: "Cost plus" },
+  { value: "milestone", label: "Milestone" },
+  { value: "progress_payment", label: "Progress payment" },
+];
+
+export const SUPPORTING_DOCS_OPTIONS = [
+  { value: "pending", label: "Pending" },
+  { value: "partial", label: "Partial" },
+  { value: "complete", label: "Complete" },
+  { value: "accepted", label: "Accepted" },
+];
+
 export const BILLING_INVOICE_STATUSES = [
   "draft",
   "internal_review",

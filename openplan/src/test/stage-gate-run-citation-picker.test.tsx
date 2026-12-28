@@ -209,7 +209,7 @@ describe("pasting an id stays available", () => {
 describe("the board threads the run lists through to the recorder", () => {
   it("a run passed to the board is offered — and submitted — by the recorder inside it", async () => {
     render(
-      <ProjectStageGateBoard
+      <ProjectStageGateBoard timeZone="UTC"
         stageGateSummary={buildProjectStageGateSummary([], { templateId: "ca_stage_gates_v0_1" })}
         workspaceId={WORKSPACE_ID}
         projectId={PROJECT_ID}

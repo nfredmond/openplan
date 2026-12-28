@@ -366,6 +366,7 @@ describe("the edit control on the project page's five lists", () => {
           issues={[ISSUE]}
           decisions={[]}
           meetings={[]}
+          calendar={calendar ?? { timeZone: "UTC", source: "utc_fallback" }}
           assigneeRoster={{ ok: true, members: [] }}
         />
       </>

@@ -6,11 +6,11 @@ import {
   ClipboardList,
   Database,
   FileStack,
-  FolderKanban,
   MessagesSquare,
 } from "lucide-react";
 import { FundingOpportunityCreator } from "@/components/programs/funding-opportunity-creator";
 import { ProgramDetailControls } from "@/components/programs/program-detail-controls";
+import { ProgramProjectList } from "@/components/programs/program-project-list";
 import { ReportPacketCommandQueue } from "@/components/reports/report-packet-command-queue";
 import { MetaItem, MetaList } from "@/components/ui/meta-item";
 import { PageTabNav } from "@/components/ui/page-tab-nav";
@@ -18,7 +18,10 @@ import { PageTabPanel } from "@/components/ui/page-tab-panel";
 import { RecordHubHeader } from "@/components/ui/record-hub-header";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { EmptyState, StateBlock } from "@/components/ui/state-block";
+import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import { createClient } from "@/lib/supabase/server";
+import { formatDeadline } from "@/lib/grants/page-helpers";
+import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { ProgramCycleMetadataCard, ProgramReadinessCard } from "./_components/program-overview-cards";
 import { resolvePageTab, unreadableLanes, type PageTabDefinition } from "@/lib/ui/page-tabs";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
@@ -34,7 +37,6 @@ import {
   fundingOpportunityDecisionTone,
   fundingOpportunityStatusTone,
   programStatusTone,
-  titleizeProgramValue,
 } from "@/lib/programs/catalog";
 import {
   buildModelWorkspaceSummary,
@@ -54,6 +56,9 @@ import {
 } from "@/lib/reports/catalog";
 import { PACKET_FRESHNESS_LABELS } from "@/lib/reports/packet-labels";
 import { formatMoney } from "@/lib/money/format";
+import { readLinkedRecords } from "@/lib/programs/links";
+import { readProgramProjectRows } from "@/lib/programs/project-list-read";
+import { readEveryPageAsResult } from "@/lib/supabase/paged-read";
 import { CAMPAIGN_ITEM_STATUS_COLUMNS, readEveryCampaignItem } from "@/lib/engagement/campaign-item-reads";
 import { isUuid } from "@/lib/uuid";
 import { loadProgramRowForRequest } from "./_components/program-row-for-request";
@@ -236,6 +241,18 @@ export default async function ProgramDetailPage({
     notFound();
   }
 
+  // The controls are hidden from a role the server would refuse. A failed read
+  // hides them too, and is named at the top of the page.
+  const membershipResult = await supabase
+    .from("workspace_members")
+    .select("role")
+    .eq("workspace_id", program.workspace_id)
+    .eq("user_id", user.id)
+    .maybeSingle();
+  const canEdit =
+    !reads.check("your role in this workspace", membershipResult) &&
+    canAccessWorkspaceAction("programs.write", membershipResult.data?.role);
+
   // The work program is offered on an Overall Work Program, and on any other
   // program that already holds work program records (an uploaded source, a
   // saved version or a reporting period), so none of those becomes unreachable.
@@ -257,13 +274,20 @@ export default async function ProgramDetailPage({
     workProgramRecordsUnreadable ||
     workProgramRecordResults.some((result) => (result.data ?? []).length > 0);
 
-  const [projectsResult, primaryProjectResult, linksResult, projectPlansResult, projectReportsResult, projectCampaignsResult, fundingOpportunitiesResult] =
+  const [projectsResult, primaryProjectResult, linksResult, projectPlansResult, projectReportsResult, projectCampaignsResult, fundingOpportunitiesResult, calendar] =
     await Promise.all([
-      supabase
-        .from("projects")
-        .select("id, name, status, delivery_phase, updated_at")
-        .eq("workspace_id", program.workspace_id)
-        .order("updated_at", { ascending: false }),
+      // Paged: a single read stops at PostgREST's 1,000-row cap with no error.
+      readEveryPageAsResult<{ id: string; name: string }>(
+        (from, to) =>
+          supabase
+            .from("projects")
+            .select("id, name")
+            .eq("workspace_id", program.workspace_id)
+            .order("updated_at", { ascending: false })
+            .order("id", { ascending: true })
+            .range(from, to),
+        "The project list read stopped before its last page."
+      ),
       program.project_id
         ? supabase
             .from("projects")
@@ -300,6 +324,8 @@ export default async function ProgramDetailPage({
         )
         .eq("program_id", program.id)
         .order("updated_at", { ascending: false }),
+      // An opportunity's dates are shown on the workspace's clock, as on Grants.
+      loadWorkspaceCalendar(supabase, program.workspace_id),
     ]);
 
   const selectableProjectsUnreadable = reads.check("selectable projects", projectsResult);
@@ -340,30 +366,30 @@ export default async function ProgramDetailPage({
         .select("id, title")
         .eq("workspace_id", program.workspace_id)
         .order("updated_at", { ascending: false }),
-      planLinkIds.length
-        ? supabase
-            .from("plans")
-            .select("id, project_id, title, plan_type, status, summary, geography_label, horizon_year, updated_at")
-            .in("id", planLinkIds)
-        : Promise.resolve({ data: [], error: null }),
-      reportLinkIds.length
-        ? supabase
-            .from("reports")
-            .select("id, project_id, title, report_type, status, summary, generated_at, latest_artifact_kind, updated_at")
-            .in("id", reportLinkIds)
-        : Promise.resolve({ data: [], error: null }),
-      campaignLinkIds.length
-        ? supabase
-            .from("engagement_campaigns")
-            .select("id, project_id, title, summary, status, engagement_type, updated_at")
-            .in("id", campaignLinkIds)
-        : Promise.resolve({ data: [], error: null }),
-      projectLinkIds.length
-        ? supabase
-            .from("projects")
-            .select("id, workspace_id, name, summary, status, plan_type, delivery_phase, updated_at")
-            .in("id", projectLinkIds)
-        : Promise.resolve({ data: [], error: null }),
+      readLinkedRecords(planLinkIds, (ids) =>
+        supabase
+          .from("plans")
+          .select("id, project_id, title, plan_type, status, summary, geography_label, horizon_year, updated_at")
+          .in("id", ids)
+      ),
+      readLinkedRecords(reportLinkIds, (ids) =>
+        supabase
+          .from("reports")
+          .select("id, project_id, title, report_type, status, summary, generated_at, latest_artifact_kind, updated_at")
+          .in("id", ids)
+      ),
+      readLinkedRecords(campaignLinkIds, (ids) =>
+        supabase
+          .from("engagement_campaigns")
+          .select("id, project_id, title, summary, status, engagement_type, updated_at")
+          .in("id", ids)
+      ),
+      readLinkedRecords(projectLinkIds, (ids) =>
+        supabase
+          .from("projects")
+          .select("id, workspace_id, name, summary, status, plan_type, delivery_phase, updated_at")
+          .in("id", ids)
+      ),
     ]);
 
   const selectablePlansUnreadable = reads.check("selectable plans", allPlansResult);
@@ -387,7 +413,7 @@ export default async function ProgramDetailPage({
     ])
   );
 
-  const [engagementItemsResult, reportArtifactsResult] = await Promise.all([
+  const [engagementItemsResult, reportArtifactsResult, projectListResult] = await Promise.all([
     // Paged: a single read stops at PostgREST's 1,000-row cap with no error.
     readEveryCampaignItem<{ campaign_id: string; status: string | null }>(
       supabase,
@@ -401,10 +427,12 @@ export default async function ProgramDetailPage({
           .in("report_id", reportIds)
           .order("generated_at", { ascending: false })
       : Promise.resolve({ data: [], error: null }),
+    readProgramProjectRows(supabase, program),
   ]);
 
   const engagementItemsUnreadable = reads.check("engagement items", engagementItemsResult);
   const reportArtifactsUnreadable = reads.check("stored report artifacts", reportArtifactsResult);
+  const projectListUnreadable = reads.check("the project list", projectListResult);
 
   // A section is untrustworthy if ANY read feeding it failed — including the
   // link set, because a program's records arrive through two doors (the primary
@@ -764,7 +792,7 @@ export default async function ProgramDetailPage({
       key: "linked",
       label: "Linked work",
       unreadable: unreadableLanes([
-        ["projects", linkedProjectsUnreadable],
+        ["projects", projectListUnreadable],
         ["plans", linkedPlansUnreadable],
         ["supporting models", supportingModelsUnreadable],
         ["supporting model link sets", supportingModelLinksUnreadable],
@@ -777,7 +805,9 @@ export default async function ProgramDetailPage({
     {
       key: "edit",
       label: "Edit program",
+      anchors: ["program-projects"],
       unreadable: unreadableLanes([
+        ["linked records", linksUnreadable],
         ["project choices", selectableProjectsUnreadable],
         ["plan choices", selectablePlansUnreadable],
         ["report choices", selectableReportsUnreadable],
@@ -785,7 +815,8 @@ export default async function ProgramDetailPage({
       ]),
     },
   ];
-  const activeTab = resolvePageTab(programTabs, resolvedSearchParams.tab, "overview");
+  const offeredTabs = programTabs.filter((tab) => tab.key !== "edit" || canEdit);
+  const activeTab = resolvePageTab(offeredTabs, resolvedSearchParams.tab, "overview");
 
   return (
     <section className="module-page space-y-6">
@@ -815,7 +846,7 @@ export default async function ProgramDetailPage({
       ) : null}
 
       <PageTabNav
-        tabs={programTabs}
+        tabs={offeredTabs}
         activeKey={activeTab}
         basePath={`/programs/${program.id}`}
         searchParams={resolvedSearchParams}
@@ -972,12 +1003,12 @@ export default async function ProgramDetailPage({
                             </p>
                             <MetaList>
                               <MetaItem>Agency {opportunity.agency_name || "Not set"}</MetaItem>
-                              <MetaItem>Owner {opportunity.owner_label || "Unassigned"}</MetaItem>
-                              <MetaItem>Cadence {opportunity.cadence_label || "Not set"}</MetaItem>
+                              <MetaItem>Lead contact {opportunity.owner_label || "Not set"}</MetaItem>
+                              <MetaItem>Application frequency {opportunity.cadence_label || "Not set"}</MetaItem>
                               <MetaItem>Likely {formatMoney(opportunity.expected_award_amount, { precision: "whole", absent: "Not set" })}</MetaItem>
-                              <MetaItem>Opens {formatProgramDateTime(opportunity.opens_at)}</MetaItem>
-                              <MetaItem>Closes {formatProgramDateTime(opportunity.closes_at)}</MetaItem>
-                              <MetaItem>Decision {formatProgramDateTime(opportunity.decision_due_at)}</MetaItem>
+                              <MetaItem>Opens {formatDeadline(opportunity.opens_at, "opens", calendar.timeZone)}</MetaItem>
+                              <MetaItem>Closes {formatDeadline(opportunity.closes_at, "closes", calendar.timeZone)}</MetaItem>
+                              <MetaItem>Decision due {formatDeadline(opportunity.decision_due_at, "decision", calendar.timeZone)}</MetaItem>
                               {opportunity.project?.name ? <MetaItem>Project {opportunity.project.name}</MetaItem> : null}
                             </MetaList>
                           </div>
@@ -1005,40 +1036,7 @@ export default async function ProgramDetailPage({
             </div>
 
             <div className="mt-5 space-y-5">
-              <div>
-                <div className="mb-3 flex items-center gap-2">
-                  <FolderKanban className="h-4 w-4 text-muted-foreground" />
-                  <h3 className="text-sm font-semibold text-muted-foreground">Projects</h3>
-                </div>
-                {linkedProjectsUnreadable ? (
-                  <SectionReadFailure title="Project links unavailable" noun="linked project records" />
-                ) : linkedProjects.length === 0 ? (
-                  <EmptyState title="No linked projects" description="Attach a primary or related project to anchor the package." />
-                ) : (
-                  <div className="space-y-3">
-                    {linkedProjects.map((project) => (
-                      <Link key={project.id} href={`/projects/${project.id}`} className="module-record-row is-interactive group block">
-                        <div className="module-record-head">
-                          <div className="module-record-main">
-                            <div className="module-record-kicker">
-                              <span className="module-record-chip"><span>Type</span><strong>{titleizeProgramValue(project.plan_type)}</strong></span>
-                              <span className="module-record-chip"><span>Phase</span><strong>{titleizeProgramValue(project.delivery_phase)}</strong></span>
-                            </div>
-                            <div className="space-y-1.5">
-                              <h4 className="module-record-title text-[1.02rem] transition group-hover:text-primary">
-                                {project.name ?? "Unknown project"}
-                              </h4>
-                              <p className="module-record-summary line-clamp-2">
-                                {project.summary || "No summary on file for this project record."}
-                              </p>
-                            </div>
-                          </div>
-                        </div>
-                      </Link>
-                    ))}
-                  </div>
-                )}
-              </div>
+              <ProgramProjectList programId={program.id} rows={projectListResult.data} canEdit={canEdit} />
 
               <div>
                 <div className="mb-3 flex items-center gap-2">
@@ -1276,21 +1274,27 @@ export default async function ProgramDetailPage({
         </div>
       </PageTabPanel>
 
-      <PageTabPanel tabKey="edit" active={activeTab === "edit"}>
-        <ProgramDetailControls
-          program={program}
-          projects={(projectsResult.data ?? []) as Array<{ id: string; name: string }>}
-          plans={(allPlansResult.data ?? []) as Array<{ id: string; title: string }>}
-          reports={(allReportsResult.data ?? []) as Array<{ id: string; title: string }>}
-          engagementCampaigns={(allCampaignsResult.data ?? []) as Array<{ id: string; title: string }>}
-          selectedLinks={{
-            plans: planLinkIds,
-            reports: reportLinkIds,
-            engagementCampaigns: campaignLinkIds,
-            relatedProjects: projectLinkIds,
-          }}
-        />
-      </PageTabPanel>
+      {canEdit ? (
+        <PageTabPanel tabKey="edit" active={activeTab === "edit"}>
+          <ProgramDetailControls
+            // The form keeps its choices between reloads, so choices left empty by a failed read must not survive it.
+            key={linksUnreadable ? "links-unreadable" : "links-read"}
+            program={program}
+            projects={projectsResult.data ?? []}
+            projectsUnreadable={selectableProjectsUnreadable}
+            plans={(allPlansResult.data ?? []) as Array<{ id: string; title: string }>}
+            reports={(allReportsResult.data ?? []) as Array<{ id: string; title: string }>}
+            engagementCampaigns={(allCampaignsResult.data ?? []) as Array<{ id: string; title: string }>}
+            selectedLinks={{
+              plans: planLinkIds,
+              reports: reportLinkIds,
+              engagementCampaigns: campaignLinkIds,
+              relatedProjects: projectLinkIds,
+            }}
+            linksUnreadable={linksUnreadable}
+          />
+        </PageTabPanel>
+      ) : null}
     </section>
   );
 }
