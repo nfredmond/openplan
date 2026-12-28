@@ -58,8 +58,8 @@ const invoicesOrderMock = vi.fn(async () => exactCountResult(await invoicesLimit
 const invoicesEqMock = vi.fn(() => ({ order: invoicesOrderMock }));
 const invoicesSelectMock = vi.fn((_columns: string) => ({ eq: invoicesEqMock }));
 
-const milestonesInMock = vi.fn(async () => ({ data: [], error: null }));
-const milestonesSelectMock = vi.fn(() => ({ in: milestonesInMock }));
+const milestonesInMock = vi.fn(async () => ({ data: [] as Array<Record<string, unknown>>, error: null }));
+const milestonesSelectMock = vi.fn((_columns: string) => ({ in: milestonesInMock }));
 
 const submittalsInMock = vi.fn(async () => ({ data: [], error: null }));
 const submittalsSelectMock = vi.fn(() => ({ in: submittalsInMock }));
@@ -291,6 +291,16 @@ describe("the reimbursement lane does not render a failed read as an answer", ()
       screen.getAllByText(/permission denied for table "funding_awards"/i).length
     ).toBeGreaterThan(0);
   });
+  it.each([[null, "scheduled"], ["2026-04-10", "complete"]])("says an award obligated on %s has its obligation milestone %s", async (obligatedOn, said) => {
+    milestonesInMock.mockResolvedValueOnce({
+      data: [{ funding_award_id: "award-1", milestone_type: "obligation", status: "scheduled", funding_awards: { obligated_on: obligatedOn } }],
+      error: null,
+    });
+    await renderLane();
+    expect(screen.getAllByText(new RegExp(`Obligation milestone ${said}`)).length).toBeGreaterThan(0);
+    expect(milestonesSelectMock.mock.calls[0][0]).toContain("funding_awards(obligated_on)");
+  });
+
   it("discloses an incomplete fulfillment read without calling it an empty schedule", async () => {
     fulfillmentInMock.mockResolvedValueOnce({ data: [], count: 1, error: null });
     await renderLane();

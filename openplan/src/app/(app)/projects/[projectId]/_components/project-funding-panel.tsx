@@ -334,7 +334,7 @@ export function ProjectFundingPanel({
             <div className="module-summary-card">
               <p className="module-summary-label">Likely pursued</p>
               <p className="module-summary-value text-base leading-tight">{fmtCurrency(likelyFundingAmount)}</p>
-              <p className="module-summary-detail">Expected from opportunities marked pursue, with no award yet.</p>
+              <p className="module-summary-detail">Pursued calls with no award yet.</p>
             </div>
             <div className="module-summary-card">
               <p className="module-summary-label">Still unfunded</p>
@@ -661,8 +661,10 @@ export function ProjectFundingPanel({
             </div>
             <div className="module-summary-card">
               <p className="module-summary-label">Likely dollars</p>
-              <p className="module-summary-value text-base leading-tight">{fmtCurrency(pursuedFundingAmount)}</p>
-              <p className="module-summary-detail">Pursued calls with no award yet.</p>
+              <p className="module-summary-value text-base leading-tight">{fundingAwardsReadFailed ? "Unknown" : fmtCurrency(pursuedFundingAmount)}</p>
+              <p className="module-summary-detail">
+                {fundingAwardsReadFailed ? "The awards for these calls could not be read." : "Pursued calls with no award yet."}
+              </p>
             </div>
             <div className="module-summary-card">
               <p className="module-summary-label">Skip</p>

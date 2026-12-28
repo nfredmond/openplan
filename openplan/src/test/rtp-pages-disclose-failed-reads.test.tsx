@@ -124,6 +124,7 @@ const CYCLE_ROW = {
 vi.mock("@/components/ui/page-tab-panel", () => import("@/test/helpers/open-tab-only"));
 
 vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),
   notFound: () => notFoundMock(),
   redirect: () => redirectMock(),
 }));
@@ -180,18 +181,6 @@ vi.mock("@/components/rtp/rtp-public-share-controls", () => ({
 }));
 vi.mock("@/components/rtp/rtp-cycle-creator", () => ({
   RtpCycleCreator: () => <div data-testid="rtp-cycle-creator" />,
-}));
-vi.mock("@/components/rtp/rtp-registry-packet-bulk-generate-actions", () => ({
-  RtpRegistryPacketBulkGenerateActions: () => <div data-testid="rtp-bulk-generate" />,
-}));
-vi.mock("@/components/rtp/rtp-registry-packet-bulk-refresh-actions", () => ({
-  RtpRegistryPacketBulkRefreshActions: () => <div data-testid="rtp-bulk-refresh" />,
-}));
-vi.mock("@/components/rtp/rtp-registry-packet-bulk-actions", () => ({
-  RtpRegistryPacketBulkActions: () => <div data-testid="rtp-bulk-actions" />,
-}));
-vi.mock("@/components/rtp/rtp-registry-packet-queue-command-board", () => ({
-  RtpRegistryPacketQueueCommandBoard: () => <div data-testid="rtp-queue-command-board" />,
 }));
 vi.mock("@/components/rtp/rtp-registry-packet-row-action", () => ({
   RtpRegistryPacketRowAction: () => <div data-testid="rtp-packet-row-action" />,
@@ -802,6 +791,8 @@ describe("the RTP registry discloses a failed cycle read", () => {
     expect(
       screen.getByText(/No cycle is listed below because the query failed, not because this workspace has none/i)
     ).toBeInTheDocument();
+    expect(screen.queryByText("No regional plans yet")).not.toBeInTheDocument();
+    expect(screen.queryByText("No current plans")).not.toBeInTheDocument();
   });
 
   /**
@@ -830,7 +821,7 @@ describe("the RTP registry discloses a failed cycle read", () => {
 
     expect(screen.queryByText("RTP cycle list unavailable")).not.toBeInTheDocument();
     expect(screen.queryByText("Partial registry data unavailable")).not.toBeInTheDocument();
-    expect(screen.getByText("No plan cycles yet")).toBeInTheDocument();
+    expect(screen.getByText("No regional plans yet")).toBeInTheDocument();
   });
 });
 
@@ -941,7 +932,7 @@ describe.each(FUNDING_READERS)("$name funding read disclosure and completeness",
     expect(screen.queryByText(failureTitle)).not.toBeInTheDocument();
     expect(screen.queryByText("Funding records unavailable")).not.toBeInTheDocument();
     const projections = {
-      funding_awards: "project_id, awarded_amount, match_amount, risk_flag, obligation_due_at, id, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at, funding_opportunity_id",
+      funding_awards: "project_id, awarded_amount, match_amount, risk_flag, obligation_due_at, obligated_on, id, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at, funding_opportunity_id",
       funding_opportunities: "id, project_id, decision_state, opportunity_status, expected_award_amount, has_source_backed_issuance",
       billing_invoice_records: "project_id, funding_award_id, status, amount, retention_percent, retention_amount, net_amount, due_date, award_handoff_revision_id, currency_code, handoff_applicable_revision_id",
     };

@@ -21,13 +21,14 @@ describe("the project list's URL", () => {
   });
 
   it("writes a link that reads back as the same view, and leaves defaults out", () => {
-    expect(projectListHref({})).toBe("/projects");
-    expect(projectListHref({ sort: "attention", page: 1, q: "", status: null })).toBe("/projects");
+    expect(projectListHref({})).toBe("/projects#project-list");
+    expect(projectListHref({ sort: "attention", page: 1, q: "", status: null })).toBe("/projects#project-list");
     const href = projectListHref({ q: "Main St & 5th", status: "on_hold", sort: "due", page: 2 });
-    expect(href).toBe("/projects?status=on_hold&q=Main+St+%26+5th&sort=due&page=2");
+    expect(href).toBe("/projects?status=on_hold&q=Main+St+%26+5th&sort=due&page=2#project-list");
     expect(parseProjectListQuery(Object.fromEntries(new URL(href, "http://x").searchParams))).toEqual({
       q: "Main St & 5th", status: "on_hold", sort: "due", page: 2,
     });
+    expect(projectListHref({ page: 2 }, "project-results")).toBe("/projects?page=2#project-results");
   });
 });
 

@@ -21,8 +21,8 @@
  * does not need and no entry ever carries one — `downloadHref` is always the
  * owning module's download ROUTE, which re-verifies scope on dereference.
  * (`report_artifacts.storage_path` is selected ONLY to distinguish "bytes
- * exist" from "no artifact was stored"; inline HTML is checked too. Neither
- * the path nor the HTML content is returned in library entries.)
+ * exist" from "no artifact was stored"; inline HTML is checked too, by a
+ * filter that never reads it. The path is not returned in library entries.)
  */
 
 import type { AerialArtifactCustodyState } from "@/lib/aerial/artifact-custody";
@@ -66,6 +66,11 @@ export type DocumentLibrarySource = {
   hasBytes: boolean;
   /** Whether this source can ever contribute citable (groundable) entries. Knowledge Base only. */
   groundable: boolean;
+  /**
+   * A row that may hold its file inside a jsonb column. The reader asks which of
+   * those rows hold a non-empty string there and sets `has_inline_content`.
+   */
+  inlineContent?: { path: string; mayHold: (row: Record<string, unknown>) => boolean };
   toEntry: (row: Record<string, unknown>) => DocumentLibraryEntry;
 };
 
@@ -165,19 +170,22 @@ const reportArtifactsSource: DocumentLibrarySource = {
   readLabel: "report files",
   table: "report_artifacts",
   select:
-    "id, report_id, artifact_kind, storage_path, inline_html:metadata_json->htmlContent, generated_at, reports!inner(workspace_id, project_id, title)",
+    "id, report_id, artifact_kind, storage_path, generated_at, reports!inner(workspace_id, project_id, title)",
   workspaceFilterColumn: "reports.workspace_id",
   projectFilterColumn: "reports.project_id",
   orderColumn: "generated_at",
   hasBytes: true,
   groundable: false,
+  // The report producer also retains HTML inline, without a Storage path.
+  // Match the download route's content test; metadata alone is not PDF bytes.
+  inlineContent: {
+    path: "metadata_json->htmlContent",
+    mayHold: (row) => row.artifact_kind === "html" && asString(row.storage_path) === null,
+  },
   toEntry: (row) => {
     const report = embedded(row.reports);
     const kind = asString(row.artifact_kind) ?? "pdf";
-    // The report producer also retains HTML inline, without a Storage path.
-    // Match the download route's content test; metadata alone is not PDF bytes.
-    const hasBytes = asString(row.storage_path) !== null ||
-      (kind === "html" && asString(row.inline_html) !== null);
+    const hasBytes = asString(row.storage_path) !== null || row.has_inline_content === true;
     return {
       sourceId: "report_artifacts",
       id: String(row.id),

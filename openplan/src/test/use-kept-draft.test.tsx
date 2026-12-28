@@ -1,9 +1,15 @@
 import { act, renderHook } from "@testing-library/react";
+import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { keptDraftStorageKey, useKeptDrafts } from "@/lib/ui/use-kept-draft";
+import { useKeptSectionText } from "@/components/grants/use-kept-section-text";
+import { useKeptDraft } from "@/lib/ui/use-kept-draft";
 
-const KEY = keptDraftStorageKey("user-a", "application-section", "record-1");
+// The shared hook, seen through the application sections that keep several
+// texts at once. The chapter form's use of it is in rtp-chapter-controls.test.tsx.
+const KEY = "openplan-application-sections:user-a:record-1";
+const open = (viewerId: string | null = "user-a", recordId = "record-1") =>
+  renderHook(() => useKeptSectionText(viewerId, recordId));
 const typed = { text: "Typed", basis: null, fromDraftId: null };
 
 afterEach(() => {
@@ -11,33 +17,30 @@ afterEach(() => {
   window.sessionStorage.clear();
 });
 
-describe("useKeptDrafts", () => {
+describe("useKeptSectionText", () => {
   it("copies unsaved text to this tab and reads it back on the next mount", () => {
-    const first = renderHook(() => useKeptDrafts(KEY));
+    const first = open();
     act(() => first.result.current.keep("field-1", typed));
     expect(first.result.current.drafts).toEqual({ "field-1": typed });
     expect(first.result.current.onDevice).toBe(true);
     first.unmount();
 
-    const second = renderHook(() => useKeptDrafts(KEY));
+    const second = open();
     expect(second.result.current.drafts).toEqual({ "field-1": typed });
   });
 
   it("keys the copy by person and record", () => {
-    const mine = renderHook(() => useKeptDrafts(KEY));
+    const mine = open();
     act(() => mine.result.current.keep("field-1", typed));
     mine.unmount();
 
-    expect(keptDraftStorageKey("user-b", "application-section", "record-1")).not.toBe(KEY);
-    expect(keptDraftStorageKey("user-a", "application-section", "record-2")).not.toBe(KEY);
-    const theirs = renderHook(() =>
-      useKeptDrafts(keptDraftStorageKey("user-b", "application-section", "record-1"))
-    );
+    expect(open("user-a", "record-2").result.current.drafts).toEqual({});
+    const theirs = open("user-b");
     expect(theirs.result.current.drafts).toEqual({});
   });
 
   it("removes the copy once the last unsaved text is saved or discarded", () => {
-    const hook = renderHook(() => useKeptDrafts(KEY));
+    const hook = open();
     act(() => hook.result.current.keep("field-1", typed));
     act(() => hook.result.current.keep("field-2", { ...typed, text: "Second" }));
     act(() => hook.result.current.discard("field-1"));
@@ -49,7 +52,7 @@ describe("useKeptDrafts", () => {
   });
 
   it("after a save, discards only the text that was sent", () => {
-    const hook = renderHook(() => useKeptDrafts(KEY));
+    const hook = open();
     act(() => hook.result.current.keep("field-1", { ...typed, text: "Typed, and more since" }));
     act(() => hook.result.current.discard("field-1", "Typed"));
     expect(hook.result.current.drafts).toEqual({ "field-1": { ...typed, text: "Typed, and more since" } });
@@ -61,14 +64,14 @@ describe("useKeptDrafts", () => {
     vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
       throw new DOMException("full", "QuotaExceededError");
     });
-    const hook = renderHook(() => useKeptDrafts(KEY));
+    const hook = open();
     act(() => hook.result.current.keep("field-1", typed));
     expect(hook.result.current.drafts).toEqual({ "field-1": typed });
     expect(hook.result.current.onDevice).toBe(false);
   });
 
   it("keeps text in memory only when there is no person to key it by", () => {
-    const hook = renderHook(() => useKeptDrafts(null));
+    const hook = open(null);
     act(() => hook.result.current.keep("field-1", typed));
     expect(hook.result.current.drafts).toEqual({ "field-1": typed });
     expect(hook.result.current.onDevice).toBe(false);
@@ -77,12 +80,12 @@ describe("useKeptDrafts", () => {
 
   it("starts empty when the stored copy cannot be read", () => {
     window.sessionStorage.setItem(KEY, "{not json");
-    const hook = renderHook(() => useKeptDrafts(KEY));
+    const hook = open();
     expect(hook.result.current.drafts).toEqual({});
   });
 
   it("asks before the page is left only while text is unsaved", () => {
-    const hook = renderHook(() => useKeptDrafts(KEY));
+    const hook = open();
     const leave = () => {
       const event = new Event("beforeunload", { cancelable: true });
       window.dispatchEvent(event);
@@ -93,5 +96,34 @@ describe("useKeptDrafts", () => {
     expect(leave()).toBe(true);
     act(() => hook.result.current.discard("field-1"));
     expect(leave()).toBe(false);
+  });
+});
+
+describe("useKeptDraft", () => {
+  it("never removes or replaces a kept copy before reading it", () => {
+    window.sessionStorage.setItem(KEY, JSON.stringify("Kept"));
+    const removed = vi.spyOn(Storage.prototype, "removeItem");
+    const restore = vi.fn();
+    renderHook(() => useKeptDraft(KEY, "Typed first", restore));
+    expect(restore).toHaveBeenCalledWith("Kept");
+
+    window.sessionStorage.setItem(KEY, JSON.stringify("Kept"));
+    renderHook(() => {
+      const [draft, setDraft] = useState<unknown>(null);
+      useKeptDraft(KEY, draft, setDraft);
+    });
+    expect(removed).not.toHaveBeenCalled();
+    expect(window.sessionStorage.getItem(KEY)).toBe(JSON.stringify("Kept"));
+  });
+
+  it("does not carry one person's text over when the key changes", () => {
+    const hook = renderHook(({ viewerId }) => useKeptSectionText(viewerId, "record-1"), {
+      initialProps: { viewerId: "user-a" },
+    });
+    act(() => hook.result.current.keep("field-1", typed));
+    hook.rerender({ viewerId: "user-b" });
+    expect(hook.result.current.drafts).toEqual({});
+    expect(window.sessionStorage.getItem("openplan-application-sections:user-b:record-1")).toBeNull();
+    expect(JSON.parse(window.sessionStorage.getItem(KEY) ?? "{}")).toEqual({ "field-1": typed });
   });
 });

@@ -339,7 +339,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
     linkedProjectIds.length
       ? supabase
           .from("funding_awards")
-          .select("project_id, awarded_amount, match_amount, risk_flag, obligation_due_at, id, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at, funding_opportunity_id",{count:"exact"})
+          .select("project_id, awarded_amount, match_amount, risk_flag, obligation_due_at, obligated_on, id, latest_handoff_revision_id, current_handoff_revision_id, currency_code, has_source_backed_issuance, spending_status, closure_basis, closure_released_amount, closed_at, reopened_at, funding_opportunity_id",{count:"exact"})
           .in("project_id", linkedProjectIds)
       : Promise.resolve({ data: [], error: null }),
     linkedProjectIds.length
@@ -1042,7 +1042,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
                     <div className="rounded-[0.5rem] border border-border/70 bg-muted/25 px-4 py-3">
                       <h4 className="min-w-0 break-words [overflow-wrap:anywhere] text-label font-semibold text-muted-foreground">Chapter status</h4>
                       <p className="mt-2 text-sm text-muted-foreground">
-                        {chapter.summary?.trim() || "No chapter summary yet. This shell is ready for chapter-level narrative, evidence, and comment threading."}
+                        {chapter.summary?.trim() || "No summary yet."}
                       </p>
                     </div>
 
@@ -1056,9 +1056,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
                           }}
                         />
                       ) : (
-                        <p className="mt-2 text-sm text-muted-foreground">
-                          No draft chapter content yet. Start writing the actual RTP section text here.
-                        </p>
+                        <p className="mt-2 text-sm text-muted-foreground">No text yet.</p>
                       )}
                     </div>
 
@@ -1085,15 +1083,17 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
                     {String(chapter.id).startsWith("template-") ? null : (
                       <RtpChapterControls
                         rtpCycleId={cycle.id}
+                        userId={user.id}
                         chapter={{
                           id: chapter.id,
                           title: chapter.title,
                           status: chapter.status,
-                        guidance: chapter.guidance,
-                        summary: chapter.summary,
-                        contentMarkdown: chapter.content_markdown,
-                      }}
-                    />
+                          guidance: chapter.guidance,
+                          summary: chapter.summary,
+                          contentMarkdown: chapter.content_markdown,
+                          updatedAt: chapter.updated_at,
+                        }}
+                      />
                     )}
                   </article>
                 );

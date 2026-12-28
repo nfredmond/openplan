@@ -344,6 +344,7 @@ describe("GrantsPage", () => {
   beforeEach(() => {
     packetEvidencePatch.mockReset();
     vi.clearAllMocks();
+    draftResult.mockReset().mockResolvedValue({ data: null, error: null });
 
     authGetUserMock.mockResolvedValue({
       data: {
@@ -943,7 +944,7 @@ describe("GrantsPage", () => {
       else db.projects = db.projects.filter((row) => row.id !== projectId);
     });
     await renderPage();
-    expect(packetProjectionMock).toHaveBeenCalledWith(expect.stringContaining("report_artifacts!report_id(id, generated_at, metadata_json)"), expect.anything());
+    expect(packetProjectionMock).toHaveBeenCalledWith(expect.stringContaining("report_artifacts!report_id(id, generated_at, sourceContext:metadata_json->sourceContext::text"), expect.anything());
     expect(screen.getAllByText(state === "changed" ? "Refresh recommended" : "Modeling evidence unassessed").length).toBeGreaterThan(0);
     const opportunity = document.querySelector("#funding-opportunity-opp-1");
     expect(opportunity?.textContent).toContain(state === "changed" ? "Refresh recommended" : "Modeling evidence unassessed");
@@ -990,7 +991,7 @@ describe("GrantsPage", () => {
     });
     await renderPage();
     expect(packetProjectionMock).toHaveBeenCalledWith(
-      expect.stringContaining("report_artifacts!report_id(id, generated_at, metadata_json)"), expect.anything()
+      expect.stringContaining("report_artifacts!report_id(id, generated_at, sourceContext:metadata_json->sourceContext::text"), expect.anything()
     );
     const titles = Array.from(document.querySelectorAll('[id^="funding-opportunity-"] .module-record-title'))
       .map((node) => node.textContent);

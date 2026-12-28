@@ -2,6 +2,8 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
+import { Download } from "lucide-react";
+import { downloadGeojson, downloadText } from "@/lib/export/download";
 import {
   describeHighInjuryNetworkCoverage,
   describeHighInjuryNetworkLocation,
@@ -14,6 +16,11 @@ import {
   type HighInjuryNetwork,
   type HighInjuryNetworkSegment,
 } from "@/lib/safety/high-injury-network";
+import {
+  buildHighInjuryNetworkCsv,
+  buildHighInjuryNetworkGeoJson,
+  highInjuryNetworkFilename,
+} from "@/lib/safety/high-injury-network-export";
 import {
   COUNTERMEASURE_CRASH_TYPE_LABELS,
   countermeasureListStatus,
@@ -53,6 +60,8 @@ type Props = {
    * on screen beside this panel's total, one line says why the two differ.
    */
   filteredKsiTotal?: number | null;
+  /** Retrieval from the source stopped at its record cap, so the files say so. */
+  retrievalTruncated?: boolean;
   /** The shared serious-injury statement for these crashes. */
   seriousInjuryStatement?: string | null;
   showOnMap: boolean;
@@ -159,6 +168,7 @@ export function HighInjuryNetworkPanel({
   network,
   sourceLabel,
   areaScope = null,
+  retrievalTruncated = false,
   filteredKsiTotal = null,
   seriousInjuryStatement = null,
   showOnMap,
@@ -233,6 +243,10 @@ export function HighInjuryNetworkPanel({
   const itemWord = network.method === "road_segments"
     ? (attachedCount === 1 ? "segment" : "segments")
     : (attachedCount === 1 ? "square" : "squares");
+
+  const exportInput = () => ({
+    network, sourceLabel, areaScope, retrievalTruncated, generatedAt: new Date().toISOString(),
+  });
 
   const toggle = (segmentId: string, countermeasureId: string) => {
     setSaveState({ kind: "idle" });
@@ -406,6 +420,31 @@ export function HighInjuryNetworkPanel({
             })}
           </tbody>
         </table>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => downloadText(
+              buildHighInjuryNetworkCsv(exportInput()),
+              highInjuryNetworkFilename(network.years, "csv"),
+              "text/csv;charset=utf-8",
+            )}
+            className="inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs"
+          >
+            <Download className="h-3.5 w-3.5" aria-hidden="true" />
+            Network table (CSV)
+          </button>
+          <button
+            type="button"
+            onClick={() => downloadGeojson(
+              buildHighInjuryNetworkGeoJson(exportInput()),
+              highInjuryNetworkFilename(network.years, "geojson"),
+            )}
+            className="inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs"
+          >
+            <Download className="h-3.5 w-3.5" aria-hidden="true" />
+            Network map layer (GeoJSON)
+          </button>
+        </div>
         </>
       )}
 

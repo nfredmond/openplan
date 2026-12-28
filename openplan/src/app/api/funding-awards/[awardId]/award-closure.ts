@@ -57,6 +57,7 @@ export type CloseableFundingAward = {
   spending_status: string | null;
   /** Selected by `CLOSEABLE_FUNDING_AWARD_COLUMNS`; other readers may not ask for it. */
   obligation_due_at?: string | null;
+  obligated_on?: string | null;
   /**
    * Optional in the type even though the schema's coherence CHECK guarantees it
    * is set on every closed award, because whether it ARRIVES depends on the

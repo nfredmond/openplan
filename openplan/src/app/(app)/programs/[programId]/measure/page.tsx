@@ -406,18 +406,26 @@ export default async function MeasureFundPage({ params }: PageProps) {
           currencyCode={currencyCode}
           ledger={receiptLedgerResult.ledger}
           canWrite={canWrite}
-          periods={receiptLedgerResult.ledger.lines.map((line) => ({
-            id: line.periodId ?? "",
-            periodLabel: line.periodLabel,
-            fiscalYearLabel: line.fiscalYearLabel,
-            periodStart: line.periodStart,
-            periodEnd: line.periodEnd,
-            receivedAmount: line.receivedAmount,
-            forecastAmount: line.forecastAmount,
-            varianceAmount: line.varianceAmount,
-            allocationRowCount: allocationRowCountByPeriod.get(line.periodId ?? "") ?? 0,
-            allocation: allocationForPeriod(line.periodId ?? ""),
-          }))}
+          periods={receiptLedgerResult.ledger.lines.map((line) => {
+            // The ledger keeps only whether a source was noted. The edit form
+            // needs the words, so they come from the period row itself.
+            const row = periodsById.get(line.periodId ?? "");
+            return {
+              id: line.periodId ?? "",
+              periodLabel: line.periodLabel,
+              fiscalYearLabel: line.fiscalYearLabel,
+              periodStart: line.periodStart,
+              periodEnd: line.periodEnd,
+              receivedAmount: line.receivedAmount,
+              receivedOn: line.receivedOn,
+              receiptSourceNote: row?.receipt_source_note?.trim() || null,
+              forecastAmount: line.forecastAmount,
+              forecastBasisNote: row?.forecast_basis_note?.trim() || null,
+              varianceAmount: line.varianceAmount,
+              allocationRowCount: allocationRowCountByPeriod.get(line.periodId ?? "") ?? 0,
+              allocation: allocationForPeriod(line.periodId ?? ""),
+            };
+          })}
         />
       ) : (
         <StateBlock

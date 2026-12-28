@@ -19,7 +19,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
-import { keptDraftStorageKey, useKeptDrafts, type KeptDraft } from "@/lib/ui/use-kept-draft";
+import { useKeptSectionText, type KeptSectionText } from "@/components/grants/use-kept-section-text";
 import { NarrativeGroundingSummaryLine } from "@/components/grants/narrative-grounding-line";
 import { renderChapterMarkdownToHtml } from "@/lib/markdown/render";
 import { stripFactCitationTokens } from "@/lib/grants/narrative-grounding";
@@ -197,9 +197,7 @@ export function FundingOpportunityApplicationWorkspace({
 }) {
   // Typed section text lives here, not in the section, so opening another
   // section or closing the box never loses it.
-  const keptText = useKeptDrafts(
-    viewerId ? keptDraftStorageKey(viewerId, "application-section", opportunityId) : null
-  );
+  const keptText = useKeptSectionText(viewerId, opportunityId);
   const { confirm, confirmDialog } = useConfirmDialog();
   const [isOpen, setIsOpen] = useState(false);
   const [hasLoaded, setHasLoaded] = useState(false);
@@ -986,9 +984,9 @@ function SectionRowView({
   ) => Promise<{ ok: boolean; status: number; payload: Record<string, unknown> }>;
   onDelete: () => void;
   /** Text typed for this section and not saved yet. */
-  keptText: KeptDraft | null;
+  keptText: KeptSectionText | null;
   keptOnDevice: boolean;
-  onKeepText: (draft: KeptDraft) => void;
+  onKeepText: (draft: KeptSectionText) => void;
   /** With `ifText`, discards only when the kept text still equals it. */
   onDiscardText: (ifText?: string) => void;
   onDraftStored: (draft: ApplicationSectionDraftView) => void;
@@ -1083,9 +1081,9 @@ function SectionDetailView({
   ) => Promise<{ ok: boolean; status: number; payload: Record<string, unknown> }>;
   onDelete: () => void;
   /** Text typed for this section and not saved yet. */
-  keptText: KeptDraft | null;
+  keptText: KeptSectionText | null;
   keptOnDevice: boolean;
-  onKeepText: (draft: KeptDraft) => void;
+  onKeepText: (draft: KeptSectionText) => void;
   /** With `ifText`, discards only when the kept text still equals it. */
   onDiscardText: (ifText?: string) => void;
   onDraftStored: (draft: ApplicationSectionDraftView) => void;

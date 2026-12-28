@@ -6,6 +6,7 @@ import Link from "next/link";
 import { CartographicSurfaceWide } from "@/components/cartographic/cartographic-surface-wide";
 import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-membership-required";
 import { ProjectRecordComposer } from "@/components/projects/project-record-composer";
+import { ProjectBudgetEditor } from "@/components/projects/project-budget-editor";
 import { ProjectEstimatedCostEditor } from "@/components/projects/project-estimated-cost-editor";
 import { buildStageGateRunOptions, type StageGateEvidenceRunRow } from "./_components/_helpers";
 import { summarizeBillingInvoiceRecords } from "@/lib/invoicing/invoice-records";
@@ -42,7 +43,7 @@ import { collectUnlessPending, laneOutcome, laneRows, looksLikePendingSchema } f
 import { countedReadWithheldReason, loadObligationCompletedOnByAwardId } from "./_components/_funding-reads";
 import { loadEngagementCampaignsCoveringProject } from "@/lib/engagement/campaign-projects";
 import { compareDateValues, invoicePriority, latestKnownDate, milestonePriority, submittalPriority } from "./_components/_ordering";
-import { isDeadlinePast } from "@/lib/work/deadlines";
+import { isDeadlinePast, submittalHolder } from "@/lib/work/deadlines";
 import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
 import { loadWorkspaceCalendar, verifiedWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { loadProjectAssigneeRoster } from "@/lib/projects/assignee-roster";
@@ -61,6 +62,7 @@ import {
   type ProjectRecordLaneSupabaseLike,
 } from "./_components/_record-lanes";
 import { ProjectUnreadableNotice } from "./_components/project-unreadable-notice";
+import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { ProjectBudgetPanel } from "./_components/project-budget-panel";
 import { ProjectFundingPanel } from "./_components/project-funding-panel";
 import { ProjectDeliveryBoard } from "./_components/project-delivery-board";
@@ -151,7 +153,7 @@ export default async function ProjectDetailPage({
   // restricts this SELECT to workspaces the caller is a member of, so a
   // non-member gets no row and falls through to notFound() below. There is no
   // separate "must equal my CURRENT workspace" check — that older gate stranded
-  // every project outside the newest-first current workspace (all of a
+  // every project outside the current workspace (all of a
   // multi-workspace member's other projects, and every project created before
   // the workspace-per-project fork was removed). Access = membership of the
   // project's own workspace, which RLS enforces; the page scopes every
@@ -415,6 +417,7 @@ export default async function ProjectDetailPage({
     submittals,
     submittalsPending: projectSubmittalsPending,
     submittalsReadFailed: projectSubmittalsReadFailed,
+    truncated: scheduleTruncated,
   } = await loadProjectScheduleLanes(
     supabase as unknown as ProjectRecordLaneSupabaseLike,
     project.id,
@@ -443,9 +446,8 @@ export default async function ProjectDetailPage({
       .filter((summary): summary is DeliverableBudgetSummary & { deliverableId: string } => Boolean(summary.deliverableId))
       .map((summary) => [summary.deliverableId, summary])
   );
-  // The board and timeline keep their original six-row recency window; the
-  // budget snapshot above deliberately sees the full deliverable list.
-  const deliverables = budgetInputs.deliverables.slice(0, 6);
+  // The board lists every deliverable and the timeline takes its own window.
+  const deliverables = budgetInputs.deliverables;
   const deliverableReadState = projectDeliverableReadState(budgetInputs);
 
   // WHO IS ON THIS TEAM, so an assignee id on a deliverable, milestone,
@@ -472,6 +474,7 @@ export default async function ProjectDetailPage({
     issuesReadFailed,
     decisionsReadFailed,
     meetingsReadFailed,
+    truncated: recordTruncated,
   } = await loadProjectRecordLanes(
     supabase as unknown as ProjectRecordLaneSupabaseLike,
     project.id,
@@ -720,7 +723,7 @@ export default async function ProjectDetailPage({
     ) ?? null;
   const firstOverdueSubmittal =
     prioritizedSubmittals.find(
-      (submittal) => submittal.status !== "accepted" && isDeadlinePast(submittal.due_date, now)
+      (submittal) => submittalHolder(submittal.status) === "ours" && isDeadlinePast(submittal.due_date, now)
     ) ?? null;
   const firstOverdueInvoice =
     prioritizedProjectInvoices.find(
@@ -1230,6 +1233,7 @@ export default async function ProjectDetailPage({
             deliverableReadState,
             openRiskCount,
             openIssueCount,
+            countsTruncated: { ...scheduleTruncated, ...recordTruncated },
             kbDocumentCount: documentsLane.kbCount,
             reportRecordCount,
             reportListReadState: projectReportsPending ? "pending" : projectReportLane.failed ? "unreadable" : "readable",
@@ -1290,6 +1294,8 @@ export default async function ProjectDetailPage({
             submittals={submittals}
             submittalsReadFailed={projectSubmittalsReadFailed}
             prioritizedSubmittals={prioritizedSubmittals}
+            truncated={scheduleTruncated}
+            calendar={await loadWorkspaceCalendar(supabase, project.workspace_id)}
             invoicesReadFailed={projectInvoicesReadFailed}
             deliverables={deliverables}
             deliverableReadState={deliverableReadState}
@@ -1349,6 +1355,7 @@ export default async function ProjectDetailPage({
             totalsWithheldReason={projectInvoiceTotalsWithheldReason}
           />
 
+          <ProjectBudgetEditor projectId={project.id} currentBudget={projectBudgetSnapshot.statedBudget} canWrite={!budgetInputsUnavailable && canAccessWorkspaceAction("plans.write", projectRole)} />
           <ProjectBudgetPanel
             projectId={project.id}
             snapshot={projectBudgetSnapshot}
@@ -1405,6 +1412,7 @@ export default async function ProjectDetailPage({
             issuesReadFailed={issuesReadFailed}
             decisionsReadFailed={decisionsReadFailed}
             meetingsReadFailed={meetingsReadFailed}
+            truncated={recordTruncated}
             assigneeRoster={assigneeRoster}
           />
 

@@ -68,7 +68,7 @@ function award(matchAmount: string, matchPosture: string) {
   };
 }
 
-function renderPanel({ need, matchAmount = "50000.00", matchPosture = "partial" }: { need: number | null; matchAmount?: string; matchPosture?: string }) {
+function renderPanel({ need, matchAmount = "50000.00", matchPosture = "partial", awardsReadFailed = false }: { need: number | null; matchAmount?: string; matchPosture?: string; awardsReadFailed?: boolean }) {
   const awards = [award(matchAmount, matchPosture)];
   const profile = need === null ? null : { funding_need_amount: need, local_match_need_amount: 0, notes: null };
   const summary = buildProjectFundingStackSummary(profile as Loose, awards as Loose, [], []);
@@ -80,6 +80,7 @@ function renderPanel({ need, matchAmount = "50000.00", matchPosture = "partial" 
       projectFundingProfile={profile as Loose}
       projectFundingProfilePending={false}
       fundingAwardsPending={false}
+      fundingAwardsReadFailed={awardsReadFailed}
       fundingOpportunitiesPending={false}
       fundingAwards={awards as Loose}
       fundingOpportunities={[]}
@@ -94,7 +95,7 @@ function renderPanel({ need, matchAmount = "50000.00", matchPosture = "partial" 
       pursueFundingCount={0}
       monitorFundingCount={0}
       skipFundingCount={0}
-      pursuedFundingAmount={0}
+      pursuedFundingAmount={75000}
       openFundingCount={0}
       invoiceSummaryByFundingAwardId={new Map([[AWARD_ID, summarizeBillingInvoiceRecords([])]])}
       invoiceRecordsByFundingAwardId={new Map([[AWARD_ID, []]]) as Loose}
@@ -151,5 +152,13 @@ describe("the Funding tab says Not recorded for money nobody entered", () => {
   it("prints a recorded match as its amount", () => {
     renderPanel({ need: null, matchAmount: "50000.00", matchPosture: "partial" });
     expect(awardLine()).toContain("Match $50,000.00");
+  });
+
+  it("gives no likely total when the awards that could already cover those calls did not load", () => {
+    const loaded = renderPanel({ need: 300000 });
+    expect(cardValue("Likely dollars")).toBe("$75,000.00");
+    loaded.unmount();
+    renderPanel({ need: 300000, awardsReadFailed: true });
+    expect(cardValue("Likely dollars")).toBe("Unknown");
   });
 });

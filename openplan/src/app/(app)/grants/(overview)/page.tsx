@@ -843,6 +843,7 @@ export default async function GrantsPage({
             focusedDraftUnavailable={focusedDraftUnavailable}
             projectLinkOptions={canWritePrograms ? projectOptions : null}
             recordedAwardOpportunityIds={fundingAwardOpportunityIds}
+            timeZone={calendar.timeZone}
             viewerId={user.id}
             decisionCommandCallout={
               leadDecisionCommand ? (

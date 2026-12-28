@@ -161,7 +161,7 @@ export default function HelpPage() {
         <p className="mt-3 text-base leading-6 text-muted-foreground">
           A workspace owner or admin adds the key on the{" "}
           <Link
-            href="/workspace#workspace-ai-key"
+            href="/workspace#workspace-integrations"
             className="font-semibold underline underline-offset-4 hover:text-foreground"
           >
             Workspace setup &amp; health page

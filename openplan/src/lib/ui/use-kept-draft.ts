@@ -1,136 +1,76 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 /**
- * Text a person typed and has not saved yet, for one field of a record.
- * `basis` is the saved text the typing started from, so a caller can say when
- * the saved copy changed underneath. `fromDraftId` names the stored draft the
- * typing started from, when it started from one.
- */
-export type KeptDraft = {
-  text: string;
-  basis: string | null;
-  fromDraftId: string | null;
-};
-
-type KeptDrafts = Readonly<Record<string, KeptDraft>>;
-
-/** One key per person and record. A second person on the same computer reads nothing. */
-export function keptDraftStorageKey(userId: string, scope: string, recordId: string): string {
-  return `openplan:kept-draft:${scope}:${userId}:${recordId}`;
-}
-
-function parseKeptDrafts(raw: string | null): Record<string, KeptDraft> {
-  if (!raw) return {};
-  let value: unknown;
-  try {
-    value = JSON.parse(raw);
-  } catch {
-    return {};
-  }
-  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
-  const drafts: Record<string, KeptDraft> = {};
-  for (const [fieldId, entry] of Object.entries(value as Record<string, unknown>)) {
-    if (!entry || typeof entry !== "object") continue;
-    const record = entry as Record<string, unknown>;
-    if (typeof record.text !== "string") continue;
-    drafts[fieldId] = {
-      text: record.text,
-      basis: typeof record.basis === "string" ? record.basis : null,
-      fromDraftId: typeof record.fromDraftId === "string" ? record.fromDraftId : null,
-    };
-  }
-  return drafts;
-}
-
-function readKeptDrafts(storageKey: string | null): Record<string, KeptDraft> {
-  if (!storageKey) return {};
-  try {
-    return parseKeptDrafts(window.sessionStorage.getItem(storageKey));
-  } catch {
-    return {};
-  }
-}
-
-/** False when the browser refused the write (storage full or blocked). */
-function writeKeptDrafts(storageKey: string, drafts: Record<string, KeptDraft>): boolean {
-  try {
-    if (Object.keys(drafts).length === 0) {
-      window.sessionStorage.removeItem(storageKey);
-    } else {
-      window.sessionStorage.setItem(storageKey, JSON.stringify(drafts));
-    }
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/**
- * Keeps unsaved text for the fields of one record, by field id. The text lives
- * in memory so closing and reopening a field never loses it, and is copied to
- * this tab's storage so a reload brings it back. While any text is unsaved the
- * browser asks before the page is left.
+ * Keeps text a person has typed but not saved.
  *
- * Pass `storageKey` null when there is no signed-in person to key it by; the
- * text is then kept in memory only. Typing never fails: when the browser
- * refuses the copy, `onDevice` turns false and the text stays in memory.
+ * While `draft` is not null it is copied to this browser tab's storage and the
+ * browser asks before the tab closes or reloads. Pass null once the work is
+ * saved or discarded and the copy is removed. `restore` gets the kept copy back
+ * on the first visit, which covers a reload and an in-app link that the browser
+ * does not ask about.
+ *
+ * Session storage, not local storage: two tabs on one record keep separate
+ * drafts, and nothing stays on a shared computer after the tab closes. Put the
+ * user id in `key` so a second person signing in on the same tab never sees it,
+ * or pass null when nobody is signed in and the text stays in memory only.
+ *
+ * `restore` receives whatever was stored, or null when there was nothing to
+ * read. Check its shape before using it.
+ *
+ * Returns whether this tab can keep a copy: false without a key, or when the
+ * browser refused the write (storage full or blocked).
  */
-export function useKeptDrafts(storageKey: string | null): {
-  drafts: KeptDrafts;
-  /** True while the unsaved text is also copied to this tab's storage. */
-  onDevice: boolean;
-  keep: (fieldId: string, draft: KeptDraft) => void;
-  /**
-   * Call after a successful save, or when the person discards the text. After
-   * a save, pass the text that was sent as `ifText`: text typed while the save
-   * was on its way was not in it, and stays.
-   */
-  discard: (fieldId: string, ifText?: string) => void;
-} {
-  const [drafts, setDrafts] = useState<Record<string, KeptDraft>>({});
-  const [onDevice, setOnDevice] = useState(storageKey !== null);
-  // The key whose stored copy has been read. Nothing is written before that,
-  // so the first render can never replace stored text with an empty set.
-  const [restoredKey, setRestoredKey] = useState<string | null>(null);
+export function useKeptDraft<T>(key: string | null, draft: T | null, restore: (kept: unknown) => void): boolean {
+  const [refused, setRefused] = useState(false);
+  // The key whose copy has been read. Nothing is written or removed before
+  // that, so the first render can never replace a kept copy.
+  const [readKey, setReadKey] = useState<string | null>(null);
+  const restoreRef = useRef(restore);
+  useEffect(() => {
+    restoreRef.current = restore;
+  });
 
   // Read after mount, not during render, so the server and the browser draw
   // the same first screen.
   useEffect(() => {
-    setDrafts(readKeptDrafts(storageKey));
-    setRestoredKey(storageKey);
-  }, [storageKey]);
+    let kept: unknown = null;
+    try {
+      kept = key === null ? null : JSON.parse(window.sessionStorage.getItem(key) ?? "null");
+    } catch {
+      // Storage is off or the copy is damaged. The saved version is on screen.
+    }
+    restoreRef.current(kept);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- storage can only be read after mount
+    setReadKey(key);
+  }, [key]);
 
+  const text = draft === null ? null : JSON.stringify(draft);
   useEffect(() => {
-    if (!storageKey || restoredKey !== storageKey) return;
-    setOnDevice(writeKeptDrafts(storageKey, drafts));
-  }, [storageKey, restoredKey, drafts]);
+    if (key === null || readKey !== key) return;
+    let written = true;
+    try {
+      if (text === null) window.sessionStorage.removeItem(key);
+      else window.sessionStorage.setItem(key, text);
+    } catch {
+      // The text is still on screen and the leave warning below still applies.
+      written = false;
+    }
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- only the write itself can tell
+    setRefused(!written);
+  }, [key, readKey, text]);
 
-  const hasUnsaved = Object.keys(drafts).length > 0;
+  const unsaved = draft !== null;
   useEffect(() => {
-    if (!hasUnsaved) return;
+    if (!unsaved) return;
     const warn = (event: BeforeUnloadEvent) => {
       event.preventDefault();
       event.returnValue = "";
     };
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [hasUnsaved]);
+  }, [unsaved]);
 
-  const keep = useCallback((fieldId: string, draft: KeptDraft) => {
-    setDrafts((current) => ({ ...current, [fieldId]: draft }));
-  }, []);
-
-  const discard = useCallback((fieldId: string, ifText?: string) => {
-    setDrafts((current) => {
-      if (!(fieldId in current)) return current;
-      if (ifText !== undefined && current[fieldId].text !== ifText) return current;
-      const next = { ...current };
-      delete next[fieldId];
-      return next;
-    });
-  }, []);
-
-  return { drafts, onDevice, keep, discard };
+  return key !== null && !refused;
 }

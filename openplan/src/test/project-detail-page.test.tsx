@@ -8,6 +8,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { isValidElement, type ComponentPropsWithoutRef, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { REPORT_EVIDENCE_CASES } from "./helpers/report-evidence-cases";
+import { stubBrowserTimeZone } from "./helpers/browser-time-zone";
 
 const packetEvidencePatch = vi.fn<(db: Db) => Record<string, string> | void>();
 const packetProjectionMock = vi.fn();
@@ -88,7 +89,13 @@ const projectEqMock = vi.fn(() => ({ single: projectSingleMock, maybeSingle: pro
 const projectSelectMock = vi.fn(() => ({ eq: projectEqMock }));
 
 const workspaceSingleMock = vi.fn();
-const workspaceEqMock = vi.fn(() => ({ single: workspaceSingleMock }));
+// The workspace calendar read (time zone) asks for one row with maybeSingle.
+// Unanswered by default, which the loader treats as UTC.
+const workspaceCalendarMock = vi.fn(async (): Promise<{ data: unknown; error: { message: string } | null }> => ({
+  data: null,
+  error: { message: "Workspace calendar unavailable" },
+}));
+const workspaceEqMock = vi.fn(() => ({ single: workspaceSingleMock, maybeSingle: workspaceCalendarMock }));
 const workspaceSelectMock = vi.fn(() => ({ eq: workspaceEqMock }));
 
 const runsLimitMock = vi.fn();
@@ -707,6 +714,7 @@ import ProjectDetailPage from "@/app/(app)/projects/[projectId]/page";
 import { ProjectOverviewTab } from "@/app/(app)/projects/[projectId]/_components/project-overview-tab";
 import { ProjectDeliveryBoard } from "@/app/(app)/projects/[projectId]/_components/project-delivery-board";
 import { ProjectEstimatedCostEditor } from "@/components/projects/project-estimated-cost-editor";
+import { ProjectBudgetEditor } from "@/components/projects/project-budget-editor";
 import { ProjectFundingPanel } from "@/app/(app)/projects/[projectId]/_components/project-funding-panel";
 import { ProjectMapPresencePanel } from "@/app/(app)/projects/[projectId]/_components/project-map-presence-panel";
 import { ProjectDocumentsPanel } from "@/app/(app)/projects/[projectId]/_components/project-documents-panel";
@@ -1044,6 +1052,7 @@ describe("ProjectDetailPage", () => {
         totalCount: 0,
         overdueCount: 0,
         upcomingCount: 0,
+        withReviewerCount: 0,
         nextDeadline: null,
         items: [],
       },
@@ -1171,6 +1180,7 @@ describe("ProjectDetailPage", () => {
       expect(within(budget).queryByText(/No deliverables recorded yet/)).toBeNull();
       expect(within(budget).queryByRole("combobox")).toBeNull();
       expect(within(budget).queryByText("$0")).toBeNull();
+      expect(screen.queryByLabelText("Budget amount")).toBeNull();
       expect(budgetRpcMock).toHaveBeenCalledWith("project_budget_inputs_v1", { p_project_id: "70000000-0000-4000-8000-000000000001" });
       expect(deliverablesSelectMock).not.toHaveBeenCalled();
     });
@@ -1186,6 +1196,15 @@ describe("ProjectDetailPage", () => {
       expect(within(board).getByRole("link", { name: "Add a deliverable" })).toHaveAttribute("href", "#deliverable-add");
       expect(screen.queryByText(/Deliverables could not be read/)).toBeNull();
     });
+  });
+
+  it("offers the project budget on the Funding tab with the amount already saved", async () => {
+    budgetRpcMock.mockResolvedValueOnce({ data: projectBudgetSnapshotFixture({
+      projects: { data: { budget_amount: "500000.50" }, error: null },
+    }, undefined, "70000000-0000-4000-8000-000000000001"), error: null });
+    await renderPage("funding");
+    expect(screen.getByLabelText("Budget amount")).toHaveValue("500000.5");
+    expect(screen.getByLabelText("Reason for the change")).toBeInTheDocument();
   });
 
   it("threads the saved estimate source through the page and real documents loader", async () => {
@@ -1249,13 +1268,14 @@ describe("ProjectDetailPage", () => {
         identity: overview.canWriteIdentity,
         delivery: pagePropsFor(page, ProjectDeliveryBoard).canWrite,
         cost: pagePropsFor(page, ProjectEstimatedCostEditor).canWrite,
+        budget: pagePropsFor(page, ProjectBudgetEditor).canWrite,
         funding: pagePropsFor(page, ProjectFundingPanel).canWriteAwards,
         map: pagePropsFor(page, ProjectMapPresencePanel).canWrite,
         documents: pagePropsFor(page, ProjectDocumentsPanel).canGenerateEvidenceBundle,
         record: pagePropsFor(page, ProjectRiskAndDecisionLog).canWrite,
       }, "project workspace permission props").toEqual({
         posture: writable, stageGate: writable, identity: writable, delivery: writable,
-        cost: writable, funding: writable, map: writable, documents: writable, record: writable,
+        cost: writable, budget: writable, funding: writable, map: writable, documents: writable, record: writable,
       });
       expect(projectMembershipSelectMock, "membership role projection").toHaveBeenCalledExactlyOnceWith("role");
       expect(projectMembershipWorkspaceEqMock, "project workspace filter").toHaveBeenCalledExactlyOnceWith("workspace_id", "workspace-1");
@@ -1736,7 +1756,7 @@ describe("ProjectDetailPage", () => {
         if (mode !== "complete empty") {
           expect(figure("Needs attention")).toHaveTextContent(/^[12]$/);
           expect(packetProjectionMock).toHaveBeenCalledWith(
-            expect.stringContaining("report_artifacts!report_id(id, generated_at, metadata_json)"),
+            expect.stringContaining("report_artifacts!report_id(id, generated_at, sourceContext:metadata_json->sourceContext::text"),
             expect.objectContaining({ reportIds: expect.arrayContaining(["report-1", "report-2"]) }),
           );
         }
@@ -2045,6 +2065,7 @@ describe("ProjectDetailPage", () => {
       }
       expect(within(reporting).getByText("The recent packets are current")).toBeInTheDocument();
       expect(within(reporting).getByText("Showing 4 most recent of 12")).toBeInTheDocument();
+      expect(within(reporting).getByText("Queued").parentElement).toHaveTextContent("Queued12");
       expect(within(reporting).getByRole("link", { name: "Open reports" })).toHaveAttribute(
         "href", "/reports?projectId=70000000-0000-4000-8000-000000000001"
       );
@@ -2272,7 +2293,7 @@ describe("ProjectDetailPage", () => {
         : /jurisdiction assessment could not be checked against current inputs/i).length).toBeGreaterThan(0);
     }
     expect(projectSelectMock).toHaveBeenCalledWith(expect.stringContaining("jurisdiction_context"));
-    expect(packetProjectionMock).toHaveBeenCalledWith(expect.stringContaining("report_artifacts!report_id(id, generated_at, metadata_json)"), expect.objectContaining({ projectId: "70000000-0000-4000-8000-000000000001", reportIds: expect.arrayContaining(["report-1", "report-2"]) }));
+    expect(packetProjectionMock).toHaveBeenCalledWith(expect.stringContaining("report_artifacts!report_id(id, generated_at, sourceContext:metadata_json->sourceContext::text"), expect.objectContaining({ projectId: "70000000-0000-4000-8000-000000000001", reportIds: expect.arrayContaining(["report-1", "report-2"]) }));
     expect(screen.getAllByText(/Blocked gate: G02/i).length).toBeGreaterThan(0);
     expect(screen.getAllByText(baseline === "current" ? /1 needs attention/i : /2 need attention/i).length).toBeGreaterThan(0);
   });
@@ -2336,7 +2357,7 @@ describe("ProjectDetailPage", () => {
     expect(within(boardPacketCard as HTMLElement).queryByText("No packet yet")).not.toBeInTheDocument();
     expect(within(boardPacketCard as HTMLElement).queryByText("Source evidence unassessed")).not.toBeInTheDocument();
     expect(projectSelectMock).toHaveBeenCalledWith(expect.stringContaining("jurisdiction_context"));
-    expect(packetProjectionMock).toHaveBeenCalledWith(expect.stringContaining("report_artifacts!report_id(id, generated_at, metadata_json)"), expect.objectContaining({ projectId: "70000000-0000-4000-8000-000000000001", reportIds: expect.arrayContaining(["report-1", "report-2"]) }));
+    expect(packetProjectionMock).toHaveBeenCalledWith(expect.stringContaining("report_artifacts!report_id(id, generated_at, sourceContext:metadata_json->sourceContext::text"), expect.objectContaining({ projectId: "70000000-0000-4000-8000-000000000001", reportIds: expect.arrayContaining(["report-1", "report-2"]) }));
   });
 
   it("surfaces deliverable budget chips and honest coverage copy", async () => {
@@ -3833,11 +3854,11 @@ describe("ProjectDetailPage", () => {
       notes: null,
       created_at: "2026-09-01T00:00:00.000Z",
     });
-    const submittal = (id: string, title: string, dueDate: string) => ({
+    const submittal = (id: string, title: string, dueDate: string, status = "internal_review") => ({
       id,
       title,
       submittal_type: "design",
-      status: "submitted",
+      status,
       agency_label: null,
       assignee_user_id: null,
       reference_number: null,
@@ -3929,5 +3950,174 @@ describe("ProjectDetailPage", () => {
       expect(screen.getByText("First: INV-DUE-13")).toBeInTheDocument();
       expect(screen.queryByText(/^First: .*14/)).toBeNull();
     });
+
+    it("does not name a sent submittal whose due date has passed", async () => {
+      // The only packet past its date is with the reviewer, so no name is the pick.
+      submittalsLimitMock.mockResolvedValue({
+        data: [
+          submittal("submittal-12", "Sent packet due the 12th", "2026-10-12", "submitted"),
+          submittal("submittal-14", "Design packet due the 14th", "2026-10-14"),
+        ],
+        error: null,
+      });
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(THE_13TH_HAS_ENDED);
+
+      await renderPage("delivery");
+
+      expect(screen.getByText("Overdue submittals")).toBeInTheDocument();
+      expect(screen.getByText("First: Network memo due the 13th")).toBeInTheDocument();
+      expect(screen.queryByText(/^First: .*packet/)).toBeNull();
+    });
+  });
+
+  /**
+   * The lane reads stopped at 8 milestones and 6 risks, and the page cut
+   * deliverables to 6, so the header and board counted a window. These mocks
+   * HONOR `.limit()`: one that ignores it returns every row to a capped read
+   * and cannot see the cap.
+   */
+  describe("every record is counted, not a window of them", () => {
+    const pad = (n: number) => String(n).padStart(2, "0");
+    const milestones = Array.from({ length: 12 }, (_, index) => ({
+      id: `milestone-${index + 1}`,
+      title: index < 9 ? `Finished milestone ${index + 1}` : `Open milestone ${index + 1}`,
+      summary: null,
+      milestone_type: "schedule",
+      phase_code: "initiation",
+      status: index < 9 ? "complete" : "scheduled",
+      owner_label: null,
+      assignee_user_id: null,
+      target_date: index < 9 ? `2026-01-${pad(index + 1)}` : `2099-03-${pad(index + 1)}`,
+      actual_date: null,
+      notes: null,
+      created_at: "2025-12-01T00:00:00.000Z",
+    }));
+    const risks = Array.from({ length: 9 }, (_, index) => ({
+      id: `risk-${index + 1}`,
+      title: `Open risk ${index + 1}`,
+      description: null,
+      severity: "medium",
+      status: "open",
+      mitigation: null,
+      created_at: "2026-06-01T00:00:00.000Z",
+    }));
+    const deliverables = Array.from({ length: 8 }, (_, index) => ({
+      id: `deliverable-${index + 1}`,
+      title: `Deliverable ${index + 1}`,
+      summary: null,
+      owner_label: null,
+      assignee_user_id: null,
+      due_date: null,
+      status: "in_progress",
+      created_at: "2026-03-28T18:00:00.000Z",
+      budget_amount: null,
+      percent_complete: null,
+    }));
+
+    beforeEach(() => {
+      milestonesLimitMock.mockImplementation(async (limit: number) => ({ data: milestones.slice(0, limit), error: null }));
+      risksLimitMock.mockImplementation(async (limit: number) => ({ data: risks.slice(0, limit), error: null }));
+      deliverablesLimitMock.mockResolvedValue({ data: deliverables, error: null });
+    });
+
+    it("counts all 12 milestones and all 9 open risks", async () => {
+      await renderPage();
+
+      // The milestone figures come from the summary builder, which this file
+      // stubs, so what the page hands it is the thing to check.
+      expect(buildProjectControlsSummaryMock.mock.calls.at(-1)?.[0]).toHaveLength(12);
+      const openRisks = screen.getByText("Open risks").closest(".module-summary-card") as HTMLElement;
+      expect(within(openRisks).getByText("9")).toBeInTheDocument();
+    });
+
+    it("puts every milestone and deliverable on the delivery tab, open milestones first", async () => {
+      await renderPage("delivery");
+
+      const milestonePanel = document.getElementById("project-milestones") as HTMLElement;
+      expect(milestonePanel.querySelectorAll(".module-record-row")).toHaveLength(12);
+      for (const id of ["milestone-10", "milestone-11", "milestone-12"]) {
+        expect((document.getElementById(`project-milestone-${id}`) as HTMLElement).closest("details")).toBeNull();
+      }
+      // A My Work link to the last row behind the control has a row to land on.
+      expect(document.getElementById("project-milestone-milestone-9")).not.toBeNull();
+
+      const deliverablePanel = document.getElementById("project-deliverables") as HTMLElement;
+      expect(deliverablePanel.querySelectorAll(".module-record-row")).toHaveLength(8);
+    });
+  });
+
+  // 03:00 UTC on December 24 is December 23 in Honolulu. The board can only say
+  // so if the page hands it the workspace's zone, and two zones tell that apart
+  // from a board that always reads UTC.
+  it.each([
+    ["Pacific/Honolulu", "Sent Dec 23, 2026"],
+    ["Asia/Tokyo", "Sent Dec 24, 2026"],
+  ])("prints a submittal's sent day on the workspace's %s calendar", async (zone, label) => {
+    workspaceCalendarMock.mockResolvedValueOnce({ data: { time_zone: zone, home_country_code: null }, error: null });
+    submittalsLimitMock.mockResolvedValue({
+      data: [
+        {
+          id: "submittal-sent",
+          title: "Authorization packet",
+          submittal_type: "authorization_packet",
+          status: "submitted",
+          agency_label: null,
+          assignee_user_id: null,
+          reference_number: null,
+          due_date: "2026-12-31",
+          submitted_at: "2026-12-24T03:00:00.000Z",
+          review_cycle: 1,
+          notes: null,
+          created_at: "2026-12-01T00:00:00.000Z",
+        },
+      ],
+      error: null,
+    });
+
+    await renderPage("delivery");
+
+    expect(document.getElementById("project-submittal-submittal-sent")).toHaveTextContent(label);
+  });
+
+  // A US workspace has several zones, so until someone saves one its calendar
+  // is UTC, marked as a fallback. At 6 p.m. Pacific on December 24 that is
+  // already December 25. The page has to say the zone is a fallback, or the
+  // "Date sent" prompt offers tomorrow.
+  it("prefills the planner's own day, not UTC's, while the workspace has saved no time zone", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-25T02:00:00Z"));
+    const browserZone = stubBrowserTimeZone("America/Los_Angeles");
+    try {
+      workspaceCalendarMock.mockResolvedValueOnce({ data: { time_zone: null, home_country_code: "US" }, error: null });
+      submittalsLimitMock.mockResolvedValue({
+        data: [
+          {
+            id: "submittal-ready",
+            title: "Authorization packet",
+            submittal_type: "authorization_packet",
+            status: "internal_review",
+            agency_label: null,
+            assignee_user_id: null,
+            reference_number: null,
+            due_date: "2026-12-31",
+            submitted_at: null,
+            review_cycle: 1,
+            notes: null,
+            created_at: "2026-12-01T00:00:00.000Z",
+          },
+        ],
+        error: null,
+      });
+
+      await renderPage("delivery");
+
+      const row = document.getElementById("project-submittal-submittal-ready") as HTMLElement;
+      fireEvent.click(within(row).getByRole("button", { name: "Mark submitted" }));
+      expect(within(row).getByLabelText("Date sent")).toHaveValue("2026-12-24");
+    } finally {
+      browserZone.mockRestore();
+      vi.useRealTimers();
+    }
   });
 });

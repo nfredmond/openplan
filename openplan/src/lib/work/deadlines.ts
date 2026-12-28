@@ -196,13 +196,43 @@ export function milestonePriority(
   return 3;
 }
 
-/** Submittal lanes: overdue, then pending, then accepted. */
+/** Who holds a submittal now: this agency, its reviewer, or nobody (accepted). */
+export type SubmittalHolder = "ours" | "reviewer" | "closed";
+
+/** The `project_submittals.status` CHECK (20260321000033), by who holds the packet. */
+const SUBMITTAL_HOLDER_BY_STATUS: ReadonlyMap<string, SubmittalHolder> = new Map([
+  ["draft", "ours"],
+  ["internal_review", "ours"],
+  ["revise_and_resubmit", "ours"],
+  ["submitted", "reviewer"],
+  ["accepted", "closed"],
+]);
+
+/**
+ * Who a submittal is waiting on.
+ *
+ * A due date is the day the packet must be sent. Once it is sent the packet
+ * is with the reviewer, and a passed due date no longer means this agency is
+ * late. A missing or unknown status is still this agency's, so a record is
+ * never dropped from the overdue count by a status this file has not learned.
+ */
+export function submittalHolder(status: string | null | undefined): SubmittalHolder {
+  return SUBMITTAL_HOLDER_BY_STATUS.get(status ?? "") ?? "ours";
+}
+
+/** The statuses a deadline read leaves out, for a database filter. */
+export const SUBMITTAL_STATUSES_NOT_OURS: readonly string[] = [...SUBMITTAL_HOLDER_BY_STATUS]
+  .filter(([, holder]) => holder !== "ours")
+  .map(([status]) => status);
+
+/** Submittal lanes: overdue to send, then open, then accepted. */
 export function submittalPriority(
   submittal: { status?: string | null; due_date?: string | null },
   now: Date
 ): number {
-  if (submittal.status !== "accepted" && isDeadlinePast(submittal.due_date, now)) return 0;
-  if (submittal.status !== "accepted") return 1;
+  const holder = submittalHolder(submittal.status);
+  if (holder === "ours" && isDeadlinePast(submittal.due_date, now)) return 0;
+  if (holder !== "closed") return 1;
   return 2;
 }
 
@@ -251,5 +281,4 @@ export function formatWorkDeadlineDate(value: string | null | undefined, timeZon
 /** The statuses that take a record out of the queue entirely, per record type. */
 export const CLOSED_DELIVERABLE_STATUS = "complete";
 export const CLOSED_MILESTONE_STATUS = "complete";
-export const CLOSED_SUBMITTAL_STATUS = "accepted";
 export const SETTLED_INVOICE_STATUSES: readonly string[] = ["paid", "rejected"];
