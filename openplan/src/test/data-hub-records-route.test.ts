@@ -348,6 +348,22 @@ describe("POST /api/data-hub/records", () => {
       field: "rowCount",
     });
 
+    // The column is a 32-bit integer. One more than it holds is refused here,
+    // in words, not by the database after the form has closed its checks.
+    const large = await postDataHubRecord(jsonRequest({ ...dataset, rowCount: 2_147_483_648 }));
+    expect(large.status).toBe(400);
+    expect(await large.json()).toEqual({
+      error: "Row count is too large. Use 2,147,483,647 or less.",
+      field: "rowCount",
+    });
+    const written = await postDataHubRecord(
+      jsonRequest({ recordType: "refreshJob", workspaceId: WORKSPACE, jobName: "Big", connectorId: CONNECTOR, recordsWritten: 2_147_483_648 })
+    );
+    expect(await written.json()).toEqual({
+      error: "Rows written is too large. Use 2,147,483,647 or less.",
+      field: "recordsWritten",
+    });
+
     const long = await postDataHubRecord(jsonRequest({ ...dataset, name: "x".repeat(161) }));
     expect(await long.json()).toEqual({
       error: "Dataset name is too long. Use 160 characters or fewer.",

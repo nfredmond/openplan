@@ -11,6 +11,8 @@ import {
   runOrderProblem,
   webAddressProblem,
   wholeCountSentence,
+  countTooLargeSentence,
+  MAX_RECORDED_COUNT,
   RUN_TARGET_PROBLEM,
   WEB_ADDRESS_PROBLEM,
 } from "@/lib/data-sources/record-input";
@@ -69,7 +71,9 @@ function describeRecordIssue(issue: RecordIssue | undefined): { error: string; f
   if (!issue || !label) {
     return { error: "This record could not be read. Reload the page and try again." };
   }
-  if (COUNT_FIELDS.has(field)) return { error: wholeCountSentence(label), field };
+  if (COUNT_FIELDS.has(field)) {
+    return { error: issue.code === "too_big" ? countTooLargeSentence(label) : wholeCountSentence(label), field };
+  }
   if (issue.code === "custom") {
     return { error: issue.message.startsWith("must ") ? `${label} ${issue.message}` : issue.message, field };
   }
@@ -140,7 +144,7 @@ const createRecordSchema = z.discriminatedUnion("recordType", [
     citationText: z.string().trim().max(2000).optional(),
     schemaVersion: z.string().trim().max(80).optional(),
     checksum: z.string().trim().max(160).optional(),
-    rowCount: z.number().int().nonnegative().optional(),
+    rowCount: z.number().int().nonnegative().max(MAX_RECORDED_COUNT).optional(),
     refreshCadence: z.enum(["manual", "daily", "weekly", "monthly", "quarterly", "annual", "ad_hoc"]).optional(),
     lastRefreshedAt: recordedMoment.optional(),
     notes: z.string().trim().max(3000).optional(),
@@ -156,7 +160,7 @@ const createRecordSchema = z.discriminatedUnion("recordType", [
     refreshMode: z.enum(["manual", "scheduled", "pipeline", "analysis_runtime"]).optional(),
     startedAt: recordedMoment.optional(),
     completedAt: recordedMoment.optional(),
-    recordsWritten: z.number().int().nonnegative().optional(),
+    recordsWritten: z.number().int().nonnegative().max(MAX_RECORDED_COUNT).optional(),
     triggeredByLabel: z.string().trim().max(120).optional(),
     errorSummary: z.string().trim().max(2000).optional(),
   }),

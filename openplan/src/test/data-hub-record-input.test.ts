@@ -44,6 +44,14 @@ describe("Data hub record input rules", () => {
     expect(wholeCountProblem("1e3", "Row count")).not.toBeNull();
   });
 
+  it("refuses a count the database column cannot hold, and says it is too large", () => {
+    expect(wholeCountProblem("2147483647", "Row count")).toBeNull();
+    expect(wholeCountProblem("2147483648", "Row count")).toBe("Row count is too large. Use 2,147,483,647 or less.");
+    expect(wholeCountProblem("9".repeat(30), "Rows written")).toBe(
+      "Rows written is too large. Use 2,147,483,647 or less."
+    );
+  });
+
   it("refuses a run that finished before it started, and nothing else", () => {
     expect(runOrderProblem("2026-12-20T16:00:00.000Z", "2026-12-10T16:00:00.000Z")).toBe(RUN_ORDER_PROBLEM);
     expect(runOrderProblem("2026-12-10T16:00:00.000Z", "2026-12-20T16:00:00.000Z")).toBeNull();

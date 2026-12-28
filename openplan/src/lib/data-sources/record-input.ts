@@ -47,11 +47,20 @@ export function wholeCountSentence(label: string): string {
   return `${label} must be a whole number, zero or more.`;
 }
 
-/** Null when a typed count is blank or a whole number of zero or more. */
+/** The largest count a record holds: its database columns are 32-bit integers. */
+export const MAX_RECORDED_COUNT = 2_147_483_647;
+
+/** The sentence for a count larger than a record can hold. */
+export function countTooLargeSentence(label: string): string {
+  return `${label} is too large. Use ${MAX_RECORDED_COUNT.toLocaleString("en-US")} or less.`;
+}
+
+/** Null when a typed count is blank or a whole number from zero to the largest a record holds. */
 export function wholeCountProblem(value: string | null | undefined, label: string): string | null {
   const text = (value ?? "").trim();
   if (!text) return null;
-  return /^\d+$/.test(text) && Number.isSafeInteger(Number(text)) ? null : wholeCountSentence(label);
+  if (!/^\d+$/.test(text)) return wholeCountSentence(label);
+  return Number(text) > MAX_RECORDED_COUNT ? countTooLargeSentence(label) : null;
 }
 
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
