@@ -45,7 +45,6 @@ import {
   getReportNavigationHref,
   getReportPacketActionLabel,
   getReportPacketPriority,
-  getReportPacketWorkStatus,
   matchesReportFreshnessFilter,
   matchesReportPostureFilter,
   normalizeReportFreshnessFilter,
@@ -59,7 +58,7 @@ import {
   type ReportFreshnessFilter,
   type ReportPostureFilter,
 } from "@/lib/reports/catalog";
-import { PACKET_FRESHNESS_LABELS } from "@/lib/reports/packet-labels";
+import { PACKET_FRESHNESS_LABELS, getReportPacketWorkStatus } from "@/lib/reports/packet-labels";
 import {
   describeReportSourceReviewPosture,
   reportRecordsProjectEvidence,

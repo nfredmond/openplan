@@ -337,8 +337,6 @@ export function buildFocusedOpportunityCardHref(opportunityId: string | null | u
   return `/grants?${params.toString()}#funding-opportunity-${opportunityId}`;
 }
 
-export { formatCurrency } from "@/lib/grants/award-currency";
-
 export function titleize(value: string | null | undefined): string {
   if (!value) return "Unknown";
   return value

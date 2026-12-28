@@ -5,13 +5,8 @@ import {
   PACKET_FRESHNESS_DETAIL,
   PACKET_FRESHNESS_LABELS,
   getReportPacketWorkStatus,
-  type ReportPacketWorkStatus,
   type ReportStatusTone,
 } from "@/lib/reports/packet-labels";
-
-// The packet work status lives with the packet labels so a browser component
-// can name a packet's next step without loading this whole catalog.
-export { getReportPacketWorkStatus, type ReportPacketWorkStatus, type ReportStatusTone } from "@/lib/reports/packet-labels";
 import { type ProjectFundingSnapshot } from "@/lib/projects/funding";
 import {
   PROJECT_GEOGRAPHY_SECTION_KEY,

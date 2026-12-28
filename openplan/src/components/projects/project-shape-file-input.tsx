@@ -4,6 +4,7 @@ import { useId, useRef, useState } from "react";
 import { Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CORRIDOR_MAX_VERTICES } from "@/lib/cartographic/corridor-vocabulary";
+import { readSpatialFile } from "@/lib/geo/read-spatial-file";
 
 /**
  * Taking a line or a single position out of a file the planner already has.
@@ -205,9 +206,7 @@ async function readShapeFile(
   fileName: string,
   bytes: Uint8Array
 ): Promise<ShapeFileRead> {
-  // Fetched when a file is chosen, so the project page does not download the file reader to open.
-  const { importSpatialFileAsync } = await import("@/lib/geo/spatial-file-import");
-  const imported = await importSpatialFileAsync({ filename: fileName, bytes, featureCap: null });
+  const imported = await readSpatialFile({ filename: fileName, bytes, featureCap: null });
   if (!imported.ok) return { ok: false, message: imported.message };
 
   const features = imported.featureCollection.features;

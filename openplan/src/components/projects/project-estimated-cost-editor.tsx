@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import type { DocumentLibraryEntry, LinkedDocumentLibraryEntry } from "@/lib/document-library/types";
 import { formatProjectEstimate, projectEstimateDecimal } from "@/lib/projects/estimated-cost";
 import { uploadKnowledgeBaseFile } from "@/lib/knowledge-base/upload-client";
+import { CODE_DID_NOT_LOAD_NEXT_STEP } from "@/lib/ui/code-did-not-load";
 
 type ProjectCostRecord = {
   id: string;
@@ -37,7 +38,9 @@ function currencyFromHeader(header: string): string {
 
 async function parseCsvPreview(text: string): Promise<CsvPreview> {
   // Fetched when a CSV is chosen, so the project page does not download the parser to open.
-  const { parse: parseCsv } = await import("csv-parse/browser/esm/sync");
+  const { parse: parseCsv } = await import("csv-parse/browser/esm/sync").catch(() => {
+    throw new Error(`The CSV reader did not load. ${CODE_DID_NOT_LOAD_NEXT_STEP}`);
+  });
   const parsed = parseCsv(text, {
     bom: true,
     relax_column_count: true,

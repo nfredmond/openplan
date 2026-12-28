@@ -9,7 +9,6 @@ import {
   getReportPacketActionLabel,
   getReportPacketFreshness,
   getReportPacketPriority,
-  getReportPacketWorkStatus,
   getRtpPacketActionButtonLabel,
   matchesReportFreshnessFilter,
   matchesReportPostureFilter,
@@ -20,6 +19,7 @@ import {
   parseStoredEvidenceChainSummary,
   resolveReportPacketSourceUpdatedAt,
 } from "@/lib/reports/catalog";
+import { getReportPacketWorkStatus } from "@/lib/reports/packet-labels";
 import { expectProvenanceLanguageOnly } from "./provenance-language-guards";
 
 it("retains the recorded modeling-only evidence and its claim limit", () => {

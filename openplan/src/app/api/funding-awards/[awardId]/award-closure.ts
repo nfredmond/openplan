@@ -12,7 +12,7 @@ import {
   type BillingInvoiceSummary,
 } from "@/lib/invoicing/invoice-records";
 import { moneyCents, moneyFromCents } from "@/lib/money/optional-amount";
-import { formatCurrency } from "@/lib/grants/page-helpers";
+import { formatCurrency } from "@/lib/grants/award-currency";
 import { rebuildProjectRtpPosture } from "@/lib/projects/rtp-posture-writeback";
 import { loadWorkspaceCalendar, todayIn, todayInWorkspace, timeZoneInputLabel } from "@/lib/time/workspace-calendar";
 import { FUNDING_AWARD_CLOSED_SPENDING_STATUS } from "@/lib/programs/catalog";
