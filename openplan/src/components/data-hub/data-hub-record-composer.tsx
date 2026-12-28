@@ -246,7 +246,16 @@ export function DataHubRecordComposer({
   // or the server's, so the time a planner enters is the time the page shows.
   const timeZone = calendar?.timeZone ?? UTC_TIME_ZONE;
   const zoneLabel = calendar ? timeZoneInputLabel(calendar) : "UTC, workspace calendar unavailable";
-  const hasRunTarget = Boolean(connectors?.length || datasets?.length);
+  // What to say when a run names neither. A list that could not be read is
+  // not an empty one: telling that planner to add a connector invites a
+  // duplicate of one they already have.
+  const unreadLists = [connectors === null ? "connector" : null, datasets === null ? "dataset" : null].filter(Boolean);
+  const runTargetProblem =
+    connectors?.length || datasets?.length
+      ? "Choose a connector or a dataset."
+      : unreadLists.length > 0
+        ? `The ${unreadLists.join(" and ")} ${unreadLists.length === 1 ? "list" : "lists"} could not be read. Reload the page and try again.`
+        : "Add a connector or a dataset first, then log the run.";
 
   async function submitRecord(payload: Record<string, unknown>) {
     const response = await fetch("/api/data-hub/records", {
@@ -852,12 +861,7 @@ export function DataHubRecordComposer({
         check: (values) =>
           values.jobConnectorId || values.jobDatasetId
             ? null
-            : {
-                field: "jobConnectorId",
-                message: hasRunTarget
-                  ? "Choose a connector or a dataset."
-                  : "Add a connector or a dataset first, then log the run.",
-              },
+            : { field: "jobConnectorId", message: runTargetProblem },
         render: (flow) => (
           <>
             <GuidedFlowRow flow={flow} name="jobName" label="Job name">

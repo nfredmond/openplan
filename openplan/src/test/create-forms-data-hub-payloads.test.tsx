@@ -483,6 +483,29 @@ describe("Data Hub composer: the request body survived the move to guided flows"
     expectFieldProblem(/^connector$/i, /Add a connector or a dataset first, then log the run\./);
   });
 
+  it.each([
+    [{ connectors: null, datasets: null }, /The connector and dataset lists could not be read\. Reload the page and try again\./],
+    [{ connectors: null, datasets: [] }, /The connector list could not be read\. Reload the page and try again\./],
+    [{ connectors: [], datasets: null }, /The dataset list could not be read\. Reload the page and try again\./],
+  ])("does not call an unread list an empty workspace (%#)", async (lists, sentence) => {
+    renderComposer(lists);
+    openSheet(/log a refresh run/i, "data-hub-refresh-job");
+    type(/^job name$/i, "Weekly check");
+    next();
+
+    expectFieldProblem(/^connector$/i, sentence);
+    expect(sheet(current).queryByText(/Add a connector or a dataset first/)).toBeNull();
+  });
+
+  it("still asks for a choice when one list could not be read and the other has something", async () => {
+    renderComposer({ connectors: null });
+    openSheet(/log a refresh run/i, "data-hub-refresh-job");
+    type(/^job name$/i, "Weekly check");
+    next();
+
+    expectFieldProblem(/^connector$/i, /Choose a connector or a dataset\./);
+  });
+
   it("refuses a run that finished before it started, and sends it once the times are in order", async () => {
     renderComposer();
     openSheet(/log a refresh run/i, "data-hub-refresh-job");
