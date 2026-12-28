@@ -967,6 +967,7 @@ export default async function ProgramDetailPage({
                   projects={(projectsResult.data ?? []).map((project) => ({ id: project.id, name: project.name }))}
                   defaultProgramId={program.id}
                   defaultProjectId={program.project_id}
+                  calendar={calendar}
                   title="New cycle opportunity"
                   description="Log a specific grant or formula opportunity tied to this program record."
                 />

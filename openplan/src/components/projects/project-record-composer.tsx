@@ -21,6 +21,7 @@ import {
   type GuidedFlowStep,
 } from "@/components/ui/guided-flow";
 import { AssigneePicker } from "@/components/workspaces/assignee-picker";
+import { UTC_TIME_ZONE, instantFromWallClock, timeZoneInputLabel, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 /**
  * The record types this composer can create, in the order it presents them.
@@ -67,6 +68,8 @@ function listRecordTypes(types: readonly ProjectRecordComposerType[]): string {
 
 type ProjectRecordComposerProps = {
   projectId: string;
+  /** The workspace's calendar. Times are entered on its clock, or on UTC without one. */
+  calendar?: WorkspaceCalendar | null;
   /**
    * Required, not optional: the assignee pickers below cannot load a roster
    * without it, and an optional prop the page forgot to pass would render four
@@ -138,10 +141,12 @@ function AssigneeRow({
  *
  * WHAT DID NOT CHANGE. Every field, every option, the same one POST to
  * `/api/projects/[projectId]/records` with byte-identical bodies — including
- * the three date conversions (`new Date(x).toISOString()` for the two
- * datetime-local fields and the submittal's submitted-at), the review cycle's
- * `parseInt(…) || 1`, and the deliverable's two `parseFloat`-or-`undefined`
- * numbers. Blank still means "not answered", not zero.
+ * the review cycle's `parseInt(…) || 1` and the deliverable's two
+ * `parseFloat`-or-`undefined` numbers. Blank still means "not answered", not
+ * zero.
+ *
+ * THE THREE TIMES ARE ON THE WORKSPACE'S CLOCK, AND SAY SO. They were read on
+ * the browser's, while the lists and the edit form show the workspace's.
  *
  * WHAT DID CHANGE, ON PURPOSE. The four titles that carried the browser's
  * `required` attribute are now declared required in the flow's step data. A
@@ -153,8 +158,11 @@ export function ProjectRecordComposer({
   projectId,
   workspaceId,
   recordTypes = PROJECT_RECORD_COMPOSER_TYPES,
+  calendar,
 }: ProjectRecordComposerProps) {
   const router = useRouter();
+  const timeZone = calendar?.timeZone ?? UTC_TIME_ZONE;
+  const zoneLabel = timeZoneInputLabel(calendar);
 
   // Presentation order is this component's, not the caller's: two tabs whose
   // lists were written in different orders would otherwise offer the same
@@ -445,7 +453,7 @@ export function ProjectRecordComposer({
             <GuidedFlowRow flow={flow} name="submittalDueDate" label="Due date">
               <Input type="date" {...flow.text("submittalDueDate")} />
             </GuidedFlowRow>
-            <GuidedFlowRow flow={flow} name="submittalSubmittedAt" label="Submission date">
+            <GuidedFlowRow flow={flow} name="submittalSubmittedAt" label={`Submission date (${zoneLabel})`}>
               <Input type="datetime-local" {...flow.text("submittalSubmittedAt")} />
             </GuidedFlowRow>
           </div>
@@ -487,9 +495,7 @@ export function ProjectRecordComposer({
         assigneeUserId: values.submittalAssignee ?? undefined,
         referenceNumber: values.submittalReferenceNumber,
         dueDate: values.submittalDueDate,
-        submittedAt: values.submittalSubmittedAt
-          ? new Date(values.submittalSubmittedAt).toISOString()
-          : undefined,
+        submittedAt: instantFromWallClock(values.submittalSubmittedAt, timeZone) ?? undefined,
         reviewCycle: Number.parseInt(values.submittalReviewCycle, 10) || 1,
         notes: values.submittalNotes,
       }),
@@ -904,7 +910,7 @@ export function ProjectRecordComposer({
                 <option value="rejected">Rejected</option>
               </select>
             </GuidedFlowRow>
-            <GuidedFlowRow flow={flow} name="decisionAt" label="Decision date">
+            <GuidedFlowRow flow={flow} name="decisionAt" label={`Decision date (${zoneLabel})`}>
               <Input type="datetime-local" {...flow.text("decisionAt")} />
             </GuidedFlowRow>
           </div>
@@ -938,7 +944,7 @@ export function ProjectRecordComposer({
         rationale: values.decisionRationale,
         status: values.decisionStatus,
         impactSummary: values.decisionImpact,
-        decidedAt: values.decisionAt ? new Date(values.decisionAt).toISOString() : undefined,
+        decidedAt: instantFromWallClock(values.decisionAt, timeZone) ?? undefined,
       }),
   });
 
@@ -969,7 +975,7 @@ export function ProjectRecordComposer({
             <Input {...flow.text("meetingTitle")} placeholder="Weekly project sync" />
           </GuidedFlowRow>
           <div className="grid gap-4 sm:grid-cols-2">
-            <GuidedFlowRow flow={flow} name="meetingAt" label="Meeting date and time">
+            <GuidedFlowRow flow={flow} name="meetingAt" label={`Meeting date and time (${zoneLabel})`}>
               <Input type="datetime-local" {...flow.text("meetingAt")} />
             </GuidedFlowRow>
             <GuidedFlowRow flow={flow} name="meetingAttendees" label="Attendees">
@@ -1011,7 +1017,7 @@ export function ProjectRecordComposer({
         recordType: "meeting",
         title: values.meetingTitle,
         notes: values.meetingNotes,
-        meetingAt: values.meetingAt ? new Date(values.meetingAt).toISOString() : undefined,
+        meetingAt: instantFromWallClock(values.meetingAt, timeZone) ?? undefined,
         attendeesSummary: values.meetingAttendees,
       }),
   });

@@ -687,7 +687,7 @@ export default async function ProgramsPage({
             // The id stays on this wrapper, which the page owns, so links to
             // #create-program still land on the button.
             <div id="create-program" className="scroll-mt-24">
-              <ProgramCreator projects={projectsData ?? []} />
+              <ProgramCreator projects={projectsData ?? []} calendar={calendar} />
             </div>
           ) : undefined
         }
@@ -929,6 +929,7 @@ export default async function ProgramsPage({
           <FundingOpportunityCreator
             programs={typedPrograms.map((program) => ({ id: program.id, title: program.title }))}
             projects={(projectsData ?? []).map((project) => ({ id: project.id, name: project.name }))}
+            calendar={calendar}
             title="New funding opportunity"
             description="Keep open and upcoming calls visible, even before you have set up the grant itself."
           />

@@ -10,6 +10,7 @@ import {
   type FundingOpportunityRow,
   formatDateTime,
 } from "@/lib/grants/page-helpers";
+import type { WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 type AwardedOpportunity = FundingOpportunityRow & {
   program: { id: string; title: string; funding_classification: string | null } | null;
@@ -23,7 +24,9 @@ export function GrantsAwardConversionSection({
   awardCommandCallout,
   canRecordClosure = false,
   canLinkProject,
+  calendar,
 }: {
+  calendar?: WorkspaceCalendar | null;
   awardedOpportunitiesMissingRecords: AwardedOpportunity[];
   awardConversionOpportunity: AwardedOpportunity | null;
   activeFocusedOpportunityId: string | null;
@@ -64,6 +67,7 @@ export function GrantsAwardConversionSection({
             defaultProgramId={awardConversionOpportunity.program?.id ?? null}
             defaultTitle={`${awardConversionOpportunity.title} award`}
             canRecordClosure={canRecordClosure}
+            calendar={calendar}
             titleLabel="Record the award"
             description={awardConversionOpportunity.title}
           />

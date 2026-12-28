@@ -87,6 +87,7 @@ import {
 } from "@/lib/rtp/comment-response";
 import { formatMoney, ROUNDED_MONEY_NOTE_RECONCILES_TO_LEDGER } from "@/lib/money/format";
 import { createClient } from "@/lib/supabase/server";
+import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
 import { PageTabNav } from "@/components/ui/page-tab-nav";
 import { PageTabPanel } from "@/components/ui/page-tab-panel";
@@ -193,7 +194,9 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
   // presenting the gaps as findings. See src/lib/ui/read-failures.ts.
   const reads = new ReadFailureLog();
 
-  const [chaptersResult, projectLinksResult, campaignsResult, packetReportsResult, defaultModelingClaimResult] = await Promise.all([
+  const [calendar, chaptersResult, projectLinksResult, campaignsResult, packetReportsResult, defaultModelingClaimResult] = await Promise.all([
+    // The review window is shown and entered on the workspace's clock.
+    loadWorkspaceCalendar(supabase, cycle.workspace_id),
     supabase
       .from("rtp_cycle_chapters")
       .select("id, chapter_key, title, section_type, status, sort_order, required, guidance, summary, content_markdown, updated_at")
@@ -712,6 +715,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
           initialSummary={cycle.summary}
           initialAnchorLatitude={toOptionalNumber(cycle.anchor_latitude)}
           initialAnchorLongitude={toOptionalNumber(cycle.anchor_longitude)}
+          calendar={calendar}
         />
 
         <RtpCyclePhaseControls

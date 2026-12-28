@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/guided-flow";
 import { readTypedAmount } from "@/lib/money/typed-amount";
 import { FUNDING_OPPORTUNITY_STATUS_OPTIONS } from "@/lib/programs/catalog";
+import { UTC_TIME_ZONE, instantFromWallClock, timeZoneInputLabel, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 type ProgramOption = {
   id: string;
@@ -27,12 +28,6 @@ type ProjectOption = {
 };
 
 const selectClassName = "module-select";
-
-function toIsoDateTime(value: string): string | undefined {
-  if (!value) return undefined;
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? undefined : parsed.toISOString();
-}
 
 type OpportunityValues = {
   opportunityTitle: string;
@@ -73,17 +68,24 @@ type OpportunityValues = {
  * `readTypedAmount` and refuses a wrong entry before submitting. Read loosely,
  * "1,000,000" was once saved with no expected award and later as 1, with
  * nothing telling the planner. The payload carries the same reading.
+ *
+ * THE DATES ARE ON THE WORKSPACE'S CLOCK, AND SAY SO. They were read on the
+ * browser's, so a 5 p.m. deadline typed two zones west of the workspace was
+ * saved, and then shown, as 7 p.m.
  */
 export function FundingOpportunityCreator({
   programs,
   projects,
   defaultProgramId,
   defaultProjectId,
+  calendar,
   title = "New funding opportunity",
   description = "Record active and upcoming grant or formula opportunities and their linked projects and programs.",
 }: {
   programs: ProgramOption[];
   projects: ProjectOption[];
+  /** The workspace's calendar. The three dates are entered on its clock, or on UTC without one. */
+  calendar?: WorkspaceCalendar | null;
   defaultProgramId?: string | null;
   defaultProjectId?: string | null;
   title?: string;
@@ -91,6 +93,8 @@ export function FundingOpportunityCreator({
 }) {
   const router = useRouter();
   const [message, setMessage] = useState<string | null>(null);
+  const timeZone = calendar?.timeZone ?? UTC_TIME_ZONE;
+  const zoneLabel = timeZoneInputLabel(calendar);
 
   const steps = useMemo<GuidedFlowStep<OpportunityValues>[]>(
     () => [
@@ -229,15 +233,15 @@ export function FundingOpportunityCreator({
               <Input {...flow.text("cadenceLabel")} placeholder="Annual notice of funding" />
             </GuidedFlowRow>
 
-            <GuidedFlowRow flow={flow} name="opensAt" label="Opens">
+            <GuidedFlowRow flow={flow} name="opensAt" label={`Opens (${zoneLabel})`}>
               <Input {...flow.text("opensAt")} type="datetime-local" />
             </GuidedFlowRow>
 
-            <GuidedFlowRow flow={flow} name="closesAt" label="Closes">
+            <GuidedFlowRow flow={flow} name="closesAt" label={`Closes (${zoneLabel})`}>
               <Input {...flow.text("closesAt")} type="datetime-local" />
             </GuidedFlowRow>
 
-            <GuidedFlowRow flow={flow} name="decisionDueAt" label="Decision expected">
+            <GuidedFlowRow flow={flow} name="decisionDueAt" label={`Decision expected (${zoneLabel})`}>
               <Input {...flow.text("decisionDueAt")} type="datetime-local" />
             </GuidedFlowRow>
 
@@ -251,7 +255,7 @@ export function FundingOpportunityCreator({
         ),
       },
     ],
-    [programs, projects]
+    [programs, projects, zoneLabel]
   );
 
   const flow = useGuidedFlow<OpportunityValues>({
@@ -300,9 +304,9 @@ export function FundingOpportunityCreator({
           ownerLabel: values.ownerLabel || undefined,
           cadenceLabel: values.cadenceLabel || undefined,
           expectedAwardAmount: expectedAward.value ?? undefined,
-          opensAt: toIsoDateTime(values.opensAt),
-          closesAt: toIsoDateTime(values.closesAt),
-          decisionDueAt: toIsoDateTime(values.decisionDueAt),
+          opensAt: instantFromWallClock(values.opensAt, timeZone) ?? undefined,
+          closesAt: instantFromWallClock(values.closesAt, timeZone) ?? undefined,
+          decisionDueAt: instantFromWallClock(values.decisionDueAt, timeZone) ?? undefined,
           summary: values.summary || undefined,
         }),
       });

@@ -9,6 +9,7 @@ import { ProjectFundingAwardCreator } from "@/components/projects/project-fundin
 import { AwardConditionHandoff } from "@/components/grants/award-condition-handoff";
 import { HANDOFF_AWARD_SELECT } from "@/lib/grants/award-handoff";
 import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
+import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 export const metadata = moduleMetadata("Award conditions");
 
@@ -45,11 +46,12 @@ export default async function AwardConditionsPage({ searchParams }: { searchPara
   const member = await client.from("workspace_members").select("role").eq("workspace_id", o.workspace_id).eq("user_id", user.id).maybeSingle();
   const canRecordClosure = !member.error && canAccessWorkspaceAction("awards.close", member.data?.role);
   const available = awards.data.filter((a) => !a.funding_opportunity_id || a.funding_opportunity_id === o.id);
+  const calendar = await loadWorkspaceCalendar(client, o.workspace_id);
   return <div className="module-page space-y-6">
     <Link href="/grants?tab=awards">Back to Grants</Link>
     <header><h1 className="text-2xl font-semibold">Award conditions</h1><p>{o.title}</p><p className="text-sm text-muted-foreground">Select the specific award. Review the application beside actual notice terms. Issuance, recipient acceptance and spending authorization remain separate.</p></header>
     {available.map((a) => <AwardConditionHandoff key={a.id} awardId={a.id} opportunityId={o.id} title={a.title} initiallyOpen={a.id === params.awardId} />)}
     {!available.length ? <p>No matching award exists yet. Add it below, then select the returned award here.</p> : null}
-    <ProjectFundingAwardCreator projectId={o.project_id} opportunityOptions={[{ id: o.id, title: o.title }]} defaultOpportunityId={o.id} defaultProgramId={o.program_id} titleLabel="Record another award" canRecordClosure={canRecordClosure} description="Multiple awards may fund the same opportunity and project. Award entry remains separate from source-confirmed conditions." />
+    <ProjectFundingAwardCreator projectId={o.project_id} opportunityOptions={[{ id: o.id, title: o.title }]} defaultOpportunityId={o.id} defaultProgramId={o.program_id} titleLabel="Record another award" canRecordClosure={canRecordClosure} calendar={calendar} description="Multiple awards may fund the same opportunity and project. Award entry remains separate from source-confirmed conditions." />
   </div>;
 }

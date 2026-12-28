@@ -885,6 +885,7 @@ export default async function GrantsPage({
                 activeFocusedProjectId={activeFocusedProjectId}
                 programOptions={programOptions}
                 projectOptions={projectOptions}
+                calendar={calendar}
               />
             ) : null}
           </div>
@@ -909,6 +910,7 @@ export default async function GrantsPage({
           <GrantsAwardConversionSection
             canRecordClosure={canAccessWorkspaceAction("awards.close", membership.role)}
             canLinkProject={canWritePrograms}
+            calendar={calendar}
             awardedOpportunitiesMissingRecords={awardedOpportunitiesMissingRecords}
             awardConversionOpportunity={awardConversionOpportunity}
             activeFocusedOpportunityId={activeFocusedOpportunityId}

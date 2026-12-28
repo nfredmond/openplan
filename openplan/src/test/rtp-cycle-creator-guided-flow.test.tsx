@@ -13,6 +13,7 @@ vi.mock("@/components/models/study-area-picker", () => ({
 }));
 
 import { RtpCycleCreator } from "@/components/rtp/rtp-cycle-creator";
+import { RtpCycleDetailsEditor } from "@/components/rtp/rtp-cycle-details-editor";
 
 /**
  * The plan-cycle create flow. The geography WIRING is guarded separately in
@@ -41,8 +42,10 @@ function next() {
   fireEvent.click(screen.getByRole("button", { name: /^Next/ }));
 }
 
+const CHICAGO = { timeZone: "America/Chicago", source: "workspace_setting" } as const;
+
 function openToArea(name = "2050 Regional Transportation Plan") {
-  render(<RtpCycleCreator />);
+  render(<RtpCycleCreator calendar={CHICAGO} />);
   fireEvent.click(screen.getByTestId("rtp-cycle-creator-open"));
   fireEvent.change(screen.getByLabelText("Plan name"), { target: { value: name } });
   next();
@@ -61,7 +64,8 @@ describe("the plan cycle creator", () => {
     openToArea();
     next();
     fireEvent.change(screen.getByLabelText("First horizon year"), { target: { value: "2028" } });
-    fireEvent.change(screen.getByLabelText("Public review opens"), {
+    expect(screen.getByLabelText("Public review closes (America/Chicago)")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Public review opens (America/Chicago)"), {
       target: { value: "2027-01-05T09:00" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Create the plan" }));
@@ -73,7 +77,8 @@ describe("the plan cycle creator", () => {
     expect(body.title).toBe("2050 Regional Transportation Plan");
     expect(body.status).toBe("draft");
     expect(body.horizonStartYear).toBe(2028);
-    expect(body.publicReviewOpenAt).toBe(new Date("2027-01-05T09:00").toISOString());
+    // 9 a.m. on the workspace's clock, whatever zone the browser is in.
+    expect(body.publicReviewOpenAt).toBe("2027-01-05T15:00:00.000Z");
     for (const key of ["geographyLabel", "anchorLatitude", "anchorLongitude", "summary"]) {
       expect(key in body, `${key} should be absent when blank`).toBe(false);
     }
@@ -148,5 +153,39 @@ describe("the plan cycle creator", () => {
       screen.getAllByText(/Give the plan a name before you create it/i).length
     ).toBeGreaterThanOrEqual(1);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  // The edit form showed and read the review window on the browser's clock, so
+  // opening and saving it from another zone moved the window the plan prints.
+  it("shows and saves a plan's review window on the workspace's clock", async () => {
+    render(
+      <RtpCycleDetailsEditor
+        rtpCycleId="22222222-2222-4222-8222-222222222222"
+        initialTitle="2050 Regional Transportation Plan"
+        initialGeographyLabel={null}
+        initialHorizonStartYear={null}
+        initialHorizonEndYear={null}
+        initialAdoptionTargetDate={null}
+        initialPublicReviewOpenAt="2027-01-05T15:00:00.000Z"
+        initialPublicReviewCloseAt={null}
+        initialSummary={null}
+        initialAnchorLatitude={null}
+        initialAnchorLongitude={null}
+        calendar={CHICAGO}
+      />
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Edit plan details" }));
+
+    expect(screen.getByLabelText("Public review opens (America/Chicago)")).toHaveValue("2027-01-05T09:00");
+    fireEvent.change(screen.getByLabelText("Public review closes (America/Chicago)"), {
+      target: { value: "2027-02-19T17:00" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save details" }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    const body = JSON.parse(String((fetchMock.mock.calls[0] as [string, RequestInit])[1].body));
+    // The untouched opening time is saved as the instant it was.
+    expect(body.publicReviewOpenAt).toBe("2027-01-05T15:00:00.000Z");
+    expect(body.publicReviewCloseAt).toBe("2027-02-19T23:00:00.000Z");
   });
 });
