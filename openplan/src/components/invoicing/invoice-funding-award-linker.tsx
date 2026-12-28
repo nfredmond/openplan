@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Loader2, Link2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { fixedAwardLinkMessage, invoiceAwardLinkIsFixed } from "@/lib/invoicing/invoice-records";
 import { InvoiceAwardTermsReview, readInvoiceAwardTerms, type InvoiceAwardTerms } from "./invoice-award-terms";
 
 type FundingAwardOption = {
@@ -23,6 +24,8 @@ type InvoiceFundingAwardLinkerProps = {
   projectId: string | null;
   isFocusedRow?: boolean;
   currentFundingAwardId?: string | null;
+  /** The request's status. An approved or paid request keeps the award it is on. */
+  requestStatus?: string | null;
   exactMatchFundingAwardId?: string | null;
   autoSelectExactMatch?: boolean;
   fundingAwards: FundingAwardOption[];
@@ -59,6 +62,7 @@ function InvoiceFundingAwardLinkerSession({
   projectId,
   isFocusedRow = false,
   currentFundingAwardId = null,
+  requestStatus = null,
   exactMatchFundingAwardId = null,
   autoSelectExactMatch = false,
   fundingAwards,
@@ -102,7 +106,9 @@ function InvoiceFundingAwardLinkerSession({
   const currentAward = fundingAwards.find((award) => award.id === currentFundingAwardId);
   const currentAwardUnavailable = Boolean(currentFundingAwardId && !currentAward);
   const selectedAward = visibleFundingAwards.find((award) => award.id === selectedFundingAwardId);
-  const currentLinkProtected = Boolean(currentAward && isLinkProtected(currentAward));
+  const currentAwardClosed = Boolean(currentAward && isLinkProtected(currentAward));
+  const linkFixed = invoiceAwardLinkIsFixed(requestStatus, currentFundingAwardId);
+  const currentLinkProtected = currentAwardClosed || linkFixed;
   const selectedLinkProtected = Boolean(selectedAward && isLinkProtected(selectedAward));
   const linkChangeBlocked = currentAwardUnavailable || currentLinkProtected || selectedLinkProtected || Boolean(selectedFundingAwardId && !selectedAward);
 
@@ -347,7 +353,8 @@ function InvoiceFundingAwardLinkerSession({
 
           {currentFundingAwardId ? <p id={selectedAward && !hasChanges ? selectedLabelId : undefined} className="text-xs [overflow-wrap:anywhere]">Saved award: {currentAward ? awardLabel(currentAward) : "details unavailable"}.</p> : null}
           {currentAwardUnavailable ? <p className="text-xs text-muted-foreground">Saved award details are unavailable. Reload before changing the funding link.</p> : null}
-          {currentLinkProtected ? <p className="text-xs text-muted-foreground">This award is closed. Reopen it before changing the funding link.</p> : null}
+          {linkFixed ? <p className="text-xs text-muted-foreground">{fixedAwardLinkMessage(requestStatus)}</p> : null}
+          {currentAwardClosed && !linkFixed ? <p className="text-xs text-muted-foreground">This award is closed. Reopen it before changing the funding link.</p> : null}
           {selectedAward?.spendingStatus === "fully_spent" && !selectedLinkProtected ? <p className="text-xs text-muted-foreground">This award is closed. Use this link only to record historical invoices.</p> : null}
 
           {savedFundingAwardConfirmed && lastSavedFundingAwardTitle && !isFocusedRow ? (

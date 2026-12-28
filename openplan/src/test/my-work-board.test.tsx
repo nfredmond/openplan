@@ -1,7 +1,7 @@
 // My Work reads report-packet freshness through a server-only module.
 vi.mock("server-only", () => ({}));
 import React from "react";
-import { render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("next/link", () => ({
@@ -55,6 +55,7 @@ async function renderBoard(
     roster: options.roster ?? ROSTER,
     failures: options.failures,
     db: options.empty ? emptyDb() : undefined,
+    readOnly: options.isViewer,
   });
   render(
     <MyWorkBoard
@@ -201,6 +202,21 @@ describe("my work — the board", () => {
     expect(screen.getByText("Shared deadlines")).toBeInTheDocument();
   });
 
+  it("leaves out for a viewer the reviews only an editor can clear, and says so", async () => {
+    const reviews = () => screen.getByTestId("my-work-needs-review");
+    await renderBoard({ scope: "all_projects" });
+    expect(within(reviews()).getAllByText("Awaiting review").length).toBeGreaterThan(0);
+    cleanup();
+
+    await renderBoard({ scope: "all_projects", isViewer: true });
+    expect(within(reviews()).queryByText("Awaiting review")).toBeNull();
+    expect(within(reviews()).queryByText("Run failed")).toBeNull();
+    expect(within(reviews()).getByText(/listed only for people who can edit/)).toBeInTheDocument();
+    // Dated work and holds are facts a viewer may read.
+    expect(screen.getByText("Existing conditions memo")).toBeInTheDocument();
+    expect(blockNamed("Blocked projects").getAllByText("Corridor Rehabilitation").length).toBe(2);
+  });
+
   it("says a block is unavailable rather than empty when its read failed", async () => {
     await renderBoard({
       empty: false,
@@ -220,7 +236,7 @@ describe("my work — the board", () => {
     expect(screen.getByText(/could not read project deliverables/)).toBeInTheDocument();
   });
 
-  it.each(["legacy_calendar_funding_awards", "land_use_plan_process_records", "land_use_plan_review_releases"])(
+  it.each(["funding_awards", "land_use_plan_process_records", "land_use_plan_review_releases"])(
     "does not rule out deadlines when %s is unreadable",
     async (table) => {
       await renderBoard({ empty: true, failures: { [table]: "permission denied" } });

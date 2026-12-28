@@ -296,6 +296,9 @@ export default async function RtpCycleDocumentPage({ params }: RouteContext) {
           <Link href={`/api/rtp-cycles/${cycle.id}/export?format=pdf`} target="_blank" className="module-inline-action w-fit">
             Open as a PDF
           </Link>
+          <a href={`/api/rtp-cycles/${cycle.id}/export?format=csv`} download className="module-inline-action w-fit">
+            Project list (CSV)
+          </a>
         </div>
 
         <p className="mt-8 flex items-center gap-2 text-compact font-semibold text-muted-foreground">

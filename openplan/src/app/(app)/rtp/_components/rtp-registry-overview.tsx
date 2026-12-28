@@ -8,6 +8,8 @@ import { formatUsdWholeAmount } from "./_helpers";
 type Props = {
   /** The page's primary action. The registry page passes the cycle creator. */
   actions: ReactNode;
+  /** Off while the workspace has no plan: a row of zeroes tells nobody anything. */
+  showFigures?: boolean;
   cycleCount: number;
   draftCount: number;
   publicReviewCount: number;
@@ -24,6 +26,7 @@ type Props = {
 
 export function RtpRegistryOverview({
   actions,
+  showFigures = true,
   cycleCount,
   draftCount,
   publicReviewCount,
@@ -40,40 +43,44 @@ export function RtpRegistryOverview({
   return (
     <PageHeader
       title={navLabel("/rtp")}
-      description="One record per plan update, with its projects, chapters, public review and funding."
+      description="One record per plan, with its projects, chapters, public review and funding."
       actions={actions}
     >
-      <FigureRow
-        label="Regional plan figures"
-        figures={[
-          {
-            label: "Plan updates",
-            value: cycleCount,
-            note: `${draftCount} draft, ${publicReviewCount} in public review`,
-          },
-          {
-            label: "Adopted",
-            value: adoptedCount,
-            note: `${readyFoundationCount} ready for projects`,
-          },
-          {
-            label: "Linked projects",
-            value: linkedProjectCount,
-            note: `${fundedProjectCount} funded, ${likelyCoveredProjectCount} likely, ${unfundedProjectCount} with a gap`,
-          },
-          {
-            label: "Reimbursement outstanding",
-            value: formatUsdWholeAmount(outstandingReimbursementTotal),
-            note: `${formatUsdWholeAmount(paidReimbursementTotal)} paid, ${formatUsdWholeAmount(uninvoicedAwardTotal)} not invoiced`,
-          },
-        ]}
-      />
-      {/*
-        Same three `billing_invoice_records` figures the invoicing register
-        renders to the cent. Rounded here; said so here. See
-        `src/lib/money/format.ts`.
-      */}
-      <p className="mt-2 text-xs text-muted-foreground">{ROUNDED_MONEY_NOTE_RECONCILES_TO_LEDGER}</p>
+      {showFigures ? (
+        <>
+          <FigureRow
+            label="Regional plan figures"
+            figures={[
+              {
+                label: "Plans",
+                value: cycleCount,
+                note: `${draftCount} draft, ${publicReviewCount} in public review`,
+              },
+              {
+                label: "Adopted",
+                value: adoptedCount,
+                note: `${readyFoundationCount} ready for projects`,
+              },
+              {
+                label: "Linked projects",
+                value: linkedProjectCount,
+                note: `${fundedProjectCount} funded, ${likelyCoveredProjectCount} likely, ${unfundedProjectCount} with a gap`,
+              },
+              {
+                label: "Reimbursement outstanding",
+                value: formatUsdWholeAmount(outstandingReimbursementTotal),
+                note: `${formatUsdWholeAmount(paidReimbursementTotal)} paid, ${formatUsdWholeAmount(uninvoicedAwardTotal)} not invoiced`,
+              },
+            ]}
+          />
+          {/*
+            Same three `billing_invoice_records` figures the invoicing register
+            renders to the cent. Rounded here; said so here. See
+            `src/lib/money/format.ts`.
+          */}
+          <p className="mt-2 text-xs text-muted-foreground">{ROUNDED_MONEY_NOTE_RECONCILES_TO_LEDGER}</p>
+        </>
+      ) : null}
     </PageHeader>
   );
 }

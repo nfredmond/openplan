@@ -7,6 +7,24 @@ import { loadSynthesisThematicWorkerInputs } from "@/lib/engagement/synthesis-th
 import { thematicStagingState } from "./synthesis-thematic-staging";
 import { sourceHash as hash } from "./synthesis-source";
 
+type Row=Record<string,unknown>;
+export type ThematicRowOptions={failTable:string;abortTable:string;missingTable:string;returnedPatch:null|{table:string;key:string;value:unknown;patch:Row}};
+export type ThematicRowTrace=Array<{table:string;columns:string;filters:Record<string,unknown>;signal?:AbortSignal}>;
+/** Answer single-row reads from the retained rows and pass every other read to the earlier stage's transport. */
+export function thematicRowTransport(rows:Map<string,Row[]>,options:ThematicRowOptions,trace:ThematicRowTrace,controller:AbortController,earlier:Pick<SupabaseClient,"from">){
+ return vi.fn((table:string)=>({select(columns:string){
+  const filters:Record<string,unknown>={};let signal:AbortSignal|undefined;
+  async function finish(maybe:boolean){
+   const row=rows.get(table)?.find(row=>Object.entries(filters).every(([key,value])=>row[key]===value));
+   if(!row){let fallback=earlier.from(table).select(columns);for(const [key,value] of Object.entries(filters))fallback=fallback.eq(key,value);if(signal)fallback=fallback.abortSignal(signal);return maybe?fallback.maybeSingle():fallback.single();}
+   trace.push({table,columns,filters:{...filters},signal});if(options.abortTable===table)controller.abort();let data={...row};const patch=options.returnedPatch;
+   if(patch?.table===table&&data[patch.key]===patch.value) data={...data,...patch.patch};
+   return {data:options.missingTable===table?null:Object.fromEntries(columns.split(",").map(key=>[key,data[key]])),error:options.failTable===table?{code:"42501"}:null};
+  }
+  const query={eq(key:string,value:unknown){filters[key]=value;return query;},abortSignal(value:AbortSignal){signal=value;return query;},single:()=>finish(false),maybeSingle:()=>finish(true)};return query;
+ }}));
+}
+
 /** Actual original-history replay with transport-only storage. Native permissions
  * and transaction recovery are covered by the independent local-stack fixtures.
  */
@@ -25,17 +43,7 @@ export async function synthesisThematicWorkerFixture(configuration?:{connectionI
  }
  const receipt=JSON.parse(state.seal!.receiptText),finalText=receipt.proposalReferenceText;
  add("engagement_synthesis_generation_plan_tasks",{request_id:original.scope.requestId,task_index:plan.header.frameCount,task_text:finalText,task_sha256:hash(finalText),task_bytes:Buffer.byteLength(finalText),cumulative_bytes:plan.header.frameBytes,chain_sha256:plan.header.tailSha256});
- const from=vi.fn((table:string)=>({select(columns:string){
-  const filters:Record<string,unknown>={};let signal:AbortSignal|undefined;
-  async function finish(maybe:boolean){
-   const row=rows.get(table)?.find(row=>Object.entries(filters).every(([key,value])=>row[key]===value));
-   if(!row){let fallback=original.service.from(table).select(columns);for(const [key,value] of Object.entries(filters))fallback=fallback.eq(key,value);if(signal)fallback=fallback.abortSignal(signal);return maybe?fallback.maybeSingle():fallback.single();}
-   trace.push({table,columns,filters:{...filters},signal});if(options.abortTable===table)controller.abort();let data={...row};const patch=options.returnedPatch;
-   if(patch?.table===table&&data[patch.key]===patch.value) data={...data,...patch.patch};
-   return {data:options.missingTable===table?null:Object.fromEntries(columns.split(",").map(key=>[key,data[key]])),error:options.failTable===table?{code:"42501"}:null};
-  }
-  const query={eq(key:string,value:unknown){filters[key]=value;return query;},abortSignal(value:AbortSignal){signal=value;return query;},single:()=>finish(false),maybeSingle:()=>finish(true)};return query;
- }}));
+ const from=thematicRowTransport(rows,options,trace,controller,original.service);
  const rpc=vi.fn((name:string,args:Record<string,unknown>)=>{
   if(name!=="read_engagement_synthesis_thematic_plan")return original.service.rpc(name,args);
   options.stateReads++;const data=structuredClone(state);if(options.stateReads===options.cancelRead)data.cancelled=true;
