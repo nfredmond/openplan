@@ -19,8 +19,6 @@ const ROLE_DECISION = /\b(canAccessWorkspaceAction|isReadOnlyWorkspaceRole)\(/;
 
 /** Pages with the gap when this guard was written. Remove a page when it is fixed; never add one. */
 const NOT_YET_GATED = new Set([
-  "aerial/missions/[missionId]/edit/page.tsx",
-  "maps/page.tsx",
 ]);
 
 function signedInPages(): string[] {

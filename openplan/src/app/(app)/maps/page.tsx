@@ -5,9 +5,11 @@ import { MapPackageCreator } from "@/components/map-packages/map-package-creator
 import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState, StateBlock } from "@/components/ui/state-block";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { ReadOnlyAccessNote } from "@/components/workspaces/read-only-access-note";
 import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-membership-required";
 import { MAP_PACKAGE_DELIVERABLE_LABELS, type MapPackageDeliverable } from "@/lib/map-packages/catalog";
 import { mapPackageStateLabel, mapPackageStateTone } from "@/lib/map-packages/presentation";
+import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import { createClient } from "@/lib/supabase/server";
 import { moduleMetadata } from "@/lib/ui/page-title";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
@@ -65,6 +67,8 @@ export default async function MapsPage({ searchParams }: { searchParams?: Search
     );
   }
   const workspaceId = membership.workspace_id;
+  // programs.write, as the map package routes check.
+  const canMakeMaps = canAccessWorkspaceAction("programs.write", membership.role);
   const params = (await searchParams) ?? {};
   const requestedProjectId = singleParam(params.projectId);
   const requestedOpportunityId = singleParam(params.opportunityId);
@@ -96,16 +100,20 @@ export default async function MapsPage({ searchParams }: { searchParams?: Search
         title="Maps"
         description="Figures, map books and GIS projects for your projects."
         actions={
-          <MapPackageCreator
-            workspaceId={workspaceId}
-            workspaceName={workspace?.name ?? ""}
-            projects={projects}
-            opportunities={((opportunitiesRead.data ?? []) as Array<{ id: string; title: string; project_id: string | null }>).map(row => ({ id: row.id, title: row.title, projectId: row.project_id }))}
-            connections={unexpiredConnections((connectionsRead.data ?? []) as ConnectionRow[])}
-            initialProjectId={focusProject?.id ?? null}
-            initialOpportunityId={requestedOpportunityId}
-            startOpen={singleParam(params.new) === "1"}
-          />
+          canMakeMaps ? (
+            <MapPackageCreator
+              workspaceId={workspaceId}
+              workspaceName={workspace?.name ?? ""}
+              projects={projects}
+              opportunities={((opportunitiesRead.data ?? []) as Array<{ id: string; title: string; project_id: string | null }>).map(row => ({ id: row.id, title: row.title, projectId: row.project_id }))}
+              connections={unexpiredConnections((connectionsRead.data ?? []) as ConnectionRow[])}
+              initialProjectId={focusProject?.id ?? null}
+              initialOpportunityId={requestedOpportunityId}
+              startOpen={singleParam(params.new) === "1"}
+            />
+          ) : (
+            <ReadOnlyAccessNote />
+          )
         }
       />
 
@@ -120,6 +128,8 @@ export default async function MapsPage({ searchParams }: { searchParams?: Search
       {packages.length === 0 ? (
         packagesUnreadable ? (
           <EmptyState title="Map packages unavailable" description="This list did not load, so it is unavailable rather than empty." />
+        ) : !canMakeMaps ? (
+          <EmptyState title="No map packages yet" description="Nothing is recorded here yet." />
         ) : projects.length === 0 ? (
           <EmptyState title="No map packages yet" description="Create a project first. Every map package belongs to one." />
         ) : (
