@@ -76,7 +76,7 @@ describe("buildEngagementCommentMatrixPreview", () => {
       excludedNotReadyCount: 1,
       totalItemCount: 5,
     });
-    expect(preview.caveat).toMatch(/staff cue only/i);
+    expect(preview.caveat).toMatch(/does not show that the comments are representative, legally sufficient/i);
     expect(preview.rows.map((row) => [row.itemId, row.posture])).toEqual([
       ["canonical-duplicate", "included"],
       ["included-1", "included"],
@@ -84,7 +84,7 @@ describe("buildEngagementCommentMatrixPreview", () => {
       ["internal-note", "excluded_internal_private"],
       ["pending-public", "excluded_not_ready"],
     ]);
-    expect(preview.rows.find((row) => row.itemId === "internal-note")?.reason).toMatch(/excluded from the public-comment appendix matrix/i);
+    expect(preview.rows.find((row) => row.itemId === "internal-note")?.reason).toMatch(/left out of the public comment appendix/i);
   });
 
   it("honors row limits without changing posture counts", () => {

@@ -81,7 +81,7 @@ export const DEFAULT_SKETCH_REFERENCE_BENCHMARKS: SketchReferenceBenchmarks = {
   ],
 };
 
-/** The study area's own ACS commute shares, as fractions of ALL commuters. */
+/** The study area's own ACS commute shares, in percent of ALL commuters, all from the same tracts. */
 export type CensusCommuteShares = {
   pctTransit: number;
   pctWalk: number;
@@ -111,7 +111,7 @@ export type CensusCommuteShares = {
 export function deriveReferenceBenchmarksFromCensus(
   shares: CensusCommuteShares,
   vmtPerCapitaReference: number,
-  options: { acsYearLabel?: string } = {}
+  options: { acsYearLabel?: string; leftOutNote?: string } = {}
 ): SketchReferenceBenchmarks | null {
   const nonWfh = 100 - shares.pctWfh;
   if (!(nonWfh > 0) || !Number.isFinite(nonWfh)) return null;
@@ -137,6 +137,7 @@ export function deriveReferenceBenchmarksFromCensus(
     sources: [
       `VMT per capita reference ${vmtPerCapitaReference} vehicle-miles/person/day, an operator-configurable screening default, not a local observation.`,
       `Mode-split reference derived from the study area's own ACS B08301 commute shares${yearLabel}, renormalized over non-work-from-home commute trips; shared-ride is not separately observed in ACS and is treated as 0.`,
+      ...(options.leftOutNote ? [options.leftOutNote] : []),
     ],
   };
 }

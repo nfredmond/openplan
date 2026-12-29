@@ -2,7 +2,7 @@ import { completeReportSourceReviewSummary, reportUncomparedSourceLabel, unasses
 import { reportJurisdictionState } from "@/lib/reports/jurisdiction-freshness";
 import { objectRecord, type GuidedComparisonSelectionV1 } from "@/lib/reports/guided-comparison";
 import { readScopedGuidedComparisonBinding } from "@/lib/reports/guided-comparison-binding";
-import { getReportPacketFreshness } from "@/lib/reports/catalog";
+import { getReportPacketFreshness, rtpPacketSectionKeys } from "@/lib/reports/catalog";
 import { artifactGenerationWritebackIsCurrent } from "@/lib/reports/report-registry-freshness";
 import { notFound, redirect } from "next/navigation";
 import { isUuid } from "@/lib/uuid";
@@ -497,7 +497,7 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
         currentContext={{
           enabledSectionKeys: sectionsUnreadable
             ? null
-            : (sections ?? []).filter((section) => section.enabled).map((section) => section.section_key),
+            : rtpPacketSectionKeys((sections ?? []).map((section) => ({ sectionKey: section.section_key, enabled: section.enabled }))) ?? [],
           cycleUpdatedAt: rtpCycle?.updated_at ?? null,
           presetLabel: livePlan?.preset?.presetLabel ?? null,
           presetStatusLabel: livePlan?.preset?.statusLabel ?? null,

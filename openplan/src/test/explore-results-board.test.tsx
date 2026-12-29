@@ -301,6 +301,35 @@ describe("ExploreResultsBoard", () => {
     expect(screen.getAllByText(/^(Not comparable|No comparison)$/)).toHaveLength(8);
   });
 
+  it("says how many tracts the accessibility score leaves out", () => {
+    const result = buildAnalysisResult();
+    result.metrics = { ...result.metrics, tractCount: 12, accessibilityTractsLeftOut: 3 };
+    render(<ExploreResultsBoard analysisResult={result} comparisonRun={null} queryText="Access"
+      currentMapViewState={currentMapViewState} onClearComparison={vi.fn()} onError={vi.fn()} />);
+    expect(screen.getByText(/access to jobs\. 3 of 12 census tracts have a withheld commute count and are left out of this score\.$/)).toBeInTheDocument();
+  });
+
+  it("never calls two datasets with one name like for like", () => {
+    const board = (datasetId: string) => {
+      const current = buildAnalysisResult();
+      current.metrics = { ...current.metrics, pctDisadvantaged: 10 };
+      render(<ExploreResultsBoard analysisResult={current} queryText="Access" currentMapViewState={currentMapViewState}
+        comparisonRun={buildComparisonRun({ metrics: { ...current.metrics, mapViewState: {
+          ...currentMapViewState, activeDatasetOverlayId: datasetId, activeOverlayContext: { ...currentMapViewState.activeOverlayContext!, datasetId },
+        } } })} onClearComparison={vi.fn()} onError={vi.fn()} />);
+    };
+    board("dataset-1");
+    expect(screen.getByText("Like for like")).toBeInTheDocument();
+    cleanup();
+    board("dataset-2");
+    expect(screen.queryByText("Like for like")).not.toBeInTheDocument();
+    expect(screen.getByText("Equity overlay · Poverty share (another dataset)")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Export Comparison CSV" }));
+    expect(downloadMocks.downloadRecordsCsv.mock.calls[0][0]).toContainEqual(expect.objectContaining({
+      rowType: "map_view", label: "Project overlay", baseline: "Equity overlay · Poverty share (another dataset)", changed: true,
+    }));
+  });
+
   it("renders comparison context and clears the pinned baseline", () => {
     const onClearComparison = vi.fn();
 

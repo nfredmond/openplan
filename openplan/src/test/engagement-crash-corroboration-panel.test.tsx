@@ -162,7 +162,7 @@ describe("engagement × safety panel — what a planner is allowed to conclude",
     renderPanel([row({ crash_total: 1 })], { unmoderated: 4 });
 
     const note = screen.getByTestId("crash-corroboration-unmoderated");
-    expect(note.textContent).toContain("4 mapped comments are still awaiting moderation");
+    expect(note.textContent).toContain("4 mapped comments are still waiting for review and are not in this comparison.");
     expect(note.querySelector("a")?.getAttribute("href")).toBe(
       "/engagement/campaign-1?tab=responses"
     );

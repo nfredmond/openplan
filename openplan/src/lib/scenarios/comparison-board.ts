@@ -1,3 +1,4 @@
+import { accessibilityLeftOutNote } from "@/lib/analysis/census-score-inputs";
 import { buildMetricComparison, studyAreaRefusal, describeMovement, formatDelta, type MetricDelta } from "@/lib/analysis/compare";
 import { getManagedRunModeDefinition } from "@/lib/models/run-modes";
 import { buildScenarioStudioHref } from "@/lib/scenarios/catalog";
@@ -156,6 +157,12 @@ export function modelRunComparisonMetrics(
     metrics.scorePresentation = presentation;
   }
 
+  // So does the count of tracts the accessibility score leaves out.
+  if (resultSummary.accessibilityTractsLeftOut !== undefined) {
+    metrics.accessibilityTractsLeftOut = resultSummary.accessibilityTractsLeftOut;
+    metrics.tractCount = resultSummary.tractCount;
+  }
+
   return metrics;
 }
 
@@ -241,6 +248,10 @@ export function buildScenarioComparisonBoard({
       const { deltas, refusal, crashCoverage: coverage } = buildMetricComparison(
         evidence.metrics, baselineEvidence.metrics, studyAreaRefusal(evidence.area, baselineEvidence.area)
       );
+      const leftOutNotes = ([["Alternative", evidence], ["Baseline", baselineEvidence]] as const).flatMap(([side, { metrics }]) => {
+        const note = accessibilityLeftOutNote(metrics);
+        return note ? [`${side}: ${note}`] : [];
+      });
       const movement = describeMovement(deltas);
       const changedMetricCount = movement.changed;
       const notComparedReason = movement.compared > 0 ? null : refusal ?? "These two runs have no figure in common.";
@@ -303,7 +314,7 @@ export function buildScenarioComparisonBoard({
           changedMetricCount,
           comparedMetricCount: movement.compared,
           evidenceLabels: headlineMetrics.map((metric) => metric.label),
-          caveats: [...baselineEvidence.caveats, ...evidence.caveats,
+          caveats: [...baselineEvidence.caveats, ...evidence.caveats, ...leftOutNotes,
             [coverage.reason, `Crash records: alternative ${coverage.current}; baseline ${coverage.baseline}.`].filter(Boolean).join(" "),
           ],
         }),

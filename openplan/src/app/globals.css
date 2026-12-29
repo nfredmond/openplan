@@ -3234,6 +3234,7 @@
 
 .public-hero,
 .public-surface,
+.public-form-shell,
 .public-success-state {
   padding: 1.35rem;
 }
@@ -3241,6 +3242,7 @@
 @media (min-width: 1024px) {
   .public-hero,
   .public-surface,
+  .public-form-shell,
   .public-success-state {
     padding: 1.6rem;
   }
@@ -3536,6 +3538,11 @@
 
   .public-page .public-surface form {
     padding-inline: 0;
+  }
+
+  /* The survey draws its own frame, so its contents need room inside it. */
+  .public-page .public-surface form.public-form-shell {
+    padding: 0.75rem;
   }
 }
 

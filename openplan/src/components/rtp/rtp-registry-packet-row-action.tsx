@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { FileCog, FilePlus2, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { getRtpPacketActionButtonLabel, type RtpPacketAttention } from "@/lib/reports/catalog";
+import { getRtpPacketActionButtonLabel, needsRtpPacketSection, RTP_PACKET_NEEDS_SECTION, type RtpPacketAttention } from "@/lib/reports/catalog";
 import { createRtpPacketRecord, generateReportArtifact } from "@/lib/reports/client";
 
 export function RtpRegistryPacketRowAction({
@@ -66,8 +66,8 @@ export function RtpRegistryPacketRowAction({
       setMessage(
         `${packetAttention === "missing" || packetAttention === "generate" ? "Board packet made." : "Board packet updated."}${warningCount > 0 ? ` Open it to check ${warningCount} warning${warningCount === 1 ? "" : "s"}.` : ""}`
       );
-    } catch {
-      setError("The board packet was not finished. Try again.");
+    } catch (caught) {
+      setError(needsRtpPacketSection(caught) ? RTP_PACKET_NEEDS_SECTION : "The board packet was not finished. Try again.");
     } finally {
       setIsWorking(false);
       // Also after a failure: the packet may have been started, and a second

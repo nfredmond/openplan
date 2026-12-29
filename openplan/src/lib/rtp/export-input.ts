@@ -559,12 +559,11 @@ export async function buildRtpCycleExportInput(input: {
   reportId?: string | null;
   /** A report may name the county run whose modeling evidence it reports on. */
   modelingCountyRunId?: string | null;
-  /** When the funding basis was captured — the report's own generation time. */
-  capturedAt?: string | null;
 }): Promise<RtpCycleExportInputResult> {
   const { supabase, audit, cycle, presentation } = input;
   const reportId = input.reportId ?? cycle.id;
-  const capturedAt = input.capturedAt ?? new Date().toISOString();
+  // The funding is read for this document, so its time is never an earlier file's.
+  const capturedAt = new Date().toISOString();
 
   const modelingEvidencePromise = loadReportModelingEvidence({
     supabase,
@@ -671,7 +670,7 @@ export async function buildRtpCycleExportInput(input: {
         awards: fundingAwardsByProjectId.get(projectId) ?? [],
         opportunities: fundingOpportunitiesByProjectId.get(projectId) ?? [],
         invoices: fundingInvoicesByProjectId.get(projectId) ?? [],
-        capturedAt: input.capturedAt ?? null,
+        capturedAt,
         projectUpdatedAt: link.project?.updated_at ?? null,
       }).latestSourceUpdatedAt,
       scan,

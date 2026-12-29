@@ -62,7 +62,7 @@ describe("EngagementReportCreateButton", () => {
     fireEvent.click(screen.getByRole("button", { name: "Create handoff report" }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
     const body = JSON.parse(String(fetchMock.mock.calls[0][1].body));
-    expect(body.summary).not.toMatch(/still need category assignment/);
+    expect(body.summary).not.toMatch(/still needs? a category/);
     expect(body.summary).toContain("Every item a report can include has a category.");
   });
 
@@ -73,7 +73,7 @@ describe("EngagementReportCreateButton", () => {
     fireEvent.click(screen.getByRole("button", { name: "Create handoff report" }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
     const body = JSON.parse(String(fetchMock.mock.calls[0][1].body));
-    expect(body.summary).toContain("2 items still need category assignment before downstream reporting is complete.");
+    expect(body.summary).toContain("2 items still need a category.");
   });
 
   it("withholds creation when the selected project leaves the refreshed coverage set", () => {
@@ -138,10 +138,10 @@ describe("EngagementReportCreateButton", () => {
 
     expect(screen.getByText("What this creates")).toBeInTheDocument();
     expect(
-      screen.getByText(/A project status packet with a frozen engagement handoff snapshot tied to this campaign\./i)
+      screen.getByText("A project status report that keeps a copy of this campaign's counts as they are now.")
     ).toBeInTheDocument();
     expect(
-      screen.getByText("11 ready for handoff • 18 total items • 3 actionable review • 2 uncategorized")
+      screen.getByText("11 ready for a report • 18 total items • 3 to review • 2 uncategorized")
     ).toBeInTheDocument();
   });
 
@@ -220,7 +220,7 @@ describe("EngagementReportCreateButton", () => {
     );
 
     expect(
-      screen.getByText(/This campaign has no linked project, so the report targets the campaign directly\./i)
+      screen.getByText(/A status report on this campaign.*This campaign has no linked project\./i)
     ).toBeInTheDocument();
 
     const button = screen.getByRole("button", { name: /create handoff report/i });

@@ -563,6 +563,7 @@ describe("the answer export carries what the community actually said", () => {
       // DERIVED from answer_json + option labels, not passed through.
       answer({ question_id: "q-ba", question_type: "budget_allocation", answer_json: { allocations: [{ option_id: "opt-a", amount: 60 }, { option_id: "opt-b", amount: 40 }] }, answer_text: null }),
       answer({ question_id: "q-mp", question_type: "map_point", answer_json: { geometry: { type: "Point", coordinates: [-100.51234, 40.25987] }, note: "Crosswalk needed here" }, answer_text: "Crosswalk needed here" }),
+      answer({ question_id: "q-mw", question_type: "map_point", answer_json: { note: "Main Street at the school" }, answer_text: "Main Street at the school" }),
       answer({ question_id: "q-fu", question_type: "file_upload", answer_json: { files: [{ path: "uploads/x/photo.jpg", mime: "image/jpeg", size: 123456, original_name: "photo.jpg" }, { path: "uploads/x/sketch.pdf", mime: "application/pdf", size: 98765 }] }, answer_text: "photo.jpg; sketch.pdf" }),
       answer(), // free_text
     ];
@@ -581,6 +582,8 @@ describe("the answer export carries what the community actually said", () => {
     // string (never a computable numeric column), so it takes the same
     // defusing as every other text cell. Spreadsheets hide the prefix.
     expect(body).toContain("q-mp,map_point,What should downtown improve first?,\"'-100.51234,40.25987 (Crosswalk needed here)\"");
+    // A place described in words only still leaves.
+    expect(body).toContain("q-mw,map_point,What should downtown improve first?,Main Street at the school");
     // file_upload leaves as a count + names — never bytes or storage internals.
     expect(body).toContain("q-fu,file_upload,What should downtown improve first?,2 files: photo.jpg; sketch.pdf");
     expect(body).not.toContain("123456");

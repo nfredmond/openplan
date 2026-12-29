@@ -75,6 +75,8 @@ export type AnalysisResult = {
     jobsPerResident?: number | null;
     stopsPerSquareMile?: number;
     walkBikeAccessTier?: string | null;
+    /** Tracts the accessibility score leaves out, saved only when there are some. */
+    accessibilityTractsLeftOut?: number;
     dataQuality?: {
       censusAvailable?: boolean;
       crashDataAvailable?: boolean;

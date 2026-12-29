@@ -93,6 +93,20 @@ describe("EngagementSurveyResults", () => {
       aggregation: { n: 12, lowN: false, points: [[0, 0], [1, 1]], clusterCount: 2 },
     };
 
+    it("lists places given in words beside the count of mapped ones", () => {
+      const both = { ...mapped, aggregation: { points: [[0, 0], [1, 1]], clusterCount: 2, lowN: true, n: 3, described: ["Main Street at the school"] } };
+      const { unmount } = render(<EngagementSurveyResults approvedResponseCount={3} questions={[both]} />);
+      expect(screen.getByText(/2 mapped points in 2 areas/)).toBeTruthy();
+      expect(screen.getByText("1 described in words, not on the map:")).toBeTruthy();
+      expect(screen.getByText("Main Street at the school")).toBeTruthy();
+      unmount();
+
+      const wordsOnly = { ...mapped, aggregation: { n: 1, lowN: true, points: [], clusterCount: 0, described: ["By the bridge"] } };
+      render(<EngagementSurveyResults approvedResponseCount={1} questions={[wordsOnly]} />);
+      expect(screen.getByText("By the bridge")).toBeTruthy();
+      expect(screen.queryByText(/0 mapped points/)).toBeNull();
+    });
+
     it("names scale points the way staff typed them", () => {
       render(
         <EngagementSurveyResults

@@ -36,6 +36,19 @@ describe("moving a row by keyboard keeps focus on that row", () => {
     expect(document.activeElement).toBe(within(row("Funding")).getByRole("button", { name: "Move up" }));
   });
 
+  it("asks for a section when a board packet has none turned on, and does not save that", () => {
+    render(<RtpReportSectionControls reportId="r1" cycleStatus="draft" sections={["cycle_overview", "chapter_digest"].map((key, sortOrder) => (
+      { id: key, sectionKey: key, title: key, enabled: sortOrder === 0, sortOrder }))} />);
+    const save = screen.getByRole("button", { name: "Save section layout" });
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.click(screen.getByRole("checkbox", { name: "cycle_overview" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Turn on at least one section to make this packet.");
+    expect(save).toBeDisabled();
+    fireEvent.click(screen.getByRole("checkbox", { name: "chapter_digest" }));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(save).toBeEnabled();
+  });
+
   it("in a sales tax measure's reserves", () => {
     const reserves = ["Bridges", "Transit"].map((label) => ({ ...emptyReserveDraft(), label }));
     function Harness() {

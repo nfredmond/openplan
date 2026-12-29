@@ -52,7 +52,7 @@ export type EngagementCommentMatrixPreview = {
 };
 
 export const ENGAGEMENT_COMMENT_MATRIX_CAVEAT =
-  "Staff cue only: this preview does not establish representativeness, legal sufficiency, CEQA/NEPA adequacy, or final publication readiness.";
+  "For staff. This preview does not show that the comments are representative, legally sufficient, adequate for CEQA or NEPA, or ready to publish.";
 
 function metadataString(metadata: Record<string, unknown> | null | undefined, key: string): string | null {
   const value = metadata?.[key];
@@ -162,33 +162,33 @@ function matrixPostureFor(
   if (approved && categorized && internalOrPrivate) {
     return {
       posture: "excluded_internal_private",
-      postureLabel: "Excluded: internal/private note",
-      reason: "Approved categorized item is retained for staff context, but excluded from the public-comment appendix matrix.",
+      postureLabel: "Left out: staff or private note",
+      reason: "Kept for staff. Staff and private notes are left out of the public comment appendix.",
     };
   }
 
   if (approved && categorized && publicComment && unresolvedDuplicateIds.has(item.id)) {
     return {
       posture: "held_duplicate_review",
-      postureLabel: "Held for duplicate review",
-      reason: "Approved public comment is duplicate-looking and needs staff review before appendix inclusion.",
+      postureLabel: "Held: possible duplicate",
+      reason: "Has the same title and text as another comment. Review it before it goes in the appendix.",
     };
   }
 
   if (approved && categorized && publicComment) {
     return {
       posture: "included",
-      postureLabel: "Included in matrix preview",
-      reason: "Approved, categorized public comment with no unresolved duplicate hold.",
+      postureLabel: "Included",
+      reason: "Approved public comment with a category.",
     };
   }
 
   return {
     posture: "excluded_not_ready",
-    postureLabel: "Excluded: not appendix-ready",
+    postureLabel: "Left out: not ready",
     reason: approved
-      ? "Item is not categorized as a public comment ready for appendix matrix use."
-      : "Item is not approved for appendix matrix use.",
+      ? "Not a public comment with a category."
+      : "Not approved.",
   };
 }
 

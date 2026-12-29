@@ -3,7 +3,9 @@ import type { PortalMessageCatalog } from "../messages";
 /** Polish (pl). Machine translation, 2026-10-11; not reviewed by a person. */
 export const PL_PORTAL_MESSAGES: PortalMessageCatalog = {
   "recovery.changed": "Od zapisania tej wersji roboczej zmieniły się pytania lub kategorie. Przed wysłaniem proszę sprawdzić aktualny formularz i swoje odpowiedzi.",
-  "recovery.photoRestored": "Tekst i rysunek zostały przywrócone. Przed wysłaniem proszę ponownie dołączyć zdjęcie, chyba że zostało już przesłane.",
+  "recovery.restored": "Przywróciliśmy komentarz zapisany w tej przeglądarce. Jeśli nie jest Państwa, proszę zacząć nową wersję roboczą.",
+  "recovery.sharedComputer": "Komentarz jest nadal zapisany w tej przeglądarce. Na wspólnym komputerze proszę użyć przycisku poniżej, aby go usunąć.",
+  "recovery.photoRestored": "Przywróciliśmy komentarz. Proszę ponownie dołączyć zdjęcie.",
   "recovery.unreadable": "Nie udało się odczytać wersji roboczej zapisanej na tym komputerze. Nie została usunięta. Proszę ją pobrać przed rozpoczęciem nowej wersji roboczej.",
   "recovery.download": "Pobierz zapisaną wersję roboczą",
   "recovery.new": "Zacznij nową wersję roboczą",
@@ -249,6 +251,8 @@ export const PL_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.draftDeviceOnly": "Odpowiedzi pozostają w tej przeglądarce na tym urządzeniu. Opcja „{save}” zachowuje też wersję roboczą w tej witrynie przez {days} dni.",
   "survey.answersRestored": "Przywróciliśmy zapisane odpowiedzi.",
   "survey.sharedComputer": "Odpowiedzi są nadal zapisane w tej przeglądarce. Na wspólnym komputerze proszę użyć przycisku poniżej, aby je usunąć.",
+  "survey.nameHint": "Imię lub nazwa trafia do zespołu projektu razem z odpowiedziami. Można zostawić puste.",
+  "survey.reviewNotice": "Zespół projektu sprawdza każdą wypełnioną ankietę. Odpowiedzi nie są publikowane na tej stronie.",
   "survey.draftSaved": "Zapisano. Można wrócić na tę stronę na tym urządzeniu do dnia {date}.",
   "survey.draftRestored": "Przywróciliśmy odpowiedzi zapisane w dniu {date}.",
   "survey.draftGone": "Wcześniej zapisane odpowiedzi nie są już dostępne, dlatego formularz jest pusty.",

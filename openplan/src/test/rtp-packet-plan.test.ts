@@ -50,6 +50,13 @@ function planDb() {
   for (const table of ["project_funding_profiles", "funding_awards", "funding_opportunities", "billing_invoice_records"]) db[table] = [];
 }
 
+/** One award, invoiced and paid to its full amount. */
+function paidAward() {
+  db.funding_awards = [{ id: "award-1", project_id: FRESH_P1, awarded_amount: 100, match_amount: 0, risk_flag: "none", spending_status: "active", updated_at: EARLIER, created_at: EARLIER }];
+  db.billing_invoice_records = [{ id: "invoice-1", project_id: FRESH_P1, funding_award_id: "award-1", status: "paid", amount: 100, retention_percent: 0, retention_amount: 0, net_amount: 100, due_date: null, invoice_date: "2026-04-02", created_at: EARLIER }];
+}
+const CLOSED = { spending_status: "fully_spent", closure_basis: "earned_coverage", closure_released_amount: 0, closed_at: LATER, updated_at: LATER };
+
 async function renderPacket(sectionKeys: string[], index = 0) {
   const built = await buildRtpCycleExportInput({
     supabase: createFakeSupabase(db).client as never, audit: { warn: vi.fn() }, cycle: db.rtp_cycles[index] as never,
@@ -339,6 +346,58 @@ describe("the packet and the rendered facts agree", () => {
     await compareHtml(false);
   });
 
+  it("reports an award closed after it was paid in full, though no amount moved", async () => {
+    paidAward();
+    await makePacket(["portfolio_posture"]);
+    expect(html).toContain("Reimbursement paid");
+    await compareHtml(false);
+    Object.assign(db.funding_awards[0], CLOSED);
+    expect((await compareHtml(true)).changes).toEqual(["Project priorities and funding"]);
+  });
+
+  it("counts a move only among the printed sections", async () => {
+    await makePacket(["cycle_overview", "financial_element"]);
+    const order = (key: string, sort_order: number) => { db.report_sections.find((s) => s.section_key === key)!.sort_order = sort_order; };
+    order("cycle_overview", 5);
+    order("financial_element", 8);
+    order("project_lists", 6);
+    await compareHtml(false);
+    order("project_lists", 9);
+    await compareHtml(false);
+    order("financial_element", 4);
+    expect((await compareHtml(true)).changes).toEqual(["Sections"]);
+  });
+
+  it("keeps the whole plan for a report with no saved choice, and tells it from every section turned off", async () => {
+    const rows = db.report_sections;
+    db.report_sections = [];
+    expect((await judge()).label).toBe(PACKET_FRESHNESS_LABELS.CURRENT);
+    db.report_sections = rows.map((row) => ({ ...row, enabled: false }));
+    expect((await judge()).changes).toEqual(["Sections"]);
+    // A file made with every section off, before that was refused, printed them all.
+    source.enabledSectionKeys = [];
+    expect((await judge()).changes).toEqual(["Sections"]);
+    db.report_sections = rows;
+    expect((await judge()).label).toBe(PACKET_FRESHNESS_LABELS.CURRENT);
+  });
+
+  it("starts the plan reads without waiting for the crash evidence, and reports both failures", async () => {
+    Object.assign(db.reports.find((row) => row.id === REPORT)!, { project_id: FRESH_P1 });
+    let release = () => {};
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    const fake = createFakeSupabase(db, { rtp_cycle_chapters: "offline", safety_crash_ingests: "offline" }, ((result, query) =>
+      query.table === "safety_crash_ingests" ? held.then(() => result) : result) as Parameters<typeof createFakeSupabase>[2]);
+    const load = loadReportPacketFreshness(fake.client, { workspaceId: FRESH_WS, reportIds: [REPORT] });
+    const tables = () => fake.queries.map((query) => query.table);
+    await vi.waitFor(() => expect(tables()).toContain("safety_crash_ingests"));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const startedMeanwhile = tables().includes("rtp_cycle_chapters");
+    release();
+    expect((await load).failures.map((failure) => failure.label))
+      .toEqual(["project crash evidence used for packet freshness", "the chapters of this RTP cycle"]);
+    expect(startedMeanwhile).toBe(true);
+  });
+
   it.each([
     ["rtp_cycle_chapters", "the chapters of this RTP cycle"],
     ["rtp_financial_assumptions", "the financial lines of this RTP cycle"],
@@ -473,6 +532,67 @@ describe("a packet made before plan records were kept", () => {
     expect((await judge()).changes).toEqual([]);
     db.project_funding_profiles[0].funding_need_amount = 250000;
     expect((await judge()).changes).toEqual(["Project funding"]);
+  });
+
+  it("compares the reimbursement status it printed, including closed awards and exceptions", async () => {
+    paidAward();
+    const saved = (await loadReportPacketFreshness(createFakeSupabase(db).client, { workspaceId: FRESH_WS, reportIds: [REPORT] })).entries[0].livePlan!.funding!;
+    source.rtpFundingSnapshot = saved;
+    const funding = async () => (await loadReportPacketFreshness(createFakeSupabase(db).client, { workspaceId: FRESH_WS, reportIds: [REPORT] }))
+      .entries[0].evaluation.planComparison?.items.find((item) => item.label === "Project funding")?.detail;
+    expect(await funding()).toBeUndefined();
+    Object.assign(db.funding_awards[0], CLOSED);
+    expect(await funding()).toBe("Reimbursement status: Reimbursement paid to Financially closed.");
+    source.rtpFundingSnapshot = { ...saved, reimbursementLabel: undefined };
+    expect(await funding()).toBeUndefined();
+    source.rtpFundingSnapshot = saved;
+    db.funding_awards[0] = { ...db.funding_awards[0], spending_status: "active", closure_basis: null, closure_released_amount: null, closed_at: null };
+    Object.assign(db.billing_invoice_records[0], { retention_percent: 10, retention_amount: 10, net_amount: 90 });
+    expect(await funding()).toContain("Reimbursement status: Reimbursement paid to Review reimbursement exceptions.");
+    source.rtpFundingSnapshot = { ...saved, reimbursementLabel: "Review reimbursement exceptions", reimbursementReason: "Another printed reason." };
+    expect(await funding()).toContain("The reason for the reimbursement status changed.");
+  });
+
+  it("does not call reimbursement changed when only the rule for its status changed", async () => {
+    paidAward();
+    const award = db.funding_awards[0], invoice = db.billing_invoice_records[0];
+    const says = (reimbursementLabel: string, paidReimbursementAmount: number, uninvoicedAwardAmount: number) => {
+      source.rtpFundingSnapshot = { reimbursementLabel, paidReimbursementAmount, uninvoicedAwardAmount, outstandingReimbursementAmount: 0, latestSourceUpdatedAt: new Date(EARLIER).toISOString() };
+    };
+    const live = async () => (await loadReportPacketFreshness(createFakeSupabase(db).client, { workspaceId: FRESH_WS, reportIds: [REPORT] })).entries[0];
+    const check = async (label: string, changes: string[]) => {
+      const { livePlan, evaluation } = await live();
+      expect(livePlan!.funding!.reimbursementLabel).toBe(label);
+      expect(evaluation.planComparison!.changedLabels).toEqual(changes);
+    };
+
+    // Each status below is what the version before December 12, 2026 printed for these records.
+    invoice.invoice_date = null;
+    Object.assign(invoice, { retention_percent: 10, retention_amount: 10, net_amount: 90 });
+    says("Reimbursement paid", 90, 0);
+    await check("Review reimbursement exceptions", []);
+    award.updated_at = LATER;
+    await check("Review reimbursement exceptions", []);
+    says("Reimbursement paid", 100, 0);
+    await check("Review reimbursement exceptions", ["Project funding"]);
+    award.updated_at = EARLIER;
+
+    // One award claimed $50 above its ceiling beside one with nothing claimed.
+    Object.assign(invoice, { amount: 150, retention_percent: 0, retention_amount: 0, net_amount: 150 });
+    db.funding_awards = [award, { ...award, id: "award-2" }];
+    says("Awards awaiting reimbursement start", 150, 50);
+    await check("Review reimbursement exceptions", []);
+    db.funding_awards = [award];
+
+    // Closed with no record of how, then closed in full before and after the file was made.
+    Object.assign(invoice, { amount: 100, net_amount: 100 });
+    says("Reimbursement paid", 100, 0);
+    award.spending_status = "fully_spent";
+    await check("Reimbursement availability unassessed", []);
+    Object.assign(award, CLOSED, { updated_at: EARLIER });
+    await check("Financially closed", []);
+    award.updated_at = LATER;
+    await check("Financially closed", ["Project funding"]);
   });
 
   it("does not manufacture drift from partial history or malformed saved rows", async () => {
