@@ -2107,6 +2107,15 @@ export function PublicSurveyForm({
       }
       if (!response.ok) throw new Error(payload.error || "");
 
+      // A send in another tab can finish while this new draft is being created.
+      if (payload.resumeToken) {
+        const current = readKey(localAnswerKey);
+        if (current && JSON.parse(current)?.receiptId) {
+          await deleteSiteDraft(payload.resumeToken);
+          setDraftNotice({ kind: "notKept" });
+          return;
+        }
+      }
       const token = payload.resumeToken ?? kept.token;
       // Coming back takes the site's key or the answers themselves, in this browser.
       const keyOutcome = token === null ? "blocked" : replaceHeld(storedKey, token);

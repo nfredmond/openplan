@@ -945,6 +945,17 @@ describe("a survey kept and sent as the resident gave it", () => {
       return view;
     };
 
+    it("deletes a newly created draft when a receipt arrived first in another tab", async () => {
+      const { arrive, drafts } = site();
+      (await saveTrees()).unmount();
+      const receipt = JSON.stringify({ version: 1, answers: trees, submittedBy: "", receiptId: "received" });
+      localStorage.setItem(LOCAL_KEY, receipt);
+      await arrive();
+      expect(localStorage.getItem(LOCAL_KEY)).toBe(receipt);
+      expect(localStorage.getItem(TOKEN_KEY)).toBeNull();
+      expect(drafts).toEqual({});
+    });
+
     it("keeps newer text typed after the form was closed and opened again, when the first save arrives late", async () => {
       const { arrive, drafts } = site();
       (await saveTrees()).unmount();
