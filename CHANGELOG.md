@@ -131,6 +131,8 @@ Before you install, run the check in `docs/ops/hosted-install-windows/20261229-s
 - New costs and imports start with no staff member chosen, and a time entry needs one.
 - Money boxes take dollar signs and commas and refuse more than two decimals instead of rounding.
 - Settlement and delivery lists show only documents with an original file, a dispute larger than the balance is questioned, and a correction is kept when a newer version was saved first.
+- Saving a proposal's questions deadline no longer erases a newer date a colleague saved. The form shows the saved date and keeps what you typed.
+- An unsaved grant date stays in the form when the page refreshes.
 
 **Plans**
 
@@ -148,6 +150,9 @@ Before you install, run the check in `docs/ops/hosted-install-windows/20261229-s
 - Plans, project pages and reports show award and match amounts as money, by currency, without record codes. Totals that cannot be worked out say Not assessed, and an empty period says Not recorded.
 - A draft plan no longer says public review is open, and an adopted plan says when its packet is current.
 - A board copy with times in UTC says so once on the cover.
+- A plan cost or revenue priced in a later year than its money is spent is no longer counted in the balance. The period, plan total, printed file and project list spreadsheet say which amount and why.
+- The regional plan list and its totals include every plan, and the page says so when the whole list could not be read.
+- A draft plan that already has an engagement campaign is no longer told to set one up.
 
 **Getting around**
 

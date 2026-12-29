@@ -1182,7 +1182,7 @@ describe("the RTP registry discloses a failed cycle read", () => {
 
     expect(screen.getByText("RTP cycle list unavailable")).toBeInTheDocument();
     expect(
-      screen.getByText(/No cycle is listed below because the query failed, not because this workspace has none/i)
+      screen.getByText(/No plan is listed below because the whole list could not be read, not because this workspace has none/i)
     ).toBeInTheDocument();
     expect(screen.queryByText("No regional plans yet")).not.toBeInTheDocument();
     expect(screen.queryByText("No current plans")).not.toBeInTheDocument();

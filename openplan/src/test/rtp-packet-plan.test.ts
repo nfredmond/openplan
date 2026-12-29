@@ -144,6 +144,16 @@ describe("the packet and the rendered facts agree", () => {
     await compareHtml(false);
   });
 
+  it("keeps a project priced after its spending year current when only the project lists print", async () => {
+    db.rtp_horizon_bands[0].escalation_target_year = 2027;
+    db.project_rtp_cycle_links[0].cost_basis_year = 2030;
+    await makePacket(["project_lists"]);
+    expect(html).toContain("not counted, because it is priced in 2030 dollars and spent in 2027");
+    await compareHtml(false);
+    db.rtp_horizon_bands[0].escalation_target_year = 2030;
+    expect((await compareHtml(true)).changes).toEqual(["Project lists"]);
+  });
+
   it("compares the priority framework only when its citation is printed", async () => {
     db.project_rtp_cycle_links[0].priority_scores = { safety: 4, vmt_reduction: 5 };
     await makePacket(["portfolio_posture"]);

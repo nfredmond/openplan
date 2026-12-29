@@ -85,6 +85,7 @@ describe("what the solicitation set", () => {
     expect(JSON.parse(transport.mock.calls[0][1].body)).toEqual({
       solicitationNumber: "RFP-2026-015",
       questionsDueAt: "2027-03-05T21:30:00.000Z",
+      replaces: { questionsDueAt: rfp.questionsDueAt },
     });
     fireEvent.click(screen.getByText("Edit details"));
     expect(screen.getByLabelText("Questions due (America/Chicago)")).toHaveValue("2027-03-05T15:30");
@@ -104,8 +105,25 @@ describe("what the solicitation set", () => {
     fireEvent.change(screen.getByLabelText("Questions due (America/Chicago)"), { target: { value: "" } });
     fireEvent.click(screen.getByRole("button", { name: "Save details" }));
     await waitFor(() => expect(transport).toHaveBeenCalledTimes(2));
-    expect(JSON.parse(transport.mock.calls[1][1].body)).toEqual({ questionsDueAt: null });
+    expect(JSON.parse(transport.mock.calls[1][1].body)).toEqual({
+      questionsDueAt: null, replaces: { questionsDueAt: rfp.questionsDueAt },
+    });
     await screen.findByText("Details saved.");
+  });
+
+  it("replaces only the questions deadline it opened with, and keeps the typed one when that has changed", async () => {
+    const error = "The questions deadline was changed after you opened this form. Saved questions deadline: Mar 8, 2027, 5:00 PM CST.";
+    transport.mockResolvedValue(reply({ error }, 409));
+    const { rerender } = render(editor({ details: rfp, isProposal: true, calendar: CHICAGO }));
+    fireEvent.click(screen.getByText("Edit details"));
+    const due = screen.getByLabelText("Questions due (America/Chicago)");
+    fireEvent.change(due, { target: { value: "2027-03-05T15:30" } });
+    // A colleague's date arrives with a page refresh while the form is open.
+    rerender(editor({ details: { ...rfp, questionsDueAt: "2027-03-08T23:00:00.000Z" }, isProposal: true, calendar: CHICAGO }));
+    fireEvent.click(screen.getByRole("button", { name: "Save details" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(error);
+    expect(JSON.parse(transport.mock.calls[0][1].body).replaces).toEqual({ questionsDueAt: rfp.questionsDueAt });
+    expect(due).toHaveValue("2027-03-05T15:30");
   });
 
   it("refuses a time the clocks skip and keeps what was typed", () => {

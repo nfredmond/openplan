@@ -10,7 +10,7 @@ import { samplePackets } from "./helpers/rtp-packet-samples";
 /** The functions whose words reach a packet, by file. A sentence in one of them must appear in a sample plan. */
 const PRINTERS: Record<string, string[]> = {
   "src/lib/rtp/export.ts": ["buildRtpAdoptionRecordChecklist", "packetCountMarkup", "modelingEvidenceMarkup", "projectFundingMarkup", "buildRtpExportParts", "packetHeader"],
-  "src/lib/rtp/fiscal-constraint.ts": ["rtpFiscalVerdictLabel", "describeRtpFiscalConstraint", "rtpPeriodCells"],
+  "src/lib/rtp/fiscal-constraint.ts": ["rtpFiscalVerdictLabel", "describeRtpFiscalConstraint", "rtpPeriodCells", "latePricedText"],
   "src/lib/rtp/comment-response.ts": ["describeRtpCommentResponse"],
   "src/lib/rtp/priority-scoring.ts": ["buildNarrative", "buildPortfolioNarrative", "priorityAssessmentLabel", "priorityTierLabel"],
   "src/lib/projects/funding.ts": ["buildPortfolioFundingSnapshot"],
@@ -75,6 +75,8 @@ describe("the words that identify a packet", () => {
     const printed = squash(html.replace(/<[^>]*>/g, " ").replaceAll("&#39;", "'").replaceAll("&quot;", '"').replaceAll("&amp;", "&"));
     const missed = Object.entries(PRINTERS).flatMap(([file, names]) => sentences(file, names).map(fundingWords)).filter((text) => !printed.includes(text));
     expect([...new Set(missed)].sort()).toEqual([...NOT_PRINTED].sort());
+    // Written inside the balance itself, where most sentences are for the screen.
+    expect(printed).toContain("not counted, because it is priced in 2030 dollars and spent in 2027");
   });
 
   it("change with a label or a number format, and not with a restyle", async () => {

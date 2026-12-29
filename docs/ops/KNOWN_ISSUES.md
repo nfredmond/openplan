@@ -1,6 +1,6 @@
 # OpenPlan known issues
 
-What is open or accepted, one row each: 111 open and 186 accepted. **Open** means a change to OpenPlan
+What is open or accepted, one row each: 113 open and 186 accepted. **Open** means a change to OpenPlan
 would fix it. **Accepted** means it stays, for the reason in the last column.
 Closed rows, each row's dated history and its full earlier wording are in
 [KNOWN_ISSUES_CLOSED.md](KNOWN_ISSUES_CLOSED.md). Work is scheduled only in
@@ -82,6 +82,7 @@ Rows are grouped by the module a user meets them in.
 | KL-2026-09-04-031 | Limit | Accepted | A regional plan has a fixed chapter shell, no register of policy dispositions, and no complete frozen adopted revision. | Stays: a large adoption redesign on the roadmap (M12). |
 | KI-2026-12-29-031 | Low | Open | A new board packet can print "Recorded match: 0 USD" when an award's match was left blank. The project page says the match is not recorded. | Read whether the match was entered. |
 | KI-2026-12-29-043 | Low | Open | A plan's inflation rate does not say who set it or where it came from. | Add columns for both. Needs a migration. |
+| KI-2026-12-29-061 | Low | Open | The plan picker on a project page lists at most 1,000 regional plans in a workspace. | Read the picker in pages, or search it. |
 
 ## Land use plans
 
@@ -162,6 +163,7 @@ Rows are grouped by the module a user meets them in.
 | KI-2026-12-29-029 | Medium | Open | For an award with recorded terms, the claims summary on the project Funding tab, regional plan totals, report funding figures and the dashboard still say reimbursement is not assessed. Grants and Invoicing give the totals by currency. | Use the same totals everywhere. |
 | KI-2026-12-29-030 | Low | Open | After a funder rescinds an award, a report due under it can be a project's next date in the projects list with no word that the award was rescinded. Other lists say so. | Mark it there too. |
 | KI-2026-12-29-045 | Medium | Open | After an obligation is withdrawn, no new obligation can be recorded on that award. The review step says so before the save. | Let the save command accept a new obligation after a withdrawn one. Needs a migration. |
+| KI-2026-12-29-060 | Low | Open | In a proposal's details, only the dates are checked against a colleague's newer save. A changed title or agency still replaces theirs. | Compare every field the planner changed with the value the form opened with, as award details do. |
 
 ## Invoices and reimbursements
 

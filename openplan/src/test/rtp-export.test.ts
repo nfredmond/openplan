@@ -698,6 +698,26 @@ describe("the document a board reads", () => {
     expect(render({ fiscalConstraint: inflated, financialLines })).toContain("Recorded amounts before escalation. Expenditure year 2029.");
   });
 
+  it("says which project is not counted because it is priced after its period spends the money", () => {
+    const fiscalConstraint = buildRtpFiscalConstraint({
+      cycleFinancialBasisYear: 2026, annualInflationRate: 0.03,
+      bands: [{ ...bands[0], escalationTargetYear: 2027, costEstimateBasis: "itemized", sortOrder: 0 }], lines: [],
+      projects: [["a", "Trail", 2030], ["b", "Bridge", 2026]].map(([id, projectName, costBasisYear]) => ({ linkId: `link-${id}`, projectId: String(id),
+        projectName: String(projectName), portfolioRole: "constrained", horizonBandId: "near", estimatedCost: 30, costBasisYear: Number(costBasisYear) })),
+    });
+    const html = buildRtpExportHtml({
+      priorityCriteria: CA_CRITERIA, chapters: [], campaigns: [], cycle,
+      linkedProjects: normalizeRtpLinkedProjects([
+        { ...project("a", "constrained", "near", 30), cost_basis_year: 2030 }, { ...project("b", "constrained", "near", 30), cost_basis_year: 2026 },
+      ]),
+      options: { horizonBands: bands, fiscalConstraint, sectionKeys: ["financial_element", "project_lists"] },
+    });
+    expect(html).toContain("Trail (2030 dollars, spent in 2027) is priced in dollars of a later year");
+    expect(html).toContain('<td class="words">Not comparable</td>');
+    expect(html).toContain("(2030 dollars), not counted, because it is priced in 2030 dollars and spent in 2027</li>");
+    expect(html).toContain("(2026 dollars)</li>");
+  });
+
   it("keeps the period column readable and scrolls the money table inside its own box", () => {
     const fiscalConstraint = buildRtpFiscalConstraint({
       cycleHorizonStartYear: 2027, cycleHorizonEndYear: 2050, cycleFinancialBasisYear: 2026, annualInflationRate: 0.03,
