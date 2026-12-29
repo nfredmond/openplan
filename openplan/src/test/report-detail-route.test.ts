@@ -15,7 +15,15 @@ const authGetUserMock = vi.fn();
 const reportMaybeSingleMock = vi.fn();
 const reportEqMock = vi.fn(() => ({ maybeSingle: reportMaybeSingleMock }));
 const reportSelectMock = vi.fn(() => ({ eq: reportEqMock }));
-const reportUpdateEqMock = vi.fn().mockResolvedValue({ error: null });
+const reportUpdateEqMock = vi.fn();
+/** An update that asks for the id it changed, and finds this many rows. */
+const updateAnswers = (rows: 0 | 1) => {
+  const query = {
+    eq: vi.fn(() => query),
+    select: vi.fn(() => ({ maybeSingle: async () => ({ data: rows ? { id: "11111111-1111-4111-8111-111111111111" } : null, error: null }) })),
+  };
+  return query;
+};
 const reportUpdateMock = vi.fn(() => ({ eq: reportUpdateEqMock }));
 
 const membershipMaybeSingleMock = vi.fn();
@@ -155,10 +163,7 @@ describe("/api/reports/[reportId]", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     verifyGuidedReportMock.mockReset();
-    const updated = { data: { id: "11111111-1111-4111-8111-111111111111" }, error: null };
-    const metadataQuery = { select: vi.fn(() => ({ maybeSingle: async () => updated })) };
-    reportUpdateEqMock.mockReset().mockReturnValue({ eq: vi.fn(() => metadataQuery), is: vi.fn(() => metadataQuery),
-      then: (resolve: (value: typeof updated) => unknown) => Promise.resolve(updated).then(resolve) });
+    reportUpdateEqMock.mockReset().mockImplementation(() => updateAnswers(1));
 
     createApiAuditLoggerMock.mockReturnValue(mockAudit);
     authGetUserMock.mockResolvedValue({
@@ -395,8 +400,8 @@ describe("/api/reports/[reportId]", () => {
     row.metadata_json = { ...previous, guidedComparisonSelectionV1: selection } as typeof previous;
     const reopened = await getReportDetail(new NextRequest("http://localhost/api/reports/1"), { params: Promise.resolve({ reportId: row.id }) });
     expect(await reopened.json()).toMatchObject({ guidedComparisonSelectionV1: selection });
-    reportUpdateEqMock.mockResolvedValue({ error: null });
-    await patchWith({ title: "Ordinary metadata edit" });
+    reportUpdateEqMock.mockImplementation(() => updateAnswers(1));
+    expect((await patchWith({ title: "Ordinary metadata edit" })).status).toBe(200);
     expect(reportUpdateMock).toHaveBeenLastCalledWith({ title: "Ordinary metadata edit" });
     reportUpdateEqMock.mockImplementation(() => ({ eq: compareMetadata }));
     const cleared = await patchWith({ guidedComparisonSelectionV1: null });
@@ -745,6 +750,19 @@ describe("/api/reports/[reportId]", () => {
     expect(await response.json()).toMatchObject({
       error: expect.stringContaining("typed-evidence migration"),
     });
+  });
+
+  it.each([
+    ["title", { title: "Updated packet" }],
+    ["summary", { summary: null }],
+    ["status", { status: "archived" }],
+  ])("PATCH does not say a %s was saved, or touch linked runs, when no report changed", async (_field, edit) => {
+    reportUpdateEqMock.mockImplementation(() => updateAnswers(0));
+    const response = await patchWith({ ...edit, runIds: ["55555555-5555-4555-8555-555555555555"], sections: [] });
+
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual({ error: "The report was not saved", details: expect.stringMatching(/^Nothing was saved\. The record may have been removed/) });
+    for (const write of [reportRunsDeleteMock, reportRunsInsertMock, sectionsDeleteMock]) expect(write).not.toHaveBeenCalled();
   });
 
   it("PATCH rejects generated status without an artifact", async () => {

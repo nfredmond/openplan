@@ -32,7 +32,7 @@ import {
   SAFETY_ACTION_PLAN_MAX_COUNTERMEASURES_PER_SEGMENT,
   writeReportSafetyActionPlan,
 } from "@/lib/reports/safety-action-plan";
-import { linkedRecordRefusal } from "@/lib/http/write-outcome";
+import { isWriteFailure, linkedRecordRefusal, noRowsMatchedResponse, writeMatchedNoRows } from "@/lib/http/write-outcome";
 
 const paramsSchema = z.object({
   reportId: z.string().uuid(),
@@ -666,19 +666,22 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       const update = access.supabase.from("reports").update(reportUpdate).eq("id", access.report.id);
       // The Reports trigger advances every revision, including metadata-only writes.
       // Keep the database timestamp text: converting through Date loses microseconds.
-      const updateResult = !writesMetadata ? await update : await update.eq("updated_at", access.report.updated_at).select("id").maybeSingle();
-      const updateError = updateResult.error;
+      const updateResult = await (writesMetadata ? update.eq("updated_at", access.report.updated_at) : update).select("id").maybeSingle();
 
-      if (updateError) {
+      if (isWriteFailure(updateResult.error)) {
         audit.error("report_update_failed", {
           reportId: access.report.id,
-          message: updateError.message,
-          code: updateError.code ?? null,
+          message: updateResult.error?.message ?? null,
+          code: updateResult.error?.code ?? null,
         });
-        return linkedRecordRefusal(updateError) ?? NextResponse.json({ error: "Failed to update report" }, { status: 500 });
+        return linkedRecordRefusal(updateResult.error) ?? NextResponse.json({ error: "Failed to update report" }, { status: 500 });
       }
-      if (writesMetadata && !("data" in updateResult && updateResult.data)) {
-        return NextResponse.json({ error: "The report changed while its evidence was being saved. Reopen and review the current selections." }, { status: 409 });
+      // No row changed, so the linked evidence below stays as it is.
+      if (writeMatchedNoRows(updateResult)) {
+        audit.warn("report_update_matched_no_rows", { reportId: access.report.id, userId: user.id, writesMetadata });
+        return writesMetadata
+          ? NextResponse.json({ error: "The report changed while its evidence was being saved. Reopen and review the current selections." }, { status: 409 })
+          : noRowsMatchedResponse({ subject: "report", targetWasVerified: true });
       }
     }
 

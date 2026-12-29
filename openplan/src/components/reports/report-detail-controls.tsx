@@ -290,9 +290,9 @@ export function ReportDetailControls({
         }),
       });
 
-      const payload = (await response.json().catch(() => ({}))) as { error?: string; guidedComparisonSelectionV1?: GuidedComparisonSelectionV1 | null };
+      const payload = (await response.json().catch(() => ({}))) as { error?: string; details?: string; guidedComparisonSelectionV1?: GuidedComparisonSelectionV1 | null };
       if (!response.ok) {
-        throw new Error(payload.error || "The report was not saved. Try again.");
+        throw new Error(payload.details || payload.error || "The report was not saved. Try again.");
       }
 
       setSavedDraft((saved) => ({

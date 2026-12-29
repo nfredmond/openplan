@@ -493,6 +493,20 @@ describe("a save from an older page names only what was changed", () => {
     expect(typedIn).toHaveValue("My title");
   });
 
+  it.each(settings)("keeps the draft on %s and gives the reason when the save changed nothing", async (_name, form, _record, save) => {
+    const load = fetch;
+    vi.stubGlobal("fetch", vi.fn((url: string, init?: RequestInit) => init?.method === "PATCH"
+      ? Promise.resolve(new Response(JSON.stringify({ error: "The record was not saved", details: "Nothing was saved. The record may have been removed." }), { status: 500 }))
+      : load(url, init)));
+    render(form);
+    type("Title", "My title");
+    press(save);
+    expect(await screen.findByRole("alert")).toHaveTextContent("The record may have been removed.");
+    expect(screen.getByLabelText("Title")).toHaveValue("My title");
+    expect(screen.queryByText("Saved.")).toBeNull();
+    expect(mayHaveUnsavedWork()).toBe(true);
+  });
+
   it("opens a billing client as the page now shows it", async () => {
     const { rerender } = render(billingClient);
     // A colleague renamed it, and the page has since reloaded.

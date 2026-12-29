@@ -185,9 +185,9 @@ export function ProgramDetailControls({
         body: JSON.stringify(changes),
       });
 
-      const payload = (await response.json().catch(() => ({}))) as { error?: string };
+      const payload = (await response.json().catch(() => ({}))) as { error?: string; details?: string };
       if (!response.ok) {
-        throw new Error(payload.error || "The program was not saved. Try again.");
+        throw new Error(payload.details || payload.error || "The program was not saved. Try again.");
       }
 
       setSavedDetails((current) => ({ ...current, ...changedDetails }));

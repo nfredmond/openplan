@@ -250,9 +250,9 @@ export function PlanDetailControls({ plan, projects }: PlanDetailControlsProps) 
         }),
       });
 
-      const payload = (await response.json().catch(() => ({}))) as { error?: string };
+      const payload = (await response.json().catch(() => ({}))) as { error?: string; details?: string };
       if (!response.ok) {
-        throw new Error(payload.error || "The plan was not saved. Try again.");
+        throw new Error(payload.details || payload.error || "The plan was not saved. Try again.");
       }
 
       // What was just saved is the new starting point, so a second save sends only what changes next.
