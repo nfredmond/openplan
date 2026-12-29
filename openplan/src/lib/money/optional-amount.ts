@@ -96,10 +96,15 @@ export function moneyCents(value: number | string | null | undefined): bigint {
   return cents;
 }
 
+/** Plain digits for an amount box, with both cents even when the last digit is zero. */
+export function moneyTextFromCents(cents: bigint): string {
+  const magnitude = cents < BigInt(0) ? -cents : cents;
+  return `${cents < BigInt(0) ? "-" : ""}${magnitude / BigInt(100)}.${String(magnitude % BigInt(100)).padStart(2, "0")}`;
+}
+
 /** Preserve ordinary numeric APIs only when decimal and JSON roundtrips retain every cent. */
 export function moneyFromCents(cents: bigint): ExactMoneyAmount {
-  const magnitude = cents < BigInt(0) ? -cents : cents;
-  const text = `${cents < BigInt(0) ? "-" : ""}${magnitude / BigInt(100)}.${String(magnitude % BigInt(100)).padStart(2, "0")}`;
+  const text = moneyTextFromCents(cents);
   const numeric = Number(text);
   if (Number.isFinite(numeric) && numeric.toFixed(2) === text && moneyCents(String(numeric)) === cents) return numeric;
   return text;

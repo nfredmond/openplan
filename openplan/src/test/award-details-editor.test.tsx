@@ -38,6 +38,11 @@ const sent = (call = 0) => JSON.parse(fetchMock.mock.calls[call][1].body as stri
 const answer = (status: number, body: unknown) => ({ ok: status < 400, status, json: async () => body });
 
 describe("AwardDetailsEditor", () => {
+  it("shows both cents without losing digits in a large match", () => {
+    openEditor({ awarded_amount: 900000.5, match_amount: "900719925474099.31" });
+    expect(screen.getByLabelText("Award amount")).toHaveValue("900000.50");
+    expect(screen.getByLabelText("Local match")).toHaveValue("900719925474099.31");
+  });
   beforeEach(() => {
     vi.clearAllMocks();
     fetchMock.mockResolvedValue(answer(200, { award: {} }));
