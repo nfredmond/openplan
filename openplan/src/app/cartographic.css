@@ -89,7 +89,7 @@
 }
 
 .op-cart-kbd {
-  font-family: var(--font-mono);
+  font-family: inherit;
   font-size: var(--fs-label);
   color: var(--muted);
   border: 1px solid var(--line);

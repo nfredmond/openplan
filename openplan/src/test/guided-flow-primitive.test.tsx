@@ -42,6 +42,8 @@ function harness({
   onSubmit = vi.fn(async () => {}),
   mode = "sections" as "sections" | "sequence",
   breakTheContract = false,
+  hideReason = false,
+  check = undefined as GuidedFlowStep<Values>["check"],
   alwaysConfirmClose = false,
   initialComment = "",
 }) {
@@ -59,8 +61,11 @@ function harness({
               requiredMessage: "Write your comment before you send it.",
             },
           ],
+          check,
           render: (flow) =>
-            breakTheContract ? (
+            hideReason ? (
+              <Input aria-label="Your comment" {...flow.text("comment")} />
+            ) : breakTheContract ? (
               // A step that declares a field and renders no control for it.
               <p>nothing to type into</p>
             ) : (
@@ -125,7 +130,9 @@ describe("guided flow — a required answer is reachable from the step carrying 
 
     fireEvent.click(screen.getByRole("button", { name: "Send it" }));
 
-    await screen.findByText("Write your comment before you send it.");
+    await waitFor(() => {
+      expect(screen.getByLabelText("Your comment")).toHaveAccessibleDescription("Write your comment before you send it.");
+    });
     // Nothing was written…
     expect(onSubmit).not.toHaveBeenCalled();
     // …and the planner is now looking at the control that has to change.
@@ -153,6 +160,32 @@ describe("guided flow — a required answer is reachable from the step carrying 
       harness({ breakTheContract: true });
       openFlow();
     }).toThrow(/declares "comment" but renders no control/);
+  });
+
+  it("fails loudly when a step refuses an answer and shows no reason beside it", () => {
+    harness({ hideReason: true, mode: "sequence" });
+    openFlow();
+    expect(() => fireEvent.click(screen.getByRole("button", { name: /^Next/ }))).toThrow(
+      /refused comment but shows no reason there/
+    );
+  });
+
+  it("says a refusal once, under its field", () => {
+    harness({ mode: "sequence" });
+    openFlow();
+    fireEvent.click(screen.getByRole("button", { name: /^Next/ }));
+    expect(screen.getAllByText("Write your comment before you send it.")).toHaveLength(1);
+    expect(screen.getByRole("alert")).toHaveAttribute("id", "test-flow-comment-problem");
+    expect(screen.queryByTestId("guided-flow-test-flow-problems")).toBeNull();
+  });
+
+  it("says a refusal that names no field once, above the buttons, and only on its own step", () => {
+    harness({ initialComment: "Typed", check: () => ({ message: "Select at least one project." }) });
+    openFlow();
+    fireEvent.click(screen.getByRole("button", { name: "Send it" }));
+    expect(screen.getByTestId("guided-flow-test-flow-problems")).toHaveTextContent(/^Select at least one project\.$/);
+    fireEvent.click(screen.getByRole("button", { name: "Who is sending it?" }));
+    expect(screen.queryByTestId("guided-flow-test-flow-problems")).toBeNull();
   });
 });
 
@@ -254,7 +287,9 @@ describe("guided flow — one write per press", () => {
     fireEvent.change(await screen.findByLabelText("Your name"), { target: { value: " Eleven char " } });
     fireEvent.click(screen.getByRole("button", { name: "Send it" }));
 
-    await screen.findByText("Name: use 10 characters or fewer. It has 11 now.");
+    await waitFor(() =>
+      expect(screen.getByLabelText("Your name")).toHaveAccessibleDescription("Name: use 10 characters or fewer. It has 11 now.")
+    );
     expect(onSubmit).not.toHaveBeenCalled();
     expect(screen.getByLabelText("Your name")).toHaveValue(" Eleven char ");
     expect(screen.getByLabelText("Your name")).toHaveAttribute("aria-invalid", "true");
@@ -341,18 +376,21 @@ describe("guided flow — a problem is said once and goes when it is put right",
     expect(comment).not.toHaveAttribute("aria-invalid");
   });
 
-  it("counts several and names one that is on another step", async () => {
+  it("takes the planner to a problem on another step once this one is put right", async () => {
     harness({});
     openFlow();
     fireEvent.click(screen.getByRole("button", { name: "Who is sending it?" }));
     fireEvent.change(await screen.findByLabelText("Your name"), { target: { value: "Eleven char" } });
     fireEvent.click(screen.getByRole("button", { name: "Send it" }));
 
-    const tooLong = "Name: use 10 characters or fewer. It has 11 now.";
-    const summary = await screen.findByTestId("guided-flow-test-flow-problems");
-    expect(summary.textContent).toBe(`2 answers need attention. ${tooLong}`);
-    fireEvent.change(screen.getByLabelText("Your comment"), { target: { value: "Fix the crossing" } });
-    expect(summary.textContent).toBe(tooLong);
+    const comment = await screen.findByLabelText("Your comment");
+    expect(comment).toHaveAccessibleDescription("Write your comment before you send it.");
+    fireEvent.change(comment, { target: { value: "Fix the crossing" } });
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Send it" }));
+    expect(await screen.findByLabelText("Your name")).toHaveAccessibleDescription("Name: use 10 characters or fewer. It has 11 now.");
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
   });
 });
 
@@ -363,7 +401,9 @@ describe("guided flow — a sequence does not let a step be skipped past", () =>
 
     fireEvent.click(screen.getByRole("button", { name: /^Next/ }));
 
-    await screen.findByText("Write your comment before you send it.");
+    await waitFor(() =>
+      expect(screen.getByLabelText("Your comment")).toHaveAccessibleDescription("Write your comment before you send it.")
+    );
     // Still on step one — a planner cannot walk past the question.
     expect(screen.getByLabelText("Your comment")).toBeInTheDocument();
     expect(screen.queryByLabelText("Your name")).toBeNull();

@@ -8,9 +8,8 @@ import {
   isAwardedFundingOpportunity,
   isFundingDecisionDueSoon,
   isFundingWindowClosingSoon,
-  nearestFundingDeadline,
+  fundingDeadlineQueue,
   isCurrentFundingCall,
-  isOverdueFundingDecision,
   isPendingFundingDecision,
 } from "@/lib/operations/funding-decision-status";
 import {
@@ -51,6 +50,7 @@ import { PACKET_FRESHNESS_LABELS, getReportPacketWorkStatus } from "@/lib/report
 import { SAFETY_SCREENING_NARRATIVE_CAVEAT } from "@/lib/safety/caveats";
 import type { StatusTone } from "@/lib/ui/status";
 import { formatMoney } from "@/lib/money/format";
+import { endSentencesOnce } from "@/lib/text/words";
 
 /**
  * `count` rides alongside `data` because PostgREST reports how many rows the
@@ -1519,7 +1519,7 @@ export function buildWorkspaceOperationsSummary({
   const closingCalls = currentCalls.filter((item) => isFundingWindowClosingSoon(item, now));
   const decisionSoonCalls = fundingOpportunities.filter((item) => isFundingDecisionDueSoon(item, now));
   const closingSoonFundingOpportunities = closingCalls.length;
-  const overdueDecisionOpportunities = fundingOpportunities.filter((item) => isOverdueFundingDecision(item, now));
+  const { overdueCount, overdue, upcoming } = fundingDeadlineQueue(fundingOpportunities, (item) => item, now);
 
   const fundingOpportunitiesByProjectId = new Map<string, WorkspaceOperationsFundingOpportunityRow[]>();
   fundingOpportunities.forEach((opportunity) => {
@@ -2024,15 +2024,8 @@ export function buildWorkspaceOperationsSummary({
   const firstComparisonBackedReport = reportRows.find(
     (report) => (report.comparisonAggregate?.comparisonSnapshotCount ?? 0) > 0
   );
-  const firstClosingOpportunity = nearestFundingDeadline(fundingOpportunities, (item) => item, now)?.call;
-  const firstOverdueDecisionOpportunity = [...overdueDecisionOpportunities].sort((left, right) => {
-    // A call still taking applications has more to lose than one already closed.
-    const current = Number(isCurrentFundingCall(right, now)) - Number(isCurrentFundingCall(left, now));
-    if (current !== 0) return current;
-    const leftTime = left.decisionDueAt ? new Date(left.decisionDueAt).getTime() : Number.POSITIVE_INFINITY;
-    const rightTime = right.decisionDueAt ? new Date(right.decisionDueAt).getTime() : Number.POSITIVE_INFINITY;
-    return leftTime - rightTime;
-  })[0] ?? null;
+  const firstClosingOpportunity = upcoming?.call;
+  const firstOverdueDecisionOpportunity = overdue?.call;
   const firstPlanNeedingSetup = plans.find(planNeedsObservableRecordSetup);
   const firstActiveProgram = programs.find((program) => !["adopted", "archived"].includes(program.status ?? ""));
 
@@ -2119,8 +2112,7 @@ export function buildWorkspaceOperationsSummary({
     });
   }
 
-  if (overdueDecisionOpportunities.length > 0) {
-    const overdueCount = overdueDecisionOpportunities.length;
+  if (overdueCount > 0) {
     queueCandidates.push({
       key: "resolve-overdue-funding-decisions",
       moduleKey: "grants",
@@ -2578,7 +2570,9 @@ export function buildWorkspaceOperationsSummary({
     });
   }
 
-  const fullCommandQueue = queueCandidates.sort((left, right) => left.priority - right.priority);
+  const fullCommandQueue = queueCandidates
+    .map((item) => ({ ...item, detail: endSentencesOnce(item.detail) }))
+    .sort((left, right) => left.priority - right.priority);
   const commandQueue = fullCommandQueue.slice(0, 5);
 
   const nextCommand = commandQueue[0] ?? null;
@@ -2625,7 +2619,7 @@ export function buildWorkspaceOperationsSummary({
       fundingOpportunities: fundingOpportunities.length,
       openFundingOpportunities,
       closingSoonFundingOpportunities,
-      overdueDecisionFundingOpportunities: overdueDecisionOpportunities.length,
+      overdueDecisionFundingOpportunities: overdueCount,
       projectFundingNeedAnchorProjects: projectFundingNeedAnchorProjects.length,
       projectFundingSourcingProjects: fundingSourcingProjects.length,
       projectFundingDecisionProjects: fundingDecisionProjects.length,

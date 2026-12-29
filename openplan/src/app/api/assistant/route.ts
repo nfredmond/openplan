@@ -6,7 +6,7 @@ import { BODY_LIMITS, readJsonWithLimit } from "@/lib/http/body-limit";
 import { loadAssistantContext } from "@/lib/assistant/context";
 import { assistantLocalConsoleStateSchema } from "@/lib/assistant/local-console-state";
 import { buildAssistantResponse } from "@/lib/assistant/respond";
-import { ASSISTANT_TARGET_KINDS, resolveAssistantWorkflowId } from "@/lib/assistant/catalog";
+import { ASSISTANT_TARGET_KINDS, builtInAnswer, resolveAssistantWorkflowId } from "@/lib/assistant/catalog";
 
 // A narrow grammar keeps qualifiers such as "active" or "last year" from
 // being silently dropped. A question never supplies a table name. A word a
@@ -20,6 +20,7 @@ const countable = {
     ["land_use_plans", "land use plan", "land use plans"],
     ["rtp_cycles", "regional plan", "regional plans"],
   ],
+  grants: [["funding_opportunities", "funding opportunity", "funding opportunities"], ["funding_awards", "funding award", "funding awards"]],
   reports: [["reports", "report", "reports"]],
   runs: [["runs", "corridor analysis run", "corridor analysis runs"], ["model_runs", "model run", "model runs"]],
   campaigns: [["engagement_campaigns", "engagement campaign", "engagement campaigns"]],
@@ -105,7 +106,8 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Assistant context not found" }, { status: 404 });
     }
 
-    const record = parsed.data.question && !parsed.data.workflowId ? countedRecord(parsed.data.question) : null;
+    const question = parsed.data.workflowId ? null : parsed.data.question;
+    const record = question ? countedRecord(question) : null;
     if (record && context.workspace.id) {
       // The preview contains only recent rows. Count as this member in the
       // workspace resolved by the authorized context, even on a project page.
@@ -143,10 +145,10 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ response, contextKind: context.kind });
     }
 
-    const workflowId = resolveAssistantWorkflowId(context.kind, parsed.data.workflowId, parsed.data.question);
+    const answer = question && builtInAnswer(context.kind, question);
+    const workflowId = answer || resolveAssistantWorkflowId(context.kind, parsed.data.workflowId, parsed.data.question);
     const response = buildAssistantResponse(context, workflowId, parsed.data.localConsoleState ?? null);
-    // A typed question names no workflow. It got the closest summary, not an answer, and the reply says so.
-    if (parsed.data.question && !parsed.data.workflowId) response.note = TYPED_QUESTION_NOTE;
+    if (question && !answer) response.note = TYPED_QUESTION_NOTE;
 
     audit.info("assistant_response_built", {
       kind: context.kind,

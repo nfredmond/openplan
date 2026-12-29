@@ -1,3 +1,4 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { kbDocumentDayBounds } from "@/lib/knowledge-base/document-list-filters";
 import { readEveryPageAsResult } from "@/lib/supabase/paged-read";
@@ -7,6 +8,8 @@ import { WORKSPACE_ROSTER_LIMIT, loadWorkspaceRoster, type RosterServiceClient }
 export type AssistantActionExecutionRow = {
   id: string;
   workspace_id: string;
+  user_id?: string | null;
+  record_title?: string | null;
   action_kind: string;
   approval: "safe" | "review" | "approval_required";
   outcome: "succeeded" | "failed";
@@ -17,7 +20,7 @@ export type AssistantActionExecutionRow = {
   approved_at?: string | null;
   started_at: string;
   completed_at: string;
-};
+} & Partial<Record<ActivityReference, string | null>>;
 
 // Keep private input, hashes, approval credentials and error text out of both reads.
 export const ASSISTANT_ACTIVITY_SELECT_CORE =
@@ -25,6 +28,64 @@ export const ASSISTANT_ACTIVITY_SELECT_CORE =
 export const ASSISTANT_ACTIVITY_AUTHORSHIP_COLUMNS =
   "actor_kind, actor_agent_id, approved_by_user_id, approved_at";
 export const ASSISTANT_ACTIVITY_SELECT = `${ASSISTANT_ACTIVITY_SELECT_CORE}, ${ASSISTANT_ACTIVITY_AUTHORSHIP_COLUMNS}`;
+
+// The list needs only a stored creation title or the keys for a member-scoped
+// name lookup. Never fetch the whole input, survey wording or private notes.
+const recordId = z.string().uuid();
+type ActivityClient = Pick<SupabaseClient, "from">;
+const references = [
+  ["report_id", "reportId", ["generate_report_artifact", "create_rtp_packet_record"],
+    (db: ActivityClient) => db.from("reports").select("id, title")],
+  ["project_id", "projectId", ["create_project_funding_profile", "record_stage_gate_hold"],
+    (db: ActivityClient) => db.from("projects").select("id, title:name")],
+  ["opportunity_id", "opportunityId", ["update_funding_opportunity_decision"],
+    (db: ActivityClient) => db.from("funding_opportunities").select("id, title")],
+  ["invoice_id", "invoiceId", ["link_billing_invoice_funding_award"],
+    (db: ActivityClient) => db.from("billing_invoice_records").select("id, title:invoice_number")],
+  ["run_id", "modelRunId", ["launch_model_run"],
+    (db: ActivityClient) => db.from("model_runs").select("id, title:run_title")],
+  ["cycle_id", "rtpCycleId", ["create_rtp_horizon_bands_from_cycle_horizon"],
+    (db: ActivityClient) => db.from("rtp_cycles").select("id, title")],
+  ["feed_id", "feedId", ["refresh_gtfs_feed"],
+    (db: ActivityClient) => db.from("gtfs_feeds").select("id, title:agency_name")],
+  ["campaign_id", "campaignId", ["create_survey_question_draft"],
+    (db: ActivityClient) => db.from("engagement_campaigns").select("id, title")],
+] as const;
+type ActivityReference = (typeof references)[number][0];
+const ACTIVITY_RECORD_FIELDS = [
+  "user_id", "record_title:input_summary->>title",
+  ...references.map(([key, field]) => `${key}:input_summary->>${field}`),
+].join(", ");
+
+export async function loadActivityRecords(
+  supabase: ActivityClient,
+  workspaceId: string,
+  rows: readonly AssistantActionExecutionRow[]
+) {
+  const names = new Map<string, string>();
+  for (const row of rows) {
+    if (["create_funding_opportunity", "create_project_record"].includes(row.action_kind) && row.record_title?.trim()) {
+      names.set(row.id, row.record_title.trim());
+    }
+  }
+  // One query per kind on the page, regardless of how many actions used it.
+  await Promise.all(references.map(async ([key, , actions, query]) => {
+    const targets = rows.filter((row) =>
+      actions.some((action) => action === row.action_kind) && recordId.safeParse(row[key]).success
+    );
+    if (!targets.length) return;
+    const ids = [...new Set(targets.map((row) => row[key]!))];
+    const { data, error } = await query(supabase).eq("workspace_id", workspaceId).in("id", ids);
+    if (error || !data) return;
+    const records: { id: string; title: string | null }[] = data;
+    const byId = new Map(records.map((record) => [record.id, record.title]));
+    for (const row of targets) {
+      const name = byId.get(row[key]!);
+      if (typeof name === "string" && name.trim()) names.set(row.id, name.trim());
+    }
+  }));
+  return names;
+}
 
 export type ActivitySearch = Record<string, string | string[] | undefined>;
 
@@ -38,14 +99,16 @@ const filterSchema = z.object({
 
 export function activityFilters(search: ActivitySearch, timeZone: string) {
   const parsed = filterSchema.safeParse(search);
-  if (!parsed.success) return null;
+  const invalid = { filters: null, error: "Check the dates and outcome, then apply the filters again." };
+  if (!parsed.success) return invalid;
   const { from, to, outcome, beforeStart, beforeId } = parsed.data;
   const start = from && kbDocumentDayBounds(from, timeZone)?.from;
   const end = to && kbDocumentDayBounds(to, timeZone)?.before;
-  if ((from && !start) || (to && !end) || (from && to && from > to) || Boolean(beforeStart) !== Boolean(beforeId)) {
-    return null;
+  if ((from && !start) || (to && !end) || Boolean(beforeStart) !== Boolean(beforeId)) return invalid;
+  if (from && to && from > to) {
+    return { filters: null, error: "The From date is after the Through date. Change one of the dates and apply the filters again." };
   }
-  return { from, to, start, end, outcome, beforeStart, beforeId };
+  return { filters: { from, to, start, end, outcome, beforeStart, beforeId }, error: null };
 }
 
 type ReadError = { message: string; code?: string | null };
@@ -116,17 +179,17 @@ export function approvalNeeded(
 }
 
 /**
- * Names recorded approvers by email, never by account id. The roster helper
+ * Names manual authors and recorded approvers by email, never by account id. The roster helper
  * confirms the caller's own membership before it reads anyone else. A person
  * who has left is said to have left. A failed or capped lookup names no one.
  */
-export async function loadApproverNames(
+export async function loadActivityNames(
   callerId: string,
   workspaceId: string,
   rows: readonly AssistantActionExecutionRow[]
 ) {
   let roster: Awaited<ReturnType<typeof loadWorkspaceRoster>> | null = null;
-  if (rows.some(recordedApproval)) {
+  if (rows.some((row) => recordedApproval(row) || (activityAuthor(row) === "member" && row.user_id))) {
     try {
       roster = await loadWorkspaceRoster(
         createServiceRoleClient() as unknown as RosterServiceClient, callerId, workspaceId
@@ -135,8 +198,8 @@ export async function loadApproverNames(
       roster = null;
     }
   }
-  return (userId: string): { email: string | null; former: boolean } => {
-    if (!roster?.ok) return { email: null, former: false };
+  return (userId: string | null | undefined): { email: string | null; former: boolean } => {
+    if (!userId || !roster?.ok) return { email: null, former: false };
     const member = roster.members.find((entry) => entry.userId === userId);
     return {
       email: member?.email ?? null,
@@ -150,8 +213,9 @@ export async function loadAssistantActivityRows(
   supabase: { from(table: string): unknown },
   params: {
     workspaceId: string;
-    filters?: NonNullable<ReturnType<typeof activityFilters>>;
+    filters?: NonNullable<ReturnType<typeof activityFilters>["filters"]>;
     limit: number | null;
+    includeRecordNames?: boolean;
   }
 ) {
   const table = supabase.from("assistant_action_executions") as {
@@ -161,7 +225,8 @@ export async function loadAssistantActivityRows(
   let authorshipAvailable = true;
   const query = (from: number, to: number) => {
     const columns = authorshipAvailable ? ASSISTANT_ACTIVITY_SELECT : ASSISTANT_ACTIVITY_SELECT_CORE;
-    const read = table.select(columns, { count: "exact" }).eq("workspace_id", params.workspaceId);
+    const projection = params.includeRecordNames ? `${columns}, ${ACTIVITY_RECORD_FIELDS}` : columns;
+    const read = table.select(projection, { count: "exact" }).eq("workspace_id", params.workspaceId);
     if (filters?.start) read.gte("started_at", filters.start);
     if (filters?.end) read.lt("started_at", filters.end);
     if (filters?.outcome) read.eq("outcome", filters.outcome);

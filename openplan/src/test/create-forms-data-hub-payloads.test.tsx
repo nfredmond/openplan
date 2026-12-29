@@ -394,8 +394,7 @@ describe("Data Hub composer: the request body survived the move to guided flows"
     next();
 
     expect(fetchMock).not.toHaveBeenCalled();
-    // Once, under the control it is about. An error a planner cannot see from
-    // the field it concerns is the same as no error.
+    // Once, under the control it is about.
     expect(
       sheet("data-hub-connector").getAllByText(/give the source a name you will recognize in a list/i)
     ).toHaveLength(1);
@@ -426,12 +425,13 @@ describe("Data Hub composer: the request body survived the move to guided flows"
     expect(alert).toHaveTextContent("Apply the latest Supabase migrations, then try again.");
   });
 
-  /** The sentence under its own control, and again in the sheet's alert. */
+  /** The sentence under its own control, and nowhere else in the sheet. */
   function expectFieldProblem(label: RegExp, sentence: RegExp) {
     const control = sheet(current).getByLabelText(label);
     expect(control).toHaveAttribute("aria-invalid", "true");
     const beside = document.getElementById(String(control.getAttribute("aria-describedby")));
     expect(beside).toHaveTextContent(sentence);
+    expect(sheet(current).getAllByText(sentence)).toEqual([beside]);
   }
 
   it("stops a dataset with free text for an address or a negative row count, beside the field", async () => {
