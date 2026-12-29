@@ -17,9 +17,9 @@ export async function readBudgetClear(supabase: Awaited<ReturnType<typeof create
   const recorded = await supabase.from("project_decisions").select("id, project_budget_clears(decision_id)")
     .eq("project_id", projectId).eq("status", "approved").or(`project_budget_clears.not.is.null,${worded}`).limit(1).maybeSingle();
   // PostgREST's code for an embed it knows no link for: this installation has no table of clears yet.
-  const found = recorded.error?.code === "PGRST200"
+  const { data, error } = recorded.error?.code === "PGRST200"
     ? await supabase.from("project_decisions").select("id")
         .eq("project_id", projectId).eq("status", "approved").or(worded).limit(1).maybeSingle()
     : recorded;
-  return found.error ? null : Boolean(found.data);
+  return error ? null : Boolean(data);
 }
