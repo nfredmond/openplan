@@ -208,7 +208,7 @@ export function comparableAwardFunding(awards: ComparableAward[]): ComparableFun
   const reasons = [
     ...(totals.length > 1 ? [CURRENCIES_NOT_ADDED] : []),
     ...(awards.length === 0 ? ["No awards are recorded."] : []),
-    ...leftOut.map(awardsLeftOutText),
+    ...leftOut.map((item) => awardsLeftOutText(item)),
   ];
   return {
     state: exact ? "exact" : "unassessed", amountMeaning: "recorded_award_ceiling", currency: only?.currency ?? null,

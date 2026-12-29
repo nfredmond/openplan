@@ -2064,7 +2064,7 @@ function buildGrantsLaneResponse(context: WorkspaceAssistantContext, workflowId:
       ? "No awards are on record."
       : [
           ...(countedAwards > 0 ? [`${counted(countedAwards, "award")} worth ${formatCurrencyTotals(awards.awarded)}.`] : []),
-          ...awards.leftOut.map(awardsLeftOutText),
+          ...awards.leftOut.map((item) => awardsLeftOutText(item)),
         ].join(" ");
   const awardDetail = awards && countList([[awards.activeSpending, "being spent"], [awards.riskFlagged, "flagged as at risk"]]);
   const undecided = opportunities ? opportunities.awaitingDecision + opportunities.overdueDecision : 0;
