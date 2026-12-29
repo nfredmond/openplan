@@ -36,9 +36,9 @@ function warmPanel() {
   void preloadAppCopilotPanel().catch(() => undefined);
 }
 
-type AppCopilotProps = Pick<AppCopilotPanelProps, "workspaceId" | "workspaceName">;
+type AppCopilotProps = Pick<AppCopilotPanelProps, "userId" | "workspaceId" | "workspaceName">;
 
-export function AppCopilot({ workspaceId, workspaceName }: AppCopilotProps) {
+export function AppCopilot({ userId, workspaceId, workspaceName }: AppCopilotProps) {
   const [open, setOpen] = useState(false);
   // The drawer mounts on first open and stays mounted, so closing it keeps the conversation.
   const [mounted, setMounted] = useState(false);
@@ -109,7 +109,7 @@ export function AppCopilot({ workspaceId, workspaceName }: AppCopilotProps) {
       ) : null}
 
       {Panel ? (
-        <Panel workspaceId={workspaceId} workspaceName={workspaceName} open={open} onClose={() => setOpen(false)} />
+        <Panel key={userId} userId={userId} workspaceId={workspaceId} workspaceName={workspaceName} open={open} onClose={() => setOpen(false)} />
       ) : null}
     </>
   );
