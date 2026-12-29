@@ -514,15 +514,16 @@ describe("ReportsPage", () => {
 
   const at = "2026-10-18T00:00:00Z";
   const project = { id: "project-1", name: "Synthetic funding review", jurisdiction_context: null };
-  /** Finished packets whose compared sources match. "with-funding" also saved its funding, fully covered. */
+  /** Finished packets whose compared sources match. All but "no-funding" saved their funding, fully covered. "sign-off" is older and has a blocked gate. */
   const fundingRows = (ids: string[]) => {
     const row = (id: string) => ({ id, workspace_id: "workspace-1", project_id: "project-1", title: `Packet ${id}`, report_type: "project_status",
-      status: "generated", summary: null, rtp_cycle_id: null, latest_artifact_kind: "html", generated_at: at, updated_at: at, created_at: at, projects: project });
+      status: "generated", summary: null, rtp_cycle_id: null, latest_artifact_kind: "html", generated_at: at, updated_at: id === "sign-off" ? "2026-10-17T00:00:00Z" : at, created_at: at, projects: project });
     projectsOrderMock.mockResolvedValueOnce({ data: [project], error: null });
     reportsOrderMock.mockResolvedValueOnce({ data: ids.map(row), error: null });
     reportArtifactsOrderMock.mockResolvedValueOnce({ data: ids.map((id) => ({ report_id: id, generated_at: at, metadata_json: { sourceContext: {
-      evidenceChainSummary: { linkedRunCount: 1 }, jurisdictionReadiness: buildProjectJurisdictionReadinessExportPayload(project, jurisdictionReadinessRegistrySha256()),
-      ...(id === "with-funding" ? { projectFundingSnapshot: { fundingNeedAmount: 100, awardCount: 1,
+      evidenceChainSummary: { linkedRunCount: 1, ...(id === "sign-off" ? { stageGateHoldCount: 1, stageGateBlockedGateLabel: "Funding gate" } : {}) },
+      jurisdictionReadiness: buildProjectJurisdictionReadinessExportPayload(project, jurisdictionReadinessRegistrySha256()),
+      ...(id !== "no-funding" ? { projectFundingSnapshot: { fundingNeedAmount: 100, awardCount: 1,
         unfundedAfterLikelyAmount: 0, outstandingReimbursementAmount: 0, uninvoicedAwardAmount: 0 } } : {}) } } })), error: null });
   };
 
@@ -541,6 +542,16 @@ describe("ReportsPage", () => {
     // The queue offers the unchecked packet, and leaves the current one out.
     expect(screen.getByText("First action: compare funding for Packet with-funding")).toBeInTheDocument();
     expect(screen.queryByText(/First action: .* Packet no-funding/)).toBeNull();
+  });
+
+  it("queues a packet awaiting sign-off ahead of newer ones whose funding was only not compared", async () => {
+    fundingRows(["a", "b", "c", "d", "e", "sign-off"]);
+    await renderPage();
+    expect(screen.getByText("Queued").parentElement).toHaveTextContent("Queued6");
+    expect(screen.getAllByText(/^First action: /).map((action) => action.textContent)).toEqual([
+      "First action: check sign-off for Packet sign-off",
+      ...["a", "b", "c", "d"].map((id) => `First action: compare funding for Packet ${id}`),
+    ]);
   });
 
   it("does not call a report ready when only its funding is unchecked", async () => {

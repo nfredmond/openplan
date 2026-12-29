@@ -480,16 +480,19 @@ export default async function ReportsPage({
         hasBlockedGovernance: Boolean(report.evidenceChainDigest?.blockedGateDetail),
       })
   );
-  const queuedReports = reports.filter(
-    (report) =>
-      !matchesFreshness(report, "current") ||
-      Boolean(report.grantsFollowThrough) ||
-      Boolean(report.storedRtpFundingReview?.needsAttention) ||
-      report.rtpReleaseReviewSummary?.state === "review-loop-open" ||
-      report.rtpReleaseReviewSummary?.state === "comment-basis-forming" ||
-      Boolean(report.evidenceChainDigest?.blockedGateDetail) ||
-      (report.comparisonSnapshotAggregate?.comparisonSnapshotCount ?? 0) > 0
-  );
+  const hasOtherWork = (report: (typeof reports)[number]) =>
+    (!report.fundingUnchecked && !matchesFreshness(report, "current")) ||
+    Boolean(report.grantsFollowThrough) ||
+    Boolean(report.storedRtpFundingReview?.needsAttention) ||
+    report.rtpReleaseReviewSummary?.state === "review-loop-open" ||
+    report.rtpReleaseReviewSummary?.state === "comment-basis-forming" ||
+    Boolean(report.evidenceChainDigest?.blockedGateDetail) ||
+    (report.comparisonSnapshotAggregate?.comparisonSnapshotCount ?? 0) > 0;
+  // Every current packet with funding stays unchecked here, so those follow the packets with other work.
+  const queuedReports = [
+    ...reports.filter(hasOtherWork),
+    ...reports.filter((report) => report.fundingUnchecked && !hasOtherWork(report)),
+  ];
   const reportQueueItems = queuedReports
     .slice(0, 5)
     .map((report) => {
