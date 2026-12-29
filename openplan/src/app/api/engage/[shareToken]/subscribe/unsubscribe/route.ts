@@ -1,25 +1,31 @@
 import { NextRequest } from "next/server";
 import { createServiceRoleClient } from "@/lib/supabase/server";
 import { createApiAuditLogger } from "@/lib/observability/audit";
+import { subscriptionLinkPage } from "@/lib/engagement/subscription-link-page";
 import { unsubscribeByToken } from "@/lib/notifications/engagement";
 
-function htmlPage(title: string, message: string, status = 200): Response {
-  const escape = (v: string) => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  const body = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escape(title)}</title></head><body style="font-family:system-ui,sans-serif;max-width:32rem;margin:4rem auto;padding:0 1rem;color:#1f2937"><h1 style="font-size:1.25rem">${escape(title)}</h1><p style="color:#4b5563">${escape(message)}</p></body></html>`;
-  return new Response(body, { status, headers: { "content-type": "text/html; charset=utf-8" } });
+function invalidLinkPage(): Response {
+  return subscriptionLinkPage("Invalid unsubscribe link", "This unsubscribe link is missing its token.");
 }
 
-type RouteContext = { params: Promise<{ shareToken: string }> };
+/**
+ * Opening the link WRITES NOTHING. Mail systems open every link in a message to
+ * scan it, and that scan used to drop residents from the list with each update.
+ */
+export async function GET(request: NextRequest) {
+  if (!request.nextUrl.searchParams.get("token")) return invalidLinkPage();
+  return subscriptionLinkPage("Stop email updates?", "This campaign will stop emailing you.", {
+    button: "Stop these updates",
+  });
+}
 
-export async function GET(request: NextRequest, _context: RouteContext) {
-  // Mutates a member of the public's subscription state, so it audits like
-  // every other write route (it logged nothing until 2026-08-04). Outcomes
-  // only — never the token and never the email address.
+/** The button on that page. Audits outcomes only — never the token and never the email address. */
+export async function POST(request: NextRequest) {
   const audit = createApiAuditLogger("engagement.subscribe.unsubscribe", request);
   const token = request.nextUrl.searchParams.get("token") ?? "";
   if (!token) {
     audit.warn("invalid_link");
-    return htmlPage("Invalid unsubscribe link", "This unsubscribe link is missing its token.");
+    return invalidLinkPage();
   }
 
   // Unsubscribe works on the token alone (no campaign/status gate) so it always
@@ -31,16 +37,16 @@ export async function GET(request: NextRequest, _context: RouteContext) {
   // when the next email arrives.
   if (!result.ok) {
     audit.error("unsubscribe_write_failed");
-    return htmlPage(
+    return subscriptionLinkPage(
       "We couldn't unsubscribe you just now",
       "Something went wrong on our side, so you are still subscribed. Please open this link again in a few minutes.",
-      500
+      { status: 500 }
     );
   }
   if (!result.found) {
     audit.info("token_not_active");
-    return htmlPage("Already unsubscribed", "This link is no longer active. You may already be unsubscribed.");
+    return subscriptionLinkPage("Already unsubscribed", "This link is no longer active. You may already be unsubscribed.");
   }
   audit.info("unsubscribed");
-  return htmlPage("You're unsubscribed", "You will no longer receive email updates for this campaign.");
+  return subscriptionLinkPage("You're unsubscribed", "You will no longer receive email updates for this campaign.");
 }

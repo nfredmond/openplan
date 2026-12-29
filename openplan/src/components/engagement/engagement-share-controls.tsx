@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { CampaignQrCodeButton } from "@/components/engagement/campaign-qr-code-button";
 import { getPublicPortalState, normalizeShareToken } from "@/lib/engagement/public-portal";
 import {
   isPublicSlugCandidate,
@@ -319,16 +320,19 @@ export function EngagementShareControls({
                 {copied ? <Check className="h-3.5 w-3.5 text-[color:var(--pine)]" /> : <Copy className="h-3.5 w-3.5" />}
                 {copied ? "Copied" : "Copy"}
               </Button>
-              {portalState.isPubliclyReachable ? (
-                <a
-                  href={portalState.portalPath ?? undefined}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-input bg-background px-3 py-2 text-sm font-medium shadow-xs transition hover:bg-accent hover:text-accent-foreground"
-                >
-                  <ExternalLink className="h-4 w-4" />
-                  Open portal
-                </a>
+              {portalState.isPubliclyReachable && portalState.portalPath ? (
+                <>
+                  <CampaignQrCodeButton portalPath={portalState.portalPath} publicSlug={campaign.public_slug} />
+                  <a
+                    href={portalState.portalPath}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-input bg-background px-3 py-2 text-sm font-medium shadow-xs transition hover:bg-accent hover:text-accent-foreground"
+                  >
+                    <ExternalLink className="h-4 w-4" />
+                    Open portal
+                  </a>
+                </>
               ) : null}
             </div>
           ) : null}
