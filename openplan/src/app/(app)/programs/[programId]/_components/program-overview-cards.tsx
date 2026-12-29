@@ -77,19 +77,6 @@ export function ProgramReadinessCard({
             <p className="text-label font-semibold text-muted-foreground">Workflow summary</p>
             <p className="mt-2 text-base font-semibold text-foreground">{workflow.label}</p>
             <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{workflow.reason}</p>
-            <div className="mt-4 space-y-2">
-              {workflow.actionItems.length > 0 ? (
-                workflow.actionItems.map((item) => (
-                  <div key={item} className="rounded-xl border border-border/60 bg-card px-3 py-2 text-sm text-muted-foreground">
-                    {item}
-                  </div>
-                ))
-              ) : (
-                <div className="rounded-xl border border-border/60 bg-card px-3 py-2 text-sm text-muted-foreground">
-                  No immediate action items surfaced by the current metadata and linked records.
-                </div>
-              )}
-            </div>
           </div>
         </>
       )}

@@ -329,6 +329,40 @@ describe("ProgramsPage", () => {
     expect(screen.getByText("Decision due February 20, 2027 at 00:30 (America/Chicago)")).toBeInTheDocument();
   });
 
+  it("counts linked projects when a cycle has no primary project", async () => {
+    const { data } = (await programsOrderMock()) as { data: Array<Record<string, unknown>> };
+    programsOrderMock.mockResolvedValue({
+      data: [
+        { ...data[0], project_id: null, projects: null, fiscal_year_end: 2027 },
+        { ...data[0], id: "program-2", title: "Second cycle" },
+        { ...data[0], id: "program-3", title: "Third cycle" },
+      ],
+      error: null,
+    });
+    const link = (program_id: string, linked_id: string) => ({ program_id, link_type: "project_record", linked_id });
+    programLinksInMock.mockResolvedValue({
+      data: [
+        link("program-1", "a"), link("program-1", "b"), link("program-1", "c"),
+        // The primary project is also linked by hand here, and is one project.
+        link("program-2", "project-1"),
+        link("program-3", "d"),
+      ],
+      error: null,
+    });
+
+    await renderPage();
+
+    const chips = (title: string) => {
+      const row = screen.getByRole("heading", { level: 3, name: title }).closest(".module-record-row") as HTMLElement;
+      return [...row.querySelectorAll(".module-record-meta .module-record-chip")].map((chip) => chip.textContent);
+    };
+    expect(chips("2027 RTIP")).toEqual(expect.arrayContaining(["Projects 3", "Window FY 2027"]));
+    expect(chips("2027 RTIP").join()).not.toContain("No primary project");
+    expect(chips("Second cycle")).toContain("Project Downtown Mobility Plan");
+    expect(chips("Second cycle").join()).not.toContain("Projects ");
+    expect(chips("Third cycle")).toEqual(expect.arrayContaining(["Project Downtown Mobility Plan", "Projects 2"]));
+  });
+
   it("explains when filters hide existing programming cycles", async () => {
     await renderPage({ status: "programmed" });
 

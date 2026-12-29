@@ -61,6 +61,8 @@ export type RtpProgrammeListEntry = {
     comparableFunding?: ComparableFunding;
     pipelineLabel: string;
     pipelineStatus: FundingPipelineStatus;
+    /** False when nobody has set what the project needs, so no gap can be worked out. */
+    hasTargetNeed: boolean;
     committedFundingAmount: number;
     unfundedAfterLikelyAmount: number;
   };
@@ -280,7 +282,9 @@ export function RtpProgrammeLists({
                         ) : (
                           <>
                             <StatusBadge tone={projectFundingStackTone(entry.funding.pipelineStatus)}>
-                              {entry.funding.pipelineLabel}
+                              {entry.funding.comparableFunding || entry.funding.hasTargetNeed
+                                ? entry.funding.pipelineLabel
+                                : "Funding need not set"}
                             </StatusBadge>
                             {/*
                               Labelled as the project's OWN funding, not as this
@@ -288,7 +292,7 @@ export function RtpProgrammeLists({
                               reader who merges them will think the plan is funded.
                             */}
                             <span className="text-label text-muted-foreground">
-                              {entry.funding.comparableFunding ? comparableFundingDisclosure(entry.funding.comparableFunding) : <>Project funding: {formatMoney(entry.funding.committedFundingAmount, { precision: "whole", absent:"Unassessed" })} committed ·{" "}{formatMoney(entry.funding.unfundedAfterLikelyAmount, { precision: "whole", absent:"Unassessed" })} still to raise</>}
+                              {entry.funding.comparableFunding ? comparableFundingDisclosure(entry.funding.comparableFunding) : <>Project funding: {formatMoney(entry.funding.committedFundingAmount, { precision: "whole", absent:"Unassessed" })} committed{entry.funding.hasTargetNeed ? <> ·{" "}{formatMoney(entry.funding.unfundedAfterLikelyAmount, { precision: "whole", absent:"Unassessed" })} still to raise</> : null}</>}
                             </span>
                           </>
                         )}

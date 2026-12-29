@@ -378,6 +378,7 @@ export function formatFiscalWindow(
   fiscalYearEnd: number | null | undefined
 ): string {
   if (typeof fiscalYearStart === "number" && typeof fiscalYearEnd === "number") {
+    if (fiscalYearStart === fiscalYearEnd) return `FY ${fiscalYearStart}`;
     return `FY ${fiscalYearStart}-${String(fiscalYearEnd).slice(-2)}`;
   }
 
@@ -594,10 +595,12 @@ export function buildProgramWorkflowSummary({
 
   return {
     label: programStatus === "assembling" ? "Assembling package" : "Needs package setup",
-    reason: readiness.reason,
+    // A count, not the first missing item: every page that shows this also lists
+    // the items, so naming one here printed it twice.
+    reason: `${readiness.missingCheckCount} of ${readiness.totalCheckCount} items still missing.`,
     tone: readiness.readyCheckCount >= 4 ? "warning" : "neutral",
-    packageLabel: "Transparent gaps remain",
-    packageDetail: "This module shows what is missing instead of implying a complete programming packet.",
+    packageLabel: "Items still missing",
+    packageDetail: "What this program has on file and what it still needs.",
     packageTone: readiness.readyCheckCount >= 4 ? "warning" : "neutral",
     actionItems,
     reviewNotes,

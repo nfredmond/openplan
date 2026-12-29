@@ -10,7 +10,7 @@ import { RecordHubHeader } from "@/components/ui/record-hub-header";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { WorkspaceTimeZoneNote } from "@/components/workspaces/workspace-time-zone-note";
 import { EmptyState } from "@/components/ui/state-block";
-import type { PortfolioFundingSnapshot } from "@/lib/projects/funding";
+import { portfolioNeedNotSetCount, type PortfolioFundingSnapshot } from "@/lib/projects/funding";
 import {
   buildRtpReleaseReviewSummary,
   formatRtpCycleStatusLabel,
@@ -296,14 +296,13 @@ export function RtpReportDetail({
     generationContext.workflowLabel || currentContext.workflowLabel
       ? {
           label: "Workflow posture",
+          // The label only. The detail is wording, and rewording it is not a change to the plan.
           status:
-            generationContext.workflowLabel === currentContext.workflowLabel &&
-            generationContext.workflowDetail === currentContext.workflowDetail
+            generationContext.workflowLabel === currentContext.workflowLabel
               ? ("unchanged" as const)
               : ("updated" as const),
           detail:
-            generationContext.workflowLabel === currentContext.workflowLabel &&
-            generationContext.workflowDetail === currentContext.workflowDetail
+            generationContext.workflowLabel === currentContext.workflowLabel
               ? `Still ${currentContext.workflowLabel ?? generationContext.workflowLabel ?? "unknown"}.`
               : `Generated as ${generationContext.workflowLabel ?? "unknown"}; current source is ${currentContext.workflowLabel ?? "unknown"}.`,
         }
@@ -731,6 +730,11 @@ export function RtpReportDetail({
               <div className="module-metric-card">
                 <p className="module-metric-label">Funding gap after likely</p>
                 <p className="module-metric-value text-sm">{formatCurrency(generationContext.fundingSnapshot?.unfundedAfterLikelyAmount)}</p>
+                {generationContext.fundingSnapshot && portfolioNeedNotSetCount(generationContext.fundingSnapshot) > 0 ? (
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Not counting {portfolioNeedNotSetCount(generationContext.fundingSnapshot)} with no funding need set
+                  </p>
+                ) : null}
               </div>
               <div className="module-metric-card">
                 <p className="module-metric-label">Outstanding reimbursement</p>

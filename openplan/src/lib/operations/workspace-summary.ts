@@ -27,7 +27,7 @@ import {
   resolveRtpFundingFollowThrough,
 } from "@/lib/operations/grants-links";
 import { buildPlanReadiness, type PlanReadinessCheck } from "@/lib/plans/catalog";
-import { buildProjectFundingStackSummary } from "@/lib/projects/funding";
+import { buildProjectFundingStackSummary, portfolioNeedNotSetCount } from "@/lib/projects/funding";
 import {
   buildRtpReleaseReviewSummary,
   parseStoredRtpPublicReviewSummary,
@@ -622,6 +622,21 @@ export function parseStoredRtpFundingReview(
       label: "Pipeline-backed review",
       detail: `${likelyCoveredProjectCount} linked RTP project${likelyCoveredProjectCount === 1 ? " depended" : "s depended"} on pursued funding pipeline rather than fully committed dollars at generation time.`,
       needsAttention: true,
+    };
+  }
+
+  // No gap was found only because some projects had no need to compare with.
+  const needNotSetCount = portfolioNeedNotSetCount({
+    linkedProjectCount,
+    fundedProjectCount: asNumber(snapshot.fundedProjectCount) ?? 0,
+    likelyCoveredProjectCount,
+    gapProjectCount,
+  });
+  if (needNotSetCount > 0) {
+    return {
+      label: "Funding needs not set",
+      detail: `${needNotSetCount} linked project${needNotSetCount === 1 ? "" : "s"} had no funding need set when this packet was generated, so any gap is not known.`,
+      needsAttention: false,
     };
   }
 
