@@ -1384,13 +1384,12 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
           modelRunOptions: [{ id: "newer-model", title: "Newer picker choice", engineKey: "aequilibrae", status: "succeeded" }] }));
       } else {
         const citations = screen.getByRole("region", { name: "Saved model citations" });
-        expect(citations).toHaveTextContent("older-model");
+        // The saved citation is listed once, by name or as unavailable, never by id.
+        const citation = within(citations).getByRole("listitem");
+        expect(citations).not.toHaveTextContent("older-model");
         expect(citations).not.toHaveTextContent("Newer picker choice");
-        if (scope === "same scope" || scope === "campaign") expect(citations).toHaveTextContent("Older saved route demand · Fast Screening · Succeeded · older-model");
-        else {
-          expect(citations).toHaveTextContent("Cited model run details unavailable · older-model");
-          expect(citations).not.toHaveTextContent("Older saved route demand");
-        }
+        if (scope === "same scope" || scope === "campaign") expect(citation).toHaveTextContent(/^Older saved route demand · Fast Screening · Succeeded$/);
+        else expect(citation).toHaveTextContent(/^Cited model run details unavailable$/);
         expect(guidedPageMocks.controls).not.toHaveBeenCalled();
       }
     });
@@ -1475,17 +1474,17 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
         expect(editor).toHaveTextContent("60% agree on meaningful links");
       } else {
         const panel = screen.getByRole("article", { name: "Saved report evidence" });
-        expect(panel).toHaveTextContent(saved.snapshotId);
-        expect(panel).toHaveTextContent(saved.bindingSha256);
+        expect(panel).toHaveTextContent("A saved comparison is included.");
+        for (const internal of [saved.snapshotId, saved.bindingSha256, "saved-model", "loaded-crash", "88000000"]) expect(panel).not.toHaveTextContent(internal);
         expect(panel).toHaveTextContent("Loaded dual demand");
         expect(panel).toHaveTextContent("60% agree on meaningful links");
         expect(panel).toHaveTextContent("Loaded screening result remains inconclusive.");
-        const values = within(panel).getByRole("region", { name: "Agreement for saved-model" });
+        const values = within(panel).getByRole("region", { name: "Agreement for Loaded dual demand" });
         expect(within(values).getByText("Loaded Avenue").closest("li")).toHaveTextContent("Selected in saved report. AequilibraE 2,100 · ActivitySim 2,200 · GEH 2.16 · Agree");
         expect(within(values).getByText("Unselected Street").closest("li")).toHaveTextContent("Not selected in saved report");
-        expect(panel).toHaveTextContent("Loaded Avenue · saved-model");
+        expect(within(panel).getByText("Loaded Avenue · Loaded dual demand")).toBeInTheDocument();
         expect(panel).toHaveTextContent("Loaded crash acquisition · 14 reported · 11 mappable");
-        expect(panel).toHaveTextContent("88000000-0000-4000-8000-000000000001. Selected preview details unavailable.");
+        expect(within(within(panel).getByRole("region", { name: "Saved aerial image" })).getByRole("listitem")).toHaveTextContent(/^Selected image details unavailable$/);
         expect(panel.querySelector("input, select, textarea, button, form")).toBeNull();
         expect(guidedPageMocks.controls).not.toHaveBeenCalled();
         expect(screen.queryByRole("button", { name: /Save metadata|generate.*packet/i })).not.toBeInTheDocument();
