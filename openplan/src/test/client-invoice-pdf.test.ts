@@ -3,6 +3,9 @@ import { COUNTED_INVOICE_COLUMNS, countedInvoicesQuery, type CountedInvoiceFixtu
 import { NextRequest } from "next/server";
 import { currencyMix } from "@/lib/money/currency-mix";
 import { buildClientInvoiceHtml } from "@/lib/invoicing/invoice-pdf";
+import { paidButOpen, settlementPosition } from "@/lib/invoicing/contracts/closeout";
+import type { SettlementEvent } from "@/lib/invoicing/contracts/closeout-schema";
+import type { ContractState } from "@/lib/invoicing/contracts/schema";
 
 const position = vi.hoisted(()=>vi.fn());
 vi.mock("@/lib/invoicing/contracts/invoice-position-server",()=>({readAssignmentInvoicePosition:position}));
@@ -110,6 +113,15 @@ function summarySnapshot(ceiling: string | null = null, billed = "0", draft = "0
     data: [{ engagement_id: ENGAGEMENT, not_to_exceed_amount: ceiling, billed: { amount: billed, missing, invalid: "0" }, draft: { amount: draft, missing: "0", invalid: "0" } }] }, error: null };
 }
 
+type Kind=SettlementEvent["kind"];
+/** The position the register works out for a sent invoice with these entries recorded. */
+function issued(gross:string,retention:string,entries:Partial<Record<Kind,string>>={},schemaVersion=7){
+  const settlements=Object.entries(entries).map(([kind,amount],index)=>({id:String(index),version:1,source_receipt:{id:"",checksum:"",storageRef:"",bytes:null},created_at:"",
+    content:{eventId:String(index),sourceKey:"",direction:"outgoing",invoiceId:INVOICE,invoiceVersion:"v",date:"2026-08-01",kind,amount,currency:"USD",state:"recorded",documentId:"",sourceReference:"",correctionEvidence:"",legacyActualId:null}}));
+  return settlementPosition({schemaVersion,actuals:[],receivedInvoices:[],closeout:{settlements},
+    invoices:[{id:INVOICE,invoice_number:"INV",status:"sent",subtotal_amount:gross,retention_amount:retention,currency_code:"USD",invoice_date:"2026-07-15",sent_date:"2026-07-15",updated_at:"v"}]} as unknown as ContractState)[0];
+}
+
 const baseHtmlData = {
   workspace: { name: "Sierra Planning Collective" },
   client: {
@@ -174,6 +186,30 @@ describe("buildClientInvoiceHtml", () => {
     expect(withRetention).toContain("Retention withheld (10%)");
     expect(withRetention).toContain("$500.00");
     expect(withRetention).toContain("$4,500.00");
+  });
+
+  // A $1,000 invoice with 10% held back, so the client was asked for $900.
+  it.each<[string,Partial<Record<Kind,string>>,[string,string][]]>([
+    ["nothing recorded",{},[]],
+    ["paid but for retention",{payment:"900.00"},[["Payments received","−$900.00"],["Amount due now","$0.00"],["Retention still held","$100.00"]]],
+    ["part paid",{payment:"500.00"},[["Payments received","−$500.00"],["Amount due now","$400.00"],["Retention still held","$100.00"]]],
+    ["a credit, a refund and adjustments",{adjustment_debit:"10.00",credit:"50.25",payment:"500.00",refund:"20.00"},[["Adjustments","$10.00"],["Credits","−$50.25"],["Payments received","−$500.00"],["Refunds paid","$20.00"],["Amount due now","$379.75"],["Retention still held","$100.00"]]],
+    ["part of the retention released",{retention_release:"40.00",payment:"900.00"},[["Retention released","$40.00"],["Payments received","−$900.00"],["Amount due now","$40.00"],["Retention still held","$60.00"]]],
+    ["all retention released and overpaid",{retention_release:"100.00",payment:"1000.01"},[["Retention released","$100.00"],["Payments received","−$1,000.01"],["Amount due now","$0.00"],["Overpaid","$0.01"]]],
+    ["a payment into retention, where the amount due is not known",{payment:"950.00"},[["Payments received","−$950.00"]]],
+  ])("prints figures that add up: %s",(_label,entries,expected)=>{
+    const html=buildClientInvoiceHtml({...baseHtmlData,position:issued("1000.00","100.00",entries),
+      invoice:{...baseHtmlData.invoice,subtotal_amount:1000,retention_percent:10,retention_amount:100,total_amount:900}});
+    const rows=[...html.matchAll(/<tr[^>]*><td>([^<]*)<\/td><td class="num">([^<]*)<\/td><\/tr>/g)].map(([,label,amount])=>[label,amount]);
+    expect(rows).toEqual([["Subtotal","$1,000.00"],["Retention withheld (10%)","−$100.00"],["Invoice total","$900.00"],...expected]);
+    // The rows between the total and the amount due sum to it, less what was overpaid.
+    const value=(label:string)=>Math.round(Number((rows.find(r=>r[0]===label)?.[1]??"0").replace("−","-").replace(/[$,]/g,""))*100);
+    const due=rows.findIndex(r=>r[0]==="Amount due now");
+    if(due>0)expect(rows.slice(2,due).reduce((sum,[label])=>sum+value(label),0)).toBe(value("Amount due now")-value("Overpaid"));
+  });
+  it("leaves out payments that are not the whole record",()=>{
+    const partial={...issued("1000.00","0.00",{payment:"10.00"}),warnings:["An earlier payment or credit has no amount."]};
+    expect(buildClientInvoiceHtml({...baseHtmlData,position:partial})).not.toMatch(/Payments received|Amount due now/);
   });
 
   it("adds the engagement reference and not-to-exceed context when linked", () => {

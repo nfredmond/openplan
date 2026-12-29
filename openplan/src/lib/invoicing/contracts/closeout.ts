@@ -7,6 +7,8 @@ export function currentSettlementEvents(versions:SettlementVersion[],asOf="9999-
  return [...latest.values()].filter(v=>v.content.state==="recorded"&&v.content.date<=asOf);
 }
 export const paidButOpen="The invoice is marked paid, but its payments leave an open balance.";
+const amountMissing="An earlier payment or credit has no amount.",sourceChanged="A linked payment or credit changed or is missing.";
+const datesMissing="The invoice was sent without all its dates. Void it and issue a corrected one.";
 const holdsUnresolved="The amount due now is not known: retained and disputed amounts overlap or exceed the open balance. A payment does not release either one.",holdsOverBalance="Retention and disputed amounts are more than the open balance.";
 /** Invoice obligations and cash events stay separate from incurred cost and gross contract fee. */
 export function settlementPosition(state:ContractState,asOf="9999-12-31"):InvoicePosition[]{
@@ -16,19 +18,19 @@ export function settlementPosition(state:ContractState,asOf="9999-12-31"):Invoic
  return invoices.map(invoice=>{
   let payments=BigInt(0),credits=BigInt(0),refunds=BigInt(0),adjustments=BigInt(0),retention=cents(invoice.initialRetention),disputed=BigInt(0);const warnings:string[]=[],seen=new Set<string>();
   const legacy=actuals.filter(a=>a.command.invoiceId===invoice.id&&["payment","credit"].includes(a.command.category));
-  for(const a of legacy){if(a.amount===null){warnings.push("An earlier payment or credit has no amount.");continue;}seen.add(a.entry_id);if(a.command.category==="payment")payments+=cents(a.amount);else credits+=cents(a.amount);}
+  for(const a of legacy){if(a.amount===null){warnings.push(amountMissing);continue;}seen.add(a.entry_id);if(a.command.category==="payment")payments+=cents(a.amount);else credits+=cents(a.amount);}
   for(const event of events.filter(e=>e.content.invoiceId===invoice.id&&e.content.direction===invoice.direction)){
    const e=event.content;if(e.currency!==invoice.currency)throw new Error("Settlement currency differs from its invoice.");
    // A sent invoice of ours is kept as issued: only its status and paid date can change, and neither touches an entry.
    if(invoice.direction==="received"&&e.invoiceVersion!==invoice.version)warnings.push("The invoice changed after a settlement entry was saved. Check that entry.");
-   if(e.legacyActualId){const source=legacy.find(a=>a.entry_id===e.legacyActualId);if(!source||source.command.category!==e.kind||source.amount===null||cents(source.amount)!==cents(e.amount))warnings.push("A linked payment or credit changed or is missing.");else if(seen.has(e.legacyActualId)){seen.delete(e.legacyActualId);}else throw new Error("A legacy settlement source was linked twice.");continue;}
+   if(e.legacyActualId){const source=legacy.find(a=>a.entry_id===e.legacyActualId);if(!source||source.command.category!==e.kind||source.amount===null||cents(source.amount)!==cents(e.amount))warnings.push(sourceChanged);else if(seen.has(e.legacyActualId)){seen.delete(e.legacyActualId);}else throw new Error("A legacy settlement source was linked twice.");continue;}
    const amount=cents(e.amount);
    if(e.kind==="payment")payments+=amount;else if(e.kind==="credit")credits+=amount;else if(e.kind==="refund")refunds+=amount;else if(e.kind==="adjustment_debit")adjustments+=amount;else if(e.kind==="adjustment_credit")adjustments-=amount;else if(e.kind==="retention_hold")retention+=amount;else if(e.kind==="retention_release")retention-=amount;else if(e.kind==="dispute_open")disputed+=amount;else disputed-=amount;
   }
   if(retention<BigInt(0)||disputed<BigInt(0)||refunds>payments)warnings.push("A release or refund is more than the amount held or paid.");
   const open=cents(invoice.gross)+adjustments-credits-payments+refunds;
   if(!/^[A-Z]{3}$/.test(invoice.currency))warnings.push("The invoice states no valid currency. Correct the issued invoice before recording it as settled.");
-  if(!invoice.datesKnown)warnings.push("The invoice was sent without all its dates. Void it and issue a corrected one.");
+  if(!invoice.datesKnown)warnings.push(datesMissing);
   if(invoice.legacyStatus==="paid"&&open!==BigInt(0))warnings.push(paidButOpen);
   const unresolvedHolds=(state.schemaVersion??0)>=7&&((retention>BigInt(0)&&disputed>BigInt(0))||retention+disputed>(open>BigInt(0)?open:BigInt(0)));
   if(unresolvedHolds)warnings.push(holdsUnresolved);
@@ -46,6 +48,14 @@ export function splitBalance(position:Pick<InvoicePosition,"open"|"currentlyDue"
  const zero=BigInt(0),open=cents(position.open),over=open<zero?-open:zero,kept=cents(position.payments)-cents(position.refunds),back=kept<=zero?zero:kept<over?kept:over;
  const overpaid=back>zero?decimalText(back):null,creditBalance=over>back?decimalText(over-back):null;
  return open<zero?{open:"0.00",due:"0.00",overpaid,creditBalance,warnings:position.warnings.filter(w=>![paidButOpen,holdsUnresolved,holdsOverBalance].includes(w))}:{open:position.open,due:position.currentlyDue,overpaid,creditBalance,warnings:position.warnings};
+}
+/** Whether a payment or credit is missing from the totals, so they are not the whole record. */
+export const cashIncomplete=(position:InvoicePosition)=>position.warnings.some(w=>w===amountMissing||w===sourceChanged);
+/** What a paper copy can say is due: nothing, when an entry behind the balance is missing, unread or unresolved. */
+export function printableBalance(position:InvoicePosition){
+ const held=cents(position.retention)!==BigInt(0)||cents(position.disputed)!==BigInt(0);
+ if(position.currentlyDue===null||(held&&cents(position.currentlyDue)<BigInt(0))||position.warnings.some(w=>w!==paidButOpen&&w!==datesMissing))return null;
+ return splitBalance(position);
 }
 /**
  * The invoice a save would take below zero, or null. That happens, so the form asks before it saves one. `open` is the

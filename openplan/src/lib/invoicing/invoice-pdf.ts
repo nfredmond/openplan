@@ -65,9 +65,10 @@ export type ClientInvoicePdfEngagement = {
   not_to_exceed_amount?: number | string | null;
 } | null;
 
-import { splitBalance } from "./contracts/closeout";
+import { cashIncomplete, printableBalance } from "./contracts/closeout";
 import type { InvoicePosition } from "./contracts/closeout-schema";
-import { compareMoney } from "@/lib/money/optional-amount";
+import { compareMoney, moneyCents } from "@/lib/money/optional-amount";
+import { decimalText } from "@/lib/programs/work-program/reporting";
 
 export type ClientInvoicePdfData = {
   position?: InvoicePosition;
@@ -82,6 +83,39 @@ export type ClientInvoicePdfData = {
 
 function formatAmount(value: number | string | null | undefined, currencyCode: string | null | undefined): string {
   return esc(formatInvoiceMoney(value, currencyCode));
+}
+
+/**
+ * What has been recorded since the invoice went out, as rows that add up from the invoice total to the
+ * amount due now. The total already has the first retention taken off, so only a change to it is a row.
+ * Retention still held is not due yet, so it stands below the sum. When the amount due is not known,
+ * the recorded rows are printed without one. A payment missing from the totals leaves all of them out,
+ * and the register warns staff about it.
+ */
+function recordedRows(position: InvoicePosition, retentionWithheld: bigint, currency: string | null): string {
+  const zero = BigInt(0);
+  const line = (label: string, amount: bigint, total = false) =>
+    `<tr${total ? ' class="grand"' : ""}><td>${label}</td><td class="num">${amount < zero ? "−" : ""}${formatAmount(decimalText(amount < zero ? -amount : amount), currency)}</td></tr>`;
+  const retained = moneyCents(position.retention);
+  const released = retentionWithheld - retained;
+  const recorded = ([
+    [released < zero ? "More retention withheld" : "Retention released", released],
+    ["Adjustments", moneyCents(position.adjustments)],
+    ["Credits", -moneyCents(position.credits)],
+    ["Payments received", -moneyCents(position.payments)],
+    ["Refunds paid", moneyCents(position.refunds)],
+    ["In dispute", -moneyCents(position.disputed)],
+  ] as const).filter(([, amount]) => amount !== zero);
+  if (recorded.length === 0 || cashIncomplete(position)) return "";
+  const rows = recorded.map(([label, amount]) => line(label, amount));
+  const balance = printableBalance(position);
+  if (balance?.due != null) {
+    rows.push(line("Amount due now", moneyCents(balance.due), true));
+    if (balance.overpaid) rows.push(line("Overpaid", moneyCents(balance.overpaid)));
+    if (balance.creditBalance) rows.push(line("Credit balance", moneyCents(balance.creditBalance)));
+    if (retained > zero) rows.push(line("Retention still held", retained));
+  }
+  return rows.join("\n");
 }
 
 function formatQuantity(value: number | string | null | undefined): string {
@@ -138,8 +172,6 @@ const DOCUMENT_STYLES = `
  */
 export function buildClientInvoiceHtml(data: ClientInvoicePdfData): string {
   const currency = data.invoice.currency_code ?? null;
-  const position = data.position;
-  const paid = position && position.currency === currency && compareMoney(position.payments, 0) > 0 ? position : null;
   const issuerName = data.workspace?.name?.trim() || "OpenPlan workspace";
   const clientName = data.client?.name?.trim() || "Client";
 
@@ -261,8 +293,7 @@ export function buildClientInvoiceHtml(data: ClientInvoicePdfData): string {
         <tr><td>Subtotal</td><td class="num">${formatAmount(data.invoice.subtotal_amount, currency)}</td></tr>
         ${retentionRow}
         <tr class="grand"><td>Invoice total</td><td class="num">${formatAmount(data.invoice.total_amount, currency)}</td></tr>
-        ${paid ? `<tr><td>Payments received</td><td class="num">${formatAmount(paid.payments, currency)}</td></tr>
-        <tr class="grand"><td>Balance owed</td><td class="num">${formatAmount(splitBalance(paid).open, currency)}</td></tr>` : ""}
+        ${data.position ? recordedRows(data.position, moneyCents(data.invoice.retention_amount ?? 0), currency) : ""}
       </tbody>
     </table>
     ${
