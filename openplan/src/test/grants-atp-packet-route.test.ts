@@ -192,6 +192,24 @@ describe("GET /api/funding-opportunities/[id]/application/atp-packet", () => {
     expect(text).toContain("- SB 535 DAC: Not recorded");
   });
 
+  it("dates the Markdown filename on the workspace calendar", async () => {
+    // 03:00 UTC December 25 is 7 p.m. December 24 in Los Angeles.
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-25T03:00:00Z") });
+    try {
+      const tables = {
+        funding_opportunity_application_sections: { data: ATP_SECTIONS, error: null },
+        projects: { data: { id: PROJECT_ID, name: "Main Street safe routes" }, error: null },
+        runs: { data: [RUN], error: null },
+      };
+      install({ ...tables, workspaces: { data: { time_zone: "America/Los_Angeles", home_country_code: "US" }, error: null } });
+      expect((await GET(url("?format=markdown"), context)).headers.get("content-disposition")).toBe('attachment; filename="atp-scoring-packet-2026-12-24.md"');
+      install({ ...tables, workspaces: { data: { time_zone: null, home_country_code: null }, error: null } });
+      expect((await GET(url("?format=markdown"), context)).headers.get("content-disposition")).toBe('attachment; filename="atp-scoring-packet-2026-12-25.md"');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("prints the project's recorded summary, estimate and crash source instead of placeholders", async () => {
     install({
       funding_opportunity_application_sections: { data: ATP_SECTIONS, error: null },

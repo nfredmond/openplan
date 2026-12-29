@@ -12,7 +12,7 @@ import {
 } from "@/lib/reports/catalog";
 import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
-import { REPORT_SUMMARY_MAX_LENGTH, REPORT_TITLE_MAX_LENGTH } from "@/lib/reports/text-limits";
+import { reportRequestProblem, REPORT_SUMMARY_MAX_LENGTH, REPORT_TITLE_MAX_LENGTH } from "@/lib/reports/text-limits";
 import { guidedComparisonRequestSchema, verifyGuidedComparisonReport } from "@/lib/reports/guided-comparison-server";
 import { writeGuidedComparisonSelection, type GuidedComparisonSelectionV1 } from "@/lib/reports/guided-comparison";
 import { writeReportSafetyIngestSelections } from "@/lib/reports/safety-evidence-selection";
@@ -227,7 +227,7 @@ export async function POST(request: NextRequest) {
 
     if (!parsed.success) {
       audit.warn("validation_failed", { issues: parsed.error.issues });
-      return NextResponse.json({ error: "Invalid input" }, { status: 400 });
+      return NextResponse.json({ error: reportRequestProblem(parsed.error.issues, "Invalid input") }, { status: 400 });
     }
 
     const supabase = await createClient();

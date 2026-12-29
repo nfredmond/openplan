@@ -1,5 +1,6 @@
 "use client";
 
+import { readTypedAmount } from "@/lib/money/typed-amount";
 import { PortalPriorReceipt, type PriorReceipt, PortalRecoveryCopy } from "./portal-recovery-copy";
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { CheckCircle2, Loader2, Save, Send, Star, Trash2 } from "lucide-react";
@@ -196,7 +197,7 @@ const PENDING_PORTAL_COPY = {
   /** → survey.textPlaceholder */
   textPlaceholder: "Type your response",
   /** → survey.mapZoomHint */
-  mapZoomHint: "Zoom to your neighbourhood before dropping a pin.",
+  mapZoomHint: "Zoom to your neighborhood before dropping a pin.",
   /** → survey.fileRemove */
   remove: "Remove",
   /** → survey.submitAnother */
@@ -228,6 +229,8 @@ const PENDING_PORTAL_COPY = {
   budgetAllocated: (allocated: string, total: string) => `Allocated ${allocated} of ${total}.`,
   /** → survey.budgetOver */
   budgetOver: (amount: string) => `That is ${amount} more than the total.`,
+  /** → survey.budgetUnreadable */
+  budgetUnreadable: "Check the dollar amounts.",
   /** → survey.textMinLength */
   textMinLength: (count: string) => `At least ${count} characters.`,
   /** → survey.fileHint (the max_files === 1 case reuses portal.photoHint) */
@@ -1142,14 +1145,20 @@ function BudgetWidget({ question, translator, initialAnswer, onChange }: WidgetP
   });
 
   const total = cfg.total ?? 0;
-  const sum = question.options.reduce((carried, option) => carried + (Number(amounts[option.id]) || 0), 0);
+  function allocation(raw = "") {
+    if (cfg.unit !== "usd") return Number(raw) || 0;
+    const parsed = readTypedAmount(raw, "allocation");
+    return parsed.ok ? parsed.value ?? 0 : Number.NaN;
+  }
+  const sum = question.options.reduce((carried, option) => carried + allocation(amounts[option.id]), 0);
   const remaining = total - sum;
   const amount = (value: number) => formatBudgetAmount(value, cfg.unit, translator.bcp47);
   const unitSymbol = budgetUnitSymbol(cfg.unit, translator.bcp47);
 
   function emit(nextAmounts: Record<string, string>) {
+    if (question.options.some((option) => !Number.isFinite(allocation(nextAmounts[option.id])))) return;
     const allocations = question.options
-      .map((option) => ({ option_id: option.id, amount: Number(nextAmounts[option.id]) || 0 }))
+      .map((option) => ({ option_id: option.id, amount: allocation(nextAmounts[option.id]) }))
       .filter((allocation) => allocation.amount > 0);
     onChange(allocations.length ? { allocations } : undefined);
   }
@@ -1177,13 +1186,18 @@ function BudgetWidget({ question, translator, initialAnswer, onChange }: WidgetP
               <span className="text-xs text-muted-foreground">{unitSymbol}</span>
             ) : null}
             <Input
-              type="number"
+              data-budget=""
+              type={cfg.unit === "usd" ? "text" : "number"}
               inputMode="decimal"
               min={0}
               aria-label={option.labelText.text}
               className="h-9 w-28"
               value={amounts[option.id] ?? ""}
               onChange={(event) => {
+                if (cfg.unit === "usd") {
+                  const entered = readTypedAmount(event.target.value, "allocation");
+                  event.target.setCustomValidity(entered.ok ? "" : entered.message);
+                }
                 const next = { ...amounts, [option.id]: event.target.value };
                 setAmounts(next);
                 emit(next);
@@ -1193,6 +1207,7 @@ function BudgetWidget({ question, translator, initialAnswer, onChange }: WidgetP
         </div>
       ))}
       <p className={cn("text-xs", remaining < 0 ? "text-red-600 dark:text-red-400" : "text-muted-foreground")}>
+        {!Number.isFinite(sum) ? <span role="alert"><PendingCopy>{PENDING_PORTAL_COPY.budgetUnreadable}</PendingCopy></span> : <>
         <PendingCopy>{PENDING_PORTAL_COPY.budgetAllocated(amount(sum), amount(total))}</PendingCopy>{" "}
         {remaining < 0 ? (
           <PendingCopy>{PENDING_PORTAL_COPY.budgetOver(amount(Math.abs(remaining)))}</PendingCopy>
@@ -1200,7 +1215,7 @@ function BudgetWidget({ question, translator, initialAnswer, onChange }: WidgetP
           // The one budget sentence the catalog carries — in the participant's
           // language where the catalog has it, marked English where it does not.
           <Copy of={portalMessageView(translator, "survey.budgetRemaining", { amount: amount(remaining) })} />
-        )}
+        )}</>}
       </p>
     </div>
   );
@@ -2017,7 +2032,7 @@ export function PublicSurveyForm({
       case "saved":
         return notice.expiresAt
           ? portalMessageView(translator, "survey.draftSaved", {
-              date: formatPortalDate(notice.expiresAt, translator.bcp47),
+              date: formatPortalDate(notice.expiresAt, translator.bcp47, undefined),
             })
           : // No expiry came back, so the sentence that names one must not be
             // shown. The weaker, still-true sentence is used instead.
@@ -2027,7 +2042,7 @@ export function PublicSurveyForm({
       case "restored":
         return notice.savedAt
           ? portalMessageView(translator, "survey.draftRestored", {
-              date: formatPortalDate(notice.savedAt, translator.bcp47),
+              date: formatPortalDate(notice.savedAt, translator.bcp47, undefined),
             })
           : portalMessageView(translator, "survey.draftDeviceOnly", {
               days: formatPortalNumber(SURVEY_DRAFT_RETENTION_DAYS, translator.bcp47),
@@ -2239,7 +2254,16 @@ export function PublicSurveyForm({
           variant="outline"
           size="sm"
           disabled={isSavingDraft || isSubmitting || previewMode}
-          onClick={() => void saveDraft()}
+          onClick={(event) => {
+            // A draft may omit required answers, but must not send the last
+            // valid allocation while a different amount is on screen.
+            const invalid = event.currentTarget.form?.querySelector<HTMLInputElement>("input[data-budget]:invalid");
+            if (invalid) {
+              invalid.reportValidity();
+              return;
+            }
+            void saveDraft();
+          }}
         >
           {isSavingDraft ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
           <Copy

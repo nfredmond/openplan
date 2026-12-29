@@ -5,6 +5,7 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { RESET_REQUEST_FAILED } from "@/lib/auth/auth-form-errors";
 import { recoveryErrorLooksLikeSuccess } from "@/lib/auth/recovery-reply";
 
 function noticeClass(tone: "info" | "success" | "danger") {
@@ -41,7 +42,7 @@ function ForgotPasswordForm() {
     // exists, including the rate-limit refusal only a real account gets.
     // Network and server failures still surface, because those are actionable.
     if (resetError && !recoveryErrorLooksLikeSuccess(resetError)) {
-      setError(resetError.message);
+      setError(RESET_REQUEST_FAILED);
       return;
     }
     setSent(true);

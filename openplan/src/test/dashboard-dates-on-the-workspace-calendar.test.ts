@@ -100,6 +100,9 @@ describe("workspace dates on the workspace's calendar", () => {
         cycle("dst-night", "public_review_close_at", LATE_PACIFIC_NOV_1),
         cycle("adoption", "adoption_target_date", "2026-10-14"),
       ],
+      programs: [
+        { id: "p1", workspace_id: WS_A, title: "2027 RTIP", status: "assembling", nomination_due_at: EVENING_PACIFIC_OCT_14, adoption_target_at: LATE_PACIFIC_NOV_1 },
+      ],
       engagement_campaigns: [
         campaign("evening-14", EVENING_PACIFIC_OCT_14),
         // 10 p.m. Pacific on October 9: the day before the boundary there.
@@ -126,6 +129,13 @@ describe("workspace dates on the workspace's calendar", () => {
     expect((await read(LA)).ahead["comment-period:evening-14"]).toBe("2026-10-14");
     expect((await read(HONOLULU)).ahead["comment-period:evening-14"]).toBe("2026-10-14");
     expect((await read(TOKYO)).ahead["comment-period:evening-14"]).toBe("2026-10-15");
+  });
+
+  it("shows a program's nomination and adoption dates on the workspace's days", async () => {
+    const la = (await read(LA)).ahead;
+    expect([la["program-nominations:p1"], la["program-adoption:p1"]]).toEqual(["2026-10-14", "2026-11-01"]);
+    const tokyo = (await read(TOKYO)).ahead;
+    expect([tokyo["program-nominations:p1"], tokyo["program-adoption:p1"]]).toEqual(["2026-10-15", "2026-11-02"]);
   });
 
   it("shows a review closing late on November 1 on the 1st, in standard time", async () => {

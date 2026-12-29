@@ -163,7 +163,7 @@ describe("the declaration reaching the dashboard's deployment health", () => {
 
     const check = health.problems.find((problem) => problem.key === "modeling-worker");
     expect(check?.status).toBe("warn");
-    expect(check?.detail).toMatch(/does not understand/i);
+    expect(check?.remedy).toMatch(/does not understand/i);
     expect(check?.remedy).toMatch(/OPENPLAN_MODELING_WORKER/);
   });
 });

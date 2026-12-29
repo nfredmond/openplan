@@ -218,12 +218,16 @@ export function instantFromWallClock(wallClock: string | null | undefined, timeZ
  * What a form's `datetime-local` field holds, on a zone's clock: the instant,
  * or null for an empty field. Text that is not a real date and time throws,
  * naming the field, so a form refuses it. Read loosely, a year typed with five
- * digits saved the record with no date and said nothing.
+ * digits saved the record with no date and said nothing. A time the clocks skip
+ * throws too: saved, it would come back as a different time from the one typed.
  */
 export function typedInstant(value: string, timeZone: string, field: string): string | null {
   if (!value.trim()) return null;
   const instant = instantFromWallClock(value, timeZone);
   if (!instant) throw new Error(`Enter a date and time for ${field}.`);
+  if (dateTimeInputOf(instant, timeZone) !== value.trim().slice(0, 16)) {
+    throw new Error(`The clocks skip that time in ${timeZone}. Choose another for ${field}.`);
+  }
   return instant;
 }
 
@@ -236,14 +240,55 @@ export function timeZoneInputLabel(calendar: WorkspaceCalendar | null | undefine
   return calendar.timeZone;
 }
 
+/** The same, for a caller whose calendar is missing only when it could not be read. */
+export function workspaceZoneLabel(calendar: WorkspaceCalendar | null | undefined): string {
+  return calendar ? timeZoneInputLabel(calendar) : "UTC, workspace calendar unavailable";
+}
+
+/** Explain a UTC fallback without mistaking a failed read for an unset zone. */
+export function workspaceCalendarNotice(calendar: (WorkspaceCalendar & { readError?: string | null }) | null): string | null {
+  if (!calendar || calendar.readError) return "Dates use UTC because the workspace calendar is unavailable.";
+  return calendar.source === "utc_fallback" ? "Dates use UTC because no workspace time zone is set." : null;
+}
+
 /** Label the clock used for an event, including when the workspace lookup failed. */
 export function formatWorkspaceRecordTime(
   value: string | null | undefined,
   calendar: WorkspaceCalendar | null
 ): string {
   if (!value) return "date not recorded";
-  const label = calendar ? timeZoneInputLabel(calendar) : "UTC, workspace calendar unavailable";
-  return formatRecordedMoment(value, calendar?.timeZone ?? UTC_TIME_ZONE, label) ?? "date unavailable";
+  return formatRecordedMoment(value, calendar?.timeZone ?? UTC_TIME_ZONE, workspaceZoneLabel(calendar)) ?? "date unavailable";
+}
+
+/**
+ * The same time with the zone's name alone. For a page or document that says
+ * once, with `describeTimeZoneGap`, when the workspace has no zone.
+ */
+export function formatWorkspaceTime(
+  value: string | null | undefined,
+  calendar: WorkspaceCalendar | null
+): string {
+  if (!value) return "date not recorded";
+  return formatRecordedMoment(value, calendar?.timeZone ?? UTC_TIME_ZONE) ?? "date unavailable";
+}
+
+/** Why a page's times are in UTC, or null when the workspace's zone is known. */
+export function describeTimeZoneGap(calendar: WorkspaceCalendar | null): string | null {
+  if (!calendar) return "The workspace time zone could not be read. Times are in UTC.";
+  if (calendar.source === "utc_fallback") return "No workspace time zone is set. Times are in UTC.";
+  return null;
+}
+
+/**
+ * The day alone, for a sheet that is handed out: "December 24, 2026". With no
+ * workspace zone the day is UTC's, which can be one off the reader's, so it
+ * says "(UTC)". Setting a zone is a settings matter and is not mentioned.
+ */
+export function formatHandoutDay(value: string | null | undefined, calendar: WorkspaceCalendar | null): string {
+  const timeZone = calendar && calendar.source !== "utc_fallback" ? calendar.timeZone : null;
+  const day = formatRecordedMoment(calendarDayOf(value, timeZone ?? UTC_TIME_ZONE), UTC_TIME_ZONE);
+  if (!day) return value ? "date unavailable" : "date not recorded";
+  return timeZone ? day : `${day} (UTC)`;
 }
 
 /** Whether a value is a calendar day (`YYYY-MM-DD`) rather than an instant. */
@@ -377,6 +422,38 @@ export async function todayInWorkspace(
 ): Promise<LoadedWorkspaceCalendar & { today: string }> {
   const calendar = await loadWorkspaceCalendar(supabase, workspaceId);
   return { ...calendar, today: todayIn(calendar.timeZone, now) };
+}
+
+/**
+ * Whether the day of something said to have already happened is still ahead of
+ * the workspace. With no zone of its own to go by, a day is ahead only once it
+ * is ahead everywhere, so a planner east of UTC can still record today. A value
+ * that is no date is not ahead; the write itself answers for it.
+ */
+export function isAfterToday(value: string, calendar: WorkspaceCalendar, now: Date = new Date()): boolean {
+  const timeZone = calendar.source === "utc_fallback" ? EARLIEST_TIME_ZONE : calendar.timeZone;
+  const day = calendarDayOf(value, timeZone);
+  return day !== null && day > todayIn(timeZone, now);
+}
+
+/** The calendar, or null when it cannot be verified: the read failed, or the saved zone is one `Intl` rejects. */
+export function verifiedCalendar(calendar: LoadedWorkspaceCalendar): WorkspaceCalendar | null {
+  if (calendar.readError !== null || (calendar.setting && calendar.source !== "workspace_setting")) return null;
+  return { timeZone: calendar.timeZone, source: calendar.source };
+}
+
+/**
+ * Today on the workspace calendar, or null when that calendar cannot be
+ * verified. A route refusing a future date asks this, so an unreadable calendar is never read
+ * as UTC and a planner ahead of UTC is not told today is the future.
+ */
+export async function verifiedTodayInWorkspace(
+  supabase: WorkspaceCalendarReader,
+  workspaceId: string,
+  now: Date = new Date()
+): Promise<string | null> {
+  const calendar = verifiedCalendar(await loadWorkspaceCalendar(supabase, workspaceId));
+  return calendar && todayIn(calendar.timeZone, now);
 }
 
 /** Today in the browser's own zone. For client code stamping a date the planner submits. */

@@ -234,19 +234,20 @@ describe("ProjectEstimatedCostEditor", () => {
     render(<ProjectEstimatedCostEditor project={{ ...savedProject, estimated_cost_amount: "999999999999999.99" }} canWrite documents={[]} estimateSource={{ status: "unlinked", entry: null }} />);
     expect(screen.getByText(/999,999,999,999,999\.99/)).toBeInTheDocument();
     expect(screen.getByText(/Price year not entered/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Amount"), { target: { value: "$999,999,999,999,999.99" } });
     fireEvent.click(screen.getByRole("button", { name: "Save estimated cost" }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
     expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body)).estimatedCost).toMatchObject({ amount: "999999999999999.99", basisYear: null });
   });
 
-  it.each(["", " ", "12junk", "1e3", "$25", "1,000", "1 000", "0", "-1", "1.001", "1000000000000000.01"])("refuses manual input %s without sending a request", value => {
+  it.each(["", " ", "12junk", "1e3", "$$25", "1,00", "1 000", "0", "-1", "1.001", "1000000000000000.01"])("refuses manual input %s without sending a request", value => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
     render(<ProjectEstimatedCostEditor project={savedProject} canWrite documents={[]} estimateSource={{ status: "unlinked", entry: null }} />);
     fireEvent.change(screen.getByLabelText("Amount"), { target: { value } });
     fireEvent.submit(screen.getByRole("button", { name: "Save estimated cost" }).closest("form")!);
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(screen.getByRole("status")).toHaveTextContent(/decimal|fractional cents|greater than/);
+    expect(screen.getByRole("status")).toHaveTextContent(/decimal|fractional cents|greater than|dollars and cents|less than zero/);
   });
 
   it.each(["", "0", "1e3", "12junk", "$12", "1,000", "1 000", "1.001", "1000000000000000.01", "999999999999999.99"])("reviews CSV amount %s without coercion or source-file edits", async value => {

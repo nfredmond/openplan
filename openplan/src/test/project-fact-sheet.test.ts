@@ -56,8 +56,8 @@ const bareInput: ProjectFactSheetInput = {
     estimated_cost_source_title: null,
   },
   geography: emptyGeography,
-  upcomingDeliverables: [],
-  upcomingDeliverableCount: 0,
+  upcoming: [],
+  upcomingCount: 0,
   generatedAt: "2026-12-24T21:40:00.000Z",
   calendar: { timeZone: "America/Los_Angeles", source: "workspace_setting" },
 };
@@ -86,12 +86,12 @@ const fullInput: ProjectFactSheetInput = {
     ],
     marker: { latitude: 40.005, longitude: -100.01 },
   },
-  upcomingDeliverables: [
+  upcoming: [
     { title: "Draft concept plan", dueDate: "2027-01-15" },
     { title: "Public workshop", dueDate: "2027-02-03" },
     { title: "Final design", dueDate: "2027-06-30" },
   ],
-  upcomingDeliverableCount: 3,
+  upcomingCount: 3,
 };
 
 const count = (text: string, needle: string) => text.split(needle).length - 1;
@@ -127,7 +127,7 @@ describe("buildProjectFactSheet", () => {
     expect(html).not.toContain("<svg");
     expect(html).not.toContain("Not recorded");
     expect(html).toContain(
-      "Not yet recorded for this project: a summary, a location, an estimated cost and deliverables due from today on."
+      "Not yet recorded for this project: a summary, a location, an estimated cost and a milestone or deliverable due from today on."
     );
     expect(html).toContain("<strong>Status:</strong> Active &middot; <strong>Phase:</strong> Analysis</p>");
   });
@@ -137,8 +137,7 @@ describe("buildProjectFactSheet", () => {
 
     expect(title).toBe("Main Street safety project fact sheet");
     expect(count(html, "<h2>Estimated cost</h2>")).toBe(1);
-    // The money formatter joins the currency code to the figure with a no-break space.
-    expect(html).toContain('<p class="amount">USD\u00a01,250,000.00</p>');
+    expect(html).toContain('<p class="amount">$1,250,000</p>');
     expect(html).toContain("Planning-level estimate. Price year 2025. Source: 2025 capital program.");
     expect(count(html, "<h2>Coming up</h2>")).toBe(1);
     expect(html).toContain("<li><strong>January 15, 2027:</strong> Draft concept plan</li>");
@@ -154,10 +153,20 @@ describe("buildProjectFactSheet", () => {
     expect(count(html, '<section class="summary">')).toBe(1);
     expect(html).toContain("<p>Add two signalized crossings near the school.</p>");
     expect(html).not.toContain("Not yet recorded");
-    // 21:40 UTC is 13:40 on the workspace's clock, and the zone is named.
-    expect(html).toContain(
-      "From the OpenPlan project record, generated December 24, 2026 at 13:40 (America/Los_Angeles)."
-    );
+    // A handout carries the day alone, on the workspace's calendar.
+    expect(html).toContain("From the OpenPlan project record, December 24, 2026.</p>");
+  });
+
+  it("writes cents only when the estimate has them, and keeps the code of another currency", () => {
+    const amount = (estimated_cost_amount: string, estimated_cost_currency: string) =>
+      /<p class="amount">([^<]*)<\/p>/.exec(
+        buildProjectFactSheet({ ...fullInput, project: { ...fullInput.project, estimated_cost_amount, estimated_cost_currency } }).html
+      )?.[1];
+
+    expect(amount("1840000", "USD")).toBe("$1,840,000");
+    expect(amount("1840000.50", "USD")).toBe("$1,840,000.50");
+    // "$" alone would not say whose dollars. The formatter joins the code with a no-break space.
+    expect(amount("1840000.00", "CAD")).toBe("CAD\u00a01,840,000");
   });
 
   it("says the price year is missing instead of leaving the amount undated", () => {
@@ -290,10 +299,14 @@ describe("buildProjectFactSheet", () => {
     expect(html).not.toContain("Invalid recorded estimate");
   });
 
-  it("names UTC when the workspace calendar could not be read", () => {
-    const { html } = buildProjectFactSheet({ ...bareInput, calendar: null });
+  it("names UTC, and no setting, when the workspace has no zone or its calendar could not be read", () => {
+    // 03:00 UTC on December 25 is the evening of the 24th across the Americas.
+    for (const calendar of [null, { timeZone: "UTC", source: "utc_fallback" as const }]) {
+      const { html } = buildProjectFactSheet({ ...bareInput, generatedAt: "2026-12-25T03:00:00.000Z", calendar });
 
-    expect(html).toContain("generated December 24, 2026 at 21:40 (UTC, workspace calendar unavailable).");
+      expect(html).toContain("From the OpenPlan project record, December 25, 2026 (UTC).</p>");
+      expect(html).not.toMatch(/time zone|calendar unavailable/);
+    }
   });
 
   it("treats every recorded word as text", () => {
@@ -313,12 +326,12 @@ describe("buildProjectFactSheet", () => {
     const longInput: ProjectFactSheetInput = {
       ...fullInput,
       project: { ...fullInput.project, summary: longSummary },
-      upcomingDeliverableCount: 5,
+      upcomingCount: 5,
     };
     const mapHeight = (html: string) => Number(/class="drawing" style="height: ([\d.]+)in"/.exec(html)?.[1]);
 
     it("keeps a long summary whole and cuts the list and the map, not the type", () => {
-      const short = buildProjectFactSheet({ ...fullInput, upcomingDeliverableCount: 5 }).html;
+      const short = buildProjectFactSheet({ ...fullInput, upcomingCount: 5 }).html;
       const long = buildProjectFactSheet(longInput).html;
 
       expect(longSummary.length).toBe(1988);
@@ -328,7 +341,7 @@ describe("buildProjectFactSheet", () => {
       expect(count(long, "<li>")).toBe(2);
       expect(long).toContain("<li><strong>January 15, 2027:</strong> Draft concept plan</li>");
       expect(long).toContain('<p class="more">3 more are due later.</p>');
-      expect(buildProjectFactSheet({ ...fullInput, upcomingDeliverableCount: 4 }).html).toContain(
+      expect(buildProjectFactSheet({ ...fullInput, upcomingCount: 4 }).html).toContain(
         '<p class="more">1 more is due later.</p>'
       );
       for (const html of [short, long]) expect(html).not.toContain("on the project record.<");
@@ -393,6 +406,7 @@ function fakeClient(
     kb_documents: { id: SOURCE_ID, title: "2025 capital program" },
     project_corridors: [],
     project_deliverables: [{ id: "d1", title: "Draft concept plan", due_date: "2027-01-15" }],
+    project_milestones: [],
     ...options.rows,
   };
   return {
@@ -404,16 +418,18 @@ function fakeClient(
         const failed = options.failTable === table;
         const list = Array.isArray(rows[table]) ? (rows[table] as unknown[]) : [];
         const chain: Record<string, unknown> = {};
-        for (const method of ["select", "eq", "neq", "gte", "order", "limit"]) {
+        let window: [number, number] = [0, Infinity];
+        for (const method of ["select", "eq", "neq", "gte", "order", "limit", "range"]) {
           chain[method] = (...args: unknown[]) => {
             seen.push([method, ...args]);
+            if (method === "range") window = args as [number, number];
             return chain;
           };
         }
         chain.maybeSingle = async () =>
           failed ? { data: null, error: { message: "read failed" } } : { data: rows[table], error: null };
         chain.then = (resolve: (value: unknown) => unknown) =>
-          resolve(failed ? { data: null, count: null, error: { message: "read failed" } } : { data: list, count: list.length, error: null });
+          resolve(failed ? { data: null, count: null, error: { message: "read failed" } } : { data: list.slice(window[0], window[1] + 1), count: list.length, error: null });
         return chain;
       },
     },
@@ -518,7 +534,38 @@ describe("GET /api/projects/[projectId]/fact-sheet", () => {
     const response = await GET(request("?format=html"), params);
 
     expect(fake.calls.project_deliverables).toContainEqual(["gte", "due_date", "2026-12-24"]);
-    expect(await response.text()).toContain("generated December 24, 2026 at 19:00 (America/Los_Angeles).");
+    expect(await response.text()).toContain("From the OpenPlan project record, December 24, 2026.</p>");
+  });
+
+  it("lists milestones and deliverables together, soonest first, and leaves out an obligation its award has met", async () => {
+    vi.useFakeTimers({ now: new Date("2026-12-25T03:00:00Z"), toFake: ["Date"] });
+    const milestone = (id: string, title: string, target_date: string, more: Record<string, unknown> = {}) =>
+      ({ id, title, target_date, milestone_type: "schedule", funding_awards: null, ...more });
+    const fake = fakeClient({
+      timeZone: "America/Los_Angeles",
+      rows: {
+        project_milestones: [
+          milestone("m0", "Award obligated", "2027-01-02", { milestone_type: "obligation", funding_awards: { obligated_on: "2026-11-01" } }),
+          milestone("m1", "Final plans", "2027-01-10"),
+          milestone("m2", "Funds obligated", "2027-01-20", { milestone_type: "obligation", funding_awards: { obligated_on: null } }),
+          milestone("m3", "Advertise for bids", "2027-03-15"),
+          milestone("m4", "Construction start", "2027-06-01"),
+          milestone("m5", "Open to traffic", "2027-09-01"),
+        ],
+      },
+    });
+    createClientMock.mockResolvedValue(fake.client);
+
+    const html = await (await GET(request("?format=html"), params)).text();
+
+    const listed = [...html.matchAll(/<li><strong>[^<]*<\/strong> ([^<]*)<\/li>/g)].map((match) => match[1]);
+    expect(listed).toEqual(["Final plans", "Draft concept plan", "Funds obligated", "Advertise for bids", "Construction start"]);
+    expect(html).toContain('<p class="more">1 more is due later.</p>');
+    expect(fake.calls.project_milestones.slice(1, 4)).toEqual([
+      ["eq", "project_id", PROJECT_ID],
+      ["neq", "status", "complete"],
+      ["gte", "target_date", "2026-12-24"],
+    ]);
   });
 
   it("says more corridors exist only when the project has more than the map draws", async () => {
@@ -586,7 +633,7 @@ describe("GET /api/projects/[projectId]/fact-sheet", () => {
     expect(renderReportPdfMock).not.toHaveBeenCalled();
   });
 
-  it.each(["projects", "workspaces", "project_corridors", "project_deliverables", "kb_documents"])(
+  it.each(["projects", "workspaces", "project_corridors", "project_deliverables", "project_milestones", "kb_documents"])(
     "makes no sheet when the %s read fails",
     async (failTable) => {
       // The calendar read shares the workspaces table and falls back to UTC by design.

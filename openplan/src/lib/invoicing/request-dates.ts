@@ -39,3 +39,27 @@ export function requestCostsBeforeObligation({
     },
   ];
 }
+
+/**
+ * What is wrong with the order of an invoice's dates, or null.
+ *
+ * An invoice cannot fall due before it is dated, and its billing period cannot
+ * end before it starts. A blank or unreadable date is not compared. The
+ * composers and the routes both ask this, so the form and the server refuse
+ * the same thing in the same words.
+ */
+export function invoiceDateOrderProblem(dates: {
+  invoiceDate?: string | null;
+  dueDate?: string | null;
+  periodStart?: string | null;
+  periodEnd?: string | null;
+}): string | null {
+  const day = (value: string | null | undefined) => (value && DATE_ONLY.test(value.trim()) ? value.trim() : null);
+  const invoiceDate = day(dates.invoiceDate);
+  const dueDate = day(dates.dueDate);
+  const periodStart = day(dates.periodStart);
+  const periodEnd = day(dates.periodEnd);
+  if (periodStart && periodEnd && periodEnd < periodStart) return "The billing period cannot end before it starts.";
+  if (invoiceDate && dueDate && dueDate < invoiceDate) return "The due date cannot be before the invoice date.";
+  return null;
+}

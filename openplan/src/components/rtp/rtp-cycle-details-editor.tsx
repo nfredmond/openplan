@@ -20,7 +20,7 @@ import { Loader2, PencilLine } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { UTC_TIME_ZONE, dateTimeInputOf, timeZoneInputLabel, typedInstant, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { UTC_TIME_ZONE, dateTimeInputOf, workspaceZoneLabel, typedInstant, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 export type RtpCycleDetailsEditorProps = {
   rtpCycleId: string;
@@ -39,7 +39,7 @@ export type RtpCycleDetailsEditorProps = {
    * clock, or on UTC without one. It was the browser's, so opening and saving
    * the form from another zone moved the window the plan prints.
    */
-  calendar?: WorkspaceCalendar | null;
+  calendar: WorkspaceCalendar | null;
 };
 
 function toDateInput(value: string | null): string {
@@ -68,7 +68,7 @@ export function RtpCycleDetailsEditor({
 }: RtpCycleDetailsEditorProps) {
   const router = useRouter();
   const timeZone = calendar?.timeZone ?? UTC_TIME_ZONE;
-  const zoneLabel = timeZoneInputLabel(calendar);
+  const zoneLabel = workspaceZoneLabel(calendar);
   const [isOpen, setIsOpen] = useState(false);
   const [title, setTitle] = useState(initialTitle);
   const [geographyLabel, setGeographyLabel] = useState(initialGeographyLabel ?? "");

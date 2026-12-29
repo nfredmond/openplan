@@ -5,6 +5,7 @@ import { createApiAuditLogger } from "@/lib/observability/audit";
 import { signedStorageRedirect } from "@/lib/http/signed-redirect";
 import { loadFundingOpportunityAccess } from "@/lib/programs/api";
 import { resolveTenantScopedStorageTarget } from "@/lib/files/tenant-scoped-storage";
+import { calendarDayOf, loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import {
   APPLICATION_PENDING_SCHEMA_ERROR,
   looksLikePendingAssemblySchema,
@@ -30,14 +31,13 @@ type RouteContext = {
   params: Promise<{ opportunityId: string; exportId: string }>;
 };
 
-function downloadFilename(title: string, generatedAt: string | null): string {
+function downloadFilename(title: string, day: string | null): string {
   const slug = title
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
     .slice(0, 60);
-  const datePart = typeof generatedAt === "string" ? generatedAt.slice(0, 10) : "";
-  return [slug || "application-packet", datePart].filter(Boolean).join("-") + ".pdf";
+  return [slug || "application-packet", day].filter(Boolean).join("-") + ".pdf";
 }
 
 export async function GET(request: NextRequest, context: RouteContext): Promise<NextResponse> {
@@ -125,13 +125,15 @@ export async function GET(request: NextRequest, context: RouteContext): Promise<
     return NextResponse.json({ error: "Export not found" }, { status: 404 });
   }
 
+  // Named for the day it was generated on the workspace calendar; a failed read is UTC.
+  const { timeZone } = await loadWorkspaceCalendar(supabase, opportunity.workspace_id);
   const service = createServiceRoleClient();
   const { data, error } = await service.storage
     .from(ref.bucket)
     .createSignedUrl(ref.objectPath, SIGNED_URL_TTL_SECONDS, {
       download: downloadFilename(
         typeof opportunity.title === "string" ? opportunity.title : "",
-        exportRow.generated_at
+        calendarDayOf(exportRow.generated_at, timeZone)
       ),
     });
 

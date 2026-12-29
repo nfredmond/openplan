@@ -47,6 +47,8 @@ type EquityBody = {
   availableServiceDays: string[];
   /** The transit feed version measured. Absent when no feed is ready. */
   feedVersionId?: string | null;
+  feedName?: string;
+  excludedFeeds?: string[];
   tractServiceComputedAt: string | null;
   /** The adopted policy the result was measured under. */
   policy?: TitleViPolicy | null;
@@ -142,7 +144,7 @@ function Comparison({
 }: {
   comparison: ServiceEquityComparison;
   policy: TitleViPolicy;
-  feed: { versionId: string | null; computedAt: string | null };
+  feed: Parameters<typeof buildServiceEquityCsv>[2];
 }) {
   const download = () =>
     downloadText(
@@ -250,6 +252,7 @@ export function TitleViServiceEquityPanel({
   const [equity, setEquity] = useState<EquityBody | null>(null);
   const [serviceDay, setServiceDay] = useState<string>("monday");
   const [error, setError] = useState<string | null>(null);
+  const [equityError, setEquityError] = useState<string | null>(null);
   const equityGeneration = useRef(0);
   const invalidateEquity = useCallback(() => { equityGeneration.current++; }, []);
   const [editing, setEditing] = useState(false);
@@ -287,6 +290,7 @@ export function TitleViServiceEquityPanel({
     async (day: string) => {
       const generation = ++equityGeneration.current;
       setEquity(null);
+      setEquityError(null);
       try {
         const response = await fetch(
           `/api/title-vi/service-equity?workspaceId=${workspaceId}&serviceDay=${day}`,
@@ -295,16 +299,15 @@ export function TitleViServiceEquityPanel({
         if (!response.ok) {
           const body = (await response.json().catch(() => ({}))) as { error?: string; hint?: string };
           if (generation !== equityGeneration.current) return;
-          setError(body.hint ? `${body.error ?? "Read failed"} ${body.hint}` : body.error ?? "Read failed");
+          setEquityError(body.hint ? `${body.error ?? "Read failed"} ${body.hint}` : body.error ?? "Read failed");
           return;
         }
         const body = (await response.json()) as EquityBody;
         if (generation !== equityGeneration.current) return;
-        setError(null);
         setEquity(body);
       } catch {
         if (generation !== equityGeneration.current) return;
-        setError("Could not compare service equity.");
+        setEquityError("Could not compare service equity.");
       }
     },
     [workspaceId]
@@ -430,7 +433,9 @@ export function TitleViServiceEquityPanel({
           </p>
         )}
 
-        {policy?.gaps.length ? (
+        {/* With no policy, the only gap is the sentence above. Listing it
+            again said the same thing twice. */}
+        {policy?.policy && policy.gaps.length ? (
           <ul className="mt-2 list-disc space-y-1 pl-5 text-xs text-muted-foreground">
             {policy.gaps.map((gap) => (
               <li key={gap}>{gap}</li>
@@ -632,16 +637,34 @@ export function TitleViServiceEquityPanel({
         </span>
       </div>
 
+      {equity?.feedName && (
+        <div className="mb-3 text-sm [overflow-wrap:anywhere]">
+          <p><strong>Transit feed</strong> {equity.feedName}</p>
+          {equity.excludedFeeds?.length ? (
+            <p>The comparison uses the most recent import in use. It excludes {equity.excludedFeeds.join(", ")}.</p>
+          ) : null}
+        </div>
+      )}
       {result?.ok && equity?.policy ? (
         <Comparison
           comparison={result.comparison}
           policy={equity.policy}
-          feed={{ versionId: equity.feedVersionId ?? null, computedAt: equity.tractServiceComputedAt }}
+          feed={{ versionId: equity.feedVersionId ?? null, computedAt: equity.tractServiceComputedAt,
+            feedName: equity.feedName, excludedFeeds: equity.excludedFeeds }}
         />
       ) : result && !result.ok ? (
         <p className="rounded-[0.5rem] border border-border/60 bg-muted/30 p-3 text-sm">
           {result.refusal.message}
         </p>
+      ) : equityError ? (
+        <div className="space-y-2">
+          <p role="alert" className="rounded-[0.5rem] border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
+            {equityError}
+          </p>
+          <Button type="button" variant="outline" size="sm" onClick={() => void loadEquity(serviceDay)}>
+            Retry comparison
+          </Button>
+        </div>
       ) : (
         <p className="text-sm text-muted-foreground">Loading service equity…</p>
       )}

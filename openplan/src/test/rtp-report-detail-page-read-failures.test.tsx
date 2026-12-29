@@ -381,6 +381,9 @@ describe("the RTP branch of the report detail page does not publish a failed rea
     expect(screen.getByRole("button", { name: "Save metadata" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^(Re)?generate (HTML|PDF) packet$/i })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Save.*section/i })).toBeInTheDocument();
+    // The button and the card beside it name the same thing.
+    expect(screen.getByRole("button", { name: "Reset to preset" })).toBeInTheDocument();
+    expect(screen.getByText("Current preset")).toBeInTheDocument();
     expect(screen.getAllByRole("checkbox")).toHaveLength(2);
   });
 
@@ -405,7 +408,7 @@ describe("the RTP branch of the report detail page does not publish a failed rea
       }
       expect(screen.getByRole("link", { name: "Download HTML" })).toHaveAttribute("href",
         "/api/reports/72000000-0000-4000-8000-000000000001/artifacts/artifact-1/download");
-      expect(screen.getByRole("link", { name: "Open compiled digital RTP" })).toHaveAttribute("href", "/rtp/cycle-1/document");
+      expect(screen.getByRole("link", { name: "Open plan document" })).toHaveAttribute("href", "/rtp/cycle-1/document");
       expect(screen.getByText("Fiscal constraint", { selector: "span" }).parentElement).toHaveTextContent("Included | Order 2");
       expect(screen.getAllByText(/Still 42\./).length).toBeGreaterThan(0);
       expect(screen.queryByText(/PRIVATE RTP membership diagnostic/)).not.toBeInTheDocument();
@@ -420,6 +423,23 @@ describe("the RTP branch of the report detail page does not publish a failed rea
     const notice = screen.getByText("Partial report data unavailable").closest('[role="alert"]');
     expect(notice).toHaveTextContent("The workspace review template could not be read.");
     expect(document.body).not.toHaveTextContent("private workspace diagnostic");
+  });
+
+  it("shows the packet's times on the workspace clock, as the plan list and plan page do", async () => {
+    workspaceMaybeSingleMock.mockResolvedValue({
+      data: { id: "workspace-1", name: "Regional Agency", slug: "regional-agency", time_zone: "America/Denver" }, error: null,
+    });
+    await renderPage();
+    expect(screen.getByText("Packet generated May 1, 2026 at 06:00 (America/Denver)")).toBeInTheDocument();
+    expect(screen.getByText("Generated May 1, 2026 at 06:00 (America/Denver)")).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/time zone|\d:\d{2}:\d{2} [AP]M/);
+  });
+
+  it.each([["admin", true], ["member", false]])("says once that no time zone is set, with a link for an %s: %s", async (role, linked) => {
+    membershipMaybeSingleMock.mockResolvedValue({ data: { workspace_id: "workspace-1", user_id: "user-1", role }, error: null });
+    await renderPage();
+    expect(document.body.textContent?.match(/No workspace time zone is set/g)).toHaveLength(1);
+    expect(screen.queryAllByRole("link", { name: "Set the time zone" })).toHaveLength(linked ? 1 : 0);
   });
 
   it("still publishes the ordinary drift verdicts when every read SUCCEEDS", async () => {
@@ -438,7 +458,7 @@ describe("the RTP branch of the report detail page does not publish a failed rea
       screen.getAllByText(/current source is .* with .* gap project/i).length
     ).toBeGreaterThan(0);
     expect(
-      screen.getAllByText(/Enabled section set still matches the packet artifact/i).length
+      screen.getAllByText(/Same sections as the saved file/i).length
     ).toBeGreaterThan(0);
     expect(screen.queryByText(/Partial report data unavailable/i)).not.toBeInTheDocument();
     // A report without a project has no project to read.
@@ -573,8 +593,8 @@ describe("the RTP branch of the report detail page does not publish a failed rea
 
     await renderPage();
 
-    expect(screen.getByText("Enabled sections: 0")).toBeInTheDocument();
-    expect(screen.getByText("Artifacts: 0")).toBeInTheDocument();
+    expect(screen.getByText("Sections: 0")).toBeInTheDocument();
+    expect(screen.getByText("Files: 0")).toBeInTheDocument();
     expect(screen.getByText("No sections configured")).toBeInTheDocument();
     expect(screen.getByText("This packet record has no sections yet.")).toBeInTheDocument();
     expect(screen.getByText("No generated packets")).toBeInTheDocument();
@@ -583,7 +603,8 @@ describe("the RTP branch of the report detail page does not publish a failed rea
     if (role === "owner") {
       expect(screen.getByText("Use the generation control to save the first packet file.")).toBeInTheDocument();
       expect(screen.getByText("Use the generation control to save an HTML packet preview.")).toBeInTheDocument();
-      expect(screen.getByText("Tune packet structure here, then reset back to the current cycle-stage preset when needed.")).toBeInTheDocument();
+      const structure = screen.getByRole("heading", { name: "Packet structure" }).closest("article")!;
+      expect(structure.querySelector(".module-section-description")).toBeNull();
       expect(screen.getByRole("button", { name: /^(Re)?generate (HTML|PDF) packet$/i })).toBeInTheDocument();
       expect(screen.queryByText("A workspace editor can generate the first packet file.")).not.toBeInTheDocument();
     } else {
@@ -603,19 +624,19 @@ describe("the RTP branch of the report detail page does not publish a failed rea
 
     await renderPage();
 
-    expect(screen.getByText("Enabled sections: Unavailable")).toBeInTheDocument();
-    expect(screen.queryByText("Enabled sections: 0")).not.toBeInTheDocument();
+    expect(screen.getByText("Sections: Unavailable")).toBeInTheDocument();
+    expect(screen.queryByText("Sections: 0")).not.toBeInTheDocument();
     const structure = screen.getByRole("heading", { name: "Packet structure" }).closest("article")!;
     expect(structure).toHaveTextContent("Section order and inclusion could not be read.");
     expect(structure).toHaveTextContent("Saved report sections could not be read. Reload this page to try again.");
     expect(within(structure).queryByText("No sections configured")).not.toBeInTheDocument();
     expect(structure).not.toHaveTextContent("This packet record has no sections yet.");
-    expect(structure).not.toHaveTextContent(/Tune packet structure|Review the saved section order/);
-    expect(screen.getByText("Artifacts: 1")).toBeInTheDocument();
+    expect(structure).not.toHaveTextContent(/Review the saved section order/);
+    expect(screen.getByText("Files: 1")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Download HTML" })).toHaveAttribute("href",
       "/api/reports/72000000-0000-4000-8000-000000000001/artifacts/artifact-1/download");
     expect(screen.getAllByText(/Still 42\./).length).toBeGreaterThan(0);
-    expect(screen.getByText("Sections at generation").nextElementSibling).toHaveTextContent("fiscal_constraint, project_list");
+    expect(screen.getByText("Sections at generation").nextElementSibling).toHaveTextContent(/^Fiscal constraint, Project list$/i);
     expect(artifactsSelectMock).toHaveBeenCalledWith("id, artifact_kind, generated_at, storage_path, metadata_json");
     expect(screen.getByTitle("Latest report preview")).toHaveAttribute("srcdoc", ARTIFACT_ROW.metadata_json.htmlContent);
     expect(document.body).not.toHaveTextContent("private section diagnostic");
@@ -631,8 +652,8 @@ describe("the RTP branch of the report detail page does not publish a failed rea
 
     await renderPage();
 
-    expect(screen.getByText("Artifacts: Unavailable")).toBeInTheDocument();
-    expect(screen.queryByText("Artifacts: 0")).not.toBeInTheDocument();
+    expect(screen.getByText("Files: Unavailable")).toBeInTheDocument();
+    expect(screen.queryByText("Files: 0")).not.toBeInTheDocument();
     const history = screen.getByRole("heading", { name: "Generation history" }).closest("article")!;
     const preview = screen.getByRole("heading", { name: "Latest HTML packet" }).closest("article")!;
     expect(history).toHaveTextContent("Saved report files could not be read. Reload this page to try again.");
@@ -641,7 +662,7 @@ describe("the RTP branch of the report detail page does not publish a failed rea
     expect(within(preview).queryByText("No HTML preview")).not.toBeInTheDocument();
     expect(history).not.toHaveTextContent(/generation control|editor can generate/);
     expect(preview).not.toHaveTextContent(/generation control|editor can generate/);
-    expect(screen.getByText("Enabled sections: 2")).toBeInTheDocument();
+    expect(screen.getByText("Sections: 2")).toBeInTheDocument();
     expect(screen.getByText("Fiscal constraint", { selector: "span" })).toBeInTheDocument();
     expect(document.body).not.toHaveTextContent("private file diagnostic");
   });
@@ -655,7 +676,7 @@ describe("the RTP branch of the report detail page does not publish a failed rea
 
     await renderPage();
 
-    expect(screen.getByText("Artifacts: 1")).toBeInTheDocument();
+    expect(screen.getByText("Files: 1")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: `Download ${kind.toUpperCase()}` })).toHaveAttribute("href",
       "/api/reports/72000000-0000-4000-8000-000000000001/artifacts/artifact-1/download");
     expect(screen.getByText("HTML preview unavailable")).toBeInTheDocument();
@@ -665,7 +686,7 @@ describe("the RTP branch of the report detail page does not publish a failed rea
     expect(screen.queryByText("No generated packets")).not.toBeInTheDocument();
     expect(screen.queryByText(/Use the generation control|editor can generate/)).not.toBeInTheDocument();
     expect(screen.getAllByText(/Still 42\./).length).toBeGreaterThan(0);
-    expect(screen.getByText("Sections at generation").nextElementSibling).toHaveTextContent("fiscal_constraint, project_list");
+    expect(screen.getByText("Sections at generation").nextElementSibling).toHaveTextContent(/^Fiscal constraint, Project list$/i);
   });
 
   it("does not present an unread section list as no sections configured", async () => {
@@ -677,7 +698,7 @@ describe("the RTP branch of the report detail page does not publish a failed rea
     await renderPage();
 
     expect(
-      screen.queryAllByText(/No enabled section composition is currently configured/i)
+      screen.queryAllByText(/No sections are turned on/i)
     ).toHaveLength(0);
     expect(
       screen.getAllByText(/could not be read, so its current composition is unknown/i).length

@@ -256,12 +256,13 @@ describe("no data and no service are never the same answer", () => {
   });
 
   it("refuses when no tracts are loaded, and names the step that fixes it", () => {
-    const result = run({ tracts: [] });
+    const result = run({ tracts: [], tractRowsAllDays: 0 });
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.refusal.code).toBe("no_tract_coverage");
     expect(result.refusal.message).toMatch(/not a finding that the area has no census tracts/i);
-    expect(result.refusal.message).toMatch(/Workspace geography panel/i);
+    expect(result.refusal.message).toContain("Workspace geography panel in Workspace setup & health,");
+    expect(result.refusal.message).not.toContain("dashboard");
   });
 
   it("refuses when every tract fell on one side of the adopted definition", () => {

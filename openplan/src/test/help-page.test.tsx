@@ -45,12 +45,78 @@ describe("HelpPage", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("renders the same getting-started list the workspace bootstrap API returns", () => {
+  it("renders every getting-started step as a link to the page it is done on", () => {
     render(<HelpPage />);
 
+    const registered = new Set(APP_NAV_ENTRIES.map((entry) => entry.href));
     for (const step of NEW_WORKSPACE_GETTING_STARTED_STEPS) {
-      expect(screen.getByText(step)).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: step.text })).toHaveAttribute("href", step.href);
+      // A step may only point at a page the rail also reaches.
+      expect(registered.has(step.href.split("#")[0]), step.href).toBe(true);
     }
+  });
+
+  it("starts where the dashboard checklist starts, and in its order", () => {
+    const hrefs = NEW_WORKSPACE_GETTING_STARTED_STEPS.map((step) => step.href);
+    // Help used to open with "Confirm the workspace owner" and never mention a
+    // project, which the dashboard calls step one.
+    expect(hrefs[0]).toBe("/projects#create-project");
+    const project = hrefs.indexOf("/projects#create-project");
+    const geography = hrefs.indexOf("/workspace#workspace-geography");
+    const corridor = hrefs.indexOf("/explore");
+    expect(geography).toBeGreaterThan(project);
+    expect(corridor).toBeGreaterThan(geography);
+    // The optional steps come last, as on the dashboard.
+    expect(hrefs.slice(-2)).toEqual(["/workspace#workspace-integrations", "/workspace#workspace-team"]);
+
+    const text = NEW_WORKSPACE_GETTING_STARTED_STEPS.map((step) => step.text).join(" ");
+    // No screen is called this.
+    expect(text).not.toMatch(/source transparency panel/i);
+    for (const step of NEW_WORKSPACE_GETTING_STARTED_STEPS) {
+      expect(step.text.split(/\s+/).length, step.text).toBeLessThanOrEqual(12);
+    }
+  });
+
+  it("says who can do the two steps only an owner or admin can do", () => {
+    // Members and viewers read this list too. For them the key panel and the
+    // team panel render nothing, so a bare "add a key" link leads nowhere.
+    const managerOnly = NEW_WORKSPACE_GETTING_STARTED_STEPS.filter((step) =>
+      ["/workspace#workspace-integrations", "/workspace#workspace-team"].includes(step.href),
+    );
+    expect(managerOnly).toHaveLength(2);
+    for (const step of managerOnly) {
+      expect(step.text).toMatch(/^Optional: an owner or admin can /);
+    }
+  });
+
+  it("gives the same list the same heading in Corridor Analysis", () => {
+    // Two of the steps are optional, so the heading may not call them requirements.
+    const workbench = readFileSync(
+      path.join(process.cwd(), "src/app/(app)/explore/_components/explore-workbench.tsx"),
+      "utf8",
+    );
+    const heading = workbench.match(
+      /analysis-studio-inline-meta-label">([^<]+)<\/p>\s*<ul className="analysis-studio-checklist">\s*\{bootstrapChecklist\.map/,
+    );
+    render(<HelpPage />);
+    expect(screen.getByRole("heading", { name: "Getting started" })).toBeInTheDocument();
+    expect(heading?.[1]).toBe("Getting started");
+  });
+
+  it("does not say the dashboard checklist tracks every step listed here", () => {
+    const checklist = readFileSync(
+      path.join(process.cwd(), "src/components/onboarding/first-run-checklist.tsx"),
+      "utf8",
+    );
+    // The checklist has no report step, so "the same steps" would be untrue.
+    const untracked = NEW_WORKSPACE_GETTING_STARTED_STEPS.filter(
+      (step) => !checklist.includes(`"${step.href}"`),
+    ).map((step) => step.href);
+    expect(untracked).toEqual(["/reports"]);
+
+    render(<HelpPage />);
+    expect(screen.getByText("In order. The dashboard checklist tracks the main ones.")).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(/tracks (?:the same|all|every|each)/i);
   });
 
   it("links the operator guides on GitHub", () => {

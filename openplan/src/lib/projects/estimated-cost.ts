@@ -53,3 +53,20 @@ export function formatProjectEstimate(value: number | string, currency: string):
     return INVALID_RECORDED_ESTIMATE;
   }
 }
+
+/**
+ * The estimate as a report or handout writes it: "$1,840,000", with cents only
+ * when the estimate has them. Any other currency keeps its code
+ * ("CAD 1,840,000"), because "$" alone would not say whose dollars.
+ * `formatProjectEstimate` still decides whether the stored value is usable.
+ */
+export function formatProjectEstimateForReading(value: number | string, currency: string): string {
+  const checked = formatProjectEstimate(value, currency);
+  if (checked === INVALID_RECORDED_ESTIMATE) return checked;
+  return formatMoney(value, {
+    precision: /^\d+(?:\.0+)?$/.test(String(value).trim()) ? "whole" : "hundredths",
+    currency,
+    currencyDisplay: currency.trim().toUpperCase() === "USD" ? "symbol" : "code",
+    absent: checked,
+  });
+}

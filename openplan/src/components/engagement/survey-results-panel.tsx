@@ -1,3 +1,4 @@
+import { ShowAllRecords } from "@/components/projects/show-all-records";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { ChartShareBar } from "@/components/ui/chart-share-bar";
 import { SURVEY_QUESTION_TYPES, SURVEY_SMALL_SAMPLE_N } from "@/lib/engagement/survey";
@@ -136,12 +137,9 @@ function renderBody(q: SurveyQuestionAggregation) {
         <div className="space-y-1 text-sm text-muted-foreground">
           <ul className="space-y-1">{first.length === 0 ? <li>No responses yet.</li> : first.map(item)}</ul>
           {rest.length > 0 ? (
-            <details>
-              <summary className="cursor-pointer py-1 text-sm font-medium text-foreground">
-                {notOnPage > 0 ? `Show the first ${first.length + rest.length} of ${a.answered}` : `Show all ${a.answered}`}
-              </summary>
-              <ul className="mt-1 space-y-1">{rest.map((text, i) => item(text, i + first.length))}</ul>
-            </details>
+            <ShowAllRecords label={notOnPage > 0 ? `Show the first ${first.length + rest.length} of ${a.answered}` : `Show all ${a.answered}`}>
+              <ul className="space-y-1">{rest.map((text, i) => item(text, i + first.length))}</ul>
+            </ShowAllRecords>
           ) : null}
           {notOnPage > 0 ? <p className="text-xs">{notOnPage} more in Export survey answers.</p> : null}
         </div>
@@ -154,9 +152,12 @@ function renderBody(q: SurveyQuestionAggregation) {
 
 export function EngagementSurveyResults({
   approvedResponseCount,
+  waitingForReviewCount = 0,
   questions,
 }: {
   approvedResponseCount: number;
+  /** Responses staff have not decided on. They are not in these results. */
+  waitingForReviewCount?: number;
   questions: SurveyQuestionAggregation[];
 }) {
   return (
@@ -167,6 +168,9 @@ export function EngagementSurveyResults({
           <h2 className="module-section-title">Response summary</h2>
           <p className="module-section-description">
             {approvedResponseCount} approved response{approvedResponseCount === 1 ? "" : "s"}. These are the people who chose to answer, not a sample of the whole community.
+            {waitingForReviewCount > 0
+              ? ` ${waitingForReviewCount} more ${waitingForReviewCount === 1 ? "is" : "are"} waiting for review.`
+              : ""}
           </p>
         </div>
       </div>

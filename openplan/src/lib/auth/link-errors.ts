@@ -10,11 +10,17 @@
 
 export type AuthLinkError = "expired" | "incomplete" | "other-browser" | "failed";
 
+/**
+ * One line each: the sign-in notice adds the next steps. `other-browser` means
+ * the browser no longer holds the key that redeems the code. That key is
+ * deleted on the first try, so a second click in the same browser looks exactly
+ * like a first click in another one, and the line has to cover both.
+ */
 const MESSAGES: Record<AuthLinkError, string> = {
-  expired: "This link has expired or was already used. If you asked for another link, use the newest email.",
-  incomplete: "This link is incomplete. Open it straight from the email, or ask for a new one.",
-  "other-browser": "Open the link in the browser where you asked for it, or ask for a new one.",
-  failed: "This link did not work. Ask for a new one.",
+  expired: "This link has expired or was already used.",
+  incomplete: "This link is incomplete. Open it straight from the email.",
+  "other-browser": "This link was already used, or was opened in a different browser.",
+  failed: "This link did not work.",
 };
 
 export function isAuthLinkError(value: string | null): value is AuthLinkError {
@@ -30,7 +36,7 @@ export function authLinkErrorMessage(value: string | null): string | null {
 /**
  * Classify a provider failure. Supabase sends `error_code=otp_expired` on the
  * redirect for an expired or used link; a code exchange without its verifier
- * (the link opened in another browser) reports `pkce_code_verifier_not_found`.
+ * (a second click, or another browser) reports `pkce_code_verifier_not_found`.
  */
 export function classifyAuthLinkError(input: { code?: string | null; message?: string | null }): AuthLinkError {
   const code = input.code?.toLowerCase() ?? "";

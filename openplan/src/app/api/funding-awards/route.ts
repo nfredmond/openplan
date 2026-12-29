@@ -1,3 +1,4 @@
+import { checkObligationDate } from "@/lib/projects/award-obligation";
 import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
@@ -87,7 +88,7 @@ const createFundingAwardSchema = z.object({
    */
   expenditureDeadlineAt: z.string().datetime().optional(),
   /** The date the award was obligated, authorized or allocated. Never derived. */
-  obligatedOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  obligatedOn: z.string().date().optional(),
   spendingStatus: z.enum(FUNDING_AWARD_OPEN_SPENDING_STATUSES).optional(),
   riskFlag: z.enum(FUNDING_AWARD_RISK_FLAGS).optional(),
   notes: z.string().trim().max(4000).optional(),
@@ -293,6 +294,10 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: linkRefusal.error }, { status: linkRefusal.status });
     }
 
+    if (parsed.data.obligatedOn) {
+      const refusal = await checkObligationDate(supabase, access.project.workspace_id, parsed.data.obligatedOn);
+      if (refusal) return NextResponse.json({ error: refusal.error }, { status: refusal.status });
+    }
     const importedClosure = parsed.data.recordClosedOnImport ?? null;
 
     const { data: award, error } = await supabase

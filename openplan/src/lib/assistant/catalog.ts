@@ -985,6 +985,9 @@ export function summarizeAssistantOperationExecution(links: AssistantQuickLink[]
   };
 }
 
+/** Pages under /reports with an address of their own. Any other second segment is a saved report's id. */
+const FIXED_REPORT_PAGES = new Set(["project-status"]);
+
 export function resolveAssistantTarget(
   pathname: string,
   searchParams: Pick<URLSearchParams, "get">
@@ -1023,7 +1026,7 @@ export function resolveAssistantTarget(
     return { kind: "model", id: secondSegment, workspaceId, runId: null, baselineRunId: null };
   }
 
-  if (segments[0] === "reports" && secondSegment) {
+  if (segments[0] === "reports" && secondSegment && !FIXED_REPORT_PAGES.has(secondSegment)) {
     return { kind: "report", id: secondSegment, workspaceId, runId: null, baselineRunId: null };
   }
 

@@ -7,6 +7,8 @@ import {
   type EngagementNteWarning,
 } from "@/lib/invoicing/receivables";
 import { engagementSummaryFor, loadEngagementBilledSummaries } from "@/lib/invoicing/engagement-summary-queries";
+import { optionalRequestDate } from "@/lib/invoicing/request-date-schema";
+import { invoiceDateOrderProblem } from "@/lib/invoicing/request-dates";
 import { compareMoney, subtractMoney, sumMoney, type ExactMoneyAmount } from "@/lib/money/optional-amount";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
@@ -51,10 +53,10 @@ const createClientInvoiceSchema = z.object({
   // An invoice is composed as a draft and becomes anything else only through
   // an explicit status transition on the detail route.
   status: z.literal("draft").optional(),
-  invoiceDate: z.string().trim().max(30).optional(),
-  periodStart: z.string().trim().max(30).optional(),
-  periodEnd: z.string().trim().max(30).optional(),
-  dueDate: z.string().trim().max(30).optional(),
+  invoiceDate: optionalRequestDate,
+  periodStart: optionalRequestDate,
+  periodEnd: optionalRequestDate,
+  dueDate: optionalRequestDate,
   retentionPercent: z.coerce.number().min(0).max(100).optional(),
   paymentTerms: z.string().trim().max(2000).optional(),
   notes: z.string().trim().max(4000).optional(),
@@ -145,7 +147,19 @@ export async function POST(request: NextRequest) {
 
     if (!parsed.success) {
       audit.warn("validation_failed", { issues: parsed.error.issues });
-      return NextResponse.json({ error: "Invalid client invoice payload" }, { status: 400 });
+      const dateIssue = parsed.error.issues.some(({ path }) =>
+        ["periodStart", "periodEnd", "invoiceDate", "dueDate"].includes(String(path[0]))
+      );
+      return NextResponse.json(
+        { error: dateIssue ? "Use a valid calendar date for each invoice and billing period date." : "Invalid client invoice payload" },
+        { status: 400 }
+      );
+    }
+
+    // These dates cannot be corrected after the invoice is saved, so their order is checked first.
+    const dateOrderProblem = invoiceDateOrderProblem(parsed.data);
+    if (dateOrderProblem) {
+      return NextResponse.json({ error: dateOrderProblem }, { status: 422 });
     }
 
     const supabase = await createClient();

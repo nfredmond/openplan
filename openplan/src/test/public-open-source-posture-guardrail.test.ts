@@ -25,7 +25,7 @@ const publicPostureSurfaces: PublicPostureSurface[] = [
         freeze, which is what made this file fail on a pure wording change.
       */
       /Free, open-source planning software/i,
-      /city and county planners, MPOs and RTPAs, tribes, non-profits and consultants/i,
+      /city and county planners, MPOs and regional planning agencies, tribes, non-profits and consultants/i,
       /no paid tier, per-seat charge/i,
       /no paid tier, per-seat charge or payment step/i,
       /<nav\b[^>]*\baria-label="Source code and license"/i,

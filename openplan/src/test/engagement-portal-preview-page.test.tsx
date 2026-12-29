@@ -62,6 +62,7 @@ function fakeQuery(record: RecordedRead) {
   const q: {
     eq: (column: string, value: unknown) => typeof q;
     in: (column: string, values: unknown) => typeof q;
+    or: (expression: string) => typeof q;
     order: () => typeof q;
     limit: () => typeof q;
     range: (from: number, to: number) => typeof q;
@@ -76,6 +77,11 @@ function fakeQuery(record: RecordedRead) {
     },
     in: (column, values) => {
       record.filters.push({ column, value: values });
+      return q;
+    },
+    // Only the comment list pages with a cursor, and every fixture fits one page.
+    or: (expression) => {
+      record.filters.push({ column: "after the cursor", value: expression });
       return q;
     },
     order: () => q,
@@ -117,6 +123,7 @@ vi.mock("@/lib/supabase/server", () => ({
   }),
 }));
 
+import EngagementPortalPreviewAboutPage from "@/app/(app)/engagement/[campaignId]/preview/about/page";
 import EngagementPortalPreviewPage from "@/app/(app)/engagement/[campaignId]/preview/page";
 
 const CAMPAIGN_ID = "11111111-1111-4111-8111-111111111111";
@@ -244,6 +251,33 @@ describe("the operator portal preview names dates in the workspace calendar", ()
       ).toBeInTheDocument();
       cleanup();
     }
+  });
+});
+
+describe("a public comment's date", () => {
+  it.each([
+    ["America/Los_Angeles", "Dec 24, 2026"],
+    ["Pacific/Honolulu", "Dec 24, 2026"],
+    ["Asia/Tokyo", "Dec 25, 2026"],
+  ])("is the agency's day in %s, whatever the reader's clock says", async (timeZone, day) => {
+    tableRows.workspaces = [{ id: WORKSPACE_ID, time_zone: timeZone, home_country_code: "US" }];
+    tableRows.engagement_public_items = [
+      { id: "c1", campaign_id: CAMPAIGN_ID, status: "approved", title: "Dark crossing", body: "Needs lights.", created_at: "2026-12-25T02:30:00Z", votes_count: 0, parent_item_id: null },
+    ];
+    render(await EngagementPortalPreviewAboutPage({ params: Promise.resolve({ campaignId: CAMPAIGN_ID }) }));
+    fireEvent.click(screen.getByRole("button", { name: /Comments/ }));
+    expect(screen.getByText("Dark crossing")).toBeInTheDocument();
+    expect(screen.getByText(day)).toBeInTheDocument();
+  });
+
+  it("falls back to UTC, and still loads, when the zone cannot be read", async () => {
+    tableErrors.workspaces = { message: "refused" };
+    tableRows.engagement_public_items = [
+      { id: "c1", campaign_id: CAMPAIGN_ID, status: "approved", title: "Dark crossing", body: "Needs lights.", created_at: "2026-12-25T02:30:00Z", votes_count: 0, parent_item_id: null },
+    ];
+    render(await EngagementPortalPreviewAboutPage({ params: Promise.resolve({ campaignId: CAMPAIGN_ID }) }));
+    fireEvent.click(screen.getByRole("button", { name: /Comments/ }));
+    expect(screen.getByText("Dec 25, 2026")).toBeInTheDocument();
   });
 });
 

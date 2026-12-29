@@ -1,6 +1,6 @@
 import { NextRequest,NextResponse } from "next/server";
 import { z } from "zod";
-import { contractAccess } from "@/lib/invoicing/contracts/server";
+import { contractAccess, refuseFuturePayment } from "@/lib/invoicing/contracts/server";
 import { contractActualSchema,type ContractState } from "@/lib/invoicing/contracts/schema";
 import { contractImportFields,previewContractCsv } from "@/lib/invoicing/contracts/import";
 import { readJsonOrNullWithLimit } from "@/lib/http/body-limit";
@@ -20,6 +20,7 @@ export async function POST(request:NextRequest,context:{params:Promise<{engageme
   const preview=previewContractCsv(input.csv,input.filename,input.mapping,input.defaults,input.requestId,state.baselines.filter(b=>b.state==="approved").at(-1)?.content.tasks??[],state.staff);
   if(!input.commit)return NextResponse.json(preview,{headers:{"Cache-Control":"private, no-store"}});
   if(preview.rows.some(r=>r.errors.length||!r.command))return NextResponse.json({error:"Resolve every preview error before importing",preview},{status:400});
+  const futurePayment=await refuseFuturePayment(access.service!,state,preview.rows.flatMap(r=>r.command??[]));if(futurePayment)return futurePayment;
   const result=await access.service!.rpc("record_contract_import",{p_engagement_id:engagementId,p_actor_id:access.user!.id,p_import:{requestId:input.requestId,csv:input.csv,filename:input.filename,mapping:input.mapping,commands:preview.rows.map(r=>r.command)}});
   audit.info("contract_import_result",{engagementId,count:preview.rows.length,confirmed:!result.error});
   return result.error?reportingError(result.error):NextResponse.json(result.data);

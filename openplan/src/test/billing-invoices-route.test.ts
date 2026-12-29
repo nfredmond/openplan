@@ -486,6 +486,16 @@ describe("POST /api/invoicing/invoices", () => {
     expect(billingInvoicesInsertMock).not.toHaveBeenCalled();
   });
 
+  it("refuses a due date before the invoice date before writing, and allows the same day", async () => {
+    const response = await postInvoice(jsonRequest({ ...base, invoiceDate: "2026-12-10", dueDate: "2026-12-01" }));
+    expect(response.status).toBe(422);
+    expect((await response.json()).error).toBe("The due date cannot be before the invoice date.");
+    expect(billingInvoicesInsertMock).not.toHaveBeenCalled();
+
+    const sameDay = await postInvoice(jsonRequest({ ...base, invoiceDate: "2026-12-10", dueDate: "2026-12-10" }));
+    expect(sameDay.status).toBe(201);
+  });
+
   it("allows one-day and partial periods, a future due date and a blank optional date", async () => {
     for (const end of ["2028-02-29", ""]) {
       const response = await postInvoice(jsonRequest({

@@ -29,13 +29,13 @@ const dataHandling = [
 
 const aiContent = [
   "AI-assisted drafting is used inside OpenPlan for analysis, summarization, report outlines, and data cleanup. The platform labels AI-drafted content where it appears so reviewers can tell it apart from hand-authored work.",
-  "Screening-grade outputs from the behavioral modeling runtime and other internal prototype modules are never presented as planning-grade conclusions. Final client-critical analysis must be reviewed by qualified staff.",
+  "Results labeled screening-grade or prototype only are never presented as planning-grade conclusions. Final client-critical analysis must be reviewed by qualified staff.",
   "We do not sell or share workspace data with third-party model providers beyond what is strictly required to deliver the requested analysis. Where third-party inference is used, the integration is disclosed on the surface that invokes it.",
 ];
 
 const storagePosture = [
   "Workspaces are backed by Supabase (Postgres + PostGIS). Authentication, storage, and row-level security are enforced by the database. Access is scoped to workspace members invited by the owner.",
-  "Planning deliverables, aerial imagery, model inputs, and generated packets are stored inside the workspace's own storage buckets. Owners can export their workspace data at any time for archival or handoff.",
+  "Planning deliverables, aerial imagery, model inputs, and generated packets are stored inside the workspace's own storage buckets. Some modules export their records, including projects, engagement campaigns and work programs. There is no single export of a whole workspace.",
   "Production deployments run on Vercel. Runtime logs, error telemetry, and access records are retained for operational support and are not shared externally.",
 ];
 

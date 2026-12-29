@@ -18,6 +18,7 @@ const mockAudit = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
 let reportRow: Record<string, unknown> | null;
 let membershipRow: Record<string, unknown> | null;
 let artifactRow: Record<string, unknown> | null;
+let workspaceRow: Record<string, unknown> | null;
 
 function chain(result: { data: unknown; error: unknown }) {
   const builder: Record<string, unknown> = {
@@ -31,6 +32,7 @@ const fromMock = vi.fn((table: string) => {
   if (table === "reports") return { select: () => chain({ data: reportRow, error: null }) };
   if (table === "workspace_members") return { select: () => chain({ data: membershipRow, error: null }) };
   if (table === "report_artifacts") return { select: () => chain({ data: artifactRow, error: null }) };
+  if (table === "workspaces") return { select: () => chain({ data: workspaceRow, error: null }) };
   throw new Error(`Unexpected table: ${table}`);
 });
 
@@ -99,6 +101,7 @@ describe("GET /api/reports/[reportId]/artifacts/[artifactId]/download", () => {
       latest_artifact_kind: "pdf",
     };
     membershipRow = { workspace_id: WORKSPACE_ID, role: "member" };
+    workspaceRow = { time_zone: null, home_country_code: null };
     artifactRow = {
       id: ARTIFACT_ID,
       report_id: REPORT_ID,
@@ -122,13 +125,29 @@ describe("GET /api/reports/[reportId]/artifacts/[artifactId]/download", () => {
     );
   });
 
+  it("dates the filename on the workspace calendar, and on UTC when that cannot be read", async () => {
+    // 7 p.m. July 24 in Los Angeles.
+    artifactRow = { ...artifactRow, generated_at: "2026-07-25T02:00:00+00:00" };
+    const names = [];
+    for (const row of [{ time_zone: "America/Los_Angeles", home_country_code: "US" }, null]) {
+      workspaceRow = row;
+      expect((await downloadArtifact(request(), ctx())).status).toBe(307);
+      names.push(createSignedUrlMock.mock.lastCall?.[2]);
+    }
+    expect(names).toEqual([
+      { download: "nevada-county-rtp-packet-2026-07-24.pdf" },
+      { download: "nevada-county-rtp-packet-2026-07-25.pdf" },
+    ]);
+  });
+
   it("keeps an authorized historical PDF downloadable when the current comparison cannot be verified", async () => {
     reportRow = { ...reportRow, project_id: "66666666-6666-4666-8666-666666666666", report_type: "analysis_summary",
       metadata_json: { guidedComparisonSelectionV1: { version: 999, snapshotId: "missing-current-source" } } };
     const response = await downloadArtifact(request(), ctx());
     expect(response.status).toBe(307);
     expect(createSignedUrlMock).toHaveBeenCalledWith(`${WORKSPACE_ID}/${REPORT_ID}/${ARTIFACT_ID}.pdf`, 900, expect.any(Object));
-    expect(fromMock.mock.calls.every(([table]) => ["reports", "workspace_members", "report_artifacts"].includes(table))).toBe(true);
+    // No current comparison source is read. The workspace row is read only for the filename's calendar day.
+    expect(fromMock.mock.calls.every(([table]) => ["reports", "workspace_members", "report_artifacts", "workspaces"].includes(table))).toBe(true);
   });
 
   it("returns 401 when unauthenticated", async () => {

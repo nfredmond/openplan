@@ -1,6 +1,6 @@
 import { comparableFundingDisclosure } from "@/lib/grants/award-handoff";
 import type { AttemptInstrument } from "@/lib/models/attempt-instrument-read";
-import { formatProjectEstimate } from "@/lib/projects/estimated-cost";
+import { formatProjectEstimateForReading } from "@/lib/projects/estimated-cost";
 import type { GuidedComparisonSelectionV1 } from "@/lib/reports/guided-comparison";
 import { guidedComparisonReportMarkup } from "@/lib/reports/guided-comparison-html";
 import { buildSourceTransparency } from "@/lib/analysis/source-transparency";
@@ -1132,7 +1132,7 @@ function fundingSnapshotMarkup(snapshot: ProjectFundingSnapshot | null): string 
     <strong>Funding posture at generation</strong>
     <p>${esc(snapshot.label)} • ${esc(snapshot.pipelineLabel)} • ${esc(snapshot.reimbursementLabel)}</p>
     <p>${snapshot.awardCount} award${snapshot.awardCount === 1 ? "" : "s"} • ${snapshot.pursuedOpportunityCount} pursued opportunit${snapshot.pursuedOpportunityCount === 1 ? "y" : "ies"} • ${esc(formatCurrency(snapshot.committedFundingAmount))} committed${snapshot.fundingNeedAmount !== null && snapshot.fundingNeedAmount > 0 ? ` • ${esc(formatCurrency(snapshot.fundingNeedAmount))} need` : ""}</p>
-    <p>${snapshot.unfundedAfterLikelyAmount !== null && snapshot.unfundedAfterLikelyAmount > 0 ? `Uncovered after likely dollars: ${esc(formatCurrency(snapshot.unfundedAfterLikelyAmount))}` : snapshot.remainingFundingGap !== null && snapshot.remainingFundingGap > 0 ? `Current committed gap: ${esc(formatCurrency(snapshot.remainingFundingGap))}` : "No remaining funding gap was recorded in this snapshot."}${snapshot.uninvoicedAwardAmount !== null && snapshot.uninvoicedAwardAmount > 0 ? ` • Uninvoiced awards: ${esc(formatCurrency(snapshot.uninvoicedAwardAmount))}` : ""}</p>
+    <p>${snapshot.unfundedAfterLikelyAmount !== null && snapshot.unfundedAfterLikelyAmount > 0 ? `Uncovered after likely dollars: ${esc(formatCurrency(snapshot.unfundedAfterLikelyAmount))}` : snapshot.remainingFundingGap !== null && snapshot.remainingFundingGap > 0 ? `Current committed gap: ${esc(formatCurrency(snapshot.remainingFundingGap))}` : snapshot.hasTargetNeed ? "No remaining funding gap was recorded in this snapshot." : "Funding need not set, so the remaining gap is not known."}${snapshot.uninvoicedAwardAmount !== null && snapshot.uninvoicedAwardAmount > 0 ? ` • Uninvoiced awards: ${esc(formatCurrency(snapshot.uninvoicedAwardAmount))}` : ""}</p>
     ${snapshot.latestSourceUpdatedAt ? `<p>Funding source records current through ${esc(formatDateTime(snapshot.latestSourceUpdatedAt))}.</p>` : ""}
   </div>`;
 }
@@ -1149,22 +1149,7 @@ function estimatedProjectCostMarkup(project: ProjectRecord): string {
   const priceYear = project.estimated_cost_basis_year
     ? ` Price year ${esc(String(project.estimated_cost_basis_year))}.`
     : " Price year not entered.";
-  // Written like every other amount in the report ("$1,840,000"), cents only
-  // when the estimate has them. Any other currency keeps its code
-  // ("CAD 1,840,000"), because "$" alone would not say whose dollars.
-  // `formatProjectEstimate` still decides whether the stored value is a usable
-  // estimate at all.
-  const checked = formatProjectEstimate(project.estimated_cost_amount, project.estimated_cost_currency);
-  const wholeAmount = /^\d+(?:\.0+)?$/.test(String(project.estimated_cost_amount).trim());
-  const usDollars = project.estimated_cost_currency.trim().toUpperCase() === "USD";
-  const amount = /\d/.test(checked)
-    ? formatMoney(project.estimated_cost_amount, {
-        precision: wholeAmount ? "whole" : "hundredths",
-        currency: project.estimated_cost_currency,
-        currencyDisplay: usDollars ? "symbol" : "code",
-        absent: checked,
-      })
-    : checked;
+  const amount = formatProjectEstimateForReading(project.estimated_cost_amount, project.estimated_cost_currency);
   return `<p><strong>Planning-level estimated project cost:</strong> ${esc(amount)}.${priceYear}${source} This is separate from the project-management budget, funding need, and awards.</p>`;
 }
 
@@ -1881,7 +1866,7 @@ function aerialOrthoMarkup(preview: ReportGenerationData["aerialOrthoPreview"]):
   const { snapshot } = preview;
   const [west, south, east, north] = snapshot.bounds;
   return `<section id="held-orthophoto-evidence">
-    <h2 class="section-title">Held orthophoto evidence</h2>
+    <h2 class="section-title">Aerial image</h2>
     <figure class="geo-figure">
       <img src="${esc(preview.imageSrc)}" alt="Frozen orthophoto preview from ${esc(snapshot.missionTitle)}" style="display:block;width:100%;height:auto;max-height:620px;object-fit:contain;border-radius:18px;background:#eef2f3" />
       <figcaption><p><strong>${esc(snapshot.missionTitle)}</strong></p><p>${esc(snapshot.caveat)}</p></figcaption>
@@ -2353,7 +2338,7 @@ function engagementSummaryMarkup(data: EngagementMarkupContext): string {
  * stays with what follows it. No rule forces a new page: the appendix once
  * did, and left a page holding one small box ahead of it.
  */
-const REPORT_DOCUMENT_STYLES = `
+export const REPORT_DOCUMENT_STYLES = `
       :root { color-scheme: light; }
       * { box-sizing: border-box; }
       body { margin: 0; background: #f3f0e8; color: #13222b; font-family: Georgia, "Times New Roman", serif; }

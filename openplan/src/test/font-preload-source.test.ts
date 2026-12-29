@@ -32,4 +32,21 @@ describe("font preload source wiring", () => {
     expect(rootTokens).not.toMatch(/--font-display:\s*["']/);
     expect(rootTokens).toMatch(/--font-body:\s*var\(--font-body-sys\)/);
   });
+
+  // Body and title text are on every page, so those two files are worth an
+  // early fetch. The monospace file is the largest of the three and most pages
+  // show no monospaced text, so it waits until a page needs it.
+  it("preloads the body and title faces and leaves the monospace face until it is used", () => {
+    function fontOptions(name: string) {
+      const match = layoutSource.match(new RegExp(`const\\s+${name}\\s*=\\s*localFont\\(\\{([\\s\\S]*?)\\}\\)`));
+      return match?.[1] ?? "";
+    }
+
+    expect(fontOptions("jetBrainsMono")).toMatch(/\bpreload:\s*false\b/);
+    expect(fontOptions("jetBrainsMono")).toContain('display: "swap"');
+    for (const name of ["publicSans", "spaceGrotesk"]) {
+      expect(fontOptions(name)).not.toBe("");
+      expect(fontOptions(name)).not.toMatch(/\bpreload\b/);
+    }
+  });
 });

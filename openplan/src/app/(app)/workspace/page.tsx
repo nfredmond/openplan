@@ -13,6 +13,7 @@ import { WorkspaceTimeZonePanel } from "@/components/workspaces/workspace-time-z
 import { navLabel } from "@/components/nav/nav-registry";
 import { PageHeader } from "@/components/ui/page-header";
 import { JurisdictionReadinessPanel } from "@/components/jurisdiction-readiness/jurisdiction-readiness-panel";
+import { workspaceRoleLabel } from "@/lib/auth/role-matrix";
 import { evaluateDeploymentHealth } from "@/lib/config/deployment-health";
 import {
   loadModelingWorkerFacts,
@@ -27,7 +28,9 @@ import {
 import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
 import { moduleMetadata } from "@/lib/ui/page-title";
 import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
+import { censusApiKey } from "@/lib/data-sources/census-api-key";
 import { hasAnthropicAccess } from "@/lib/integrations/anthropic-access";
+import { integrationKeyEncryptionAvailable } from "@/lib/integrations/key-crypto";
 import { withWorkspaceIntegrationContext } from "@/lib/integrations/workspace-keys";
 import { buildJurisdictionReadinessPayload } from "@/lib/jurisdiction-readiness/payload";
 import { jurisdictionReadinessRegistrySha256 } from "@/lib/jurisdiction-readiness/custody";
@@ -106,6 +109,8 @@ export default async function WorkspacePage() {
   const deploymentHealth = canManage
     ? await withWorkspaceIntegrationContext(workspaceId, async () => evaluateDeploymentHealth({
         ...readDeploymentEnvFacts(),
+        // A key this workspace saved for itself counts, as it does when used.
+        censusApiKeyPresent: censusApiKey() !== null,
         anthropicApiKeyPresent: hasAnthropicAccess(),
         modelingWorker: await loadModelingWorkerFacts(
           supabase as unknown as Parameters<typeof loadModelingWorkerFacts>[0],
@@ -128,14 +133,18 @@ export default async function WorkspacePage() {
           <WorkspaceNameField workspaceId={workspaceId} name={workspace.name ?? null} canManage={canManage} />
           <div className="module-record-chip">
             <span>Role</span>
-            <strong>{membership.role}</strong>
+            <strong>{workspaceRoleLabel(membership.role)}</strong>
           </div>
         </div>
         <p className="text-sm text-muted-foreground">{storageLine}</p>
       </PageHeader>
 
-      {deploymentHealth ? (
-        <DeploymentHealthPanel health={deploymentHealth} workerHealth={modelingWorkerHealth} />
+      {deploymentHealth && modelingWorkerHealth ? (
+        <DeploymentHealthPanel
+          health={deploymentHealth}
+          workerHealth={modelingWorkerHealth}
+          canSaveWorkspaceKeys={integrationKeyEncryptionAvailable()}
+        />
       ) : null}
 
       <WorkspaceGeographyPanel workspaceId={workspaceId} canManage={canManage} />
@@ -167,7 +176,7 @@ export default async function WorkspacePage() {
       />
 
       <div id="workspace-team">
-        <WorkspaceTeamPanel workspaceId={workspaceId} workspaceName={workspace.name ?? null} canManage={canManage} />
+        <WorkspaceTeamPanel timeZone={calendar.timeZone} workspaceId={workspaceId} workspaceName={workspace.name ?? null} canManage={canManage} />
       </div>
 
       <div id="workspace-integrations">

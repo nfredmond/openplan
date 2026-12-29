@@ -133,6 +133,20 @@ describe("downloading it from the panel", () => {
     await waitFor(() => expect(button()).toBeNull());
   });
 
+  it("names the measured feed and exclusions on screen and in the CSV", async () => {
+    show();
+    await answerNext(0, { serviceDay: "saturday", feedVersionId: FEED.versionId, feedName: "River Bus",
+      excludedFeeds: ["Hill Shuttle", "Lake Express"], tractServiceComputedAt: FEED.computedAt,
+      policy: POLICY, result: { ok: true, comparison: compare(POLICY) } });
+    expect(screen.getByText(/River Bus/)).toBeInTheDocument();
+    expect(screen.getByText(/Hill Shuttle/)).toBeInTheDocument();
+    fireEvent.click(button()!);
+    const rows = rowsOf(await blobs[0].text());
+    expect(rows).toContainEqual(["Transit feed", "River Bus"]);
+    expect(rows).toContainEqual(["Feed excluded", "Hill Shuttle"]);
+    expect(rows).toContainEqual(["Feed excluded", "Lake Express"]);
+  });
+
   it("offers no file when the comparison is refused", async () => {
     show();
     await answerNext(0, { serviceDay: "monday", policy: null, result: { ok: false, refusal: { code: "no_adopted_policy", message: "No adopted policy." } } });

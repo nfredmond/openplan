@@ -6,11 +6,8 @@ import { ProjectFundingAwardCreator } from "@/components/projects/project-fundin
 import { StatusBadge } from "@/components/ui/status-badge";
 import { projectLinkAnchorId } from "@/lib/grants/opportunity-project-link";
 import { formatFundingOpportunityDecisionLabel } from "@/lib/programs/catalog";
-import {
-  type FundingOpportunityRow,
-  formatDateTime,
-} from "@/lib/grants/page-helpers";
-import type { WorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import type { FundingOpportunityRow } from "@/lib/grants/page-helpers";
+import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 type AwardedOpportunity = FundingOpportunityRow & {
   program: { id: string; title: string; funding_classification: string | null } | null;
@@ -24,9 +21,8 @@ export function GrantsAwardConversionSection({
   awardCommandCallout,
   canRecordClosure = false,
   canLinkProject,
-  calendar,
+  workspaceCalendar,
 }: {
-  calendar?: WorkspaceCalendar | null;
   awardedOpportunitiesMissingRecords: AwardedOpportunity[];
   awardConversionOpportunity: AwardedOpportunity | null;
   activeFocusedOpportunityId: string | null;
@@ -38,6 +34,8 @@ export function GrantsAwardConversionSection({
    * the save would refuse, and a project link on the opportunity's card.
    */
   canLinkProject: boolean;
+  /** Null when the workspace calendar could not be read. Times then say UTC. */
+  workspaceCalendar: WorkspaceCalendar | null;
 }) {
   return (
     <article id="grants-award-conversion-lane" className="module-section-surface">
@@ -75,7 +73,7 @@ export function GrantsAwardConversionSection({
             defaultProgramId={awardConversionOpportunity.program?.id ?? null}
             defaultTitle={`${awardConversionOpportunity.title} award`}
             canRecordClosure={canRecordClosure}
-            calendar={calendar}
+            calendar={workspaceCalendar}
             titleLabel="Record the award"
             description={awardConversionOpportunity.title}
           />
@@ -118,7 +116,7 @@ export function GrantsAwardConversionSection({
                 </div>
 
                 <div className="mt-3 flex flex-wrap gap-2 text-sm text-muted-foreground">
-                  <span className="module-inline-item">Updated {formatDateTime(opportunity.updated_at)}</span>
+                  <span className="module-inline-item">Updated {formatWorkspaceRecordTime(opportunity.updated_at, workspaceCalendar)}</span>
                   <span className="module-inline-item">Decision {formatFundingOpportunityDecisionLabel(opportunity.decision_state)}</span>
                   <span className="module-inline-item">Agency {opportunity.agency_name ?? "Not set"}</span>
                 </div>

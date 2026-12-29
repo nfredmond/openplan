@@ -87,3 +87,13 @@ it("offers finance approval only after the project manager review is recorded",(
  expect(decisions()).toEqual(["reviewed","returned","approved"]);
  expect(screen.getByText("Finance source matching, required for approval")).toBeInTheDocument();
 });
+
+it.each(["settlement","baselines","master-terms","accounting","received"])("opens Position for a member following a restricted %s link", (tab)=>{
+ const {state}=deliveryFixture();
+ state.role="member";
+ window.history.replaceState({},"","?tab="+tab);
+ render(<ContractManagement initial={state}/>);
+ expect(screen.getByRole("heading",{name:"Contract position"})).toBeVisible();
+ expect(screen.getByLabelText("Contract section")).toHaveValue("Position");
+ expect(screen.queryByRole("button",{name:"Settlement"})).toBeNull();
+});

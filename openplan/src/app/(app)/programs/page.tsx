@@ -13,8 +13,8 @@ import { EmptyState, StateBlock } from "@/components/ui/state-block";
 import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-membership-required";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import { createClient } from "@/lib/supabase/server";
-import { formatDeadline } from "@/lib/grants/page-helpers";
-import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { formatDeadline } from "@/lib/grants/deadline-edit";
+import { formatWorkspaceRecordTime, loadWorkspaceCalendar, verifiedCalendar } from "@/lib/time/workspace-calendar";
 import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
 import {
@@ -24,7 +24,6 @@ import {
   formatFundingOpportunityStatusLabel,
   formatFiscalWindow,
   formatProgramFundingClassificationLabel,
-  formatProgramDateTime,
   formatProgramStatusLabel,
   formatProgramTypeLabel,
   fundingOpportunityDecisionTone,
@@ -212,6 +211,8 @@ export default async function ProgramsPage({
     // An opportunity's dates are shown on the workspace's clock, as on Grants.
     loadWorkspaceCalendar(supabase, membership.workspace_id),
   ]);
+
+  const workspaceCalendar = verifiedCalendar(calendar);
 
   const programsUnreadable = reads.check("the programming-cycle catalog", programsResult);
   reads.check("selectable projects", projectsResult);
@@ -688,7 +689,7 @@ export default async function ProgramsPage({
             // The id stays on this wrapper, which the page owns, so links to
             // #create-program still land on the button.
             <div id="create-program" className="scroll-mt-24">
-              <ProgramCreator projects={projectsData ?? []} calendar={calendar} />
+              <ProgramCreator projects={projectsData ?? []} calendar={workspaceCalendar} />
             </div>
           ) : undefined
         }
@@ -856,7 +857,7 @@ export default async function ProgramsPage({
                         <h3 className="module-record-title text-[1.05rem] transition group-hover:text-primary">
                           {program.title}
                         </h3>
-                        <p className="module-record-stamp">Updated {formatProgramDateTime(program.updated_at)}</p>
+                        <p className="module-record-stamp">Updated {formatWorkspaceRecordTime(program.updated_at, workspaceCalendar)}</p>
                       </div>
                       <p className="module-record-summary line-clamp-2">
                         {program.summary ||
@@ -876,7 +877,12 @@ export default async function ProgramsPage({
                     {formatProgramFundingClassificationLabel(program.funding_classification)}
                   </span>
                   <span className="module-record-chip">Window {formatFiscalWindow(program.fiscal_year_start, program.fiscal_year_end)}</span>
-                  <span className="module-record-chip">Project {program.project?.name ?? "No primary project"}</span>
+                  {program.project ? (
+                    <span className="module-record-chip">Project {program.project.name}</span>
+                  ) : null}
+                  {rowBasisUnreadable || (program.project && program.linkageCounts.relatedProjects === 1) ? null : (
+                    <span className="module-record-chip">Projects {program.linkageCounts.relatedProjects}</span>
+                  )}
                   <span className="module-record-chip">Program lead {program.owner_label ?? "Not set"}</span>
                   <span className="module-record-chip">Program frequency {program.cadence_label ?? "Not set"}</span>
                   {rowBasisUnreadable ? (
@@ -930,7 +936,7 @@ export default async function ProgramsPage({
           <FundingOpportunityCreator
             programs={typedPrograms.map((program) => ({ id: program.id, title: program.title }))}
             projects={(projectsData ?? []).map((project) => ({ id: project.id, name: project.name }))}
-            calendar={calendar}
+            calendar={workspaceCalendar}
             title="New funding opportunity"
             description="Keep open and upcoming calls visible, even before you have set up the grant itself."
           />
@@ -1033,7 +1039,7 @@ export default async function ProgramsPage({
                       <div className="space-y-1.5">
                         <div className="flex flex-wrap items-start justify-between gap-3">
                           <h3 className="module-record-title text-[1.05rem]">{opportunity.title}</h3>
-                          <p className="module-record-stamp">Updated {formatProgramDateTime(opportunity.updated_at)}</p>
+                          <p className="module-record-stamp">Updated {formatWorkspaceRecordTime(opportunity.updated_at, workspaceCalendar)}</p>
                         </div>
                         <p className="module-record-summary line-clamp-2">
                           {opportunity.summary || "No summary on file yet for this funding opportunity."}

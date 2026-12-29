@@ -4,6 +4,7 @@ import type {
   MapViewState,
 } from "@/lib/analysis/map-view-state";
 import { ANALYSIS_QUERY_MAX_CHARS } from "@/lib/analysis/query";
+import { workspaceRoleLabel } from "@/lib/auth/role-matrix";
 import type {
   AnalysisContextResponse,
   AnalysisResult,
@@ -78,7 +79,7 @@ export function describeRunAnalysisBlock({
     return "Set the study area (search a place or draw one) and write the question this run should answer.";
   }
   if (needsArea) {
-    return "Set the study area first: search a place, draw one on the map, or upload a boundary file.";
+    return "Set the study area first: search a place, draw one, or upload a boundary file.";
   }
   if (needsQuestion) {
     return "Write the question this run should answer. The study area is set.";
@@ -158,7 +159,7 @@ export function resolveWorkspaceHelperText({
   if (workspaceLoadState === "loaded") {
     const displayName = workspaceName ?? "workspace";
     const role = workspaceRole ?? "member";
-    return `Connected to ${displayName} (${role}).`;
+    return `Connected to ${displayName} (${workspaceRoleLabel(role)}).`;
   }
 
   return "Unable to auto-load a workspace right now. Enter a workspace ID manually.";

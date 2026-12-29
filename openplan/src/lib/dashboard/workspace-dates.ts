@@ -5,19 +5,20 @@ import { isDeadlinePast } from "@/lib/work/deadlines";
 
 /**
  * Dates My Work does not carry: when an RTP cycle's public review closes, when
- * its adoption is targeted, and when a public comment period ends. A small
- * agency's calendar is built on these, so Coming up reads them directly.
+ * an RTP cycle's or program's adoption is targeted, when a program's
+ * nominations are due, and when a public comment period ends. A small agency's
+ * calendar is built on these, so Coming up reads them directly.
  *
  * Each date is read twice, like My Work: the window ahead, and the dates
- * already missed by a cycle or campaign that is still open. A missed date is
+ * already missed by a cycle, program or campaign that is still open. A missed date is
  * the one a "what is due" view most needs to show. The missed read looks back
  * a year, so a stale draft cycle does not fill the list with old history.
  *
  * Each read is capped; a capped or failed read is reported by label so the
  * dashboard can say so instead of showing a quiet calendar.
  *
- * Days are the workspace's. The adoption target is a DATE and is used as it
- * is. A review close and a comment period end are TIMESTAMPTZ: each is shown
+ * Days are the workspace's. An RTP adoption target is a DATE and is used as it
+ * is. The others are TIMESTAMPTZ: each is shown
  * on its day in the workspace's zone, and the window's day bounds become that
  * zone's midnights, so a period ending at 8 p.m. Pacific on the 14th (03:00
  * UTC on the 15th) is due on the 14th and is read in the window that holds
@@ -145,6 +146,36 @@ export async function loadWorkspaceDates(
           .select("id, title, adoption_target_date")
           .eq("workspace_id", workspaceId)
           .in("status", openCycles),
+    },
+    {
+      label: "program nomination deadlines",
+      kind: "nominations",
+      keyPrefix: "program-nominations",
+      column: "nomination_due_at",
+      instant: true,
+      fallbackTitle: "Program",
+      href: (id) => `/programs/${id}`,
+      query: () =>
+        supabase
+          .from("programs")
+          .select("id, title, nomination_due_at")
+          .eq("workspace_id", workspaceId)
+          .in("status", ["draft", "assembling"]),
+    },
+    {
+      label: "program adoption targets",
+      kind: "adoption",
+      keyPrefix: "program-adoption",
+      column: "adoption_target_at",
+      instant: true,
+      fallbackTitle: "Program",
+      href: (id) => `/programs/${id}`,
+      query: () =>
+        supabase
+          .from("programs")
+          .select("id, title, adoption_target_at")
+          .eq("workspace_id", workspaceId)
+          .in("status", ["draft", "assembling", "submitted", "programmed"]),
     },
     {
       label: "comment periods",

@@ -4,15 +4,19 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Copy, Globe, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useBrowserOrigin } from "@/lib/ui/use-browser-origin";
 
 export function RtpPublicShareControls({
   rtpCycleId,
   initialEnabled,
   initialToken,
+  canWrite,
 }: {
   rtpCycleId: string;
   initialEnabled: boolean;
   initialToken: string | null;
+  /** Whether this person's role may publish or unpublish. */
+  canWrite: boolean;
 }) {
   const router = useRouter();
   const [enabled, setEnabled] = useState(initialEnabled);
@@ -22,7 +26,8 @@ export function RtpPublicShareControls({
   const [error, setError] = useState<string | null>(null);
 
   const publicPath = token ? `/plan/${token}` : null;
-  const publicUrl = publicPath && typeof window !== "undefined" ? `${window.location.origin}${publicPath}` : publicPath;
+  const origin = useBrowserOrigin();
+  const publicUrl = publicPath ? `${origin}${publicPath}` : null;
   // The two public surfaces the same token opens. Both are emitted here because
   // this component is the ONLY producer of a public plan URL in the product —
   // a page nothing links to is a page nobody can reach, however complete it is.
@@ -60,6 +65,9 @@ export function RtpPublicShareControls({
     }
   }
 
+  // Nothing to change and nothing published: a viewer has no use for the card.
+  if (!canWrite && !enabled) return null;
+
   return (
     <div className="rounded-[0.5rem] border border-border/70 bg-background/60 p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -72,16 +80,18 @@ export function RtpPublicShareControls({
             </p>
           </div>
         </div>
-        <Button
-          type="button"
-          size="sm"
-          variant={enabled ? "outline" : "default"}
-          onClick={() => void toggle(!enabled)}
-          disabled={saving}
-        >
-          {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-          {enabled ? "Unpublish" : "Publish public view"}
-        </Button>
+        {canWrite ? (
+          <Button
+            type="button"
+            size="sm"
+            variant={enabled ? "outline" : "default"}
+            onClick={() => void toggle(!enabled)}
+            disabled={saving}
+          >
+            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+            {enabled ? "Unpublish" : "Publish public view"}
+          </Button>
+        ) : null}
       </div>
 
       {enabled && publicUrl ? (

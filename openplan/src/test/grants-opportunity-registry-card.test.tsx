@@ -175,7 +175,7 @@ describe("GrantsOpportunityRegistryCard", () => {
     );
     fireEvent.click(screen.getByText("Edit recorded dates"));
     // The form is open, so a missing note is the decision state and not a closed form.
-    expect(screen.getByLabelText("Grant decision deadline (UTC, no workspace time zone set)")).toBeInTheDocument();
+    expect(screen.getByLabelText("Grant decision deadline (UTC, workspace calendar unavailable)")).toBeInTheDocument();
     expect(screen.queryByText(note)).toBeNull();
   });
 
@@ -251,10 +251,9 @@ describe("GrantsOpportunityRegistryCard", () => {
     const awardHref = (overrides: Partial<Opportunity>, awardRecorded = false, projectLinkOptions: [] | null = []) => {
       const { unmount } = render(
         <GrantsOpportunityRegistryCard
-          opportunity={{ ...baseOpportunity, ...overrides } as Opportunity}
+          opportunity={{ ...baseOpportunity, ...overrides, awardRecorded } as Opportunity}
           activeFocusedOpportunityId={null}
           projectGrantModelingEvidence={null}
-          awardRecorded={awardRecorded}
           projectLinkOptions={projectLinkOptions}
         />
       );

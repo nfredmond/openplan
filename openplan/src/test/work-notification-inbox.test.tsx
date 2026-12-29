@@ -88,6 +88,45 @@ afterEach(() => {
 });
 
 describe("the reminder panel", () => {
+  it("uses each reminder's workspace for the recorded day and identifies UTC fallbacks", async () => {
+    const db = new FakeWorkDb({ tables: {
+      workspaces: [{ id: "west", time_zone: "America/Chicago" }, { id: "unset", time_zone: null }, { id: "explicit", time_zone: "UTC" }],
+      work_notifications: ["west", "unset", "explicit", "missing"].map(id => ({
+        id, recipient_user_id: ALICE, workspace_id: id, is_read: false,
+        kind: "grant_deadline_changed", due_on: null, deadline_change_id: id,
+        created_at: "2026-12-25T00:27:00Z", title: id, body: "",
+      })),
+    } });
+    await renderPanel(await loadWorkNotifications(db, ALICE));
+    expect(db.reads.find(read => read.table === "workspaces")?.select).toBe("id, time_zone, home_country_code");
+    expect(screen.getByText("Recorded Dec 24, 2026").closest(".module-record-head")).toHaveTextContent("west");
+    // An explicit UTC zone is the workspace's own calendar, so it carries no stamp.
+    expect(screen.getByText("Recorded Dec 25, 2026").closest(".module-record-head")).toHaveTextContent("explicit");
+    const stamped = screen.getAllByText("Recorded Dec 25, 2026 (UTC)").map(stamp => stamp.closest(".module-record-head")?.textContent);
+    expect(stamped).toHaveLength(2);
+    expect(stamped.join(" ")).toMatch(/unset.*missing|missing.*unset/);
+    // Each reason once, above the list and not inside a row.
+    for (const reason of [/no workspace time zone is set/, /workspace calendar is unavailable/]) {
+      expect(screen.getByText(reason).closest(".module-record-row")).toBeNull();
+    }
+  });
+
+  it("explains a UTC fallback once however many reminders share it", async () => {
+    const db = new FakeWorkDb({ tables: {
+      workspaces: [{ id: "unset", time_zone: null }],
+      work_notifications: ["first", "second"].map(id => ({
+        id, recipient_user_id: ALICE, workspace_id: "unset", is_read: false,
+        kind: "grant_deadline_changed", due_on: null, deadline_change_id: id,
+        created_at: "2026-12-25T00:27:00Z", title: id, body: "",
+      })),
+    } });
+    await renderPanel(await loadWorkNotifications(db, ALICE));
+    expect(screen.getAllByText("Dates use UTC because no workspace time zone is set.")).toHaveLength(1);
+    // Every row shares the one calendar, so no row needs a stamp.
+    expect(screen.getAllByText("Recorded Dec 25, 2026")).toHaveLength(2);
+    expect([...document.querySelectorAll(".module-record-stamp")].map(stamp => stamp.textContent)).toEqual(Array(2).fill("Recorded Dec 25, 2026"));
+  });
+
   it("lists what the sweep flagged, with the deadline and a plain-language kind", async () => {
     await renderPanel(await inboxFrom(rows()));
 
@@ -179,7 +218,9 @@ describe("the reminder panel", () => {
 
     const text = document.body.textContent ?? "";
     expect(text).toContain("not running");
-    expect(text).toContain("listed below");
+    expect(text).toContain("work list above");
+    expect(text).toContain("Ask whoever runs OpenPlan");
+    expect(screen.getByText(/Ask whoever runs OpenPlan/)).not.toHaveTextContent(/deployment/i);
   });
 
   it("warns when the sweep has gone STALE, not silent and not 'never'", async () => {
@@ -189,7 +230,18 @@ describe("the reminder panel", () => {
     // A stopped scheduler must not read as either healthy (silent) or
     // never-configured; it is its own honest state.
     expect(text).toContain("not run recently");
-    expect(text).toContain("listed below");
+    expect(text).toContain("work list above");
+    expect(text).toContain("Ask whoever runs OpenPlan");
+    expect(screen.getByText(/Ask whoever runs OpenPlan/)).not.toHaveTextContent(/deployment/i);
+  });
+
+  it.each(["never", "stale"] as const)("gives a next step with existing reminders when the check is %s", async (state) => {
+    await renderPanel(await inboxFrom(rows()), state);
+    const warning = screen.getByTestId("scheduler-health-warning");
+    expect(warning).toHaveTextContent(state === "never" ? "not running" : "not run recently");
+    expect(warning).toHaveTextContent("Ask whoever runs OpenPlan to check the schedule.");
+    expect(warning).toHaveTextContent("may be out of date");
+    expect(warning).not.toHaveTextContent(/deployment/);
   });
 
   it("keeps stale scheduler health visible over old unread reminders and uses the configured window", async () => {

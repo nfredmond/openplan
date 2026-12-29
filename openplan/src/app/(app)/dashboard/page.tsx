@@ -56,7 +56,7 @@ import {
   HOME_GEOGRAPHY_SCOPE_COLUMNS,
   parseWorkspaceHomeGeography,
 } from "@/lib/workspaces/home-geography";
-import { calendarDayOf, loadWorkspaceCalendar, todayIn } from "@/lib/time/workspace-calendar";
+import { calendarDayOf, loadWorkspaceCalendar, todayIn, workspaceCalendarNotice } from "@/lib/time/workspace-calendar";
 import { moduleMetadata } from "@/lib/ui/page-title";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 
@@ -146,7 +146,9 @@ export default async function DashboardPage({
   // One clock and one calendar for the whole render, so every window agrees
   // where it starts and every date lands on the workspace's day.
   const now = new Date();
-  const { timeZone } = await loadWorkspaceCalendar(supabase, workspaceId);
+  const calendar = await loadWorkspaceCalendar(supabase, workspaceId);
+  const { timeZone } = calendar;
+  const calendarNotice = workspaceCalendarNotice(calendar);
   const workspaceToday = todayIn(timeZone, now);
   // A day more than the chart's weeks: its first week starts at midnight on
   // the workspace's calendar, which a daylight-saving hour can put just
@@ -359,6 +361,7 @@ export default async function DashboardPage({
       <header className="dashboard-head">
         <div>
           <h1 className="dashboard-title">Dashboard</h1>
+          {calendarNotice && <p className="dashboard-place">{calendarNotice}</p>}
           {homeGeography ? <p className="dashboard-place">{homeGeographyLabel(homeGeography)}</p> : null}
         </div>
         <DashboardScopeSwitch scope={scope} />

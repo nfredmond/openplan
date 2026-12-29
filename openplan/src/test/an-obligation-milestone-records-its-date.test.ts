@@ -24,6 +24,10 @@ describe("the Funding scan reads a met obligation", () => {
       now,
     }).lanes.find((lane) => lane.id === "obligation");
 
+  it("keeps a deadline outstanding when a previous entry is in the future", () => {
+    expect(obligationLane({ ...overdueAward, obligated_on: "2099-01-01" })).toMatchObject({ statusLabel: "Overdue" });
+  });
+
   it("still reads overdue when nothing says the award was obligated", () => {
     expect(obligationLane(overdueAward)).toMatchObject({ status: "blocked", statusLabel: "Overdue" });
   });
@@ -90,6 +94,9 @@ const PROJECT_ID = "11111111-1111-4111-8111-111111111111";
 const MILESTONE_ID = "aaaa1111-3333-4333-8333-333333333333";
 
 function from(table: string) {
+  if (table === "workspaces") {
+    return { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { time_zone: "UTC" }, error: null }) }) }) };
+  }
   if (table === "projects") {
     return { select: () => ({ eq: () => ({ single: async () => ({ data: { id: PROJECT_ID, workspace_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" }, error: null }) }) }) };
   }
@@ -112,7 +119,7 @@ function from(table: string) {
           is: () => chain,
           select: () => chain,
           maybeSingle: async () => ({
-            data: { id: MILESTONE_ID, milestone_type: milestoneKind.milestone_type, actual_date: milestoneKind.actual_date, ...payload },
+            data: { id: MILESTONE_ID, status: "complete", milestone_type: milestoneKind.milestone_type, actual_date: milestoneKind.actual_date, ...payload },
             error: null,
           }),
         };
@@ -161,6 +168,20 @@ describe("completing an obligation milestone records the date", () => {
     });
     milestoneKind = { milestone_type: "obligation", actual_date: null };
     awardRow = { id: "award-1", project_id: PROJECT_ID, obligated_on: null };
+  });
+
+  it("does not copy a legacy future date during a notes-only edit", async () => {
+    milestoneKind.actual_date = "2099-01-01";
+    const response = await patch({ recordType: "milestone", note: "Check the agreement." });
+    expect(response.status).toBe(200);
+    expect(awardUpdateMock).not.toHaveBeenCalled();
+  });
+
+  it("does not carry a planned date to the award as a completed obligation", async () => {
+    const response = await patch({ recordType: "milestone", status: "complete", actualDate: "2099-01-01" });
+    expect(response.status).toBe(400);
+    expect(updateMock).not.toHaveBeenCalled();
+    expect(awardUpdateMock).not.toHaveBeenCalled();
   });
 
   it("writes the milestone's date to an award with no obligated-on date (review 95)", async () => {

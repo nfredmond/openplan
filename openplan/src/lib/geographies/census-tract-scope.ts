@@ -24,6 +24,7 @@
  * PURE — no I/O, no clock. Facts in, scope and copy out.
  */
 
+import { navLabel } from "@/components/nav/nav-registry";
 import {
   tigerwebCountyFipsFromHomeGeography,
   type WorkspaceHomeGeography,
@@ -102,9 +103,12 @@ export type CensusTractCoverageInput = {
  * Where a workspace owner actually sets the home geography.
  *
  * Named concretely because a remedy that points at a page which does not exist
- * is worse than no remedy: there is no `/settings` route — the panel lives on
- * the dashboard.
+ * is worse than no remedy: there is no `/settings` route, and the panel left
+ * the dashboard for the workspace page. The page's name comes from the nav
+ * registry so a rename cannot leave these sentences behind.
  */
+export const WORKSPACE_SETUP_PAGE_LABEL = navLabel("/workspace");
+
 /**
  * Where a user actually fills the layer.
  *
@@ -115,10 +119,10 @@ export type CensusTractCoverageInput = {
  * workspace-configurable rather than deployment-only. It also offered no action.
  */
 const GEOGRAPHY_REMEDY_COVERAGE =
-  "Load them from the Workspace geography panel on the dashboard, which reports how many are stored " +
-  "and can be retried.";
+  `Load them from the Workspace geography panel in ${WORKSPACE_SETUP_PAGE_LABEL}, which reports how many ` +
+  "are stored and can be retried.";
 
-const GEOGRAPHY_REMEDY = "Set it in the Workspace geography panel on the dashboard.";
+const GEOGRAPHY_REMEDY = `Set it in the Workspace geography panel in ${WORKSPACE_SETUP_PAGE_LABEL}.`;
 
 /** The label, or a neutral stand-in — never empty quotes. */
 function placeName(scopeLabel: string | null): string {

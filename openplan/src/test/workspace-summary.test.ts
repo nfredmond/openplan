@@ -187,7 +187,7 @@ describe("workspace summary RTP funding review", () => {
 
   it.each([null, "unreadable", 0])("keeps retained RTP availability distinct from measured zero: %s", (value) => {
     const metadataJson = { sourceContext: { rtpFundingSnapshot: {
-      linkedProjectCount: 1, gapProjectCount: 0, likelyCoveredProjectCount: 0,
+      linkedProjectCount: 1, fundedProjectCount: 1, gapProjectCount: 0, likelyCoveredProjectCount: 0,
       outstandingReimbursementAmount: 0, paidReimbursementAmount: 400, uninvoicedAwardAmount: value,
     } } };
     const review = parseStoredRtpFundingReview(metadataJson);
@@ -206,6 +206,20 @@ describe("workspace summary RTP funding review", () => {
       expect(summary.nextCommand?.href).toBe("/grants#grants-awards-reimbursement");
       expect(summary.nextCommand?.detail).toMatch(/unassessed.*closeout/i);
     }
+  });
+
+  it("does not call stored funding aligned when a linked project had no funding need set", () => {
+    const stored = (fundedProjectCount: number) => parseStoredRtpFundingReview({ sourceContext: { rtpFundingSnapshot: {
+      linkedProjectCount: 3, fundedProjectCount, gapProjectCount: 0, likelyCoveredProjectCount: 0,
+      outstandingReimbursementAmount: 0, uninvoicedAwardAmount: 0,
+    } } });
+    expect(stored(1)).toEqual({
+      label: "Funding needs not set",
+      detail: "2 linked projects had no funding need set when this packet was generated, so any gap is not known.",
+      needsAttention: false,
+    });
+    expect(stored(2)?.detail).toContain("1 linked project had no funding need set");
+    expect(stored(3)?.label).toBe("Funding posture aligned");
   });
 
   it("counts current RTP packets that still need funding-backed release review", () => {
@@ -244,11 +258,11 @@ describe("workspace summary RTP funding review", () => {
     expect(summary.counts.reportPacketCurrent).toBe(1);
     expect(summary.counts.rtpFundingReviewPackets).toBe(1);
     expect(summary.nextCommand?.key).toBe("review-current-report-packets");
-    expect(summary.nextCommand?.title).toBe("Run Grants follow-through on current packets");
+    expect(summary.nextCommand?.title).toBe("Review project funding before sharing");
     expect(summary.nextCommand?.moduleLabel).toBe("Grants");
     expect(summary.nextCommand?.tone).toBe("warning");
     expect(summary.nextCommand?.href).toBe("/grants#grants-gap-resolution-lane");
-    expect(summary.nextCommand?.detail).toMatch(/funding sorted out in Grants/i);
+    expect(summary.nextCommand?.detail).toMatch(/Check the linked projects in Grants before sharing/i);
   });
 
   it("uses stored RTP source timestamps instead of report.updatedAt when judging packet freshness", () => {
@@ -376,7 +390,7 @@ describe("workspace summary RTP funding review", () => {
     expect(summary.nextCommand?.key).toBe("review-current-report-packets");
     expect(summary.nextCommand?.title).toBe("Review the packets that are ready");
     expect(summary.nextCommand?.tone).toBe("warning");
-    expect(summary.nextCommand?.detail).toMatch(/review loop still open/i);
+    expect(summary.nextCommand?.detail).toMatch(/comments still under review/i);
     expect(summary.nextCommand?.detail).toMatch(/1 comment is still waiting for operator review/i);
     expect(summary.counts.rtpReviewLoopOpenPackets).toBe(1);
   });

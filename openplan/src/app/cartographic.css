@@ -959,12 +959,13 @@ html.dark .op-cart-zoom button:hover {
   display: inline-flex;
   align-items: center;
 }
-/* The header of a narrow window has no width to spare, so the two actions
-   stack inside its 64px. */
-.op-cart-mobile-account .op-cart-account__actions {
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0;
+/* The header of a narrow window and the phone's More sheet are used by touch,
+   so each action is a full-size target beside the other, never under it. */
+:is(.op-cart-mobile-account, .op-cart-navsheet__ft) .op-cart-account__signout {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 8px;
 }
 
 /* The desktop account card is hidden on narrow screens. Keep its action
@@ -1432,9 +1433,6 @@ body[data-surface-wide="true"] .op-cart-legend:focus-within {
   }
   .op-cart-mobile-account {
     display: block;
-  }
-  .op-cart-mobile-account .op-cart-account__signout {
-    min-height: 28px;
   }
 }
 
@@ -2014,7 +2012,7 @@ body:not([data-map-fills-surface="true"]) .op-cart-shell:not(:has(.op-map-backdr
     right: var(--cp-reserved, 0px);
     height: 64px;
     /* The right padding is the Planner Agent button's seat. */
-    padding: 0 196px 0 24px;
+    padding: 0 var(--op-cart-launch-seat, 196px) 0 24px;
     background: var(--bg);
     border-bottom: 1px solid var(--line);
   }
@@ -2127,6 +2125,21 @@ body:not([data-map-fills-surface="true"]) .op-cart-shell:not(:has(.op-map-backdr
     white-space: nowrap;
   }
   body:not([data-map-fills-surface="true"]) .op-cart-shell:not(:has(.op-map-backdrop)) .op-cart-mobile-account {
+    display: none;
+  }
+}
+
+/* On a tablet the Planner Agent button is its icon, as on a phone. That leaves
+   the header room for the workspace name and both account actions. */
+@media (min-width: 721px) and (max-width: 1023px) {
+  .op-cart-shell {
+    --op-cart-launch-seat: 76px;
+  }
+  .op-cart-shell .op-cart-copilot-launch {
+    width: 44px;
+    padding: 0;
+  }
+  .op-cart-shell .op-cart-copilot-launch > span {
     display: none;
   }
 }
@@ -2479,7 +2492,7 @@ body[data-page-flush="true"] .op-cart-shell .op-cart-surface__body > .analysis-e
     left: var(--op-cart-rail-width);
     right: var(--cp-reserved, 0px);
     height: 64px;
-    padding: 0 196px 0 24px;
+    padding: 0 var(--op-cart-launch-seat, 196px) 0 24px;
     align-items: center;
     background: var(--bg);
     border-bottom: 1px solid var(--line);

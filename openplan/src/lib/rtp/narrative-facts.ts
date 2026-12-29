@@ -13,7 +13,7 @@ import { comparableFundingDisclosure } from "@/lib/grants/award-handoff";
 
 import { ENGAGEMENT_NARRATIVE_CAVEAT } from "@/lib/grants/engagement-evidence";
 import { buildNarrativeFactList, type NarrativeFact } from "@/lib/grants/narrative-grounding";
-import type { PortfolioFundingSnapshot } from "@/lib/projects/funding";
+import { portfolioNeedNotSetCount, type PortfolioFundingSnapshot } from "@/lib/projects/funding";
 import { type ReportModelingEvidence } from "@/lib/reports/modeling-evidence";
 import { modelingClaimStatusLabel } from "@/lib/models/evidence-backbone";
 import {
@@ -50,7 +50,7 @@ export type RtpChapterFactsInput = {
     public_review_open_at: string | null;
     public_review_close_at: string | null;
   };
-  /** The workspace's calendar, or null when it could not be read. The review window is stated on it. */
+  /** The clock for the public review window. Null when it could not be read. */
   calendar: WorkspaceCalendar | null;
   readiness: RtpCycleReadinessSummary;
   workflow: RtpCycleWorkflowSummary;
@@ -166,7 +166,11 @@ export function buildRtpChapterFacts(input: RtpChapterFactsInput): NarrativeFact
       ? `Linked-project funding posture: ${portfolioFunding.label}. ${portfolioFunding.reason}`
       : null,
     portfolioFunding && portfolioFunding.trackedProjectCount > 0
-      ? portfolioFunding.comparableFunding ? comparableFundingDisclosure(portfolioFunding.comparableFunding) : `Across ${portfolioFunding.trackedProjectCount} tracked project(s): ${formatAmount(portfolioFunding.committedFundingAmount)} committed, ${formatAmount(portfolioFunding.likelyFundingAmount)} pursued-likely, ${formatAmount(portfolioFunding.unfundedAfterLikelyAmount)} uncovered after likely dollars; ${portfolioFunding.fundedProjectCount} funded, ${portfolioFunding.gapProjectCount} with a funding gap.`
+      ? portfolioFunding.comparableFunding ? comparableFundingDisclosure(portfolioFunding.comparableFunding) : `Across ${portfolioFunding.linkedProjectCount} linked project(s): ${formatAmount(portfolioFunding.committedFundingAmount)} committed, ${formatAmount(portfolioFunding.likelyFundingAmount)} pursued-likely, ${formatAmount(portfolioFunding.unfundedAfterLikelyAmount)} uncovered after likely dollars; ${portfolioFunding.fundedProjectCount} funded, ${portfolioFunding.likelyCoveredProjectCount} likely covered, ${portfolioFunding.gapProjectCount} with a funding gap${
+          portfolioNeedNotSetCount(portfolioFunding) > 0
+            ? `, ${portfolioNeedNotSetCount(portfolioFunding)} with no funding need set and left out of the uncovered amount`
+            : ""
+        }.`
       : null,
     engagement && engagement.campaignCount > 0
       ? `${engagement.campaignCount} engagement campaign(s) are attached to this cycle (${engagement.cycleLevelCampaignCount} cycle-level, ${engagement.chapterLevelCampaignCount} chapter-level) with ${engagement.totalItems} submitted comment(s): ${engagement.approvedCount} approved, ${engagement.readyForHandoffCount} ready for handoff, ${engagement.pendingCount} pending moderation. ${ENGAGEMENT_NARRATIVE_CAVEAT}`
@@ -174,16 +178,17 @@ export function buildRtpChapterFacts(input: RtpChapterFactsInput): NarrativeFact
     /*
       The fiscal verdict in the engine's OWN words.
 
-      `describeRtpFiscalConstraint` is the same sentence the export renders, so
-      a chapter draft and the exported financial element cannot describe the
-      plan's fiscal posture differently. Restating it here in friendlier prose
-      is exactly how two surfaces come to disagree about whether a plan is
-      constrained.
+      `describeRtpFiscalConstraint` for the public is the same sentence the
+      export and the published plan render, so a chapter draft and the financial
+      element cannot describe the plan's fiscal posture differently, and no
+      instruction to staff can be drafted into a chapter residents read.
+      Restating it here in friendlier prose is exactly how two surfaces come to
+      disagree about whether a plan is constrained.
     */
     input.fiscalConstraint
       ? `Fiscal constraint finding for this cycle: ${rtpFiscalVerdictLabel(
           input.fiscalConstraint.verdict
-        )}. ${describeRtpFiscalConstraint(input.fiscalConstraint)}${
+        )}. ${describeRtpFiscalConstraint(input.fiscalConstraint, { audience: "public" })}${
           input.fiscalConstraint.verdict === "not_determined"
             ? " Do not state or imply that this plan is fiscally constrained, that revenues cover programmed costs, or that a constraint demonstration exists, while this finding is not determined."
             : ""

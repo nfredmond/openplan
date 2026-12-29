@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
+import { navLabel } from "@/components/nav/nav-registry";
 import { OperatorDetail } from "@/components/ui/read-failure-notice";
 import { CorridorUpload } from "@/components/corridor/CorridorUpload";
 import { StudyAreaPicker } from "@/components/models/study-area-picker";
@@ -142,11 +143,10 @@ export function ExploreStudyAreaPanel({
       <section className="analysis-studio-surface">
         <div className="analysis-studio-header">
           <div className="analysis-studio-heading">
-            <p className="analysis-studio-label">Study area</p>
             <h2 className="analysis-studio-title">Study area</h2>
             <p className="analysis-studio-description">
-              Search for any US county, city, town, CDP, or metro area, or draw the area on the map. No
-              file needed. This sets the boundary for the run; it does not analyze anything on its own.
+              Search for a place or draw the area below. This sets the boundary for the run; it does
+              not analyze anything on its own.
             </p>
           </div>
           <StatusBadge tone={hasStudyArea ? "success" : "neutral"}>
@@ -183,9 +183,9 @@ export function ExploreStudyAreaPanel({
           {homeGeographyLoadState === "loaded" && studyArea.origin === "none" && !hasStudyArea ? (
             <p className="analysis-studio-note">
               No home geography is set for this workspace, so nothing is preselected. A workspace owner
-              or admin can set one on the{" "}
-              <Link className="underline underline-offset-2" href="/dashboard">
-                dashboard
+              or admin can set one in{" "}
+              <Link className="underline underline-offset-2" href="/workspace#workspace-geography">
+                {navLabel("/workspace")}
               </Link>
               , and it will open here next time.
             </p>

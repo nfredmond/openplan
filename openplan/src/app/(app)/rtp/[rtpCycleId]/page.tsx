@@ -27,6 +27,7 @@ import { RtpEngagementCampaignCreator } from "@/components/rtp/rtp-engagement-ca
 import { RtpReportCreator } from "@/components/rtp/rtp-report-creator";
 import { EmptyState, StateBlock } from "@/components/ui/state-block";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { WorkspaceTimeZoneNote } from "@/components/workspaces/workspace-time-zone-note";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-membership-required";
 import { engagementStatusTone, titleizeEngagementValue } from "@/lib/engagement/catalog";
@@ -40,7 +41,6 @@ import {
   buildRtpPublicReviewSummary,
   formatRtpChapterStatusLabel,
   formatRtpCycleStatusLabel,
-  formatRtpDateTime,
   RTP_CHAPTER_TEMPLATES,
   rtpChapterStatusTone,
   rtpCycleStatusTone,
@@ -84,7 +84,7 @@ import {
 } from "@/lib/rtp/comment-response";
 import { formatMoney, ROUNDED_MONEY_NOTE_RECONCILES_TO_LEDGER } from "@/lib/money/format";
 import { createClient } from "@/lib/supabase/server";
-import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { formatWorkspaceTime, loadWorkspaceCalendar, verifiedCalendar } from "@/lib/time/workspace-calendar";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
 import { PageTabNav } from "@/components/ui/page-tab-nav";
 import { PageTabPanel } from "@/components/ui/page-tab-panel";
@@ -94,6 +94,8 @@ import { RtpCycleOverviewSummary } from "./_components/rtp-cycle-overview-summar
 import { RecordHubHeader } from "@/components/ui/record-hub-header";
 import { CAMPAIGN_ITEM_SUMMARY_COLUMNS, readEveryCampaignItem } from "@/lib/engagement/campaign-item-reads";
 import { isUuid } from "@/lib/uuid";
+import { loadPublicCommentLinks, type PublicCommentLinkSupabaseLike } from "@/lib/engagement/public-comment-link";
+import { publicPlanInvitesComments } from "@/lib/rtp/public-review-window";
 import { loadRtpCycleRecordForRequest } from "./_components/rtp-cycle-record-for-request";
 
 type RouteContext = {
@@ -191,9 +193,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
   // presenting the gaps as findings. See src/lib/ui/read-failures.ts.
   const reads = new ReadFailureLog();
 
-  const [calendar, chaptersResult, projectLinksResult, campaignsResult, packetReportsResult, defaultModelingClaimResult] = await Promise.all([
-    // The review window is shown and entered on the workspace's clock.
-    loadWorkspaceCalendar(supabase, cycle.workspace_id),
+  const [chaptersResult, projectLinksResult, campaignsResult, packetReportsResult, defaultModelingClaimResult, loadedCalendar] = await Promise.all([
     supabase
       .from("rtp_cycle_chapters")
       .select("id, chapter_key, title, section_type, status, sort_order, required, guidance, summary, content_markdown, updated_at")
@@ -230,7 +230,10 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
       .not("county_run_id", "is", null)
       .order("decided_at", { ascending: false })
       .limit(1),
+    // The review window is shown and entered on the workspace's clock.
+    loadWorkspaceCalendar(supabase, cycle.workspace_id),
   ]);
+  const calendar = verifiedCalendar(loadedCalendar);
   classifyRead(reads, "the default modeling run for this workspace", defaultModelingClaimResult);
   const defaultModelingCountyRunId = defaultModelingClaimResult.error
     ? null
@@ -367,6 +370,32 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
   );
 
   const campaignsState = classifyRead(reads, "the engagement campaigns for this cycle", campaignsResult);
+
+  /*
+    NOWHERE TO COMMENT. The public plan page tells residents review is open and
+    then looks for a comment page. When it finds none, staff are told here. Both
+    the question and the answer come from the same helpers the public page uses,
+    so the two cannot disagree. A failed read is not "none": it gives no warning
+    and is disclosed with the page's other failed reads.
+  */
+  const commentPlaceNow = new Date();
+  const commentPlaceRead = publicPlanInvitesComments({
+    status: cycle.status,
+    openAt: cycle.public_review_open_at,
+    closeAt: cycle.public_review_close_at,
+    now: commentPlaceNow,
+  })
+    ? await loadPublicCommentLinks(supabase as unknown as PublicCommentLinkSupabaseLike, {
+        cycleId: cycle.id,
+        workspaceId: cycle.workspace_id,
+        now: commentPlaceNow,
+      })
+    : null;
+  const residentsHaveNowhereToComment =
+    commentPlaceRead !== null &&
+    !reads.check("where residents can comment on this plan", commentPlaceRead.result) &&
+    campaignsState !== "failed" &&
+    commentPlaceRead.links.length === 0;
   const engagementCampaigns = (campaignsResult.data ?? []).map((campaign) => ({
     ...campaign,
     project: Array.isArray(campaign.projects) ? (campaign.projects[0] ?? null) : campaign.projects,
@@ -533,6 +562,9 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
   const unfundedProjectCount = projectLinksWithFunding.filter(
     (link) => link.fundingStack.pipelineStatus === "unfunded" || link.fundingStack.pipelineStatus === "partially_covered"
   ).length;
+  const needNotSetProjectCount = projectLinksWithFunding.filter(
+    (link) => !link.fundingStack.comparableFunding && !link.fundingStack.hasTargetNeed
+  ).length;
   const paidReimbursementTotal = projectLinksWithFunding.reduce(
     (sum, link) => sum + link.fundingStack.paidReimbursementAmount,
     0
@@ -576,7 +608,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
     requiredChaptersCompleteCount: requiredChapterCompleteCount,
     packetRecordCount: packetReportsWithComparison.length,
     generatedPacketCount,
-    calendar: calendar.readError ? null : calendar,
+    calendar,
   });
 
   const cycleTabs = buildRtpCycleTabs({
@@ -631,6 +663,30 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
         />
       ) : null}
 
+      {canWritePlans ? null : (
+        <p className="text-sm text-muted-foreground">You can view this plan but not change it.</p>
+      )}
+
+      <WorkspaceTimeZoneNote
+        calendar={calendar}
+        canSet={canAccessWorkspaceAction("workspace.configure", membership.role)}
+      />
+
+      {residentsHaveNowhereToComment ? (
+        <StateBlock
+          tone="warning"
+          title="Residents have nowhere to comment online"
+          description="Public review is open, but no campaign for this plan is taking comments."
+          action={
+            activeTab === "comments" ? undefined : (
+              <Link href={`/rtp/${cycle.id}?${PAGE_TAB_QUERY_KEY}=comments`} className="module-inline-action">
+                Open Comments
+              </Link>
+            )
+          }
+        />
+      ) : null}
+
       <PageTabNav tabs={cycleTabs} activeKey={activeTab} basePath={`/rtp/${cycle.id}`} searchParams={resolvedSearchParams} ariaLabel="RTP cycle sections" />
 
       <PageTabPanel tabKey="overview" active={activeTab === "overview"} className="mt-6 space-y-4">
@@ -645,41 +701,43 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
           fundedProjectCount={fundedProjectCount}
           likelyCoveredProjectCount={likelyCoveredProjectCount}
           unfundedProjectCount={unfundedProjectCount}
+          needNotSetProjectCount={needNotSetProjectCount}
           scenarioComparisonState={scenarioComparisonState}
           scenarioComparisonIndicatorCount={scenarioComparisonIndicatorCount}
           scenarioComparisonReadyCount={scenarioComparisonReadyCount}
           workflow={workflow}
           cycle={cycle}
-          calendar={calendar.readError ? null : calendar}
-        />
-
-        <RtpCycleDetailsEditor
-          rtpCycleId={cycle.id}
-          initialTitle={cycle.title}
-          initialGeographyLabel={cycle.geography_label}
-          initialHorizonStartYear={cycle.horizon_start_year}
-          initialHorizonEndYear={cycle.horizon_end_year}
-          initialAdoptionTargetDate={cycle.adoption_target_date}
-          initialPublicReviewOpenAt={cycle.public_review_open_at}
-          initialPublicReviewCloseAt={cycle.public_review_close_at}
-          initialSummary={cycle.summary}
-          initialAnchorLatitude={toOptionalNumber(cycle.anchor_latitude)}
-          initialAnchorLongitude={toOptionalNumber(cycle.anchor_longitude)}
           calendar={calendar}
         />
 
-        <RtpCyclePhaseControls
-          cycle={{ id: cycle.id, status: cycle.status }}
-          linkedPacketReports={packetReports.map((report) => ({ id: report.id, title: report.title }))}
-        />
+        {canWritePlans ? (
+          <>
+            <RtpCycleDetailsEditor
+              rtpCycleId={cycle.id}
+              initialTitle={cycle.title}
+              initialGeographyLabel={cycle.geography_label}
+              initialHorizonStartYear={cycle.horizon_start_year}
+              initialHorizonEndYear={cycle.horizon_end_year}
+              initialAdoptionTargetDate={cycle.adoption_target_date}
+              initialPublicReviewOpenAt={cycle.public_review_open_at}
+              initialPublicReviewCloseAt={cycle.public_review_close_at}
+              initialSummary={cycle.summary}
+              initialAnchorLatitude={toOptionalNumber(cycle.anchor_latitude)}
+              initialAnchorLongitude={toOptionalNumber(cycle.anchor_longitude)}
+              calendar={calendar}
+            />
+
+            <RtpCyclePhaseControls
+              cycle={{ id: cycle.id, status: cycle.status }}
+              linkedPacketReports={packetReports.map((report) => ({ id: report.id, title: report.title }))}
+            />
+          </>
+        ) : null}
 
         <article className="module-section-surface">
           <div className="module-section-header">
             <div className="module-section-heading">
-              <h2 className="min-w-0 break-words [overflow-wrap:anywhere] module-section-title">Cycle reports and artifacts</h2>
-              <p className="module-section-description">
-                Export the current cycle, chapter, portfolio, and engagement posture without waiting for deeper report-model integration.
-              </p>
+              <h2 className="min-w-0 break-words [overflow-wrap:anywhere] module-section-title">Reports and downloads</h2>
             </div>
             <span className="flex h-11 w-11 items-center justify-center rounded-[0.5rem] bg-amber-500/12 text-amber-700 dark:text-amber-300">
               <FileStack className="h-5 w-5" />
@@ -687,20 +745,22 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
           </div>
 
           <div className="mt-4 grid gap-3 md:grid-cols-2">
-            <RtpReportCreator
-              rtpCycleId={cycle.id}
-              defaultTitle={`${cycle.title} Board / Binder`}
-              cycleStatus={cycle.status}
-              modelingCountyRunId={defaultModelingCountyRunId}
-            />
+            {canAccessWorkspaceAction("reports.write", membership.role) ? (
+              <RtpReportCreator
+                rtpCycleId={cycle.id}
+                defaultTitle={`${cycle.title} Board / Binder`}
+                cycleStatus={cycle.status}
+                modelingCountyRunId={defaultModelingCountyRunId}
+              />
+            ) : null}
             <Link href={`/rtp/${cycle.id}/document`} className="module-inline-action">
-              Open digital RTP document
+              Open plan document
             </Link>
             <Link href={`/api/rtp-cycles/${cycle.id}/export?format=html`} target="_blank" className="module-inline-action">
-              Open HTML export
+              Open printable page
             </Link>
             <Link href={`/api/rtp-cycles/${cycle.id}/export?format=pdf`} target="_blank" className="module-inline-action">
-              Open PDF export
+              Open PDF
             </Link>
           </div>
 
@@ -708,10 +768,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
             <div className="mt-4 space-y-3 rounded-[0.5rem] border border-border/70 bg-muted/25 px-4 py-4">
               <div>
                 <p className="text-label font-semibold text-muted-foreground">
-                  Existing packet records
-                </p>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  Review which RTP packet records already carry saved comparison context before opening them.
+                  Board reports
                 </p>
               </div>
               <div className="space-y-2">
@@ -726,15 +783,15 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
                         <p className="text-sm font-semibold text-foreground">{report.title}</p>
                         <p className="mt-1 text-xs text-muted-foreground">
                           {report.generatedAt
-                            ? `Latest packet generated ${formatRtpDateTime(report.generatedAt)}`
-                            : `Report updated ${formatRtpDateTime(report.updated_at)}`}
+                            ? `Last generated ${formatWorkspaceTime(report.generatedAt, calendar)}`
+                            : `Report updated ${formatWorkspaceTime(report.updated_at, calendar)}`}
                         </p>
                       </div>
                       <div className="flex flex-wrap gap-2">
                         {report.comparisonDigest ? (
-                          <StatusBadge tone="info">Comparison-backed</StatusBadge>
+                          <StatusBadge tone="info">Includes scenario comparisons</StatusBadge>
                         ) : (
-                          <StatusBadge tone="neutral">No saved comparisons</StatusBadge>
+                          <StatusBadge tone="neutral">No scenario comparisons</StatusBadge>
                         )}
                       </div>
                     </div>
@@ -777,6 +834,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
               comparableFunding: link.fundingStack.comparableFunding,
               pipelineLabel: link.fundingStack.pipelineLabel,
               pipelineStatus: link.fundingStack.pipelineStatus,
+              hasTargetNeed: link.fundingStack.hasTargetNeed,
               committedFundingAmount: link.fundingStack.committedFundingAmount,
               unfundedAfterLikelyAmount: link.fundingStack.unfundedAfterLikelyAmount,
             },
@@ -804,9 +862,6 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
           <div className="module-section-header">
             <div className="module-section-heading">
               <h2 className="min-w-0 break-words [overflow-wrap:anywhere] module-section-title">Cycle-linked projects</h2>
-              <p className="module-section-description">
-                The RTP chapter workflow and project portfolio now sit under the same cycle record, with real funding posture pulled from project funding profiles and awards.
-              </p>
             </div>
             <span className="flex h-11 w-11 items-center justify-center rounded-[0.5rem] bg-emerald-500/12 text-emerald-700 dark:text-emerald-300">
               <FolderKanban className="h-5 w-5" />
@@ -972,6 +1027,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
           rtpCycleId={cycle.id}
           initialEnabled={cycle.public_share_enabled ?? false}
           initialToken={cycle.public_share_token ?? null}
+          canWrite={canWritePlans}
         />
 
         <article className="module-section-surface">
@@ -1015,7 +1071,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
                         <p className="mt-1 text-sm text-muted-foreground">{chapter.guidance?.trim() || "No guidance yet."}</p>
                       </div>
                       <div className="text-right text-xs text-muted-foreground">
-                        <div>Updated {formatRtpDateTime(chapter.updated_at)}</div>
+                        <div>Updated {formatWorkspaceTime(chapter.updated_at, calendar)}</div>
                         <div>Key {chapter.chapter_key}</div>
                       </div>
                     </div>
@@ -1061,7 +1117,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
                       </div>
                     ) : null}
 
-                    {String(chapter.id).startsWith("template-") ? null : (
+                    {String(chapter.id).startsWith("template-") || !canWritePlans ? null : (
                       <RtpChapterControls
                         rtpCycleId={cycle.id}
                         userId={user.id}
@@ -1087,20 +1143,19 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
       <PageTabPanel tabKey="comments" active={activeTab === "comments"} className="mt-6 space-y-4">
         <RtpCommentResponseSection summary={commentResponseSummary} />
 
-        <RtpEngagementCampaignCreator
-          rtpCycleId={cycle.id}
-          chapterOptions={chapters
-            .filter((chapter) => !String(chapter.id).startsWith("template-"))
-            .map((chapter) => ({ id: chapter.id, title: chapter.title }))}
-        />
+        {canAccessWorkspaceAction("engagement.write", membership.role) ? (
+          <RtpEngagementCampaignCreator
+            rtpCycleId={cycle.id}
+            chapterOptions={chapters
+              .filter((chapter) => !String(chapter.id).startsWith("template-"))
+              .map((chapter) => ({ id: chapter.id, title: chapter.title }))}
+          />
+        ) : null}
 
         <article className="module-section-surface">
           <div className="module-section-header">
             <div className="module-section-heading">
               <h2 className="min-w-0 break-words [overflow-wrap:anywhere] module-section-title">Comment-response records</h2>
-              <p className="module-section-description">
-                Keep the RTP packet, planwide review target, and moderated public input tied to the same cycle before board closeout.
-              </p>
             </div>
             <span className="flex h-11 w-11 items-center justify-center rounded-[0.5rem] bg-amber-500/12 text-amber-700 dark:text-amber-300">
               <MessageSquare className="h-5 w-5" />
@@ -1261,7 +1316,11 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
           ) : cycleLevelCampaigns.length === 0 ? (
             <EmptyState
               title="No whole-cycle campaigns yet"
-              description="Create one above if you want a planwide comment or review target for this RTP update."
+              description={
+                canWritePlans
+                  ? "Create one above if you want a planwide comment or review target for this RTP update."
+                  : undefined
+              }
             />
           ) : (
             <div className="space-y-3">

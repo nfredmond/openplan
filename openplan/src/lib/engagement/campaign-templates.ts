@@ -96,7 +96,7 @@ export const CAMPAIGN_TEMPLATES: readonly CampaignTemplate[] = [
     categories: [
       { label: "Walking and crossings", description: "Sidewalks, crossing locations and waiting space.", sortOrder: 10 },
       { label: "Cycling", description: "Routes, intersections and bicycle parking.", sortOrder: 20 },
-      { label: "Transit and accessibility", description: "Reaching stops and travelling with mobility or sensory needs.", sortOrder: 30 },
+      { label: "Transit and accessibility", description: "Reaching stops and traveling with mobility or sensory needs.", sortOrder: 30 },
       { label: "Street access", description: "Deliveries, driveways, parking and other street uses.", sortOrder: 40 },
     ],
     questions: [

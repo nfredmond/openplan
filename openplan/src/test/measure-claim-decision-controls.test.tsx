@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ClaimDecisionControls, type ClaimDecisionClaim } from "@/components/measures/claim-decision-controls";
+import type { WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 const mocks = vi.hoisted(() => ({ refresh: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: mocks.refresh }) }));
@@ -15,9 +16,9 @@ const saved: ClaimDecisionClaim = {
   decisionNote: null, denialReason: null, documentCount: 1, documents: [],
 };
 
-function controls(claim = saved, canDecide = true, canWrite = true) {
+function controls(claim = saved, canDecide = true, canWrite = true, workspaceCalendar: WorkspaceCalendar | null = null) {
   return <ClaimDecisionControls measureId={fund} claim={claim} currencyCode="USD"
-    canDecide={canDecide} canWrite={canWrite} attachableDocuments={[]} />;
+    canDecide={canDecide} canWrite={canWrite} attachableDocuments={[]} workspaceCalendar={workspaceCalendar} />;
 }
 
 function patchBody(request: { mock: { calls: Parameters<typeof globalThis.fetch>[] } }) {
@@ -27,7 +28,7 @@ function patchBody(request: { mock: { calls: Parameters<typeof globalThis.fetch>
 }
 
 beforeEach(() => { mocks.refresh.mockReset(); });
-afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers(); });
 
 // Real controls and useMeasureSubmit reach fetch. These tests do not establish
 // database permissions, native browser key defaults, hit targets or layout.
@@ -329,7 +330,7 @@ describe("saved claim focus across server refresh", () => {
     confirm.focus();
     fireEvent.click(confirm);
     await screen.findByText(`Claim set to ${label}.`);
-    expect(article).toHaveFocus();
+    await waitFor(() => expect(article).toHaveFocus());
     const refreshed = { ...original, status: next, updatedAt: refreshedAt };
     view.rerender(withOtherTask(refreshed));
     expect(screen.getByRole("article", { name: "Claim C1 for Synthetic City" })).toBe(article);
@@ -435,7 +436,7 @@ describe("saved claim focus across server refresh", () => {
     mocks.refresh.mockImplementationOnce(() => view.rerender(withOtherTask({ ...saved, status: "submitted", updatedAt: refreshedAt })));
     confirmSubmission();
     expect(await screen.findByText("Claim set to Submitted.")).toBeVisible();
-    expect(article).toHaveFocus();
+    await waitFor(() => expect(article).toHaveFocus());
     expect(within(article).getByText("Submitted", { exact: true })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Confirm submission" })).toBeNull();
   });
@@ -560,5 +561,36 @@ describe("saved claim focus across server refresh", () => {
     view.rerender(withOtherTask(submitted));
     expect(screen.queryByText(/Claim set to/)).toBeNull();
     expect(screen.getByRole("article")).not.toHaveFocus();
+  });
+});
+
+// 01:00 UTC on October 13 is October 12 in Los Angeles and October 13 in Tokyo.
+describe("a payment cannot be dated after the workspace's day", () => {
+  it.each([
+    ["America/Los_Angeles", "2026-10-12", "2026-10-13"],
+    ["Asia/Tokyo", "2026-10-13", "2026-10-14"],
+  ])("holds the payment date to today in %s", async (timeZone, today, tomorrow) => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-10-13T01:00:00Z"));
+    const request = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ ok: true }));
+    render(controls({ ...saved, status: "approved" }, true, true, { timeZone, source: "workspace_setting" }));
+    fireEvent.click(screen.getByRole("button", { name: "Mark paid" }));
+    const date = screen.getByLabelText("Paid on");
+    expect(date).toHaveAttribute("max", today);
+    expect(screen.getByText(`Today or earlier (${timeZone}).`)).toBeVisible();
+
+    fireEvent.change(date, { target: { value: tomorrow } });
+    const confirm = screen.getByRole("button", { name: "Confirm payment" });
+    expect(confirm).toBeDisabled();
+    expect(screen.getByText("The payment date is in the future.")).toBeVisible();
+    fireEvent.click(confirm);
+    expect(request).not.toHaveBeenCalled();
+    expect(date).toHaveValue(tomorrow);
+
+    fireEvent.change(date, { target: { value: today } });
+    expect(screen.queryByText("The payment date is in the future.")).toBeNull();
+    fireEvent.click(confirm);
+    await waitFor(() => expect(request).toHaveBeenCalledTimes(1));
+    expect(patchBody(request).body).toMatchObject({ status: "paid", paidOn: today });
   });
 });

@@ -47,6 +47,7 @@ import { countEngagementReview } from "@/lib/engagement/review-counts";
 import { PublicSubscribeForm } from "./public-subscribe-form";
 import { PortalSubmissionForm } from "./portal-submission-form";
 import { PortalPendingCopyNotice } from "./portal-pending-copy-notice";
+import { PORTAL_SECTIONS_ANCHOR, type PortalContextView } from "@/lib/engagement/portal-search-params";
 
 /**
  * WHAT IS STILL ENGLISH ON THIS SURFACE — the honest, and now short, list.
@@ -270,11 +271,13 @@ export function PublicEngagementPortal({
   surveyQuestions = [],
   closeLoopEntries = [],
   emailUpdatesAvailable = false,
+  timeZone = "UTC",
   mapFraming: framing,
   contextLayers = null,
   locale,
   messages,
   renderLanguagePicker = false,
+  initialView = null,
   previewMode = false,
 }: {
   shareToken: string;
@@ -314,6 +317,8 @@ export function PublicEngagementPortal({
   surveyQuestions?: PortalSurveyQuestion[];
   closeLoopEntries?: PublicCloseLoopEntry[];
   emailUpdatesAvailable?: boolean;
+  /** The agency's calendar zone, for dates. Absent means UTC. */
+  timeZone?: string;
   /**
    * Where this map opens and why, resolved server-side by
    * `loadPublicPortalBundle` — the campaign's own area, then the linked
@@ -420,6 +425,12 @@ export function PublicEngagementPortal({
    * a different page.
    */
   previewMode?: boolean;
+  /**
+   * The part of the page the link asked for. A resident who pressed "Take the
+   * survey" lands on the survey, not on the comment form. Ignored when the
+   * campaign has no such part.
+   */
+  initialView?: PortalContextView | null;
 }) {
   const hasSurvey = surveyQuestions.length > 0;
   /*
@@ -430,7 +441,13 @@ export function PublicEngagementPortal({
   */
   const hasCloseLoop = closeLoopEntries.length > 0 || readFailures.closeLoop;
   const [activeTab, setActiveTab] = useState<"submit" | "feedback" | "survey" | "closeloop">(
-    acceptingSubmissions ? "submit" : "feedback"
+    initialView === "survey" && hasSurvey
+      ? "survey"
+      : initialView === "closeloop" && hasCloseLoop
+        ? "closeloop"
+        : acceptingSubmissions
+          ? "submit"
+          : "feedback"
   );
   const [sortOrder, setSortOrder] = useState<"newest" | "most_supported">("newest");
   const [supportedItemIds, setSupportedItemIds] = useState<Set<string>>(new Set());
@@ -595,7 +612,7 @@ export function PublicEngagementPortal({
               {/* The participant's locale, not the server's: most of the
                   languages this portal carries read 3/7/2026 as a different day
                   than en-US does. */}
-              <span>{formatPortalDate(item.createdAt, bcp47)}</span>
+              <span>{formatPortalDate(item.createdAt, bcp47, timeZone)}</span>
               {/*
                 A resident's own name, alone. "by X" would need a sentence the
                 catalog does not carry yet, and a bare name in a meta row is
@@ -795,7 +812,7 @@ export function PublicEngagementPortal({
             : "w-full max-w-3xl"
         }
       >
-        <div className="public-surface">
+        <div className="public-surface scroll-mt-4" id={PORTAL_SECTIONS_ANCHOR}>
           <div className="public-tab-strip">
             {acceptingSubmissions ? (
               <PortalTabButton
@@ -862,6 +879,7 @@ export function PublicEngagementPortal({
                   acceptingSubmissions={acceptingSubmissions}
                   categories={categories}
                   demographicsEnabled={demographicsEnabled}
+                  timeZone={timeZone}
                   translator={translator}
                   place={{ source: "inline", mapFraming: framing, contextLayers }}
                   parentItemId={replyTarget?.id ?? null}

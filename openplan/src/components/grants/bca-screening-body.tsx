@@ -1,5 +1,6 @@
 "use client";
 
+import { readTypedAmount, readTypedNumber } from "@/lib/money/typed-amount";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Download, Save } from "lucide-react";
@@ -120,9 +121,8 @@ type ParsedInput = { value: number | null; invalid: boolean };
 function parseOptionalInput(raw: string): ParsedInput {
   const trimmed = raw.trim();
   if (!trimmed) return { value: null, invalid: false };
-  // Accept natural "$2,500,000" formatting.
-  const value = Number(trimmed.replace(/[$,\s]/g, ""));
-  return Number.isFinite(value) ? { value, invalid: false } : { value: null, invalid: true };
+  const value = readTypedNumber(trimmed);
+  return { value, invalid: value === null };
 }
 
 function formatNumber(value: number, digits = 1): string {
@@ -168,10 +168,11 @@ export function BcaScreeningBody({ projects, canSave }: BcaScreeningBodyProps) {
     setSelectedProjectId(projectId);
     setSaveNotice(null);
     const project = projects.find((entry) => entry.id === projectId) ?? null;
-    const need = project ? parseOptionalInput(String(project.fundingNeedAmount ?? "")).value : null;
+    const need = String(project?.fundingNeedAmount ?? "");
+    const parsed = readTypedAmount(need, "capital cost");
     // Always reset so a project without a recorded need never inherits the
     // previous project's prefill (the memo would misattribute the cost).
-    setCapitalCostInput(need !== null && need > 0 ? String(need) : "");
+    setCapitalCostInput(parsed.ok && parsed.value === 0 ? "" : need);
     // Crash-evidence provenance never survives a project switch — the id names
     // one project's acquisition and must not be attributed to another.
     setCrashEvidenceIngestId(null);
@@ -310,7 +311,18 @@ export function BcaScreeningBody({ projects, canSave }: BcaScreeningBodyProps) {
       return parsed.value;
     };
 
-    const MAX_DOLLARS = 1e12;
+    const parseDollars = (label: string, raw: string) => {
+      const parsed = readTypedAmount(raw, label.toLowerCase());
+      if (!parsed.ok) {
+        issues.push(parsed.message);
+        return null;
+      }
+      if (parsed.value !== null && parsed.value > 1e12) {
+        issues.push(label + " is above the maximum this screen accepts (1,000,000,000,000).");
+        return null;
+      }
+      return parsed.value;
+    };
     const MAX_HOURS = 1e9;
     const MAX_COUNT = 1e6;
     const MAX_MILES = 1e12;
@@ -334,7 +346,7 @@ export function BcaScreeningBody({ projects, canSave }: BcaScreeningBodyProps) {
       issues.push("Discount rate is required.");
     }
 
-    const capital = parseField("Capital cost", capitalCostInput, MAX_DOLLARS);
+    const capital = parseDollars("Capital cost", capitalCostInput);
     const spreadYears = parseField("Capital spread", spreadYearsInput);
     if (spreadYears !== null && (!Number.isInteger(spreadYears) || spreadYears < 1)) {
       issues.push("Capital spread must be a whole number of years, at least 1.");
@@ -355,8 +367,8 @@ export function BcaScreeningBody({ projects, canSave }: BcaScreeningBodyProps) {
     const injury = parseField("Injury crashes avoided", crashesInjuryInput, MAX_COUNT);
     const pdo = parseField("PDO crashes avoided", crashesPdoInput, MAX_COUNT);
     const vmtReduced = parseField("Annual VMT reduced", vmtReducedInput, MAX_MILES);
-    const otherBenefit = parseField("Other annual benefit", otherBenefitInput, MAX_DOLLARS);
-    const annualOm = parseField("Annual O&M cost", annualOmInput, MAX_DOLLARS);
+    const otherBenefit = parseDollars("Other annual benefit", otherBenefitInput);
+    const annualOm = parseDollars("Annual O&M cost", annualOmInput);
 
     if (issues.length > 0) return { inputs: null, issues };
 

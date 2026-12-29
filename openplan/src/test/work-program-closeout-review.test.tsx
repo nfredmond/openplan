@@ -86,7 +86,7 @@ describe("OWP closeout review boundaries", () => {
     view.rerender(<CloseoutReview reports={[source]} history={history}/>);
     expect(screen.getByText(/Outstanding balance: Unknown/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Save private closeout review JSON" }));
-    const exported = JSON.parse(vi.mocked(downloadText).mock.calls.at(-1)![0]);
+    const exported = JSON.parse(vi.mocked(downloadText).mock.calls.at(-1)![0] as string);
     expect(exported.sourceReport).toEqual(source);
     expect(exported.reimbursementHistory).toEqual(history);
     expect(exported.review.claims[0].retainedRequest).toBe("9.00");
@@ -100,7 +100,7 @@ describe("OWP closeout review boundaries", () => {
     vi.stubGlobal("fetch", fetcher);
     try {
       render(<ReimbursementPanel programId={randomUUID()} userId={randomUUID()} reports={[source]}/>);
-      await screen.findByRole("button", { name: "Synthetic packet · accepted" });
+      await screen.findByRole("button", { name: "Synthetic packet · Accepted" });
       fireEvent.change(screen.getByLabelText("Closeout source report"), { target: { value: source.id } });
       expect(screen.getByRole("button", { name: "Save private closeout review JSON" })).toBeInTheDocument();
       fireEvent.click(screen.getByRole("button", { name: "Reload packet history" }));

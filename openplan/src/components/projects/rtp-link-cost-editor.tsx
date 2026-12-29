@@ -15,9 +15,11 @@
  * cycles, in different periods, at different costs. That is also why the
  * control appears once per linked cycle rather than once on the project.
  */
+import { readTypedAmount } from "@/lib/money/typed-amount";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
+import { useInlineFormFocus } from "@/components/projects/use-inline-form-focus";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { formatMoney } from "@/lib/money/format";
@@ -68,9 +70,9 @@ export function RtpLinkCostEditor({
     event.preventDefault();
     setError(null);
 
-    const trimmedCost = estimatedCost.trim();
-    if (trimmedCost && (!Number.isFinite(Number(trimmedCost)) || Number(trimmedCost) < 0)) {
-      setError("A programmed cost must be a number and cannot be negative.");
+    const cost = readTypedAmount(estimatedCost, "programmed cost");
+    if (!cost.ok) {
+      setError(cost.message);
       return;
     }
 
@@ -84,7 +86,7 @@ export function RtpLinkCostEditor({
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           linkId,
-          estimatedCost: trimmedCost ? Number(trimmedCost) : null,
+          estimatedCost: cost.value,
           costBasisYear: costBasisYear.trim() ? Number(costBasisYear) : null,
           horizonBandId: horizonBandId || null,
         }),
@@ -101,6 +103,10 @@ export function RtpLinkCostEditor({
       setIsSaving(false);
     }
   }
+
+  const focus = useInlineFormFocus<HTMLButtonElement>(isOpen, () => {
+    if (!isSaving) setIsOpen(false);
+  });
 
   if (!isOpen) {
     return (
@@ -119,7 +125,7 @@ export function RtpLinkCostEditor({
           )}
         </span>
         {canWrite ? (
-          <Button type="button" variant="outline" size="sm" onClick={() => setIsOpen(true)}>
+          <Button ref={focus.triggerRef} type="button" variant="outline" size="sm" onClick={() => setIsOpen(true)}>
             {storedCost ? "Edit cost" : "Add cost"}
           </Button>
         ) : null}
@@ -128,7 +134,7 @@ export function RtpLinkCostEditor({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-3 rounded-[0.5rem] border border-border/60 bg-muted/20 p-3">
+    <form ref={focus.formRef} onKeyDown={focus.onKeyDown} onSubmit={handleSubmit} className="space-y-3 rounded-[0.5rem] border border-border/60 bg-muted/20 p-3">
       {error ? (
         <p role="alert" className="rounded-[0.4rem] border border-red-300/80 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300">
           {error}
@@ -142,9 +148,8 @@ export function RtpLinkCostEditor({
           </label>
           <Input
             id={`rtp-cost-${linkId}`}
-            type="number"
-            min="0"
-            step="1"
+            type="text"
+            inputMode="decimal"
             value={estimatedCost}
             onChange={(event) => setEstimatedCost(event.target.value)}
           />

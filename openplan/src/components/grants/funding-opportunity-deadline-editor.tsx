@@ -9,11 +9,12 @@ import {
   DECISION_AFTER_CLOSING_NOTE,
   GRANT_DEADLINE_FIELDS,
   decisionFallsAfterClosing,
+  formatDeadline,
   grantDeadlineDraft,
   grantDeadlinePatch,
   type RecordedGrantDeadlines,
 } from "@/lib/grants/deadline-edit";
-import { UTC_TIME_ZONE, timeZoneInputLabel, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { UTC_TIME_ZONE, workspaceZoneLabel, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 type Props = RecordedGrantDeadlines & {
   opportunityId: string;
@@ -23,7 +24,7 @@ type Props = RecordedGrantDeadlines & {
    * or on UTC without one, as the card prints them. They were read on the
    * browser's, so a 5 p.m. close corrected from two zones west saved as 7 p.m.
    */
-  calendar?: WorkspaceCalendar | null;
+  calendar: WorkspaceCalendar | null;
   /** The saved decision. Once an application is in, the decision date is the funder's and may follow closing. */
   decisionState?: string | null;
 };
@@ -85,7 +86,7 @@ function DeadlineForm({ opportunityId, workspaceId, calendar, closesAt, decision
   const router = useRouter();
   const alive = useRef(true);
   const timeZone = calendar?.timeZone ?? UTC_TIME_ZONE;
-  const zoneLabel = timeZoneInputLabel(calendar);
+  const zoneLabel = workspaceZoneLabel(calendar);
   const [initial] = useState(() => {
     try {
       return { draft: grantDeadlineDraft({ closesAt, decisionDueAt }, timeZone), error: null };
@@ -154,11 +155,10 @@ function DeadlineForm({ opportunityId, workspaceId, calendar, closesAt, decision
   const changed = GRANT_DEADLINE_FIELDS.some(({ name }) => draft[name] !== initial.draft[name]);
   return (
     <div className="mt-3 space-y-3 rounded-[0.5rem] border border-border p-4">
-      <p className="text-sm text-muted-foreground">These dates are saved in OpenPlan. They do not confirm that the funder amended its notice. Check the official notice before relying on them.</p>
-      <p className="text-sm">Enter times to the minute. Unchanged dates keep their original precision. When clocks repeat an hour, edits use its first occurrence.</p>
+      <p className="text-sm text-muted-foreground">Check the funder’s notice for official deadlines. A repeated hour uses its first occurrence.</p>
       <dl className="space-y-1 text-sm">
-        <div><dt className="font-semibold">Saved application closing</dt><dd className="break-all">{closesAt ?? "Not recorded"}</dd></div>
-        <div><dt className="font-semibold">Saved grant decision</dt><dd className="break-all">{decisionDueAt ?? "Not recorded"}</dd></div>
+        <div><dt className="font-semibold">Saved application closing</dt><dd className="break-words">{closesAt ? formatDeadline(closesAt, "closes", timeZone) : "Not recorded"}</dd></div>
+        <div><dt className="font-semibold">Saved grant decision</dt><dd className="break-words">{decisionDueAt ? formatDeadline(decisionDueAt, "decision", timeZone) : "Not recorded"}</dd></div>
       </dl>
       {access === "checking" ? <p role="status">Checking your permission to edit dates.</p> : null}
       {access === "readOnly" ? <p role="status">Your current access does not allow date changes.</p> : null}
