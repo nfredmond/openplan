@@ -252,7 +252,7 @@ Rows are grouped by the module a user meets them in.
 
 | ID | Severity | Status | What a user meets | What would fix it, or why it stays |
 | --- | --- | --- | --- | --- |
-| KI-2026-12-29-004 | Medium | Open | The Title VI policy form asks for the two thresholds in percentage points, but the comparison tests them against a relative percent difference, so the result can be marked over or under wrongly. | Decide which measure the policy means, then make the form and the comparison match. |
+| KI-2026-12-29-004 | High | Open | The Title VI comparison tests both thresholds against how much worse a group's service is, as a percent of the rest of the service area's. The form named the wrong unit (percentage points) until December 29, 2026; it now names the right one. An agency whose adopted threshold is in percentage points still cannot record it, and a threshold recorded before that date may have been meant in points. | Let the adopted policy say which measure it uses, and ask an agency with an older record to confirm it. |
 | KI-2026-09-01-019 | Low | Open | Uploading a changed file under an existing layer's name cannot become a new version of that layer. | Offer "new version" when a layer name is reused. |
 | KI-2026-09-05-076 | Low | Open | The GIS layer list can show zero for a moment after an upload, until it refreshes. Not rechecked since September. | Refresh the list when the upload finishes. |
 | KL-2026-12-29-005 | Limit | Accepted | Loading a county's Census tracts stores nothing when the Census service leaves any tract out or stops part way. The planner has to load it again. | Stays: a county stored short would understate its population. |
