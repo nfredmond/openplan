@@ -644,6 +644,16 @@ const COMMUTE_SHARES = {
   pctWfh: ["wfhCommutePct", (t: CensusTractData) => t.wfhCommuters],
 } as const;
 
+/** Only tracts reporting every requested mode belong in the same denominator. */
+export function commonCommuteTracts(tracts: CensusTractData[], keys: readonly (keyof typeof COMMUTE_SHARES)[]) {
+  const complete = (t: CensusTractData) => keys.every((key) => t.overlayAvailability?.[COMMUTE_SHARES[key][0]] !== false);
+  const group = tracts.filter((t) => t.totalCommuters > 0 && complete(t));
+  return {
+    group,
+    tractsLeftOut: tracts.filter((t) => t.commutersWithheld || (t.totalCommuters > 0 && !complete(t))).length,
+  };
+}
+
 /**
  * Commute shares of one group of commuters: the tracts that gave their commuter
  * total and every count asked for. Only shares from one call may be added or
@@ -658,13 +668,12 @@ export function combinedCommuteShares<K extends keyof typeof COMMUTE_SHARES>(
   tracts: CensusTractData[],
   keys: readonly K[]
 ): { shares: Record<K, number> | null; tractsLeftOut: number } {
-  const complete = (t: CensusTractData) => keys.every((key) => t.overlayAvailability?.[COMMUTE_SHARES[key][0]] !== false);
-  const group = tracts.filter((t) => t.totalCommuters > 0 && complete(t));
+  const { group, tractsLeftOut } = commonCommuteTracts(tracts, keys);
   const commuters = group.reduce((s, t) => s + t.totalCommuters, 0);
   const share = (key: K) => pct(group.reduce((s, t) => s + COMMUTE_SHARES[key][1](t), 0), commuters);
   return {
     shares: commuters > 0 ? (Object.fromEntries(keys.map((key) => [key, share(key)])) as Record<K, number>) : null,
-    tractsLeftOut: tracts.filter((t) => t.commutersWithheld || (t.totalCommuters > 0 && !complete(t))).length,
+    tractsLeftOut,
   };
 }
 

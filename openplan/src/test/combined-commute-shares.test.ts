@@ -6,7 +6,7 @@ vi.mock("@/lib/data-sources/http", () => ({ fetchJsonWithRetry: fetchJson }));
 import { accessibilityLeftOutNote } from "@/lib/analysis/census-score-inputs";
 import { presentRunSummary } from "@/lib/analysis/run-summary-presentation";
 import { classifyWalkBikeAccess } from "@/lib/accessibility/isochrone";
-import { combinedCommuteShares, fetchAcsForCounties, summarizeCensusTracts } from "@/lib/data-sources/census";
+import { combinedCommuteShares, commonCommuteTracts, fetchAcsForCounties, summarizeCensusTracts } from "@/lib/data-sources/census";
 import { computeCorridorScores } from "@/lib/data-sources/scoring";
 import { deriveReferenceBenchmarksFromCensus } from "@/lib/models/sketch-abm/benchmark-fit";
 
@@ -101,10 +101,10 @@ describe("an area with no withheld count", () => {
       shares: { pctTransit: census.pctTransit, pctWalk: census.pctWalk, pctBike: census.pctBike, pctWfh: census.pctWfh },
       tractsLeftOut: 0,
     });
-    const single = { pctTransit: census.pctTransit, pctWalk: census.pctWalk, pctBike: census.pctBike, pctWfh: census.pctWfh };
-    expect(deriveReferenceBenchmarksFromCensus(combinedCommuteShares(tracts, ALL).shares!, 22)).toEqual(
-      deriveReferenceBenchmarksFromCensus(single, 22)
-    );
+    // 578 of the 8,388 who travel walk: 6.9%. The rounded shares above would give 6.8%.
+    expect(deriveReferenceBenchmarksFromCensus(commonCommuteTracts(tracts, ALL).group, 22)?.mode_split_pct).toEqual({
+      auto: 88, transit: 3.7, walk: 6.9, bike: 1.4, shared: 0,
+    });
     const rating = (shares: { pctWalk: number; pctBike: number }) =>
       classifyWalkBikeAccess({ ...shares, pctZeroVehicle: census.pctZeroVehicle, transitStopsPerSqMile: 4 });
     const today = rating({ pctWalk: census.pctWalk, pctBike: census.pctBike });

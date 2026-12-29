@@ -288,7 +288,7 @@ export class FakeWorkDb {
 
   from(table: string) {
     return {
-      select: (columns: string) => this.query(table, columns),
+      select: (columns: string, options?: { count: "exact" }) => this.query(table, columns, options),
       upsert: (rows: Row[], options: { onConflict: string; ignoreDuplicates: boolean }) => {
         this.upsertCalls.push({ rows, ...options });
         return {
@@ -345,7 +345,7 @@ export class FakeWorkDb {
     };
   }
 
-  private query(table: string, columns: string) {
+  private query(table: string, columns: string, options?: { count: "exact" }) {
     const record: RecordedRead = { table, select: columns, filters: [], order: null, thenBy: [], limit: null, range: null };
     this.reads.push(record);
 
@@ -365,11 +365,12 @@ export class FakeWorkDb {
           keys.reduce((found, { column, ascending }) => found || compare(left[column], right[column]) * (ascending ? 1 : -1), 0)
         );
       }
+      const count = options?.count ? rows.length : null;
       if (record.limit !== null) rows = rows.slice(0, record.limit);
       if (record.range) rows = rows.slice(record.range[0], record.range[1] + 1);
       // The server's own cap, which it applies without an error.
       rows = rows.slice(0, this.maxRows);
-      return { data: rows.map((row) => selected(row, columns) as Row), error: null };
+      return { data: rows.map((row) => selected(row, columns) as Row), error: null, count };
     };
 
     const chain = {
