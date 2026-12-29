@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { buildPortfolioFundingSnapshot } from "@/lib/projects/funding";
+import { buildPortfolioFundingSnapshot, portfolioReimbursementAsFirstCounted } from "@/lib/projects/funding";
 import { getRtpPacketPresetAlignment, rtpPacketSectionKeys } from "@/lib/reports/catalog";
 import { buildRtpPacketPlanRecord, commentRevision, readPacketRecord, reportFacts, savedSections, type PacketKey, type RtpLivePlan } from "./rtp-packet-plan";
 import { buildRtpCycleReadiness, buildRtpCycleWorkflowSummary, buildRtpPublicReviewSummary } from "@/lib/rtp/catalog";
@@ -249,8 +249,10 @@ export async function loadRtpLivePlans(
       }] : []), capturedAt: null,
     });
     const snapshot = fund((project) => awards.get(project) ?? []);
-    const firstCounted = targets.some((t) => t.cycle.id === id && t.source && t.source.planRecord === undefined)
+    const oldGap = targets.some((t) => t.cycle.id === id && t.source && t.source.planRecord === undefined)
       ? fund((project) => (awards.get(project) ?? []).map((award) => ({ ...award, funding_opportunity_id: null }))) : null;
+    const firstCounted = oldGap && { ...oldGap, ...portfolioReimbursementAsFirstCounted(projects.flatMap(({ project }) =>
+      project ? [{ awards: awards.get(project.id) ?? [], invoices: invoices.get(project.id) ?? [] }] : [])) };
     const unavailable: PacketKey[] = [];
     if (!workspace) unavailable.push("cycle_overview", "adoption_readiness", "appendix_references", "portfolio_posture", "traffic_modeling");
     if (chapters.error || links.error || campaigns.error) unavailable.push("counts");

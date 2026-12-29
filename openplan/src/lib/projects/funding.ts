@@ -4,7 +4,7 @@ import { reportReviewSuffix } from "@/lib/projects/report-review-scope";
 import type { PacketFreshnessStanding } from "@/lib/reports/packet-freshness-rules";
 import { assessedFundingNumber, sumAssessedFunding, comparableAwardFunding, type ComparableFunding, type ComparableAward } from "@/lib/grants/award-handoff";
 import { summarizeAwardBalances, type AwardClosureFacts } from "@/lib/grants/reimbursement-summary";
-import { roundCurrencyAmount, type BillingInvoiceRecordLike } from "@/lib/invoicing/invoice-records";
+import { roundCurrencyAmount, summarizeBillingInvoiceRecords, uninvoicedCommittedAwardAmount, type BillingInvoiceRecordLike } from "@/lib/invoicing/invoice-records";
 import { formatMoney } from "@/lib/money/format";
 import { fundingAwardEndsWork, isActiveFundingCall, isFundingWindowClosingSoon, isOpenFundingCall } from "@/lib/operations/funding-decision-status";
 import { counted } from "@/lib/text/words";
@@ -1060,6 +1060,42 @@ export function portfolioNeedNotSetCount(
   );
 }
 
+type ReimbursementTotals = Pick<PortfolioFundingSnapshot, "paidReimbursementAmount" | "outstandingReimbursementAmount" | "uninvoicedAwardAmount">;
+
+/** The status and reason the totals alone support, before closeouts, retention and excess claims are considered. */
+function reimbursementFromTotals(totals: ReimbursementTotals): [label: string, reason: string] {
+  if ((totals.outstandingReimbursementAmount ?? 0) > 0) {
+    return ["Reimbursement in flight", "Linked projects still have reimbursement packets outstanding against committed awards."];
+  }
+  if ((totals.uninvoicedAwardAmount ?? 0) > 0) {
+    return ["Awards awaiting reimbursement start", "Committed awards exist, but some reimbursement packets have not been started yet."];
+  }
+  if ((totals.paidReimbursementAmount ?? 0) > 0) {
+    return ["Reimbursement paid", "Linked reimbursement packets have been paid against the current award stack."];
+  }
+  return ["No reimbursement packets yet", "No linked reimbursement packets are recorded for the current RTP project portfolio."];
+}
+
+/**
+ * How a portfolio's reimbursement was counted before December 12, 2026: each
+ * project's requests against all its awards together, closed awards and unlinked requests included.
+ */
+export function portfolioReimbursementAsFirstCounted(
+  projects: Array<{ awards: FundingAwardLike[]; invoices: FundingInvoiceLike[] }>
+): ReimbursementTotals & { reimbursementLabel: string } {
+  const byProject = projects.map(({ awards, invoices }) => {
+    const requests = summarizeBillingInvoiceRecords(invoices);
+    const awarded = awards.reduce((sum, award) => sum + toNumber(award.awarded_amount), 0);
+    return { requests, uninvoiced: uninvoicedCommittedAwardAmount(awarded, requests) };
+  });
+  const totals = {
+    paidReimbursementAmount: sumAssessedFunding(byProject.map(({ requests }) => requests.paidNetAmount)),
+    outstandingReimbursementAmount: sumAssessedFunding(byProject.map(({ requests }) => requests.outstandingNetAmount)),
+    uninvoicedAwardAmount: sumAssessedFunding(byProject.map(({ uninvoiced }) => uninvoiced)),
+  };
+  return { ...totals, reimbursementLabel: reimbursementFromTotals(totals)[0] };
+}
+
 export function buildPortfolioFundingSnapshot(input: {
   projects: Array<{
     projectUpdatedAt?: string | null;
@@ -1161,18 +1197,8 @@ export function buildPortfolioFundingSnapshot(input: {
     } else if (projectSnapshots.some((snapshot) => snapshot.financiallyClosed) && projectSnapshots.every((snapshot) => snapshot.financiallyClosed || snapshot.awardCount === 0)) {
       reimbursementLabel = "Financially closed";
       reimbursementReason = "All recorded awards have financial closeouts. Paid amounts exclude released balances.";
-    } else if (outstandingReimbursementAmount !== null && outstandingReimbursementAmount > 0) {
-      reimbursementLabel = "Reimbursement in flight";
-      reimbursementReason = `Linked projects still have reimbursement packets outstanding against committed awards.`;
-    } else if (uninvoicedAwardAmount !== null && uninvoicedAwardAmount > 0) {
-      reimbursementLabel = "Awards awaiting reimbursement start";
-      reimbursementReason = `Committed awards exist, but some reimbursement packets have not been started yet.`;
-    } else if (paidReimbursementAmount !== null && paidReimbursementAmount > 0) {
-      reimbursementLabel = "Reimbursement paid";
-      reimbursementReason = `Linked reimbursement packets have been paid against the current award stack.`;
     } else {
-      reimbursementLabel = "No reimbursement packets yet";
-      reimbursementReason = `No linked reimbursement packets are recorded for the current RTP project portfolio.`;
+      [reimbursementLabel, reimbursementReason] = reimbursementFromTotals({ paidReimbursementAmount, outstandingReimbursementAmount, uninvoicedAwardAmount });
     }
   }
 
