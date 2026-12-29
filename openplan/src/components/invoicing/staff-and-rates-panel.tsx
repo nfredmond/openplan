@@ -432,6 +432,8 @@ function StaffRowEditor({
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const focus=useInlineFormFocus<HTMLButtonElement, HTMLFieldSetElement>(open);
+  const [confirmed,setConfirmed]=useState(false);
   const [name, setName] = useState(member.name);
   const [title, setTitle] = useState(member.title ?? "");
   const [category, setCategory] = useState(member.defaultLaborCategory ?? "");
@@ -445,6 +447,7 @@ function StaffRowEditor({
   const [error, setError] = useState<string | null>(null);
 
   function openForm() {
+    setConfirmed(false);
     setError(null);
     setName(member.name);
     setUserId(member.userId ?? null);
@@ -460,10 +463,12 @@ function StaffRowEditor({
       setOpen(false);
       return;
     }
+    setConfirmed(false);
     setBusy(kind);
     try {
       await patchJson(`/api/invoicing/staff/${member.id}`, { workspaceId, ...body }, "Could not save this staff record.");
       setOpen(false);
+      setConfirmed(true);
       router.refresh();
     } catch (cause) {
       setError(describeRequestFailure(cause, "save the staff record"));
@@ -486,9 +491,10 @@ function StaffRowEditor({
           <StatusBadge tone={member.active ? "success" : "neutral"}>
             {member.active ? "Active" : "Inactive"}
           </StatusBadge>
+          {confirmed && <span role="status" className="text-sm">Saved.</span>}
           {canWrite && !open ? (
             <>
-              <button type="button" className="openplan-inline-label" onClick={openForm}>
+              <button type="button" ref={focus.triggerRef} className="openplan-inline-label" onClick={openForm}>
                 Edit
               </button>
               <button
@@ -505,7 +511,7 @@ function StaffRowEditor({
       </div>
 
       {canWrite && open ? (
-        <fieldset disabled={busy !== null} className="mt-2 min-w-0 space-y-2 border-t border-border/50 pt-2">
+        <fieldset ref={focus.formRef} disabled={busy !== null} className="mt-2 min-w-0 space-y-2 border-t border-border/50 pt-2">
           <div className="grid gap-2 md:grid-cols-3">
             <Input aria-label={`Name for ${member.name}`} value={name} onChange={(event) => setName(event.target.value)} />
             <Input
@@ -579,6 +585,8 @@ function RateTableRowEditor({
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const focus=useInlineFormFocus<HTMLButtonElement, HTMLFieldSetElement>(open);
+  const [confirmed,setConfirmed]=useState(false);
   const [name, setName] = useState(table.name);
   const [engagementId, setEngagementId] = useState(table.engagementId ?? "");
   const [effectiveDate, setEffectiveDate] = useState(table.effectiveDate ?? "");
@@ -591,6 +599,7 @@ function RateTableRowEditor({
   const [error, setError] = useState<string | null>(null);
 
   function openForm() {
+    setConfirmed(false);
     setOpen(true);
     setOpened(table);
     setError(null);
@@ -629,6 +638,7 @@ function RateTableRowEditor({
           { workspaceId, ...changes },
           "Could not save this rate table."
         );
+        setConfirmed(true);
       }
       setOpen(false);
       router.refresh();
@@ -652,8 +662,9 @@ function RateTableRowEditor({
           <StatusBadge tone={table.engagementId ? "info" : "neutral"}>
             {table.engagementId ? `Contract: ${table.engagementTitle ?? "Unknown"}` : "Workspace default"}
           </StatusBadge>
+          {confirmed && <span role="status" className="text-sm">Saved.</span>}
           {canWrite && !open ? (
-            <button type="button" className="openplan-inline-label" onClick={openForm}>
+            <button type="button" ref={focus.triggerRef} className="openplan-inline-label" onClick={openForm}>
               Reprice
             </button>
           ) : null}
@@ -671,7 +682,7 @@ function RateTableRowEditor({
       )}
 
       {canWrite && open ? (
-        <fieldset disabled={busy} className="mt-2 min-w-0 space-y-2 border-t border-border/50 pt-2">
+        <fieldset ref={focus.formRef} disabled={busy} className="mt-2 min-w-0 space-y-2 border-t border-border/50 pt-2">
           <div className="grid gap-2 md:grid-cols-2">
             <Input
               aria-label={`Name for ${table.name}`}
