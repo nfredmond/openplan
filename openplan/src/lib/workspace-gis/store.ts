@@ -15,6 +15,7 @@
  * enough to read at a glance.
  */
 
+import { readEveryPageAsResult } from "@/lib/supabase/paged-read";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type {
@@ -268,18 +269,18 @@ export async function listWorkspaceGisLayers(
   supabase: SupabaseClient,
   params: { workspaceId: string; includeArchived?: boolean }
 ): Promise<{ layers: WorkspaceGisLayer[]; error: string | null }> {
-  let query = supabase
-    .from("workspace_gis_layers")
-    .select(WORKSPACE_GIS_LAYER_WITH_VERSION_COLUMNS)
-    .eq("workspace_id", params.workspaceId);
-
-  if (!params.includeArchived) {
-    query = query.is("archived_at", null);
-  }
-
-  const { data, error } = await query
-    .order("sort_order", { ascending: true })
-    .order("created_at", { ascending: true });
+  const { data, error } = await readEveryPageAsResult((from, to) => {
+    let query = supabase
+      .from("workspace_gis_layers")
+      .select(WORKSPACE_GIS_LAYER_WITH_VERSION_COLUMNS, { count: "exact" })
+      .eq("workspace_id", params.workspaceId);
+    if (!params.includeArchived) query = query.is("archived_at", null);
+    return query
+      .order("sort_order", { ascending: true })
+      .order("created_at", { ascending: true })
+      .order("id", { ascending: true })
+      .range(from, to);
+  }, "Incomplete map layer list", { exactCount: true });
 
   if (error) return { layers: [], error: error.message };
   return { layers: (data ?? []).map((row) => mapLayerRow(row as unknown as Row)), error: null };
@@ -306,11 +307,17 @@ export async function listWorkspaceGisVersions(
   supabase: SupabaseClient,
   layerId: string
 ): Promise<{ versions: WorkspaceGisVersion[]; error: string | null }> {
-  const { data, error } = await supabase
-    .from("workspace_gis_layer_versions")
-    .select(WORKSPACE_GIS_VERSION_COLUMNS)
-    .eq("layer_id", layerId)
-    .order("version_number", { ascending: false });
+  const { data, error } = await readEveryPageAsResult(
+    (from, to) => supabase
+      .from("workspace_gis_layer_versions")
+      .select(WORKSPACE_GIS_VERSION_COLUMNS, { count: "exact" })
+      .eq("layer_id", layerId)
+      .order("version_number", { ascending: false })
+      .order("id", { ascending: true })
+      .range(from, to),
+    "Incomplete map layer history",
+    { exactCount: true }
+  );
 
   if (error) return { versions: [], error: error.message };
   return { versions: (data ?? []).map((row) => mapVersionRow(row as unknown as Row)), error: null };

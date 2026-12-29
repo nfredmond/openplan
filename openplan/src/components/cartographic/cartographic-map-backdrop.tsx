@@ -57,6 +57,7 @@ import {
   workspaceGisSourceId,
   type WorkspaceGisMapTarget,
 } from "@/lib/cartographic/workspace-gis-map-layers";
+import { mapViewCamera } from "@/lib/cartographic/map-view";
 import { useWorkspaceGisMapBinding } from "./use-workspace-gis-map-binding";
 import { useAerialOrthoMapBinding } from "./use-aerial-ortho-map-binding";
 import { surfaceBesideTheMapInsets } from "./surface-beside-the-map";
@@ -651,6 +652,7 @@ export function CartographicMapBackdrop({
       registerMapControls({
         zoomIn: () => map.zoomIn(),
         zoomOut: () => map.zoomOut(),
+        view: mapViewCamera(mapRef, () => { didInitialFitRef.current = true; }),
       });
 
       return () => {

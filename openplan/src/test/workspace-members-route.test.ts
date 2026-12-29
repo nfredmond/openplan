@@ -58,11 +58,18 @@ vi.mock("@/lib/supabase/server", () => ({
           }
           // Two chains share the leading .eq(workspace_id): the target
           // membership lookup (.eq().maybeSingle()) and the roster
-          // (.order().limit()).
+          // (.order().order().range()).
           return {
-            eq: () => ({
+            eq: (column: string, id: string) => ({
               eq: () => ({ maybeSingle: targetMembershipMock }),
-              order: () => ({ limit: memberListMock }),
+              order: (order: string) => ({ order: (tie: string) => ({
+                range: (from: number, to: number) => {
+                  expect([_columns, column, id, order, tie]).toEqual([
+                    "user_id, role, joined_at", "workspace_id", WORKSPACE_ID, "joined_at", "user_id",
+                  ]);
+                  return memberListMock(from, to);
+                },
+              }) }),
             }),
           };
         },
@@ -124,6 +131,7 @@ beforeEach(() => {
   setTargetRole("member");
   setOwnerCount(2);
   memberListMock.mockResolvedValue({
+    count: 2,
     data: [
       { user_id: ACTOR_ID, role: "owner", joined_at: "2026-07-01T00:00:00Z" },
       { user_id: TARGET_ID, role: "member", joined_at: "2026-07-02T00:00:00Z" },
@@ -169,6 +177,20 @@ describe("GET /api/workspaces/members", () => {
       { userId: ACTOR_ID, email: "owner@agency.gov", role: "owner", joinedAt: "2026-07-01T00:00:00Z" },
       { userId: TARGET_ID, email: "member@agency.gov", role: "member", joinedAt: "2026-07-02T00:00:00Z" },
     ]);
+  });
+
+  it("reads every member even with tied join dates and a lower server cap", async () => {
+    setActorRole("admin");
+    const rows = Array.from({ length: 1003 }, (_, i) => ({ user_id: String(i), role: "viewer", joined_at: null }));
+    memberListMock.mockImplementation(async (from, to) => ({
+      data: rows.slice(from, Math.min(from + 300, to + 1)), count: rows.length, error: null,
+    }));
+    const res = await GET(listRequest());
+    expect(res.headers.get("cache-control")).toContain("no-store");
+    expect((await res.json()).members.map((m: { userId: string }) => m.userId)).toEqual(rows.map(r => r.user_id));
+    memberListMock.mockResolvedValueOnce({ data: rows.slice(0, 3), error: null })
+      .mockResolvedValueOnce({ data: null, error: { message: "offline" } });
+    expect((await GET(listRequest())).status).toBe(500);
   });
 
   it("returns a null email instead of failing when an auth lookup breaks", async () => {

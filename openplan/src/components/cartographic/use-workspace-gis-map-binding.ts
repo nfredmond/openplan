@@ -13,8 +13,8 @@ import {
   WORKSPACE_GIS_MAPBOX_LABEL_FONTS,
   type WorkspaceGisMapTarget,
 } from "@/lib/cartographic/workspace-gis-map-layers";
-import { fetchWorkspaceGisFeatures, fetchWorkspaceGisLayers } from "@/lib/workspace-gis/client";
-import type { WorkspaceGisFeatureCollection } from "@/lib/workspace-gis/types";
+import { WorkspaceGisRequestError, fetchWorkspaceGisFeatures, fetchWorkspaceGisLayers } from "@/lib/workspace-gis/client";
+import type { WorkspaceGisFeatureCollection, WorkspaceGisLayerListing } from "@/lib/workspace-gis/types";
 
 import { useWorkspaceMapLayers } from "./cartographic-context";
 
@@ -87,6 +87,28 @@ export type WorkspaceGisMapBindingOptions = {
   emphasisLayerId?: string | null;
 };
 
+/** The shapes last read for a layer belong to the version its catalog entry names. */
+function readIsCurrent(readFor: Map<string, string>, { layer }: WorkspaceGisLayerListing): boolean {
+  return readFor.get(layer.id)?.startsWith(`${layer.currentVersion?.id}:`) === true;
+}
+
+/**
+ * Which layers may show: switched on, and holding shapes of the current
+ * version. A layer whose version changed stays hidden until its new shapes
+ * arrive.
+ */
+function shownLayers(
+  layers: WorkspaceGisLayerListing[],
+  visibility: Record<string, boolean>,
+  readFor: Map<string, string>,
+): Record<string, boolean> {
+  const shown: Record<string, boolean> = {};
+  for (const listing of layers) {
+    shown[listing.layer.id] = visibility[listing.layer.id] === true && readIsCurrent(readFor, listing);
+  }
+  return shown;
+}
+
 export function useWorkspaceGisMapBinding({
   mapRef,
   ready,
@@ -101,6 +123,7 @@ export function useWorkspaceGisMapBinding({
     registerWorkspaceLayers,
     registerWorkspaceCatalogError,
     workspaceLayerVisibility,
+    workspaceViewOpen,
     registerWorkspaceLayerStatus,
   } = useWorkspaceMapLayers();
 
@@ -249,7 +272,7 @@ export function useWorkspaceGisMapBinding({
   useEffect(() => {
     if (!enabled) return;
     if (!viewportBbox) return;
-    const key = viewportKeyFor(viewportBbox);
+    const viewport = viewportKeyFor(viewportBbox);
 
     const visible = workspaceLayers.filter(
       (listing) => workspaceLayerVisibility[listing.layer.id] === true,
@@ -259,11 +282,17 @@ export function useWorkspaceGisMapBinding({
     const controller = new AbortController();
     for (const listing of visible) {
       const layerId = listing.layer.id;
+      const versionId = listing.layer.currentVersion?.id;
+      const key = `${versionId}:${viewport}`;
       if (layerViewportRef.current.get(layerId) === key) continue;
 
       (async () => {
         try {
-          const collection = await fetchWorkspaceGisFeatures(layerId, viewportBbox);
+          // Only an opened view file pins a version. Ordinary map use asks for
+          // the current one, so a layer replaced mid-session keeps drawing.
+          const collection = await fetchWorkspaceGisFeatures(
+            layerId, viewportBbox, workspaceViewOpen ? versionId : undefined,
+          );
           if (controller.signal.aborted) return;
           layerViewportRef.current.set(layerId, key);
           setCollections((prev) => ({ ...prev, [layerId]: collection }));
@@ -282,13 +311,19 @@ export function useWorkspaceGisMapBinding({
           if (process.env.NODE_ENV !== "production") {
             console.warn(`[workspace-gis-binding] workspace layer ${layerId} read failed`, error);
           }
+          layerViewportRef.current.delete(layerId);
+          setCollections((prev) => {
+            const next = { ...prev };
+            delete next[layerId];
+            return next;
+          });
           registerWorkspaceLayerStatus(layerId, {
             workspaceId,
             failed: true,
-            notes: [
-              `${listing.layer.name}: this layer could not be loaded for the current map view, so nothing is ` +
-                `drawn for it. That is not a finding that the area is empty.`,
-            ],
+            notes: error instanceof WorkspaceGisRequestError && error.status === 409
+              ? [`${listing.layer.name}: version changed. Reopen the view or reload the map.`]
+              : [`${listing.layer.name}: this layer could not be loaded for the current map view, so nothing is ` +
+                `drawn for it. That is not a finding that the area is empty.`],
           });
         }
       })();
@@ -300,6 +335,7 @@ export function useWorkspaceGisMapBinding({
     viewportBbox,
     workspaceLayers,
     workspaceLayerVisibility,
+    workspaceViewOpen,
     workspaceId,
     registerWorkspaceLayerStatus,
   ]);
@@ -321,6 +357,30 @@ export function useWorkspaceGisMapBinding({
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setCollections({});
   }, [workspaceId]);
+
+  /**
+   * Honour the toggles at once, without redrawing and without waiting for the
+   * style: a visibility change is one layout property per drawing layer, and a
+   * map still streaming tiles accepts it. Declared before the draw so the draw
+   * reads the newest choices through the ref.
+   *
+   * A refreshed catalog may omit a layer or change its version, so the previous
+   * catalog's drawings are hidden first.
+   */
+  const visibilityRef = useRef(workspaceLayerVisibility);
+  const previousLayers = useRef<typeof workspaceLayers>([]);
+  useEffect(() => {
+    visibilityRef.current = workspaceLayerVisibility;
+    const map = mapRef.current;
+    if (!map || !ready || !enabled) return;
+    if (previousLayers.current !== workspaceLayers) {
+      applyWorkspaceGisVisibility(map, previousLayers.current, {});
+      previousLayers.current = workspaceLayers;
+    }
+    applyWorkspaceGisVisibility(
+      map, workspaceLayers, shownLayers(workspaceLayers, workspaceLayerVisibility, layerViewportRef.current),
+    );
+  }, [mapRef, ready, enabled, workspaceLayers, workspaceLayerVisibility]);
 
   /**
    * Draw. Retried until the style can accept layers.
@@ -359,23 +419,24 @@ export function useWorkspaceGisMapBinding({
     if (!map || !ready || !enabled) return;
 
     const paint = () => {
+      const readFor = layerViewportRef.current;
+      const readyCollections: typeof collections = {};
+      for (const listing of workspaceLayers) {
+        const collection = collections[listing.layer.id];
+        if (collection && readIsCurrent(readFor, listing)) readyCollections[listing.layer.id] = collection;
+      }
       paintWorkspaceGisLayers(map, {
         layers: workspaceLayers,
-        collections,
+        collections: readyCollections,
         anchorLayerId: resolveAnchorRef.current(map),
         theme,
         labelFonts: labelFontsFor(MAP_ENGINE, map, WORKSPACE_GIS_MAPBOX_LABEL_FONTS),
       });
+      applyWorkspaceGisVisibility(map, workspaceLayers, shownLayers(workspaceLayers, visibilityRef.current, readFor));
     };
 
     return whenStyleAccepts(map, paint);
   }, [mapRef, ready, enabled, workspaceLayers, collections, theme]);
-
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map || !ready || !enabled) return;
-    applyWorkspaceGisVisibility(map, workspaceLayers, workspaceLayerVisibility);
-  }, [mapRef, ready, enabled, workspaceLayers, workspaceLayerVisibility, collections]);
 
   useEffect(() => {
     const map = mapRef.current;
