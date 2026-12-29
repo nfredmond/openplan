@@ -9,11 +9,11 @@ import { loadMyWork, loadOtherWorkspaceDecisionPackageWork } from "@/lib/my-work
 import { normalizeMyWorkScope } from "@/lib/my-work/types";
 import { buildWeekAhead } from "@/lib/my-work/week-ahead";
 import { loadProjectAssigneeRoster } from "@/lib/projects/assignee-roster";
-import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
+import { getRenderUser, getRenderWorkspace } from "@/lib/workspaces/render";
+import { createServiceRoleClient } from "@/lib/supabase/server";
 import { loadWorkspaceCalendar, todayIn, workspaceCalendarNotice } from "@/lib/time/workspace-calendar";
 import { moduleMetadata } from "@/lib/ui/page-title";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
-import { loadWorkspaceContext } from "@/lib/workspaces/current";
 
 export const metadata = moduleMetadata("My work");
 
@@ -46,15 +46,12 @@ export default async function MyWorkPage({
 }: {
   searchParams?: Promise<{ scope?: string | string[] }>;
 }) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { supabase, user } = await getRenderUser();
   if (!user) {
     redirect("/sign-in");
   }
 
-  const { membership, workspace, options: workspaceOptions } = await loadWorkspaceContext(supabase, user.id);
+  const { membership, workspace, options: workspaceOptions } = await getRenderWorkspace(supabase, user.id);
   if (!membership) {
     const participantWork=await loadParticipantWork(supabase);
     if(!participantWork.complete||participantWork.rows.length)return <ContractParticipantWork work={participantWork} standalone/>;

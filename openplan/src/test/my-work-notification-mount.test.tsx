@@ -1,5 +1,5 @@
 import React from "react";
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
@@ -11,6 +11,18 @@ const heartbeatState = vi.hoisted(() => ({
   lastSucceededAt: null as string | null,
   reads: [] as string[],
 }));
+
+let inboxPending: Promise<void> | null = null;
+vi.mock("@/lib/notifications/work", async (original) => {
+  const actual = await original<typeof import("@/lib/notifications/work")>();
+  return {
+    ...actual,
+    loadWorkNotifications: async (...args: Parameters<typeof actual.loadWorkNotifications>) => {
+      if (inboxPending) await inboxPending;
+      return actual.loadWorkNotifications(...args);
+    },
+  };
+});
 
 const createClientMock = vi.fn();
 vi.mock("@/lib/supabase/server", () => ({
@@ -102,14 +114,33 @@ beforeEach(() => {
 });
 
 describe("/my-work mounts the reminder panel", () => {
+  it("shows the queue and checks the sweep while reminders are outstanding", async () => {
+    createClientMock.mockReturnValue(db());
+    let release!: () => void;
+    inboxPending = new Promise((resolve) => { release = resolve; });
+    const layout = MyWorkLayout({ children: <button>Queue</button> });
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(heartbeatState.reads).toEqual(["cron_job_heartbeats"]);
+      await act(async () => { render(await layout); });
+      expect(screen.getByRole("button", { name: "Queue" })).toBeEnabled();
+      expect(screen.queryByText("Authorization packet")).toBeNull();
+      expect(document.body.textContent).not.toContain("not running");
+    } finally {
+      await act(async () => release());
+      inboxPending = null;
+    }
+    expect(await screen.findByText("Authorization packet")).toBeVisible();
+  });
+
   it("renders the reminders below the queue, on the real route segment", async () => {
     const fake = db();
     createClientMock.mockReturnValue(fake);
 
-    render(await MyWorkLayout({ children: <div data-testid="queue">the queue</div> }));
+    await act(async () => { render(await MyWorkLayout({ children: <div data-testid="queue">the queue</div> })); });
 
     // The reminder is on screen …
-    expect(screen.getByText("Authorization packet")).toBeTruthy();
+    expect(await screen.findByText("Authorization packet")).toBeTruthy();
     // … and so is the page it wraps: a mount that displaced the queue would be
     // a different defect, not a fix.
     const queue = screen.getByTestId("queue");
@@ -128,7 +159,8 @@ describe("/my-work mounts the reminder panel", () => {
     const fake = db();
     createClientMock.mockReturnValue(fake);
 
-    await MyWorkLayout({ children: <div /> });
+    await act(async () => { render(await MyWorkLayout({ children: <div /> })); });
+    await screen.findByText("Authorization packet");
 
     // work_notifications comes from the caller's client — its SELECT policy
     // (recipient_user_id = auth.uid() AND member) is the access control, and a
@@ -150,7 +182,7 @@ describe("/my-work mounts the reminder panel", () => {
     fake.auth.getUser = async () => ({ data: { user: null } }) as never;
     createClientMock.mockReturnValue(fake);
 
-    render(await MyWorkLayout({ children: <div data-testid="queue">the queue</div> }));
+    await act(async () => { render(await MyWorkLayout({ children: <div data-testid="queue">the queue</div> })); });
 
     expect(fake.reads.find((entry) => entry.table === "work_notifications")).toBeUndefined();
     expect(screen.getByTestId("queue")).toBeTruthy();
@@ -169,8 +201,8 @@ describe("/my-work mounts the reminder panel", () => {
       })
     );
 
-    render(await MyWorkLayout({ children: <div /> }));
+    await act(async () => { render(await MyWorkLayout({ children: <div /> })); });
 
-    expect(document.body.textContent ?? "").toContain("not running");
+    expect(await screen.findByText(/not running/i)).toBeInTheDocument();
   });
 });

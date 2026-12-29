@@ -184,13 +184,15 @@ export function inBatches<Value>(
 export async function readEveryPageByIds<Row, Err extends { message: string } = { message: string; code?: string | null }>(
   ids: readonly string[],
   read: (batch: string[], from: number, toInclusive: number) => PromiseLike<unknown>,
-  incompleteMessage: string
+  incompleteMessage: string,
+  options: PagedReadOptions = {}
 ): Promise<{ data: Row[] | null; error: Err | IncompletePagedRead | null }> {
   const results = await Promise.all(
     inBatches([...new Set(ids)]).map((batch) =>
       readEveryPageAsResult<Row, Err>(
         (from, to) => read(batch, from, to) as PromiseLike<PagedReadPage<Row, Err>>,
-        incompleteMessage
+        incompleteMessage,
+        options
       )
     )
   );
