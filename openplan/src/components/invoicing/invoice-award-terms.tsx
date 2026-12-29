@@ -1,5 +1,12 @@
 import { awardTermsSchema, dispositionLabels, type AwardTerms } from "@/lib/grants/award-handoff";
+import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
+import { z } from "zod";
 import { formatMoney } from "@/lib/money/format";
+
+/** Only the default wording changes on screen. The exact saved answer stays in the terms. */
+export function awardAnswer(value: string) {
+  return value === "Not recorded; unresolved" ? "Not recorded" : value;
+}
 
 export type InvoiceAwardTerms = {
   award: {
@@ -40,6 +47,9 @@ export function readInvoiceAwardTerms(value: unknown, workspaceId: string, selec
   if (award.currency_code !== null && !/^[A-Z]{3}$/.test(String(award.currency_code))) throw new Error("Award currency is unavailable.");
   const history: InvoiceAwardTerms["history"] = [];
   const names = new Map<string, string>();
+  if (record(value.titles)) for (const [id, title] of Object.entries(value.titles)) {
+    if (typeof title === "string" && title.trim()) names.set(`pdf:${id}`, title);
+  }
   for (const rows of [value.legacyObligations, value.invoices, value.occurrences]) {
     if (!Array.isArray(rows)) continue;
     for (const row of rows) {
@@ -78,9 +88,12 @@ export function revisionLabel(sequence: unknown) {
  */
 export function InvoiceAwardTermsReview({ terms: t, names }: { terms: AwardTerms; names?: ReadonlyMap<string, string> }) {
   const nameOf = (id: string) => names?.get(id) ?? "name unavailable";
+  const pdfTitle = (id: string) => names?.get(`pdf:${id}`);
   const documentOf = (id: string) => {
     const source = t.sources.find((item) => item.id === id);
-    return source ? `${source.version}, ${source.citation}` : "document unavailable";
+    if (!source) return "document unavailable";
+    const title = source.family === "kb_pdf" && pdfTitle(id);
+    return `${title ? title + ", " : ""}${source.version}, ${source.citation}`;
   };
   const money = (amount: string | number, currency: string | null) => formatMoney(amount, { precision: "cents", currency });
   return (
@@ -91,25 +104,25 @@ export function InvoiceAwardTermsReview({ terms: t, names }: { terms: AwardTerms
       <p>Scope: {t.scope}</p>
       <p>Differences from the application: {t.differences}</p>
       <p>Commitments: {t.commitments}</p>
-      <p>Award applicability: {t.applicability}</p>
-      <p>Submission and receipt evidence: {t.submissionReceipt}</p>
+      <p>Award applicability: {awardAnswer(t.applicability)}</p>
+      <p>Submission and receipt evidence: {awardAnswer(t.submissionReceipt)}</p>
       <p>Issuance decision: {t.issuanceDisposition.state === "issued" ? "Award issued" : t.issuanceDisposition.state === "rescinded" ? "Award rescinded" : "Award corrected"}. {t.issuanceDisposition.evidence}</p>
       {t.issuanceDisposition.priorRevisionId ? <p>Prior issuance version: {nameOf(t.issuanceDisposition.priorRevisionId)}.</p> : null}
-      <p>Recipient acceptance: {t.acceptance === "not_recorded" ? "not recorded" : t.acceptance}. Evidence: {t.acceptanceEvidence}</p>
+      <p>Recipient acceptance: {t.acceptance === "not_recorded" ? "not recorded" : t.acceptance}. Evidence: {awardAnswer(t.acceptanceEvidence)}</p>
       {t.acceptanceSourceId ? <p>Acceptance document: {documentOf(t.acceptanceSourceId)}.</p> : null}
       <p>Spending authorization: {t.authorization.state === "not_recorded" ? "not recorded" : t.authorization.state === "not_authorized" ? "not authorized" : "authorized"}.</p>
       <p>{t.authorization.amount === null ? "Authorization amount not recorded." : `Authorized amount: ${money(t.authorization.amount, t.authorization.amountCurrencyCode)}.`}</p>
       <p>Authorization amount basis and limits: {t.authorization.unknownReason}</p>
-      <p>Authorizing body or official: {t.authorization.authority}. Authorized scope: {t.authorization.scope}. Authorization period: {t.authorization.period}.</p>
-      <p>Authorization evidence: {t.authorization.evidence}</p>
+      <p>Authorizing body or official: {awardAnswer(t.authorization.authority)}. Authorized scope: {awardAnswer(t.authorization.scope)}. Authorization period: {awardAnswer(t.authorization.period)}.</p>
+      <p>Authorization evidence: {awardAnswer(t.authorization.evidence)}</p>
       {t.authorization.sourceId ? <p>Authorization document: {documentOf(t.authorization.sourceId)}.</p> : null}
       <p>{t.effective ? "In effect." : "Not in effect yet. A pending amendment."} {t.effectiveEvidence}</p>
       <p>Schedule coverage and limits: {t.scheduleCoverage}</p>
       <p>Award notice: {documentOf(t.noticeSourceId)}.</p>
-      <h4 className="font-semibold">Retained sources</h4>
+      <h4 className="font-semibold">Source documents</h4>
       <ul className="list-disc space-y-2 pl-5">
         {t.sources.map((source) => <li key={`${source.family}/${source.id}`}>
-          {source.family === "kb_pdf" ? "Uploaded PDF" : "Application PDF"}. Version: {source.version}. Source date: {source.sourceDate}. Citation: {source.citation}.
+          {source.family === "kb_pdf" ? pdfTitle(source.id) || "Uploaded PDF" : "Application PDF"}. Version: {source.version}. Source date: {z.iso.date().safeParse(source.sourceDate).success ? formatWorkDeadlineDate(source.sourceDate) : source.sourceDate}. Citation: {source.citation}.
         </li>)}
       </ul>
       <h4 className="font-semibold">Scheduled requirements and recorded choices</h4>
@@ -118,7 +131,7 @@ export function InvoiceAwardTermsReview({ terms: t, names }: { terms: AwardTerms
         {t.occurrences.map((o) => <li key={`${o.conditionKey}/${o.occurrenceKey}`}>
           <p>{o.kind === "report" ? "Report" : o.kind === "obligation" ? "Obligation" : "Expenditure"}: {o.requirement}</p>
           <p>Responsible party: {o.responsibleParty}. Citation: {o.citation}.</p>
-          <p>{o.clock.kind === "date_only" ? `Calendar date: ${o.clock.date}.` : o.clock.kind === "instant" ? `Scheduled time: ${o.clock.value}. Source time zone: ${o.clock.sourceZone}. Calendar date: ${o.clock.calendarDate}. Calendar date basis: ${o.clock.calendarDateBasis}.` : `Date awaits a trigger: ${o.clock.trigger}`}</p>
+          <p>{o.clock.kind === "date_only" ? `Due ${formatWorkDeadlineDate(o.clock.date)}.` : o.clock.kind === "instant" ? `Scheduled time: ${o.clock.value}. Source time zone: ${o.clock.sourceZone}. Due ${formatWorkDeadlineDate(o.clock.calendarDate)}. Calendar date basis: ${o.clock.calendarDateBasis}.` : `Date awaits a trigger: ${o.clock.trigger}`}</p>
           <p>Recorded choice: {dispositionLabels[o.disposition]}. Reason: {o.reason}</p>
           <p>{o.fulfillmentStillApplies ? "Prior fulfillment still applies." : "Prior fulfillment does not carry forward."}</p>
           <p>Requirement code: {o.conditionKey}. Date code: {o.occurrenceKey}. Set apart in the notice by: {o.distinctSourceIdentity}.</p>

@@ -9,6 +9,7 @@ import { useRegisterNotice } from "@/components/invoicing/register-with-notice";
 import { Button } from "@/components/ui/button";
 import { changedFields } from "@/lib/api/changed-fields";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
+import { useEntryRefusal } from "@/components/ui/entry-refusal";
 import { Input } from "@/components/ui/input";
 import { describeRequestFailure } from "@/lib/http/request-failure";
 import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
@@ -67,6 +68,7 @@ export function TimeEntryRowControls({
   const [busy, setBusy] = useState<"save" | "delete" | null>(null);
   const [removed, setRemoved] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const refusal = useEntryRefusal();
   const { confirm, confirmDialog } = useConfirmDialog();
 
   useLeaveWarning(open && Object.keys(changedFields(saved, typed)).length > 0);
@@ -88,6 +90,7 @@ export function TimeEntryRowControls({
 
   async function save() {
     setError(null);
+    refusal.clear();
     // Only what was changed here, so an older page does not undo a colleague's edit.
     const changes = changedFields(saved, typed);
     if (Object.keys(changes).length === 0) {
@@ -105,9 +108,10 @@ export function TimeEntryRowControls({
         }),
       });
       const payload = (await response.json().catch(() => null)) as
-        | { error?: string; details?: string }
+        | { error?: string; details?: string; problem?: string; field?: string }
         | null;
       if (!response.ok) {
+        if (payload?.field && refusal.refuse(payload)) return;
         throw new Error(payload?.details || payload?.error || "Could not save this correction.");
       }
       setOpen(false);
@@ -171,21 +175,25 @@ export function TimeEntryRowControls({
   }
 
   return (
-    <fieldset ref={focus.formRef} disabled={busy === "save"} className="min-w-0 space-y-2">
+    <form onSubmit={(event) => { event.preventDefault(); void save(); }} {...refusal.pressed}><fieldset ref={focus.formRef} disabled={busy === "save"} className="min-w-0 space-y-2">
       <div className="flex flex-wrap items-center gap-2">
         <Input
           aria-label="Corrected date"
+          name="entryDate"
           type="date"
+          required
           className="h-8 w-[9.5rem]"
           value={dateDraft}
           onChange={(event) => setDateDraft(event.target.value)}
         />
         <Input
           aria-label="Corrected hours"
+          name="hours"
           type="number"
-          min="0.25"
+          min="0.01"
           max="24"
-          step="0.25"
+          step="0.01"
+          required
           className="h-8 w-24"
           value={hoursDraft}
           onChange={(event) => setHoursDraft(event.target.value)}
@@ -200,7 +208,7 @@ export function TimeEntryRowControls({
         </label>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="button" size="sm" onClick={() => void save()} disabled={busy === "save"}>
+        <Button type="submit" size="sm">
           {busy === "save" ? (
             <span className="inline-flex items-center gap-2">
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -222,6 +230,6 @@ export function TimeEntryRowControls({
         </button>
       </div>
       {error ? <p role="alert" className="text-xs text-red-700 dark:text-red-200">{error}</p> : null}
-    </fieldset>
+    </fieldset></form>
   );
 }

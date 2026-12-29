@@ -144,6 +144,9 @@ Before you install, run the check in `docs/ops/hosted-install-windows/20261229-s
 - The Reports list no longer calls a packet current when its funding was not compared. A Funding not checked filter finds those.
 - You now get an Application closing reminder for each grant call you recorded and are pursuing. These reminders were built in October but were never switched on. The first daily run also reminds you of pursued calls that have already closed, so their decisions can be updated.
 - An award whose obligation and spend-by dates fall on the same day gets both reminders.
+- The proposal shows any budget difference and where to correct it before approval. The invoice register identifies invoices without a due date.
+- Award administrators can review a pending amendment before recording that it took effect. Saved award versions show current document titles when available.
+- Settlement retries confirm an earlier save. A correction to a saved settlement needs a reason.
 - Contract billing lists only entries not yet on an invoice, with each fee and the total before retention, and asks for a due date or No due date.
 - A client's invoice PDF lists payments, credits, refunds, adjustments, retention still held and the amount due now. If payments cannot be read, no PDF is made.
 - A contract's position shows its limit and how far billing is over it, and a baseline shows how far its task fees are from the approved fee.

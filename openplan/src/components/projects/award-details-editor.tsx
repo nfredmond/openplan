@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { moneyCents, moneyFromCents } from "@/lib/money/optional-amount";
+import { moneyCents, moneyTextFromCents } from "@/lib/money/optional-amount";
 import { readTypedAmount } from "@/lib/money/typed-amount";
 import {
   FUNDING_AWARD_CLOSED_SPENDING_STATUS,
@@ -60,8 +60,8 @@ type Props = {
 function toDraft(award: EditableAward, calendar: WorkspaceCalendar | null): Draft {
   return {
     title: award.title,
-    awardedAmount: String(moneyFromCents(moneyCents(award.awarded_amount ?? 0))),
-    matchAmount: String(moneyFromCents(moneyCents(award.match_amount ?? 0))),
+    awardedAmount: moneyTextFromCents(moneyCents(award.awarded_amount ?? 0)),
+    matchAmount: moneyTextFromCents(moneyCents(award.match_amount ?? 0)),
     matchPosture: award.match_posture ?? "",
     obligationDueAt: calendar ? dateTimeInputOf(award.obligation_due_at, calendar.timeZone) : "",
     spendingStatus: award.spending_status ?? "",

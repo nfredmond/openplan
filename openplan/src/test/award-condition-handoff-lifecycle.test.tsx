@@ -22,6 +22,68 @@ function preparePreview(){
 beforeEach(()=>{sessionStorage.clear();});
 
 describe("handoff editing reconciliation, prepared and unrun",()=>{
+  it("opens a pending amendment for a new review without changing the saved version", async () => {
+    const saved = history(r1, o1);
+    const terms = { ...saved.history[0].terms, ceiling: "125.50", effective: false, effectiveEvidence: "Signed amendment", applicability: "Not recorded; unresolved" };
+    terms.occurrences = [{ ...terms.occurrences[0], priorOccurrenceId: o1, disposition: "carry", fulfillmentStillApplies: true }];
+    saved.award.latest_handoff_revision_id = r2;
+    saved.history.push({ ...saved.history[0], id: r2, sequence: 2, terms });
+    const sent: Array<{ operation: string; terms: AwardTerms; reviewed: unknown }> = [];
+    const titles = { [terms.noticeSourceId]: "Bridge award letter" };
+    vi.stubGlobal("fetch", vi.fn(async (_url, init?: RequestInit) => {
+      if (!init?.method) return reply({ ...saved, titles });
+      const body = JSON.parse(String(init.body));
+      sent.push(body);
+      return reply(body.operation === "preview" ? ready(body.terms) : { receipt: { sequence: 3 } });
+    }));
+    render(<AwardConditionHandoff userId="planner" canWrite awardId={awardId} opportunityId={opportunityId} title="Award" initiallyOpen/>);
+    const open = await screen.findByRole("button", { name: "Open pending revision 2" });
+    const ceiling = screen.getByLabelText("Award ceiling");
+    expect(ceiling).toHaveValue("100.01");
+    fireEvent.change(ceiling, { target: { value: "112" } });
+    expect(open).toBeDisabled();
+    fireEvent.change(ceiling, { target: { value: "100.01" } });
+    fireEvent.click(open);
+    expect(ceiling).toHaveValue("125.50");
+    expect(screen.getByLabelText("What puts these terms in effect")).toHaveValue("Signed amendment");
+    expect(screen.getByLabelText(/^These terms are in effect/)).not.toBeChecked();
+    expect(screen.getByLabelText("Rules that apply to this award")).toHaveValue("Not recorded");
+    expect(screen.getByLabelText("Award notice PDF")).toHaveDisplayValue("Bridge award letter");
+    const version = screen.getByText(/^Revision 2,/).closest("details")!;
+    expect(version).toHaveTextContent("Award notice: Bridge award letter");
+    expect(version).toHaveTextContent("Oct 18, 2026");
+    expect(version).not.toHaveTextContent("Not recorded; unresolved");
+    expect(sent).toHaveLength(0);
+    fireEvent.click(screen.getByLabelText(/^These terms are in effect/));
+    fireEvent.click(screen.getByRole("button", { name: "Review these terms" }));
+    const check = (await screen.findByText("Check these terms")).parentElement!;
+    expect(check).toHaveTextContent("$125.50");
+    expect(check).toHaveTextContent("Award notice: Bridge award letter");
+    expect(check).toHaveTextContent("Due Jan 15, 2027");
+    expect(sent[0].terms).toEqual({ ...terms, effective: true });
+    const save = screen.getByRole("button", { name: "Save these terms" });
+    expect(save).toBeDisabled();
+    fireEvent.click(screen.getByLabelText(/I checked these amounts/));
+    fireEvent.click(save);
+    await screen.findByText("Saved as revision 3.");
+    expect(sent[1]).toMatchObject({ operation: "apply", reviewed: ready(sent[0].terms).reviewed });
+    expect(terms.effective).toBe(false);
+  });
+
+  it("checks pending requirements against the current award before review", async () => {
+    const saved = history(r1, o1);
+    saved.award.latest_handoff_revision_id = r2;
+    saved.history.push({ ...saved.history[0], id: r2, sequence: 2, terms: { ...saved.history[0].terms, effective: false, occurrences: [] } });
+    const read = vi.fn(async () => reply(saved));
+    vi.stubGlobal("fetch", read);
+    render(<AwardConditionHandoff userId="planner" canWrite awardId={awardId} opportunityId={opportunityId} title="Award" initiallyOpen/>);
+    fireEvent.click(await screen.findByRole("button", { name: "Open pending revision 2" }));
+    fireEvent.click(screen.getByLabelText(/^These terms are in effect/));
+    fireEvent.click(screen.getByRole("button", { name: "Review these terms" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("The terms in effect also have");
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
   it("numbers supporting PDFs from 1, the same in each box and in the document lists",async()=>{
     const saved=history(r1,o1);
     const [notice]=saved.history[0].terms.sources;

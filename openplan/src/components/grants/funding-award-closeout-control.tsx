@@ -735,9 +735,7 @@ function FundingAwardCloseoutRow({
             rather than reporting two writes it never heard back about.
           */}
           <p className="mt-1">
-            Close-out also files a close-out milestone and rebuilds this project&rsquo;s RTP funding
-            posture. This response does not report on those two writes, so confirm them on the project
-            page.
+            Check the project page for the close-out milestone and the updated RTP funding status.
           </p>
         </div>
       ) : null}

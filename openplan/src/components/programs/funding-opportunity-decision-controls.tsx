@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { changedFields } from "@/lib/api/changed-fields";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { moneyCents, moneyTextFromCents } from "@/lib/money/optional-amount";
 import { readTypedAmount } from "@/lib/money/typed-amount";
 import {
   FUNDING_OPPORTUNITY_DECISION_OPTIONS,
@@ -75,7 +76,11 @@ export function FundingOpportunityDecisionControls({
 }) {
   const router = useRouter();
   const [decisionState, setDecisionState] = useState(initialDecisionState);
-  const [expectedAwardAmount, setExpectedAwardAmount] = useState(initialExpectedAwardAmount?.toString() ?? "");
+  const [expectedAwardAmount, setExpectedAwardAmount] = useState(() => {
+    if (initialExpectedAwardAmount == null) return "";
+    try { return moneyTextFromCents(moneyCents(initialExpectedAwardAmount)); }
+    catch { return String(initialExpectedAwardAmount); }
+  });
   const [fitNotes, setFitNotes] = useState(initialFitNotes ?? "");
   const [readinessNotes, setReadinessNotes] = useState(initialReadinessNotes ?? "");
   const [decisionRationale, setDecisionRationale] = useState(initialDecisionRationale ?? "");

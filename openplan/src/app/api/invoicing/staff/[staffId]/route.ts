@@ -6,6 +6,7 @@ import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
 import { isOnRoster, loadWorkspaceRoster, type RosterServiceClient } from "@/lib/workspaces/roster";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 import { isWriteFailure, noRowsMatchedResponse, writeMatchedNoRows } from "@/lib/http/write-outcome";
+import { refusedForm } from "@/lib/programs/work-program/refusals";
 
 const STAFF_SELECT =
   "id, workspace_id, name, title, user_id, default_labor_category, active, created_by, created_at, updated_at";
@@ -30,7 +31,7 @@ const patchStaffSchema = z
       value.userId !== undefined ||
       value.defaultLaborCategory !== undefined ||
       value.active !== undefined,
-    { message: "At least one staff patch field is required", path: ["name"] }
+    { message: "At least one staff patch field is required" }
   );
 
 type RouteContext = {
@@ -54,7 +55,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 
     if (!parsed.success) {
       audit.warn("validation_failed", { issues: parsed.error.issues });
-      return NextResponse.json({ error: "Invalid staff patch payload" }, { status: 400 });
+      return NextResponse.json(refusedForm(parsed.error.issues), { status: 400 });
     }
 
     const supabase = await createClient();

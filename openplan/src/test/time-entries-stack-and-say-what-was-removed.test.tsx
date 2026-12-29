@@ -43,6 +43,19 @@ async function timeEntries(entries: unknown[]) {
   return findRegister(await ReceivablesLane({ workspaceId: "w1", canWriteInvoices: true, canOpenContracts: true }))!;
 }
 
+// Walk the server-rendered labels without mounting unrelated client controls.
+function labels(node: ReactNode): string {
+  return Children.toArray(node).map(child => isValidElement<{ children?: ReactNode }>(child) ? labels(child.props.children) : String(child)).join(" ");
+}
+
+it("shows an undated sent invoice in the viewer's register", async () => {
+  rows.set("client_invoices", [{ id: "invoice-1", client_id: "client-1", invoice_number: "INV-1", status: "sent", due_date: null, total_amount: 500 }]);
+  const text = labels(await ReceivablesLane({ workspaceId: "w1", canWriteInvoices: false, canOpenContracts: true }));
+  expect(text).toContain("INV-1");
+  expect(text).toContain("No due date");
+  expect(text).not.toContain("Members review this register");
+});
+
 beforeEach(() => {
   rows.clear();
   refresh.mockReset();

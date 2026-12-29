@@ -925,9 +925,9 @@ describe("PATCH /api/invoicing/invoices/[invoiceId]", () => {
         [{ periodEnd: "2026-09-30" }, 422, "cannot end before it starts"],
         [{ dueDate: "2026-02-30" }, 400, "valid calendar date"],
         [{ invoiceDate: "2026-12-10", dueDate: "2026-12-01" }, 422, "due date cannot be before the invoice date"],
-        [{ invoiceNumber: "  " }, 400, "Invalid"],
-        [{ status: "submitted" }, 400, "Invalid"],
-        [{}, 400, "Invalid"],
+        [{ invoiceNumber: "  " }, 400, "Invoice number: Fill this in."],
+        [{ status: "submitted" }, 400, "This entry is incomplete. Check each box and try again."],
+        [{}, 400, "This entry is incomplete. Check each box and try again."],
       ])("refuses %j and saves nothing", async (changes, status, message) => {
         const state = draft();
         const response = await edit(changes);

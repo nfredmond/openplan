@@ -1,5 +1,5 @@
 "use client";
-import { clearSuccessOnEdit } from "@/components/ui/entry-refusal";
+import { clearSuccessOnEdit, useEntryRefusal } from "@/components/ui/entry-refusal";
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -40,6 +40,7 @@ export function TimeEntryComposer({
   const [laborCategory, setLaborCategory] = useState("");
   const [notes, setNotes] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const refusal = useEntryRefusal();
   const [message, setMessage] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
@@ -63,6 +64,7 @@ export function TimeEntryComposer({
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
+    refusal.clear();
     setMessage(null);
     setIsSaving(true);
 
@@ -82,8 +84,9 @@ export function TimeEntryComposer({
           notes: notes || undefined,
         }),
       });
-      const payload = (await response.json()) as { error?: string; details?: string };
+      const payload = (await response.json()) as { error?: string; details?: string; problem?: string; field?: string };
       if (!response.ok) {
+        if (payload.field && refusal.refuse(payload)) return;
         throw new Error(payload.details || payload.error || "Failed to log time entry");
       }
 
@@ -99,7 +102,7 @@ export function TimeEntryComposer({
   }
 
   return (
-    <form className="border border-border/60 bg-background/70 px-4 py-4" onSubmit={handleSubmit} {...clearSuccessOnEdit(() => { setMessage(null); })}><fieldset disabled={isSaving} className="min-w-0 space-y-3">
+    <form className="border border-border/60 bg-background/70 px-4 py-4" onSubmit={handleSubmit} {...refusal.pressed}><fieldset disabled={isSaving} {...clearSuccessOnEdit(() => { setMessage(null); })} className="min-w-0 space-y-3">
       <p className="text-xs font-semibold text-muted-foreground">Time entry</p>
 
       <div className="grid gap-3 md:grid-cols-3">
@@ -109,6 +112,7 @@ export function TimeEntryComposer({
           </label>
           <select
             id="time-entry-staff"
+            name="staffId"
             className="module-select"
             value={staffId}
             onChange={(event) => setStaffId(event.target.value)}
@@ -128,6 +132,7 @@ export function TimeEntryComposer({
           </label>
           <select
             id="time-entry-engagement"
+            name="engagementId"
             className="module-select"
             value={engagementId}
             onChange={(event) => {
@@ -150,6 +155,7 @@ export function TimeEntryComposer({
           </label>
           <select
             id="time-entry-deliverable"
+            name="deliverableId"
             className="module-select"
             value={deliverableId}
             onChange={(event) => setDeliverableId(event.target.value)}
@@ -172,7 +178,7 @@ export function TimeEntryComposer({
           <label htmlFor="time-entry-date" className="text-sm font-medium">
             Date
           </label>
-          <Input id="time-entry-date" type="date" value={entryDate} onChange={(event) => setEntryDate(event.target.value)} required />
+          <Input id="time-entry-date" name="entryDate" type="date" value={entryDate} onChange={(event) => setEntryDate(event.target.value)} required />
         </div>
         <div className="space-y-1.5">
           <label htmlFor="time-entry-hours" className="text-sm font-medium">
@@ -180,6 +186,7 @@ export function TimeEntryComposer({
           </label>
           <Input
             id="time-entry-hours"
+            name="hours"
             type="number"
             min="0.01"
             max="24"
@@ -195,6 +202,7 @@ export function TimeEntryComposer({
           </label>
           <Input
             id="time-entry-category"
+            name="laborCategory"
             value={laborCategory}
             onChange={(event) => setLaborCategory(event.target.value)}
             placeholder={selectedStaff?.defaultLaborCategory ?? "Staff default applies"}
@@ -218,7 +226,7 @@ export function TimeEntryComposer({
         <label htmlFor="time-entry-notes" className="text-sm font-medium">
           Notes
         </label>
-        <Textarea id="time-entry-notes" rows={2} value={notes} onChange={(event) => setNotes(event.target.value)} />
+        <Textarea id="time-entry-notes" name="notes" rows={2} value={notes} onChange={(event) => setNotes(event.target.value)} />
       </div>
 
       {message ? (

@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 import { changedFields } from "@/lib/api/changed-fields";
 import { Button } from "@/components/ui/button";
+import { useEntryRefusal, type Refusal } from "@/components/ui/entry-refusal";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -140,6 +141,7 @@ export function InvoiceRequestEditor({
   const [docsStatus, setDocsStatus] = useState<string | null>(null);
   const [isDeleted, setIsDeleted] = useState(false);
   const { confirm, confirmDialog } = useConfirmDialog();
+  const refusal = useEntryRefusal();
   const firstField = useRef<HTMLInputElement>(null);
   const docsField = useRef<HTMLSelectElement>(null);
   const actions = useRef<HTMLDivElement>(null);
@@ -162,6 +164,7 @@ export function InvoiceRequestEditor({
   if (!canWrite || request.status === "paid" || request.status === "rejected") return null;
 
   async function save(body: Record<string, unknown>, done: string) {
+    refusal.clear();
     setError(null);
     setMessage(null);
     setIsSaving(true);
@@ -171,7 +174,8 @@ export function InvoiceRequestEditor({
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ workspaceId, ...body }),
       });
-      const payload = (await response.json().catch(() => ({}))) as { error?: string; warnings?: Array<{ message?: string }> };
+      const payload = (await response.json().catch(() => ({}))) as Refusal & { warnings?: Array<{ message?: string }> };
+      if (!response.ok && payload.field && refusal.refuse(payload)) return;
       if (!response.ok) throw new Error(payload.error || "The request was not saved. Try again.");
       setEditing(null);
       setDocsStatus(null);
@@ -228,6 +232,7 @@ export function InvoiceRequestEditor({
     const { changes, problem } = draftRequestChanges(opened, draft);
     const set = (name: keyof Draft) => ({
       id: fieldId(name),
+      name,
       value: draft[name],
       onChange: (event: { target: { value: string } }) => {
         const { value } = event.target;
@@ -245,6 +250,7 @@ export function InvoiceRequestEditor({
 
     return (
       <form
+        {...refusal.pressed}
         aria-label={`Edit ${opened.invoice_number}`}
         className="w-full border border-border/60 bg-background/70 px-4 py-4"
         onSubmit={(event) => {
@@ -329,6 +335,7 @@ export function InvoiceRequestEditor({
         </div>
       ) : (
         <form
+          {...refusal.pressed}
           onSubmit={(event) => {
             event.preventDefault();
             void save({ supportingDocsStatus: docsStatus }, "Document status saved.");
@@ -336,7 +343,7 @@ export function InvoiceRequestEditor({
         ><fieldset disabled={isSaving} className="flex min-w-0 flex-wrap items-end gap-2">
           <label className="flex flex-col gap-1 text-xs font-semibold text-muted-foreground" htmlFor={fieldId("docs")}>
             Supporting documents
-            <select id={fieldId("docs")} ref={docsField} className="module-select" value={docsStatus} onChange={(event) => setDocsStatus(event.target.value)}>
+            <select name="supportingDocsStatus" id={fieldId("docs")} ref={docsField} className="module-select" value={docsStatus} onChange={(event) => setDocsStatus(event.target.value)}>
               {SUPPORTING_DOCS_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
             </select>
           </label>

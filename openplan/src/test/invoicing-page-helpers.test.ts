@@ -23,10 +23,10 @@ describe("award substantiation presentation helpers", () => {
         obligationMilestoneStatus: "in_progress",
         milestoneCount: 2,
         submittalCount: 3,
-        latestSubmittalAt: "2026-04-20T10:00:00.000Z",
+        latestSubmittalAt: "2026-04-21T01:00:00.000Z",
         readiness: "substantiated",
-      })
-    ).toBe("Obligation milestone in progress · 2 award milestones · 3 project submittals (latest submitted 2026-04-20)");
+      }, "America/Los_Angeles")
+    ).toBe("Obligation milestone in progress · 2 award milestones · 3 project submittals (latest submitted Apr 20, 2026)");
 
     expect(
       describeAwardSubstantiation({

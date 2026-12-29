@@ -6,6 +6,7 @@ import { createApiAuditLogger } from "@/lib/observability/audit";
 import { createClient } from "@/lib/supabase/server";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 import { isWriteFailure, noRowsMatchedResponse, writeMatchedNoRows } from "@/lib/http/write-outcome";
+import { refusedForm } from "@/lib/programs/work-program/refusals";
 
 const RATE_TABLE_SELECT =
   "id, workspace_id, name, engagement_id, effective_date, notes, created_by, created_at, updated_at";
@@ -41,7 +42,7 @@ const patchRateTableSchema = z
       value.effectiveDate !== undefined ||
       value.notes !== undefined ||
       value.entries !== undefined,
-    { message: "At least one rate table patch field is required", path: ["name"] }
+    { message: "At least one rate table patch field is required" }
   );
 
 function hasDuplicateCategories(entries: { laborCategory: string }[]): boolean {
@@ -75,7 +76,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 
     if (!parsed.success) {
       audit.warn("validation_failed", { issues: parsed.error.issues });
-      return NextResponse.json({ error: "Invalid rate table patch payload" }, { status: 400 });
+      return NextResponse.json(refusedForm(parsed.error.issues), { status: 400 });
     }
 
     if (parsed.data.entries && hasDuplicateCategories(parsed.data.entries)) {

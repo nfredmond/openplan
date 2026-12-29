@@ -4,6 +4,7 @@ import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
 import { readAssistantExecutionSource } from "@/lib/assistant/action-approval-server";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { ContractReadError, normalizeContractCommand } from "./calculation";
+import { budgetProblem } from "./baseline-budget";
 import { billingChanged } from "./billing";
 import { currentSettlementEvents } from "./closeout";
 import { currentActuals } from "./reconciliation";
@@ -73,6 +74,12 @@ async function refuseChangedBill(service: NonNullable<Awaited<ReturnType<typeof 
  if (saved.error) return reportingError(saved.error);
  return saved.data ? null : NextResponse.json({ error }, { status: 409 });
 }
+/** The database names the budget that does not add up; the planner also needs the amount and the fix. */
+function unbalancedBaseline(error: { code?: string; message: string }, state: ContractState, command: ContractCommand): string | null {
+ if (command.kind !== "approve" || error.code !== "22023" || !/ allocations (do not reconcile|exceed)/.test(error.message)) return null;
+ const baseline = state.baselines.find(saved => saved.id === command.baselineId);
+ return baseline ? budgetProblem(baseline.content) : null;
+}
 export async function saveContractCommand(request: NextRequest, engagementId: string, input: unknown) {
  const audit = createApiAuditLogger("invoicing.contract.command", request);
  const access = await contractAccess(engagementId, request);
@@ -97,5 +104,7 @@ export async function saveContractCommand(request: NextRequest, engagementId: st
  else audit.info("contract_command_saved", { engagementId, kind: command.data.kind, requestId: command.data.requestId });
  // Keep a warning for self-hosted sites that have not installed the billing check yet.
  if (!result.error && command.data.kind === "bill" && command.data.reviewed && result.data.gross !== command.data.reviewed.total) audit.warn("contract_bill_differs", { engagementId, invoiceId: result.data.invoiceId, confirmed: command.data.reviewed.total, billed: result.data.gross });
+ const unbalanced = result.error ? unbalancedBaseline(result.error, access.state as ContractState, command.data) : null;
+ if (unbalanced) return NextResponse.json({ error: unbalanced }, { status: 400 });
  return result.error ? reportingError(result.error) : NextResponse.json(result.data, { headers: { "Cache-Control": "private, no-store" } });
 }

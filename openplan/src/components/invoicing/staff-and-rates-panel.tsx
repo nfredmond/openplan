@@ -9,6 +9,7 @@ import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { changedFields } from "@/lib/api/changed-fields";
 import { AssigneePicker } from "@/components/workspaces/assignee-picker";
+import { useEntryRefusal, type Refusal } from "@/components/ui/entry-refusal";
 import { Input } from "@/components/ui/input";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { formatMoney } from "@/lib/money/format";
@@ -61,6 +62,12 @@ function rateEntries(drafts: RateEntryDraft[]) {
   });
 }
 
+/** The path of a row in what `rateEntries` sends, which leaves blank rows out. */
+function entryPaths(drafts: RateEntryDraft[]) {
+  const rows = drafts.filter((row) => row.laborCategory.trim() || row.hourlyRate.trim());
+  return new Map(rows.map((row, index) => [row.key, `entries.${index}`]));
+}
+
 /**
  * Compact management of the two lookup sets behind time billing: the staff
  * roster and the rate tables. Deliberately minimal — a listing plus inline
@@ -99,7 +106,9 @@ export function StaffAndRatesPanel({
   const [tableEngagementId, setTableEngagementId] = useState("");
   const [tableEffectiveDate, setTableEffectiveDate] = useState("");
   const [entryDrafts, setEntryDrafts] = useState<RateEntryDraft[]>([{ key: 0, laborCategory: "", hourlyRate: "" }]);
+  const paths = entryPaths(entryDrafts);
   const [error, setError] = useState<string | null>(null);
+  const refusal = useEntryRefusal();
   const [saving, setSaving] = useState<"staff" | "table" | null>(null);
   useLeaveWarning(
     (staffOpen && Boolean(staffName || staffTitle || staffUserId || staffCategory)) ||
@@ -111,6 +120,7 @@ export function StaffAndRatesPanel({
   async function handleCreateStaff(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
+    refusal.clear();
     setSaving("staff");
     try {
       const response = await fetch("/api/invoicing/staff", {
@@ -124,8 +134,9 @@ export function StaffAndRatesPanel({
           defaultLaborCategory: staffCategory || undefined,
         }),
       });
-      const payload = (await response.json()) as { error?: string; details?: string };
+      const payload = (await response.json()) as { error?: string; details?: string; problem?: string; field?: string };
       if (!response.ok) {
+        if (payload.field && refusal.refuse(payload)) return;
         throw new Error(payload.details || payload.error || "Failed to create staff record");
       }
       setStaffName("");
@@ -145,6 +156,7 @@ export function StaffAndRatesPanel({
   async function handleCreateRateTable(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
+    refusal.clear();
 
     setSaving("table");
     try {
@@ -160,8 +172,9 @@ export function StaffAndRatesPanel({
           entries: entries.length > 0 ? entries : undefined,
         }),
       });
-      const payload = (await response.json()) as { error?: string; details?: string };
+      const payload = (await response.json()) as { error?: string; details?: string; problem?: string; field?: string };
       if (!response.ok) {
+        if (payload.field && refusal.refuse(payload)) return;
         throw new Error(payload.details || payload.error || "Failed to create rate table");
       }
       setTableName("");
@@ -202,10 +215,11 @@ export function StaffAndRatesPanel({
         )}
 
         {canWrite && staffOpen ? (
-          <form className="border-t border-border/50 pt-3" ref={staffFocus.formRef} onSubmit={handleCreateStaff}><fieldset disabled={saving === "staff"} className="min-w-0 space-y-2">
+          <form className="border-t border-border/50 pt-3" ref={staffFocus.formRef} onSubmit={handleCreateStaff} {...refusal.pressed}><fieldset disabled={saving === "staff"} className="min-w-0 space-y-2">
             <div className="grid gap-2 md:grid-cols-3">
               <Input
                 aria-label="Staff name"
+                name="name"
                 value={staffName}
                 onChange={(event) => setStaffName(event.target.value)}
                 placeholder="Name"
@@ -213,12 +227,14 @@ export function StaffAndRatesPanel({
               />
               <Input
                 aria-label="Staff title"
+                name="title"
                 value={staffTitle}
                 onChange={(event) => setStaffTitle(event.target.value)}
                 placeholder="Title"
               />
               <Input
                 aria-label="Default labor category"
+                name="defaultLaborCategory"
                 value={staffCategory}
                 onChange={(event) => setStaffCategory(event.target.value)}
                 placeholder="Default labor category"
@@ -279,10 +295,11 @@ export function StaffAndRatesPanel({
         )}
 
         {canWrite && tableOpen ? (
-          <form className="border-t border-border/50 pt-3" ref={tableFocus.formRef} onSubmit={handleCreateRateTable}><fieldset disabled={saving === "table"} className="min-w-0 space-y-2">
+          <form className="border-t border-border/50 pt-3" ref={tableFocus.formRef} onSubmit={handleCreateRateTable} {...refusal.pressed}><fieldset disabled={saving === "table"} className="min-w-0 space-y-2">
             <div className="grid gap-2 md:grid-cols-2">
               <Input
                 aria-label="Rate table name"
+                name="name"
                 value={tableName}
                 onChange={(event) => setTableName(event.target.value)}
                 placeholder="Table name"
@@ -290,6 +307,7 @@ export function StaffAndRatesPanel({
               />
               <select
                 aria-label="Rate table contract"
+                name="engagementId"
                 className="module-select"
                 value={tableEngagementId}
                 onChange={(event) => setTableEngagementId(event.target.value)}
@@ -307,6 +325,7 @@ export function StaffAndRatesPanel({
               <div key={draft.key} className="grid gap-2 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto]">
                 <Input
                   aria-label={`Labor category ${index + 1}`}
+                  name={`${paths.get(draft.key) ?? "blank"}.laborCategory`}
                   value={draft.laborCategory}
                   onChange={(event) =>
                     setEntryDrafts((current) =>
@@ -317,6 +336,7 @@ export function StaffAndRatesPanel({
                 />
                 <Input
                   aria-label={`Hourly rate ${index + 1}`}
+                  name={`${paths.get(draft.key) ?? "blank"}.hourlyRate`}
                   type="text"
                   inputMode="decimal"
                   value={draft.hourlyRate}
@@ -388,23 +408,25 @@ function EffectiveFromField({ label, value, onChange }: { label: string; value: 
   return (
     <label className="space-y-1 text-xs font-medium">
       <span>Effective from</span>
-      <Input type="date" aria-label={label} value={value} onChange={(event) => onChange(event.target.value)} />
+      <Input type="date" name="effectiveDate" aria-label={label} value={value} onChange={(event) => onChange(event.target.value)} />
       <span className="block font-normal text-muted-foreground">Leave blank for your oldest rates.</span>
     </label>
   );
 }
 
-/** Shared PATCH shape for both editors: send the change, surface the server's own words. */
-async function patchJson(url: string, body: Record<string, unknown>, fallback: string): Promise<void> {
+/** Shared PATCH shape for both editors: send the change, surface the server's own words. False when `refuse` said it at its box. */
+async function patchJson(url: string, body: Record<string, unknown>, fallback: string, refuse: (refusal: Refusal) => boolean): Promise<boolean> {
   const response = await fetch(url, {
     method: "PATCH",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
   });
-  const payload = (await response.json().catch(() => null)) as { error?: string; details?: string } | null;
+  const payload = (await response.json().catch(() => null)) as (Refusal & { details?: string }) | null;
   if (!response.ok) {
+    if (payload?.field && refuse(payload)) return false;
     throw new Error(payload?.details || payload?.error || fallback);
   }
+  return true;
 }
 
 /** A person's details as the save sends them. An emptied text clears the field. */
@@ -445,6 +467,7 @@ function StaffRowEditor({
   const changes = changedFields(staffDetails(opened), staffDetails({ name, title, defaultLaborCategory: category, userId }));
   useLeaveWarning(open && Object.keys(changes).length > 0);
   const [error, setError] = useState<string | null>(null);
+  const refusal = useEntryRefusal();
 
   function openForm() {
     setConfirmed(false);
@@ -459,6 +482,7 @@ function StaffRowEditor({
 
   async function run(kind: "save" | "active", body: Record<string, unknown>) {
     setError(null);
+    refusal.clear();
     if (Object.keys(body).length === 0) {
       setOpen(false);
       return;
@@ -466,7 +490,7 @@ function StaffRowEditor({
     setConfirmed(false);
     setBusy(kind);
     try {
-      await patchJson(`/api/invoicing/staff/${member.id}`, { workspaceId, ...body }, "Could not save this staff record.");
+      if (!(await patchJson(`/api/invoicing/staff/${member.id}`, { workspaceId, ...body }, "Could not save this staff record.", refusal.refuse))) return;
       setOpen(false);
       setConfirmed(true);
       router.refresh();
@@ -511,17 +535,19 @@ function StaffRowEditor({
       </div>
 
       {canWrite && open ? (
-        <fieldset ref={focus.formRef} disabled={busy !== null} className="mt-2 min-w-0 space-y-2 border-t border-border/50 pt-2">
+        <fieldset ref={focus.formRef} disabled={busy !== null} {...refusal.pressed} className="mt-2 min-w-0 space-y-2 border-t border-border/50 pt-2">
           <div className="grid gap-2 md:grid-cols-3">
-            <Input aria-label={`Name for ${member.name}`} value={name} onChange={(event) => setName(event.target.value)} />
+            <Input aria-label={`Name for ${member.name}`} name="name" value={name} onChange={(event) => setName(event.target.value)} />
             <Input
               aria-label={`Title for ${member.name}`}
+              name="title"
               value={title}
               onChange={(event) => setTitle(event.target.value)}
               placeholder="Title"
             />
             <Input
               aria-label={`Default labor category for ${member.name}`}
+              name="defaultLaborCategory"
               value={category}
               onChange={(event) => setCategory(event.target.value)}
               placeholder="Default labor category"
@@ -591,12 +617,14 @@ function RateTableRowEditor({
   const [engagementId, setEngagementId] = useState(table.engagementId ?? "");
   const [effectiveDate, setEffectiveDate] = useState(table.effectiveDate ?? "");
   const [drafts, setDrafts] = useState(() => rateDrafts(table.entries));
+  const paths = entryPaths(drafts);
   // The table as it stood when the form opened.
   const [opened, setOpened] = useState(table);
   const [busy, setBusy] = useState(false);
   const asOpened = { name: opened.name, engagementId: opened.engagementId, effectiveDate: opened.effectiveDate, drafts: rateDrafts(opened.entries) };
   useLeaveWarning(open && Object.keys(changedFields(asOpened, { name, engagementId, effectiveDate, drafts })).length > 0);
   const [error, setError] = useState<string | null>(null);
+  const refusal = useEntryRefusal();
 
   function openForm() {
     setConfirmed(false);
@@ -611,6 +639,7 @@ function RateTableRowEditor({
 
   async function save() {
     setError(null);
+    refusal.clear();
     setBusy(true);
     try {
       // Only what was changed here, so an older page does not undo a colleague's
@@ -633,11 +662,13 @@ function RateTableRowEditor({
         }
       );
       if (Object.keys(changes).length > 0) {
-        await patchJson(
+        const saved = await patchJson(
           `/api/invoicing/rate-tables/${table.id}`,
           { workspaceId, ...changes },
-          "Could not save this rate table."
+          "Could not save this rate table.",
+          refusal.refuse
         );
+        if (!saved) return;
         setConfirmed(true);
       }
       setOpen(false);
@@ -682,15 +713,17 @@ function RateTableRowEditor({
       )}
 
       {canWrite && open ? (
-        <fieldset ref={focus.formRef} disabled={busy} className="mt-2 min-w-0 space-y-2 border-t border-border/50 pt-2">
+        <fieldset ref={focus.formRef} disabled={busy} {...refusal.pressed} className="mt-2 min-w-0 space-y-2 border-t border-border/50 pt-2">
           <div className="grid gap-2 md:grid-cols-2">
             <Input
               aria-label={`Name for ${table.name}`}
+              name="name"
               value={name}
               onChange={(event) => setName(event.target.value)}
             />
             <select
               aria-label={`Contract for ${table.name}`}
+              name="engagementId"
               className="module-select"
               value={engagementId}
               onChange={(event) => setEngagementId(event.target.value)}
@@ -712,6 +745,7 @@ function RateTableRowEditor({
             <div key={draft.key} className="grid gap-2 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto]">
               <Input
                 aria-label={`Labor category ${index + 1} in ${table.name}`}
+                name={`${paths.get(draft.key) ?? "blank"}.laborCategory`}
                 value={draft.laborCategory}
                 onChange={(event) =>
                   setDrafts((current) =>
@@ -722,6 +756,7 @@ function RateTableRowEditor({
               />
               <Input
                 aria-label={`Hourly rate ${index + 1} in ${table.name}`}
+                name={`${paths.get(draft.key) ?? "blank"}.hourlyRate`}
                 type="text"
                 inputMode="decimal"
                 value={draft.hourlyRate}

@@ -157,7 +157,7 @@ describe("Grants reimbursement closure presentation", () => {
     expect(screen.getByText("Recorded award ceilings $200,000.00")).toBeInTheDocument();
     expect(screen.getByText("Match $50,000.00")).toBeInTheDocument();
     expect(screen.queryByText(/Recorded award ceilings: Unassessed/)).toBeNull();
-    expect(screen.getByText(/Check currency, cost year and award terms/)).toBeInTheDocument();
+    expect(screen.getByText(/Award limits do not authorize spending/)).toBeInTheDocument();
     expect(card("Uninvoiced")).toHaveTextContent("$0.00");
     expect(screen.getByText("Uninvoiced $0.00")).toBeInTheDocument();
     expect(screen.getByText("Released balance $95,000.00")).toBeInTheDocument();
@@ -521,6 +521,8 @@ describe("Grants award project counts", () => {
     render(<GrantsAwardsReimbursementSection {...props(item)} />);
     const figures = { requested: "CA$300.00 and $20,950.10", paid: "CA$0.00 and $950.00", outstanding: "CA$300.00 and $20,000.10" };
     expect(card("Requested").querySelector(".module-summary-value")).toHaveTextContent(figures.requested);
+    expect(screen.getAllByText(/Award limits do not authorize spending/)).toHaveLength(1);
+    expect(screen.queryByText(/^Recorded award ceilings:/)).toBeNull();
     expect(card("Requested")).toHaveTextContent("1 request left out: amount missing or not valid.");
     expect(card("Requested")).toHaveTextContent("CA$0.00 and $9.00 across 1 rejected record");
     expect(inline(`${figures.paid} paid`)).toBeInTheDocument();

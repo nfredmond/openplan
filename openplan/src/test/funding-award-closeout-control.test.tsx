@@ -309,7 +309,7 @@ describe("FundingAwardCloseoutPanel", () => {
     expect(outcome).toContain("$1,000,000.00 paid on the $1,000,000.00 awarded.");
     // The route logs and swallows a failed milestone insert or posture rebuild and
     // still answers 200, so the confirmation may not report them as done.
-    expect(outcome).toContain("does not report on those two writes");
+    expect(outcome).toContain("Check the project page for the close-out milestone and the updated RTP funding status");
     await waitFor(() => expect(refreshMock).toHaveBeenCalled());
   });
 

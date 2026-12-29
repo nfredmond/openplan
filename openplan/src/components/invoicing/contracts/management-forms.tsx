@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { budgetProblem } from "@/lib/invoicing/contracts/baseline-budget";
 import { billTotal,billableEntries,billingBaseline } from "@/lib/invoicing/contracts/billing";
 import { contractMoney } from "@/lib/invoicing/contracts/money";
 import { Button } from "@/components/ui/button";
@@ -9,6 +10,7 @@ const value=(data:FormData,key:string)=>String(data.get(key)??"");
 export function ManagementForm({kind,state,send,busy}:{kind:"rate"|"estimate"|"bill"|"snapshot"|"approve";state:ContractState;send:CommandSender;busy:boolean}) {
  const [reset,setReset]=useState(0),[selected,setSelected]=useState<string[]>([]);
  const baseline=billingBaseline(state),latest=state.baselines.at(-1);
+ const unbalanced=kind==="approve"&&latest?.state==="proposed"?budgetProblem(latest.content):null;
  // Read from the current entries, so what is sent is what the total on the page is made of.
  const entries=kind==="bill"?billableEntries(state):[],chosen=entries.filter(e=>e.amount!==null&&selected.includes(e.entry.entry_id)),total=billTotal(chosen);
  async function submit(form:HTMLFormElement){
@@ -25,7 +27,7 @@ export function ManagementForm({kind,state,send,busy}:{kind:"rate"|"estimate"|"b
  return <form onSubmit={e=>{e.preventDefault();void submit(e.currentTarget);}}>
  {/* It empties once saved, so nothing can be typed while it saves. */}
  <fieldset disabled={busy} className="min-w-0 space-y-4">
- {kind==="approve"&&<><p>Approve proposal {latest?.version}: {latest?.content.title}. Its scope, documents and budgets are listed below.</p>{note("approvalEvidence","Who approved it, when and how")}<Button disabled={latest?.state!=="proposed"}>Approve baseline</Button></>}
+ {kind==="approve"&&<><p>Approve proposal {latest?.version}: {latest?.content.title}. Its scope, documents and budgets are listed below.</p>{unbalanced&&<p role="alert">{unbalanced}</p>}{note("approvalEvidence","Who approved it, when and how")}<Button disabled={latest?.state!=="proposed"}>Approve baseline</Button></>}
  {kind==="rate"&&<><p className="text-sm">Cost and billing rates each have their own dates. A saved rate cannot be changed.</p><Field label="Staff"><select required className={inputClass} name="staffId"><option value="">Select staff</option>{state.staff.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></Field><Field label="Rate type"><select className={inputClass} name="basis"><option value="cost">Internal cost, private</option><option value="billing">Client billing</option></select></Field><div className="grid gap-3 sm:grid-cols-2">{field("startsOn","From","date")}{field("endsOn","To","date")}</div>{field("hourlyRate","Hourly rate")}{note("sourceReference","Where the approved rate comes from")}<Button>Save rate</Button></>}
  {kind==="estimate"&&<><p className="text-sm">Estimate the work left, not the budget left. This does not set a finish date.</p><Field label="Task"><select required className={inputClass} name="taskId"><option value="">Select task</option>{baseline?.content.tasks.map(t=><option key={t.id} value={t.id}>{t.title}</option>)}</select></Field>{field("asOf","Estimate date","date")}<div className="grid gap-3 sm:grid-cols-2">{field("hours","Remaining hours","text",false)}{field("cost","Remaining internal cost","text",false)}</div>{note("basis","What the estimate is based on")}{field("progress","Deliverable progress (%)","number",false)}{note("progressNote","Progress and reviews still open")}<Button>Save estimate</Button></>}
  {kind==="bill"&&<><p className="text-sm">Make a draft invoice from approved, billable entries. Send it from Invoicing.</p>{field("invoiceNumber","Invoice number")}{field("invoiceDate","Invoice date","date")}<PaymentDueDate key={`due-${reset}`}/>{field("retentionPercent","Retention (%)","text",true,"0.00")}<fieldset className="space-y-2"><legend>Approved billable entries</legend>

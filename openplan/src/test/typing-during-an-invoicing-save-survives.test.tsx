@@ -108,11 +108,32 @@ describe("a new settlement entry", () => {
     return { answer: (async (state, content) => { await wait; return saved(state, content); }) as Answer, go };
   }
 
+  it("reports a repeated save only when the latest settlement matches", async () => {
+    pay((state, content) => {
+      saved(state, content);
+      return Response.json({ error: "Version changed" }, { status: 409 });
+    });
+    await waitFor(() => expect(box("Amount")).toHaveValue(""));
+    expect(await screen.findByText("Saved.")).toBeInTheDocument();
+  });
+
+  it("keeps a conflicting payment open without claiming it was saved", async () => {
+    pay((state, content) => {
+      saved(state, { ...content, amount: "19.99" });
+      return Response.json({ error: "Version changed" }, { status: 409 });
+    });
+    await screen.findByText(MOVED);
+    expect(box("Amount")).toHaveValue("20.00");
+    expect(screen.queryByText("Saved.")).toBeNull();
+  });
+
   it("empties once saved, and the next one is a new payment", async () => {
     const sent = pay(saved, saved);
     await waitFor(() => expect(box("Amount")).toHaveValue(""));
     expect(screen.queryByText(MOVED)).toBeNull();
     expect(screen.getByText("New settlement entry")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Reason for the correction")).toBeNull();
+    expect(sent[0].content.correctionEvidence).toBe("");
     for (const [label, value] of [["Invoice", `outgoing:${id(2)}`], ["Transaction ID", "WIRE-8"], ["Amount", "5.00"], ["Reference in your accounting system", "Ledger"], ["Supporting document", id(6)]]) type(label, value);
     submit();
     await waitFor(() => expect(sent).toHaveLength(2));
@@ -204,4 +225,8 @@ it("does not offer to import entries checked before the file's columns were chan
   await check(() => {});
   expect(screen.getByText(/Synthetic row/)).toBeInTheDocument();
   expect(screen.getByText("Import entries")).toBeEnabled();
+  fireEvent.click(screen.getByText("Import entries"));
+  await act(async () => answer(Response.json({ count: 1 })));
+  expect(screen.getByText(/1 draft entry saved/)).toHaveFocus();
+  expect(screen.getByText("Import entries")).toBeDisabled();
 });

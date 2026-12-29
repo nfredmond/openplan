@@ -347,7 +347,7 @@ describe("InvoiceRecordComposer", () => {
   });
 
   it("reviews readable effective terms and posts their exact version and currency", async () => {
-    const data = composerHandoff();
+    const data = { ...composerHandoff(), titles: { [handoffId(9)]: "Award letter" } };
     const pending = { id: handoffId(12), sequence: 3, terms: { ...awardTermsFixture(), scope: "Pending widening must not appear", effective: false } };
     data.award.latest_handoff_revision_id = pending.id;
     data.history.push(pending);
@@ -366,9 +366,9 @@ describe("InvoiceRecordComposer", () => {
       "Issuance decision: Award issued. Synthetic issued notice provision",
       "No existing invoices are named for this version.",
     ]) expect(screen.getByText(text)).toBeInTheDocument();
-    expect(screen.getByText(/Uploaded PDF\. Version: Synthetic notice v1\. Source date: 2026-10-18/)).toBeInTheDocument();
-    expect(screen.getByText("Calendar date: 2027-01-15.")).toBeInTheDocument();
-    expect(screen.getByText("Calendar date: 2027-04-15.")).toBeInTheDocument();
+    expect(screen.getByText(/Award letter\. Version: Synthetic notice v1\. Source date: Oct 18, 2026/)).toBeInTheDocument();
+    expect(screen.getByText("Due Jan 15, 2027.")).toBeInTheDocument();
+    expect(screen.getByText("Due Apr 15, 2027.")).toBeInTheDocument();
     expect(screen.queryByText(/Pending widening must not appear/)).not.toBeInTheDocument();
     expect(screen.getByRole("dialog").querySelector("pre")).toBeNull();
     expect(screen.getByRole("dialog").textContent).not.toMatch(/"(?:effectiveEvidence|currency_code|priorOccurrenceId|invoiceApplicability)"/);
