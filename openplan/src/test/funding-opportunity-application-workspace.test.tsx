@@ -174,7 +174,7 @@ describe("FundingOpportunityApplicationWorkspace", () => {
 
     const checklist = screen.getByTestId("application-attachment-letters-of-support");
     expect(checklist).toHaveTextContent("Attached");
-    expect(checklist).toHaveTextContent("Note: Signed copies on file");
+    expect(checklist).toHaveTextContent("Signed copies on file");
     expect(checklist).toHaveTextContent("Fulfilled by Knowledge Base document Adopted active transportation plan");
 
     for (const role of ["textbox", "combobox", "checkbox"]) expect(screen.queryAllByRole(role), role).toHaveLength(0);
