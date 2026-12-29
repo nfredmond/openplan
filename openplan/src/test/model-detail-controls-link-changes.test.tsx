@@ -109,6 +109,7 @@ describe("the model edit form sends only the links it changed", () => {
     fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Countywide model, recalibrated" } });
     await save(1);
 
+    expect(screen.getByRole("status")).toHaveTextContent("Saved.");
     expect(bodies[0]).toMatchObject({ title: "Countywide model, recalibrated" });
     expect(Object.keys(bodies[0]).filter((key) => /links/i.test(key))).toEqual([]);
     expect(linked()).toEqual([MINE, COLLEAGUES, UNLISTED].sort());
@@ -124,6 +125,11 @@ describe("the model edit form sends only the links it changed", () => {
     expect(bodies[0].removeLinks).toEqual([{ linkType: "report", linkedId: MINE }]);
     expect(bodies[0].addLinks).toEqual([{ linkType: "report", linkedId: NEW }]);
     expect(linked()).toEqual([COLLEAGUES, NEW, UNLISTED].sort());
+
+    // "Saved." goes away once there is something new to save.
+    fireEvent.click(screen.getByRole("button", { name: "Remove New" }));
+    expect(screen.queryByRole("status")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "New" }));
 
     await save(2);
     expect(Object.keys(bodies[1]).filter((key) => /links/i.test(key))).toEqual([]);

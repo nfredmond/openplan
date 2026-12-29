@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Clock3, Link2, Loader2, Save, Settings2, ShieldCheck } from "lucide-react";
+import { Clock3, Link2, Loader2, Save, Settings2 } from "lucide-react";
 import { ChipMultiSelect } from "@/components/ui/chip-multi-select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -124,6 +124,7 @@ export function ModelDetailControls({
   const [savedLinks, setSavedLinks] = useState(links);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
 
   useEffect(() => {
     if (!scenarioSetId) return;
@@ -159,6 +160,7 @@ export function ModelDetailControls({
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
+    setSaved(false);
     setIsSaving(true);
 
     try {
@@ -204,6 +206,7 @@ export function ModelDetailControls({
       }
 
       setSavedLinks(links);
+      setSaved(true);
       router.refresh();
     } catch (submitError) {
       setError(submitError instanceof Error ? submitError.message : "Failed to update model");
@@ -216,39 +219,32 @@ export function ModelDetailControls({
     <article className="module-section-surface">
       <div className="module-section-header">
         <div className="module-section-heading">
-          <h2 className="module-section-title">Model record workflow</h2>
-          <p className="module-section-description">
-            Keep the config metadata, anchors, and traceability links current. This is readiness management, not run
-            orchestration.
-          </p>
+          <h2 className="module-section-title">Edit model</h2>
         </div>
         <span className="flex h-11 w-11 items-center justify-center rounded-[0.5rem] bg-emerald-500/12 text-emerald-700 dark:text-emerald-300">
           <Settings2 className="h-5 w-5" />
         </span>
       </div>
 
-      <form className="mt-5 space-y-5" onSubmit={handleSubmit}>
+      <form className="mt-5 space-y-5" onSubmit={handleSubmit} onChange={() => setSaved(false)}>
         <div className="grid gap-3 sm:grid-cols-3">
           <div className="rounded-[0.5rem] border border-border/70 bg-background/75 p-3.5">
-            <p className="text-label font-semibold text-muted-foreground">Anchors</p>
+            <p className="text-label font-semibold text-muted-foreground">Primary project and scenario</p>
             <p className="mt-2 text-lg font-semibold text-foreground">{anchorsCount}/2</p>
-            <p className="mt-1 text-sm text-muted-foreground">Primary project and scenario context.</p>
           </div>
           <div className="rounded-[0.5rem] border border-border/70 bg-background/75 p-3.5">
-            <p className="text-label font-semibold text-muted-foreground">Explicit links</p>
+            <p className="text-label font-semibold text-muted-foreground">Other links</p>
             <p className="mt-2 flex items-center gap-2 text-lg font-semibold text-foreground">
               <Link2 className="h-4 w-4 text-muted-foreground" />
               {linkCount}
             </p>
-            <p className="mt-1 text-sm text-muted-foreground">Attached provenance, outputs, and related records.</p>
           </div>
           <div className="rounded-[0.5rem] border border-border/70 bg-background/75 p-3.5">
-            <p className="text-label font-semibold text-muted-foreground">Timestamps</p>
+            <p className="text-label font-semibold text-muted-foreground">Evidence dates</p>
             <p className="mt-2 flex items-center gap-2 text-lg font-semibold text-foreground">
               <Clock3 className="h-4 w-4 text-muted-foreground" />
               {timestampsCount}/2
             </p>
-            <p className="mt-1 text-sm text-muted-foreground">Validation and latest recorded execution evidence.</p>
           </div>
         </div>
 
@@ -264,7 +260,7 @@ export function ModelDetailControls({
               Links
             </TabsTrigger>
             <TabsTrigger value="timestamps" className="module-tab-trigger">
-              Timestamps
+              Evidence dates
             </TabsTrigger>
           </TabsList>
 
@@ -401,20 +397,6 @@ export function ModelDetailControls({
           </TabsContent>
 
           <TabsContent value="provenance" className="pt-4 space-y-4">
-            <div className="rounded-[0.5rem] border border-border/70 bg-muted/20 p-4">
-              <div className="flex items-start gap-3">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[0.5rem] border border-emerald-200/70 bg-emerald-50 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-200">
-                  <ShieldCheck className="h-4.5 w-4.5" />
-                </span>
-                <div>
-                  <p className="text-sm font-semibold text-foreground">Assumptions and provenance</p>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    Keep assumptions, input basis, outputs, and config JSON aligned so downstream reports can trust the record.
-                  </p>
-                </div>
-              </div>
-            </div>
-
             <div className="space-y-1.5">
               <label htmlFor="model-control-assumptions" className="text-compact font-semibold">
                 Assumptions
@@ -455,14 +437,7 @@ export function ModelDetailControls({
           </TabsContent>
 
           <TabsContent value="links" className="pt-4 space-y-4">
-            <div className="rounded-[0.5rem] border border-border/70 bg-muted/20 p-4">
-              <p className="text-sm font-semibold text-foreground">Supporting record links</p>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Primary project and primary scenario anchors stay out of this additional link stack automatically.
-              </p>
-            </div>
-
-            <div className="grid gap-4 xl:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
               <div className="space-y-1.5">
                 <label htmlFor="model-control-scenario-links-search" className="text-compact font-semibold">
                   Additional scenario links
@@ -491,9 +466,7 @@ export function ModelDetailControls({
                   emptySelectionLabel="No linked plans yet."
                 />
               </div>
-            </div>
 
-            <div className="grid gap-4 xl:grid-cols-2">
               <div className="space-y-1.5">
                 <label htmlFor="model-control-report-links-search" className="text-compact font-semibold">
                   Report links
@@ -521,9 +494,7 @@ export function ModelDetailControls({
                   emptySelectionLabel="No linked datasets yet."
                 />
               </div>
-            </div>
 
-            <div className="grid gap-4 xl:grid-cols-2">
               <div className="space-y-1.5">
                 <label htmlFor="model-control-run-links-search" className="text-compact font-semibold">
                   Recorded run links
@@ -556,13 +527,6 @@ export function ModelDetailControls({
           </TabsContent>
 
           <TabsContent value="timestamps" className="pt-4 space-y-4">
-            <div className="rounded-[0.5rem] border border-border/70 bg-muted/20 p-4">
-              <p className="text-sm font-semibold text-foreground">Evidence dates</p>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Record when the model was last validated and when the latest run evidence was captured.
-              </p>
-            </div>
-
             <div className="grid gap-4 md:grid-cols-2">
               <div className="space-y-1.5">
                 <label htmlFor="model-control-validated" className="text-compact font-semibold">
@@ -596,10 +560,13 @@ export function ModelDetailControls({
           </p>
         ) : null}
 
-        <Button type="submit" disabled={isSaving} className="w-full sm:w-auto">
-          {isSaving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
-          Save model record
-        </Button>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button type="submit" disabled={isSaving} className="w-full sm:w-auto">
+            {isSaving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+            Save model record
+          </Button>
+          {saved && !Object.keys(changedLinks(savedLinks, links)).length ? <p role="status" className="text-sm text-muted-foreground">Saved.</p> : null}
+        </div>
       </form>
     </article>
   );
