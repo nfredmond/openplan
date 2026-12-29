@@ -1,8 +1,10 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type RefObject } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { flushSync } from "react-dom";
+import { useInlineFormFocus } from "@/components/projects/use-inline-form-focus";
 import { Button } from "@/components/ui/button";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
@@ -109,11 +111,13 @@ export function AwardDetailsEditor(props: Props) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState<{ warning: string | null } | null>(null);
+  const { triggerRef, formRef } = useInlineFormFocus<HTMLElement>(open);
 
   return (
     <>
       <details className="mt-3" open={open}>
         <summary
+          ref={triggerRef}
           className="cursor-pointer text-sm font-semibold text-foreground"
           onClick={(event) => {
             event.preventDefault();
@@ -127,6 +131,7 @@ export function AwardDetailsEditor(props: Props) {
         {open ? (
           <AwardForm
             {...props}
+            formRef={formRef}
             onBusy={setBusy}
             onCancel={() => setOpen(false)}
             onSaved={(warning) => {
@@ -153,10 +158,11 @@ export function AwardDetailsEditor(props: Props) {
 function AwardForm({
   award,
   calendar,
+  formRef,
   onBusy,
   onCancel,
   onSaved,
-}: Props & { onBusy: (busy: boolean) => void; onCancel: () => void; onSaved: (warning: string | null) => void }) {
+}: Props & { formRef: RefObject<HTMLFormElement | null>; onBusy: (busy: boolean) => void; onCancel: () => void; onSaved: (warning: string | null) => void }) {
   const router = useRouter();
   const { confirm, confirmDialog } = useConfirmDialog();
   const [opened] = useState(() => ({ draft: toDraft(award, calendar), version: award.updated_at }));
@@ -228,7 +234,12 @@ function AwardForm({
       setSaving(true);
       onBusy(true);
       const result = await send(patch);
-      if (!result) return;
+      if (!result) {
+        // The amount is the question the person kept. A disabled field cannot take focus.
+        flushSync(() => setSaving(false));
+        document.getElementById(fieldId("awardedAmount"))?.focus();
+        return;
+      }
       router.refresh();
       onSaved(result.warning);
     } catch (cause) {
@@ -284,7 +295,7 @@ function AwardForm({
   );
 
   return (
-    <form className="mt-3 space-y-3 text-sm" onSubmit={(event) => void save(event)}>
+    <form ref={formRef} className="mt-3 space-y-3 text-sm" onSubmit={(event) => void save(event)}>
       {hasConditions ? (
         <p>
           <Link className="underline" href={`/grants/award-conditions?awardId=${award.id}`}>
