@@ -387,9 +387,9 @@ describe("POST /api/analysis with nothing measured", () => {
   it("narrates the gap instead of narrating the placeholder zeros", async () => {
     const { summary_text: summary } = await runAnalysisWithNoCensusData();
 
-    expect(summary).toContain("**Demographics:** Not measured.");
-    expect(summary).toContain("**Commute Mode Share:** Not measured.");
-    expect(summary).toContain("**Vehicle Access:** Not measured.");
+    expect(summary).toContain("Demographics: Not measured.");
+    expect(summary).toContain("Commute Mode Share: Not measured.");
+    expect(summary).toContain("Vehicle Access: Not measured.");
     expect(summary).toContain("population: not measured");
 
     // The exact sentences that used to ship for an unread corridor.
@@ -450,14 +450,14 @@ describe("the results board a planner actually sees, fed by what the API persist
     expect(screen.queryByText("null")).not.toBeInTheDocument();
   });
 
-  it("says the safety score was not measured, and why", async () => {
+  it("says the safety score is withheld, and why", async () => {
     const persisted = await runAnalysisWithNoCensusData();
     renderBoard(boardResultFrom(persisted));
 
     const safetyTile = screen.getByText("Safety").closest("div")?.parentElement as HTMLElement;
-    expect(within(safetyTile).getByText("Not measured")).toBeInTheDocument();
+    expect(within(safetyTile).getByText("Withheld")).toBeInTheDocument();
     expect(
-      screen.getByText(/No crash source covered this study area, so no safety score was produced/)
+      within(safetyTile).getByText(/No crash source covers this study area\..*An unmeasured corridor is not a safe one/)
     ).toBeInTheDocument();
   });
 
@@ -487,12 +487,21 @@ describe("the results board a planner actually sees, fed by what the API persist
     );
 
     const safetyTile = screen.getByText("Safety").closest("div")?.parentElement as HTMLElement;
-    expect(within(safetyTile).getByText("Not measured")).toBeInTheDocument();
+    expect(within(safetyTile).getByText("Withheld")).toBeInTheDocument();
     expect(
-      screen.getByText(/NHTSA Fatality Analysis Reporting System \(FARS\) could not be reached/)
+      within(safetyTile).getByText(/NHTSA Fatality Analysis Reporting System \(FARS\) could not be reached/)
     ).toBeInTheDocument();
     // The cause this run did not have.
-    expect(screen.queryByText(/No crash source covered this study area/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/No crash source cover(s|ed) this study area/)).not.toBeInTheDocument();
+  });
+
+  it("saves why no designation was looked up, not a gap in coverage", async () => {
+    resolveJustice40ForTractsMock.mockResolvedValue(notDeterminedJustice40(0, "tracts_not_read"));
+    const { metrics } = await runAnalysisWithNoCensusData();
+    expect((metrics.sourceSnapshots as Record<string, unknown>).equityDesignation).toMatchObject({
+      note: "Not determined: no census tracts were read.",
+      determinedTracts: null,
+    });
   });
 
   it("says the demographics were not measured rather than showing a zero", async () => {
@@ -504,7 +513,7 @@ describe("the results board a planner actually sees, fed by what the API persist
     expect(within(populationTile).getByText("Not measured")).toBeInTheDocument();
     expect(within(populationTile).queryByText("0")).not.toBeInTheDocument();
     expect(
-      screen.getByText(/This is an unanswered read, not a count of zero/)
+      screen.getByText("No resolvable study-area geography or ACS data; demographic figures are empty.", { selector: "[data-source-card='Census / ACS'] *" })
     ).toBeInTheDocument();
   });
 

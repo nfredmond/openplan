@@ -872,6 +872,8 @@ describe("ScenarioSetDetailPage", () => {
             label: "Accessibility Score",
             current: 58,
             baseline: 45,
+            currentLabel: "58",
+            baselineLabel: "45",
             delta: null,
             deltaLabel: "Not comparable",
             tone: "neutral",

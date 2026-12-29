@@ -1,10 +1,17 @@
-import { ESTIMATED_SOURCE_NOTES, resolveEstimatedDomains } from "@/lib/analysis/estimated-source";
+import { censusNotMeasuredReason, resolveCensusScoreInputCoverage } from "@/lib/analysis/census-score-inputs";
+import {
+  crashEvidenceState,
+  ESTIMATED_SOURCE_NOTES,
+  JOBS_NOT_ESTIMATED_NOTE,
+  jobsEvidenceState,
+  resolveEstimatedDomains,
+} from "@/lib/analysis/estimated-source";
+import { crashFiguresMissingReason } from "@/lib/analysis/run-evidence";
 import { resolveTransitMethod } from "@/lib/data-sources/transit/method";
 import type { StatusTone } from "@/lib/ui/status";
 
 type DataQuality = {
   censusAvailable?: boolean;
-  crashDataAvailable?: boolean;
   lodesSource?: string;
   equitySource?: string;
   aiInterpretationSource?: string;
@@ -105,16 +112,13 @@ export function buildSourceTransparency(
 ): SourceTransparencyItem[] {
   const dataQuality = (metrics.dataQuality ?? {}) as DataQuality;
   const sourceSnapshots = (metrics.sourceSnapshots ?? {}) as SourceSnapshots;
-  const estimatedDomains = resolveEstimatedDomains({
-    sourceSnapshots,
-    dataQuality,
-  });
+  const estimatedDomains = resolveEstimatedDomains(metrics);
+  const censusMeasured = dataQuality.censusAvailable ?? resolveCensusScoreInputCoverage(metrics).measured ?? false;
+  const crashState = crashEvidenceState(metrics);
+  const jobsState = jobsEvidenceState(metrics);
 
-  const lodesSource = normalizeText(dataQuality.lodesSource ?? sourceSnapshots.lodes?.source, "unknown");
+  const lodesSource = normalizeText(sourceSnapshots.lodes?.source ?? dataQuality.lodesSource, "unknown");
   const transitSource = normalizeText(sourceSnapshots.transit?.source, "unknown");
-  const crashProvenanceKnown =
-    typeof sourceSnapshots.crashes?.source === "string" ||
-    typeof dataQuality.crashDataAvailable === "boolean";
   const equitySource = normalizeText(
     dataQuality.equitySource ?? metrics.equitySource,
     "proxy-census"
@@ -125,22 +129,34 @@ export function buildSourceTransparency(
     {
       key: "census",
       label: "Census / ACS 5-Year",
-      status: dataQuality.censusAvailable ? "Live" : "Unavailable",
-      detail: dataQuality.censusAvailable
+      status: censusMeasured ? "Live" : "Unavailable",
+      detail: censusMeasured
         ? "Population and demographic indicators are sourced from Census tables."
-        : "Census source check failed for this run; treat demographic outputs as provisional.",
-      tone: dataQuality.censusAvailable ? "success" : "warning",
+        : censusNotMeasuredReason(metrics) ?? "This run did not record whether census figures were read.",
+      tone: censusMeasured ? "success" : "warning",
     },
     {
       key: "crashes",
       label: "Crash Safety Data",
-      status: !crashProvenanceKnown ? "Unknown" : estimatedDomains.crashes ? "Estimated" : "Live",
-      detail: !crashProvenanceKnown
-        ? "Crash source could not be verified in this run metadata."
-        : estimatedDomains.crashes
-          ? `${ESTIMATED_SOURCE_NOTES.crashes} Crash indicators require manual validation before release.`
-          : "Fatal crash indicators were retrieved from the configured source for this run.",
-      tone: !crashProvenanceKnown ? "neutral" : estimatedDomains.crashes ? "info" : "success",
+      ...{
+        measured: {
+          status: "Live",
+          detail: "Fatal crash indicators were retrieved from the configured source for this run.",
+          tone: "success" as StatusTone,
+        },
+        estimated: {
+          status: "Estimated",
+          detail: `${ESTIMATED_SOURCE_NOTES.crashes} Crash indicators require manual validation before release.`,
+          tone: "info" as StatusTone,
+        },
+        withheld: { status: "Withheld", detail: crashFiguresMissingReason(metrics) ?? "", tone: "warning" as StatusTone },
+        unavailable: { status: "Unavailable", detail: crashFiguresMissingReason(metrics) ?? "", tone: "warning" as StatusTone },
+        not_recorded: {
+          status: "Unknown",
+          detail: "Crash source could not be verified in this run metadata.",
+          tone: "neutral" as StatusTone,
+        },
+      }[crashState],
     },
     {
       key: "transit",
@@ -154,26 +170,40 @@ export function buildSourceTransparency(
     {
       key: "lodes",
       label: "LODES Employment",
-      status:
-        lodesSource === "unknown"
-          ? "Unknown"
-          : estimatedDomains.lodes
-            ? "Estimated"
-            : formatSourceToken(lodesSource),
-      detail:
-        lodesSource === "unknown"
-          ? "Employment source could not be verified in this run metadata."
-          : estimatedDomains.lodes
-            ? ESTIMATED_SOURCE_NOTES.lodes
-            : `Employment opportunity metrics were derived from ${formatSourceToken(lodesSource)}.`,
-      tone: lodesSource === "unknown" ? "neutral" : "info",
+      ...(jobsState === "not_recorded"
+        ? {
+            status: "Unknown",
+            detail: "Employment source could not be verified in this run metadata.",
+            tone: "neutral" as StatusTone,
+          }
+        : jobsState === "estimated"
+          ? { status: "Estimated", detail: ESTIMATED_SOURCE_NOTES.lodes, tone: "info" as StatusTone }
+          : jobsState === "unavailable"
+            ? {
+                status: "Unavailable",
+                detail: JOBS_NOT_ESTIMATED_NOTE,
+                tone: "warning" as StatusTone,
+              }
+            : {
+                status: formatSourceToken(lodesSource),
+                detail: `Employment opportunity metrics were derived from ${formatSourceToken(lodesSource)}.`,
+                tone: "info" as StatusTone,
+              }),
     },
     {
       key: "equity",
       label: "Equity Screening",
-      status: formatSourceToken(equitySource),
-      detail: `Equity flags are an ACS income + burden PROXY (${formatSourceToken(equitySource)}, corridor-level tract aggregation), a screening proxy, NOT the federal CEJST/Justice40 or California SB 535 disadvantaged-community designation.`,
-      tone: "info",
+      ...(resolveCensusScoreInputCoverage(metrics).measured === false
+        ? {
+            status: "Unavailable",
+            detail: "The equity screen reads census tracts, and none were read for this run, so nothing was screened.",
+            tone: "warning" as StatusTone,
+          }
+        : {
+            status: formatSourceToken(equitySource),
+            detail: `Equity flags are an ACS income + burden PROXY (${formatSourceToken(equitySource)}, corridor-level tract aggregation), a screening proxy, NOT the federal CEJST/Justice40 or California SB 535 disadvantaged-community designation.`,
+            tone: "info" as StatusTone,
+          }),
     },
     {
       key: "ai",

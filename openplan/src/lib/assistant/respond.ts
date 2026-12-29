@@ -29,6 +29,7 @@ import {
   resolveRtpPacketWorkPostureFromFreshnessLabel,
 } from "@/lib/assistant/rtp-packet-posture";
 import { buildMetricDeltas } from "@/lib/analysis/compare";
+import { absentFigureLabel } from "@/lib/analysis/run-evidence";
 import { replyLink, withoutRecordLinks } from "@/lib/assistant/reply-links";
 import { buildInvoicingHref } from "@/lib/invoicing/triage-links";
 import { resolveWorkspaceCommandHref } from "@/lib/operations/grants-links";
@@ -256,7 +257,7 @@ function metricLabel(metrics: Record<string, unknown>, key: string): string {
   const value = ["overallScore", "accessibilityScore", "safetyScore", "equityScore"].includes(key)
     ? scoreValueForPresentation(metrics, key as import("@/lib/analysis/score-presentation").HeadlineScoreKey)
     : asNumber(metrics[key]);
-  return value === null ? "N/A" : `${value}`;
+  return value === null ? absentFigureLabel(metrics, key) : `${value}`;
 }
 
 function packetPressure(summary: WorkspaceOperationsSummary): string {
@@ -1944,7 +1945,7 @@ function buildRunResponse(context: RunAssistantContext, workflowId: string): Ass
     // tally), and reporting the second as unchanged tells a planner the
     // opposite of the truth.
     const change = (item: (typeof headline)[number]) =>
-      item.incomparable ? "not comparable" : item.delta === null ? "not measured" : item.delta > 0 ? `+${item.delta}` : `${item.delta}`;
+      item.incomparable ? "not comparable" : item.delta === null ? "no comparison" : item.delta > 0 ? `+${item.delta}` : `${item.delta}`;
     return {
       ...shared,
       title: `${run.title} compared with its baseline`,
@@ -1952,7 +1953,7 @@ function buildRunResponse(context: RunAssistantContext, workflowId: string): Ass
         ? `Change from ${baselineRun.title}: ${headline.map((item) => `${item.label} ${change(item)}`).join(", ")}.`
         : runFacts(context).at(-1) ?? "No baseline is attached.",
       findings: [
-        ...headline.map((item) => `${item.label}: ${item.current ?? "N/A"} now, ${item.baseline ?? "N/A"} in the baseline.`),
+        ...headline.map((item) => `${item.label}: ${item.currentLabel} now, ${item.baselineLabel} in the baseline.`),
         // The refusal is a property of the PAIR, so the first reason covers all
         // of them. Spread rather than defaulted to "", because a caveat shown on
         // every comparison is a caveat nobody reads, and an empty finding is a

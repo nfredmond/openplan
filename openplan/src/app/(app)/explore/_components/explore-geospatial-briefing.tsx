@@ -105,7 +105,7 @@ export function ExploreGeospatialBriefing({
                     ? `Crash coverage for this run came from ${
                         sourceSnapshots.crashes.label ?? formatSourceToken(sourceSnapshots.crashes.source)
                       }.`
-                    : "No crash source answered for this study area, so this run carries no crash figures. That is a gap in coverage, not a finding that no crashes occurred."}
+                    : "This run has no crash figures. That is not a finding that no crashes occurred."}
                   {sourceSnapshots?.crashes?.note ? ` ${sourceSnapshots.crashes.note}` : ""}
                 </p>
               </div>

@@ -238,7 +238,8 @@ describe("analysis comparison utilities", () => {
 
     expect(accessibility?.delta).toBeNull();
     expect(accessibility?.deltaPct).toBeNull();
-    expect(formatDelta(accessibility?.delta ?? null)).toBe("N/A");
+    expect(formatDelta(accessibility?.delta ?? null)).toBe("No comparison");
+    expect(accessibility?.baselineLabel).toBe("Withheld");
   });
 
   it("returns expected tone labels", () => {

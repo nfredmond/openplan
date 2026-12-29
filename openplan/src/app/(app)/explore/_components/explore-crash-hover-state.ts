@@ -9,8 +9,8 @@ export function buildHoveredCrash(properties: Record<string, unknown> | null | u
   return {
     severityLabel: String(properties.severityLabel ?? "Crash"),
     collisionYear: coerceNumber(properties.collisionYear),
-    fatalCount: coerceNumber(properties.fatalCount) ?? 0,
-    injuryCount: coerceNumber(properties.injuryCount) ?? 0,
+    fatalCount: coerceNumber(properties.fatalCount),
+    injuryCount: coerceNumber(properties.injuryCount),
     pedestrianInvolved: String(properties.pedestrianInvolved ?? "false") === "true",
     bicyclistInvolved: String(properties.bicyclistInvolved ?? "false") === "true",
   };

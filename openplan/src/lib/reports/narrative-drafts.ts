@@ -25,6 +25,7 @@ import {
   type ReportCitedCountyRun,
   type ReportCitedModelRun,
 } from "@/lib/reports/html";
+import { presentedSummaryText } from "@/lib/analysis/run-summary-presentation";
 import { scoreValueForPresentation } from "@/lib/analysis/score-presentation";
 import {
   buildNarrativeFactList,
@@ -217,8 +218,9 @@ function legacyRunClaims(runs: ReportSectionFactsRun[]): string[] {
         : `${scoreValueForPresentation(metrics, "overallScore")}/100`;
     const confidence =
       typeof metrics.confidence === "string" ? titleize(metrics.confidence) : "not recorded";
-    const summary = run.summary_text?.trim()
-      ? ` Saved run summary: ${run.summary_text.trim()}`
+    const savedSummary = presentedSummaryText(run);
+    const summary = savedSummary
+      ? ` Saved run summary: ${savedSummary}`
       : " No run summary is saved.";
     return `Analysis run "${run.title ?? "Untitled run"}"${
       run.created_at ? ` (created ${formatFactDateTime(run.created_at)})` : ""
