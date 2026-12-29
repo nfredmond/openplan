@@ -178,6 +178,37 @@ export async function readEveryPageAsResult<Row, Err extends { message: string }
 }
 
 /**
+ * The first `limit` rows that `listed` accepts, reading on past the ones it
+ * leaves out. A limit put on the query itself would give those rows places on
+ * the list. The query needs a stable total order, as in `readEveryPage`.
+ *
+ * The first page asks only for the list's own length, so a page shorter than
+ * that is the end and most lists still cost one request. Later pages are
+ * larger, and only an empty one ends them.
+ */
+export async function readFirstListed<Row, Err extends { message?: string | null } = { message: string }>(
+  fetchPage: (from: number, toInclusive: number) => PromiseLike<PagedReadPage<Row, Err>>,
+  listed: (row: Row) => boolean,
+  limit: number,
+  incompleteMessage: string
+): Promise<{ data: Row[] | null; error: Err | IncompletePagedRead | null }> {
+  const kept: Row[] = [];
+  let from = 0;
+  for (let page = 0; page < DEFAULT_PAGED_READ_MAX_PAGES; page += 1) {
+    const size = page === 0 ? limit : DEFAULT_PAGED_READ_SIZE;
+    const { data, error } = await fetchPage(from, from + size - 1);
+    if (error) return { data: null, error };
+    const batch = data ?? [];
+    kept.push(...batch.filter(listed));
+    if (kept.length >= limit || batch.length === 0 || (page === 0 && batch.length < limit)) {
+      return { data: kept.slice(0, limit), error: null };
+    }
+    from += batch.length;
+  }
+  return { data: null, error: { message: incompleteMessage } };
+}
+
+/**
  * Ids in one `.in(...)` filter. A request has a length limit as well as a row
  * limit: a uuid costs about 37 characters of URL, so a few hundred ids in one
  * filter can be refused by a gateway before the database sees the read.

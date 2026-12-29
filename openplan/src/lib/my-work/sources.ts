@@ -150,6 +150,12 @@ export type MyWorkSource = {
   dueIsInstant?: boolean;
   staticFilters: readonly MyWorkStaticFilter[];
   /**
+   * True when `toItems` leaves out rows the filters above cannot, such as an
+   * obligation already met. The read goes on past them, so they take no place
+   * under the cap. `toItems` must then judge each row by itself.
+   */
+  skipsUnlisted?: boolean;
+  /**
    * How deep to read before a source applies its item eligibility rules.
    * The stage-gate log instead uses the reader's counted, bounded paging.
    */
@@ -340,6 +346,7 @@ const milestonesSource: MyWorkSource = {
   assigneeColumn: "assignee_user_id",
   orderColumn: "target_date",
   orderAscending: true,
+  skipsUnlisted: true,
   staticFilters: [
     { kind: "neq", column: "status", value: CLOSED_MILESTONE_STATUS },
     { kind: "notNull", column: "target_date" },
@@ -748,6 +755,7 @@ const stalledModelRunsSource: MyWorkSource = {
   // Least recent progress first: the longest-silent run is the likeliest stop.
   orderColumn: "updated_at",
   orderAscending: true,
+  skipsUnlisted: true,
   staticFilters: [{ kind: "eq", column: "status", value: RUNNING_RUN_STATUS }],
   toItems: (rows, { now }) =>
     rows.flatMap((row) => {
@@ -1174,6 +1182,7 @@ const grantDecisionsSource: MyWorkSource = {
   orderColumn: "decision_due_at",
   orderAscending: true,
   dueIsInstant: true,
+  skipsUnlisted: true,
   staticFilters: [
     { kind: "notNull", column: "decision_due_at" },
     { kind: "in", column: "decision_state", values: UNDECIDED_FUNDING_STATES },
@@ -1251,6 +1260,7 @@ const grantApplicationDueSource: MyWorkSource = {
   orderColumn: "closes_at",
   orderAscending: true,
   dueIsInstant: true,
+  skipsUnlisted: true,
   staticFilters: [
     { kind: "notNull", column: "closes_at" },
     { kind: "eq", column: "decision_state", value: PURSUED_DECISION_STATE },
@@ -1301,6 +1311,7 @@ const proposalQuestionsDueSource: MyWorkSource = {
   orderColumn: "questions_due_at",
   orderAscending: true,
   dueIsInstant: true,
+  skipsUnlisted: true,
   staticFilters: [{ kind: "eq", column: "pursuit_kind", value: "proposal" }],
   toItems: (rows, { now, timeZone }) =>
     rows.filter((row) => isCurrentFundingCall(fundingDeadlineFacts(row), now)).map((row) => {
@@ -1342,6 +1353,7 @@ const awardObligationsSource: MyWorkSource = {
   orderColumn: "obligation_due_at",
   orderAscending: true,
   dueIsInstant: true,
+  skipsUnlisted: true,
   staticFilters: [
     { kind: "isNull", column: "current_handoff_revision_id" },
     { kind: "notNull", column: "obligation_due_at" },

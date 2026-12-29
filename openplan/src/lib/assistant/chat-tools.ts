@@ -14,7 +14,8 @@ import {
   listStateAdministrationFor,
 } from "@/lib/grants/program-catalog";
 import { fundingClosing } from "@/lib/operations/funding-decision-status";
-import { MILESTONE_AWARD_SELECT, withAwardObligation } from "@/lib/projects/award-obligation";
+import { MILESTONE_AWARD_SELECT, milestoneDateEnded, withAwardObligation } from "@/lib/projects/award-obligation";
+import { readFirstListed } from "@/lib/supabase/paged-read";
 import { createPacketReader, type PacketReader } from "./packet-reader";
 import {
   ACTION_METADATA,
@@ -1723,22 +1724,29 @@ export function buildAssistantChatTools(params: BuildAssistantChatToolsParams): 
       audit,
       run: async ({ projectId, includeComplete }) => {
         if (!workspaceId) return refusal("No workspace is attached to this chat surface.");
-        let query = supabase
-          .from("active_project_milestones")
-          .select(`id, project_id, title, milestone_type, status, target_date, actual_date, owner_label, ${MILESTONE_AWARD_SELECT}, projects!inner(id, name, workspace_id)`)
-          .eq("projects.workspace_id", workspaceId);
-        if (projectId) query = query.eq("project_id", projectId);
-        if (!includeComplete) query = query.neq("status", "complete");
-        const { data, error } = await query
-          .order("target_date", { ascending: true, nullsFirst: false })
-          .limit(ASSISTANT_CHAT_TOOL_LIST_LIMIT);
+        const { data, error } = await readFirstListed<Record<string, unknown>>(
+          (from, to) => {
+            let query = supabase
+              .from("active_project_milestones")
+              .select(`id, project_id, title, milestone_type, status, target_date, actual_date, owner_label, ${MILESTONE_AWARD_SELECT}, projects!inner(id, name, workspace_id)`)
+              .eq("projects.workspace_id", workspaceId);
+            if (projectId) query = query.eq("project_id", projectId);
+            if (!includeComplete) query = query.neq("status", "complete");
+            return query
+              .order("target_date", { ascending: true, nullsFirst: false })
+              .order("id", { ascending: true })
+              .range(from, to);
+          },
+          (row) => includeComplete || !milestoneDateEnded(row),
+          ASSISTANT_CHAT_TOOL_LIST_LIMIT,
+          "project milestones have more rows than could be read"
+        );
         if (error) throw new Error(error.message ?? "project_milestones query failed");
-        const read = (data ?? []) as Array<Record<string, unknown>>;
-        const rows = read.map(withAwardObligation).filter((row) => includeComplete || (row.status !== "complete" && !row.withdrawn));
+        const rows = (data ?? []).map(withAwardObligation);
         return {
           status: "ok",
           milestoneCount: rows.length,
-          truncated: read.length === ASSISTANT_CHAT_TOOL_LIST_LIMIT,
+          truncated: rows.length === ASSISTANT_CHAT_TOOL_LIST_LIMIT,
           completedIncluded: Boolean(includeComplete),
           milestones: rows.map((row) => {
             const project = (Array.isArray(row.projects) ? row.projects[0] : row.projects) as Record<string, unknown> | null;

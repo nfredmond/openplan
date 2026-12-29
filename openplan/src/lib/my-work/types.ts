@@ -41,6 +41,7 @@
  * statement about who is assigned.
  */
 
+import { joinList } from "@/lib/text/words";
 import type { ReadFailureLog } from "@/lib/ui/read-failures";
 import type { StatusTone } from "@/lib/ui/status";
 
@@ -251,8 +252,9 @@ export function groupMyWorkItemsByBlock(
  * The ordering caveat, worded once so every surface says the same true thing:
  * this is a per-source cap, not a complete inventory.
  */
-export function describeMyWorkOrdering(limitPerSource: number): string {
-  return `Showing up to the ${limitPerSource} soonest items from each source, overdue first, then by date.`;
+export function describeMyWorkOrdering(limitPerSource: number, mayHaveMore: readonly string[] = []): string {
+  const more = mayHaveMore.length > 0 ? ` There may be more ${joinList(mayHaveMore)}.` : "";
+  return `Showing up to the ${limitPerSource} soonest items from each source, overdue first, then by date.${more}`;
 }
 
 /** The intervals the by-person view offers, in days from today. */

@@ -33,7 +33,7 @@
 
 import { addDays } from "@/lib/dashboard/coming-up";
 import type { ProjectAssigneeRoster } from "@/lib/projects/assignee-roster";
-import { readEveryPageAsResult, type PagedReadPage } from "@/lib/supabase/paged-read";
+import { readEveryPageAsResult, readFirstListed, type PagedReadPage } from "@/lib/supabase/paged-read";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
 import { unsettledObligationFilter } from "@/lib/projects/award-obligation";
 import { calendarDayOf, instantFromWallClock, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
@@ -536,21 +536,36 @@ function filteredSourceQuery(client: WorkReadClient, source: MyWorkSource, optio
 async function readSource(
   client: WorkReadClient,
   source: MyWorkSource,
-  options: SourceReadOptions & { limitPerSource: number }
+  options: SourceReadOptions & { limitPerSource: number; calendar: WorkspaceCalendar }
 ): Promise<{ result: WorkReadResult; departedIncluded: boolean }> {
   try {
     if (source.id === "stage_gate_holds") {
       return { result: await readStageGateHistory(client, source, options), departedIncluded: true };
     }
-    const { query, departedIncluded, dueColumn, datedRead } = filteredSourceQuery(client, source, options);
+    let departedIncluded = true;
+    const ordered = () => {
+      const read = filteredSourceQuery(client, source, options);
+      departedIncluded = read.departedIncluded;
+      return read.query.order(read.datedRead && read.dueColumn ? read.dueColumn : source.orderColumn, {
+        ascending: read.datedRead ? true : source.orderAscending,
+      });
+    };
+    if (source.skipsUnlisted) {
+      const result = await readFirstListed<Record<string, unknown>, { message?: string | null }>(
+        (from, to) =>
+          ordered().order("id", { ascending: true }).range(from, to) as PromiseLike<
+            PagedReadPage<Record<string, unknown>, { message?: string | null }>
+          >,
+        (row) => source.toItems([row], options).length > 0,
+        options.limitPerSource,
+        `${source.readLabel} have more rows than could be read`
+      );
+      return { result, departedIncluded };
+    }
     const readLimit = source.readLimit
       ? source.readLimit(options.limitPerSource)
       : options.limitPerSource;
-    const result = await query
-      .order(datedRead && dueColumn ? dueColumn : source.orderColumn, {
-        ascending: datedRead ? true : source.orderAscending,
-      })
-      .limit(readLimit);
+    const result = await ordered().limit(readLimit);
     return { result, departedIncluded };
   } catch (error) {
     // A thrown read (network, malformed response) is still a failed read, not
@@ -658,6 +673,7 @@ export async function loadMyWork(
         datedOnly: options.datedOnly,
         now,
         timeZone,
+        calendar,
       })
     )
   );
