@@ -644,7 +644,9 @@ export function PortalSubmissionForm({
     }
 
     if (result.campaignChanged) {
-      setDraftWarning("recovery.changed");
+      // Said by the button that was pressed, and only there.
+      setError(portalMessageView(translator, "recovery.changed"));
+      setDraftWarning((current) => (current === "recovery.changed" ? "recovery.restored" : current));
       setRefreshes((count) => count + 1);
       return;
     }

@@ -180,20 +180,22 @@ describe("a campaign the team changed under a draft", () => {
     <PublicMapSidebar campaignTitle="Main Street" shareToken="retry-photo-test" configurationVersionId={configurationVersionId} acceptingSubmissions categories={categories} demographicsEnabled={false} translator={translator} geometry={null} onClearGeometry={() => {}} drawMode="point" onDrawModeChange={() => {}} mapAvailable={false} />
   );
 
-  it("fetches the campaign again, keeps the words, and does not send a topic that is gone", async () => {
-    localStorage.setItem(KEY, JSON.stringify({ version: 1, configurationVersionId: "a", requestId: "11111111-1111-4111-8111-111111111111", body: "A crossing", categoryId: TOPIC }));
+  // The draft was kept under "a" or, already warned about at the top of the form, an older version.
+  it.each(["a", "older"])("says so by the send button, keeps the words, and does not send a topic that is gone (draft %s)", async (version) => {
+    localStorage.setItem(KEY, JSON.stringify({ version: 1, configurationVersionId: version, requestId: "11111111-1111-4111-8111-111111111111", body: "A crossing", categoryId: TOPIC }));
     const send = vi.fn(async (_url: string, _init: RequestInit) => send.mock.calls.length === 1
       ? new Response(JSON.stringify({ error: "Changed", code: "CAMPAIGN_CHANGED" }), { status: 409 })
       : new Response(JSON.stringify({ success: true, submissionId: "sent-id" }), { status: 201 }));
     vi.stubGlobal("fetch", send);
     const view = render(form("a"));
-    await screen.findByText(/We brought back a comment/);
+    await screen.findByText(version === "a" ? /We brought back a comment/ : /questions or categories changed/);
     next(); next(); next(); next();
     fireEvent.click(screen.getByRole("button", { name: "Send what I wrote" }));
-    await screen.findByText(/questions or categories changed/);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/questions or categories changed/);
     expect(refresh).toHaveBeenCalledOnce();
-    expect(screen.queryByTestId("portal-submit-error")).toBeNull();
     view.rerender(form("b"));
+    // Once, by the button, and still there when the campaign has loaded again.
+    expect(screen.getByText(/questions or categories changed/).closest("[data-testid]")).toBe(screen.getByTestId("portal-submit-error"));
     expect(screen.getByTestId("portal-review-body")).toHaveTextContent("A crossing");
     fireEvent.click(screen.getByRole("button", { name: "Send what I wrote" }));
     await screen.findByTestId("portal-sidebar-received");
