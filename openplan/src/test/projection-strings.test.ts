@@ -82,7 +82,7 @@ describe("the funding-awards page asks for the closure provenance it renders", (
     // input unchanged, so the derivation must be re-run here and proven to
     // have CHANGED the string — asserting the literals separately would stay
     // green while the page quietly selected the legacy column set.
-    const legacyMatch = /const FUNDING_AWARD_SELECT_LEGACY =\s*"([^"]+)"/.exec(source);
+    const legacyMatch = /const FUNDING_AWARD_SELECT_LEGACY =\s*`([^`]+)`/.exec(source);
     const replaceMatch = /FUNDING_AWARD_SELECT_LEGACY\.replace\(\s*"([^"]+)",\s*"([^"]+)"\s*\)/.exec(source);
     expect(legacyMatch, "FUNDING_AWARD_SELECT_LEGACY literal not found").not.toBeNull();
     expect(replaceMatch, "the FUNDING_AWARD_SELECT derivation not found").not.toBeNull();

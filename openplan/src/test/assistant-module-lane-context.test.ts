@@ -7,6 +7,7 @@ vi.mock("@/lib/operations/workspace-summary", () => ({
     nextCommand: null,
     nextActions: [],
     commandQueue: [],
+    fullCommandQueue: [],
     counts: {
       queueDepth: 0,
       reportRefreshRecommended: 0,
@@ -42,6 +43,7 @@ import {
   type WorkspaceAssistantContext,
 } from "@/lib/assistant/context";
 import { buildAssistantChatContextLines, buildAssistantChatSystemPrompt } from "@/lib/assistant/chat-context";
+import { buildAssistantResponse } from "@/lib/assistant/respond";
 import { describeFundingDeadlines } from "@/lib/operations/funding-decision-status";
 import { isOpportunityClosingSoon } from "@/lib/grants/page-helpers";
 import { buildProjectFundingSnapshot } from "@/lib/projects/funding";
@@ -194,8 +196,8 @@ describe("module lane loaders", () => {
         },
         funding_awards: {
           data: [
-            { id: "award-1", title: "Award", awarded_amount: 250000, spending_status: "active", risk_flag: "none", updated_at: iso(-1) },
-            { id: "award-2", title: "Watched", awarded_amount: 100000, spending_status: "not_started", risk_flag: "watch", updated_at: iso(-2) },
+            { id: "award-1", title: "Award", awarded_amount: 250000, match_amount: 0, spending_status: "active", risk_flag: "none", updated_at: iso(-1) },
+            { id: "award-2", title: "Watched", awarded_amount: 100000, match_amount: 0, spending_status: "not_started", risk_flag: "watch", updated_at: iso(-2) },
           ],
           error: null,
         },
@@ -211,7 +213,7 @@ describe("module lane loaders", () => {
     );
     expect(context.moduleLane.opportunities?.lead).toMatchObject({ id: "opp-3", deadlineKind: "decision" });
     expect(context.moduleLane.awards).toEqual(
-      expect.objectContaining({ total: 2, awardedAmount: 350000, activeSpending: 1, riskFlagged: 1 })
+      expect.objectContaining({ total: 2, awarded: [{ amount: 350000, currency: "USD" }], leftOut: [], activeSpending: 1, riskFlagged: 1 })
     );
 
     const opportunityQuery = findQuery(supabase, "funding_opportunities");
@@ -286,7 +288,8 @@ describe("module lane loaders", () => {
     expect(lane?.overdueDecision).toBe(summary.counts.overdueDecisionFundingOpportunities);
     expect(lane?.closingSoon).toBe(summary.counts.closingSoonFundingOpportunities);
     // And both surfaces see the real pressure — agreement on zero proves nothing.
-    expect(lane?.overdueDecision).toBe(1);
+    // opp-3, and opp-8, whose card still says its decision is overdue.
+    expect(lane?.overdueDecision).toBe(2);
     expect(lane?.closingSoon).toBe(2);
     expect(lane?.decisionSoon).toBe(2);
     expect(summary.fullCommandQueue.find((row) => row.key === "funding-windows-closing")?.detail).toContain(
@@ -357,19 +360,19 @@ describe("module lane loaders", () => {
           id: "opp", title: "Call", opportunity_status: "open", decision_state: "monitor",
           has_source_backed_issuance: issued, closes_at: iso(2), decision_due_at: iso(-2), updated_at: iso(-1),
         }] },
-        funding_awards: { data: [{ id: "award", title: "Saved", awarded_amount: 500, spending_status: "active" }], error: null },
+        funding_awards: { data: [{ id: "award", title: "Saved", awarded_amount: 500, match_amount: 0, spending_status: "active" }], error: null },
       },
     });
     const context = await loadLane("grants", supabase, "ws-grants-partial");
     if (context.moduleLane?.module !== "grants") throw new Error("wrong lane");
     expect(context.moduleLane.opportunities).toBeNull();
-    expect(context.moduleLane.awards).toMatchObject({ total: 1, awardedAmount: 500 });
+    expect(context.moduleLane.awards).toMatchObject({ total: 1, awarded: [{ amount: 500, currency: "USD" }] });
     expect(context.unreadable?.map((entry) => entry.label)).toContain("funding opportunities");
   });
 
   const manyOf = (total: number, row: (index: number) => Record<string, unknown>): Array<Record<string, unknown>> =>
     Array.from({ length: total }, (_, index) => ({ id: `row-${String(index).padStart(5, "0")}`, ...row(index) }));
-  const award = () => ({ title: "Award", awarded_amount: 1000, spending_status: "active", risk_flag: "none" });
+  const award = () => ({ title: "Award", awarded_amount: 1000 as number | null, match_amount: 0, spending_status: "active", risk_flag: "none" });
   const opportunity = () => ({
     title: "Call", opportunity_status: "open", has_source_backed_issuance: false, decision_state: "monitor",
     closes_at: null, decision_due_at: null, updated_at: iso(-1),
@@ -386,12 +389,31 @@ describe("module lane loaders", () => {
     });
     const context = await loadLane("grants", supabase, "ws-many");
     if (context.moduleLane?.module !== "grants") throw new Error("wrong lane");
-    expect(context.moduleLane.awards).toMatchObject({ total: 250, awardedAmount: 250000, activeSpending: 250 });
+    expect(context.moduleLane.awards).toMatchObject({ total: 250, awarded: [{ amount: 250000, currency: "USD" }], activeSpending: 250 });
     expect(context.moduleLane.opportunities).toMatchObject({ total: 250, awaitingDecision: 250 });
     expect(context.unreadable ?? []).toEqual([]);
   });
 
-  it("grants: one award with no readable amount makes the total unknown, not lower", async () => {
+  it("grants: the answer and the prompt leave out a rescinded award and keep currencies apart", async () => {
+    const terms = (state: string) => ({ current_handoff_revision_id: "rev", latest_handoff_revision_id: "rev", current_terms: { state } });
+    const rows = [
+      { ...award(), id: "a", awarded_amount: 40000 },
+      { ...award(), id: "b", awarded_amount: 700, currency_code: "CAD", ...terms("issued") },
+      { ...award(), id: "c", awarded_amount: 250000, currency_code: "USD", ...terms("rescinded") },
+    ];
+    const supabase = createRecordingSupabase({ workspaceId: "ws-mixed", responses: { funding_awards: { data: rows, error: null } } });
+    const context = await loadLane("grants", supabase, "ws-mixed");
+    if (context.moduleLane?.module !== "grants") throw new Error("wrong lane");
+    // The rescinded award is still marked active on its row, and none of it is being spent.
+    expect(context.moduleLane.awards).toMatchObject({ total: 3, activeSpending: 2 });
+    const reply = JSON.stringify(buildAssistantResponse(context, "grants-awards"));
+    expect(reply).toContain("2 awards worth CA$700.00 and $40,000.00. 1 award left out: rescinded by the funder.");
+    const prompt = buildAssistantChatContextLines(context).join("\n");
+    expect(prompt).toContain("Funding awards: 3 recorded (CA$700.00 and $40,000.00 awarded; 1 award left out: rescinded by the funder.) · 2 actively spending");
+    expect(reply + prompt).not.toMatch(/290,|250,000/);
+  });
+
+  it("grants: names an award with no readable amount as left out of the total", async () => {
     const rows = manyOf(3, award);
     rows[1].awarded_amount = null;
     const supabase = createRecordingSupabase({
@@ -400,7 +422,7 @@ describe("module lane loaders", () => {
     });
     const context = await loadLane("grants", supabase, "ws-unpriced");
     if (context.moduleLane?.module !== "grants") throw new Error("wrong lane");
-    expect(context.moduleLane.awards).toMatchObject({ total: 3, awardedAmount: null });
+    expect(context.moduleLane.awards).toMatchObject({ total: 3, awarded: [{ amount: 2000, currency: "USD" }], leftOut: [{ reason: "amount missing or not valid", count: 1 }] });
   });
 
   it.each([
@@ -1030,7 +1052,7 @@ describe("module lane chat serialization", () => {
         lead: { id: "opp-1", title: "County routes", status: "open", decisionState: "monitor", closesAt: null,
           deadlineKind: "decision", decisionDueAt: "2026-10-01T06:59:00.000Z" },
       },
-      awards: { total: 0, awardedAmount: 0, activeSpending: 0, riskFlagged: 0 },
+      awards: { total: 0, awarded: [], leftOut: [], activeSpending: 0, riskFlagged: 0 },
     };
     const lines = buildAssistantChatContextLines(grants, { timeZone: "America/Los_Angeles" }).join("\n");
     expect(lines).toContain("1 decision is due within 14 days");
@@ -1049,7 +1071,7 @@ describe("module lane chat serialization", () => {
         total: 1, awaitingDecision: 0, monitor: 1, pursue: 0, skip: 0, closingSoon: 1, overdueDecision: 0,
         lead: { id: "opp-1", title: "Closing soon", status: "open", decisionState: "monitor", closesAt: "2026-10-01T06:59:00.000Z" },
       },
-      awards: { total: 0, awardedAmount: 0, activeSpending: 0, riskFlagged: 0 },
+      awards: { total: 0, awarded: [], leftOut: [], activeSpending: 0, riskFlagged: 0 },
     };
     expect(buildAssistantChatContextLines(grants, { timeZone: "America/Los_Angeles" }).join("\n")).toContain("closes 2026-09-30");
     expect(buildAssistantChatContextLines(grants).join("\n")).toContain("closes 2026-10-01");
@@ -1063,14 +1085,14 @@ describe("module lane chat serialization", () => {
         total: 3, awaitingDecision: 1, monitor: 2, pursue: 1, skip: 0, closingSoon: 1, overdueDecision: 1,
         lead: { id: "opp-1", title: "Closing soon", status: "open", decisionState: "monitor", closesAt: "2026-09-01T00:00:00.000Z" },
       },
-      awards: { total: 2, awardedAmount: 350000, activeSpending: 1, riskFlagged: 1 },
+      awards: { total: 2, awarded: [{ amount: 350000, currency: "USD" }], leftOut: [], activeSpending: 1, riskFlagged: 1 },
     };
     const grantsText = buildAssistantChatContextLines(grants).join("\n");
     expect(grantsText).toContain("Funding opportunities: 3 total");
     expect(grantsText).toContain("1 awaiting a decision");
     expect(grantsText).toContain("1 window closes within 14 days. 1 decision is overdue.");
     expect(grantsText).toContain('"Closing soon"');
-    expect(grantsText).toContain("$350,000 awarded");
+    expect(grantsText).toContain("$350,000.00 awarded");
 
     const invoicing = baseContext("invoicing");
     invoicing.moduleLane = {
@@ -1146,7 +1168,7 @@ describe("module lane projections carry the columns the prompt renders", () => {
     for (const column of ["title", "opportunity_status", "decision_state", "closes_at", "decision_due_at"]) {
       expect(MODULE_LANE_FUNDING_OPPORTUNITY_COLUMNS).toContain(column);
     }
-    for (const column of ["awarded_amount", "spending_status", "risk_flag"]) {
+    for (const column of ["awarded_amount", "currency_code", "current_terms", "spending_status", "risk_flag"]) {
       expect(MODULE_LANE_FUNDING_AWARD_COLUMNS).toContain(column);
     }
   });

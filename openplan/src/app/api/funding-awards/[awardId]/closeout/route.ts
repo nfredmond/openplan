@@ -149,7 +149,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
       return managedCloseout({actorId:user.id,awardId:closeableAward.id,expectedRevisionId:parsedPayload.data?.expectedCurrentRevisionId,event:"earned_coverage",note:notes});
     }
     // "Already closed" is settled BEFORE the coverage gate, and the order is
-    // load-bearing now that an award can be recorded as closed on import. Such
+    // load-bearing now that an award can be recorded as already closed. Such
     // an award is closed and has no paid invoices at all, so a coverage-first
     // route would answer a planner clicking Close out with "coverage is short" —
     // a refusal that is arithmetically true and, about the thing they asked,

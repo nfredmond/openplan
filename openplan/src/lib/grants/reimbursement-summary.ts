@@ -3,7 +3,11 @@ import {
   awardBalancesByAward, computeInvoiceRetentionWithheld, roundCurrencyAmount, summarizeBillingInvoiceRecords,
 } from "@/lib/invoicing/invoice-records";
 import type { FundingAwardLike, FundingInvoiceLike, ProjectFundingReimbursementStatus } from "@/lib/projects/funding";
-import { moneyCents } from "@/lib/money/optional-amount";
+import {
+  awardLeftOutReason, awardMoneyCurrency, countLeftOut, isRescindedAward, managedInvoiceTotals, type AwardsLeftOut,
+} from "@/lib/grants/award-handoff";
+import { groupByCurrency } from "@/lib/money/currency-mix";
+import { moneyCents, moneyFromCents, type ExactMoneyAmount } from "@/lib/money/optional-amount";
 
 export type AwardClosureFacts = {
   spending_status?: string | null;
@@ -99,6 +103,49 @@ export function summarizeAwardBalances(awards: FundingAwardLike[], invoices: Fun
     releasedAmount: closureUnassessed || releasedCents === null ? null : releasedCents / 100,
     hasReleasedBalance: releases.length > 0,
     openAwardIds: open.map((award) => award.id),
+  };
+}
+
+/**
+ * What is left to bill on the open awards, added only within one currency. An
+ * award that cannot be assessed is counted with its reason, so it does not
+ * blank the others. One award's claims above its ceiling never reduce another's.
+ */
+export function uninvoicedByCurrency(awards: readonly FundingAwardRow[], invoices: readonly BillingInvoiceRow[]): {
+  totals: Array<{ amount: ExactMoneyAmount; currency: string }>; leftOut: AwardsLeftOut[];
+} {
+  const skipped: string[] = [];
+  const none: string[] = [];
+  const open: Array<{ currency: string; left: bigint }> = [];
+  for (const award of awards) {
+    const rows = invoices.filter((row) => row.funding_award_id === award.id);
+    const reason = awardLeftOutReason(award);
+    const currency = awardMoneyCurrency(award);
+    if (reason || !currency) {
+      if (reason) skipped.push(reason);
+      // Nothing is left to bill on a rescinded award, which is zero, not unknown.
+      if (currency && isRescindedAward(award)) none.push(currency);
+      continue;
+    }
+    const managed = Boolean(award.current_handoff_revision_id);
+    // A managed award's requests must be on its current terms. Another's must carry no terms or currency of their own.
+    const claimed = managed ? managedInvoiceTotals(rows, award).grossClaimed
+      : rows.some((row) => row.award_handoff_revision_id || row.currency_code) ? null
+        : summarizeBillingInvoiceRecords(rows).claimedGrossAmount;
+    try {
+      if (claimed === null) throw new Error("unmatched");
+      const closed = award.spending_status === "fully_spent";
+      if (closed && !hasFinancialClosure(award, rows)) { skipped.push("closure not verified"); continue; }
+      const left = closed ? BigInt(0) : moneyCents(award.awarded_amount) - moneyCents(claimed);
+      open.push({ currency, left: left > BigInt(0) ? left : BigInt(0) });
+    } catch { skipped.push("requests not matched to the current award terms"); }
+  }
+  if (open.length === 0 && none.length === awards.length) open.push(...none.slice(0, 1).map((currency) => ({ currency, left: BigInt(0) })));
+  return {
+    totals: groupByCurrency(open, (award) => award.currency).map(({ currency, rows }) => ({
+      currency: currency!, amount: moneyFromCents(rows.reduce((sum, row) => sum + row.left, BigInt(0))),
+    })),
+    leftOut: countLeftOut(skipped),
   };
 }
 

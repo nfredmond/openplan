@@ -2644,7 +2644,7 @@ describe("ProjectDetailPage", () => {
 
     // The same vocabulary the /grants close-out control uses — one language for
     // one fact, sourced from the programs catalog by both surfaces.
-    expect(screen.getByText("Recorded as closed on import")).toBeInTheDocument();
+    expect(screen.getByText("Recorded as already closed")).toBeInTheDocument();
     expect(screen.getByText(/No invoice coverage was checked/i)).toBeInTheDocument();
     expect(
       screen.getByText(/Closed in the agency ledger years before this workspace existed\./i)
