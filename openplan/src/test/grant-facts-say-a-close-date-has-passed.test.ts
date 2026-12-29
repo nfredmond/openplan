@@ -87,7 +87,7 @@ describe("grant facts state whether a recorded deadline has passed", () => {
     // ended everywhere. The shared rule says not passed, and the workspace
     // still counts the call as closing soon; the fact must not say "passed".
     const now = "2026-10-01T05:00:00Z";
-    expect(isDeadlinePast("2026-09-30", new Date(now))).toBe(false);
+    expect(isDeadlinePast("2026-09-30", new Date(now), null)).toBe(false);
     expect(isFundingWindowClosingSoon({ opportunityStatus: "open", decisionState: "monitor", closesAt: "2026-09-30" }, new Date(now))).toBe(true);
     const facts = claims({}, now);
     expect(facts).toContain(

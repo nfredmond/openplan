@@ -9,9 +9,9 @@ import { MY_WORK_DATED_BLOCKS, type MyWorkItem, type MyWorkResult } from "./type
 /**
  * The printed week-ahead sheet, built from the queue My Work already read.
  *
- * Days are the workspace's. A due date is placed on its calendar day there,
- * and "overdue" means that day is before today, the same rule the dashboard's
- * rail uses.
+ * Days are the workspace's. A due date is placed on its calendar day there.
+ * "Overdue" is what My Work already decided for the item, so the sheet and the
+ * page it is printed from cannot disagree.
  *
  * The queue reads a capped number of rows from each source, earliest first, so
  * a long overdue backlog can hold back work due soon. When a source returned
@@ -78,8 +78,8 @@ export function buildWeekAhead(
   return {
     today: `${formatWorkDeadlineDate(today, timeZone) ?? today}${calendarDayNote(calendar)}`,
     days: WEEK_AHEAD_DAYS,
-    overdue: dated.filter(({ day }) => day < today).map(({ item }) => row(item)),
-    dueSoon: dated.filter(({ day }) => day >= today && day <= until).map(({ item }) => row(item)),
+    overdue: dated.filter(({ item }) => item.isOverdue).map(({ item }) => row(item)),
+    dueSoon: dated.filter(({ item, day }) => !item.isOverdue && day <= until).map(({ item }) => row(item)),
     blocked: work.items.filter((item) => item.block === "blocked_projects").map(row),
     reviews: work.items.filter((item) => item.block === "needs_review").map(row),
     mayBeMissing:

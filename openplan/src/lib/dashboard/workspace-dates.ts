@@ -1,6 +1,6 @@
 import { addDays, type ComingUpItem, type ComingUpKind } from "@/lib/dashboard/coming-up";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
-import { calendarDayOf, instantFromWallClock } from "@/lib/time/workspace-calendar";
+import { calendarDayOf, instantFromWallClock, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { isDeadlinePast } from "@/lib/work/deadlines";
 
 /**
@@ -114,10 +114,11 @@ export async function loadWorkspaceDates(
   from: string,
   until: string,
   now: Date,
-  timeZone: string,
+  calendar: WorkspaceCalendar,
   /** Rows read per date. A read that returns this many is reported as capped. */
   cap: number = WORKSPACE_DATES_CAP
 ): Promise<WorkspaceDatesResult> {
+  const { timeZone } = calendar;
   const openCycles = ["draft", "public_review"] as const;
   const sources: DateSource[] = [
     {
@@ -223,7 +224,7 @@ export async function loadWorkspaceDates(
           dueOn,
           href: source.href(id),
           projectName: null,
-          overdue: isDeadlinePast(value, now),
+          overdue: isDeadlinePast(value, now, calendar),
         },
       ];
     });

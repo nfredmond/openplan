@@ -10,7 +10,8 @@ import {
 import { managedInvoiceTotals } from "@/lib/grants/award-handoff";
 import { formatMoney } from "@/lib/money/format";
 import { moneyCents, moneyFromCents } from "@/lib/money/optional-amount";
-import { isDeadlinePast } from "@/lib/work/deadlines";
+import type { WorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { isInvoiceOverdue } from "@/lib/work/deadlines";
 
 export function titleCase(input: string | null | undefined): string {
   if (!input) {
@@ -44,26 +45,13 @@ export function requestCount(count: number): string {
   return `${count} request${count === 1 ? "" : "s"}`;
 }
 
-/** Unsettled and past its due date, by the shared {@link isDeadlinePast} rule. */
-export function isInvoiceOverdue(
-  status: string,
-  dueDate: string | null | undefined,
-  now: Date = new Date()
-): boolean {
-  if (status === "paid" || status === "rejected") {
-    return false;
-  }
-
-  return isDeadlinePast(dueDate, now);
-}
-
-export function billingRowRiskState(invoice: InvoiceRegisterRow): {
+export function billingRowRiskState(invoice: InvoiceRegisterRow, calendar: WorkspaceCalendar | null): {
   tone: "warning" | "danger" | "info" | null;
   title: string | null;
   detail: string | null;
   rowClassName: string;
 } {
-  const overdue = isInvoiceOverdue(invoice.status, invoice.due_date);
+  const overdue = isInvoiceOverdue(invoice.status, invoice.due_date, new Date(), calendar);
   const needsRelink = invoiceNeedsAwardRelink(invoice.status, invoice.funding_award_id);
 
   if (needsRelink && overdue) {

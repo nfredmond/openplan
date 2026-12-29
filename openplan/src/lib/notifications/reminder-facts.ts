@@ -1,4 +1,5 @@
 import { fundingAwardEndsWork, fundingDeadlineFacts, isFundingDecisionOutstanding } from "@/lib/operations/funding-decision-status";
+import { FUNDING_AWARD_CLOSED_SPENDING_STATUS, fundingAwardObligationStanding } from "@/lib/programs/catalog";
 import { awardRowObligationMet, milestoneObligationMetOn } from "@/lib/projects/award-obligation";
 import { calendarDayOf } from "@/lib/time/workspace-calendar";
 import { CLOSED_MILESTONE_STATUS } from "@/lib/work/deadlines";
@@ -37,16 +38,45 @@ async function readRows(query: () => FactQuery): Promise<Row[]> {
   }
 }
 
-/** The stored reminders whose obligation is already met: the subject ids to leave out. */
-export async function loadMetObligationSubjects(client: unknown, rows: readonly Row[], todayFor: (workspaceId: string) => string): Promise<ReadonlySet<string>> {
+const text = (value: unknown) => (typeof value === "string" && value ? value : null);
+
+/** `fundingAwardObligationStanding` for an award row as the database returns it. */
+export function awardObligationStanding(award: Row, now: Date) {
+  return fundingAwardObligationStanding(
+    {
+      spendingStatus: text(award.spending_status),
+      closureBasis: text(award.closure_basis),
+      closedAt: text(award.closed_at),
+      obligationDueAt: text(award.obligation_due_at),
+    },
+    now
+  );
+}
+
+/** The date column each award reminder was about. */
+const AWARD_DATE_COLUMNS: Readonly<Record<string, string>> = {
+  award_obligation_due: "obligation_due_at",
+  award_expenditure_due: "expenditure_deadline_at",
+};
+
+/**
+ * The awards behind stored reminders as they stand now, and the reminders to
+ * leave out: an obligation already met, an award closed before its date, an
+ * award whose money is all spent, dates now kept by a reviewed award notice, or
+ * a date since moved or cleared. My Work leaves out the same awards.
+ */
+export async function loadAwardReminderFacts(
+  client: unknown,
+  rows: readonly Row[],
+  todayFor: (workspaceId: string) => string
+): Promise<{ byId: ReadonlyMap<string, Row>; obsoleteIds: ReadonlySet<string> }> {
   const db = client as FactClient;
-  const days = new Map(rows.map((row) => [row.subject_id, todayFor(String(row.workspace_id))]));
-  const awardIds = subjectIds(rows, ["award_obligation_due"], "funding_awards");
+  const awardIds = subjectIds(rows, Object.keys(AWARD_DATE_COLUMNS), "funding_awards");
   const milestoneIds = subjectIds(rows, ["milestone_due"], "project_milestones");
   const [awards, milestones] = await Promise.all([
     awardIds.length
       ? readRows(() =>
-          db.from("funding_awards").select("id, obligated_on, project_milestones(milestone_type, status, actual_date)").in("id", awardIds)
+          db.from("funding_awards").select("id, obligated_on, obligation_due_at, expenditure_deadline_at, spending_status, closure_basis, closed_at, current_handoff_revision_id, project_milestones(milestone_type, status, actual_date)").in("id", awardIds)
         )
       : [],
     milestoneIds.length
@@ -55,15 +85,30 @@ export async function loadMetObligationSubjects(client: unknown, rows: readonly 
         )
       : [],
   ]);
-  return new Set([
-    ...awards.filter((row) => awardRowObligationMet(row, days.get(row.id))).map((row) => `award_obligation_due:${row.id}`),
-    ...milestones
-      .filter((row) => row.milestone_type === "obligation" && (
-        milestoneObligationMetOn(row, days.get(row.id)) ||
-        (row.status === CLOSED_MILESTONE_STATUS && typeof row.actual_date === "string" && row.actual_date <= (days.get(row.id) ?? ""))
-      ))
-      .map((row) => `milestone_due:${row.id}`),
-  ]);
+  const byId = new Map(awards.map((award) => [String(award.id), award]));
+  const milestoneById = new Map(milestones.map((milestone) => [String(milestone.id), milestone]));
+  const isObsolete = (row: Row): boolean => {
+    const today = todayFor(String(row.workspace_id));
+    const milestone = row.kind === "milestone_due" ? milestoneById.get(String(row.subject_id)) : undefined;
+    if (milestone) {
+      return milestone.milestone_type === "obligation" && Boolean(
+        milestoneObligationMetOn(milestone, today) ||
+        (milestone.status === CLOSED_MILESTONE_STATUS && typeof milestone.actual_date === "string" && milestone.actual_date <= today)
+      );
+    }
+    const dateColumn = AWARD_DATE_COLUMNS[String(row.kind)];
+    const award = dateColumn ? byId.get(String(row.subject_id)) : undefined;
+    if (!award) return false;
+    if (award.current_handoff_revision_id) return true;
+    if (row.kind === "award_expenditure_due" && award.spending_status === FUNDING_AWARD_CLOSED_SPENDING_STATUS) return true;
+    if (row.kind === "award_obligation_due" && (
+      awardRowObligationMet(award, today) || awardObligationStanding(award, new Date()).state === "closed_before_deadline"
+    )) return true;
+    // An award reminder is stored under the UTC day of the date it was about.
+    const date = award[dateColumn];
+    return date !== undefined && calendarDayOf(text(date), "UTC") !== row.due_on;
+  };
+  return { byId, obsoleteIds: new Set(rows.filter(isObsolete).map((row) => String(row.id))) };
 }
 
 /**

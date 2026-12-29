@@ -55,6 +55,7 @@ export type CloseableFundingAward = {
   latest_handoff_revision_id?: string|null; current_handoff_revision_id?:string|null; currency_code?:string|null;
   awarded_amount: number | string | null;
   spending_status: string | null;
+  updated_at?: string;
   /** Selected by `CLOSEABLE_FUNDING_AWARD_COLUMNS`; other readers may not ask for it. */
   match_amount?: number | string | null;
   obligation_due_at?: string | null;

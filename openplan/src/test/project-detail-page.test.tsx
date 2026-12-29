@@ -1900,7 +1900,7 @@ describe("ProjectDetailPage", () => {
         }
       }
       expect(buildProjectControlsSummaryMock).toHaveBeenCalledWith(expect.anything(), expect.anything(), expect.anything(),
-        expect.objectContaining({ attentionCount: 2, refreshRecommendedCount: 0 }), expect.anything(), "UTC");
+        expect.objectContaining({ attentionCount: 2, refreshRecommendedCount: 0 }), expect.anything(), null);
     });
 
     it("reviews an older unassessed report before a newer current report", async () => {

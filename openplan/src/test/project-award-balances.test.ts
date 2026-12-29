@@ -241,10 +241,9 @@ describe("a grant with a recorded award is not also counted as likely money", ()
       remainingFundingGap: 500_000, unfundedAfterLikelyAmount: 500_000,
       pursuedOpportunityCount: 0, pipelineStatus: "partially_covered", pipelineLabel: "Gap remains",
     });
-    // The snapshot's count is the decision, as printed in report packets: the call is
-    // still decided "pursue". Its money moves to committed, so it is not likely money.
+    // A report prints this count beside the dollars, so it leaves the won call out too.
     expect(buildProjectFundingSnapshot({ profile: need, awards: [award], opportunities: [pursued] }))
-      .toMatchObject({ likelyFundingAmount: 0, unfundedAfterLikelyAmount: 500_000, pursuedOpportunityCount: 1 });
+      .toMatchObject({ likelyFundingAmount: 0, unfundedAfterLikelyAmount: 500_000, pursuedOpportunityCount: 0 });
     expect(sumLikelyFunding([pursued], [award]).amount).toBe(0);
   });
 

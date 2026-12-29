@@ -177,20 +177,20 @@ describe("/my-work page wiring", () => {
     workspaceRow = { time_zone: "America/Los_Angeles", home_country_code: "US" };
     const pacific = await renderPage();
     expect(workspaceReads).toEqual([{ columns: "time_zone, home_country_code", id: WORKSPACE_ID }]);
-    expect(loadMyWorkMock.mock.calls[0][1]).toMatchObject({ timeZone: "America/Los_Angeles" });
+    expect(loadMyWorkMock.mock.calls[0][1]).toMatchObject({ calendar: { timeZone: "America/Los_Angeles", source: "workspace_setting" } });
     expect(pacific.props.timeZone).toBe("America/Los_Angeles");
 
     loadMyWorkMock.mockClear();
     workspaceRow = { time_zone: "Asia/Tokyo", home_country_code: "JP" };
     const tokyo = await renderPage();
-    expect(loadMyWorkMock.mock.calls[0][1]).toMatchObject({ timeZone: "Asia/Tokyo" });
+    expect(loadMyWorkMock.mock.calls[0][1]).toMatchObject({ calendar: { timeZone: "Asia/Tokyo" } });
     expect(tokyo.props.timeZone).toBe("Asia/Tokyo");
 
     // A failed read is UTC, as before the workspace had a zone.
     loadMyWorkMock.mockClear();
     workspaceRow = null;
     const unread = await renderPage();
-    expect(loadMyWorkMock.mock.calls[0][1]).toMatchObject({ timeZone: "UTC" });
+    expect(loadMyWorkMock.mock.calls[0][1]).toMatchObject({ calendar: { timeZone: "UTC", source: "utc_fallback" } });
     expect(unread.props.timeZone).toBe("UTC");
     expect(unread.props.calendarNotice).toContain("workspace calendar is unavailable");
     expect(pacific.props.calendarNotice).toBeNull();

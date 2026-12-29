@@ -161,8 +161,8 @@ beforeEach(() => {
         percent_complete: null,
       },
     ],
-    project_milestones: [],
-    project_submittals: [],
+    active_project_milestones: [],
+    active_project_submittals: [],
     project_spend_entries: [
       { project_id: P1, deliverable_id: "d1", amount: "25000.00" },
     ],
@@ -230,7 +230,7 @@ describe("a planner reaches deadlines and budgets on /projects", () => {
   });
 
   it("says a lane could not be read instead of rendering zeros over it", async () => {
-    tableErrors.project_submittals = "permission denied for table project_submittals";
+    tableErrors.active_project_submittals = "permission denied for table active_project_submittals";
     await renderPage();
     // The table is still on screen — a failed lane must not remove it — and it
     // shows no overdue chip, because "0 overdue" over an unreadable lane is the

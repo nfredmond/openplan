@@ -1,5 +1,6 @@
 import { submittalAwardTitle } from "@/lib/projects/submittal-award";
 import {
+  WITHDRAWN_LABEL,
   fmtCurrency,
   recordCodeLabel,
   toneForDecision,
@@ -96,8 +97,8 @@ export function buildProjectTimelineItems({
       title: item.title,
       description: item.summary || item.notes || "Milestone added to project.",
       at: item.actual_date || item.target_date || item.created_at,
-      badge: `Milestone · ${recordCodeLabel(item.status)}`,
-      tone: toneForMilestoneStatus(item.status),
+      badge: `Milestone · ${item.withdrawn ? WITHDRAWN_LABEL : recordCodeLabel(item.status)}`,
+      tone: item.withdrawn ? "neutral" : toneForMilestoneStatus(item.status),
     })),
     ...submittals.slice(0, DATED_LANE_WINDOW).map((item) => ({
       id: `submittal-${item.id}`,
@@ -108,8 +109,8 @@ export function buildProjectTimelineItems({
         `${recordCodeLabel(item.submittal_type)}${item.agency_label ? ` · ${item.agency_label}` : ""}${item.funding_award_id ? ` · Award ${submittalAwardTitle(item)}` : ""}`,
       at: item.submitted_at || item.due_date || item.created_at,
       dayOnly: Boolean(item.submitted_at),
-      badge: `Submittal · ${recordCodeLabel(item.status)}`,
-      tone: toneForSubmittalStatus(item.status),
+      badge: `Submittal · ${item.withdrawn ? WITHDRAWN_LABEL : recordCodeLabel(item.status)}`,
+      tone: item.withdrawn ? "neutral" : toneForSubmittalStatus(item.status),
     })),
     ...projectInvoices.slice(0, LANE_WINDOW).map((item) => ({
       id: `invoice-${item.id}`,

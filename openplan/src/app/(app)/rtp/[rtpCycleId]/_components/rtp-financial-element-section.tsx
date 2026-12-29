@@ -128,7 +128,10 @@ export function RtpFinancialElementSection({
       <div className="space-y-4">
         <div className="rounded-[0.5rem] border border-border/60 bg-muted/20 px-4 py-3">
           <div className="flex flex-wrap items-center gap-2">
-            <StatusBadge tone={rtpFiscalVerdictTone(constraint)}>
+            <StatusBadge
+              tone={rtpFiscalVerdictTone(constraint)}
+              className="shrink whitespace-normal [overflow-wrap:anywhere]"
+            >
               {rtpFiscalVerdictLabel(constraint)}
             </StatusBadge>
             <span className="text-xs text-muted-foreground">

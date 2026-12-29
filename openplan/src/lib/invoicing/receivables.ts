@@ -25,7 +25,8 @@ import {
   type ExactMoneyAmount,
 } from "@/lib/money/optional-amount";
 import { currencyMix, type CurrencyMix } from "@/lib/money/currency-mix";
-import { calendarDayOf, todayIn, UTC_TIME_ZONE } from "@/lib/time/workspace-calendar";
+import type { WorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { isDeadlinePast } from "@/lib/work/deadlines";
 
 export const CLIENT_INVOICE_STATUSES = ["draft", "sent", "paid", "void"] as const;
 
@@ -191,47 +192,14 @@ export function isReceivableOutstanding(status: string | null | undefined): bool
   return status === "sent";
 }
 
-/**
- * Overdue begins the day AFTER the due date — an invoice due today is not yet
- * overdue. The aging table in contracts/cash-position.tsx draws the same line.
- *
- * `timeZone` is the workspace's IANA zone (`loadWorkspaceCalendar`); "today"
- * is the date there. Without it the day is the UTC day, which turns over at
- * 5 p.m. Pacific.
- */
+/** Sent, unpaid and past its due date, by the shared {@link isDeadlinePast} rule: due today is not overdue. */
 export function isReceivableOverdue(
   status: string | null | undefined,
   dueDate: string | null | undefined,
-  nowInput: Date | string = new Date(),
-  timeZone: string = UTC_TIME_ZONE
+  now: Date,
+  calendar: WorkspaceCalendar | null
 ): boolean {
-  if (!isReceivableOutstanding(status) || !dueDate) {
-    return false;
-  }
-
-  const now = nowInput instanceof Date ? nowInput : new Date(nowInput);
-  const days = daysPastDue(dueDate, now, timeZone);
-  return days !== null && days >= 1;
-}
-
-const DAY_MS = 24 * 60 * 60 * 1000;
-
-/**
- * Whole calendar days from the due date to today in `timeZone`; 0 on the due
- * date itself. A due date stored as an instant counts as the day it falls on
- * in that zone. Null when the due date cannot be read as a day.
- */
-function daysPastDue(dueDate: string, now: Date, timeZone: string): number | null {
-  const dueDay = calendarDayOf(dueDate, timeZone);
-  if (!dueDay) {
-    return null;
-  }
-  // Both are YYYY-MM-DD, read as midnight UTC, so the difference is whole days.
-  const dueAt = new Date(dueDay).getTime();
-  if (Number.isNaN(dueAt)) {
-    return null;
-  }
-  return Math.round((new Date(todayIn(timeZone, now)).getTime() - dueAt) / DAY_MS);
+  return isReceivableOutstanding(status) && isDeadlinePast(dueDate, now, calendar);
 }
 
 // Older arithmetic callers supply only figures with no currency field. A projected
@@ -243,8 +211,8 @@ function amountsComparable(invoices: ClientInvoiceRecordLike[]) {
 
 export function summarizeReceivables(
   invoices: ClientInvoiceRecordLike[] | null | undefined,
-  nowInput: Date | string = new Date(),
-  timeZone: string = UTC_TIME_ZONE
+  nowInput: Date | string,
+  calendar: WorkspaceCalendar | null
 ): ClientInvoiceReceivableSummary {
   const now = nowInput instanceof Date ? nowInput : new Date(nowInput);
 
@@ -278,7 +246,7 @@ export function summarizeReceivables(
         if (summary.outstandingAmount !== null) summary.outstandingAmount = roundCurrency(summary.outstandingAmount + amount);
       }
 
-      if (isReceivableOverdue(status, record.due_date, now, timeZone)) {
+      if (isReceivableOverdue(status, record.due_date, now, calendar)) {
         summary.overdueCount += 1;
         if (summary.overdueAmount !== null) summary.overdueAmount = roundCurrency(summary.overdueAmount + amount);
       }

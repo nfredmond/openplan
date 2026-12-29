@@ -14,6 +14,7 @@ import type {
   MeasureReserveRead,
 } from "@/lib/measures/receipts";
 import { formatMoney } from "@/lib/money/format";
+import { joinList } from "@/lib/text/words";
 
 /**
  * THE OVERSIGHT RECORD — what a resident and a citizens' oversight committee
@@ -235,13 +236,6 @@ export function formatOversightSpan(start: string | null, end: string | null): s
   if (from) return `${from} onwards`;
   if (to) return `up to ${to}`;
   return null;
-}
-
-/** English list: "A", "A and B", "A, B and C". */
-function joinList(items: readonly string[]): string {
-  if (items.length === 0) return "";
-  if (items.length === 1) return items[0];
-  return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
 }
 
 function plural(count: number, one: string, many: string): string {

@@ -9,7 +9,8 @@ import type { PacketGeographyCorridor } from "@/lib/reports/geography-figure";
 import { renderReportPdf } from "@/lib/reports/pdf";
 import { readEveryPageAsResult } from "@/lib/supabase/paged-read";
 import { createClient } from "@/lib/supabase/server";
-import { loadWorkspaceCalendar, verifiedCalendar, todayIn } from "@/lib/time/workspace-calendar";
+import { loadWorkspaceCalendar, verifiedCalendar } from "@/lib/time/workspace-calendar";
+import { earliestOpenDay } from "@/lib/work/deadlines";
 
 export const runtime = "nodejs";
 
@@ -140,14 +141,14 @@ export async function GET(request: NextRequest, context: { params: Promise<{ pro
     }>;
     const corridors = corridorRows.slice(0, CORRIDOR_LIMIT);
 
-    // Due today or later on the workspace calendar, and not finished.
-    const today = todayIn(calendar.timeZone, generatedAt);
+    // Not finished and not overdue, by the rule every screen uses.
+    const openFrom = earliestOpenDay(generatedAt, calendar);
     const deliverableRead = await supabase
       .from("project_deliverables")
       .select("id, title, due_date", { count: "exact" })
       .eq("project_id", scope.projectId)
       .neq("status", "complete")
-      .gte("due_date", today)
+      .gte("due_date", openFrom)
       .order("due_date", { ascending: true })
       .order("id", { ascending: true })
       .limit(FACT_SHEET_UPCOMING_LIMIT);
@@ -156,15 +157,16 @@ export async function GET(request: NextRequest, context: { params: Promise<{ pro
     }
     const deliverables = (deliverableRead.data ?? []) as Array<{ title: string; due_date: string }>;
     // Read in full, because an obligation already met on its award is finished
-    // whatever the milestone says, and only the row can tell.
+    // whatever the milestone says, and only the row can tell. The active view
+    // leaves out milestones an award's current terms no longer hold.
     const milestoneRead = await readEveryPageAsResult<{ title: string; target_date: string }>(
       (from, to) =>
         supabase
-          .from("project_milestones")
+          .from("active_project_milestones")
           .select("id, title, target_date, milestone_type, funding_awards(obligated_on)")
           .eq("project_id", scope.projectId)
           .neq("status", "complete")
-          .gte("target_date", today)
+          .gte("target_date", openFrom)
           .order("target_date", { ascending: true })
           .order("id", { ascending: true })
           .range(from, to),

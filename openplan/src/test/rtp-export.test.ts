@@ -1,6 +1,6 @@
 import { buildPortfolioFundingSnapshot } from "@/lib/projects/funding";
 import { describe, expect, it } from "vitest";
-import { buildRtpExportHtml, normalizeRtpLinkedProjects } from "@/lib/rtp/export";
+import { buildRtpExportHtml, DEFAULT_RTP_EXPORT_SECTION_KEYS, normalizeRtpLinkedProjects } from "@/lib/rtp/export";
 
 import { buildRtpFiscalConstraint } from "@/lib/rtp/fiscal-constraint";
 import { resolveRtpPriorityCriteria } from "@/lib/rtp/priority-frameworks";
@@ -596,6 +596,29 @@ describe("the document a board reads", () => {
     expect(html).not.toContain(".00");
   });
 
+  it.each([
+    ["the whole plan", undefined],
+    ["a packet in its own order, with no appendix", ["project_lists", "cycle_overview", "comment_response"]],
+  ])("lists the sections of %s exactly as it prints them", (_name, sectionKeys) => {
+    const doc = new DOMParser().parseFromString(render(sectionKeys ? { sectionKeys } : {}), "text/html");
+    const printed = [...doc.querySelectorAll("h2.section-title")].map((heading) => heading.textContent);
+    const listed = [...doc.querySelectorAll("p")].find((p) => p.textContent?.startsWith("Sections:"))!;
+    expect(listed.textContent).toBe(`Sections: ${printed.join(" · ")}`);
+    expect(printed).toContain("Traffic modeling");
+    expect(printed).toHaveLength(sectionKeys ? sectionKeys.length + 1 : DEFAULT_RTP_EXPORT_SECTION_KEYS.length + 1);
+    for (const heading of doc.querySelectorAll("h2.section-title")) {
+      expect(heading.nextElementSibling, `${heading.textContent} prints nothing`).toBeTruthy();
+    }
+    expect(doc.body.textContent).not.toContain("undefined");
+  });
+
+  it("keeps a printed project card whole, and lets a chapter run over pages", () => {
+    const html = render();
+    expect(html).toContain(".card, li { break-inside: avoid; }");
+    expect(html).toContain(".card.chapter { break-inside: auto; }");
+    expect(html).toContain(".section-title + p, .card > h3 + p { break-after: avoid; }");
+  });
+
   it("lists periods in order, projects with no period last, and candidates after the plan's own lists", () => {
     const html = render();
     const headings = [...html.matchAll(/<h3>([^<]*·[^<]*)<\/h3>/g)].map((match) => match[1]);
@@ -648,6 +671,8 @@ describe("the document a board reads", () => {
     expect(html).toMatch(/<div class="financial-table-wrap" role="region" aria-label="[^"]+" tabindex="0"><table class="financial-table">/);
     expect(html).toContain('Near term <span class="period-years">(2027–2030)</span>');
     expect(html).toMatch(/\.financial-table-wrap \{ overflow-x: auto/);
+    // Until the page reaches its full width, as on paper, each period is a block of labeled amounts.
+    expect(html).toContain("@media print, (max-width: 1040px)");
     // Without a floor the money columns take the width and the labels break
     // one or two letters to a line.
     expect(html).toMatch(/td:first-child \{ min-width: 8\.5em/);

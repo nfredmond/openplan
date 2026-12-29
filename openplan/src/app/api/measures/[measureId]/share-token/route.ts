@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { replacePublicShareToken } from "@/lib/api/public-share-token";
+import { readAssistantExecutionSource } from "@/lib/assistant/action-approval-server";
 import { authorizeMeasureWrite } from "@/lib/measures/write-authorization";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { createClient } from "@/lib/supabase/server";
@@ -21,6 +22,14 @@ export async function POST(request: NextRequest, context: { params: Promise<{ me
     const routeParams = paramsSchema.safeParse(await context.params);
     if (!routeParams.success) {
       return NextResponse.json({ error: "Invalid measure id" }, { status: 400 });
+    }
+
+    if (readAssistantExecutionSource(request) !== "manual") {
+      audit.warn("planner_agent_execution_refused", { measureId: routeParams.data.measureId });
+      return NextResponse.json(
+        { error: "Replacing a public link is not a registered Planner Agent action. Replace it on the measure's page." },
+        { status: 403 }
+      );
     }
 
     const supabase = await createClient();

@@ -1,5 +1,6 @@
 import { withAwardObligation } from "@/lib/projects/award-obligation";
 import { formatWorkspaceRecordTime, loadWorkspaceCalendar, verifiedCalendar } from "@/lib/time/workspace-calendar";
+import { isInvoiceOverdue } from "@/lib/work/deadlines";
 import { InvoiceRegisterAmounts } from "@/components/invoicing/invoice-register-amounts";
 import Link from "next/link";
 import { InvoiceTriageLinkCopy } from "@/components/invoicing/invoice-triage-link-copy";
@@ -45,7 +46,6 @@ import {
   describeAwardSubstantiation,
   formatCurrency,
   insetClass,
-  isInvoiceOverdue,
   looksLikePendingSchema,
   normalizeFocusedInvoiceId,
   normalizeInvoiceLinkageFilter,
@@ -273,8 +273,9 @@ export async function ReimbursementLane({
         submittals: awardSubmittalsResult.data ?? [],
       })
     : new Map<string, FundingAwardSubstantiationSummary>();
-  const invoiceSummary = summarizeBillingInvoiceRecords(invoiceRecords);
-  const invoiceLinkageSummary = summarizeBillingInvoiceLinkage(invoiceRecords);
+  const now = new Date();
+  const invoiceSummary = summarizeBillingInvoiceRecords(invoiceRecords, now, calendar);
+  const invoiceLinkageSummary = summarizeBillingInvoiceLinkage(invoiceRecords, now, calendar);
   // Only ordinary dollar requests can be totaled without an award to verify their terms.
   const unlinkedAmount = (amount: number) => Number.isFinite(amount)
     ? formatCurrency(amount)
@@ -306,14 +307,17 @@ export async function ReimbursementLane({
   const registerScopedInvoiceRecords = activeProjectFilterId
     ? invoiceRecords.filter((invoice) => invoice.project_id === activeProjectFilterId)
     : invoiceRecords;
-  const registerScopedInvoiceSummary = summarizeBillingInvoiceRecords(registerScopedInvoiceRecords);
-  const registerScopedLinkageSummary = summarizeBillingInvoiceLinkage(registerScopedInvoiceRecords);
+  const registerScopedInvoiceSummary = summarizeBillingInvoiceRecords(registerScopedInvoiceRecords, now, calendar);
+  const registerScopedLinkageSummary = summarizeBillingInvoiceLinkage(registerScopedInvoiceRecords, now, calendar);
   const linkageFilteredInvoiceRecords = filterBillingInvoiceRecordsByLinkage(registerScopedInvoiceRecords, linkageFilter);
-  const filteredInvoiceRecords = filterBillingInvoiceRecordsByOverdueStatus(linkageFilteredInvoiceRecords, overdueFilter);
-  const linkageScopedInvoiceSummary = summarizeBillingInvoiceRecords(linkageFilteredInvoiceRecords);
+  const filteredInvoiceRecords = filterBillingInvoiceRecordsByOverdueStatus(linkageFilteredInvoiceRecords, overdueFilter, calendar, now);
+  const linkageScopedInvoiceSummary = summarizeBillingInvoiceRecords(linkageFilteredInvoiceRecords, now, calendar);
   const invoicePriorityQueue = buildBillingInvoicePriorityQueue(registerScopedInvoiceRecords, {
+    calendar,
+    now,
     limit: 3,
-    classifyRecord: (record, records, now) => classifyBillingInvoiceAwardSuggestion(record, records, workspaceFundingAwards, now),
+    classifyRecord: (record, records) =>
+      classifyBillingInvoiceAwardSuggestion(record, records, workspaceFundingAwards, now, calendar),
   });
   const exactRelinkCandidateCount = registerScopedInvoiceRecords.filter((invoice) =>
     Boolean(resolveExactBillingInvoiceAwardMatch(invoice, registerScopedInvoiceRecords, workspaceFundingAwards))
@@ -665,7 +669,7 @@ export async function ReimbursementLane({
         ) : (
           <ul className="mt-4 space-y-3">
             {filteredInvoiceRecords.map((invoice) => {
-              const riskState = billingRowRiskState(invoice);
+              const riskState = billingRowRiskState(invoice, calendar);
               const isFocusedRow = activeFocusedInvoiceId === invoice.id;
               const isJustRelinkedRow = activeRelinkedInvoiceId === invoice.id;
               const exactMatchFundingAward = resolveExactBillingInvoiceAwardMatch(invoice, registerScopedInvoiceRecords, workspaceFundingAwards);
@@ -692,7 +696,7 @@ export async function ReimbursementLane({
                     workspaceId,
                     invoiceId: invoice.id,
                     linkage: invoice.funding_award_id ? "linked" : "unlinked",
-                    overdue: isInvoiceOverdue(invoice.status, invoice.due_date) ? "overdue" : "all",
+                    overdue: isInvoiceOverdue(invoice.status, invoice.due_date, now, calendar) ? "overdue" : "all",
                     projectId: invoice.project_id,
                   })
                 : null;

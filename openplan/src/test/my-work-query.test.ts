@@ -35,6 +35,7 @@ import {
   WS_A,
   WS_B,
 } from "./helpers/fake-my-work-tables";
+import { NO_ZONE } from "./helpers/workspace-calendar";
 
 /**
  * The personal work queue's reader, over a fake that MODELS POSTGREST'S JOIN
@@ -449,7 +450,7 @@ describe("my work — a read that failed is not an empty queue", () => {
       userId: ME,
       roster: ROSTER,
       now: NOW,
-      timeZone: "UTC",
+      calendar: NO_ZONE,
     });
 
     expect(result.items).toEqual([]);
@@ -648,7 +649,7 @@ describe("my work gate history paging", () => {
     const fake = createFakeSupabase(db, {}, intercept);
     const result = await loadMyWork(fake.client, {
       workspaceId: WS_A, userId: ME, roster: ROSTER, now: NOW,
-      timeZone: "UTC", limitPerSource,
+      calendar: NO_ZONE, limitPerSource,
     });
     return { ...fake, result, holds: result.items.filter((item) => item.sourceId === "stage_gate_holds") };
   }
