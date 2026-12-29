@@ -1118,6 +1118,11 @@ function SectionDetailView({
   // Closing the box hands the keyboard to the button that is there now: the one
   // that opened it, or Reopen for review once the section is final.
   const finalBox = useInlineFormFocus<HTMLButtonElement, HTMLDivElement>(showEditedFinal && section.status !== "final");
+  const reopenButton = finalBox.triggerRef;
+  // Saving a draft unedited opens no box, and its button is gone once the section is final.
+  useEffect(() => {
+    if (savedAsFinal && section.status === "final" && document.activeElement === document.body) reopenButton.current?.focus();
+  }, [savedAsFinal, section.status, reopenButton]);
   // Approved text comes before the stored draft: a reopened section starts
   // from the words that were approved. Typed text comes before both.
   const savedFinalText = section.final_markdown ?? null;

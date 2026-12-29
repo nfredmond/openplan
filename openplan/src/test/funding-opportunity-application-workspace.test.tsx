@@ -750,6 +750,19 @@ describe("the edited final text of a section", () => {
     expect(screen.getByRole("button", { name: /Reopen for review/ })).toHaveFocus();
   });
 
+  it("goes to Reopen for review once a draft is finalized unedited", async () => {
+    await openWorkspace(applicationPayload({ latestDraftsBySectionId: { [SECTION_ID]: draft } }));
+    await openSection();
+    fetchMock.mockImplementation(async () =>
+      jsonResponse(200, { section: sectionRow({ status: "final", final_markdown: "AI" }) })
+    );
+    const finalize = screen.getByRole("button", { name: "Finalize AI draft unedited" });
+    finalize.focus();
+    fireEvent.click(finalize);
+    expect(await screen.findByText("Saved as final.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Reopen for review/ })).toHaveFocus();
+  });
+
   it("uses the stored draft over approved text only when asked, and then names that draft", async () => {
     await openWorkspace(
       applicationPayload({
