@@ -55,7 +55,7 @@ const authGetUserMock = vi.fn();
 const loadCurrentWorkspaceMembershipMock = vi.fn();
 
 const rtpCyclesOrderMock = vi.fn();
-const rtpCyclesEqMock = vi.fn(() => ({ order: rtpCyclesOrderMock }));
+const rtpCyclesEqMock = vi.fn(paged(rtpCyclesOrderMock));
 const rtpCyclesSelectMock = vi.fn(() => ({ eq: rtpCyclesEqMock }));
 
 const projectRtpLinksInMock = vi.fn();

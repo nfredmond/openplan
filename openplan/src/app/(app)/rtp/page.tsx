@@ -40,7 +40,7 @@ import { moduleMetadata } from "@/lib/ui/page-title";
 import { countPlanCopiedText, groupByProject, readPlanFunding, readPlanProjectLinks } from "@/lib/rtp/plan-reads";
 import { PUBLIC_COMMENT_CAMPAIGN_COLUMNS, type CampaignRow } from "@/lib/engagement/public-comment-link";
 import { planReviewNow } from "@/lib/rtp/catalog";
-import { readEveryPageByIds } from "@/lib/supabase/paged-read";
+import { readEveryPageAsResult, readEveryPageByIds } from "@/lib/supabase/paged-read";
 
 export const metadata = moduleMetadata("Regional plan (RTP)");
 
@@ -155,13 +155,21 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
     // filter-free version merged every workspace's cycles into one registry
     // (2026-08-04: caught by the scoping guard after a hand review had
     // wrongly marked this page scoped, citing the NEIGHBORING query's .eq).
-    supabase
-      .from("rtp_cycles")
-      .select(
-        "id, workspace_id, title, status, geography_label, horizon_start_year, horizon_end_year, adoption_target_date, public_review_open_at, public_review_close_at, summary, created_at, updated_at"
-      )
-      .eq("workspace_id", membership.workspace_id)
-      .order("updated_at", { ascending: false }),
+    readEveryPageAsResult<RtpCycleRow>(
+      (from, to) =>
+        supabase
+          .from("rtp_cycles")
+          .select(
+            "id, workspace_id, title, status, geography_label, horizon_start_year, horizon_end_year, adoption_target_date, public_review_open_at, public_review_close_at, summary, created_at, updated_at",
+            { count: "exact" }
+          )
+          .eq("workspace_id", membership.workspace_id)
+          .order("updated_at", { ascending: false })
+          .order("id", { ascending: true })
+          .range(from, to),
+      "this workspace's plans could not all be read",
+      { exactCount: true }
+    ),
     supabase
       .from("modeling_claim_decisions")
       .select("county_run_id")
@@ -180,12 +188,12 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
   // truer thing to say), then collect and disclose what is left.
   const reads = new ReadFailureLog();
   const rtpCyclesReadFailed = classifyRead(reads, "the RTP cycles in this workspace", rtpCyclesResult) === "failed";
-  const rtpCyclesData = rtpCyclesResult.error ? [] : (rtpCyclesResult.data ?? []);
+  const plans = rtpCyclesResult.data ?? [];
   classifyRead(reads, "the default modeling run for this workspace", defaultModelingClaimResult);
   const defaultModelingCountyRunId = defaultModelingClaimResult.error
     ? null
     : (((defaultModelingClaimResult.data ?? []) as ModelingClaimDecisionDefaultRow[])[0]?.county_run_id ?? null);
-  const rtpCycleIds = ((rtpCyclesData ?? []) as RtpCycleRow[]).map((cycle) => cycle.id);
+  const rtpCycleIds = plans.map((cycle) => cycle.id);
   const [projectRtpLinksResult, packetReportsResult, copiedTextResult, campaignRead] = await Promise.all([
     readPlanProjectLinks<ProjectRtpLinkRow>(supabase, rtpCycleIds, "id, project_id, rtp_cycle_id, portfolio_role"),
     readEveryPageByIds<RtpPacketReportRow>(
@@ -205,7 +213,7 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
     // how many are waiting, never what any of them say.
     countPlanCopiedText(supabase, rtpCycleIds),
     readEveryPageByIds<CampaignRow>(
-      (rtpCyclesData as RtpCycleRow[]).filter((plan) => plan.status === "public_review").map((plan) => plan.id),
+      plans.filter((plan) => plan.status === "public_review").map((plan) => plan.id),
       (ids, from, to) => supabase.from("engagement_campaigns").select(PUBLIC_COMMENT_CAMPAIGN_COLUMNS)
         .in("rtp_cycle_id", ids).eq("workspace_id", membership.workspace_id).order("id").range(from, to),
       "The campaigns for these plans could not all be read."
@@ -347,7 +355,7 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
   classifyRead(reads, "the plan records those packets are compared with", { error: packetLoad.failures[0] });
   const packetById = new Map(packetLoad.entries.map((entry) => [entry.reportId, entry]));
 
-  const allCycles = ((rtpCyclesData ?? []) as RtpCycleRow[])
+  const allCycles = plans
     .map((cycle) => {
       const campaigns = campaignsByPlan.get(cycle.id) ?? [];
       const cycleLinks = linksByCycleId.get(cycle.id) ?? [];
@@ -468,7 +476,7 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
           }
           description={`${
             rtpCyclesReadFailed
-              ? "No cycle is listed below because the query failed, not because this workspace has none. "
+              ? "No plan is listed below because the whole list could not be read, not because this workspace has none. "
               : ""
           }This registry could not read ${listFailedReadLabels(reads)}. The summary counts and dollar totals below are computed only from what did load, so a zero or an empty list there is not a finding about this workspace. Do not create a cycle, a link, or an invoice on the strength of this page until this notice clears. Reload the page to try again.`}
           detail={
