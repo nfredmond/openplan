@@ -19,8 +19,8 @@
  * null decision_state.
  */
 
-import { calendarDayOf, isTimestampPast } from "@/lib/time/workspace-calendar";
-import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
+import { calendarDayOf, isTimestampPast, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { formatWorkDeadlineDate, isDeadlinePast } from "@/lib/work/deadlines";
 
 export const FUNDING_CLOSING_SOON_WINDOW_DAYS = 14;
 const FUNDING_CLOSING_SOON_WINDOW_MS = FUNDING_CLOSING_SOON_WINDOW_DAYS * 86400000;
@@ -186,11 +186,12 @@ export const GRANT_DECISION_LABEL = "Grant decision";
 export function fundingClosingText(
   facts: FundingOpportunityDeadlineFacts,
   now: Date,
-  timeZone: string
+  timeZone: string,
+  calendar: WorkspaceCalendar | null = null
 ): string | null {
   const closing = fundingClosing(facts.closesAt);
   if (!closing || !isPendingFundingDecision(facts)) return null;
-  return `Call ${isTimestampPast(closing, now) ? "closed" : "closes"} ${formatWorkDeadlineDate(closing, timeZone)}`;
+  return `Call ${isDeadlinePast(closing, now, calendar) ? "closed" : "closes"} ${formatWorkDeadlineDate(closing, timeZone)}`;
 }
 
 /**

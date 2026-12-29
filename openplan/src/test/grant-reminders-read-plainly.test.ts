@@ -143,6 +143,8 @@ describe("a grant entered after its deadline had passed", () => {
     const grants = [{ id: "grant", created_at: "2027-01-05T03:00:00Z" }];
     const entered = (at: string) => row("listed", notice("not recorded", at, `Recorded actor: ${ME}.`));
     expect((await inbox([entered("2027-01-04T23:59:59.000000Z")], { grants, zone: "Pacific/Honolulu" })).titles).toEqual(["listed"]);
+    const nextDay = [{ id: "grant", created_at: "2027-01-05T09:00:00Z" }];
+    expect((await inbox([entered("2027-01-04T23:59:59.000000Z")], { grants: nextDay, zone: "America/Los_Angeles" })).titles).toEqual([]);
     expect((await inbox([entered("2027-01-04T23:59:00.000000Z")], { grants, zone: "Pacific/Honolulu" })).titles).toEqual([]);
   });
 

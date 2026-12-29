@@ -3,7 +3,7 @@ import { FUNDING_AWARD_CLOSED_SPENDING_STATUS } from "@/lib/programs/catalog";
 import { listedAwardObligation, awardRowObligationMet, MILESTONE_AWARD_SELECT, milestoneDateEnded } from "@/lib/projects/award-obligation";
 import { SUBMITTAL_AWARD_SELECT } from "@/lib/projects/submittal-award";
 import { readEveryPageByIds } from "@/lib/supabase/paged-read";
-import { calendarDayOf, formatLongMoment, formatRecordedMoment, isTimestampPast, UTC_TIME_ZONE, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { calendarDayOf, formatLongMoment, formatRecordedMoment, UTC_TIME_ZONE, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { CLOSED_DELIVERABLE_STATUS, CLOSED_MILESTONE_STATUS, isDeadlinePast, isDraftInvoice, SETTLED_INVOICE_STATUSES, SUBMITTAL_STATUSES_NOT_OURS, validTimeZone } from "@/lib/work/deadlines";
 
 import { INSTANT, parseDeadlineChange } from "./deadline-change-notice";
@@ -166,9 +166,9 @@ export async function loadRecordReminderFacts(
  * Whether a deadline had already passed when its record was entered. Entering
  * last year's grants for the file is not a reason to remind anyone of them.
  */
-export function wasPastWhenEntered(deadline: string | null, enteredAt: string | null): boolean {
+export function wasPastWhenEntered(deadline: string | null, enteredAt: string | null, calendar: WorkspaceCalendar | null): boolean {
   if (!deadline || !enteredAt) return false;
-  return isTimestampPast(deadline, new Date(enteredAt));
+  return isDeadlinePast(deadline, new Date(enteredAt), calendar);
 }
 
 /**
@@ -241,6 +241,7 @@ export async function loadGrantReminderFacts(
         if (!grant) return false;
         const facts = fundingDeadlineFacts(grant);
         if (fundingAwardEndsWork(facts)) return true;
+        const calendar = calendarFor(String(row.workspace_id));
         if (row.kind === "grant_deadline_changed") {
           if (facts.opportunityStatus === "archived" || facts.decisionState === "skip" || facts.decisionState === "denied") return true;
           const change = parseDeadlineChange(String(row.body ?? ""));
@@ -254,12 +255,10 @@ export async function loadGrantReminderFacts(
           const current = grant[field];
           if (current === null && change.nextAt) return true;
           if (typeof current === "string" && (!change.nextAt || Date.parse(current) !== Date.parse(change.nextAt))) return true;
-          return Boolean(!change.previousAt && typeof grant.created_at === "string" && wasPastWhenEntered(closing ? fundingClosing(change.nextAt) : change.nextAt, grant.created_at));
+          return Boolean(!change.previousAt && typeof grant.created_at === "string" && wasPastWhenEntered(closing ? fundingClosing(change.nextAt) : change.nextAt, grant.created_at, calendar));
         }
         if (row.kind === "grant_decision_due" && facts.opportunityStatus && facts.decisionState && !isFundingDecisionOutstanding(facts)) return true;
         if (row.kind === "grant_decision_due" && dateMoved(row, grant.decision_due_at)) return true;
-        const calendar = calendarFor(String(row.workspace_id));
-        const timeZone = calendar?.timeZone ?? UTC_TIME_ZONE;
         if (row.kind === "grant_application_due") {
           if (facts.opportunityStatus && facts.decisionState && !isApplicationOutstanding(facts)) return true;
           if (grant.closes_at !== undefined && (!facts.closesAt || !isApplicationReminderFor(row, facts.closesAt, calendar))) return true;
@@ -269,9 +268,8 @@ export async function loadGrantReminderFacts(
         }
         const entered = grant.created_at;
         if (typeof entered !== "string") return false;
-        const enteredOn = calendarDayOf(entered, timeZone);
-        const dueOn = calendarDayOf(row.kind === "grant_decision_due" ? facts.decisionDueAt : fundingClosing(facts.closesAt), timeZone) ?? row.due_on;
-        return typeof dueOn === "string" && enteredOn !== null && dueOn < enteredOn;
+        const deadline = row.kind === "grant_decision_due" ? facts.decisionDueAt : fundingClosing(facts.closesAt);
+        return wasPastWhenEntered(deadline ?? text(row.due_on), entered, calendar);
       })
       .map((row) => String(row.id))
   );

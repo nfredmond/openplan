@@ -647,13 +647,14 @@ const submittalsSource: SweepSource = {
  * unread reminder keeps up with a closing that has passed or been changed. The
  * stored sentence is shown only when the grant cannot be read.
  */
-function grantDecisionReminder(row: Record<string, unknown>, now: Date, timeZone: string) {
+function grantDecisionReminder(row: Record<string, unknown>, now: Date, calendar: WorkspaceCalendar | null) {
+  const timeZone = zoneOf(calendar);
   const facts = fundingDeadlineFacts(row);
   const dueDay = calendarDayOf(facts.decisionDueAt, timeZone);
   if (!dueDay) return null;
   const isOverdue = isTimestampPast(facts.decisionDueAt, now);
   const agency = asString(row.agency_name);
-  const otherDate = fundingClosingText(facts, now, timeZone);
+  const otherDate = fundingClosingText(facts, now, timeZone, calendar);
   const sentence = deadlineSentence(
     agency ? `${GRANT_DECISION_LABEL} on the ${agency} opportunity` : GRANT_DECISION_LABEL,
     null,
@@ -704,8 +705,8 @@ const grantDecisionsSource: SweepSource = {
       const dueOn = workDeadlineDueOn(asString(row.decision_due_at));
       const recipient = asString(row.created_by);
       if (!workspaceId || !dueOn || !recipient) return [];
-      if (wasPastWhenEntered(asString(row.decision_due_at), asString(row.created_at))) return [];
-      const reminder = grantDecisionReminder(row, now, zoneOf(calendarFor(workspaceId)));
+      if (wasPastWhenEntered(asString(row.decision_due_at), asString(row.created_at), calendarFor(workspaceId))) return [];
+      const reminder = grantDecisionReminder(row, now, calendarFor(workspaceId));
       if (!reminder) return [];
       return [
         {
@@ -727,11 +728,12 @@ const grantDecisionsSource: SweepSource = {
  * What an application reminder says, on the workspace's calendar. Like `grantDecisionReminder`, the sweep
  * stores it and the inbox says it again from the call as it stands, so a new time on the same day is shown.
  */
-function grantApplicationReminder(row: Record<string, unknown>, now: Date, timeZone: string) {
+function grantApplicationReminder(row: Record<string, unknown>, now: Date, calendar: WorkspaceCalendar | null) {
+  const timeZone = zoneOf(calendar);
   const closesAt = fundingClosing(asString(row.closes_at));
   const dueDay = calendarDayOf(closesAt, timeZone);
   if (!closesAt || !dueDay) return null;
-  const isOverdue = isTimestampPast(closesAt, now);
+  const isOverdue = isDeadlinePast(closesAt, now, calendar);
   const closes = formatRecordedMoment(closesAt, timeZone) ?? dueDay;
   return {
     dueDay,
@@ -758,8 +760,8 @@ const grantApplicationsSource: SweepSource = {
     const dueOn = workDeadlineDueOn(asString(row.closes_at));
     const recipient = asString(row.created_by);
     if (!workspaceId || !dueOn || !recipient) return [];
-    if (wasPastWhenEntered(fundingClosing(asString(row.closes_at)), asString(row.created_at))) return [];
-    const reminder = grantApplicationReminder(row, now, zoneOf(calendarFor(workspaceId)));
+    if (wasPastWhenEntered(fundingClosing(asString(row.closes_at)), asString(row.created_at), calendarFor(workspaceId))) return [];
+    const reminder = grantApplicationReminder(row, now, calendarFor(workspaceId));
     if (!reminder) return [];
     return [{
       workspace_id: workspaceId,
@@ -2019,9 +2021,9 @@ export async function loadWorkNotifications(
       const kind = asString(row.kind);
       const timeZone = zoneOf(calendar);
       const said = grant && kind === "grant_decision_due"
-        ? grantDecisionReminder(grant, now, timeZone)
+        ? grantDecisionReminder(grant, now, calendar)
         : grant && kind === "grant_application_due"
-        ? grantApplicationReminder(grant, now, timeZone)
+        ? grantApplicationReminder(grant, now, calendar)
         : award && kind === "award_obligation_due"
           ? awardObligationReminder(award, now, timeZone)
           : award && kind === "award_expenditure_due"

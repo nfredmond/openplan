@@ -66,7 +66,7 @@ import {
   SETTLED_INVOICE_STATUSES,
   SUBMITTAL_STATUSES_NOT_OURS,
 } from "@/lib/work/deadlines";
-import { isTimestampPast, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import type { WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 import type { MyWorkBlockId, MyWorkItem, MyWorkSourceId } from "./types";
 import { recordCodeLabel } from "@/lib/projects/project-record-fields";
@@ -1199,7 +1199,7 @@ const grantDecisionsSource: MyWorkSource = {
         if (!isFundingDecisionOutstanding(facts)) return null as MyWorkItem | null;
         const project = embedded(row.projects);
         const overdue = isDeadlinePast(facts.decisionDueAt, now, calendar);
-        const closing = fundingClosingText(facts, now, timeZone);
+        const closing = fundingClosingText(facts, now, timeZone, calendar);
         return {
           sourceId: "grant_decisions",
           block: "workspace_deadlines",
@@ -1266,14 +1266,13 @@ const grantApplicationDueSource: MyWorkSource = {
     { kind: "eq", column: "decision_state", value: PURSUED_DECISION_STATE },
     { kind: "notIn", column: "opportunity_status", values: PURSUIT_ENDED_OPPORTUNITY_STATUSES },
   ],
-  toItems: (rows, { now, timeZone }) =>
+  toItems: (rows, { now, timeZone, calendar }) =>
     rows.filter((row) => !fundingAwardEndsWork(fundingDeadlineFacts(row))).map((row) => {
       const project = embedded(row.projects);
       const id = String(row.id);
       // A moment somebody entered, or the plain day of a listing with no time.
-      // That day is the funder's, so it is past once it has ended everywhere.
       const closesAt = fundingClosing(asString(row.closes_at));
-      const overdue = isTimestampPast(closesAt, now);
+      const overdue = isDeadlinePast(closesAt, now, calendar);
       const closes = formatWorkDeadlineDate(closesAt, timeZone);
       return {
         sourceId: "grant_application_due",
