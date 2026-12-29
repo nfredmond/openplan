@@ -57,6 +57,7 @@ const KIND_BY_SOURCE: Partial<Record<MyWorkSourceId, ComingUpKind>> = {
   deliverables: "deliverable",
   milestones: "milestone",
   submittals: "submittal",
+  returned_submittals: "submittal",
   land_use_plan_actions: "plan-action",
   land_use_plan_process: "plan-action",
   land_use_plan_review_closing: "plan-review",

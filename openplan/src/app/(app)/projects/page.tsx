@@ -558,6 +558,7 @@ export default async function ProjectsPage({
     })),
     inputs: portfolioInputs,
     now: new Date(),
+    timeZone,
   });
   const portfolioRowById = new Map(portfolioSummary.rows.map((row) => [row.id, row]));
   const listProjects = matchedProjects.flatMap((project) => {

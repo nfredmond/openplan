@@ -1,16 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { buildProjectControlsSummary } from "@/lib/projects/controls";
-import { SUBMITTAL_STATUSES_NOT_OURS, submittalHolder } from "@/lib/work/deadlines";
+import { SUBMITTAL_STATUSES_NOT_OURS, submittalDeadline, submittalHolder } from "@/lib/work/deadlines";
 
 /**
  * A submittal's due date is the day the packet must be sent. NOW is March 10;
  * the packet below was due ten days earlier.
  */
-function withSubmittal(status: string | null, extra: Array<Record<string, unknown>> = []) {
+function withSubmittal(status: string | null, extra: Array<Record<string, unknown>> = [], packet: Record<string, unknown> = {}) {
   return buildProjectControlsSummary(
     [{ id: "milestone-next", title: "Design review", status: "scheduled", target_date: "2026-03-20" }],
     [
-      { id: "packet", title: "Authorization packet", status, due_date: "2026-02-28", submittal_type: "authorization", agency_label: "the state office" },
+      { id: "packet", title: "Authorization packet", status, due_date: "2026-02-28", submittal_type: "authorization", agency_label: "the state office", ...packet },
       ...extra,
     ] as Parameters<typeof buildProjectControlsSummary>[1],
     [],
@@ -24,8 +24,21 @@ describe("who holds a submittal", () => {
     expect(["draft", "internal_review", "revise_and_resubmit"].map(submittalHolder)).toEqual(["ours", "ours", "returned"]);
     expect(submittalHolder("submitted")).toBe("reviewer");
     expect(submittalHolder("accepted")).toBe("closed");
-    // The deadline reads filter on exactly the statuses that are not ours.
-    expect([...SUBMITTAL_STATUSES_NOT_OURS].sort()).toEqual(["accepted", "revise_and_resubmit", "submitted"]);
+    // The deadline reads filter on exactly the statuses with nothing left to send.
+    expect([...SUBMITTAL_STATUSES_NOT_OURS].sort()).toEqual(["accepted", "submitted"]);
+  });
+
+  it("counts a returned packet's date only when it falls after the day it was sent, on the workspace calendar", () => {
+    const returned = { status: "revise_and_resubmit", due_date: "2026-03-02" };
+    // 8 p.m. March 1 in Los Angeles is already March 2 in UTC.
+    const submitted_at = "2026-03-02T04:00:00.000Z";
+    expect(submittalDeadline({ ...returned, submitted_at }, "America/Los_Angeles")).toBe("2026-03-02");
+    expect(submittalDeadline({ ...returned, submitted_at }, "UTC")).toBeNull();
+    // With no sent day to compare, the date is not dropped.
+    expect(submittalDeadline(returned, "UTC")).toBe("2026-03-02");
+    expect(submittalDeadline({ ...returned, due_date: null }, "UTC")).toBeNull();
+    // A sent or accepted packet owes nothing whatever its dates say.
+    for (const status of ["submitted", "accepted"]) expect(submittalDeadline({ ...returned, status }, "UTC")).toBeNull();
   });
 
   it("keeps a missing or unknown status with this agency", () => {
@@ -71,10 +84,23 @@ describe("project controls, a sent submittal past its due date", () => {
   });
 
   it("keeps a returned packet open without reusing the original deadline", () => {
-    const summary = withSubmittal("revise_and_resubmit");
+    const summary = withSubmittal("revise_and_resubmit", [], { submitted_at: "2026-02-28T20:00:00.000Z" });
     expect(summary).toMatchObject({ pendingSubmittalCount: 1, overdueSubmittalCount: 0, nextSubmittal: null });
     expect(summary.recommendedNextAction).toMatchObject({ label: "Revise and resubmit", targetRowId: "project-submittal-packet" });
+    expect(summary.recommendedNextAction.detail).toContain("Confirm when to send it again.");
     expect(summary.deadlineSummary.nextDeadline?.title).toBe("Design review");
+  });
+
+  it("tracks a returned packet's date to resubmit by, before and after it passes", () => {
+    const sent = { submitted_at: "2026-02-20T20:00:00.000Z" };
+    const coming = withSubmittal("revise_and_resubmit", [], { ...sent, due_date: "2026-03-12" });
+    expect(coming).toMatchObject({ overdueSubmittalCount: 0, nextSubmittal: { id: "packet" } });
+    expect(coming.deadlineSummary.nextDeadline).toMatchObject({ title: "Authorization packet", isOverdue: false });
+    expect(coming.recommendedNextAction.detail).toBe("Authorization packet was returned for revision. Resubmit by Mar 12, 2026.");
+
+    const missed = withSubmittal("revise_and_resubmit", [], { ...sent, due_date: "2026-03-05" });
+    expect(missed.attentionSummary.overdueSubmittals).toMatchObject({ count: 1, targetRowId: "project-submittal-packet" });
+    expect(missed.recommendedNextAction.label).toBe("Recover overdue submittal");
   });
 
   it.each(["draft", "internal_review", null])("is overdue to send while its status is %s", (status) => {

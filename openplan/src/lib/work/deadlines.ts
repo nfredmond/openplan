@@ -199,11 +199,14 @@ export function milestonePriority(
 /** Who holds a submittal now: this agency (first send or revision), its reviewer, or nobody. */
 export type SubmittalHolder = "ours" | "returned" | "reviewer" | "closed";
 
+/** The reviewer sent the packet back. */
+export const RETURNED_SUBMITTAL_STATUS = "revise_and_resubmit";
+
 /** The `project_submittals.status` CHECK (20260321000033), by who holds the packet. */
 const SUBMITTAL_HOLDER_BY_STATUS: ReadonlyMap<string, SubmittalHolder> = new Map([
   ["draft", "ours"],
   ["internal_review", "ours"],
-  ["revise_and_resubmit", "returned"],
+  [RETURNED_SUBMITTAL_STATUS, "returned"],
   ["submitted", "reviewer"],
   ["accepted", "closed"],
 ]);
@@ -213,7 +216,8 @@ const SUBMITTAL_HOLDER_BY_STATUS: ReadonlyMap<string, SubmittalHolder> = new Map
  *
  * A due date is the day the packet must be sent. Once it is sent the packet
  * is with the reviewer, and a passed due date no longer means this agency is
- * late. A returned packet needs revision but has no new deadline.
+ * late. A returned packet needs revision; {@link submittalDeadline} decides
+ * whether its date still counts.
  * A missing or unknown status is still this agency's, so a record is
  * never dropped from the overdue count by a status this file has not learned.
  */
@@ -221,19 +225,39 @@ export function submittalHolder(status: string | null | undefined): SubmittalHol
   return SUBMITTAL_HOLDER_BY_STATUS.get(status ?? "") ?? "ours";
 }
 
-/** The statuses a deadline read leaves out, for a database filter. */
+/** The statuses with nothing left for this agency to send, for a database filter. */
 export const SUBMITTAL_STATUSES_NOT_OURS: readonly string[] = [...SUBMITTAL_HOLDER_BY_STATUS]
-  .filter(([, holder]) => holder !== "ours")
+  .filter(([, holder]) => holder === "reviewer" || holder === "closed")
   .map(([status]) => status);
+
+/**
+ * The day this agency must send a submittal by, or null when it owes no date.
+ *
+ * A returned packet keeps one due date column for two meanings. A date on or
+ * before the day it was last sent was the first deadline, already met. A later
+ * date, or any date with no sent day to compare, is the day to resubmit by.
+ */
+export function submittalDeadline(
+  submittal: { status?: string | null; due_date?: string | null; submitted_at?: string | null },
+  timeZone: string = "UTC"
+): string | null {
+  const dueOn = submittal.due_date || null;
+  const holder = submittalHolder(submittal.status);
+  if (holder === "ours") return dueOn;
+  if (holder !== "returned" || !dueOn) return null;
+  const sentAt = new Date(submittal.submitted_at ?? "");
+  if (Number.isNaN(sentAt.getTime())) return dueOn;
+  return dueOn > calendarDateInTimeZone(sentAt, validTimeZone(timeZone) ?? "UTC") ? dueOn : null;
+}
 
 /** Submittal lanes: overdue to send, then open, then accepted. */
 export function submittalPriority(
-  submittal: { status?: string | null; due_date?: string | null },
-  now: Date
+  submittal: { status?: string | null; due_date?: string | null; submitted_at?: string | null },
+  now: Date,
+  timeZone?: string
 ): number {
-  const holder = submittalHolder(submittal.status);
-  if (holder === "ours" && isDeadlinePast(submittal.due_date, now)) return 0;
-  if (holder !== "closed") return 1;
+  if (isDeadlinePast(submittalDeadline(submittal, timeZone), now)) return 0;
+  if (submittalHolder(submittal.status) !== "closed") return 1;
   return 2;
 }
 

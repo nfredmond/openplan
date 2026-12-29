@@ -497,12 +497,18 @@ describe("the edit control on the project page's five lists", () => {
     expect(dateFields("project-submittal-s-1", "Date sent")).toHaveLength(0);
   });
 
+  it("calls a returned packet's date the original one when it was sent that day or later", () => {
+    renderPage(true, [{ ...SUBMITTAL, status: "revise_and_resubmit", submitted_at: "2026-12-01T20:00:00.000Z" }]);
+    expect(within(document.getElementById("project-submittal-s-1")!).getByText(/^Original due date Dec 1, 2026/)).toBeVisible();
+  });
+
   it("sends a returned packet back out on the row's own next cycle", async () => {
     const returned: SubmittalRow = { ...SUBMITTAL, status: "revise_and_resubmit", review_cycle: 3, submitted_at: "2026-11-01T20:00:00.000Z" };
     renderPage(true, [returned]);
     const row = within(document.getElementById("project-submittal-s-1")!);
     expect(row.getByText("Returned for revision")).toBeVisible();
-    expect(row.getByText(/Original due date Dec 1, 2026/)).toBeVisible();
+    // Due a month after it was sent, so the date is still ahead of it.
+    expect(row.getByText(/^Resubmit by Dec 1, 2026/)).toBeVisible();
 
     fireEvent.click(screen.getByRole("button", { name: "Mark resubmitted" }));
     fireEvent.change(screen.getByLabelText("Date sent"), { target: { value: "2026-12-20" } });

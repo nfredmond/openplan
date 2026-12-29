@@ -54,8 +54,10 @@ import {
   formatWorkDeadlineDate,
   invoicePriority,
   isDeadlinePast,
+  RETURNED_SUBMITTAL_STATUS,
   SETTLED_INVOICE_STATUSES,
   SUBMITTAL_STATUSES_NOT_OURS,
+  submittalDeadline,
 } from "@/lib/work/deadlines";
 
 import type { MyWorkBlockId, MyWorkItem, MyWorkSourceId } from "./types";
@@ -363,7 +365,7 @@ const submittalsSource: MyWorkSource = {
   block: "deadlines",
   table: "active_project_submittals",
   select:
-    "id, project_id, title, status, due_date, agency_label, submittal_type, assignee_user_id, projects!inner(id, name, workspace_id)",
+    "id, project_id, title, status, due_date, submitted_at, agency_label, submittal_type, assignee_user_id, projects!inner(id, name, workspace_id)",
   workspaceFilterColumn: "projects.workspace_id",
   assigneeColumn: "assignee_user_id",
   orderColumn: "due_date",
@@ -371,7 +373,8 @@ const submittalsSource: MyWorkSource = {
   staticFilters: [
     // Accepted is closed and sent is with the reviewer. Neither is this
     // agency's deadline, so neither takes a place under the per-source cap.
-    { kind: "notIn", column: "status", values: SUBMITTAL_STATUSES_NOT_OURS },
+    // A returned packet is read by the next source.
+    { kind: "notIn", column: "status", values: [...SUBMITTAL_STATUSES_NOT_OURS, RETURNED_SUBMITTAL_STATUS] },
     { kind: "notNull", column: "due_date" },
   ],
   toItems: (rows, { now, timeZone }) =>
@@ -405,8 +408,8 @@ const submittalsSource: MyWorkSource = {
     }),
 };
 
-// Read separately so the original send date cannot hide a revision behind
-// the dashboard date bounds or take a place under the deadline cap.
+// Read separately so a date the packet already met cannot take a place under
+// the deadline cap. A resubmittal date makes the row a deadline like any other.
 const returnedSubmittalsSource: MyWorkSource = {
   ...submittalsSource,
   id: "returned_submittals",
@@ -415,23 +418,31 @@ const returnedSubmittalsSource: MyWorkSource = {
   block: "undated",
   orderColumn: "updated_at",
   orderAscending: false,
-  staticFilters: [{ kind: "eq", column: "status", value: "revise_and_resubmit" }],
-  toItems: (rows) => rows.map((row) => ({
-    sourceId: "returned_submittals",
-    block: "undated",
-    id: String(row.id),
-    title: asString(row.title) ?? "(untitled submittal)",
-    projectId: asString(row.project_id),
-    projectName: asString(embedded(row.projects)?.name) ?? PROJECT_UNAVAILABLE,
-    dueOn: null,
-    isOverdue: false,
-    ...assigneeKey(row),
-    ownerLabel: null,
-    badge: { label: "Returned for revision", tone: "warning" },
-    detail: "Revise and resubmit the packet.",
-    href: projectHref(asString(row.project_id), `project-submittal-${row.id}`),
-    dedupKey: null,
-  })),
+  dueColumn: "due_date",
+  staticFilters: [{ kind: "eq", column: "status", value: RETURNED_SUBMITTAL_STATUS }],
+  toItems: (rows, { now, timeZone }) => rows.map((row) => {
+    const dueOn = submittalDeadline(
+      { status: RETURNED_SUBMITTAL_STATUS, due_date: asString(row.due_date), submitted_at: asString(row.submitted_at) },
+      timeZone
+    );
+    const overdue = isDeadlinePast(dueOn, now);
+    return {
+      sourceId: "returned_submittals",
+      block: dueOn ? "deadlines" : "undated",
+      id: String(row.id),
+      title: asString(row.title) ?? "(untitled submittal)",
+      projectId: asString(row.project_id),
+      projectName: asString(embedded(row.projects)?.name) ?? PROJECT_UNAVAILABLE,
+      dueOn,
+      isOverdue: overdue,
+      ...assigneeKey(row),
+      ownerLabel: null,
+      badge: overdue ? deadlineBadge("Resubmittal", true) : { label: "Returned for revision", tone: "warning" },
+      detail: dueOn ? `Resubmit by ${formatWorkDeadlineDate(dueOn)}` : "Revise and resubmit the packet.",
+      href: projectHref(asString(row.project_id), `project-submittal-${row.id}`),
+      dedupKey: null,
+    } satisfies MyWorkItem;
+  }),
 };
 
 // ── 4. Issues — NO date column exists, so they get their own block ──────────

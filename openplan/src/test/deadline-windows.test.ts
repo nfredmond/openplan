@@ -2,7 +2,7 @@
 vi.mock("server-only", () => ({}));
 import { describe, expect, it, vi } from "vitest";
 
-import { comingUpFromMyWork } from "@/lib/dashboard/coming-up";
+import { comingUpFromMyWork, needsYouFromMyWork } from "@/lib/dashboard/coming-up";
 import { loadWorkspaceDates, type WorkspaceDatesSupabaseLike } from "@/lib/dashboard/workspace-dates";
 import { loadMyWork } from "@/lib/my-work/query";
 
@@ -206,6 +206,25 @@ const idsOf = (items: ReadonlyArray<{ id: string; sourceId: string }>, sourceId:
   items.filter((item) => item.sourceId === sourceId).map((item) => item.id).sort();
 
 describe("My Work date windows for sources that may be undated", () => {
+  it("lists each returned submittal once across the dashboard's two reads", async () => {
+    const packet = (id: string, due_date: string | null, sentOn: string) => ({
+      id, project_id: "project-a", title: id, status: "revise_and_resubmit", due_date, submitted_at: `${sentOn}T19:00:00.000Z`,
+      assignee_user_id: ME,
+    });
+    const db = { ...mixedDb(), projects: [{ id: "project-a", name: "Main Street", workspace_id: WS_A }], project_submittals: [
+      packet("met-past", "2026-10-01", "2026-10-01"), packet("met-today", BOUNDARY, BOUNDARY), packet("no-date", null, "2026-10-01"),
+      packet("resubmit-late", "2026-10-05", "2026-10-01"), packet("resubmit-soon", "2026-10-20", "2026-10-01"),
+    ] };
+    const base = { workspaceId: WS_A, userId: ME, scope: "all_projects" as const, roster: ROSTER, limitPerSource: 20, now: NOW, timeZone: "UTC" };
+    const backlog = await loadMyWork(createFakeSupabase(db).client, { ...base, dueBefore: BOUNDARY });
+    const upcoming = await loadMyWork(createFakeSupabase(db).client, { ...base, dueOnOrAfter: BOUNDARY, dueOnOrBefore: UNTIL, datedOnly: true });
+    const items = [...backlog.items, ...upcoming.items].filter((item) => item.sourceId === "returned_submittals");
+    expect(needsYouFromMyWork(items).map((item) => item.title).sort()).toEqual(["met-past", "met-today", "no-date"]);
+    expect(comingUpFromMyWork(items, "UTC").map((item) => [item.title, item.kind, item.overdue]).sort()).toEqual([
+      ["resubmit-late", "submittal", true], ["resubmit-soon", "submittal", false],
+    ]);
+  });
+
   it("reads a dated contract task or review in the window its date falls in, with its due date", async () => {
     const upcoming = (await upcomingRead()).result;
     expect(idsOf(upcoming.items, "contract_tasks")).toEqual(["task-future", "task-today"]);

@@ -75,7 +75,7 @@ import {
   CLOSED_DELIVERABLE_STATUS,
   CLOSED_MILESTONE_STATUS,
   isDeadlinePast,
-  submittalHolder,
+  submittalDeadline,
 } from "@/lib/work/deadlines";
 
 /** The project facts the table shows that the page already has in hand. */
@@ -167,7 +167,8 @@ type DatedCandidate = { kind: PortfolioDeadlineKind; title: string; dueOn: strin
 function buildDeadlineColumn(
   inputs: ProjectPortfolioInputs,
   projectId: string,
-  now: Date
+  now: Date,
+  timeZone: string
 ): PortfolioDeadlineColumn {
   const reason = firstReason([
     laneReason(inputs.deliverables.outcome, "This workspace's deliverables"),
@@ -194,8 +195,9 @@ function buildDeadlineColumn(
   }
   for (const row of inputs.submittals.byProjectId.get(projectId) ?? []) {
     // A sent packet is with its reviewer, so its due date is no longer this agency's.
-    if (submittalHolder(row.status) !== "ours" || !row.due_date) continue;
-    candidates.push({ kind: "submittal", title: row.title ?? "(untitled submittal)", dueOn: row.due_date });
+    const dueOn = submittalDeadline(row, timeZone);
+    if (!dueOn) continue;
+    candidates.push({ kind: "submittal", title: row.title ?? "(untitled submittal)", dueOn });
   }
 
   const sorted = [...candidates].sort(
@@ -306,17 +308,20 @@ export function buildProjectPortfolioSummary({
   projects,
   inputs,
   now,
+  timeZone,
 }: {
   projects: readonly PortfolioProjectFacts[];
   inputs: ProjectPortfolioInputs;
   now: Date;
+  /** The workspace's zone: a returned packet's date is compared with the day it was sent. */
+  timeZone: string;
 }): ProjectPortfolioSummary {
   const covered = new Set(inputs.projectIds);
   const rows = projects
     .filter((project) => covered.has(project.id))
     .map((project) => ({
       ...project,
-      deadlines: buildDeadlineColumn(inputs, project.id, now),
+      deadlines: buildDeadlineColumn(inputs, project.id, now, timeZone),
       burn: buildBurnColumn(inputs, project.id),
     }));
 

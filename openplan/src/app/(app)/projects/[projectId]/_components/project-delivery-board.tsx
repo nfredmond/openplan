@@ -19,7 +19,8 @@ import {
 } from "@/lib/projects/budget";
 import type { ProjectControlsSummary } from "@/lib/projects/controls";
 import { UTC_TIME_ZONE, calendarDayOf, todayIn, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
-import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
+import { projectPhaseText } from "@/lib/projects/status-report";
+import { RETURNED_SUBMITTAL_STATUS, formatWorkDeadlineDate, submittalDeadline } from "@/lib/work/deadlines";
 import {
   buildProjectControlHref,
   projectControlLinkLabel,
@@ -184,7 +185,7 @@ export function ProjectDeliveryBoard({
         <div className="module-summary-grid cols-5 mt-5">
           <div className="module-summary-card">
             <p className="module-summary-label">Delivery phase</p>
-            <p className="module-summary-value text-base leading-tight">{titleize(project.delivery_phase)}</p>
+            <p className="module-summary-value text-base leading-tight">{projectPhaseText(project.delivery_phase)}</p>
             <p className="module-summary-detail">Current top-level phase on the project record.</p>
           </div>
           <div className="module-summary-card">
@@ -623,7 +624,7 @@ export function ProjectDeliveryBoard({
                 <div key={submittal.id} id={`project-submittal-${submittal.id}`} className="module-record-row scroll-mt-24">
                   <div className="module-record-main">
                     <div className="module-record-kicker">
-                      <StatusBadge tone={toneForSubmittalStatus(submittal.status)}>{submittal.status === "revise_and_resubmit" ? "Returned for revision" : titleize(submittal.status)}</StatusBadge>
+                      <StatusBadge tone={toneForSubmittalStatus(submittal.status)}>{submittal.status === RETURNED_SUBMITTAL_STATUS ? "Returned for revision" : titleize(submittal.status)}</StatusBadge>
                       <StatusBadge tone="info">{titleize(submittal.submittal_type)}</StatusBadge>
                       {/* agency_label (below) names the REVIEWING agency; this
                           names the teammate who owes the packet. */}
@@ -634,7 +635,7 @@ export function ProjectDeliveryBoard({
                         <h3 className="module-record-title">{submittal.title}</h3>
                         <p className="module-record-stamp">
                           {submittal.due_date
-                            ? `${submittal.status === "revise_and_resubmit" ? "Original due date" : "Due"} ${fmtDateTime(submittal.due_date, timeZone)}`
+                            ? `${submittal.status !== RETURNED_SUBMITTAL_STATUS ? "Due" : submittalDeadline(submittal, timeZone) ? "Resubmit by" : "Original due date"} ${fmtDateTime(submittal.due_date, timeZone)}`
                             : "No due date"}
                         </p>
                       </div>

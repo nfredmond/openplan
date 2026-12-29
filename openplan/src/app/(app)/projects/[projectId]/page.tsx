@@ -44,7 +44,7 @@ import { collectUnlessPending, laneOutcome, laneRows, looksLikePendingSchema } f
 import { countedReadWithheldReason, loadObligationCompletedOnByAwardId } from "./_components/_funding-reads";
 import { loadEngagementCampaignsCoveringProject } from "@/lib/engagement/campaign-projects";
 import { compareDateValues, invoicePriority, latestKnownDate, milestonePriority, submittalPriority } from "./_components/_ordering";
-import { isDeadlinePast, submittalHolder } from "@/lib/work/deadlines";
+import { isDeadlinePast, submittalDeadline } from "@/lib/work/deadlines";
 import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
 import { loadProjectAssigneeRoster } from "@/lib/projects/assignee-roster";
 import { resolveRtpPriorityFrameworkForWorkspace } from "@/lib/rtp/priority-framework-binding";
@@ -709,7 +709,7 @@ export default async function ProjectDetailPage({
     return compareDateValues(left.target_date, right.target_date);
   });
   const prioritizedSubmittals = [...submittals].sort((left, right) => {
-    const priorityDiff = submittalPriority(left, now) - submittalPriority(right, now);
+    const priorityDiff = submittalPriority(left, now, calendar.timeZone) - submittalPriority(right, now, calendar.timeZone);
     if (priorityDiff !== 0) return priorityDiff;
     return compareDateValues(left.due_date, right.due_date);
   });
@@ -725,7 +725,7 @@ export default async function ProjectDetailPage({
     ) ?? null;
   const firstOverdueSubmittal =
     prioritizedSubmittals.find(
-      (submittal) => submittalHolder(submittal.status) === "ours" && isDeadlinePast(submittal.due_date, now)
+      (submittal) => isDeadlinePast(submittalDeadline(submittal, calendar.timeZone), now)
     ) ?? null;
   const firstOverdueInvoice =
     prioritizedProjectInvoices.find(
@@ -938,7 +938,8 @@ export default async function ProjectDetailPage({
       recommendedReportId: recommendedReport?.id ?? null,
       recommendedReportTitle: recommendedReport?.title ?? null,
     },
-    now
+    now,
+    calendar.timeZone
   );
 
   const crashRead = await readProjectSafety(supabase, project);
@@ -1322,7 +1323,7 @@ export default async function ProjectDetailPage({
 
       <PageTabPanel tabKey="funding" active={activeTab === "funding"}>
           {previouslyCleared === null ? (
-            <p role="status">Budget history could not be read. Reload before entering a budget.</p>
+            <p className="module-alert text-sm" role="status">Budget history could not be read. Reload before entering a budget.</p>
           ) : (
             <ProjectBudgetEditor projectId={project.id} currentBudget={projectBudgetSnapshot.statedBudget} canWrite={canWriteBudget} previouslyCleared={previouslyCleared} />
           )}
