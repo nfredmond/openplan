@@ -111,7 +111,7 @@ export function ExploreCurrentResultCard({
             </div>
             <div className="analysis-run-pair-bridge-badges">
               <StatusBadge tone={comparisonMetricChangeCount > 0 ? "info" : "neutral"}>
-                {comparisonMetricChangeCount > 0 ? `${comparisonMetricChangeCount} metric shifts pending review` : "Metrics currently flat"}
+                {comparisonMetricChangeCount > 0 ? `${comparisonMetricChangeCount} metric shifts pending review` : "No measured differences"}
               </StatusBadge>
               <StatusBadge tone={comparisonViewDifferenceCount > 0 ? "warning" : "success"}>
                 {comparisonViewDifferenceCount > 0 ? `${comparisonViewDifferenceCount} view posture differences` : "View posture aligned"}

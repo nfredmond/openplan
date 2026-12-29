@@ -2,7 +2,7 @@
 
 import { useMemo } from "react";
 import type { Run } from "@/components/runs/RunHistory";
-import { buildMetricDeltas } from "@/lib/analysis/compare";
+import { buildMetricDeltas, compareCrashCoverage } from "@/lib/analysis/compare";
 import { resolveTransitMethod, transitFrequencyHalfNote } from "@/lib/data-sources/transit/method";
 import { FREQUENT_SERVICE_HEADWAY_MINUTES } from "@/lib/gtfs/service-levels";
 import {
@@ -172,6 +172,8 @@ export function ExploreResultsBoard({
     });
   }, [baselineMapViewSummary, currentMapViewSummary]);
 
+  const crashCoverage = useMemo(() => compareCrashCoverage(analysisResult?.metrics ?? {}, comparisonRun?.metrics ?? {}),
+    [analysisResult?.metrics, comparisonRun?.metrics]);
   const comparisonExportRows = useMemo(() => {
     const metricRows = comparisonDeltas.map((delta) => ({
       rowType: "metric_delta",
@@ -185,6 +187,8 @@ export function ExploreResultsBoard({
       // cell and no reason is where a reader supplies their own.
       incomparable: delta.incomparable,
       incomparableReason: delta.incomparableReason,
+      currentCrashCoverage: crashCoverage.current,
+      baselineCrashCoverage: crashCoverage.baseline,
     }));
 
     const mapRows = mapViewComparisonRows.map((row) => ({
@@ -196,7 +200,7 @@ export function ExploreResultsBoard({
     }));
 
     return [...metricRows, ...mapRows];
-  }, [comparisonDeltas, mapViewComparisonRows]);
+  }, [comparisonDeltas, mapViewComparisonRows, crashCoverage]);
 
   const sourceTransparency = useMemo(() => {
     if (!analysisResult) {
@@ -468,6 +472,7 @@ export function ExploreResultsBoard({
           createdAt: comparisonRun.created_at,
           mapViewState: comparisonMapViewState,
         },
+        crashCoverage,
         metricDeltas: comparisonDeltas,
         mapViewComparison: mapViewComparisonRows,
       };
