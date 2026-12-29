@@ -1519,7 +1519,7 @@ export function buildWorkspaceOperationsSummary({
   const closingCalls = currentCalls.filter((item) => isFundingWindowClosingSoon(item, now));
   const decisionSoonCalls = fundingOpportunities.filter((item) => isFundingDecisionDueSoon(item, now));
   const closingSoonFundingOpportunities = closingCalls.length;
-  const overdueDecisionOpportunities = currentCalls.filter((item) => isOverdueFundingDecision(item, now));
+  const overdueDecisionOpportunities = fundingOpportunities.filter((item) => isOverdueFundingDecision(item, now));
 
   const fundingOpportunitiesByProjectId = new Map<string, WorkspaceOperationsFundingOpportunityRow[]>();
   fundingOpportunities.forEach((opportunity) => {
@@ -2026,6 +2026,9 @@ export function buildWorkspaceOperationsSummary({
   );
   const firstClosingOpportunity = nearestFundingDeadline(fundingOpportunities, (item) => item, now)?.call;
   const firstOverdueDecisionOpportunity = [...overdueDecisionOpportunities].sort((left, right) => {
+    // A call still taking applications has more to lose than one already closed.
+    const current = Number(isCurrentFundingCall(right, now)) - Number(isCurrentFundingCall(left, now));
+    if (current !== 0) return current;
     const leftTime = left.decisionDueAt ? new Date(left.decisionDueAt).getTime() : Number.POSITIVE_INFINITY;
     const rightTime = right.decisionDueAt ? new Date(right.decisionDueAt).getTime() : Number.POSITIVE_INFINITY;
     return leftTime - rightTime;
@@ -2123,7 +2126,7 @@ export function buildWorkspaceOperationsSummary({
       moduleKey: "grants",
       moduleLabel: "Grants",
       title: "Resolve overdue funding decisions",
-      detail: `${overdueCount} decision${overdueCount === 1 ? " is" : "s are"} overdue.${firstOverdueDecisionOpportunity?.title ? ` Start with ${firstOverdueDecisionOpportunity.title}: decide whether to pursue or skip it.` : ""}`,
+      detail: `${overdueCount} decision${overdueCount === 1 ? " is" : "s are"} overdue.${firstOverdueDecisionOpportunity?.title ? ` Start with ${firstOverdueDecisionOpportunity.title}: ${firstOverdueDecisionOpportunity.decisionState === "under_review" ? "record the funder's decision" : "decide whether to pursue or skip it"}.` : ""}`,
       href: firstOverdueDecisionOpportunity?.id
         ? `/grants?focusOpportunityId=${firstOverdueDecisionOpportunity.id}#funding-opportunity-${firstOverdueDecisionOpportunity.id}`
         : "/grants",

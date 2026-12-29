@@ -1673,7 +1673,7 @@ async function loadGrantsLaneSummary(
   const closing = currentCalls.filter((row) => isFundingWindowClosingSoon(fundingDeadlineFacts(row), now));
   // A call under review has usually closed, and the funder's answer is still to come.
   const decisionsToCome = opportunityRows.filter((row) => isFundingDecisionOutstanding(fundingDeadlineFacts(row)));
-  const overdue = currentCalls
+  const overdue = opportunityRows
     .filter((row) => isOverdueFundingDecision(fundingDeadlineFacts(row), now))
     .sort((left, right) => Date.parse(left.decision_due_at!) - Date.parse(right.decision_due_at!));
   // Nothing is close or overdue. Name the next date anyway, so "which is next?" has an answer.
@@ -2475,10 +2475,12 @@ async function loadProjectContext(
         !fundingAwardsResult.error && isAwardedCall(opportunity) && !fundingAwardOpportunityIds.has(opportunity.id)
     )
     .sort((left, right) => new Date(right.updated_at ?? 0).getTime() - new Date(left.updated_at ?? 0).getTime())[0] ?? null;
-  const overdueMonitoredFundingOpportunities = actionableFundingOpportunities.filter((opportunity) =>
+  const overdueFundingDecisions = fundingOpportunities.filter((opportunity) =>
     isOverdueFundingDecision(fundingDeadlineFacts(opportunity), nowForDecisions)
   );
-  const leadOverdueFundingOpportunity = [...overdueMonitoredFundingOpportunities].sort((left, right) => {
+  const leadOverdueFundingOpportunity = [...overdueFundingDecisions].sort((left, right) => {
+    const current = Number(actionableFundingOpportunities.includes(right)) - Number(actionableFundingOpportunities.includes(left));
+    if (current !== 0) return current;
     const leftDue = left.decision_due_at ? new Date(left.decision_due_at).getTime() : Number.POSITIVE_INFINITY;
     const rightDue = right.decision_due_at ? new Date(right.decision_due_at).getTime() : Number.POSITIVE_INFINITY;
     if (leftDue !== rightDue) return leftDue - rightDue;
@@ -2659,7 +2661,7 @@ async function loadProjectContext(
       openCount: opportunitiesAvailable ? fundingOpportunities.filter((opportunity) => ["open", "upcoming"].includes(opportunity.opportunity_status ?? "")).length : null,
       closingSoonCount: opportunitiesAvailable ? closingSoonFundingOpportunities.length : null,
       decisionSoonCount: opportunitiesAvailable ? fundingDecisionSoonCount(fundingOpportunities, nowForDecisions) : null,
-      overdueDecisionCount: opportunitiesAvailable ? overdueMonitoredFundingOpportunities.length : null,
+      overdueDecisionCount: opportunitiesAvailable ? overdueFundingDecisions.length : null,
       activePursueCount: opportunitiesAvailable ? actionableFundingOpportunities.filter((row) => row.decision_state === "pursue").length : null,
       pursueCount: opportunitiesAvailable ? fundingOpportunities.filter((opportunity) => opportunity.decision_state === "pursue").length : null,
       awardCount: fundingAwards.length,
@@ -3473,11 +3475,13 @@ async function loadProgramContext(
     if (leftDue !== rightDue) return leftDue - rightDue;
     return new Date(right.updated_at ?? 0).getTime() - new Date(left.updated_at ?? 0).getTime();
   })[0] ?? null;
-  const overdueMonitoredFundingOpportunities = actionableFundingOpportunities.filter((opportunity) =>
+  const overdueFundingDecisions = fundingOpportunities.filter((opportunity) =>
     isOverdueFundingDecision(fundingDeadlineFacts(opportunity), nowForDecisions)
   );
-  const fundingOverdueDecisionCount = overdueMonitoredFundingOpportunities.length;
-  const leadOverdueFundingOpportunity = [...overdueMonitoredFundingOpportunities].sort((left, right) => {
+  const fundingOverdueDecisionCount = overdueFundingDecisions.length;
+  const leadOverdueFundingOpportunity = [...overdueFundingDecisions].sort((left, right) => {
+    const current = Number(actionableFundingOpportunities.includes(right)) - Number(actionableFundingOpportunities.includes(left));
+    if (current !== 0) return current;
     const leftDue = left.decision_due_at ? new Date(left.decision_due_at).getTime() : Number.POSITIVE_INFINITY;
     const rightDue = right.decision_due_at ? new Date(right.decision_due_at).getTime() : Number.POSITIVE_INFINITY;
     if (leftDue !== rightDue) return leftDue - rightDue;

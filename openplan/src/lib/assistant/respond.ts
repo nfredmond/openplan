@@ -529,8 +529,8 @@ function fundingStep(context: FundingRecordContext): NextStep | null {
   const uninvoiced = funding.uninvoicedAwardAmount ?? 0;
   if (overdue > 0) {
     return {
-      title: funding.leadOverdueOpportunity ? `Decide on ${funding.leadOverdueOpportunity.title}` : "Decide pursue or skip",
-      detail: `${counted(overdue, "funding decision")} ${overdue === 1 ? "is" : "are"} overdue. Choose pursue or skip.`,
+      title: funding.leadOverdueOpportunity ? `Decide on ${funding.leadOverdueOpportunity.title}` : "Record the overdue decisions",
+      detail: `${counted(overdue, "funding decision")} ${overdue === 1 ? "is" : "are"} overdue. Record the ${overdue === 1 ? "decision" : "decisions"}.`,
       href: opportunities,
     };
   }
@@ -2053,7 +2053,7 @@ function buildGrantsLaneResponse(context: WorkspaceAssistantContext, workflowId:
   const nextStep = lead && leadLine
     ? `${isDecision && lead.decisionState === "monitor" ? "Decide pursue or skip on" : "Check"} ${replyLink(lead.title, leadHref)}.`
     : undecided > 0
-      ? `Decide pursue or skip on ${counted(undecided, "opportunity", "opportunities")} in ${replyLink("Grants", "/grants")}.`
+      ? `Record a decision on ${counted(undecided, "opportunity", "opportunities")} in ${replyLink("Grants", "/grants")}.`
       : `Add or review opportunities in ${replyLink("Grants", "/grants")}.`;
   const shared = { workflowId, label, evidence: [], quickLinks: buildAssistantOperations(context) };
 
@@ -2063,7 +2063,7 @@ function buildGrantsLaneResponse(context: WorkspaceAssistantContext, workflowId:
       title: "Decisions and deadlines",
       summary: deadlineLine,
       findings: opportunities
-        ? undecided > 0 ? [`${counted(undecided, "opportunity", "opportunities")} still ${undecided === 1 ? "needs" : "need"} a pursue or skip decision.`] : []
+        ? undecided > 0 ? [`${counted(undecided, "opportunity", "opportunities")} still ${undecided === 1 ? "needs" : "need"} a decision.`] : []
         : [],
       nextSteps: [nextStep],
     };

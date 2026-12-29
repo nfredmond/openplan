@@ -1436,7 +1436,7 @@ describe("assistant issuance guidance from complete scoped reads", () => {
     const expired = await loadSuggestionFixture(kind, {
       awards: [], invoices: [], opportunities: [{ ...pending, closes_at: "2000-01-02", decision_due_at: "2000-01-01" }],
     });
-    expect(expired.fundingSummary).toMatchObject({ overdueDecisionCount: 0, leadOverdueOpportunity: null });
+    expect(expired.fundingSummary).toMatchObject({ overdueDecisionCount: 1, leadOverdueOpportunity: { id: "opportunity-issued" } });
     const upcoming = await loadSuggestionFixture(kind, { awards: [], invoices: [], opportunities: [{ ...pending, opportunity_status: "upcoming" }] });
     expect(upcoming.fundingSummary.leadOpportunity?.id).toBe("opportunity-issued");
   });

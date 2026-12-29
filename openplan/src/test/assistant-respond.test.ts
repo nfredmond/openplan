@@ -705,7 +705,7 @@ describe("assistant response builders", () => {
 
     expect(preview.operatorCue).toMatchObject({
       title: "Decide on ATP Cycle 8",
-      detail: "2 funding decisions are overdue. Choose pursue or skip.",
+      detail: "2 funding decisions are overdue. Record the decisions.",
       href: expect.stringContaining("#project-funding-opportunities"),
     });
   });
@@ -723,7 +723,7 @@ describe("assistant response builders", () => {
 
     const preview = buildAssistantPreview(context);
 
-    expect(preview.operatorCue?.detail).toBe("1 funding decision is overdue. Choose pursue or skip.");
+    expect(preview.operatorCue?.detail).toBe("1 funding decision is overdue. Record the decision.");
     expect(preview.facts.join(" ")).toContain("1 funding decision is overdue.");
   });
 

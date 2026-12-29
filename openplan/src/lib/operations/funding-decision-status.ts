@@ -68,6 +68,11 @@ export function isActiveFundingCall(call: {
   });
 }
 
+/** An open call on Grants, Programs, a project and its funding snapshot: marked open, with no award yet. */
+export function isOpenFundingCall(call: Parameters<typeof isActiveFundingCall>[0]): boolean {
+  return call.opportunity_status === "open" && isActiveFundingCall(call);
+}
+
 /** Keep the register intact. Only unissued calls still being monitored or pursued need deadline reminders. */
 export function isCurrentFundingCall(
   facts: FundingOpportunityDeadlineFacts,
@@ -157,12 +162,14 @@ export function fundingClosingText(
   return `Call ${isTimestampPast(facts.closesAt, now) ? "closed" : "closes"} ${formatWorkDeadlineDate(facts.closesAt, timeZone)}`;
 }
 
-/** A pending decision whose recorded decision_due_at has already passed. */
-export function isOverdueFundingDecision(
-  facts: Pick<FundingOpportunityDeadlineFacts, "opportunityStatus" | "decisionState" | "decisionDueAt">,
-  now: Date
-): boolean {
-  return isPendingFundingDecision(facts) && isTimestampPast(facts.decisionDueAt, now);
+/**
+ * A decision still to come whose date has passed: the one rule behind the
+ * "Decision overdue" badge, My Work and every count of overdue decisions. Ask
+ * it of every call. A call under review has usually closed, so counting only
+ * the calls still taking applications reported fewer than the cards show.
+ */
+export function isOverdueFundingDecision(facts: FundingOpportunityDeadlineFacts, now: Date): boolean {
+  return isFundingDecisionOutstanding(facts) && isTimestampPast(facts.decisionDueAt, now);
 }
 
 /**

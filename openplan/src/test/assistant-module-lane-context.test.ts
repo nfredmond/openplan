@@ -284,7 +284,8 @@ describe("module lane loaders", () => {
     expect(lane?.overdueDecision).toBe(summary.counts.overdueDecisionFundingOpportunities);
     expect(lane?.closingSoon).toBe(summary.counts.closingSoonFundingOpportunities);
     // And both surfaces see the real pressure — agreement on zero proves nothing.
-    expect(lane?.overdueDecision).toBe(1);
+    // opp-3, and opp-8, whose card still says its decision is overdue.
+    expect(lane?.overdueDecision).toBe(2);
     expect(lane?.closingSoon).toBe(2);
     expect(lane?.decisionSoon).toBe(2);
     expect(summary.fullCommandQueue.find((row) => row.key === "funding-windows-closing")?.detail).toContain(
