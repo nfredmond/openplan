@@ -267,7 +267,7 @@ describe("ClientInvoiceComposer", () => {
 
     // Rated group: 5 hours of Senior Planner priced from the engagement table.
     expect(screen.getByDisplayValue("Senior Planner: Jane Doe")).toBeInTheDocument();
-    expect(screen.getByText("Senior Planner: $180.00/hour from On-call rates (engagement, effective 2026-01-01)")).toBeInTheDocument();
+    expect(screen.getByText("Senior Planner: $180.00/hour from On-call rates (engagement, effective Jan 1, 2026)")).toBeInTheDocument();
     // Rateless group is flagged, never priced.
     expect(screen.getByDisplayValue("GIS Analyst: Ada Park")).toBeInTheDocument();
     expect(screen.getByText("GIS Analyst: no rate found in any table in force on the day worked; enter the amount manually")).toBeInTheDocument();
@@ -307,9 +307,10 @@ describe("ClientInvoiceComposer", () => {
 
     it("prices each hour from the table in force that day and saves only deliverables in the invoice's project", async () => {
       const fetchMock = await pull();
-      expect(screen.getByText("Senior Planner: $200.00/hour from Calendar 2027 (engagement, effective 2027-01-01)")).toBeInTheDocument();
-      expect(screen.getByText("Senior Planner: $180.00/hour from Calendar 2026 (engagement, effective 2026-01-01)")).toBeInTheDocument();
-      expect(screen.getAllByText(/deliverable is not listed/)).toHaveLength(2);
+      expect(screen.getByText("Senior Planner: $200.00/hour from Calendar 2027 (engagement, effective Jan 1, 2027)")).toBeInTheDocument();
+      expect(screen.getByText("Senior Planner: $180.00/hour from Calendar 2026 (engagement, effective Jan 1, 2026)")).toBeInTheDocument();
+      expect(screen.getAllByText("Choose the project to keep this time's deliverable.")).toHaveLength(2);
+      expect(screen.queryByText(/deliverable is not listed/)).not.toBeInTheDocument();
 
       fireEvent.change(screen.getByLabelText("Project link"), { target: { value: "project-1" } });
       expect(screen.getByLabelText("Deliverable for line 1")).toHaveValue("deliverable-1");

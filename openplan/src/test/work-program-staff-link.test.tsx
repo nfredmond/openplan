@@ -34,7 +34,7 @@ it("saves a rate table's effective date on create and on edit", async () => {
  const fetcher = network();
  const table = { id: "table", name: "2026 rates", engagementId: null, engagementTitle: null, effectiveDate: "2026-01-01", entries: [] };
  render(<StaffAndRatesPanel workspaceId={workspaceId} canWrite staff={[]} rateTables={[table]} engagements={[]}/>);
- expect(screen.getByText("Effective from 2026-01-01")).toBeInTheDocument();
+ expect(screen.getByText("Effective from Jan 1, 2026")).toBeInTheDocument();
  fireEvent.click(screen.getByRole("button", { name: "Add rate table" }));
  fireEvent.change(screen.getByLabelText("Rate table name"), { target: { value: "2027 rates" } });
  fireEvent.change(screen.getByLabelText("Effective from"), { target: { value: "2027-01-01" } });

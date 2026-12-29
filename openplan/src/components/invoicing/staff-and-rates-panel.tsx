@@ -9,6 +9,7 @@ import { AssigneePicker } from "@/components/workspaces/assignee-picker";
 import { Input } from "@/components/ui/input";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { formatMoney } from "@/lib/money/format";
+import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 
 type StaffRow = {
   id: string;
@@ -594,7 +595,7 @@ function RateTableRowEditor({
         <div>
           <p className="text-sm font-semibold text-foreground">{table.name}</p>
           <p className="text-xs text-muted-foreground">
-            {table.effectiveDate ? `Effective from ${table.effectiveDate}` : "No start date"}
+            {table.effectiveDate ? `Effective from ${formatWorkDeadlineDate(table.effectiveDate)}` : "No start date"}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">

@@ -22,6 +22,7 @@ import {
 import { formatMoney } from "@/lib/money/format";
 import { ENGAGEMENT_CURRENCY_DISCLOSURE, formatInvoiceFigure, formatInvoiceMoney } from "@/lib/invoicing/invoice-currency";
 import { invoiceDateOrderProblem } from "@/lib/invoicing/request-dates";
+import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 
 export type InvoiceClientOption = { id: string; name: string };
 export type InvoiceEngagementOption = {
@@ -98,7 +99,7 @@ function rateNoteFor(entry: TimeEntryLike, rateTables: RateTableLike[]): string 
   if (tables.length === 0) {
     return `${category}: no rate found in any table in force on the day worked; enter the amount manually`;
   }
-  const starts = tables[0].effectiveDate ? `effective ${tables[0].effectiveDate}` : "no start date";
+  const starts = tables[0].effectiveDate ? `effective ${formatWorkDeadlineDate(tables[0].effectiveDate)}` : "no start date";
   const names = tables.map((table) => table.name).join(" and ");
   if (rate === null) return `${category}: ${names} (${starts}) give no single rate; enter the amount manually`;
   const scope = tables[0].engagementId ? "engagement" : "workspace default";
@@ -725,7 +726,9 @@ export function ClientInvoiceComposer({
                         ) : null}
                         {line.source && line.deliverableId && !shownDeliverableId(line) ? (
                           <span className="text-xs text-amber-800 dark:text-amber-200">
-                            This time&apos;s deliverable is not listed for the invoice&apos;s project and will not be saved.
+                            {projectId
+                              ? "This time's deliverable is not listed for the invoice's project and will not be saved."
+                              : "Choose the project to keep this time's deliverable."}
                           </span>
                         ) : null}
                         {line.needsRate ? (
