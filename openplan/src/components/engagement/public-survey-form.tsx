@@ -1771,6 +1771,7 @@ export function PublicSurveyForm({
   const [siteDraftUnread, setSiteDraftUnread] = useState(false);
   // Counts what makes an earlier request for that draft moot: a newer one, a cleared form or a send.
   const opening = useRef(0);
+  const [openingCleared, setOpeningCleared] = useState(false);
   const [isSavingDraft, setIsSavingDraft] = useState(false);
   const [draftNotice, setDraftNotice] = useState<DraftNotice | null>(null);
   /** Somebody's unsent answers came back, perhaps not this resident's. */
@@ -1788,7 +1789,7 @@ export function PublicSurveyForm({
   const router = useRouter();
   const [refreshing, startRefresh] = useTransition();
   const [rejectedQuestions, setRejectedQuestions] = useState<PortalSurveyQuestion[] | null>(null);
-  const held = isSubmitting || isSavingDraft || refreshing;
+  const held = isSubmitting || isSavingDraft || openingCleared || refreshing;
   useEffect(() => {
     if (!held) return;
     onSendingChange?.(true);
@@ -2179,12 +2180,16 @@ export function PublicSurveyForm({
   }
 
   /** The site's older answers, for a resident who cleared the ones here. */
-  function openCleared(token: string) {
+  async function openCleared(token: string) {
+    setOpeningCleared(true);
     setAskedAs({});
     setSiteDraftUnread(true);
-    // The button that was pressed goes with the offer.
-    setFocusTitle(true);
-    void openSiteDraft(token);
+    try {
+      await openSiteDraft(token);
+    } finally {
+      setOpeningCleared(false);
+      setFocusTitle(true);
+    }
   }
 
   /** Delete the site's draft, then the browser's copy, and only then say the answers are gone. */
@@ -2625,9 +2630,9 @@ export function PublicSurveyForm({
             <Copy of={portalMessageView(translator, "survey.draftDiscard")} />
           </Button>
         ) : null}
-        {resumeToken && !siteDraftUnread && Object.keys(answers).length === 0 && Object.keys(askedAs).length > 0 ? (
-          <Button type="button" variant="ghost" size="sm" disabled={draftBusy} onClick={() => openCleared(resumeToken)}>
-            <History className="h-4 w-4" />
+        {resumeToken && (openingCleared || (!siteDraftUnread && Object.keys(answers).length === 0 && Object.keys(askedAs).length > 0)) ? (
+          <Button type="button" variant="ghost" size="sm" disabled={draftBusy} aria-busy={openingCleared} onClick={() => void openCleared(resumeToken)}>
+            {openingCleared ? <Loader2 className="h-4 w-4 animate-spin" /> : <History className="h-4 w-4" />}
             <Copy of={portalMessageView(translator, "survey.draftOpen")} />
           </Button>
         ) : null}

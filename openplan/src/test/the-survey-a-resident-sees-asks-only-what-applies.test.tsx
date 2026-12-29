@@ -1033,7 +1033,14 @@ describe("a survey kept and sent as the resident gave it", () => {
       const offer = await screen.findByRole("button", { name: openSaved });
       expect(wishBox()).toHaveValue("");
       expect(to("/resume")).toHaveLength(0);
+      let finish!: (response: Response) => void;
+      vi.mocked(fetch).mockImplementationOnce(() => new Promise<Response>((resolve) => { finish = resolve; }));
       fireEvent.click(offer);
+      expect(offer).toBeInTheDocument();
+      expect(offer).toBeDisabled();
+      expect(offer).toHaveAttribute("aria-busy", "true");
+      expect(screen.getByRole("button", { name: "Submit survey" })).toBeDisabled();
+      finish(reply({ answers: [{ questionId: Q_WISH, answer: { text: "Trees" } }] }));
       await waitFor(() => expect(wishBox()).toHaveValue("Trees"));
       expect(screen.queryByRole("button", { name: openSaved })).toBeNull();
       expect(document.activeElement).not.toBe(document.body);
