@@ -45,15 +45,18 @@ function start(name = "Ridge Road safety") {
 }
 
 describe("starting a project", () => {
-  it("opens on arrival at the project link and reopens from the same keyboard link", () => {
-    window.history.replaceState(null, "", "/projects#create-project");
+  it("opens on arrival at the project link and reopens from the same keyboard link", async () => {
+    window.history.replaceState(null, "", "/projects?view=list#create-project");
     render(<><a href="#create-project">Create a project</a><ProjectWorkspaceCreator /></>);
     expect(screen.getByLabelText("Project name")).toBeInTheDocument();
     expect(screen.getByRole("dialog")).toContainElement(document.activeElement as HTMLElement);
+    // The address keeps its page and search, so a reload or Back opens no blank form.
+    await waitFor(() => expect(window.location.hash).toBe(""));
+    expect(window.location.pathname + window.location.search).toBe("/projects?view=list");
     fireEvent.click(screen.getByLabelText("Close without saving"));
     expect(screen.queryByLabelText("Project name")).toBeNull();
-    // Enter activates an anchor with a zero-detail click, even if the hash is unchanged.
-    fireEvent.click(screen.getByText("Create a project"), { detail: 0 });
+    // Enter activates an anchor with a zero-detail click. The address stays as it is.
+    expect(fireEvent.click(screen.getByText("Create a project"), { detail: 0 })).toBe(false);
     expect(screen.getByLabelText("Project name")).toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalled();
   });

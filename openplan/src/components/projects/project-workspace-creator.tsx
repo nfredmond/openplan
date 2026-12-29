@@ -229,25 +229,38 @@ export function ProjectWorkspaceCreator() {
   });
 
   useEffect(() => {
+    let clearing: number | undefined;
     function openForHash() {
-      if (window.location.hash === "#create-project") openFromLink();
+      if (window.location.hash !== "#create-project") return;
+      openFromLink();
+      // Take the fragment off so a reload or Back does not open a blank form.
+      // Next watches replaceState only after its own mount effect, and it keeps
+      // its history entry when it is given no state.
+      clearing = window.setTimeout(() => {
+        if (window.location.hash === "#create-project") {
+          window.history.replaceState(null, "", window.location.pathname + window.location.search);
+        }
+      });
     }
-    // Activating the same fragment twice does not fire another hashchange.
+    // A link on this page opens the form without changing the address.
     function openForClick(event: MouseEvent) {
       if (event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
       const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
       if (link instanceof HTMLAnchorElement && link.hash === "#create-project" &&
           link.origin === location.origin && link.pathname === location.pathname &&
-          link.search === location.search && !link.target && !link.hasAttribute("download")) {
+          !link.target && !link.hasAttribute("download")) {
+        event.preventDefault();
         openFromLink();
       }
     }
     openForHash();
     window.addEventListener("hashchange", openForHash);
-    document.addEventListener("click", openForClick);
+    // Capture runs before a Next link's own handler, which then leaves it alone.
+    window.addEventListener("click", openForClick, true);
     return () => {
+      window.clearTimeout(clearing);
       window.removeEventListener("hashchange", openForHash);
-      document.removeEventListener("click", openForClick);
+      window.removeEventListener("click", openForClick, true);
     };
   }, []);
 
