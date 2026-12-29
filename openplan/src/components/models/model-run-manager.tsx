@@ -315,20 +315,23 @@ function ManagedRunPromotionControl({
   scenarioEntries: ScenarioEntryOption[];
 }) {
   const router = useRouter();
-  const [scenarioEntryId, setScenarioEntryId] = useState(run.scenario_entry_id ?? "");
+  const [scenarioEntryId, setScenarioEntryId] = useState(
+    scenarioEntries.some(entry => entry.id === run.scenario_entry_id) ? run.scenario_entry_id ?? "" : ""
+  );
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const current = scenarioEntries.find(entry =>
+  const current = scenarioEntries.filter(entry =>
     entry.attachment?.kind === "analysis" && entry.attachment.id === run.source_analysis_run_id
   );
-  const previous = scenarioEntries.find(entry => entry.id === scenarioEntryId)?.attachment;
+  const selected = scenarioEntries.find(entry => entry.id === scenarioEntryId);
+  const previous = selected?.attachment;
 
   if (run.status !== "succeeded" || !run.source_analysis_run_id || scenarioEntries.length === 0) {
     return null;
   }
 
   async function handlePromote() {
-    if (!scenarioEntryId) {
+    if (!selected) {
       setError("Select a scenario entry first.");
       return;
     }
@@ -363,12 +366,10 @@ function ManagedRunPromotionControl({
         <div>
           <p className="text-xs font-semibold text-muted-foreground">Scenario evidence</p>
           <p className="mt-1 text-sm text-muted-foreground">
-            {current
-              ? `Attached to ${current.label}. Choose another entry to attach the same evidence there.`
-              : "Choose a scenario entry to attach this analysis."}
+            {current.length ? "Choose another entry to attach the same evidence there." : "Choose a scenario entry to attach this analysis."}
           </p>
         </div>
-        {current ? <StatusBadge tone="neutral">Attached: {current.label}</StatusBadge> : null}
+        {current.map(entry => <StatusBadge key={entry.id} tone="neutral">Attached: {entry.label}</StatusBadge>)}
       </div>
 
       <div className="mt-3 flex flex-col gap-3 md:flex-row md:items-center">
@@ -386,7 +387,7 @@ function ManagedRunPromotionControl({
             </option>
           ))}
         </select>
-        <Button type="button" variant="outline" size="sm" onClick={() => void handlePromote()} disabled={isSubmitting || !scenarioEntryId || unchanged}>
+        <Button type="button" variant="outline" size="sm" onClick={() => void handlePromote()} disabled={isSubmitting || !selected || unchanged}>
           {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
           {previous && !unchanged ? "Replace attached evidence" : "Attach to scenario"}
         </Button>
@@ -1476,7 +1477,7 @@ export function ModelRunManager({
                       <div className="module-record-kicker">
                         <StatusBadge tone={runStatus.tone}>{runStatus.label}</StatusBadge>
                         <StatusBadge tone="neutral">{labelForEngineKey(run.engine_key)}</StatusBadge>
-                        {scenarioLabel ? <StatusBadge tone="neutral">{scenarioLabel}</StatusBadge> : null}
+                        {scenarioLabel ? <StatusBadge tone="neutral">Launched from {scenarioLabel}</StatusBadge> : null}
                         {overallScore !== null ? <StatusBadge tone="neutral">Screening score {overallScore}/100</StatusBadge> : null}
                         {runMode.availability !== "launchable" ? <StatusBadge tone="warning">{runMode.availability === "preflight" ? "Readiness check" : "Prototype"}</StatusBadge> : null}
                       </div>

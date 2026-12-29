@@ -49,7 +49,7 @@ function filteredRead(result: () => Promise<{ data: Row[] | null; error: unknown
     },
     order: () => read,
     range: (from: number, to: number) => { start = from; end = to + 1; return read; },
-    limit: () => read,
+    limit: (size: number) => { end = size; return read; },
     then: (done: (value: unknown) => unknown, failed: (reason: unknown) => unknown) =>
       result()
         .then(({ data, error }) => {
@@ -408,6 +408,49 @@ describe("ScenarioSetDetailPage", () => {
     const panel = () => screen.getByRole("region", { name: "Changed inputs" });
     const saved = () => within(panel()).getByRole("region", { name: "Saved run inputs" });
 
+    it("offers older launches from the last entry batch beyond the first page", async () => {
+      const ids = ["baseline", ...Array.from({ length: 100 }, (_, index) => "alt-" + index)];
+      setEntries(...ids.map(id => entry(id, {}, {})));
+      const last = modelRun("alt-99", "aequilibrae", { run_title: "Last selectable launch" });
+      modelRunOptionsLimitMock.mockResolvedValue({ error: null, data: [
+        ...Array.from({ length: 1000 }, (_, index) => ({ ...last, id: String(index), run_title: "Earlier" })),
+        { ...last, id: "failed", status: "failed", run_title: "Failed selection" }, last,
+      ] });
+      await renderPage("alternatives");
+      const options = screen.getByTestId("scenario-entry-registry");
+      expect(options).toHaveTextContent("Last selectable launch");
+      expect(options).not.toHaveTextContent("Failed selection");
+      expect(filterMock).toHaveBeenCalledWith("scenario_entry_id", ["alt-99"]);
+      expect(modelRunsSelectMock).toHaveBeenCalledWith("id, run_title, engine_key, status, scenario_entry_id", { count: "exact" });
+    });
+
+    it("rejects a partial picker page without losing the independent recent options", async () => {
+      setEntries(entry("baseline", {}, {}));
+      const launches = Array.from({ length: 501 }, (_, index) => ({
+        ...modelRun("baseline", "aequilibrae"), id: String(index), run_title: "Partial results",
+      }));
+      modelRunOptionsLimitMock
+        .mockResolvedValueOnce({ data: launches, error: null })
+        .mockResolvedValueOnce({ data: [{ ...launches[0], run_title: "Recent" }], error: null })
+        .mockResolvedValueOnce({ data: null, error: { message: "second page failed" } });
+      await renderPage("alternatives");
+      expect(screen.getByTestId("scenario-entry-registry")).toHaveTextContent(/^Recent$/);
+      expect(screen.getByText(/model runs offered by the attach picker/i)).toBeInTheDocument();
+    });
+
+    it("attributes a shared analysis only to the entry that launched it", async () => {
+      setEntries(...["baseline", "B", "C"].map(id => entry(id, {}, { attached_run_id: "run-baseline" })));
+      setRuns(modelRun("baseline", "deterministic_corridor_v1", {
+        source_analysis_run_id: "run-baseline", assumption_snapshot_json: { baseYear: 2018 },
+      }));
+      await renderPage("comparisons");
+      for (const id of ["baseline", "B", "C"]) {
+        const group = within(saved()).getByRole("heading", { name: id }).parentElement!;
+        expect(group).toHaveTextContent("Base year 2018");
+        expect(group.textContent?.includes("Launched from another scenario")).toBe(id !== "baseline");
+      }
+    });
+
     it("counts a baseline beyond the first thousand results", async () => {
       setEntries(entry("baseline", {}), entry("alternative", {}));
       const baseline = { ...modelRun("baseline", "ite_trip_generation"), model_id: "m" };
@@ -517,7 +560,7 @@ describe("ScenarioSetDetailPage", () => {
       setRuns(
         modelRun("baseline", "aequilibrae", { scenario_entry_id: "elsewhere", assumption_snapshot_json: { baseYear: 2018 } }),
         // Launched from the model page: no scenario, so nothing to name.
-        modelRun("alternative", "aequilibrae", { scenario_entry_id: null }),
+        modelRun("alternative", "aequilibrae", { scenario_entry_id: null, assumption_snapshot_json: { baseYear: 2000 } }),
       );
       await renderPage("comparisons");
       expect(within(saved()).getAllByText("Launched from another scenario")).toHaveLength(1);

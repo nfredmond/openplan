@@ -1,3 +1,4 @@
+import { readEveryPageAsResult } from "@/lib/supabase/paged-read";
 import { checkTripGenerationProgram } from "@/lib/models/trip-generation-program";
 import { scenarioAttachment } from "@/lib/models/run-modes";
 import { countPlanningFields, planningFields } from "@/lib/scenarios/comparison-source-context";
@@ -231,12 +232,13 @@ export default async function ModelDetailPage({
       supabase.from("runs").select("id, title, created_at").eq("workspace_id", model.workspace_id).order("created_at", { ascending: false }).limit(60),
       supabase.from("model_links").select("id, model_id, link_type, linked_id, label").eq("model_id", model.id),
       model.scenario_set_id
-        ? supabase
+        ? readEveryPageAsResult((from, to) => supabase
             .from("scenario_entries")
-            .select("id, label, entry_type, status, assumptions_json, attached_run_id, attached_model_run_id, sort_order, created_at")
+            .select("id, label, entry_type, status, assumptions_json, attached_run_id, attached_model_run_id, sort_order, created_at", { count: "exact" })
             .eq("scenario_set_id", model.scenario_set_id)
             .order("sort_order", { ascending: true })
-            .order("created_at", { ascending: true })
+            .order("created_at", { ascending: true }).order("id").range(from, to),
+          "Could not read all the scenario entries.", { exactCount: true })
         : Promise.resolve({ data: [], error: null }),
       runsForModel()
         .order("created_at", { ascending: false })

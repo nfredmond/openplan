@@ -35,11 +35,20 @@ const results = new Map<string, Result>();
 const queries: Array<{ table: string; method: string; args: unknown[] }> = [];
 function builder(table: string) {
   const query: Record<string, unknown> = {};
+  let start = 0;
+  query.range = (from: number, to: number) => {
+    start = from;
+    queries.push({ table, method: "range", args: [from, to] });
+    return query;
+  };
   for (const method of ["select", "eq", "order", "limit", "in", "neq", "is", "not", "gt", "maybeSingle", "single"]) {
     query[method] = (...args: unknown[]) => { queries.push({ table, method, args }); return query; };
   }
   query.then = (resolve: (result: Result) => unknown, reject: (reason: unknown) => unknown) =>
-    Promise.resolve(results.get(table) ?? { data: [], error: null }).then(resolve, reject);
+    Promise.resolve(results.get(table) ?? { data: [], error: null }).then(result => {
+      if (table !== "scenario_entries" || !Array.isArray(result.data)) return resolve(result);
+      return resolve({ ...result, data: result.data.slice(start, start + 2), count: result.data.length });
+    }, reject);
   return query;
 }
 function elementOf(node: ReactNode, type: unknown): ReactElement | undefined {
@@ -144,6 +153,8 @@ describe("authorized model recovery page join", () => {
         id: String(index), assumptions_json: { tripGenProgram }, attached_model_run_id: run,
       })) });
     const entries = managerProps(await load())?.scenarioEntries;
+    expect(queries).toContainEqual({ table: "scenario_entries", method: "range", args: [2, 501] });
+    expect(queries).toContainEqual({ table: "scenario_entries", method: "select", args: [expect.any(String), { count: "exact" }] });
     expect(entries?.map(entry => entry.hasTripGeneration)).toEqual([false, false, false, true]);
     expect(entries?.[0]).toMatchObject({ attachment: { kind: "model", id: run } });
     const projection = queries.find(query => query.table === "scenario_entries" && query.method === "select")?.args[0];
