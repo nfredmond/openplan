@@ -13,8 +13,19 @@ function invalidLinkPage(): Response {
  * scan it, and that scan used to drop residents from the list with each update.
  */
 export async function GET(request: NextRequest) {
-  if (!request.nextUrl.searchParams.get("token")) return invalidLinkPage();
-  return subscriptionLinkPage("Stop email updates?", "This campaign will stop emailing you.", {
+  const token = request.nextUrl.searchParams.get("token");
+  if (!token) return invalidLinkPage();
+
+  // Match the same token as POST, even after a project changes its public link.
+  // A failed title lookup must never prevent someone from opting out.
+  const { data, error } = await createServiceRoleClient()
+    .from("engagement_subscriptions")
+    .select("engagement_campaigns(title)")
+    .eq("unsubscribe_token", token)
+    .maybeSingle<{ engagement_campaigns: { title: string } | null }>();
+  const title = error ? null : data?.engagement_campaigns?.title;
+  const project = title ? `"${title}"` : "this project";
+  return subscriptionLinkPage("Stop email updates?", `You will stop receiving email updates about ${project}.`, {
     button: "Stop these updates",
   });
 }
@@ -48,5 +59,5 @@ export async function POST(request: NextRequest) {
     return subscriptionLinkPage("Already unsubscribed", "This link is no longer active. You may already be unsubscribed.");
   }
   audit.info("unsubscribed");
-  return subscriptionLinkPage("You're unsubscribed", "You will no longer receive email updates for this campaign.");
+  return subscriptionLinkPage("You're unsubscribed", "You will no longer receive email updates about this project.");
 }
