@@ -988,6 +988,27 @@ describe("GrantsPage", () => {
     }
   );
 
+  // POST /api/funding-awards needs programs.write. The award form rendered for every role.
+  it.each([["member", 1], ["viewer", 0], ["a role that cannot be read", 0]] as const)(
+    "offers %s the award form: %s",
+    async (role, shown) => {
+      loadCurrentWorkspaceMembershipMock.mockResolvedValue({
+        membership: { workspace_id: "workspace-1", role },
+        workspace: { id: "workspace-1", name: "OpenPlan QA" },
+      });
+      const opportunities = await fundingOpportunitiesOrderMock();
+      fundingOpportunitiesOrderMock.mockResolvedValue({ data: [{ ...opportunities.data[0], decision_state: "awarded" }], error: null });
+      await renderPage({ tab: "awards" });
+      const lane = document.getElementById("grants-award-conversion-lane")!;
+      expect(within(lane).queryAllByTestId("project-funding-award-creator")).toHaveLength(shown);
+      const landing = lane.querySelector("#grants-award-conversion-composer")!;
+      expect(landing).not.toBeNull();
+      const refusal = "Your current access does not allow recording awards.";
+      if (shown) expect(landing).not.toHaveTextContent(refusal);
+      else expect(landing).toHaveTextContent(refusal);
+    }
+  );
+
   it("ranks unreadable evidence between changed sources and thin comparisons in the rendered queue", async () => {
     packetEvidencePatch.mockImplementationOnce((db) => {
       db.report_artifacts.find((row) => row.report_id === "report-1")!.metadata_json = null;
