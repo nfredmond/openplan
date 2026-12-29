@@ -1136,6 +1136,7 @@ describe("ScenarioSetDetailPage", () => {
       expect(screen.getByText(/No comparison cards yet\./i)).toBeInTheDocument();
       expect(screen.getByText(/No linked reports yet\./i)).toBeInTheDocument();
       expect(screen.getByText(/No saved comparison snapshots yet\./i)).toBeInTheDocument();
+      expect(screen.queryByText(/Save one from a ready alternative/)).toBeNull();
     });
   });
 });
