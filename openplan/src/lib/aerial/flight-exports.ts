@@ -69,6 +69,9 @@ export type FlightSnapshotLine = {
 
 export type ParsedFlightSnapshot = {
   schemaVersion: string;
+  /** Fingerprint of the area and settings the lines were made from. Null on
+   *  plans saved before the editor recorded it. */
+  paramsHash: string | null;
   altitudeM: number;
   gsdCm: number;
   lines: FlightSnapshotLine[];
@@ -206,6 +209,7 @@ export function parseFlightPlanSnapshot(value: unknown): SnapshotParseResult {
     ok: true,
     snapshot: {
       schemaVersion: FLIGHT_SNAPSHOT_SCHEMA_VERSION,
+      paramsHash: typeof raw.paramsHash === "string" ? raw.paramsHash : null,
       altitudeM: raw.altitudeM,
       gsdCm: raw.gsdCm,
       lines,

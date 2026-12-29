@@ -236,7 +236,11 @@ export function FlightPlanEditor({
   ]);
 
   const savedPlanStale =
-    savedGeneratedWith !== null && (currentHash === null || currentHash !== savedGeneratedWith);
+    savedGeneratedWith !== null &&
+    (currentHash === null ||
+      currentHash !== savedGeneratedWith ||
+      // The export refuses lines that do not name the settings they came from.
+      (savedSnapshot !== null && savedSnapshot.paramsHash !== currentHash));
   const previewStale = grid !== null && (currentHash === null || currentHash !== gridParamsHash || gridBattery !== batteryValue);
   const exportsReady = savedSnapshot !== null && savedGeneratedWith !== null && !savedPlanStale &&
     batteryValue === savedSnapshot.input.flightMinutesPerBattery;
@@ -913,8 +917,8 @@ export function FlightPlanEditor({
       {savedPlanStale ? (
         <StateBlock
           tone="warning"
-          title="Flight plan settings changed"
-          description="The settings above no longer match the ones the saved flight lines were generated from (the mission AOI counts too). Generate again and save, or exports will stay locked. A crew must never fly lines nobody reviewed under the current settings."
+          title="Saved flight lines do not match"
+          description="They cannot be matched to the current area and settings. Generate the lines again, check them and save to unlock exports."
           compact
         />
       ) : null}
@@ -1025,7 +1029,7 @@ export function FlightPlanEditor({
           <p className="text-xs text-muted-foreground">
             {savedSnapshot === null
               ? "Exports unlock once a generated flight plan is saved. Generate the lines, review them, then save."
-              : "Exports are locked while the saved plan predates the current settings. Regenerate and save first."}
+              : "Exports are locked until the saved lines match the current area and settings."}
           </p>
         )}
       </div>}

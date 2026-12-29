@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import JSZip from "jszip";
-import { hashFlightPlanParams } from "@/lib/aerial/camera-registry";
+import { altitudeAglForGsdCmPerPx, getCamera, hashFlightPlanParams } from "@/lib/aerial/camera-registry";
 import { FLIGHT_SNAPSHOT_SCHEMA_VERSION } from "@/lib/aerial/flight-exports";
 
 /**
@@ -65,7 +65,8 @@ function request(format: string | null) {
 function snapshotJson() {
   return {
     schemaVersion: FLIGHT_SNAPSHOT_SCHEMA_VERSION,
-    altitudeM: 100,
+    paramsHash: currentFingerprint() as string | undefined,
+    altitudeM: altitudeAglForGsdCmPerPx(getCamera("generic-1-inch-20mp")!, 2.74),
     gsdCm: 2.74,
     footprintWidthM: 149.9,
     footprintHeightM: 99.9,
@@ -236,6 +237,25 @@ describe("GET /api/aerial/missions/[missionId]/flight-plan/export", () => {
       "aerial_flight_plan_snapshot_unusable",
       expect.objectContaining({ missionId: MISSION_ID })
     );
+  });
+
+  // Before plans named their settings, a save stamped whatever lines it was
+  // sent as current, so an old area or height could be sitting under a match.
+  it.each([
+    ["do not name the area they came from", { paramsHash: undefined }],
+    ["name another area", { paramsHash: "old area" }],
+    ["carry another height", { altitudeM: 120 }],
+    ["carry another speed", { input: { speedMps: 12, flightMinutesPerBattery: 20, turnAllowanceSeconds: 8 } }],
+  ])("refuses saved lines that %s, in every format", async (_name, change) => {
+    planMaybeSingleMock.mockResolvedValue({
+      data: freshPlanRow({ generated_plan: { ...snapshotJson(), ...change } }),
+      error: null,
+    });
+    for (const format of ["wpml", "litchi", "kml"]) {
+      const response = await exportFlightPlan(request(format), context());
+      expect(response.status).toBe(409);
+      expect((await response.json()).error).toContain("generate the lines again");
+    }
   });
 
   it("serves the WPML kmz with the right content type, filename, and contents", async () => {

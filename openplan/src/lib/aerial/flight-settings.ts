@@ -1,5 +1,11 @@
 import { z } from "zod";
-import { getCamera } from "@/lib/aerial/camera-registry";
+import {
+  getCamera,
+  hashFlightPlanParams,
+  resolveVerticalProfile,
+  type FlightPlanHashInput,
+} from "@/lib/aerial/camera-registry";
+import { parseFlightPlanSnapshot, type SnapshotParseResult } from "@/lib/aerial/flight-exports";
 
 const flightSettingsShape = {
   cameraKey: z.string().trim().min(1).max(120),
@@ -37,8 +43,7 @@ export const repeatSettingsSchema = z.object(flightSettingsShape).strict()
  * server-computed timestamp and parameter fingerprint), present-as-null clears
  * it, absent leaves the stored snapshot untouched — which is what makes a
  * later parameter edit DETECTABLY stale instead of quietly wrong.
- * A saved snapshot must carry the `paramsHash` it was generated from, and the
- * route refuses it unless that equals the fingerprint of what is being saved.
+ * A saved snapshot must pass `flightLinesForSettings` against what is being saved.
  */
 export const putFlightPlanSchema = z
   .object({
@@ -63,6 +68,68 @@ export function flightSettingsRow(settings: z.infer<typeof repeatSettingsSchema>
     cross_grid: settings.crossGrid,
     boundary_margin_m: settings.boundaryMarginM ?? null,
     corridor_width_m: settings.corridorWidthM ?? null,
+  };
+}
+
+/** The settings columns, as written above or as PostgREST returns them (NUMERIC as a string). */
+export type FlightSettingsRow = {
+  camera_key: string;
+  target_gsd_cm_per_px: number | string | null;
+  altitude_agl_m: number | string | null;
+  front_overlap_pct: number | string;
+  side_overlap_pct: number | string;
+  speed_m_s: number | string | null;
+  gimbal_pitch_deg: number | string | null;
+  cross_grid: boolean;
+  boundary_margin_m: number | string | null;
+  corridor_width_m: number | string | null;
+};
+
+function asNumber(value: number | string | null): number | null {
+  if (value === null) return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+export function flightPlanHashInput(row: FlightSettingsRow, aoiGeojson: unknown): FlightPlanHashInput {
+  return {
+    aoiGeojson: aoiGeojson ?? null,
+    cameraKey: row.camera_key,
+    targetGsdCmPerPx: asNumber(row.target_gsd_cm_per_px),
+    altitudeAglM: asNumber(row.altitude_agl_m),
+    frontOverlapPct: asNumber(row.front_overlap_pct) ?? 0,
+    sideOverlapPct: asNumber(row.side_overlap_pct) ?? 0,
+    speedMS: asNumber(row.speed_m_s),
+    gimbalPitchDeg: asNumber(row.gimbal_pitch_deg),
+    crossGrid: row.cross_grid,
+    boundaryMarginM: asNumber(row.boundary_margin_m),
+    corridorWidthM: asNumber(row.corridor_width_m),
+  };
+}
+
+/**
+ * The flight lines in `plan`, only when they were made from `settings`: the
+ * area and settings they name are these, and the height and speed a flight file
+ * would carry are the ones these settings give. Lines saved before plans named
+ * their settings cannot show that, so they are refused as well.
+ */
+export function flightLinesForSettings(plan: unknown, settings: FlightPlanHashInput): SnapshotParseResult {
+  const parsed = parseFlightPlanSnapshot(plan);
+  if (!parsed.ok) return parsed;
+  const camera = getCamera(settings.cameraKey);
+  const height = camera ? resolveVerticalProfile(camera, settings)?.altitudeAglM : null;
+  const { paramsHash, altitudeM, input } = parsed.snapshot;
+  if (
+    paramsHash === hashFlightPlanParams(settings) &&
+    altitudeM === height &&
+    input.speedMps === settings.speedMS
+  ) {
+    return parsed;
+  }
+  return {
+    ok: false,
+    message:
+      "The flight lines do not match the current area and settings. Reload the mission, generate the lines again and save.",
   };
 }
 
