@@ -76,7 +76,7 @@ describe("participation dates on the workspace clock", () => {
     vi.unstubAllGlobals();
   });
 
-  it("shows a late-evening Pacific close as that evening and saves the same instant back", async () => {
+  it("shows a late-evening Pacific close as that evening and leaves the opening it did not change", async () => {
     const patchBodies = stubCampaignFetch();
     render(
       <EngagementCampaignControls
@@ -93,9 +93,8 @@ describe("participation dates on the workspace clock", () => {
     expect(screen.getByText(/Participation closes \(America\/Los_Angeles\)/)).toBeInTheDocument();
     expect(screen.queryByText(/closes, UTC/)).not.toBeInTheDocument();
 
-    const body = await saveCampaign(patchBodies);
-    expect(body.participationEndsAt).toBe("2026-10-21T01:00:00.000Z");
-    expect(body.participationStartsAt).toBe("2026-10-01T15:00:00.000Z");
+    fireEvent.change(closes(), { target: { value: "2026-10-20T18:30" } });
+    expect(await saveCampaign(patchBodies)).toEqual({ participationEndsAt: "2026-10-21T01:30:00.000Z" });
   });
 
   it("reads typed times with the offset in force on that date, across daylight saving time", async () => {
@@ -128,7 +127,8 @@ describe("participation dates on the workspace clock", () => {
     );
     expect(closes()).toHaveValue("2026-10-21T08:00");
     expect(screen.getByText(/Participation closes \(Asia\/Tokyo\)/)).toBeInTheDocument();
-    expect((await saveCampaign(tokyoBodies)).participationEndsAt).toBe("2026-10-20T23:00:00.000Z");
+    fireEvent.change(closes(), { target: { value: "2026-10-21T08:30" } });
+    expect((await saveCampaign(tokyoBodies)).participationEndsAt).toBe("2026-10-20T23:30:00.000Z");
   });
 
   it("says UTC out loud when the workspace has no zone, and keeps UTC values", async () => {
@@ -142,10 +142,11 @@ describe("participation dates on the workspace clock", () => {
     );
     expect(closes()).toHaveValue("2026-10-21T01:00");
     expect(screen.getByText(/Participation closes \(UTC, no workspace time zone set\)/)).toBeInTheDocument();
-    expect((await saveCampaign(patchBodies)).participationEndsAt).toBe("2026-10-21T01:00:00.000Z");
+    fireEvent.change(closes(), { target: { value: "2026-10-21T01:30" } });
+    expect((await saveCampaign(patchBodies)).participationEndsAt).toBe("2026-10-21T01:30:00.000Z");
   });
 
-  it("sends null for an emptied date, as before", async () => {
+  it("sends null for an emptied date", async () => {
     const patchBodies = stubCampaignFetch();
     render(
       <EngagementCampaignControls
@@ -157,7 +158,7 @@ describe("participation dates on the workspace clock", () => {
     fireEvent.change(closes(), { target: { value: "" } });
     const body = await saveCampaign(patchBodies);
     expect(body.participationEndsAt).toBeNull();
-    expect(body.participationStartsAt).toBeNull();
+    expect(body).not.toHaveProperty("participationStartsAt");
   });
 });
 

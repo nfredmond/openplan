@@ -58,7 +58,8 @@ const DEPENDENT_TABLES = [
 let tables: Record<string, Row[]>;
 let calls: Call[];
 let countFailure: string | null;
-let concurrentRelinkTo: string | null | undefined;
+/** What a colleague saves after this request has read the record. */
+let concurrentEdit: Row | null;
 
 function matches(row: Row, filters: Filter[]): boolean {
   return filters.every((filter) => {
@@ -125,9 +126,7 @@ function builder(table: string) {
     },
     async single() {
       if (call.op === "update") {
-        if (concurrentRelinkTo !== undefined) {
-          tables.funding_opportunities[0].project_id = concurrentRelinkTo;
-        }
+        Object.assign(tables.funding_opportunities[0], concurrentEdit ?? {});
         const rows = resolveMany();
         if (rows.length !== 1) {
           return { data: null, error: { code: "PGRST116", details: "The result contains 0 rows", message: "no rows" } };
@@ -177,7 +176,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   calls = [];
   countFailure = null;
-  concurrentRelinkTo = undefined;
+  concurrentEdit = null;
   tables = {
     funding_opportunities: [
       {
@@ -389,12 +388,35 @@ describe("PATCH /api/funding-opportunities/[id] project link", () => {
 
   it("answers 409 when someone else changed the link between the check and the write", async () => {
     setOpportunity({ project_id: PROJECT_A1 });
-    concurrentRelinkTo = PROJECT_A2;
+    concurrentEdit = { project_id: PROJECT_A2 };
 
     const response = await patch({ projectId: null });
 
     expect(response.status).toBe(409);
     expect((await response.json()).error).toContain("changed while you were saving");
+  });
+
+  it.each([
+    ["the opening", { opensAt: "2027-05-20T15:00:00.000Z" }, { closes_at: "2027-05-10T15:00:00+00:00" }],
+    ["the closing", { closesAt: "2027-05-10T15:00:00.000Z" }, { opens_at: "2027-05-20T15:00:00+00:00" }],
+    ["a first opening", { opensAt: "2027-05-20T15:00:00.000Z" }, { closes_at: "2027-05-10T15:00:00+00:00" }, null],
+  ])("refuses %s when a colleague moves the other date first", async (_name, body, edit, opens?: string | null) => {
+    const saved = { opens_at: opens === undefined ? "2027-05-01T15:00:00+00:00" : opens, closes_at: "2027-05-31T15:00:00+00:00" };
+    setOpportunity(saved);
+    concurrentEdit = edit;
+
+    const response = await patch(body);
+
+    expect(response.status).toBe(409);
+    expect((await response.json()).error).toBe("The application dates changed while you were saving. Reload and try again.");
+    expect(tables.funding_opportunities[0]).toMatchObject({ ...saved, ...edit });
+  });
+
+  it("saves a date when a colleague edits something else meanwhile", async () => {
+    setOpportunity({ opens_at: null, closes_at: "2027-05-31T15:00:00+00:00" });
+    concurrentEdit = { title: "Renamed" };
+    expect((await patch({ opensAt: "2027-05-20T15:00:00.000Z" })).status).toBe(200);
+    expect(tables.funding_opportunities[0]).toMatchObject({ title: "Renamed", opens_at: "2027-05-20T15:00:00.000Z" });
   });
 
   it("writes nothing to project_id when the request repeats the current link", async () => {

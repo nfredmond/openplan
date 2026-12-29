@@ -1,6 +1,9 @@
-import { UTC_TIME_ZONE, calendarDayOf, dateTimeInputOf, formatRecordedMoment, instantFromWallClock } from "@/lib/time/workspace-calendar";
-import { validTimeZone } from "@/lib/work/deadlines";
+import { isTrackedGrantsGovListing } from "@/lib/grants/grants-gov";
+import { fundingClosing } from "@/lib/operations/funding-decision-status";
+import { UTC_TIME_ZONE, calendarDayOf, dateTimeInputOf, formatRecordedMoment, instantFromWallClock, isDateOnly } from "@/lib/time/workspace-calendar";
+import { formatWorkDeadlineDate, validTimeZone } from "@/lib/work/deadlines";
 
+/** `opensAt` is what `fundingOpening` gives: a moment, or a listing's plain day. */
 export type RecordedGrantDeadlines = { opensAt: string | null; closesAt: string | null; decisionDueAt: string | null };
 export type GrantDeadlineDraft = { opensAt: string; closesAt: string; decisionDueAt: string };
 export type GrantDeadlinePatch = Partial<RecordedGrantDeadlines>;
@@ -11,23 +14,43 @@ export const GRANT_DEADLINE_FIELDS = [
   { name: "decisionDueAt", label: "Grant decision deadline" },
 ] as const;
 
-/**
- * The day a grants.gov date-only marker stands for (00:00:00Z opens, 23:59:59Z
- * closes), or null for a time somebody entered. Read on any other clock, the
- * marker can fall on the day before or after the published one.
- */
-function dateOnlyDayOf(value: string, kind: "opens" | "closes"): string | null {
-  const parsed = new Date(value);
-  const time = [parsed.getUTCHours(), parsed.getUTCMinutes(), parsed.getUTCSeconds()].join(":");
-  return time === (kind === "opens" ? "0:0:0" : "23:59:59") ? calendarDayOf(value, UTC_TIME_ZONE) : null;
+/** Midnight UTC, which is how a listing's opening day is stored. */
+function isMidnightUtc(value: string): boolean {
+  return new Date(value).getTime() % 86_400_000 === 0;
 }
 
 /**
- * An opportunity date with its time. Records created from grants.gov
- * synopses carry synthetic sentinel times (00:00:00Z opens, 23:59:59Z closes)
- * because the API publishes dates only — rendering those as precise local
- * timestamps would fabricate a deadline time. Sentinels render date-only,
- * with closes flagged to check the NOFO.
+ * An opportunity's saved opening as it was given: the moment somebody entered,
+ * or the plain day (`YYYY-MM-DD`) a grants.gov listing published. The listing
+ * has no time, so its day is stored as midnight UTC. That is also 4 p.m. the
+ * day before in Los Angeles and 9 a.m. in Tokyo, so the time alone cannot say
+ * which it is, and only a record that still names its listing is read as a day.
+ * `fundingClosing` is the same answer for a closing.
+ */
+export function fundingOpening(row: {
+  opens_at?: string | null;
+  cadence_label?: string | null;
+  summary?: string | null;
+}): string | null {
+  if (!row.opens_at) return null;
+  return isMidnightUtc(row.opens_at) && isTrackedGrantsGovListing(row) ? calendarDayOf(row.opens_at, UTC_TIME_ZONE) : row.opens_at;
+}
+
+/**
+ * An opening somebody entered, as it is stored. On a record tracked from a
+ * listing, one that lands on midnight UTC is kept a millisecond later, or it
+ * would read back as the listing's day.
+ */
+export function enteredOpening(row: Parameters<typeof isTrackedGrantsGovListing>[0], opensAt: string | null): string | null {
+  if (!opensAt || !isMidnightUtc(opensAt) || !isTrackedGrantsGovListing(row)) return opensAt;
+  return new Date(new Date(opensAt).getTime() + 1).toISOString();
+}
+
+/**
+ * An opportunity date with its time. grants.gov publishes days with no time,
+ * and a precise local time would fabricate one, so `fundingOpening` and
+ * `fundingClosing` give those as plain days, and a closing day says to check
+ * the NOFO.
  *
  * A time a planner entered is shown on the workspace's clock with the zone
  * named: "March 4, 2027 at 17:00 (America/Chicago)". Printed on the server's
@@ -36,8 +59,8 @@ function dateOnlyDayOf(value: string, kind: "opens" | "closes"): string | null {
  * no workspace zone gets UTC, said out loud.
  *
  * A pursue-or-skip decision date ("decision") and a proposal's questions
- * deadline ("questions") are always ones a planner entered, so each has no
- * sentinel and always carries its time and zone. Shown as a day alone, 6:00 PM on January 20 in Chicago read "Jan 21" in a workspace with
+ * deadline ("questions") are always ones a planner entered, so each
+ * always carries its time and zone. Shown as a day alone, 6:00 PM on January 20 in Chicago read "Jan 21" in a workspace with
  * no saved zone, with nothing to say the day was a UTC one.
  */
 export function formatDeadline(
@@ -45,26 +68,18 @@ export function formatDeadline(
   kind: "opens" | "closes" | "decision" | "questions",
   timeZone: string = UTC_TIME_ZONE
 ) {
-  if (!value) return "Not set";
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return value;
-  if (kind === "decision" || kind === "questions" || !dateOnlyDayOf(value, kind)) return formatRecordedMoment(value, validTimeZone(timeZone) ?? UTC_TIME_ZONE) ?? value;
-  const dateOnly = parsed.toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    timeZone: "UTC",
-  });
-  return kind === "closes" ? `${dateOnly} (deadline time per NOFO)` : dateOnly;
+  const given = kind === "closes" ? fundingClosing(value) : value;
+  if (!given) return "Not set";
+  if (!isDateOnly(given)) return formatRecordedMoment(given, validTimeZone(timeZone) ?? UTC_TIME_ZONE) ?? given;
+  const day = formatWorkDeadlineDate(given) ?? given;
+  return kind === "closes" ? `${day} (deadline time per NOFO)` : day;
 }
 
-/** A saved date as its field shows it: minutes on the workspace's clock, or the whole published day of a date-only marker. */
+/** A saved date as its field shows it: minutes on the workspace's clock, or the whole of a listing's published day. */
 function deadlineInputOf(name: keyof RecordedGrantDeadlines, value: string | null | undefined, timeZone: string): string {
-  const input = dateTimeInputOf(value, timeZone);
-  if (!value || !input || name === "decisionDueAt") return input;
-  const day = dateOnlyDayOf(value, name === "opensAt" ? "opens" : "closes");
-  if (!day) return input;
-  return `${day}T${name === "opensAt" ? "00:00" : "23:59"}`;
+  const given = name === "closesAt" ? fundingClosing(value) : value;
+  if (name === "decisionDueAt" || !isDateOnly(given)) return dateTimeInputOf(given, timeZone);
+  return `${given}T${name === "opensAt" ? "00:00" : "23:59"}`;
 }
 
 /** Display minutes on the workspace's clock without replacing the original timestamp strings. */
@@ -118,7 +133,7 @@ export function closesBeforeOpens(dates: { opensAt?: string | null; closesAt?: s
 /**
  * Whether an edit to either date leaves the closing before the opening. An edit
  * to anything else passes, so a record saved in that order can still be worked on.
- * A saved date-only marker counts as its published day on the workspace's clock.
+ * A listing's day counts as that whole day on the workspace's clock.
  */
 export function closingChangeBreaksOrder(
   recorded: { opensAt?: string | null; closesAt?: string | null },

@@ -7,6 +7,7 @@ import { ArrowRight, FileStack, Loader2, Play, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { changedFields } from "@/lib/api/changed-fields";
 import { planningFields, summarizePlanningFields } from "@/lib/scenarios/comparison-source-context";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -372,8 +373,11 @@ function ScenarioEntryCard({
   );
   const [sortOrder, setSortOrder] = useState(String(entry.sort_order));
   const [assumptionsText, setAssumptionsText] = useState(JSON.stringify(entry.assumptions_json ?? {}, null, 2));
+  const details = { entryType, label, summary: summary || null, status, attachedEvidence, sortOrder, assumptionsText };
+  const [savedDetails, setSavedDetails] = useState(details);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
 
   const assumptions = Object.entries(entry.assumptions_json ?? {});
   const hasAttachedEvidence = Boolean(entry.attached_run_id || entry.attached_model_run_id);
@@ -430,14 +434,25 @@ function ScenarioEntryCard({
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
+    setMessage(null);
     setIsSaving(true);
 
     try {
-      const assumptionsPayload = assumptionsText.trim() ? JSON.parse(assumptionsText) : {};
+      // Only what was changed here, so an older page does not undo a colleague's edit.
+      const {
+        attachedEvidence: evidence,
+        sortOrder: order,
+        assumptionsText: assumptionsJson,
+        ...changes
+      } = changedFields(savedDetails, details);
       const nextSortOrder = Number.parseInt(sortOrder, 10);
 
       if (Number.isNaN(nextSortOrder) || nextSortOrder < 0) {
         throw new Error("Sort order must be a non-negative integer");
+      }
+      if (Object.keys(changedFields(savedDetails, details)).length === 0) {
+        setMessage("No changes to save.");
+        return;
       }
 
       const attachedRunId = attachedEvidence.startsWith("run:") ? attachedEvidence.slice(4) : null;
@@ -447,17 +462,13 @@ function ScenarioEntryCard({
         method: "PATCH",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          entryType,
-          label,
-          summary: summary || null,
-          status,
-          attachedRunId,
-          // Only mention the typed attachment when it is in play, so a
-          // deployment without the model-run-attachment migration keeps the
-          // legacy payload byte-for-byte.
-          ...(attachedModelRunId || entry.attached_model_run_id ? { attachedModelRunId } : {}),
-          sortOrder: nextSortOrder,
-          assumptions: assumptionsPayload,
+          ...changes,
+          // The two attachments travel together: an entry holds one at most.
+          ...(evidence !== undefined ? { attachedRunId, attachedModelRunId } : {}),
+          ...(order !== undefined ? { sortOrder: nextSortOrder } : {}),
+          ...(assumptionsJson !== undefined
+            ? { assumptions: assumptionsJson.trim() ? JSON.parse(assumptionsJson) : {} }
+            : {}),
         }),
       });
 
@@ -466,6 +477,8 @@ function ScenarioEntryCard({
         throw new Error(payload.error || "Failed to update scenario entry");
       }
 
+      setSavedDetails(details);
+      setMessage("Saved.");
       router.refresh();
     } catch (submitError) {
       if (submitError instanceof SyntaxError) {
@@ -765,6 +778,10 @@ function ScenarioEntryCard({
           </div>
 
           <FormError error={error} />
+
+          <p role="status" className="text-sm text-foreground empty:hidden">
+            {message}
+          </p>
 
           <Button type="submit" size="lg" disabled={isSaving}>
             {isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}

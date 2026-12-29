@@ -4,12 +4,16 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { changedFields } from "@/lib/api/changed-fields";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ActionFeedback } from "@/components/ui/action-feedback";
 import { buildGrantsFundingNeedSavedHref } from "@/lib/operations/grants-links";
 import { readTypedAmount } from "@/lib/money/typed-amount";
 import { describeRequestFailure } from "@/lib/http/request-failure";
+
+/** Postgres can hand a numeric over as text. */
+const storedAmount = (value: number | string | null | undefined) => (value == null ? null : Number(value));
 
 export function ProjectFundingProfileEditor({
   projectId,
@@ -32,6 +36,11 @@ export function ProjectFundingProfileEditor({
   const [fundingNeedAmount, setFundingNeedAmount] = useState(initialFundingNeedAmount?.toString() ?? "");
   const [localMatchNeedAmount, setLocalMatchNeedAmount] = useState(initialLocalMatchNeedAmount?.toString() ?? "");
   const [notes, setNotes] = useState(initialNotes ?? "");
+  const [saved, setSaved] = useState({
+    fundingNeedAmount: storedAmount(initialFundingNeedAmount),
+    localMatchNeedAmount: storedAmount(initialLocalMatchNeedAmount),
+    notes: initialNotes || null,
+  });
   const [isSaving, setIsSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -39,14 +48,17 @@ export function ProjectFundingProfileEditor({
 
   useEffect(() => {
     setFundingNeedAmount(initialFundingNeedAmount?.toString() ?? "");
+    setSaved((current) => ({ ...current, fundingNeedAmount: storedAmount(initialFundingNeedAmount) }));
   }, [initialFundingNeedAmount]);
 
   useEffect(() => {
     setLocalMatchNeedAmount(initialLocalMatchNeedAmount?.toString() ?? "");
+    setSaved((current) => ({ ...current, localMatchNeedAmount: storedAmount(initialLocalMatchNeedAmount) }));
   }, [initialLocalMatchNeedAmount]);
 
   useEffect(() => {
     setNotes(initialNotes ?? "");
+    setSaved((current) => ({ ...current, notes: initialNotes || null }));
   }, [initialNotes]);
 
   async function handleSave() {
@@ -64,17 +76,20 @@ export function ProjectFundingProfileEditor({
       document.getElementById(need.ok ? "project-local-match-need-amount" : "project-funding-need-amount")?.focus();
       return;
     }
+    // Only what was changed here, so an older page does not undo a colleague's edit.
+    const form = { fundingNeedAmount: need.value, localMatchNeedAmount: match.value, notes: notes || null };
+    const changes = changedFields(saved, form);
+    if (Object.keys(changes).length === 0) {
+      setMessage("No changes to save.");
+      return;
+    }
     setIsSaving(true);
 
     try {
       const response = await fetch(`/api/projects/${projectId}/funding-profile`, {
         method: "PATCH",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          fundingNeedAmount: need.value,
-          localMatchNeedAmount: match.value,
-          notes: notes || null,
-        }),
+        body: JSON.stringify(changes),
       });
 
       const payload = (await response.json()) as { error?: string };
@@ -82,6 +97,7 @@ export function ProjectFundingProfileEditor({
         throw new Error(payload.error || "Failed to save funding profile");
       }
 
+      setSaved(form);
       // Said at once: Grants takes a while to load, and the button is live again.
       setMessage("Funding profile saved.");
       if (confirmInGrants) router.replace(buildGrantsFundingNeedSavedHref(projectId));

@@ -7,6 +7,7 @@ import { Loader2, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { changedFields } from "@/lib/api/changed-fields";
 import { SCENARIO_SET_STATUSES, type ScenarioSetStatus } from "@/lib/scenarios/catalog";
 
 type ScenarioSetControlsProps = {
@@ -39,24 +40,29 @@ export function ScenarioSetControls({
   const [summary, setSummary] = useState(initialSummary ?? "");
   const [planningQuestion, setPlanningQuestion] = useState(initialPlanningQuestion ?? "");
   const [status, setStatus] = useState(initialStatus as ScenarioSetStatus);
+  const details = { title, summary: summary || null, planningQuestion: planningQuestion || null, status };
+  const [savedDetails, setSavedDetails] = useState(details);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
+    // Only what was changed here, so an older page does not undo a colleague's edit.
+    const changes = changedFields(savedDetails, details);
+    if (Object.keys(changes).length === 0) {
+      setMessage("No changes to save.");
+      return;
+    }
+    setMessage(null);
     setIsSaving(true);
 
     try {
       const response = await fetch(`/api/scenarios/${scenarioSetId}`, {
         method: "PATCH",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          title,
-          summary: summary || null,
-          planningQuestion: planningQuestion || null,
-          status,
-        }),
+        body: JSON.stringify(changes),
       });
 
       const payload = (await response.json()) as { error?: string };
@@ -64,6 +70,8 @@ export function ScenarioSetControls({
         throw new Error(payload.error || "Failed to update scenario set");
       }
 
+      setSavedDetails(details);
+      setMessage("Saved.");
       router.refresh();
     } catch (submitError) {
       setError(submitError instanceof Error ? submitError.message : "Failed to update scenario set");
@@ -139,6 +147,10 @@ export function ScenarioSetControls({
         </div>
 
         <FormError error={error} />
+
+        <p role="status" className="text-sm text-foreground empty:hidden">
+          {message}
+        </p>
 
         <Button type="submit" size="lg" disabled={isSaving}>
           {isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
