@@ -1,4 +1,4 @@
-import { planAwardAmounts } from "@/lib/grants/award-currency";
+import { originalAwardText, planAwardAmounts } from "@/lib/grants/award-currency";
 import { releasedAtCloseoutAside } from "@/lib/grants/award-handoff";
 import { renderChapterMarkdownToHtml } from "@/lib/markdown/render";
 import { modelingClaimStatusLabel } from "@/lib/models/evidence-backbone";
@@ -484,6 +484,8 @@ function projectFundingMarkup(fundingSnapshot: PortfolioFundingSnapshot | null):
   // No early return. An absent funding basis used to erase the whole block, so
   // the section ended without saying whether the plan's money had been looked
   // at at all.
+  const original = fundingSnapshot?.committedReleasedAmount && fundingSnapshot.committedFundingAmount != null
+    ? ". " + originalAwardText(fundingSnapshot.committedFundingAmount, fundingSnapshot.committedReleasedAmount) : "";
   const needNotSetCount = fundingSnapshot ? portfolioNeedNotSetCount(fundingSnapshot) : 0;
   return `
     <div class="card funding">
@@ -494,7 +496,7 @@ function projectFundingMarkup(fundingSnapshot: PortfolioFundingSnapshot | null):
               ${fundingSnapshot.comparableFunding
                 ? `<div class="card">${esc(planAwardAmounts(fundingSnapshot.comparableFunding))}</div>`
                 : `<div class="card"><strong>${esc(fundingWords(fundingSnapshot.label))}</strong><br/><span class="muted">${esc(fundingWords(fundingSnapshot.reason))}</span></div>
-                   <div class="card"><strong>${esc(formatRtpExportCurrency(fundingSnapshot.committedFundingAmount))}</strong><br/><span class="muted">${fundingSnapshot.committedReleasedAmount ? "Committed" : "Award limits"}${esc(releasedAtCloseoutAside(fundingSnapshot))}</span></div>`}
+                   <div class="card"><strong>${esc(formatRtpExportCurrency(fundingSnapshot.committedFundingAmount))}</strong><br/><span class="muted">${fundingSnapshot.committedReleasedAmount ? "Committed" : "Award limits"}${esc(releasedAtCloseoutAside(fundingSnapshot) + original)}</span></div>`}
               <div class="card"><strong>${portfolioGapNotKnown(fundingSnapshot) ? "Not known" : `${fundingSnapshot.gapAtMost ? "At most " : ""}${esc(formatRtpExportCurrency(fundingSnapshot.unfundedAfterLikelyAmount))}`}</strong><br/><span class="muted">uncovered after likely dollars, ${GAP_LEAVES_OUT}${
                 needNotSetCount > 0
                   ? ` or ${needNotSetCount} project${needNotSetCount === 1 ? "" : "s"} with no funding need set`

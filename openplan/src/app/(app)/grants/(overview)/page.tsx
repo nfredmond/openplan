@@ -227,6 +227,7 @@ export default async function GrantsPage({
     );
   }
 
+  const calendarRead = loadWorkspaceCalendar(supabase, membership.workspace_id);
   const [
     opportunitiesRead,
     projectsRead,
@@ -314,9 +315,11 @@ export default async function GrantsPage({
       .maybeSingle(),
     loadWorkspaceOperationsSummaryForWorkspace(
       supabase as unknown as WorkspaceOperationsSupabaseLike,
-      membership.workspace_id
+      membership.workspace_id,
+      undefined,
+      calendarRead
     ),
-    loadWorkspaceCalendar(supabase, membership.workspace_id),
+    calendarRead,
     // Neither needs anything read above, so neither waits for it.
     loadReportPacketFreshness(supabase, { workspaceId: membership.workspace_id }),
     loadProjectCrashEvidence(supabase, membership.workspace_id),

@@ -2060,7 +2060,9 @@ function buildGrantsLaneResponse(context: WorkspaceAssistantContext, workflowId:
     : awards.total === 0
       ? "No awards are on record."
       : [
-          ...(countedAwards > 0 ? [`${counted(countedAwards, "award")} worth ${formatCurrencyTotals(awards.awarded)}${releasedAtCloseoutAside(awards)}.`] : []),
+          ...(countedAwards > 0 ? [awards.released?.length
+            ? `${counted(countedAwards, "award")} with ${formatCurrencyTotals(awards.awarded)} committed${releasedAtCloseoutAside(awards)}.`
+            : `${counted(countedAwards, "award")} worth ${formatCurrencyTotals(awards.awarded)}.`] : []),
           ...awards.leftOut.map((item) => awardsLeftOutText(item)),
         ].join(" ");
   const awardDetail = awards && countList([[awards.activeSpending, "being spent"], [awards.riskFlagged, "flagged as at risk"]]);

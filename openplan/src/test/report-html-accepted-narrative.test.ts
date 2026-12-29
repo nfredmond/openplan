@@ -404,6 +404,23 @@ describe("buildAcceptedSectionNarratives", () => {
 });
 
 describe("the funding note in a printed report", () => {
+  it.each([[50, "$50"], [100, "$0"]] as const)("prints the commitment after releasing $%i separately from the award limit", (release, net) => {
+    const revision = "20000000-0000-4000-8000-000000000001";
+    const snapshot = buildProjectFundingSnapshot({ profile: null, awards: [{
+      id: "10000000-0000-4000-8000-000000000001", current_handoff_revision_id: revision,
+      latest_handoff_revision_id: revision, currency_code: "USD", awarded_amount: 100, match_amount: 0,
+      spending_status: "fully_spent", closure_basis: "reconciled_with_balance", closure_released_amount: release,
+    }] });
+    const html = buildReportHtml(baseData({
+      sections: [{ id: "section-1", section_key: "project_overview", title: "Project", enabled: true, sort_order: 0, config_json: {} }],
+      projectFundingSnapshot: snapshot,
+    }));
+    expect(html).toContain(net + " committed");
+    expect(html).toContain("$100 originally awarded");
+    expect(html).toContain("$" + release + ".00 released at closeout");
+    expect(html).not.toContain("Recorded award ceilings: " + (100 - release) + " USD");
+  });
+
   it("does not report a missing funding need as no remaining gap", () => {
     const html = (need: number | null, opportunities: Array<{ decision_state: string; expected_award_amount: number | null }> = []) =>
       buildReportHtml(baseData({

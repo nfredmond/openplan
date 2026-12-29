@@ -1478,6 +1478,42 @@ describe("the reminder window on each workspace's calendar", () => {
     }
   });
 
+  it("keeps the earliest overdue work first across two separately stamped RPC writes", async () => {
+    const now = new Date("2026-10-14T20:00:00Z");
+    const { db, all } = calendarDb({ one: "America/Los_Angeles", two: null },
+      Array.from({ length: 500 }, (_, index) => ({
+        id: `d-${index}`, workspace: "one", due: index < 50 ? "2026-10-01" : "2026-10-08",
+      })));
+    for (let i = 0; i < 50; i++) {
+      all.active_project_milestones.push({
+        ...fixtures().active_project_milestones[0], id: `m-${i}`, project_id: PROJECT_ONE,
+        assignee_user_id: ALICE, projects: projectOne(), target_date: "2026-10-16",
+      });
+    }
+    vi.useFakeTimers({ toFake: ["Date"] }).setSystemTime(now);
+    try {
+      const write = db.rpc.bind(db);
+      db.rpc = async (name, args) => {
+        const start = db.notifications.length;
+        const result = await write(name, args);
+        for (const row of db.notifications.slice(start)) {
+          row.created_at = new Date(+now + db.reminderWriteCalls.length * 1000).toISOString();
+          row.is_read = false;
+        }
+        return result;
+      };
+      expect(await run(db, { now })).toMatchObject({ notificationsCreated: 550, writeError: null });
+      expect(db.reminderWriteCalls.map(call => call.rows.length)).toEqual([500, 50]);
+      const inbox = await loadWorkNotifications(db, ALICE, { limit: 50 });
+      if (!inbox.ok) throw new Error(inbox.message);
+      expect(inbox.truncated).toBe(true);
+      expect(inbox.rows).toHaveLength(50);
+      expect(new Set(inbox.rows.map(row => row.dueOn))).toEqual(new Set(["2026-10-01"]));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("reminds about today's work however long the overdue backlog is", async () => {
     // More than both the old 2,000 row limit and the server's 1,000 row page, all older than the live one.
     const backlog = Array.from({ length: 2100 }, (_, index) => ({

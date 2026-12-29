@@ -276,15 +276,18 @@ describe("RtpReportDetail", () => {
     expect(screen.getByText("Approved and sorted by topic.")).toBeInTheDocument();
   });
 
-  it.each([true, false, "ceiling", "possible", "older", "setup"] as const)("keeps grant actions available with changed review counts: %s", (variant) => {
+  it.each([true, false, "ceiling", "partial", "full", "possible", "older", "setup"] as const)("keeps grant actions available with changed review counts: %s", (variant) => {
     const setup = variant === "setup";
     const task = "Link a campaign to this plan.";
     const possible = variant === "possible" || variant === "older";
     const changed = variant === true || possible;
     // Awards with managed terms carry a recorded ceiling and no assessed dollars.
-    const ceiling = (amount: string) => variant === "ceiling" ? {
+    const release = variant === "partial" ? 50 : variant === "full" ? 100 : 0;
+    const ceiling = (amount: string) => variant === "ceiling" || release ? {
       unfundedAfterLikelyAmount: null, outstandingReimbursementAmount: null,
-      comparableFunding: { state: "exact" as const, amountMeaning: "recorded_award_ceiling" as const, currency: "USD", ceiling: amount, match: "0.00", reasons: [], versions: [] },
+      comparableFunding: { state: "exact" as const, amountMeaning: "recorded_award_ceiling" as const, currency: "USD", ceiling: amount, match: "0.00", reasons: [], versions: [],
+        ...(release && amount !== "100.00" ? { ceiling: 100 - release, released: [{ currency: "USD", amount: release }],
+          reasons: [`$${release}.00 released at closeout.`] } : {}) },
     } : {};
     const savedFunding = buildFundingSnapshot({ gapProjectCount: 1, label: "Partially funded", reason: "A gap remains.",
             ...(changed ? { unfundedAfterLikelyAmount: 3975000.50 } : {}),
@@ -401,7 +404,12 @@ describe("RtpReportDetail", () => {
       // Changed amounts read as money, and a changed award ceiling is a change.
       expect(document.body).toHaveTextContent(changed
         ? `Uncovered, not counting local match: ${possible ? "at most " : ""}$3,975,000.50 to $2,500,000.`
+        : release ? `Committed: $100 to $${100 - release} ($${release}.00 released at closeout).`
         : "Recorded award ceilings: $100 to $250.");
+      if (release) {
+        expect(document.body).toHaveTextContent(`$${100 - release} committed`);
+        expect(document.body).toHaveTextContent("$100 originally awarded");
+      }
     } else {
       expect(screen.getAllByText("Packet current").length).toBeGreaterThan(0);
       expect(screen.getAllByText("Comments still under review").length).toBeGreaterThan(0);
@@ -429,7 +437,7 @@ describe("RtpReportDetail", () => {
     expect(document.body).not.toHaveTextContent("Public review active");
     if (variant === false) expect(screen.getByText(/1 comment is still waiting for operator review/i)).toBeInTheDocument();
     // Awards with managed terms have no assessed gap to resolve.
-    if (variant === "ceiling") {
+    if (variant === "ceiling" || release) {
       expect(screen.getByText("Outstanding reimbursement").parentElement).toHaveTextContent("Not assessed");
       return;
     }

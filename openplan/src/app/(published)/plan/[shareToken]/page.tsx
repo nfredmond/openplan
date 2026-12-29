@@ -38,7 +38,7 @@ import { formatRtpCycleStatusLabel } from "@/lib/rtp/catalog";
 import { formatRecordedMoment, loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { keepLinksInsideWorkspace } from "@/lib/rtp/link-workspace-scope";
 import {
-  awardLeftOutReason, awardMoneyCurrency, awardReleasedCents, CURRENT_TERMS_SELECT, releasedAtCloseoutAside, releasedByCurrency, type ComparableAward,
+  awardLeftOutReason, awardMoneyCurrency, CURRENT_TERMS_SELECT, releasedAtCloseoutAside, releasedByCurrency, type ComparableAward,
 } from "@/lib/grants/award-handoff";
 import { moneyCents, moneyFromCents } from "@/lib/money/optional-amount";
 import { groupByCurrency } from "@/lib/money/currency-mix";
@@ -503,8 +503,15 @@ export default async function PublicRtpWhyPage({ params }: { params: Promise<{ s
                   <p className="mt-3 text-[0.95rem] leading-[1.6] text-muted-foreground">
                     <span className="font-semibold text-foreground">Committed funding</span>:{" "}
                     {groupByCurrency(entry.awards, (award) => award.currency)
-                      .map(({ currency, rows }) => formatMoney(moneyFromCents(rows.reduce((sum, award) => sum + moneyCents(award.awarded_amount ?? 0) - awardReleasedCents(award), BigInt(0))), { precision: "auto", currency })
-                        + releasedAtCloseoutAside({ released: releasedByCurrency(rows) }))
+                      .map(({ currency, rows }) => {
+                        const original = rows.reduce((sum, award) => sum + moneyCents(award.awarded_amount ?? 0), BigInt(0));
+                        const releases = releasedByCurrency(rows);
+                        const released = moneyCents(releases[0]?.amount ?? 0);
+                        const show = (value: bigint) => formatMoney(moneyFromCents(value), { precision: "auto", currency });
+                        return show(original - released) + (released > BigInt(0)
+                          ? releasedAtCloseoutAside({ released: releases }) + `, ${show(original)} originally awarded`
+                          : "");
+                      })
                       .join(" and ")} across{" "}
                     {entry.awards.length === 1 ? "1 award" : `${entry.awards.length} awards`} ·{" "}
                     {entry.awards.map((award) => award.title).join(" · ")}

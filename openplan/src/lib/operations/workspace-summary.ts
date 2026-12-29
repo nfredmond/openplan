@@ -1,3 +1,4 @@
+import { loadWorkspaceCalendar, verifiedCalendar, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { CURRENT_TERMS_SELECT, checkedFundingRead } from "@/lib/grants/award-handoff";
 import { buildAerialProjectPosture, type AerialProjectPosture } from "@/lib/aerial/public";
 import { loadWorkspaceAerialPostureInputs } from "@/lib/aerial/queries";
@@ -437,6 +438,8 @@ export type WorkspaceModuleObservations = {
 };
 
 export type WorkspaceOperationsSummary = {
+  /** Reuse the same verified calendar for grant details beside the queue. */
+  calendar?: WorkspaceCalendar | null;
   readNotice?: string | null;
   /** Preserve a withheld reimbursement decision even if another command leads. */
   reimbursementNotice?: string | null;
@@ -993,6 +996,7 @@ export function buildWorkspaceOperationsSummaryFromSourceRows({
   projectFundingProfiles = [],
   aerialPosture,
   moduleObservations,
+  calendar,
   now,
 }: {
   projects: WorkspaceOperationsProjectSourceRow[];
@@ -1007,6 +1011,7 @@ export function buildWorkspaceOperationsSummaryFromSourceRows({
   projectFundingProfiles?: WorkspaceOperationsProjectFundingProfileSourceRow[];
   aerialPosture?: AerialProjectPosture | null;
   moduleObservations?: WorkspaceModuleObservations;
+  calendar?: WorkspaceCalendar | null;
   now?: Date;
 }) {
   return buildWorkspaceOperationsSummary({
@@ -1022,6 +1027,7 @@ export function buildWorkspaceOperationsSummaryFromSourceRows({
     projectFundingProfiles,
     aerialPosture,
     moduleObservations,
+    calendar,
     now,
   });
 }
@@ -1029,7 +1035,8 @@ export function buildWorkspaceOperationsSummaryFromSourceRows({
 export async function loadWorkspaceOperationsSummaryForWorkspace(
   supabase: WorkspaceOperationsSupabaseLike,
   workspaceId: string,
-  readPackets?: (id: string) => Promise<import("@/lib/reports/packet-freshness-loader").ReportPacketFreshnessLoad>
+  readPackets?: (id: string) => Promise<import("@/lib/reports/packet-freshness-loader").ReportPacketFreshnessLoad>,
+  calendarRead = loadWorkspaceCalendar(supabase, workspaceId)
 ): Promise<WorkspaceOperationsSummary> {
   // Only the live loader needs the server-side jurisdiction and receipt readers.
   const { loadReportPacketFreshness, packetEvidenceUnavailable, UNASSESSED_PACKET_FRESHNESS } =
@@ -1061,6 +1068,7 @@ export async function loadWorkspaceOperationsSummaryForWorkspace(
     knowledgeDocumentsResult,
     clientInvoicesResult,
     { missions: aerialMissions, packages: aerialPackages },
+    calendar,
   ] = await Promise.all([
     supabase
       .from("projects")
@@ -1174,6 +1182,7 @@ export async function loadWorkspaceOperationsSummaryForWorkspace(
       .order("updated_at", { ascending: false })
       .limit(WORKSPACE_MODULE_ROW_CAP),
     loadWorkspaceAerialPostureInputs(supabase, workspaceId),
+    calendarRead,
   ]);
 
   const unreadable: WorkspaceModuleReadFailure[] = [];
@@ -1403,6 +1412,7 @@ export async function loadWorkspaceOperationsSummaryForWorkspace(
     projectSubmittals: projectSubmittals.rows,
     projectFundingProfiles: projectFundingProfiles.rows,
     aerialPosture: aerialProjectPosture,
+    calendar: verifiedCalendar(calendar),
     moduleObservations,
   });
 }
@@ -1420,6 +1430,7 @@ export function buildWorkspaceOperationsSummary({
   projectFundingProfiles = [],
   aerialPosture = null,
   moduleObservations,
+  calendar = null,
   now = new Date(),
 }: {
   projects: WorkspaceOperationsProjectRow[];
@@ -1434,6 +1445,7 @@ export function buildWorkspaceOperationsSummary({
   projectFundingProfiles?: WorkspaceOperationsProjectFundingProfileSourceRow[];
   aerialPosture?: AerialProjectPosture | null;
   moduleObservations?: WorkspaceModuleObservations;
+  calendar?: WorkspaceCalendar | null;
   now?: Date;
 }): WorkspaceOperationsSummary {
   const reportRows = reports.map((report) => {
@@ -1520,13 +1532,13 @@ export function buildWorkspaceOperationsSummary({
     awardRecorded: fundingAwardOpportunityIds.has(row.id),
   }));
   const openFundingOpportunities = fundingOpportunities.filter((item) => !item.awardRecorded && ["open", "upcoming"].includes(item.opportunityStatus ?? "")).length;
-  const currentCalls = fundingOpportunities.filter((item) => isCurrentFundingCall(item, now));
+  const currentCalls = fundingOpportunities.filter((item) => isCurrentFundingCall(item, now, calendar));
   // A closing date and a decision date are counted apart. A call under review
   // has usually closed, so decisions to come are read from every call.
-  const closingCalls = currentCalls.filter((item) => isFundingWindowClosingSoon(item, now));
+  const closingCalls = currentCalls.filter((item) => isFundingWindowClosingSoon(item, now, calendar));
   const decisionSoonCalls = fundingOpportunities.filter((item) => isFundingDecisionDueSoon(item, now));
   const closingSoonFundingOpportunities = closingCalls.length;
-  const { overdueCount, overdue, upcoming } = fundingDeadlineQueue(fundingOpportunities, (item) => item, now);
+  const { overdueCount, overdue, upcoming } = fundingDeadlineQueue(fundingOpportunities, (item) => item, now, calendar);
 
   const fundingOpportunitiesByProjectId = new Map<string, WorkspaceOperationsFundingOpportunityRow[]>();
   fundingOpportunities.forEach((opportunity) => {
@@ -1649,7 +1661,7 @@ export function buildWorkspaceOperationsSummary({
       const project = projects.find((item) => item.id === projectId);
       if (!project) return null;
       const closingSoonCount = opportunities.filter((opportunity) =>
-        isCurrentFundingCall(opportunity, now) && isFundingWindowClosingSoon(opportunity, now)
+        isCurrentFundingCall(opportunity, now, calendar) && isFundingWindowClosingSoon(opportunity, now, calendar)
       ).length;
       const openCount = opportunities.filter((opportunity) => !opportunity.awardRecorded && ["open", "upcoming"].includes(opportunity.opportunityStatus ?? "")).length;
       return {
@@ -1756,7 +1768,7 @@ export function buildWorkspaceOperationsSummary({
       if (!project) return null;
       const opportunities = fundingOpportunitiesByProjectId.get(profile.project_id) ?? [];
       const awards = fundingAwardsByProjectId.get(profile.project_id) ?? [];
-      const actionableOpportunities = opportunities.filter((opportunity) => isCurrentFundingCall(opportunity, now));
+      const actionableOpportunities = opportunities.filter((opportunity) => isCurrentFundingCall(opportunity, now, calendar));
       const pending = actionableOpportunities.filter(isPendingFundingDecision);
       const summary = buildProjectFundingStackSummary(
         profile,
@@ -1776,7 +1788,7 @@ export function buildWorkspaceOperationsSummary({
       // about likely money and leaves out a pursued call once an award is recorded for it.
       const hasPursueDecision = opportunities.some(
         (opportunity) =>
-          opportunity.decisionState === "pursue" && isCurrentFundingCall({ ...opportunity, awardRecorded: false }, now)
+          opportunity.decisionState === "pursue" && isCurrentFundingCall({ ...opportunity, awardRecorded: false }, now, calendar)
       );
       if (!summary.hasTargetNeed || pending.length === 0 || hasPursueDecision) {
         return null;
@@ -2602,6 +2614,7 @@ export function buildWorkspaceOperationsSummary({
       : "Create the next project, plan, program, or report record to start tracking work here.");
 
   return {
+    calendar,
     posture,
     headline,
     detail: [commandDetail, readNotice, reimbursementNotice].filter(Boolean).join(" "),

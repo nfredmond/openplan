@@ -1,3 +1,4 @@
+import { planAwardAmounts } from "@/lib/grants/award-currency";
 import { comparableFundingText, COMPARISON_BASIS_NOT_ESTABLISHED, releasedAtCloseoutAside } from "@/lib/grants/award-handoff";
 import type { AttemptInstrument } from "@/lib/models/attempt-instrument-read";
 import { formatProjectEstimateForReading } from "@/lib/projects/estimated-cost";
@@ -1137,8 +1138,10 @@ function fundingSnapshotMarkup(snapshot: ProjectFundingSnapshot | null): string 
 
   if (snapshot.comparableFunding) {
     const facts = snapshot.comparableFunding;
+    const amounts = facts.released?.length ? planAwardAmounts(facts)
+      : `Recorded award ceilings: ${comparableFundingText(facts)}. Match: ${comparableFundingText(facts, "match")}.`;
     return `<div class="warning-box"><strong>Funding posture at generation</strong>
-      <p>Recorded award ceilings: ${esc(comparableFundingText(facts))}. Match: ${esc(comparableFundingText(facts, "match"))}.
+      <p>${esc(amounts)}
       ${COMPARISON_BASIS_NOT_ESTABLISHED} Target coverage and spending authorization remain unassessed.</p></div>`;
   }
   return `<div class="warning-box" style="margin-top: 18px;">

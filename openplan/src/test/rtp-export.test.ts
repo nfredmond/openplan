@@ -27,6 +27,20 @@ describe("buildRtpExportHtml", () => {
     expect(html).not.toMatch(/award-version|unbound invoice|0.03 USD/);
     expect(html).toContain("Reimbursements not assessed");
     expect(html).toContain('<strong>Not assessed</strong><br/><span class="muted">uncovered after likely dollars, not counting local match</span>');
+    for (const [release, net] of [[50, "$50"], [100, "$0"]] as const) {
+      const closed = { ...award, awarded_amount: 100, spending_status: "fully_spent",
+        closure_basis: "reconciled_with_balance", closure_released_amount: release };
+      const plan = buildPortfolioFundingSnapshot({ projects: [{ profile: null, awards: [closed] }] });
+      const exported = render(JSON.parse(JSON.stringify(plan)));
+      const legacy = render(buildPortfolioFundingSnapshot({ projects: [{ profile: null, awards: [{
+        awarded_amount: 100, spending_status: "fully_spent", closure_basis: "reconciled_with_balance", closure_released_amount: release,
+      }] }] }));
+      expect(legacy).toContain("Committed ($" + release + ".00 released at closeout)");
+      expect(legacy).toContain("$100 originally awarded");
+      expect(exported).toContain(net + " committed");
+      expect(exported).toContain("$100 originally awarded");
+      expect(exported).toContain("$" + release + ".00 released at closeout");
+    }
     const unset=buildPortfolioFundingSnapshot({projects:[{profile:{funding_need_amount:100},awards:[]},{profile:null,awards:[]}]});
     expect(render(unset)).toContain('uncovered after likely dollars, not counting local match or 1 project with no funding need set</span>');
     const none=render(buildPortfolioFundingSnapshot({projects:[{profile:null,awards:[]},{profile:null,awards:[]}]}));

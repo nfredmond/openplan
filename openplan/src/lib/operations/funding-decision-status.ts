@@ -250,7 +250,8 @@ export function isFundingDecisionDueSoon(
 export function fundingDeadlineQueue<T extends { id: string }>(
   calls: readonly T[],
   factsOf: (call: T) => FundingOpportunityDeadlineFacts,
-  now: Date
+  now: Date,
+  calendar: WorkspaceCalendar | null = null
 ) {
   type Deadline = { call: T; kind: "close" | "decision"; at: number };
   let upcoming: Deadline | null = null;
@@ -261,7 +262,7 @@ export function fundingDeadlineQueue<T extends { id: string }>(
     !b || a.at < b.at || (a.at === b.at && a.call.id < b.call.id) ? a : b;
   for (const call of calls) {
     const facts = factsOf(call);
-    const current = isCurrentFundingCall(facts, now);
+    const current = isCurrentFundingCall(facts, now, calendar);
     if (current && facts.closesAt) {
       // A current call's close has not passed, even in the last hours of a listing's plain day.
       const at = Date.parse(facts.closesAt);

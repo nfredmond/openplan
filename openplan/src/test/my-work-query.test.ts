@@ -545,6 +545,30 @@ describe("my work — finished work takes no place on the list", () => {
     expect(result.items.filter((row) => row.sourceId === "milestones").map(row => row.id).sort()).toEqual(["one", "two"]);
   });
 
+  it("counts only in-window Guam closings before the calendar export cap", async () => {
+    const db = buildDb();
+    const call = db.funding_opportunities.find(row => row.id === "f-decided")!;
+    const closings = [
+      ["first", "2026-08-11T14:00:00.000Z"],
+      ["last", "2026-08-12T13:59:59.000Z"],
+      ["outside", "2026-08-12T14:00:00.000Z"],
+      ["plain", "2026-08-12T23:59:59.000Z"],
+      ["tomorrow", "2026-08-13T23:59:59.000Z"],
+    ];
+    db.funding_opportunities = closings.map(([id, closes_at]) => ({ ...call, id, closes_at }));
+    const { client } = createFakeSupabase(db);
+    const read = async (bounds: { dueOnOrBefore?: string; dueBefore?: string }) => {
+      const result = await loadMyWork(client, {
+        calendar: { timeZone: "Pacific/Guam", source: "workspace_setting" }, now: NOW,
+        workspaceId: WS_A, userId: ME, roster: ROSTER, limitPerSource: 3, datedOnly: true,
+        dueOnOrAfter: "2026-08-12", ...bounds,
+      });
+      return result.items.filter(item => item.sourceId === "grant_application_due").map(item => item.id).sort();
+    };
+    expect(await read({ dueOnOrBefore: "2026-08-12" })).toEqual(["first", "last", "plain"]);
+    expect(await read({ dueBefore: "2026-08-13" })).toEqual(["first", "last", "plain"]);
+  });
+
   it("lists a pursued call behind calls that already have an award", async () => {
     const db = buildDb();
     const call = db.funding_opportunities.find((row) => row.id === "f-decided")!;

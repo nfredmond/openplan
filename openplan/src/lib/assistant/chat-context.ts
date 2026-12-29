@@ -13,7 +13,7 @@ import { excerptPageLabel, type KnowledgeBaseExcerpt } from "@/lib/knowledge-bas
 import { KB_OCR_PROVENANCE_NOTICE } from "@/lib/knowledge-base/ocr-availability";
 import { describeFundingDeadlines, fundingClosing } from "@/lib/operations/funding-decision-status";
 import { formatCurrencyTotals } from "@/lib/grants/award-currency";
-import { awardsLeftOutText } from "@/lib/grants/award-handoff";
+import { awardsLeftOutText, releasedAtCloseoutAside } from "@/lib/grants/award-handoff";
 import { formatInvoiceTotals } from "@/lib/invoicing/invoice-currency";
 import { formatMoney } from "@/lib/money/format";
 import { GAP_LEAVES_OUT, fundingGapText } from "@/lib/projects/funding";
@@ -182,7 +182,8 @@ function moduleLaneLines(context: WorkspaceAssistantContext, day: DayFormatter):
         lines.push(laneUnreadableLine("Funding awards"));
       } else {
         const { awarded, leftOut } = lane.awards;
-        const money = [...(awarded.length ? [`${formatCurrencyTotals(awarded)} awarded`] : []), ...leftOut.map((item) => awardsLeftOutText(item))];
+        const label = lane.awards.released?.length ? "committed" + releasedAtCloseoutAside(lane.awards) : "awarded";
+        const money = [...(awarded.length ? [`${formatCurrencyTotals(awarded)} ${label}`] : []), ...leftOut.map((item) => awardsLeftOutText(item))];
         lines.push(
           `Funding awards: ${lane.awards.total} recorded${money.length ? ` (${money.join("; ")})` : ""} · ${lane.awards.activeSpending} actively spending · ${lane.awards.riskFlagged} risk-flagged`
         );

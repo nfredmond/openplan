@@ -69,6 +69,11 @@ export function createWorkspaceOperationsSupabaseStub(
       in: (column: string, values: string[]) => { filters.set(column, [...values].sort()); return self; },
       order: () => self,
       limit: (count: number) => { limit = count; return self; },
+      maybeSingle: async () => {
+        if (table === "workspaces") expect(filters.get("id")).toBe(workspaceId);
+        const result = read();
+        return { ...result, data: result.data?.[0] ?? null };
+      },
       range: () => self,
       then: (
         onfulfilled?: ((value: ReturnType<typeof buildResult>) => unknown) | null,
@@ -82,6 +87,7 @@ export function createWorkspaceOperationsSupabaseStub(
   return {
     from: (table: string) => ({
       select: (columns: string, options?: { count?: string; head?: boolean }) => {
+        if (table === "workspaces") expect(columns).toBe("time_zone, home_country_code");
         const fields = countedFields[table];
         if (fields) {
           expect(options?.count).toBe("exact");
