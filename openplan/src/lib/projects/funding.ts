@@ -948,7 +948,7 @@ export function buildProjectFundingSnapshot(input: {
   );
 
   const openOpportunityCount = opportunities.filter(
-    (opportunity) => !opportunity.awardRecorded && opportunity.opportunity_status === "open"
+    (opportunity) => isActiveFundingCall(opportunity) && opportunity.opportunity_status === "open"
   ).length;
   const awardedOpportunityCount = opportunities.filter((opportunity) =>
     fundingAwardEndsWork({

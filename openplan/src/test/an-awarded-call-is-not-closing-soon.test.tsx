@@ -123,9 +123,9 @@ describe("where closing soon shows", () => {
 
   it("counts a report's calls by the awards it was given, and leaves archived calls out", () => {
     const row = (id: string, facts: Partial<Facts> = {}) => ({ id, expected_award_amount: 100, ...call({ closes_at: soon, ...facts }) });
-    const opportunities = [row("won"), row("mine"), row("old", { opportunity_status: "archived" })];
+    const opportunities = [row("won"), row("mine"), row("old", { opportunity_status: "archived" }), row("noticed", { has_source_backed_issuance: true })];
     const awards = [{ id: "award", funding_opportunity_id: "won", awarded_amount: 100 }];
-    const counts = { openOpportunityCount: 1, pursuedOpportunityCount: 1, closingSoonOpportunityCount: 1, awardedOpportunityCount: 1, opportunityCount: 3 };
+    const counts = { openOpportunityCount: 1, pursuedOpportunityCount: 1, closingSoonOpportunityCount: 1, awardedOpportunityCount: 2, opportunityCount: 4 };
     expect(buildProjectFundingSnapshot({ profile: null, awards, opportunities })).toMatchObject({ ...counts, likelyFundingAmount: 100 });
     // An award with saved conditions takes its own path through the totals, and counts the same calls.
     const managed = [{ ...awards[0], latest_handoff_revision_id: "revision" }];
