@@ -1368,6 +1368,7 @@ type SweepQuery = PromiseLike<SweepReadResult> & {
   is(column: string, value: null): SweepQuery;
   or(filter: string): SweepQuery;
   not(column: string, operator: string, value: unknown): SweepQuery;
+  gt(column: string, value: string): SweepQuery;
   lte(column: string, value: string): SweepQuery;
   in(column: string, values: readonly string[]): SweepQuery;
   order(column: string, options: { ascending: boolean }): SweepQuery;
@@ -1530,11 +1531,20 @@ function digestBody(
   appOrigin: string | null
 ): string {
   const { toReview, overdue, upcoming } = digestBuckets(items);
+  for (const section of [toReview, overdue, upcoming]) {
+    section.sort((a, b) => (a.dueDay ?? a.due_on).localeCompare(b.dueDay ?? b.due_on));
+  }
   // One record can have two dates, so the line says which one this is.
+  const dates = new Map<string, string>();
+  const date = (item: Candidate) => {
+    const day = item.dueDay ?? item.due_on;
+    if (!dates.has(day)) dates.set(day, formatWorkDeadlineDate(day) ?? day);
+    return dates.get(day);
+  };
   const line = (item: Candidate) =>
-    `  - ${REMINDER_KIND_LABELS[item.kind]}, ${formatWorkDeadlineDate(item.dueDay ?? item.due_on) ?? item.due_on}: ${item.title}${item.otherDate ? `. ${item.otherDate}` : ""}`;
+    `  - ${REMINDER_KIND_LABELS[item.kind]}, ${date(item)}: ${item.title}${item.otherDate ? `. ${item.otherDate}` : ""}`;
   const reviewLine = (item: Candidate) =>
-    `  - ${item.title}, obligation deadline ${formatWorkDeadlineDate(item.dueDay ?? item.due_on) ?? item.due_on}${item.isOverdue ? " (passed)" : ""}`;
+    `  - ${item.title}, obligation deadline ${date(item)}${item.isOverdue ? " (passed)" : ""}`;
 
   const parts: string[] = [
     workspaceName
@@ -1543,15 +1553,19 @@ function digestBody(
     "",
   ];
   if (overdue.length > 0) {
-    parts.push(`Overdue (${overdue.length}):`, ...overdue.map(line), "");
+    parts.push(`Overdue (${overdue.length}):`);
+    for (const item of overdue) parts.push(line(item));
+    parts.push("");
   }
   if (upcoming.length > 0) {
-    parts.push(`Due in the next ${horizonDays} days (${upcoming.length}):`, ...upcoming.map(line), "");
+    parts.push(`Due in the next ${horizonDays} days (${upcoming.length}):`);
+    for (const item of upcoming) parts.push(line(item));
+    parts.push("");
   }
   if (toReview.length > 0) {
+    parts.push(`Closed awards to review (${toReview.length}):`);
+    for (const item of toReview) parts.push(reviewLine(item));
     parts.push(
-      `Closed awards to review (${toReview.length}):`,
-      ...toReview.map(reviewLine),
       "Closing an award does not show whether this deadline was met. Check the award terms and obligation records.",
       ""
     );
@@ -1595,16 +1609,21 @@ export async function sweepWorkDeadlines(
   const preferences = new Map<string, WorkspaceReminderPreference>();
   if (options.horizonDays === undefined) {
     try {
+      // Deleting an earlier workspace must never shift an opt-out past the next page.
+      let after: string | null = null;
       const read = await readEveryPage<Record<string, unknown>>(async (from, to) => {
-        const page = (await client
-          .from("workspace_reminder_preferences")
-          .select("workspace_id, advance_days, email_digest_enabled")
-          .order("workspace_id", { ascending: true })
-          .range(from, to)) as PagedReadPage<Record<string, unknown>>;
+        let query = client.from("workspace_reminder_preferences")
+          .select("workspace_id, advance_days, email_digest_enabled");
+        if (after) query = query.gt("workspace_id", after);
+        const page = (await query.order("workspace_id", { ascending: true })
+          .range(0, to - from)) as PagedReadPage<Record<string, unknown>>;
+        if (page.error || !Array.isArray(page.data)) throw new Error("Reminder settings could not be read.");
         // Kept as each page arrives: a later page that fails does not unsay these.
         for (const row of page.data ?? []) {
           const workspaceId = asString(row.workspace_id);
-          if (workspaceId) preferences.set(workspaceId, parseReminderPreference(row, workspaceId));
+          if (!workspaceId || (after && workspaceId <= after)) throw new Error("Reminder settings are out of order.");
+          preferences.set(workspaceId, parseReminderPreference(row, workspaceId));
+          after = workspaceId;
         }
         return page;
       }, { pageSize: options.pageSize, ...TO_THE_END });
@@ -1613,10 +1632,8 @@ export async function sweepWorkDeadlines(
       preferencesUnavailable = true;
     }
   }
-  const horizonDays = options.horizonDays ?? Math.max(
-    DEFAULT_REMINDER_ADVANCE_DAYS,
-    ...[...preferences.values()].map((preference) => preference.advanceDays)
-  );
+  let horizonDays = options.horizonDays ?? DEFAULT_REMINDER_ADVANCE_DAYS;
+  for (const preference of preferences.values()) horizonDays = Math.max(horizonDays, preference.advanceDays);
   const appOrigin = options.appOrigin ?? null;
   const loadRoster = options.loadRoster ?? loadWorkspaceRoster;
 
@@ -1701,7 +1718,7 @@ export async function sweepWorkDeadlines(
     }
     outcome.candidates = filtered.length;
     perSource[source.kind] = outcome;
-    candidates.push(...filtered);
+    for (const candidate of filtered) candidates.push(candidate);
   }
 
   const result: WorkSweepResult = {
@@ -1772,7 +1789,7 @@ export async function sweepWorkDeadlines(
         result.writeError = write.error.message ?? "the database returned no reason";
         break;
       }
-      outcomes.push(...readReminderWriteOutcomes(write.data, batch));
+      for (const outcome of readReminderWriteOutcomes(write.data, batch)) outcomes.push(outcome);
     }
   } catch (error) {
     result.writeError = error instanceof Error ? error.message : "the reminder write threw";

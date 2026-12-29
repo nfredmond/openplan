@@ -504,6 +504,59 @@ describe("the daily deadline sweep", () => {
     expect(db.outbox).toHaveLength(1);
   });
 
+  it("takes 200,000 eligible records through bounded writes and a single local digest", async () => {
+    const db = new FakeWorkDb({ tables: { workspaces: [{ id: WORKSPACE_ONE, time_zone: "UTC" }] } });
+    const source = WORK_SWEEP_SOURCES.find(item => item.kind === "deliverable_due")!;
+    const candidate = {
+      kind: "deliverable_due" as const, workspace_id: WORKSPACE_ONE, recipient_user_id: ALICE,
+      subject_table: "project_deliverables", project_id: PROJECT_ONE, due_on: "2026-08-01", body: "Due", isOverdue: true,
+    };
+    const produce = vi.spyOn(source, "toCandidates").mockImplementation(() =>
+      Array.from({ length: 200000 }, (_, index) => ({ ...candidate, subject_id: String(index), title: `Draft ${index}` })));
+    const rpc = db.rpc.bind(db);
+    let writes = 0;
+    db.rpc = async (name, args) => {
+      if (!args) return rpc(name, args);
+      const rows = args.p_rows;
+      expect(rows.length).toBeLessThanOrEqual(500);
+      expect(rows[0].subject_id).toBe(String(writes));
+      writes += rows.length;
+      expect(rows.at(-1)?.subject_id).toBe(String(writes - 1));
+      return { error: null, data: { protocol: "work_reminder_batch_v1", requested_count: rows.length, inserted_count: rows.length,
+        duplicate_count: 0, deferred_count: 0, outcomes: rows.map(row => ({ ...row, classification: "inserted", blocking_kind: null })) } };
+    };
+    try {
+      const result = await run(db, { loadRoster: async () => ({ ok: true, members: [{ userId: ALICE, email: "test@example.invalid" }] }) });
+      expect(result.writeError).toBeNull();
+      expect(result.notificationsCreated).toBe(200000);
+      expect(writes).toBe(200000);
+      expect(result.emailsDelivered).toBe(0);
+      expect(db.outbox).toHaveLength(1);
+      expect(String(db.outbox[0].body)).toContain("Draft 199999");
+    } finally {
+      produce.mockRestore();
+    }
+  });
+
+  it("keeps a disabled digest disabled when the previous settings row disappears", async () => {
+    let page = 0;
+    const tables = fixtures();
+    const first = { workspace_id: WORKSPACE_ONE, advance_days: 7, email_digest_enabled: true };
+    const second = { workspace_id: WORKSPACE_TWO, advance_days: 1, email_digest_enabled: false };
+    tables.project_deliverables.find(row => row.id === "d-other-workspace")!.due_date = "2026-08-10";
+    const db = new FakeWorkDb({ tables: { ...tables, get workspace_reminder_preferences() {
+      return ++page === 1 ? [first, second] : [second];
+    } } });
+    db.emails.set(CAROL, "carol@example.gov");
+    const result = await run(db, { pageSize: 1 });
+    expect(result.reminderPreferencesUnavailable).toBe(false);
+    expect(result.emailDigestsDisabled).toBe(1);
+    expect(db.outbox.some(row => JSON.stringify(row).includes("carol@example.gov"))).toBe(false);
+    expect(db.notifications.some(row => row.subject_id === "d-other-workspace")).toBe(true);
+    expect(db.reads.filter(r => r.table === "workspace_reminder_preferences")[1].filters)
+      .toContainEqual({ kind: "gt", column: "workspace_id", value: WORKSPACE_ONE });
+  });
+
   it("sends and stores nothing for a workspace whose settings could not be read, then does so next time", async () => {
     const { db, tables } = makeDbWithFixtures();
     tables.workspace_reminder_preferences.push(
@@ -519,7 +572,7 @@ describe("the daily deadline sweep", () => {
         const query = opened.select(columns);
         const range = query.range.bind(query);
         // The second page fails, so only the first workspace's settings arrive.
-        query.range = ((start: number, end: number) => down && start > 0
+        query.range = ((start: number, end: number) => down && db.reads.filter(read => read.table === table).length === 2
           ? Promise.resolve({ data: null, error: { message: "connection reset" } })
           : range(start, end)) as unknown as typeof query.range;
         return query;
