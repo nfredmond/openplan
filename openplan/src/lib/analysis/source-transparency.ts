@@ -2,7 +2,8 @@ import { censusNotMeasuredReason, resolveCensusScoreInputCoverage } from "@/lib/
 import {
   crashEvidenceState,
   ESTIMATED_SOURCE_NOTES,
-  isEstimatedSource,
+  JOBS_NOT_ESTIMATED_NOTE,
+  jobsEvidenceState,
   resolveEstimatedDomains,
 } from "@/lib/analysis/estimated-source";
 import { crashFiguresMissingReason } from "@/lib/analysis/run-evidence";
@@ -114,8 +115,9 @@ export function buildSourceTransparency(
   const estimatedDomains = resolveEstimatedDomains(metrics);
   const censusMeasured = dataQuality.censusAvailable ?? resolveCensusScoreInputCoverage(metrics).measured ?? false;
   const crashState = crashEvidenceState(metrics);
+  const jobsState = jobsEvidenceState(metrics);
 
-  const lodesSource = normalizeText(dataQuality.lodesSource ?? sourceSnapshots.lodes?.source, "unknown");
+  const lodesSource = normalizeText(sourceSnapshots.lodes?.source ?? dataQuality.lodesSource, "unknown");
   const transitSource = normalizeText(sourceSnapshots.transit?.source, "unknown");
   const equitySource = normalizeText(
     dataQuality.equitySource ?? metrics.equitySource,
@@ -168,18 +170,18 @@ export function buildSourceTransparency(
     {
       key: "lodes",
       label: "LODES Employment",
-      ...(lodesSource === "unknown"
+      ...(jobsState === "not_recorded"
         ? {
             status: "Unknown",
             detail: "Employment source could not be verified in this run metadata.",
             tone: "neutral" as StatusTone,
           }
-        : estimatedDomains.lodes
+        : jobsState === "estimated"
           ? { status: "Estimated", detail: ESTIMATED_SOURCE_NOTES.lodes, tone: "info" as StatusTone }
-          : isEstimatedSource({ source: lodesSource })
+          : jobsState === "unavailable"
             ? {
                 status: "Unavailable",
-                detail: "Jobs are estimated from census figures, and this run has none, so no job count was estimated.",
+                detail: JOBS_NOT_ESTIMATED_NOTE,
                 tone: "warning" as StatusTone,
               }
             : {

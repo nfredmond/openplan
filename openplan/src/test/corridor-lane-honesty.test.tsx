@@ -457,7 +457,7 @@ describe("the results board a planner actually sees, fed by what the API persist
     const safetyTile = screen.getByText("Safety").closest("div")?.parentElement as HTMLElement;
     expect(within(safetyTile).getByText("Withheld")).toBeInTheDocument();
     expect(
-      screen.getByText(/No crash source covered this study area, so no safety score was produced/)
+      within(safetyTile).getByText(/No crash source covers this study area\..*An unmeasured corridor is not a safe one/)
     ).toBeInTheDocument();
   });
 
@@ -489,10 +489,19 @@ describe("the results board a planner actually sees, fed by what the API persist
     const safetyTile = screen.getByText("Safety").closest("div")?.parentElement as HTMLElement;
     expect(within(safetyTile).getByText("Withheld")).toBeInTheDocument();
     expect(
-      screen.getByText(/NHTSA Fatality Analysis Reporting System \(FARS\) could not be reached/)
+      within(safetyTile).getByText(/NHTSA Fatality Analysis Reporting System \(FARS\) could not be reached/)
     ).toBeInTheDocument();
     // The cause this run did not have.
-    expect(screen.queryByText(/No crash source covered this study area/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/No crash source cover(s|ed) this study area/)).not.toBeInTheDocument();
+  });
+
+  it("saves why no designation was looked up, not a gap in coverage", async () => {
+    resolveJustice40ForTractsMock.mockResolvedValue(notDeterminedJustice40(0, "tracts_not_read"));
+    const { metrics } = await runAnalysisWithNoCensusData();
+    expect((metrics.sourceSnapshots as Record<string, unknown>).equityDesignation).toMatchObject({
+      note: "Not determined: no census tracts were read.",
+      determinedTracts: null,
+    });
   });
 
   it("says the demographics were not measured rather than showing a zero", async () => {

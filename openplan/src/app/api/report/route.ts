@@ -11,7 +11,6 @@ import { BODY_LIMITS, readJsonWithLimit } from "@/lib/http/body-limit";
 import { evaluateReportArtifactGate } from "@/lib/stage-gates/report-artifacts";
 import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import { stripFactCitationTokens } from "@/lib/grants/narrative-grounding";
-import { unmeasuredCrashNote } from "@/lib/safety/unmeasured-crash-note";
 import {
   federalJustice40ShortStatus,
   PROGRAM_DISCONTINUED_CAVEAT,
@@ -26,7 +25,7 @@ import {
 } from "@/lib/data-sources/equity";
 import { formatMoney } from "@/lib/money/format";
 import { resolveEstimatedDomains } from "@/lib/analysis/estimated-source";
-import { absentFigureLabel, presentRunMetrics } from "@/lib/analysis/run-evidence";
+import { absentFigureLabel, missingSafetyScoreNote, presentRunMetrics } from "@/lib/analysis/run-evidence";
 import { presentRunSummary } from "@/lib/analysis/run-summary-presentation";
 import { scoreValueForPresentation, scoreWithheldReason } from "@/lib/analysis/score-presentation";
 import { esc } from "@/lib/export/html-escape";
@@ -287,7 +286,9 @@ function buildHtml(
   const m = presentRunMetrics(stored);
   const estimated = resolveEstimatedDomains(stored);
   const orAbsent = (key: string) => esc(String(m[key] ?? absentFigureLabel(stored, key)));
-  const crashCount = (key: string) => `${typeof m[key] === "number" ? fmt(m[key] as number) : orAbsent(key)}${estimated.crashes && typeof m[key] === "number" ? " (estimated)" : ""}`;
+  const countOf = (key: string, isEstimate: boolean) =>
+    typeof m[key] === "number" ? `${fmt(m[key])}${isEstimate ? " (estimated)" : ""}` : orAbsent(key);
+  const crashCount = (key: string) => countOf(key, estimated.crashes);
   const templateMeta = getTemplateMeta(template);
   const createdAtValue = typeof run.created_at === "string" ? run.created_at : null;
   const timestamp = createdAtValue ? new Date(createdAtValue).toLocaleString("en-US") : "Unknown";
@@ -356,20 +357,6 @@ function buildHtml(
       ? snapshot.caveats.filter((entry): entry is string => typeof entry === "string")
       : [];
   })();
-  /*
-    Why a missing Safety score has no fixed sentence here.
-
-    This card used to state that no crash source covered the study area, for
-    every run without a score. That is only one of the two reasons, and it is
-    the wrong one whenever a covering source was simply unreachable — a real
-    Columbus, Ohio run recorded `state: "source-unavailable"` for FARS, a
-    national source, while the exported report told the reader their area was
-    not covered. A report is the artifact somebody cites months later, without
-    being able to ask; it must not carry a cause the run never recorded.
-  */
-  const crashSnapshotForNote = (m.sourceSnapshots as Record<string, unknown> | undefined)?.crashes as
-    | { state?: string; label?: string }
-    | undefined;
   // Whether the ACS read behind the Accessibility and Equity scores answered at
   // all. When it did not, both scores were computed over placeholder zeros and
   // are deflated; the PDF is the artifact most likely to be read by someone who
@@ -442,7 +429,7 @@ function buildHtml(
 <h2>Corridor Scores</h2>
 <div class="scores-grid">
   ${scoreCard(scoreValueForPresentation(m, "accessibilityScore"), "Accessibility", scoreWithheldReason(m, "accessibilityScore") ?? "Accessibility was withheld.", censusScoreInputs.caveat)}
-  ${scoreCard(scoreValueForPresentation(m, "safetyScore"), "Safety", scoreWithheldReason(m, "safetyScore") ?? unmeasuredCrashNote({ state: crashSnapshotForNote?.state, label: crashSnapshotForNote?.label }))}
+  ${scoreCard(scoreValueForPresentation(m, "safetyScore"), "Safety", scoreWithheldReason(m, "safetyScore") ?? missingSafetyScoreNote(m))}
   ${scoreCard(scoreValueForPresentation(m, "equityScore"), "Equity", scoreWithheldReason(m, "equityScore") ?? "Equity was withheld.", censusScoreInputs.caveat)}
 </div>
 ${scoreValueForPresentation(m, "overallScore") === null ? `<div class="flag"><strong>Overall composite withheld.</strong><br/>${esc(scoreWithheldReason(m, "overallScore") ?? "Required source evidence is unavailable.")}</div>` : scoreBar(scoreValueForPresentation(m, "overallScore") as number, "Overall Composite Score")}
@@ -493,7 +480,7 @@ ${scoreValueForPresentation(m, "overallScore") === null ? `<div class="flag"><st
 <h2>Employment</h2>
 <table>
   <tr><th>Metric</th><th>Value</th></tr>
-  <tr><td>Total Jobs in Corridor</td><td>${fmt(m.totalJobs as number)}${estimated.lodes ? " (estimated)" : ""}</td></tr>
+  <tr><td>Total Jobs in Corridor</td><td>${countOf("totalJobs", estimated.lodes)}</td></tr>
   <tr><td>Jobs per Resident</td><td>${orAbsent("jobsPerResident")}</td></tr>
 </table>
 
@@ -507,7 +494,7 @@ ${scoreValueForPresentation(m, "overallScore") === null ? `<div class="flag"><st
   <tr><td>Rail Stations</td><td>${fmt(m.railStations as number)}</td></tr>
   <tr><td>Ferry Terminals</td><td>${fmt(m.ferryStops as number)}</td></tr>
   <tr><td>Stops per Square Mile</td><td>${orAbsent("stopsPerSquareMile")}</td></tr>
-  <tr><td>Stops at a ${fmt(m.frequentServiceHeadwayMinutes as number)}-Minute Peak Headway</td><td>${transitFrequentShare}</td></tr>
+  <tr><td>${typeof m.frequentServiceHeadwayMinutes === "number" ? `Stops at a ${m.frequentServiceHeadwayMinutes}-Minute Peak Headway` : "Stops with Frequent Peak Service"}</td><td>${transitFrequentShare}</td></tr>
   <tr><td>Transit Access Tier</td><td>${orAbsent("transitAccessTier")}</td></tr>
   <tr><td>Walk/Bike Access Tier</td><td>${orAbsent("walkBikeAccessTier")}</td></tr>
   <tr><td>Walk/Bike Access Rationale</td><td>${orAbsent("walkBikeAccessRationale")}</td></tr>

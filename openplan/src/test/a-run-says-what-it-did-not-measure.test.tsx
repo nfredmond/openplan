@@ -60,7 +60,8 @@ const savedMetrics = {
     census: { dataset: "ACS 5-Year", tractCount: 0, corridorTracts: 0, clipStatus: "empty", note: NO_KEY, retrievalUrl: "https://api.census.gov/x" },
     crashes: { state: "source-unavailable", label: "NHTSA FARS", note: CRASH_DOWN },
     transit: { source: "osm-overpass", observed: true },
-    lodes: { source: "acs-estimate" },
+    lodes: { source: "acs-estimate", note: "LODES bulk ingestion is not yet active; employment values use ACS-based estimation." },
+    equityDesignation: { source: "cejst-national", status: "not_determined", determinedTracts: 0, undeterminedTracts: 0, disadvantagedTracts: 0 },
   },
 };
 
@@ -70,12 +71,15 @@ const savedSummary = [
   `**Demographics:** Not measured. ${NO_KEY} Do not state or imply a population, income, minority share, or poverty share for this corridor.`,
   "**Safety:** Crash data is not available for this study area (timeout). No crash figures were estimated, and the safety score below is therefore not supported by observed crash data.",
   "**Equity (proxy screening):** 0 of 0 tract(s) flagged by an ACS income + burden proxy (<$50k). Method: proxy-census.",
+  "**Federal Justice40 / CEJST determination:** Not determined: No CEJST record matched the study-area tracts (0 of 0 had no record). CEJST keys on 2010-vintage census tracts. A proxy screening was computed instead.",
 ].join("\n");
 
 const savedGeojson = {
   type: "FeatureCollection",
   features: [
     { type: "Feature", geometry: null, properties: { kind: "analysis_corridor", runId: "r", overallScore: 3, equityScore: 0 } },
+    { type: "Feature", geometry: null, properties: { kind: "census_tract", geoid: "1", medianIncome: null, pctMinority: 10, isDisadvantaged: 0 } },
+    { type: "Feature", geometry: null, properties: { kind: "census_tract", geoid: "2", medianIncome: 90000, pctMinority: 10, isDisadvantaged: 0 } },
   ],
 } as unknown as GeoJSON.FeatureCollection;
 
@@ -89,12 +93,15 @@ const measuredMetrics = {
   totalPopulation: 4000,
   tractCount: 3,
   censusMeasuredUniverses: { tracts: true, population: true, income: true, poverty: true, race: true, commuteMode: true, vehicleAccess: true },
+  totalJobs: 0,
+  jobsPerResident: 0,
   totalFatalCrashes: 0,
   crashesPerSquareMile: 0,
   dataQuality: { censusAvailable: true, crashDataAvailable: true, crashDataComplete: true, transitDataAvailable: true, lodesSource: "acs-estimate" },
   sourceSnapshots: {
     ...savedMetrics.sourceSnapshots,
     census: { dataset: "ACS 5-Year", tractCount: 3, clipStatus: "clipped", note: "Clipped." },
+    lodes: { source: "acs-estimate", note: "Estimated." },
     crashes: { source: "fars-national", state: "fars-national", label: "NHTSA FARS", note: "Observed." },
   },
 };
@@ -138,6 +145,9 @@ describe("a run says what it did not measure", () => {
     expect(csv).not.toContain("rawScores");
     expect(row["source.census"]).toBe(`Unavailable: ${NO_KEY}`);
     expect(row["source.crashes"]).toBe(`Unavailable: ${CRASH_DOWN}`);
+    // The records kept inside one cell hold no zeros either.
+    expect(JSON.parse(row.sourceSnapshots).equityDesignation).toMatchObject({ determinedTracts: null, undeterminedTracts: null, disadvantagedTracts: null });
+    expect(csv).not.toContain("employment values use ACS-based estimation");
     // What was measured is still there.
     expect(row.totalTransitStops).toBe("12");
   });
@@ -148,6 +158,8 @@ describe("a run says what it did not measure", () => {
     const exported = JSON.parse(downloads.downloadText.mock.calls[0][0] as string);
     expect(exported.features[0].properties).toMatchObject({ runId: "r", overallScore: null, equityScore: null });
     expect(exported.metadata.dataSources).toContainEqual(expect.objectContaining({ status: "Unavailable", detail: NO_KEY }));
+    // A flag nobody could know is blank in the file, as it is on the map.
+    expect(exported.features.slice(1).map((tract: GeoJSON.Feature) => tract.properties?.isDisadvantaged)).toEqual([null, 0]);
     // The saved run itself is untouched.
     expect(savedGeojson.features[0].properties?.overallScore).toBe(3);
   });
@@ -157,7 +169,10 @@ describe("a run says what it did not measure", () => {
     const text = container.textContent ?? "";
     expect(text).toContain(NO_KEY);
     expect(text).toContain(CRASH_DOWN);
-    expect(text).not.toMatch(/provisional|area-based estimate|fallback estimator|\b0 tracts\b/);
+    expect(text).not.toMatch(/provisional|area-based estimate|fallback estimator|\b0 (?:census )?tracts\b/);
+    // The employment card says what the source row says.
+    expect(text).not.toMatch(/Acs Estimate|employment values use/);
+    expect(screen.getAllByText(/no job count was estimated/).length).toBeGreaterThan(1);
     expect(screen.queryByText("Estimated")).toBeNull();
     // The summary is shown, because nothing in it contradicts the run.
     expect(text).toContain("No crash figures were estimated");
@@ -191,8 +206,13 @@ describe("a run says what it did not measure", () => {
   });
 
   it("does not call jobs estimated when there was nothing to estimate them from", () => {
-    const jobs = buildSourceTransparency(savedMetrics).find((item) => item.key === "lodes");
-    expect(jobs?.status).toBe("Unavailable");
+    // Runs saved before October 17, 2026 hold 0 jobs, not a blank.
+    for (const totalJobs of [null, 0]) {
+      const run = { ...savedMetrics, totalJobs };
+      expect(resolveEstimatedDomains(run).lodes).toBe(false);
+      expect(buildSourceTransparency(run).find((item) => item.key === "lodes")?.status).toBe("Unavailable");
+      expect(withMeasuredFigures(run).totalJobs).toBeNull();
+    }
     expect(buildSourceTransparency({ ...measuredMetrics, totalJobs: 900 }).find((item) => item.key === "lodes")?.status).toBe("Estimated");
   });
 
@@ -206,6 +226,9 @@ describe("a run says what it did not measure", () => {
     const fatal = buildMetricDeltas(measuredMetrics, estimated).find((delta) => delta.key === "totalFatalCrashes");
     expect(fatal).toMatchObject({ delta: null, incomparable: true });
     expect(fatal?.incomparableReason).toContain("the baseline estimated its crash figures");
+    // A run that never said is not said to have counted them.
+    const silent = buildMetricDeltas(estimated, { totalFatalCrashes: 2 }).find((delta) => delta.key === "totalFatalCrashes");
+    expect(silent?.incomparableReason).toContain("the other run does not say it did");
   });
 
   it("does not print a withheld score in a model run's line", () => {
@@ -224,8 +247,20 @@ describe("a run summary is plain sentences", () => {
     expect(text).not.toMatch(/\*\*|^#|^>|\u26a0|Do not state or imply/m);
     expect(text).toContain(NO_KEY);
     expect(text).toContain("Equity (proxy screening): Not measured.");
-    expect(text).not.toContain("0 of 0");
+    expect(text).not.toMatch(/0 census tracts|0 of 0|A proxy screening was computed instead/);
+    expect(text).toContain("CEJST determination: Not determined: no census tracts were read");
     expect(text).toContain("Transit Access: Not measured.");
+  });
+
+  it("drops jobs an older run estimated from a population nobody read", () => {
+    const line = (jobs: string) => plainRunText(`**Employment:** ~${jobs} jobs per resident). Source: acs-estimate.`);
+    expect(line("0 jobs in the corridor area (0")).toMatch(/^Employment: Not measured\./);
+    expect(line("410 jobs in the corridor area (0.4")).toContain("~410 jobs");
+  });
+
+  it("keeps a designation line about tracts that were read", () => {
+    const measured = "Corridor Analysis Summary (10 census tracts, population: 4,000)\nFederal Justice40 / CEJST determination: Not determined: No CEJST record matched the study-area tracts (10 of 10 had no record). A proxy screening was computed instead.";
+    expect(plainRunText(measured)).toBe(measured);
   });
 
   it("leaves ordinary prose as it was", () => {

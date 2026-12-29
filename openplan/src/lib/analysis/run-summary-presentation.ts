@@ -1,21 +1,36 @@
+import { federalJustice40NarrativeLine, proxyEquityNarrativeLine } from "@/lib/data-sources/equity-designation/disclosure";
+import { notDeterminedJustice40 } from "@/lib/data-sources/equity-designation/types";
 import { resolveCensusScoreInputCoverage } from "./census-score-inputs";
 import { resolveEstimatedDomains } from "./estimated-source";
 import { presentRunGeojson, presentRunMetrics } from "./run-evidence";
 import { scoreValueForPresentation } from "./score-presentation";
 
-const EQUITY_SHARE_OF_NOTHING = /(Equity \(proxy screening\):) \d+ of 0 tract\(s\) flagged.*$/gm;
+/** Jobs an older run "estimated" from a population nobody read. */
+const JOBS_FROM_NOBODY = /(Employment:\**) ~0 jobs in the corridor area \(0 jobs per resident\)\. Source: acs-estimate\./g;
+
+/** Lines an older run wrote about tracts it never read, in today's words. */
+function withoutUnreadTracts(text: string): string {
+  if (!/\b0 census tracts\b|\b\d+ of 0 tract\(s\)/.test(text)) return text;
+  return text
+    .replace(/\b0 census tracts\b/g, "census tracts not measured")
+    .replace(/\**Equity \(proxy screening\):.*$/gm, proxyEquityNarrativeLine({ disadvantagedTracts: 0, totalTracts: 0 }))
+    .replace(
+      /\**Federal Justice40 \/ CEJST determination:.*$/gm,
+      federalJustice40NarrativeLine(notDeterminedJustice40(0, "tracts_not_read"))
+    );
+}
 
 /**
  * Run prose as plain sentences. Runs saved earlier hold markdown marks, and
  * instructions that were meant for the AI rather than for a reader.
  */
 export function plainRunText(text: string): string {
-  return text
+  return withoutUnreadTracts(text)
+    .replace(JOBS_FROM_NOBODY, "$1 Not measured. The ACS estimate requires population data that is unavailable.")
     .replace(/\*\*/g, "")
     .replace(/^[ \t]*(?:#{1,6}|>)[ \t]*/gm, "")
     .replace(/\u26a0\ufe0f?[ \t]*/g, "")
     .replace(/[ \t]*\bDo not state or imply\b[^.\n]*(?:\.|$)/gm, "")
-    .replace(EQUITY_SHARE_OF_NOTHING, "$1 Not measured. No census tracts were read for this run.")
     .replace(/[ \t]+$/gm, "")
     .replace(/\n{3,}/g, "\n\n")
     .trim();

@@ -16,7 +16,7 @@ import {
   estimatedSourceNote,
   resolveEstimatedDomains,
 } from "@/lib/analysis/estimated-source";
-import { absentFigureLabel, crashFiguresMissingReason } from "@/lib/analysis/run-evidence";
+import { absentFigureLabel, crashFiguresMissingReason, missingSafetyScoreNote } from "@/lib/analysis/run-evidence";
 import { buildSourceTransparency, type SourceTransparencyItem } from "@/lib/analysis/source-transparency";
 import { scoreValueForPresentation } from "@/lib/analysis/score-presentation";
 import { resolveDecisionUseDisclosure } from "@/lib/analysis/decision-use";
@@ -36,7 +36,6 @@ import {
   prioritizeMapComparisonRows,
 } from "./_helpers";
 import type { AnalysisResult } from "./_types";
-import { unmeasuredCrashNote } from "@/lib/safety/unmeasured-crash-note";
 import { ExploreCurrentResultCard } from "./explore-current-result-card";
 import { ExploreDisclosureCard } from "./explore-disclosure-card";
 import { ExploreEmptyResultBoard } from "./explore-empty-result-board";
@@ -420,20 +419,10 @@ export function ExploreResultsBoard({
         // real, live crash data was rendered with a warning tone.
         tone: crashState === "measured" ? "success" : "warning",
       },
-      {
-        label: "Employment / LODES",
-        status: formatSourceToken(sourceSnapshots?.lodes?.source),
-        detail: sourceSnapshots?.lodes?.note ?? "Employment source metadata not available.",
-        tone: sourceSnapshots?.lodes?.source === "lodes-api" ? "success" : "info",
-      },
-      {
-        label: "Equity screening",
-        status: formatSourceToken(sourceSnapshots?.equity?.source),
-        detail: sourceSnapshots?.equity?.note ?? "Equity screening metadata not available.",
-        tone: "info",
-      },
+      // The same rows the source table and the exports carry.
+      ...sourceTransparency.filter((item) => item.key === "lodes" || item.key === "equity"),
     ] satisfies GeospatialSourceCard[];
-  }, [analysisResult, sourceSnapshots, transitMethod]);
+  }, [analysisResult, sourceSnapshots, sourceTransparency, transitMethod]);
 
   if (!analysisResult) {
     return <ExploreEmptyResultBoard projectId={projectId} />;
@@ -539,10 +528,7 @@ export function ExploreResultsBoard({
   // say that rather than print the null.
   const safetyTile = scoreDisplay(analysisResult.metrics.safetyScore);
   const equityTile = scoreDisplay(analysisResult.metrics.equityScore);
-  const crashSourceNote = unmeasuredCrashNote({
-    state: analysisResult.metrics.sourceSnapshots?.crashes?.state,
-    label: analysisResult.metrics.sourceSnapshots?.crashes?.label,
-  });
+  const crashSourceNote = missingSafetyScoreNote(analysisResult.metrics);
 
   resultScoreTiles.push(
     {
@@ -562,8 +548,7 @@ export function ExploreResultsBoard({
       value: safetyTile.value,
       note: safetyTile.measured
         ? "Crash risk from the active safety source and filters."
-        : [scorePresentation?.safety.withheldReason, crashSourceNote].filter(Boolean).join(" ")
-          || "Safety was withheld because crash evidence is unavailable.",
+        : [scorePresentation?.safety.withheldReason, crashSourceNote].filter(Boolean).join(" "),
       estimated: safetyTile.measured && estimatedDomains.crashes,
       estimatedNote: safetyTile.measured && estimatedDomains.crashes ? estimatedSourceNote("crashes") : undefined,
     },

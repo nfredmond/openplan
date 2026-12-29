@@ -98,7 +98,7 @@ function crashEvidenceRefusal(currentMetrics: MetricsRecord, baselineMetrics: Me
   if (current === baseline || (current !== "estimated" && baseline !== "estimated")) return null;
   return (
     `Different crash evidence: ${current === "estimated" ? "this run" : "the baseline"} estimated its crash figures ` +
-    `from area and the other run did not, so no delta is shown.`
+    `from area and the other run does not say it did, so no delta is shown.`
   );
 }
 

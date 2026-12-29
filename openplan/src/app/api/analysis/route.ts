@@ -21,6 +21,7 @@ import { CORRIDOR_DECISION_USE_STATUS } from "@/lib/analysis/decision-use";
 import { resolveJustice40ForTracts } from "@/lib/data-sources/equity-designation/registry";
 import {
   federalJustice40NarrativeLine,
+  federalJustice40ShortStatus,
   proxyEquityNarrativeLine,
 } from "@/lib/data-sources/equity-designation/disclosure";
 import { fetchTractOverlayFeatures } from "@/lib/data-sources/census-geometry";
@@ -806,7 +807,7 @@ export async function POST(request: NextRequest) {
             disadvantagedTracts: equity.federalJustice40.coverage.disadvantagedTracts,
             note:
               equity.federalJustice40.source === null
-                ? "No official disadvantaged-community designation source covered this study area; Justice40 status is not determined."
+                ? `${federalJustice40ShortStatus(equity.federalJustice40)}.`
                 : "Federal CEJST/Justice40 is a DISCONTINUED program (rescinded 2025-01-20); this is a frozen historical v1.0 snapshot keyed on 2010 tracts, not a current federal determination.",
             fetchedAt: analysisGeneratedAt,
           },

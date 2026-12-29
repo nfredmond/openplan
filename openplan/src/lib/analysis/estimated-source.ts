@@ -1,3 +1,5 @@
+import { resolveCensusScoreInputCoverage } from "./census-score-inputs";
+
 /**
  * Whether a run's crash, transit and employment figures were measured,
  * estimated or missing.
@@ -31,6 +33,10 @@ export const ESTIMATED_SOURCE_NOTES = {
   lodes: "LODES employment not yet ingested, ACS-based estimate.",
 } as const;
 
+/** Why a run whose jobs would have been an estimate has none. */
+export const JOBS_NOT_ESTIMATED_NOTE =
+  "Jobs are estimated from census figures, and this run has none, so no job count was estimated.";
+
 export type EstimatedDomain = keyof typeof ESTIMATED_SOURCE_NOTES;
 
 export function estimatedSourceNote(domain: EstimatedDomain): string {
@@ -51,6 +57,7 @@ type MetricsLike = {
     transitDataAvailable?: boolean;
     lodesSource?: string;
   } | null;
+  censusMeasuredUniverses?: { tracts?: boolean; population?: boolean } | null;
   totalJobs?: unknown;
   totalFatalCrashes?: unknown;
 } | null;
@@ -80,19 +87,28 @@ export function transitEvidenceState(metrics: MetricsLike | undefined): Evidence
   return metrics?.dataQuality?.transitDataAvailable === false ? "unavailable" : "not_recorded";
 }
 
+/** Estimated jobs are a share of the census population, so without one there is no estimate. */
+export function jobsEvidenceState(metrics: MetricsLike | undefined): EvidenceState {
+  const source = metrics?.sourceSnapshots?.lodes?.source ?? metrics?.dataQuality?.lodesSource;
+  if (typeof source !== "string" || !source.trim()) return "not_recorded";
+  if (!isEstimatedSource({ source })) return "measured";
+  return metrics?.totalJobs === null ||
+    metrics?.censusMeasuredUniverses?.population === false ||
+    resolveCensusScoreInputCoverage(metrics).measured === false
+    ? "unavailable"
+    : "estimated";
+}
+
 /**
  * Resolve which metric domains are backed by estimated sources for a run.
  * Prefers metrics.sourceSnapshots; falls back to metrics.dataQuality for
  * historical runs persisted before source snapshots were recorded.
  */
 export function resolveEstimatedDomains(metrics: MetricsLike | undefined): EstimatedDomainFlags {
-  const lodesSource = metrics?.sourceSnapshots?.lodes?.source ?? metrics?.dataQuality?.lodesSource;
-
   return {
     crashes: crashEvidenceState(metrics) === "estimated",
     transit: transitEvidenceState(metrics) === "estimated",
-    // A run that recorded no job count had nothing to estimate it from.
-    lodes: isEstimatedSource({ source: lodesSource }) && metrics?.totalJobs !== null,
+    lodes: jobsEvidenceState(metrics) === "estimated",
   };
 }
 
