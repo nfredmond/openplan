@@ -7,6 +7,9 @@ import {PortalSubmissionForm} from '@/components/engagement/portal-submission-fo
 import {createPortalTranslator} from '@/lib/engagement/portal-i18n/translator';
 import {buildPortalMessageBundle} from '@/lib/engagement/portal-i18n/messages';
 import {resolvePortalLocale} from '@/lib/engagement/portal-i18n/locales';
+import type {PortalText} from '@/lib/engagement/portal-i18n/operator-text';
+const {refresh}=vi.hoisted(()=>({refresh:vi.fn()}));
+vi.mock('next/navigation',()=>({useRouter:()=>({refresh})}));
 const translator=createPortalTranslator(buildPortalMessageBundle(resolvePortalLocale({requested:'en',acceptLanguage:null})));
 function setup(){render(<PublicMapSidebar campaignTitle="Main Street" shareToken="retry-photo-test" acceptingSubmissions categories={[]} demographicsEnabled={false} translator={translator} geometry={null} onClearGeometry={()=>{}} drawMode="point" onDrawModeChange={()=>{}} mapAvailable={false}/>);}
 const next=()=>fireEvent.click(screen.getByRole('button',{name:'Next'}));
@@ -168,6 +171,36 @@ describe('photograph choices after an interrupted submission',()=>{
   expect(send.mock.calls.map(([,init])=>JSON.parse(init.body as string).photoPath)).toEqual([undefined,'campaign/unseen.png']);
  });
  it('keeps participation available when browser storage cannot be read',async()=>{vi.spyOn(Storage.prototype,'getItem').mockImplementation(()=>{throw new Error('Storage disabled');});setup();await screen.findByText(/Browser storage is unavailable/);next();expect(document.querySelector('#portal-body')).toBeTruthy();});
+});
+
+describe("a campaign the team changed under a draft", () => {
+  const KEY = "openplan-engagement-draft:retry-photo-test:new";
+  const TOPIC = "22222222-2222-4222-8222-222222222222";
+  const form = (configurationVersionId: string, categories: { id: string; labelText: PortalText }[] = []) => (
+    <PublicMapSidebar campaignTitle="Main Street" shareToken="retry-photo-test" configurationVersionId={configurationVersionId} acceptingSubmissions categories={categories} demographicsEnabled={false} translator={translator} geometry={null} onClearGeometry={() => {}} drawMode="point" onDrawModeChange={() => {}} mapAvailable={false} />
+  );
+
+  it("fetches the campaign again, keeps the words, and does not send a topic that is gone", async () => {
+    localStorage.setItem(KEY, JSON.stringify({ version: 1, configurationVersionId: "a", requestId: "11111111-1111-4111-8111-111111111111", body: "A crossing", categoryId: TOPIC }));
+    const send = vi.fn(async (_url: string, _init: RequestInit) => send.mock.calls.length === 1
+      ? new Response(JSON.stringify({ error: "Changed", code: "CAMPAIGN_CHANGED" }), { status: 409 })
+      : new Response(JSON.stringify({ success: true, submissionId: "sent-id" }), { status: 201 }));
+    vi.stubGlobal("fetch", send);
+    const view = render(form("a"));
+    await screen.findByText(/We brought back a comment/);
+    next(); next(); next(); next();
+    fireEvent.click(screen.getByRole("button", { name: "Send what I wrote" }));
+    await screen.findByText(/questions or categories changed/);
+    expect(refresh).toHaveBeenCalledOnce();
+    expect(screen.queryByTestId("portal-submit-error")).toBeNull();
+    view.rerender(form("b"));
+    expect(screen.getByTestId("portal-review-body")).toHaveTextContent("A crossing");
+    fireEvent.click(screen.getByRole("button", { name: "Send what I wrote" }));
+    await screen.findByTestId("portal-sidebar-received");
+    const body = JSON.parse(send.mock.calls[1][1].body as string);
+    expect(body).toMatchObject({ body: "A crossing", configurationVersionId: "b" });
+    expect(body).not.toHaveProperty("categoryId");
+  });
 });
 
 describe('retained receipt and edited draft have separate meaning',()=>{

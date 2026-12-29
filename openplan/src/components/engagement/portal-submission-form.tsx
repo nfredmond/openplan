@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useRouter } from "next/navigation";
 import { CheckCircle2, Loader2, MapPin, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -103,6 +104,16 @@ export type PortalFormPlace =
  * forbidden by lint here, for good reasons that happen not to apply.
  */
 const subscribeToNothing = () => () => {};
+
+/**
+ * Fetches the campaign as it is now, under words already typed. Mounted only
+ * when a send was refused because the campaign changed.
+ */
+function CampaignRefresh() {
+  const router = useRouter();
+  useEffect(() => router.refresh(), [router]);
+  return null;
+}
 
 type StepId = "where" | "what" | "extras" | "you" | "send";
 
@@ -268,6 +279,8 @@ export function PortalSubmissionForm({
   const movedFrom = useRef<HeldText | null>(null);
   // What the resident had here when it was last kept. Null while a read draft goes on screen.
   const keptWords = useRef<string | null>(null);
+  // How many sends the campaign refused because it had changed.
+  const [refreshes, setRefreshes] = useState(0);
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState<PortalDisclosureView | null>(null);
   /*
@@ -381,6 +394,8 @@ export function PortalSubmissionForm({
 
   const photoLimit = formatPortalMegabytes(PORTAL_PHOTO_BYTES, bcp47);
   const optionalHint = t("survey.optional");
+  // A topic the team removed since is neither shown nor sent.
+  const topicId = categories.some((category) => category.id === categoryId) ? categoryId : "";
 
   /*
     CAN A RESIDENT DRAW AT ALL, on this route, on this deployment? The two
@@ -603,7 +618,7 @@ export function PortalSubmissionForm({
       configurationVersionId,
       requestId: requestId || undefined,
       ...sent,
-      categoryId,
+      categoryId: topicId,
       parentItemId,
       submittedBy,
       geometry,
@@ -625,6 +640,12 @@ export function PortalSubmissionForm({
       setReceipt(received);
       setSubmitted(true);
       setFocusReceipt(true);
+      return;
+    }
+
+    if (result.campaignChanged) {
+      setDraftWarning("recovery.changed");
+      setRefreshes((count) => count + 1);
       return;
     }
 
@@ -920,6 +941,7 @@ export function PortalSubmissionForm({
       onSubmit={handleSubmit}
       data-testid="portal-guided-form"
     >
+      {refreshes > 0 ? <CampaignRefresh key={refreshes} /> : null}
       {/* Drafts save quietly. A draft that came back, or cannot be kept, is worth a sentence. */}
       {draftWarning ? (
         <div className="text-xs text-muted-foreground">
@@ -1078,7 +1100,7 @@ export function PortalSubmissionForm({
                 <select
                   id="portal-category"
                   className={PUBLIC_SELECT_CLASS}
-                  value={categoryId}
+                  value={topicId}
                   onChange={(event) => setCategoryId(event.target.value)}
                 >
                   <option value="">{t("portal.selectTopic")}</option>

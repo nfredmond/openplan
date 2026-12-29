@@ -935,7 +935,7 @@ describe("POST /api/engage/[shareToken]/submit", () => {
       const response=await POST(jsonRequest("test-share-token-12345",{body:"Version-bound feedback",configurationVersionId:version}),{params:Promise.resolve({shareToken:"test-share-token-12345"})});
       expect(response.status).toBe(version==="55555555-5555-4555-8555-555555555555"?201:409);
       expect(campaignSelectMock).toHaveBeenCalledWith(expect.stringContaining("configuration_version_id"));
-      if(version!=="55555555-5555-4555-8555-555555555555")expect(itemInsertMock).not.toHaveBeenCalled();
+      if(version!=="55555555-5555-4555-8555-555555555555"){expect(itemInsertMock).not.toHaveBeenCalled();expect((await response.json()).code).toBe("CAMPAIGN_CHANGED");}
     });
   }
 
