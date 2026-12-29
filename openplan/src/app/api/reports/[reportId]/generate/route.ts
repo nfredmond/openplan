@@ -1,3 +1,4 @@
+import { readMeeting } from "@/lib/projects/meeting-date";
 import { CURRENT_TERMS_SELECT, assertCompleteFundingRead } from "@/lib/grants/award-handoff";
 import { persistSafetyPlanGeneration } from "@/lib/reports/safety-plan-persistence";
 import { buildSafetyPlanSnapshot, readSafetyPlanEvidenceFence, type SafetyPlanFenceClient, type SafetyPlanSnapshot } from "@/lib/reports/safety-plan-snapshot";
@@ -2161,12 +2162,13 @@ export async function POST(request: NextRequest, context: RouteContext) {
     const modelingEvidenceMetadata = summarizeReportModelingEvidenceForMetadata(modelingEvidence);
     const modelingEvidenceClaimStatuses = extractReportModelingEvidenceClaimStatuses(modelingEvidence);
 
+    const meetings = (meetingsResult.data ?? []).map((row) => readMeeting(row));
     const projectRecordsSnapshot = buildProjectRecordSnapshot({
       deliverables: deliverablesResult,
       risks: risksResult,
       issues: issuesResult,
       decisions: decisionsResult,
-      meetings: meetingsResult,
+      meetings: { data: meetings, count: meetingsResult.count },
     });
     const projectFundingSnapshot = buildProjectFundingSnapshot({
       profile: fundingProfileResult.data,
@@ -2575,7 +2577,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
         status: item.status,
         at: item.decided_at ?? item.created_at,
       })),
-      meetings: (meetingsResult.data ?? []).map((item) => ({
+      meetings: meetings.map((item) => ({
         id: item.id,
         title: item.title,
         detail: item.notes,

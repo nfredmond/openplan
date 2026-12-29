@@ -9,6 +9,7 @@ import {
 import { HoldReceiptError } from "@/lib/assistant/stage-gate-hold-receipt";
 import { submittalApprovalHeaders, readSubmittalReceipt, recordSubmittalWithReceipt, type ProjectSubmittalAction } from "@/lib/assistant/project-submittal-receipt";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
+import { meetingNotes, readMeeting } from "@/lib/projects/meeting-date";
 import { futureOutcomeRefusal, recordDaySchema } from "@/lib/projects/record-outcome-day";
 import { submittalAwardRefusal } from "@/lib/projects/submittal-award";
 import { requireWorkspaceWriteAccess } from "@/lib/auth/workspace-write-gate";
@@ -154,7 +155,7 @@ const createRecordSchema = z.discriminatedUnion("recordType", [
     recordType: z.literal("meeting"),
     title: z.string().trim().min(1).max(160),
     notes: z.string().trim().max(4000).optional(),
-    meetingAt: z.string().trim().max(40).optional(),
+    meetingAt: recordDaySchema.or(z.string().datetime({ offset: true })).optional(),
     attendeesSummary: z.string().trim().max(500).optional(),
   }),
 ]);
@@ -410,20 +411,24 @@ export async function POST(request: NextRequest, context: RouteContext) {
         return { recordType: "decision", record: data };
       }
 
+      const id = crypto.randomUUID();
+      const when = parsed.data.meetingAt ?? null;
+      const instant = await recordInstant(supabase, project.workspace_id, parsed.data.meetingAt);
       const { data, error } = await supabase
         .from("project_meetings")
         .insert({
+          id,
           project_id: project.id,
           title: parsed.data.title,
-          notes: parsed.data.notes?.trim() || null,
-          meeting_at: await recordInstant(supabase, project.workspace_id, parsed.data.meetingAt),
+          notes: meetingNotes(id, parsed.data.notes || null, when, instant),
+          meeting_at: instant,
           attendees_summary: parsed.data.attendeesSummary?.trim() || null,
           created_by: user.id,
         })
         .select("id, title, notes, meeting_at, attendees_summary, created_at")
         .single();
       if (error) throw new Error(error.message, { cause: error });
-      return { recordType: "meeting", record: data };
+      return { recordType: "meeting", record: readMeeting(data) };
     };
 
     // An assignee has to be a member of THIS project's workspace. Only asked

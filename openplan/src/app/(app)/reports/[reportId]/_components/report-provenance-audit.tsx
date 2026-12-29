@@ -598,7 +598,7 @@ export function ReportProvenanceAudit({
                   {item.value.latestTitle
                     ? `Latest: ${item.value.latestTitle}${
                         item.value.latestAt
-                          ? ` · ${formatWorkspaceRecordTime(enteredDayOrTime(item.value.latestAt, calendar?.timeZone ?? UTC_TIME_ZONE), calendar)}`
+                          ? ` · ${formatWorkspaceRecordTime(item.key === "decisions" ? enteredDayOrTime(item.value.latestAt, calendar?.timeZone ?? UTC_TIME_ZONE) : item.value.latestAt, calendar)}`
                           : ""
                       }`
                     : "None attached when this file was generated."}

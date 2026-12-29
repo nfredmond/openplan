@@ -1,3 +1,4 @@
+import { meetingNotes } from "@/lib/projects/meeting-date";
 import { CURRENT_TERMS_SELECT } from "@/lib/grants/award-handoff";
 import { buildSafetySeedPreview } from "@/lib/grants/ss4a-safety-seed";
 import { guidedReportSelectionFixture } from "@/test/fixtures/guided-report-evidence";
@@ -2901,6 +2902,33 @@ describe("POST /api/reports/[reportId]/generate", () => {
         ],
       })
     );
+  });
+
+  it("keeps the original day in the saved snapshot and the time of a meeting at the same instant", async () => {
+    const at = "2026-12-02T00:00:00+00:00";
+    meetingsLimitMock.mockResolvedValueOnce({
+      data: [
+        { id: "day", title: "Workshop", notes: meetingNotes("day", "Agenda", "2026-12-02", "2026-12-02T00:00:00.000Z"), meeting_at: at },
+        { id: "timed", title: "Committee", notes: null, meeting_at: at },
+      ], count: 2, error: null,
+    });
+    sectionsOrderMock.mockResolvedValueOnce({
+      data: [{ id: "records", section_key: "decisions_meetings", title: "Meetings", enabled: true, sort_order: 0, config_json: {} }],
+      error: null,
+    });
+    const response = await postGenerate(new NextRequest("http://localhost/api/reports/1/generate", {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ format: "html" }),
+    }), { params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }) });
+    expect(response.status).toBe(200);
+    const metadata = artifactsInsertMock.mock.calls[0][0].metadata_json;
+    expect(metadata).toMatchObject({ sourceContext: { projectRecordsSnapshot: {
+      meetings: { count: 2, latestTitle: "Workshop", latestAt: "2026-12-02" },
+    } } });
+    const doc = new DOMParser().parseFromString(String(metadata?.htmlContent), "text/html");
+    const section = doc.querySelector("#decisions_meetings")?.textContent?.replace(/\s+/g, " ");
+    expect(section).toMatch(/Workshop Agenda Dec 2, 2026 Committee/);
+    expect(section).toMatch(/Committee Dec 2, 2026, 00:00 UTC/);
+    expect(doc.body.textContent).not.toContain("OpenPlan meeting v1");
   });
 
   it("does not present the creation date of an undated meeting as its meeting date", async () => {

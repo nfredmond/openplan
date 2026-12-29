@@ -2,7 +2,6 @@ import Link from "next/link";
 import { FileClock } from "lucide-react";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
-import { enteredDayOrTime } from "@/lib/time/workspace-calendar";
 import { fmtDateTime } from "./_helpers";
 import type { TimelineItem } from "./_types";
 
@@ -50,7 +49,7 @@ export function ProjectActivityTimeline({ timelineItems, timeZone, deliverableRe
                 <div className="space-y-1.5">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <h3 className="module-record-title">{item.title}</h3>
-                    <p className="module-record-stamp">{item.dayOnly ? formatWorkDeadlineDate(item.at, timeZone) : fmtDateTime(item.type === "meeting" ? enteredDayOrTime(item.at, timeZone) : item.at, timeZone)}</p>
+                    <p className="module-record-stamp">{item.dayOnly ? formatWorkDeadlineDate(item.at, timeZone) : fmtDateTime(item.at, timeZone)}</p>
                   </div>
                   <p className={item.runHref ? "module-record-summary line-clamp-3 whitespace-pre-line" : "module-record-summary"}>{item.description}</p>
                   {item.notMeasured ? <p className="module-record-summary">{item.notMeasured}</p> : null}

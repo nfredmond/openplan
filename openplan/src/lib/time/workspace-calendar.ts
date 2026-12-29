@@ -108,9 +108,8 @@ export function wallClockTimeOf(value: string | null | undefined, timeZone: stri
 }
 
 /**
- * A date a planner entered on a project record, ready for any formatter here.
- * One saved with no time of day sits at midnight on the workspace clock, and
- * comes back as the day alone. Anything else comes back as stored.
+ * Legacy decision display convention only. Never infer a meeting's precision
+ * from a clock time. Meetings carry the original day explicitly.
  */
 export function enteredDayOrTime(value: string, timeZone: string): string {
   const day = calendarDayOf(value, timeZone);

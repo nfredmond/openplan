@@ -142,7 +142,8 @@ function blockedContext(): ReportAerialEvidenceSourceContext {
 
 describe("ReportProvenanceAudit project records", () => {
   it.each([
-    ["2026-12-02T06:00:00+00:00", "Latest: Trail committee · December 2, 2026"],
+    ["2026-12-02", "Latest: Trail committee · December 2, 2026"],
+    ["2026-12-02T06:00:00+00:00", "Latest: Trail committee · Dec 2, 2026, 12:00 AM CST"],
     ["2026-12-02T00:00:00+00:00", "Latest: Trail committee · Dec 1, 2026, 6:00 PM CST"],
   ])("prints a day saved without a time as the day, and a real evening time as the time", (latestAt, text) => {
     render(<ReportProvenanceAudit {...baseProps(null)} calendar={{ timeZone: "America/Chicago", source: "workspace_setting" }}

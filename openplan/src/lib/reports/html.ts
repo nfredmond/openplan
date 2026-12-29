@@ -429,22 +429,22 @@ function formatCurrency(value: number | null | undefined): string {
   return formatMoney(value, { precision: "auto", absent: "Unassessed" });
 }
 
-function formatRecordDate(value: string | null | undefined): string {
-  return formatDateTime(value && enteredDayOrTime(value, reportTimeZone ?? UTC_TIME_ZONE));
+function formatRecordDate(value: string | null | undefined, decision: boolean): string {
+  return formatDateTime(value && decision ? enteredDayOrTime(value, reportTimeZone ?? UTC_TIME_ZONE) : value);
 }
 
 /**
  * `total` is the count on the project. The report carries only the first few
  * rows of a long list, and says so above it.
  */
-function listMarkup(items: ProjectItem[], emptyMessage: string, total = items.length, order = "most recently updated first"): string {
+function listMarkup(items: ProjectItem[], emptyMessage: string, total = items.length, order = "most recently updated first", decision = false): string {
   if (items.length === 0) {
     return `<p class="empty">${esc(emptyMessage)}</p>`;
   }
 
   return `${total > items.length ? `<p>Showing ${items.length} of ${total}, ${esc(order)}.</p>` : ""}<ul class="record-list">${items
     .map((item) => {
-      const meta = [item.status ? titleize(item.status) : null, item.at ? formatRecordDate(item.at) : null]
+      const meta = [item.status ? titleize(item.status) : null, item.at ? formatRecordDate(item.at, decision) : null]
         .filter(Boolean)
         .join(" • ");
 
@@ -552,7 +552,7 @@ function timelineMarkup(data: ReportGenerationData): string {
   return `<ol class="timeline">${items
     .map(
       (item) => `<li>
-        <span class="meta">${esc(item.kind)} • ${esc(formatRecordDate(item.at))}</span>
+        <span class="meta">${esc(item.kind)} • ${esc(formatRecordDate(item.at, item.kind === "Decision"))}</span>
         <strong>${esc(item.title)}</strong>
         ${item.detail ? `<p>${esc(item.detail)}</p>` : ""}
       </li>`
@@ -1182,7 +1182,7 @@ function projectRecordsProvenanceMarkup(data: ReportGenerationData): string {
   return `<h3>Project records</h3>
     <ul class="record-list">${entries.map(({ label, anchor, value }) =>
       `<li>${appLinkMarkup(`/projects/${data.project.id}#${anchor}`, label) || label}: ${value.count}.
-        ${value.latestTitle ? `Latest: ${esc(value.latestTitle)}${value.latestAt ? ` • ${esc(formatRecordDate(value.latestAt))}` : ""}` : ""}</li>`
+        ${value.latestTitle ? `Latest: ${esc(value.latestTitle)}${value.latestAt ? ` • ${esc(formatRecordDate(value.latestAt, anchor === "project-decisions"))}` : ""}` : ""}</li>`
     ).join("")}</ul>`;
 }
 
@@ -2033,7 +2033,7 @@ function sectionMarkup(sectionKey: string, data: ReportGenerationData): string {
     return `<div class="two-col">
       <div>
         <h3>Decisions</h3>
-        ${listMarkup(data.decisions, "No project decisions recorded.", data.projectRecordsSnapshot.decisions.count)}
+        ${listMarkup(data.decisions, "No project decisions recorded.", data.projectRecordsSnapshot.decisions.count, undefined, true)}
       </div>
       <div>
         <h3>Meetings</h3>
