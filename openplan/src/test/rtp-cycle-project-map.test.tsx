@@ -846,6 +846,7 @@ describe("RTP engine choice and asynchronous lifecycle", () => {
     render(<RtpCycleProjectMap collection={collection({ features: [feature()], withoutGeometry: 2 })} audience="public" />);
     // A resident cannot set up a map key or ask the operator to.
     expect(screen.getByText("The map cannot be shown right now.")).toBeTruthy();
+    expect(screen.queryByText(/NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN/)).toBeNull();
     expect(screen.queryByText(/has no map key set up/i)).toBeNull();
     expect(screen.getByText(/1 of the 3 projects loaded for this plan/i)).toBeTruthy();
     expect(screen.queryByTestId("rtp-cycle-project-map-canvas")).toBeNull();
@@ -951,7 +952,8 @@ describe("RTP engine choice and asynchronous lifecycle", () => {
     vi.stubEnv("NEXT_PUBLIC_OPENPLAN_MAP_STYLE_URL", OPEN_STYLE);
     const { RtpCycleProjectMap } = await importPanel();
     render(<RtpCycleProjectMap collection={collection({ features: [feature()] })} audience="public" />);
-    expect(screen.getByText(/is set but is not a public key/i)).toBeTruthy();
+    expect(screen.getByText("The map cannot be shown right now.")).toBeTruthy();
+    expect(screen.queryByText(/is set but is not a public key/i)).toBeNull();
     expect(screen.queryByTestId("rtp-cycle-project-map-canvas")).toBeNull();
     await mapLibraryLoaded();
     expect(mapboxMocks.Map).not.toHaveBeenCalled();
@@ -1060,6 +1062,7 @@ describe("RTP engine choice and asynchronous lifecycle", () => {
       expect(console.error).toHaveBeenCalledWith("[map] the map could not start", startupError);
     }
     expect(await screen.findByText(/Map unavailable/i)).toBeTruthy();
+    expect(screen.queryByText(/Details for the site administrator/i)).toBeNull();
     expect(screen.queryByText(/No projects linked/i)).toBeNull();
     expect(mapboxMocks.Map).not.toHaveBeenCalled();
   });

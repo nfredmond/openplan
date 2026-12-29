@@ -1027,24 +1027,22 @@ function MapPointWidget({ question, translator, initialAnswer, onChange }: Widge
           </PendingCopy>
         </WidgetHint>
       ) : null}
-      <div className="public-map-frame public-map-frame--editor">
-        <GeometryPickerMap
-          onGeometryChange={(next) => {
-            setReplaced(true);
-            setGeometry(next);
-            emit(next, note);
-          }}
-          initialMode={allowedModes[0]}
-          allowedModes={allowedModes}
-          initialCenter={cfg.center}
-          initialZoom={cfg.zoom}
-          // The picker's own English literals are not this question's copy to
-          // choose; they come from the same catalog as every other string on
-          // this form. See `buildGeometryPickerWords`.
-          words={buildGeometryPickerWords(translator)}
-          lang={translator.bcp47}
-        />
-      </div>
+      <GeometryPickerMap
+        onGeometryChange={(next) => {
+          setReplaced(true);
+          setGeometry(next);
+          emit(next, note);
+        }}
+        initialMode={allowedModes[0]}
+        allowedModes={allowedModes}
+        initialCenter={cfg.center}
+        initialZoom={cfg.zoom}
+        // The picker's own English literals are not this question's copy to
+        // choose; they come from the same catalog as every other string on
+        // this form. See `buildGeometryPickerWords`.
+        words={buildGeometryPickerWords(translator)}
+        lang={translator.bcp47}
+      />
       {keptFromDraft ? (
         <WidgetHint>
           <Copy of={portalMessageView(translator, "survey.draftLocationKept")} />
@@ -1660,10 +1658,11 @@ export function PublicSurveyForm({
   const localAnswerKey = `openplan.survey.answers.${shareToken}`;
   const [localReady, setLocalReady] = useState(false);
   const [localProblem, setLocalProblem] = useState<string | null>(null);
+  const [storageUnavailable, setStorageUnavailable] = useState(false);
   useEffect(() => {
     if (!localReady || previewMode || localProblem) return;
     try { localStorage.setItem(localAnswerKey, JSON.stringify({ version: 1, configurationVersionId, answers, submittedBy, receiptId, priorReceipt, requestId: requestId.current })); }
-    catch { /* Server-side save remains available when browser storage is unavailable. */ }
+    catch { setStorageUnavailable(true); /* The form still sends, and says that nothing is kept here. */ }
   }, [localReady, localProblem, localAnswerKey, previewMode, configurationVersionId, answers, submittedBy, receiptId, priorReceipt]);
 
   /**
@@ -1713,7 +1712,7 @@ export function PublicSurveyForm({
           if (saved.receiptId) { setReceiptId(saved.receiptId); setSubmitted(true); }
           setFormNonce(nonce => nonce + 1); setLocalReady(true);
           if (saved.configurationVersionId && saved.configurationVersionId !== configurationVersionId) setDraftNotice({ kind: 'checkFailed' });
-          else setDraftNotice({ kind: 'restored', savedAt: null });
+          else if (saved.submittedBy || Object.keys(saved.answers).length > 0) setDraftNotice({ kind: 'restored', savedAt: null });
           if (token) setResumeToken(token);
         } catch { setLocalProblem('The saved survey on this computer could not be read. Download it before starting a new response.'); }
       });
@@ -2030,6 +2029,13 @@ export function PublicSurveyForm({
    * shrinks what is untranslated; it does not make this notice false, and
    * retiring it would have to wait on that label too.
    */
+  const draftNote = storageUnavailable
+    ? portalMessageView(translator, "recovery.storageUnavailable")
+    : portalMessageView(translator, "survey.draftDeviceOnly", {
+        save: translator.t("survey.saveForLater"),
+        days: formatPortalNumber(SURVEY_DRAFT_RETENTION_DAYS, translator.bcp47),
+      });
+
   /**
    * The draft notice as ONE sentence carrying the language it is in.
    *
@@ -2046,19 +2052,13 @@ export function PublicSurveyForm({
           ? portalMessageView(translator, "survey.draftSaved", {
               date: formatPortalDate(notice.expiresAt, translator.bcp47, undefined),
             })
-          : // No expiry came back, so the sentence that names one must not be
-            // shown. The weaker, still-true sentence is used instead.
-            portalMessageView(translator, "survey.draftDeviceOnly", {
-              days: formatPortalNumber(SURVEY_DRAFT_RETENTION_DAYS, translator.bcp47),
-            });
+          : draftNote;
       case "restored":
         return notice.savedAt
           ? portalMessageView(translator, "survey.draftRestored", {
               date: formatPortalDate(notice.savedAt, translator.bcp47, undefined),
             })
-          : portalMessageView(translator, "survey.draftDeviceOnly", {
-              days: formatPortalNumber(SURVEY_DRAFT_RETENTION_DAYS, translator.bcp47),
-            });
+          : portalMessageView(translator, "survey.answersRestored");
       case "gone":
         return portalMessageView(translator, "survey.draftGone");
       case "checkFailed":
@@ -2103,10 +2103,15 @@ export function PublicSurveyForm({
             <Copy of={portalMessageView(translator, "portal.reviewNotice")} />
           </p>
         </div>
+        {storageUnavailable ? null : (
+          <p className="mt-5 text-sm text-muted-foreground">
+            <Copy of={portalMessageView(translator, "survey.sharedComputer")} />
+          </p>
+        )}
         <Button
           type="button"
           variant="outline"
-          className="mt-5"
+          className="mt-3"
           onClick={() => {
             requestId.current = null;
             try { localStorage.removeItem(`openplan-survey-request:${shareToken}`); } catch {}
@@ -2117,6 +2122,7 @@ export function PublicSurveyForm({
             // one — a second respondent on a shared phone would find somebody
             // else's answers already filled in.
             setRestoredAnswers({});
+            setDraftNotice(null);
             setSubmittedBy("");
             setWebsite("");
             setError(null);
@@ -2133,7 +2139,6 @@ export function PublicSurveyForm({
   return (
     <form className="public-form-shell" onSubmit={handleSubmit} {...rootLanguage}>
       <h2 className="public-section-title"><Copy of={portalMessageView(translator, "survey.title")} /></h2>
-      <p className="mb-3 text-xs"><PortalRecoveryCopy translator={translator} message="recovery.surveyLocal"/></p>
       {localProblem ? <div role="alert"><p><PortalRecoveryCopy translator={translator} message="recovery.unreadable"/></p><Button type="button" onClick={() => { const raw=localStorage.getItem(localAnswerKey); if(!raw)return; const url=URL.createObjectURL(new Blob([raw],{type:'application/json'})); const link=document.createElement('a');link.href=url;link.download='unreadable-survey-draft.json';link.click();URL.revokeObjectURL(url); }}><PortalRecoveryCopy translator={translator} message="recovery.download"/></Button><Button type="button" onClick={() => { localStorage.removeItem(localAnswerKey);setLocalProblem(null);setLocalReady(true);requestId.current=null;setAnswers({});setRestoredAnswers({});setFormNonce(nonce=>nonce+1); }}><PortalRecoveryCopy translator={translator} message="recovery.new"/></Button></div> : null}
       {hasUntranslatedCopy ? (
         <p
@@ -2300,22 +2305,18 @@ export function PublicSurveyForm({
           </Button>
         ) : null}
         <p className="basis-full text-xs text-muted-foreground">
-          <Copy
-            of={portalMessageView(translator, "survey.draftDeviceOnly", {
-              days: formatPortalNumber(SURVEY_DRAFT_RETENTION_DAYS, translator.bcp47),
-            })}
-          />
+          <Copy of={draftNote} />
         </p>
       </div>
 
-      <div className="mt-5 flex items-center justify-between gap-3">
+      <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-xs text-muted-foreground">
           <Copy of={portalMessageView(translator, "portal.reviewNotice")} />
         </p>
         <Button
           type="submit"
           disabled={isSubmitting || pendingUploads > 0 || previewMode}
-          className="min-w-[13rem] justify-center"
+          className="whitespace-normal h-auto min-h-11 justify-center sm:min-w-[13rem]"
         >
           {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
           <Copy of={isSubmitting ? portalMessageView(translator, "survey.submitting") : portalMessageView(translator, "survey.submit")} />

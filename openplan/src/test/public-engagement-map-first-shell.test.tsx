@@ -291,16 +291,10 @@ describe("the map-first participant surface, with NO map key", () => {
     expect(screen.getByTestId("portal-shell-no-map")).toBeInTheDocument();
     expect(screen.getByTestId("engagement-map-unavailable")).toBeInTheDocument();
     expect(screen.getByText("Map unavailable")).toBeInTheDocument();
-    // A resident cannot set a key. They read what they can still do, and the
-    // reason sits only in the administrator's closed disclosure.
     const notice = screen.getByTestId("engagement-map-unavailable");
-    const administrator = notice.querySelector("details");
-    expect(administrator).not.toHaveAttribute("open");
-    expect(administrator).toHaveTextContent("NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN");
-    const resident = notice.cloneNode(true) as HTMLElement;
-    resident.querySelector("details")?.remove();
-    expect(resident).toHaveTextContent("You can still tell us what you think");
-    expect(resident.textContent).not.toMatch(/map key|whoever runs/i);
+    expect(notice.querySelector("details")).toBeNull();
+    expect(notice).toHaveTextContent("You can still tell us what you think");
+    expect(notice.textContent).not.toMatch(/map key|whoever runs|NEXT_PUBLIC/i);
   });
 
   /**

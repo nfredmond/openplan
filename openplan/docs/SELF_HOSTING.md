@@ -504,6 +504,19 @@ neither token variable supplies a public `pk.` token, even if an open style is
 configured. Remove the unusable token and rebuild to choose the open style.
 A public token that fails at runtime does not trigger a provider switch.
 
+If the public engagement map says it is unavailable although a style or key is
+set, check these. Residents never see the cause.
+
+- `OPENPLAN_PUBLIC_BASEMAPS` names only backgrounds OpenPlan does not know. Unset
+  it to use the default set.
+- The Mapbox token was revoked, is restricted to another site's address or lacks
+  the `styles:read` scope. The deployment check on the dashboard reads only
+  whether a public token is set, so it does not catch these.
+- The network blocks `api.mapbox.com` or your style's host, or the style's tile,
+  font or sprite hosts are missing from `OPENPLAN_MAP_EXTRA_ORIGINS`.
+
+The browser console holds the exact error.
+
 What still needs a Mapbox key:
 
 - Place search on the public engagement map, which uses Mapbox's geocoder.
