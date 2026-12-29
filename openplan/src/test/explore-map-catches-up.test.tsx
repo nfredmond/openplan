@@ -112,7 +112,11 @@ describe("the Corridor Analysis map", () => {
     vi.spyOn(map, "fitBounds").mockImplementation((bounds) => void moves.push(JSON.stringify(bounds)));
     finishLoading();
 
-    expect(map.sourceData("analysis-result")).toMatchObject({ features: [{ geometry: AREA }] });
+    expect(map.layer("analysis-outline-highlight")).toBeUndefined();
+    for (const name of ["analysis-fill", "analysis-outline"]) {
+      expect(map.layer(name)?.spec.filter).toContainEqual(["==", ["get", "kind"], "analysis_corridor"]);
+    }
+    expect(map.sourceData("analysis-result")).toMatchObject({ features: [{ geometry: AREA, properties: { kind: "analysis_corridor", preview: true } }] });
     expect(moves.at(-1)).toBe(JSON.stringify([[-83.05, 39.92], [-82.95, 39.98]]));
   });
 

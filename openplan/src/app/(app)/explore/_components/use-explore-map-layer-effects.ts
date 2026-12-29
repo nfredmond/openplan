@@ -99,7 +99,7 @@ export function useExploreMapLayerEffects({
           (corridorGeojson
             ? {
                 type: "FeatureCollection",
-                features: [{ type: "Feature", properties: { preview: true }, geometry: corridorGeojson }],
+                features: [{ type: "Feature", properties: { preview: true, kind: "analysis_corridor" }, geometry: corridorGeojson }],
               }
             : { type: "FeatureCollection", features: [] })
       );
