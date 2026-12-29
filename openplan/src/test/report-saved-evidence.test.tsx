@@ -70,10 +70,10 @@ describe("ReportSavedEvidence", () => {
     expect(within(values).getByText("Saved Avenue").closest("li")).toHaveTextContent("Selected in saved report. AequilibraE 1,200 · ActivitySim 1,300 · GEH 2.83 · Agree");
     expect(within(values).getByText("Other Road").closest("li")).toHaveTextContent("Not selected in saved report. AequilibraE 100 · ActivitySim 300 · GEH 14.14 · Diverge");
     expect(panel).toHaveTextContent("Agreement measures methodological sensitivity, not accuracy. The two model volumes are never averaged.");
-    expect(screen.getByText("Saved flight · Captured December 1, 2026 at 04:00 (America/Los_Angeles) · 0.25 m/pixel")).toBeInTheDocument();
+    expect(screen.getByText("Saved flight · Captured Dec 1, 2026, 4:00 AM PST · 0.25 m/pixel")).toBeInTheDocument();
     expect(panel).toHaveTextContent("not survey-grade and not evidence of property boundaries or legal location");
     expect(panel).toHaveTextContent("Generating a report does not make the image public");
-    expect(screen.getByText("Saved crash pull · 12 reported · 9 mappable · December 1, 2026 at 04:00 (America/Los_Angeles)")).toBeInTheDocument();
+    expect(screen.getByText("Saved crash pull · 12 reported · 9 mappable · Dec 1, 2026, 4:00 AM PST")).toBeInTheDocument();
     // Names, dates and counts only: no record id, hash or storage wording.
     for (const internal of ["snapshot-saved", "run-selected", "run-missing", "custody-saved", "crash-saved", "artifact-saved",
       "SHA-256", "original bytes", "e".repeat(8), "f".repeat(8)]) expect(panel).not.toHaveTextContent(internal);

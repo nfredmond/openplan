@@ -236,8 +236,8 @@ describe("the operator portal preview — who may see it", () => {
 describe("the operator portal preview names dates in the workspace calendar", () => {
   it("says comments closed on the end date, in the workspace's zone, not accepting", async () => {
     for (const [timeZone, named] of [
-      ["America/Los_Angeles", "October 10, 2026 at 19:30 (America/Los_Angeles)"],
-      ["Pacific/Auckland", "October 11, 2026 at 15:30 (Pacific/Auckland)"],
+      ["America/Los_Angeles", "Oct 10, 2026, 7:30 PM PDT"],
+      ["Pacific/Auckland", "Oct 11, 2026, 3:30 PM GMT+13"],
     ] as const) {
       tableRows.engagement_campaigns = [
         campaignRow({ status: "active", share_token: "tok-preview-123", participation_ends_at: "2026-10-11T02:30:00+00:00" }),

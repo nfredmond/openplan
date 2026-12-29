@@ -1,3 +1,4 @@
+import { formatRecordStamp } from "@/lib/time/workspace-calendar";
 import { titleize } from "@/lib/ui/value-label";
 
 export const MODEL_FAMILY_OPTIONS = [
@@ -108,10 +109,7 @@ export function modelStatusTone(
 
 export function formatModelDateTime(value: string | null | undefined): string {
   if (!value) return "Unknown";
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime())
-    ? value
-    : `${parsed.toLocaleString("en-US", { timeZone: "UTC" })} UTC`;
+  return formatRecordStamp(value, "UTC");
 }
 
 export function buildModelLinkageCounts({

@@ -20,8 +20,8 @@ it.each(["America/Los_Angeles", "Pacific/Honolulu", "Pacific/Kiritimati"])("pres
 it("keeps instants distinct from calendar dates and preserves unreadable values", () => {
   const instant = "2026-10-22T00:00:00Z";
   expect(formatDateTime(instant)).toBe("Oct 22, 2026, 00:00 UTC");
-  expect(formatDateTime(instant, { timeZone: "America/Chicago", source: "workspace_setting" })).toBe("October 21, 2026 at 19:00 (America/Chicago)");
-  expect(formatDateTime(instant, null)).toBe("October 22, 2026 at 00:00 (UTC, workspace calendar unavailable)");
+  expect(formatDateTime(instant, { timeZone: "America/Chicago", source: "workspace_setting" })).toBe("Oct 21, 2026, 7:00 PM CDT");
+  expect(formatDateTime(instant, null)).toBe("Oct 22, 2026, 12:00 AM UTC (workspace calendar unavailable)");
   expect(formatDateTime(null)).toBe("Unknown");
   expect(formatDateTime("invalid")).toBe("invalid");
   expect(formatDateTime("2026-02-30")).toBe("2026-02-30");

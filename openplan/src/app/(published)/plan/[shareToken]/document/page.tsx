@@ -49,6 +49,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { readEveryPageAsResult, type PagedReadPage } from "@/lib/supabase/paged-read";
 import { createServiceRoleClient } from "@/lib/supabase/server";
+import { formatRecordedMoment, UTC_TIME_ZONE } from "@/lib/time/workspace-calendar";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import { renderChapterMarkdownToHtml } from "@/lib/markdown/render";
@@ -138,23 +139,8 @@ const LINK_COLUMNS =
  * named explicitly instead: unambiguous, convertible by anyone, and identical
  * on every machine that renders this page.
  */
-const INSTANT = new Intl.DateTimeFormat("en-US", {
-  // Spelled out component by component rather than with `dateStyle`/
-  // `timeStyle`, which the Intl spec forbids combining with `timeZoneName` —
-  // and the zone name is the entire point of this formatter.
-  year: "numeric",
-  month: "long",
-  day: "numeric",
-  hour: "numeric",
-  minute: "2-digit",
-  timeZone: "UTC",
-  timeZoneName: "short",
-});
-
 function formatInstant(value: string | null): string | null {
-  if (!value) return null;
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? null : INSTANT.format(parsed);
+  return formatRecordedMoment(value, UTC_TIME_ZONE);
 }
 
 type CycleRow = {

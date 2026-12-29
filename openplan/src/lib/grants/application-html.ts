@@ -188,12 +188,15 @@ const UTC_CALENDAR: WorkspaceCalendar = { timeZone: UTC_TIME_ZONE, source: "utc_
 /**
  * A stored time on the workspace calendar, its zone named: "September 29,
  * 2026 at 17:00 (America/Los_Angeles)", or "(UTC, no workspace time zone set)"
- * when the workspace has none. A date-only value prints as the day. A value
- * that does not read as a time prints as stored.
+ * when the workspace has none. This file keeps the long form: an application
+ * downloaded again must come out as it did before. A date-only value prints
+ * as the day. A value that does not read as a time prints as stored.
  */
-function formatDateTime(value: string | null | undefined, calendar: WorkspaceCalendar): string {
+export function formatDateTime(value: string | null | undefined, calendar: WorkspaceCalendar): string {
   if (!value) return "Not set";
-  return formatRecordedMoment(value, calendar.timeZone, timeZoneInputLabel(calendar)) ?? value;
+  const time = wallClockTimeOf(value, calendar.timeZone);
+  const day = formatRecordedMoment(calendarDayOf(value, calendar.timeZone), calendar.timeZone);
+  return day ? (time ? `${day} at ${time} (${timeZoneInputLabel(calendar)})` : day) : value;
 }
 
 /**

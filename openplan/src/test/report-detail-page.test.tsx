@@ -1155,8 +1155,8 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
   it("shows report dates on the report workspace calendar", async () => {
     workspaceMaybeSingleMock.mockResolvedValue({ data: { ...(await workspaceMaybeSingleMock()).data, time_zone: "America/Chicago" }, error: null });
     render(await ReportDetailPage({ params: Promise.resolve({ reportId: "72000000-0000-4000-8000-000000000001" }) }));
-    expect(document.body.textContent).toContain("Created March 28, 2026 at 12:00 (America/Chicago)");
-    expect(document.body.textContent).toContain("Updated March 28, 2026 at 13:05 (America/Chicago)");
+    expect(document.body.textContent).toContain("Created Mar 28, 2026, 12:00 PM CDT");
+    expect(document.body.textContent).toContain("Updated Mar 28, 2026, 1:05 PM CDT");
   });
 
   it("defaults standard report detail to read-only when permission props are omitted", async () => {
@@ -2192,7 +2192,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
       screen.getByText(/Snapshot Draft · 7 ready \/ 12 items/i)
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/Downtown alternatives: March 28, 2026.*March 28, 2026/i)
+      screen.getByText(/Downtown alternatives: Mar 28, 2026.*Mar 28, 2026/i)
     ).toBeInTheDocument();
     expect(meetingsOrderMock).toHaveBeenCalledWith("meeting_at", { ascending: false, nullsFirst: false });
     expect(
@@ -2242,7 +2242,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     await renderReport("packet");
 
     expect(screen.queryByText(/^Not yet$/i)).not.toBeInTheDocument();
-    expect(screen.getAllByText(/March 28, 2026/i).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Mar 28, 2026/i).length).toBeGreaterThan(0);
   });
 
   it("reads the live gate board for this report's project, not the whole workspace", async () => {

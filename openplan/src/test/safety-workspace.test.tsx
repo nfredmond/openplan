@@ -674,7 +674,7 @@ describe("SafetyWorkspace coverage disclosure", () => {
     const failure = await screen.findByTestId("safety-retrieval-failed");
     expect(failure).toHaveTextContent("Crash data could not be retrieved.");
     expect(failure).toHaveTextContent("data.ca.gov unreachable");
-    expect(failure).toHaveTextContent("Tried December 20, 2026 at 12:30 (America/Chicago).");
+    expect(failure).toHaveTextContent("Tried Dec 20, 2026, 12:30 PM CST.");
     const sidebar = screen.getByTestId("safety-sidebar");
     expect(sidebar).not.toHaveTextContent(/\b0 reported/);
     expect(sidebar).not.toHaveTextContent(/Fatal \(0\)/);
@@ -720,7 +720,7 @@ describe("SafetyWorkspace coverage disclosure", () => {
     const failure = within(coverage).getByTestId("safety-retrieval-failed");
     expect(failure).toHaveTextContent("FARS 2023 did not arrive within 40 seconds");
     expect(failure).toHaveTextContent(
-      "Still showing the crashes retrieved November 2, 2026 at 09:00 (America/Chicago)."
+      "Still showing the crashes retrieved Nov 2, 2026, 9:00 AM CST."
     );
     expect(coverage).not.toHaveTextContent(/\b0 reported/);
     // The crashes on the map are the earlier acquisition's, by id.
@@ -846,10 +846,10 @@ describe("SafetyWorkspace coverage disclosure", () => {
       const coverage = screen.getByLabelText("Crash data coverage");
       const note = within(coverage).getByTestId("safety-retrieval-unfinished");
       expect(note).toHaveTextContent(
-        "A retrieval started December 20, 2026 at 12:30 (America/Chicago) and has not finished."
+        "A retrieval started Dec 20, 2026, 12:30 PM CST and has not finished."
       );
       expect(note).toHaveTextContent(
-        "Still showing the crashes retrieved November 2, 2026 at 09:00 (America/Chicago)."
+        "Still showing the crashes retrieved Nov 2, 2026, 9:00 AM CST."
       );
       expect(within(coverage).getByText(/1,180 reported ·/)).toBeInTheDocument();
       expect(coverage).not.toHaveTextContent(/\b0 reported/);

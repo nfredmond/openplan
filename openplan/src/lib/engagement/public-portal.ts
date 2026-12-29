@@ -56,7 +56,7 @@ export function participationDateClosure(
   return null;
 }
 
-/** "October 10, 2026 at 16:00 (America/Los_Angeles)", in the workspace calendar. Null when unreadable. */
+/** "Oct 10, 2026, 4:00 PM PDT", in the workspace calendar. Null when unreadable. */
 function recordedMoment(value: string, timeZone: string): string | null {
   return formatRecordedMoment(value, timeZone);
 }

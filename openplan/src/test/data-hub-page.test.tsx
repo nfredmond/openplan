@@ -392,11 +392,11 @@ describe("DataHubPage", () => {
     await renderPage();
 
     // 16:00 UTC is 10:00 in Chicago in December, whatever clock the server runs on.
-    expect(screen.getByText("Updated December 20, 2026 at 10:00 (America/Chicago)")).toBeInTheDocument();
-    expect(screen.getByText("Started December 20, 2026 at 10:00 (America/Chicago)")).toBeInTheDocument();
-    expect(screen.getByText("Completed December 20, 2026 at 11:30 (America/Chicago)")).toBeInTheDocument();
+    expect(screen.getByText("Updated Dec 20, 2026, 10:00 AM CST")).toBeInTheDocument();
+    expect(screen.getByText("Started Dec 20, 2026, 10:00 AM CST")).toBeInTheDocument();
+    expect(screen.getByText("Completed Dec 20, 2026, 11:30 AM CST")).toBeInTheDocument();
     // A run with no start time is not given one: the time shown is when it was logged.
-    expect(screen.getByText("Logged December 21, 2026 at 00:00 (America/Chicago)")).toBeInTheDocument();
+    expect(screen.getByText("Logged Dec 21, 2026, 12:00 AM CST")).toBeInTheDocument();
     expect(composerProps?.calendar).toEqual({ timeZone: "America/Chicago", source: "workspace_setting" });
   });
 
@@ -409,7 +409,7 @@ describe("DataHubPage", () => {
 
     await renderPage();
 
-    expect(screen.getByText("Updated December 20, 2026 at 16:00 (UTC, no workspace time zone set)")).toBeInTheDocument();
+    expect(screen.getByText("Updated Dec 20, 2026, 4:00 PM UTC (no workspace time zone set)")).toBeInTheDocument();
     expect(composerProps?.calendar).toEqual({ timeZone: "UTC", source: "utc_fallback" });
 
     cleanup();
@@ -418,7 +418,7 @@ describe("DataHubPage", () => {
     await renderPage();
 
     expect(
-      screen.getByText("Updated December 20, 2026 at 16:00 (UTC, workspace calendar unavailable)")
+      screen.getByText("Updated Dec 20, 2026, 4:00 PM UTC (workspace calendar unavailable)")
     ).toBeInTheDocument();
     expect(composerProps?.calendar).toBeNull();
   });

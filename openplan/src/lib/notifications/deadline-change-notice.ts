@@ -34,7 +34,7 @@ export function parseDeadlineChange(body: string): DeadlineChange | null {
   };
 }
 
-/** "Application closes January 5, 2027 at 14:00 (America/Chicago). Changed by …" */
+/** "Application closes Jan 5, 2027, 2:00 PM CST. Changed by …" */
 export function describeDeadlineChange(change: DeadlineChange, timeZone: string, actor: string | null): string {
   const previous = formatRecordedMoment(change.previousAt, timeZone);
   const next = formatRecordedMoment(change.nextAt, timeZone);

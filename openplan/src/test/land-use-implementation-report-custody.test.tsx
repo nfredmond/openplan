@@ -179,8 +179,8 @@ describe("annual implementation comparison", () => {
   it("names both reports and shows status and evidence link changes from the saved lists alone", async () => {
     const first = await compare();
     const output = first.container.textContent!;
-    expect(screen.getByText(/^Earlier report ·/)).toHaveTextContent("Earlier report · 2025-01-01 through 2025-12-31, statuses as of March 4, 2026 at 19:30 (America/Denver)");
-    expect(screen.getByText(/^Later report ·/)).toHaveTextContent("Later report · 2026-01-01 through 2026-09-30, statuses as of February 2, 2027 at 11:15 (America/Denver)");
+    expect(screen.getByText(/^Earlier report ·/)).toHaveTextContent("Earlier report · 2025-01-01 through 2025-12-31, statuses as of Mar 4, 2026, 7:30 PM MST");
+    expect(screen.getByText(/^Later report ·/)).toHaveTextContent("Later report · 2026-01-01 through 2026-09-30, statuses as of Feb 2, 2027, 11:15 AM MST");
     expect(screen.getByRole("link", { name: "2025-01-01 through 2025-12-31" })).toHaveAttribute("href", `/reports/${priorId}`);
     expect(screen.getByRole("link", { name: "2026-01-01 through 2026-09-30" })).toHaveAttribute("href", `/reports/${reportId}`);
     expect(screen.getAllByRole("article").map(row => row.textContent)).toEqual(["Remove the evidenceEvidence link removed",
@@ -208,8 +208,8 @@ describe("annual implementation comparison", () => {
     period("2026-01-01", "2026-09-30", prior.land_use_plan_implementation_reports!, priorSnapshot());
     anchorEarlier();
     const samePeriod = await compare();
-    expect(screen.getByText(/^Earlier report ·/)).toHaveTextContent("2026-01-01 through 2026-09-30, statuses as of March 4, 2026 at 19:30 (America/Denver)");
-    expect(screen.getByText(/^Later report ·/)).toHaveTextContent("2026-01-01 through 2026-09-30, statuses as of February 2, 2027 at 11:15 (America/Denver)");
+    expect(screen.getByText(/^Earlier report ·/)).toHaveTextContent("2026-01-01 through 2026-09-30, statuses as of Mar 4, 2026, 7:30 PM MST");
+    expect(screen.getByText(/^Later report ·/)).toHaveTextContent("2026-01-01 through 2026-09-30, statuses as of Feb 2, 2027, 11:15 AM MST");
     expect(screen.getByText("Status changed from in progress to deferred")).toBeVisible();
     samePeriod.unmount();
     // Opened from the report issued first: the direction of each change stays true.
@@ -218,7 +218,7 @@ describe("annual implementation comparison", () => {
     await compare();
     expect(screen.getByText("Status changed from deferred to in progress")).toBeVisible();
     expect(screen.getByText("Earlier report ID " + reportId)).toBeVisible();
-    expect(screen.getByText(/^Later report ·/)).toHaveTextContent("statuses as of March 1, 2027 at 09:00 (UTC, workspace calendar unavailable)");
+    expect(screen.getByText(/^Later report ·/)).toHaveTextContent("statuses as of Mar 1, 2027, 9:00 AM UTC (workspace calendar unavailable)");
   });
 
   it("ignores update times and row order alone, even beyond 1,000 actions", async () => {

@@ -75,9 +75,9 @@ describe("Grants reimbursement closure presentation", () => {
     const closed = award({ closed_at: "2026-12-16T03:11:31Z", reopened_at: "2026-12-15T04:05:00Z" });
     render(<GrantsAwardsReimbursementSection {...props(stack([closed]))}
       workspaceCalendar={{ timeZone: "America/Los_Angeles", source: "workspace_setting" }} />);
-    expect(screen.getByText("Closed December 15, 2026 at 19:11 (America/Los_Angeles)")).toBeInTheDocument();
-    expect(screen.getByText("Re-opened December 14, 2026 at 20:05 (America/Los_Angeles)")).toBeInTheDocument();
-    const updated = screen.getByText("Updated December 11, 2026 at 17:00 (America/Los_Angeles)");
+    expect(screen.getByText("Closed Dec 15, 2026, 7:11 PM PST")).toBeInTheDocument();
+    expect(screen.getByText("Re-opened Dec 14, 2026, 8:05 PM PST")).toBeInTheDocument();
+    const updated = screen.getByText("Updated Dec 11, 2026, 5:00 PM PST");
     expect(updated).toBeInTheDocument();
     expect(updated).toHaveClass("min-w-0", "max-w-full", "shrink", "whitespace-normal", "[overflow-wrap:anywhere]");
     expect(updated).not.toHaveClass("truncate");
@@ -91,9 +91,9 @@ describe("Grants reimbursement closure presentation", () => {
 
   it("distinguishes the UTC calendar from a failed workspace read on the award card", () => {
     const view = render(<GrantsAwardsReimbursementSection {...props()} />);
-    expect(screen.getByText("Closed December 12, 2026 at 01:00 (UTC, no workspace time zone set)")).toBeInTheDocument();
+    expect(screen.getByText("Closed Dec 12, 2026, 1:00 AM UTC (no workspace time zone set)")).toBeInTheDocument();
     view.rerender(<GrantsAwardsReimbursementSection {...props()} workspaceCalendar={null} />);
-    expect(screen.getByText("Closed December 12, 2026 at 01:00 (UTC, workspace calendar unavailable)")).toBeInTheDocument();
+    expect(screen.getByText("Closed Dec 12, 2026, 1:00 AM UTC (workspace calendar unavailable)")).toBeInTheDocument();
     expect(screen.queryByText(/no workspace time zone set/)).toBeNull();
   });
 
@@ -105,7 +105,7 @@ describe("Grants reimbursement closure presentation", () => {
     item.summary.nextObligationAt = due;
     const calendar = { timeZone: "America/Denver", source: "workspace_setting" } as const;
     const view = render(<GrantsAwardsReimbursementSection {...props(item)} workspaceCalendar={calendar} />);
-    expect(screen.getByText("Next obligation Synthetic planning award · February 28, 2027 at 19:00 (America/Denver)")).toBeInTheDocument();
+    expect(screen.getByText("Next obligation Synthetic planning award · Feb 28, 2027, 7:00 PM MST")).toBeInTheDocument();
     view.rerender(<GrantsAwardsReimbursementSection {...props({ ...item, obligationDatesUnavailable: true })} workspaceCalendar={calendar} />);
     expect(screen.getByText("Obligation dates unavailable")).toBeInTheDocument();
     expect(screen.queryByText(/Next obligation Synthetic/)).toBeNull();

@@ -59,7 +59,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const show = () => render(<SurveyReviewQueue campaignId="campaign" calendar={CALENDAR} />);
 const cards = () => screen.getAllByRole("article");
-const card = (day: number) => screen.getByRole("heading", { name: new RegExp(`October ${day}, 2026`) }).closest("article") as HTMLElement;
+const card = (day: number) => screen.getByRole("heading", { name: new RegExp(`Oct ${day}, 2026`) }).closest("article") as HTMLElement;
 
 describe("survey response review", () => {
   it("opens on the responses still waiting, in words a person can read", async () => {
@@ -67,7 +67,7 @@ describe("survey response review", () => {
     await screen.findByRole("heading", { name: "Survey responses: 3 waiting for review" });
     expect(cards()).toHaveLength(3);
     expect(screen.queryByText("Approved")).toBeNull();
-    expect(screen.getByRole("heading", { name: "Response received October 11, 2026 at 16:00 (America/Chicago)" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Response received Oct 11, 2026, 4:00 PM CDT" })).toBeInTheDocument();
     expect(within(card(13)).getByText("Flagged")).toBeInTheDocument();
     expect(screen.getAllByText("How do you travel?")).toHaveLength(3);
     expect(screen.getAllByText("Bus")).toHaveLength(3);
@@ -155,7 +155,7 @@ describe("survey response review", () => {
 
 describe("one reason for several survey responses", () => {
   const REASON = "Reason for the selected responses";
-  const pick = (day: number) => fireEvent.click(screen.getByRole("checkbox", { name: new RegExp(`October ${day}, 2026`) }));
+  const pick = (day: number) => fireEvent.click(screen.getByRole("checkbox", { name: new RegExp(`Oct ${day}, 2026`) }));
   const giveReason = (value: string) => fireEvent.change(screen.getByLabelText(REASON), { target: { value } });
 
   it("sends each waiting response's own version with the shared reason, and nothing without a reason", async () => {
@@ -180,8 +180,8 @@ describe("one reason for several survey responses", () => {
   it("puts the shared decision above the responses, and ticks one by its heading", async () => {
     show();
     await screen.findByRole("heading", { name: /3 waiting/ });
-    fireEvent.click(screen.getByText(/^Response received October 13, 2026/));
-    expect(screen.getByRole("checkbox", { name: /October 13/ })).toBeChecked();
+    fireEvent.click(screen.getByText(/^Response received Oct 13, 2026/));
+    expect(screen.getByRole("checkbox", { name: /Oct 13/ })).toBeChecked();
     for (const control of [screen.getByRole("button", { name: "Select all 3 on this page" }), screen.getByLabelText(REASON), screen.getByRole("button", { name: "Approve 1 selected" })]) {
       expect(control.compareDocumentPosition(cards()[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     }
@@ -195,10 +195,10 @@ describe("one reason for several survey responses", () => {
     giveReason("Off topic");
     fireEvent.click(screen.getByRole("button", { name: "Withhold 3 selected" }));
     expect(await screen.findByRole("status")).toHaveTextContent("2 responses withheld. 1 not saved.");
-    expect(screen.getByRole("list", { name: "Responses not saved" })).toHaveTextContent("Response received October 13, 2026 at 16:00 (America/Chicago): It changed after you opened it.");
+    expect(screen.getByRole("list", { name: "Responses not saved" })).toHaveTextContent("Response received Oct 13, 2026, 4:00 PM CDT: It changed after you opened it.");
     await screen.findByRole("heading", { name: /1 waiting/ });
     expect(cards()).toHaveLength(1);
-    expect(screen.getByRole("checkbox", { name: /October 13/ })).not.toBeChecked();
+    expect(screen.getByRole("checkbox", { name: /Oct 13/ })).not.toBeChecked();
   });
 
   it("leaves out a response being reviewed on its own", async () => {
@@ -207,7 +207,7 @@ describe("one reason for several survey responses", () => {
     pick(11);
     pick(13);
     fireEvent.click(within(card(11)).getByRole("button", { name: "Review this response" }));
-    expect(screen.getByRole("checkbox", { name: /October 11/ })).toBeDisabled();
+    expect(screen.getByRole("checkbox", { name: /Oct 11/ })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Approve 1 selected" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Select all 2 on this page" }));
     giveReason("Read");

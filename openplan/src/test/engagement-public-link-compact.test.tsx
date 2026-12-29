@@ -28,8 +28,8 @@ describe("EngagementPublicLinkCompact", () => {
 
   it("names a past participation end date in the workspace calendar on the status chip", () => {
     for (const [timeZone, named] of [
-      ["America/Los_Angeles", "October 10, 2026 at 19:30 (America/Los_Angeles)"],
-      ["Pacific/Auckland", "October 11, 2026 at 15:30 (Pacific/Auckland)"],
+      ["America/Los_Angeles", "Oct 10, 2026, 7:30 PM PDT"],
+      ["Pacific/Auckland", "Oct 11, 2026, 3:30 PM GMT+13"],
     ] as const) {
       const { unmount } = render(
         <EngagementPublicLinkCompact canManage

@@ -328,7 +328,7 @@ describe("the plan's pages show times the way the plan list does", () => {
     status: "generated", generated_at: "2026-04-14T07:00:00.000Z", latest_artifact_kind: "html",
     updated_at: "2026-04-14T07:00:00.000Z",
   };
-  const LIST_TIME = "April 14, 2026 at 07:00 (UTC)";
+  const LIST_TIME = "Apr 14, 2026, 7:00 AM UTC";
 
   beforeEach(() => {
     tableResults.workspaces = { data: { time_zone: null, home_country_code: "US" }, error: null };
@@ -349,14 +349,14 @@ describe("the plan's pages show times the way the plan list does", () => {
     cleanup();
 
     await renderDocument();
-    expect(screen.getByText("Last changed April 14, 2026 at 06:30 (UTC)")).toBeInTheDocument();
+    expect(screen.getByText("Last changed Apr 14, 2026, 6:30 AM UTC")).toBeInTheDocument();
     expect(document.body.textContent?.match(/time zone is set/g)).toHaveLength(1);
   });
 
   it("uses the workspace's zone, and then says nothing about it", async () => {
     tableResults.workspaces = { data: { time_zone: "America/Chicago" }, error: null };
     await renderDetail();
-    expect(screen.getByText("Report updated April 14, 2026 at 02:00 (America/Chicago)")).toBeInTheDocument();
+    expect(screen.getByText("Report updated Apr 14, 2026, 2:00 AM CDT")).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/time zone/i);
   });
 
@@ -1682,7 +1682,7 @@ describe("the public review window reads on the workspace clock", () => {
     public_review_open_at: "2027-07-01T16:00:00.000Z",
     public_review_close_at: "2027-08-01T00:00:00.000Z",
   };
-  const window = "July 1, 2027 at 09:00 to July 31, 2027 at 17:00 (America/Los_Angeles)";
+  const window = "Jul 1, 2027, 9:00 AM PDT to Jul 31, 2027, 5:00 PM PDT";
 
   beforeEach(() => {
     tableResults.workspaces = { data: { time_zone: "America/Los_Angeles", home_country_code: "US" }, error: null };
@@ -1714,7 +1714,7 @@ describe("the public review window reads on the workspace clock", () => {
   it("says UTC when the workspace calendar could not be read", async () => {
     tableResults.workspaces = { data: null, error: { message: "permission denied for table workspaces" } };
     await renderDocument();
-    expect(screen.getByText("July 1, 2027 at 16:00 to August 1, 2027 at 00:00 (UTC)")).toBeInTheDocument();
+    expect(screen.getByText("Jul 1, 2027, 4:00 PM UTC to Aug 1, 2027, 12:00 AM UTC")).toBeInTheDocument();
     expect(screen.getByText("The workspace time zone could not be read. Times are in UTC.")).toBeInTheDocument();
   });
 });

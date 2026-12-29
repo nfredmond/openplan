@@ -196,7 +196,7 @@ describe("the dates a chapter draft may cite", () => {
     });
     expect(claims).toContain("The target board adoption date on record is October 1, 2026.");
     expect(claims).toContain(
-      "The public review window on record runs May 1, 2026 at 09:00 to June 15, 2026 at 23:00 (America/Denver)."
+      "The public review window on record runs May 1, 2026, 9:00 AM MDT to Jun 15, 2026, 11:00 PM MDT."
     );
   });
 });
@@ -212,7 +212,7 @@ describe("RTP chapter facts state the public review window on the workspace cloc
       },
     });
     expect(claims).toContain(
-      "The public review window on record runs July 1, 2027 at 09:00 to July 31, 2027 at 17:00 (America/Los_Angeles)."
+      "The public review window on record runs Jul 1, 2027, 9:00 AM PDT to Jul 31, 2027, 5:00 PM PDT."
     );
   });
 });
