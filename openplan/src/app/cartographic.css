@@ -1255,6 +1255,9 @@ body[data-surface-wide="true"] .op-cart-legend:focus-within {
 }
 
 @media (max-width: 1100px) {
+  /* Before hydration the server sends the desktop panels. Keep the page
+     clear from first paint, leaving coverage notes available. */
+  .op-cart-mapread:has([aria-pressed="false"]) ~ aside:not(:has(.op-cart-layers__notes)),
   .op-cart-zoom {
     display: none;
   }
@@ -2568,6 +2571,7 @@ body[data-page-flush="true"] .op-cart-shell .op-cart-surface__body > .analysis-e
 /* Keep the page below the map strip even while the rail still has focus
    after navigation. Match each rail rule's specificity. */
 @media (max-width: 1023px) {
+  body .op-cart-shell.op-cart-shell:has(.op-cart-mapdock) .op-cart-surface,
   body[data-surface-beside-map="true"] .op-cart-shell.op-cart-shell .op-cart-surface,
   body[data-surface-beside-map="true"] .op-cart-shell.op-cart-shell .op-cart-rail ~ .op-cart-surface,
   body[data-surface-beside-map="true"] .op-cart-shell.op-cart-shell .op-cart-rail:is(:hover, :focus-within) ~ .op-cart-surface {

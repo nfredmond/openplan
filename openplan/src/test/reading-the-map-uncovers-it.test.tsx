@@ -716,6 +716,8 @@ describe("the map-reading rules in the shell stylesheet", () => {
     const mobile = css.match(/@media \(max-width: 1100px\)\s*\{([\s\S]*?)\n\}/)?.[1] ?? "";
     expect(mobile).toMatch(/\.op-cart-legend__hd\s*\{[^}]*min-height: 44px/);
     expect(mobile).toMatch(/\.op-cart-layers,\s*\.op-cart-legend\s*\{[^}]*min-height: 46px/);
+    // Server HTML has both desktop panels until the media query subscription starts.
+    expect(mobile).toMatch(/\.op-cart-mapread:has\(\[aria-pressed="false"\]\) ~ aside:not\(:has\(\.op-cart-layers__notes\)\)[^{]*\{[^}]*display: none/);
     expect(mobile).not.toMatch(/\.op-cart-legend,?[^{}]*\{[^}]*display: none/);
     expect(css).toMatch(/@media \(min-width: 721px\) and \(max-width: 1100px\)[^{]*\{\s*[^{}]*\.op-cart-mapdock\s*\{\s*top: 80px/);
     expect(css).toMatch(/\.op-cart-mapread\s*\{[^}]*flex: 0 0 auto/);
