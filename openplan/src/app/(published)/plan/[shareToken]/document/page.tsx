@@ -58,7 +58,7 @@ import {
   formatRtpPortfolioRoleLabel,
 } from "@/lib/rtp/catalog";
 import {
-  buildRtpFiscalConstraint,
+  buildRtpPlanFiscalConstraint,
   describeRtpFiscalConstraint,
   RTP_FINANCIAL_ELEMENT_UNPUBLISHED,
   rtpFinancialElementIsUnpublished,
@@ -695,24 +695,15 @@ export default async function PublicRtpDocumentPage({
   */
   const fiscalReadable = !linksFailed && !bandsFailed && !ledgerFailed;
   const fiscal: RtpFiscalConstraintSummary | null = fiscalReadable
-    ? buildRtpFiscalConstraint({
-        // `?? null` because the pre-migration fallback projection does not carry
-        // these two, and the engine's answer to "no basis year" is already the
-        // honest one: it reports constant dollars of an unstated base year.
-        cycleFinancialBasisYear: cycle.financial_basis_year ?? null,
-        annualInflationRate: cycle.annual_inflation_rate ?? null,
-        bands: financial.bands,
-        lines: financial.lines,
-        projects: links.map((link) => ({
-          linkId: link.id,
-          projectId: normalizeProject(link.projects)?.id ?? link.id,
-          projectName: normalizeProject(link.projects)?.name ?? null,
-          portfolioRole: link.portfolio_role,
-          horizonBandId: link.horizon_band_id,
-          estimatedCost: link.estimated_cost,
-          costBasisYear: link.cost_basis_year,
-        })),
-      })
+    ? buildRtpPlanFiscalConstraint(cycle, financial, links.map((link) => ({
+        linkId: link.id,
+        projectId: normalizeProject(link.projects)?.id ?? link.id,
+        projectName: normalizeProject(link.projects)?.name ?? null,
+        portfolioRole: link.portfolio_role,
+        horizonBandId: link.horizon_band_id,
+        estimatedCost: link.estimated_cost,
+        costBasisYear: link.cost_basis_year,
+      })))
     : null;
 
   /*

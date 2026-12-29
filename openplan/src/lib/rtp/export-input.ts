@@ -66,7 +66,7 @@ import {
 } from "@/lib/rtp/export";
 import { groupByProject, readPlanCampaigns, readPlanFunding, readPlanProjectLinks } from "@/lib/rtp/plan-reads";
 import {
-  buildRtpFiscalConstraint,
+  buildRtpPlanFiscalConstraint,
   type RtpFinancialLineInput,
   type RtpHorizonBandInput,
 } from "@/lib/rtp/fiscal-constraint";
@@ -845,23 +845,15 @@ export async function buildRtpCycleExportInput(input: {
     ? null
     : { timeZone: workspaceCalendar.timeZone, source: workspaceCalendar.source };
 
-  const fiscalConstraint = buildRtpFiscalConstraint({
-    cycleHorizonStartYear: cycle.horizon_start_year,
-    cycleHorizonEndYear: cycle.horizon_end_year,
-    cycleFinancialBasisYear: cycle.financial_basis_year ?? null,
-    annualInflationRate: cycle.annual_inflation_rate ?? null,
-    bands: financialElement.bands,
-    lines: financialElement.lines,
-    projects: linkedProjects.map((link) => ({
-      linkId: link.id,
-      projectId: link.project_id,
-      projectName: link.project?.name ?? null,
-      portfolioRole: link.portfolio_role,
-      horizonBandId: link.horizon_band_id ?? null,
-      estimatedCost: link.estimated_cost ?? null,
-      costBasisYear: link.cost_basis_year ?? null,
-    })),
-  });
+  const fiscalConstraint = buildRtpPlanFiscalConstraint(cycle, financialElement, linkedProjects.map((link) => ({
+    linkId: link.id,
+    projectId: link.project_id,
+    projectName: link.project?.name ?? null,
+    portfolioRole: link.portfolio_role,
+    horizonBandId: link.horizon_band_id ?? null,
+    estimatedCost: link.estimated_cost ?? null,
+    costBasisYear: link.cost_basis_year ?? null,
+  })));
 
   return {
     ok: true,

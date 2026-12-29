@@ -43,14 +43,14 @@ const APP_ROOT = process.cwd();
 const SHARED_BUILDER_PATH = "src/lib/rtp/export-input.ts";
 const RENDERER_PATH = "src/lib/rtp/export.ts";
 
-function gitGrepFiles(pattern: string): string[] {
+function gitGrepFiles(pattern: string, roots = ["src/app"]): string[] {
   // ripgrep-free: git grep is available everywhere the suite runs, and this
   // enumerates callers rather than trusting a hand-written list. `git grep`
   // exits 1 when nothing matches, which `execFileSync` throws on — an empty
   // list is a legitimate answer for the forbidden-name search below.
   let out = "";
   try {
-    out = execFileSync("git", ["grep", "-l", pattern, "--", "src/app"], {
+    out = execFileSync("git", ["grep", "-l", pattern, "--", ...roots], {
       cwd: APP_ROOT,
       encoding: "utf8",
     });
@@ -328,6 +328,24 @@ describe("both RTP export paths render the same document from one builder", () =
         ).toBe(false);
       }
     }
+  });
+});
+
+/**
+ * The public plan once built the fiscal check without the plan's horizon, so it
+ * called a plan covered that the staff page and the export could not judge.
+ * `buildRtpPlanFiscalConstraint` takes the plan whole, horizon included.
+ */
+describe("every surface asks for the fiscal check the same way", () => {
+  it("lets nothing but the plan's own builder call the engine", () => {
+    const roots = ["src/app", "src/lib", "src/components"];
+    expect(gitGrepFiles("buildRtpFiscalConstraint(", roots)).toEqual(["src/lib/rtp/fiscal-constraint.ts"]);
+    const files = gitGrepFiles("buildRtpPlanFiscalConstraint(", roots);
+    for (const file of [
+      "src/app/(app)/rtp/[rtpCycleId]/_components/rtp-financial-element-section.tsx",
+      "src/app/(published)/plan/[shareToken]/document/page.tsx",
+      SHARED_BUILDER_PATH,
+    ]) expect(files).toContain(file);
   });
 });
 

@@ -242,6 +242,35 @@ function round2(value: number): number {
 }
 
 /**
+ * The plan columns the check depends on. The horizon is required, so no surface
+ * can leave it out and report part of a plan as the whole. The other two are
+ * absent only on a database that predates them.
+ */
+export type RtpFiscalPlan = {
+  horizon_start_year: number | null;
+  horizon_end_year: number | null;
+  financial_basis_year?: number | null;
+  annual_inflation_rate?: number | string | null;
+};
+
+/** The one call every page, document and draft makes to compare a plan's costs and revenue. */
+export function buildRtpPlanFiscalConstraint(
+  plan: RtpFiscalPlan,
+  { bands, lines }: Pick<RtpFiscalConstraintInput, "bands" | "lines">,
+  projects: RtpFiscalConstraintInput["projects"]
+): RtpFiscalConstraintSummary {
+  return buildRtpFiscalConstraint({
+    cycleHorizonStartYear: plan.horizon_start_year,
+    cycleHorizonEndYear: plan.horizon_end_year,
+    cycleFinancialBasisYear: plan.financial_basis_year ?? null,
+    annualInflationRate: plan.annual_inflation_rate ?? null,
+    bands,
+    lines,
+    projects,
+  });
+}
+
+/**
  * The heart of it. Pure — no I/O, no clock — so it can be exercised over the
  * awkward cases (unpriced, unbanded, no revenue, mixed base years) directly.
  */
