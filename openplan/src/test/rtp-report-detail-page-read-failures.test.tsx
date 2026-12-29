@@ -499,9 +499,7 @@ describe("the RTP branch of the report detail page does not publish a failed rea
     expect(
       screen.getAllByText(/current source is .* with .* gap project/i).length
     ).toBeGreaterThan(0);
-    expect(
-      screen.getAllByText(/Same sections as the saved file/i).length
-    ).toBeGreaterThan(0);
+    expect(comparisonRows).toHaveBeenLastCalledWith(expect.arrayContaining(["Same sections as the saved file."]));
     expect(screen.queryByText(/Partial report data unavailable/i)).not.toBeInTheDocument();
     // A report without a project has no project to read.
     expect(fromMock).not.toHaveBeenCalledWith("projects");

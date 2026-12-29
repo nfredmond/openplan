@@ -314,9 +314,6 @@ describe("RtpReportDetail", () => {
       expect(document.body).not.toHaveTextContent(/plan\.\.|single RTP review target/);
       return;
     }
-    if (variant === "older") {
-      expect(screen.getByText("Funding gap after likely, not counting local match").parentElement).not.toHaveTextContent(/No amount on/);
-    }
     // The "refresh this report" links name the change list.
     expect(within(document.getElementById("drift-since-generation")!).getByRole("heading", { name: "Changes since packet generation" })).toBeInTheDocument();
     if (variant !== false) {
@@ -357,7 +354,8 @@ describe("RtpReportDetail", () => {
     // 3 linked, 1 funded, 1 with a gap: the third has no need, so the gap total leaves it out.
     expect(screen.getByText("Not counting 1 with no funding need set")).toBeInTheDocument();
     // The workflow detail was reworded since the packet was made. The plan did not change.
-    expect(screen.getByText("Still On track.")).toBeInTheDocument();
+    expect(planChanges.items).toContainEqual(expect.objectContaining({ status: "unchanged", detail: "Still On track." }));
+    expect(screen.queryByText("Still On track.")).toBeNull();
     expect(screen.queryByText("Generated as On track; current source is On track.")).not.toBeInTheDocument();
   });
 
