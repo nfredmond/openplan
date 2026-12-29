@@ -108,6 +108,7 @@ function emptyResult() {
     departedRecipients: 1,
     workspacesWithoutRoster: [],
     reminderPreferencesUnavailable: false,
+    applicationRemindersLeftForNextSweep: 0,
     writeError: null,
   };
 }
@@ -194,6 +195,14 @@ describe("the deadline sweep cron route", () => {
 
     expect(heartbeatUpsertMock).toHaveBeenCalledTimes(1);
     expect(JSON.stringify(auditInfoMock.mock.calls.at(-1))).toContain("invoice_due");
+  });
+
+  it("logs the application reminders it left for the next sweep, and still stamps the run", async () => {
+    sweepMock.mockResolvedValue({ ...emptyResult(), perSource: {}, applicationRemindersLeftForNextSweep: 2 });
+    await GET(request({ authorization: `Bearer ${SECRET}` }));
+
+    expect(heartbeatUpsertMock).toHaveBeenCalledTimes(1);
+    expect(auditInfoMock.mock.calls.at(-1)?.[1]).toMatchObject({ applicationRemindersLeftForNextSweep: 2 });
   });
 
   it("does NOT stamp the heartbeat when the notification write failed — a failed run is not a run", async () => {
