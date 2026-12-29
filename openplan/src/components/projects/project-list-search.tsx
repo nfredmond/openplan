@@ -1,5 +1,3 @@
-"use client";
-
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -42,7 +40,6 @@ export function ProjectListSearch({ query }: { query: ProjectListQuery }) {
         <select
           name="sort"
           defaultValue={query.sort}
-          onChange={(event) => event.currentTarget.form?.requestSubmit()}
           className="module-select mt-1 h-11 rounded-xl px-3.5 text-base md:text-sm"
         >
           {PROJECT_LIST_SORTS.map((sort) => (

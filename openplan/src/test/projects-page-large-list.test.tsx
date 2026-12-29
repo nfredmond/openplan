@@ -262,17 +262,19 @@ describe("a workspace with 1,250 projects", () => {
     expect(screen.queryByRole("table")).toBeNull();
   });
 
-  it("submits a changed order with the search and status, and keeps a native GET button", async () => {
+  it("waits for Apply after a changed order, then sends it with the search and status", async () => {
     await renderPage({ status: "active", q: "Street" });
     const form = screen.getByRole("search") as HTMLFormElement;
     const submit = vi.fn((event: Event) => event.preventDefault());
     form.addEventListener("submit", submit);
     fireEvent.change(screen.getByRole("combobox", { name: "Sort by" }), { target: { value: "name" } });
+    // Arrow keys change a closed list one step at a time, so a change alone may not reload the page.
+    expect(submit).not.toHaveBeenCalled();
+    fireEvent.click(within(form).getByRole("button", { name: "Apply" }));
     expect(submit).toHaveBeenCalledOnce();
     expect(Object.fromEntries(new FormData(form))).toEqual({ status: "active", q: "Street", sort: "name" });
     expect(form.method).toBe("get");
     expect(form).toHaveAttribute("action", "/projects#project-list");
-    expect(within(form).getByRole("button", { name: "Apply" })).toHaveAttribute("type", "submit");
   });
 
   it("sorts by name across the whole list, not within one page", async () => {
