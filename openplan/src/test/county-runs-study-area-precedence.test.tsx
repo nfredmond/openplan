@@ -183,6 +183,14 @@ describe("County onboarding opens on the right county", () => {
     expect(screen.getByTestId("picker-external-label")).toHaveTextContent("Licking County, Ohio");
   });
 
+  it.each([["member", 1], ["viewer", 0]] as const)("offers a %s the launch form: %s", async (role, buttons) => {
+    loadCurrentWorkspaceMembershipMock.mockResolvedValue({ membership: { workspace_id: WORKSPACE_ID, role } });
+    mountSupabase();
+    await renderCountyRuns();
+    expect(screen.queryAllByRole("button", { name: /launch county/i })).toHaveLength(buttons);
+    expect(screen.queryAllByText("Your role has read-only access.")).toHaveLength(buttons ? 0 : 1);
+  });
+
   it("still opens on the workspace home when no project is named", async () => {
     mountSupabase();
 

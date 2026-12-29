@@ -14,13 +14,13 @@ vi.mock("next/link", () => ({
 // Client-side creators/editors are not what these tests are about; the panel
 // under test is the empty-runs prompt and the link it hands the planner.
 vi.mock("@/components/aerial/aerial-evidence-package-creator", () => ({
-  AerialEvidencePackageCreator: () => null,
+  AerialEvidencePackageCreator: () => <div data-testid="aerial-write-control" />,
 }));
 vi.mock("@/components/aerial/aerial-mission-creator", () => ({
-  AerialMissionCreator: () => null,
+  AerialMissionCreator: () => <div data-testid="aerial-write-control" />,
 }));
 vi.mock("@/components/aerial/aerial-mission-status-editor", () => ({
-  AerialMissionStatusEditor: () => null,
+  AerialMissionStatusEditor: () => <div data-testid="aerial-write-control" />,
 }));
 
 afterEach(() => {
@@ -45,8 +45,28 @@ function baseProps(projectId: string) {
     projectId,
     projectPlaceLabel: null,
     timelineItems: [],
+    canWrite: true,
   };
 }
+
+const ONE_MISSION = {
+  aerialProjectPosture: {
+    missionCount: 1,
+    activeMissionCount: 1,
+    completeMissionCount: 0,
+    readyPackageCount: 0,
+    verificationReadiness: "none" as const,
+  },
+  aerialMissions: [{
+    id: "mission-1",
+    title: "Bridge approach survey",
+    status: "planned",
+    mission_type: "corridor_survey",
+    geography_label: null,
+    collected_at: null,
+    updated_at: "2026-12-01T00:00:00Z",
+  }],
+};
 
 /**
  * The empty-runs prompt told a planner to open Corridor analysis and then
@@ -55,6 +75,25 @@ function baseProps(projectId: string) {
  * first run created from this prompt must start scoped to this project.
  */
 describe("ProjectEvidenceAndActivity", () => {
+  it.each([
+    { label: "no missions", extra: {}, controls: 1 },
+    { label: "one mission", extra: ONE_MISSION, controls: 3 },
+  ])("shows aerial records to a read-only member without the controls ($label)", ({ extra, controls }) => {
+    const props = { ...baseProps("proj-a"), ...extra };
+    const { unmount } = render(<ProjectEvidenceAndActivity timeZone="UTC" {...props} />);
+    expect(screen.getAllByTestId("aerial-write-control")).toHaveLength(controls);
+    unmount();
+
+    render(<ProjectEvidenceAndActivity timeZone="UTC" {...props} canWrite={false} />);
+    expect(screen.queryAllByTestId("aerial-write-control")).toHaveLength(0);
+    if (controls === 3) {
+      expect(screen.getByText("Bridge approach survey")).toBeInTheDocument();
+      expect(screen.getByText("Planned")).toBeInTheDocument();
+    } else {
+      expect(screen.getByText("No aerial missions linked yet.")).toBeInTheDocument();
+    }
+  });
+
   it("sends the first-run prompt to Corridor analysis carrying this project", () => {
     render(<ProjectEvidenceAndActivity timeZone="UTC" {...baseProps("proj-a")} />);
 

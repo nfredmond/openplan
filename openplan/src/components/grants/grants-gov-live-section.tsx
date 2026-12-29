@@ -40,8 +40,14 @@ interface FacetLists {
   eligibilities: GrantsGovFacetOption[];
 }
 
-export function GrantsGovLiveSection({ trackedTitles, calendar = null }: {
+export function GrantsGovLiveSection({
+  trackedTitles,
+  canTrack,
+  calendar = null,
+}: {
   trackedTitles: string[];
+  /** May write grants (programs.write). */
+  canTrack: boolean;
   /** The workspace's calendar. The fetch time is shown on its clock with the zone named. */
   calendar?: WorkspaceCalendar | null;
 }) {
@@ -322,7 +328,7 @@ export function GrantsGovLiveSection({ trackedTitles, calendar = null }: {
                           <Check className="h-4 w-4" />
                           Tracked
                         </span>
-                      ) : (
+                      ) : canTrack ? (
                         <Button
                           type="button"
                           variant="outline"
@@ -337,7 +343,7 @@ export function GrantsGovLiveSection({ trackedTitles, calendar = null }: {
                           )}
                           Track as opportunity
                         </Button>
-                      )}
+                      ) : null}
                     </div>
                   </div>
                 );

@@ -197,7 +197,7 @@ describe("where the control appears", () => {
 
   it("hands the workspace the card's calendar and whether this member can save", () => {
     const calendar = { timeZone: "America/Chicago", source: "workspace_setting" as const };
-    for (const [projectLinkOptions, canEdit] of [[PROJECTS, true], [null, false]] as const) {
+    for (const [projectLinkOptions, canWrite] of [[PROJECTS, true], [null, false]] as const) {
       workspaceProps.mockClear();
       const view = render(
         <GrantsOpportunityRegistryCard
@@ -208,7 +208,7 @@ describe("where the control appears", () => {
           calendar={calendar}
         />
       );
-      expect(workspaceProps).toHaveBeenLastCalledWith(expect.objectContaining({ canEdit, calendar }));
+      expect(workspaceProps).toHaveBeenLastCalledWith(expect.objectContaining({ canWrite, calendar }));
       view.unmount();
     }
   });

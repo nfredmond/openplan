@@ -24,17 +24,16 @@ export type FundingOpportunityNarrativeDraftRow = {
   total_sentence_count?: number | null;
 };
 
-
 export function FundingOpportunityNarrativeDraftPanel({
   opportunityId,
   initialDraft,
-  canDraft,
+  canGenerate,
   calendar,
 }: {
   opportunityId: string;
   initialDraft: FundingOpportunityNarrativeDraftRow | null;
-  /** Drafting saves a record and needs programs.write. A reader keeps the saved draft and its copy button. */
-  canDraft: boolean;
+  /** May write grants (programs.write). A read-only member sees the saved draft only. */
+  canGenerate: boolean;
   /** The workspace's calendar. The draft's time is shown on its clock with the zone named. */
   calendar: WorkspaceCalendar | null;
 }) {
@@ -98,7 +97,7 @@ export function FundingOpportunityNarrativeDraftPanel({
     }
   }
 
-  if (!canDraft && !draft) return null;
+  if (!canGenerate && !draft) return null;
 
   return (
     <div className="module-note mt-4 text-sm" data-testid="narrative-draft-panel">
@@ -106,16 +105,15 @@ export function FundingOpportunityNarrativeDraftPanel({
         <div>
           <h4 className="font-semibold text-foreground">Grant narrative draft</h4>
           <p className="mt-1 text-muted-foreground">
-            Drafts a 3-5 paragraph need/readiness narrative grounded in this opportunity, its linked
-            project funding summary, and stored modeling evidence. Always operator-reviewed before it
-            leaves OpenPlan.
+            Drafts three to five paragraphs on need and readiness from this opportunity, the
+            funding of its project and saved modeling evidence. Review it before you use it.
           </p>
         </div>
         <StatusBadge tone="warning">AI draft: review before use</StatusBadge>
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        {canDraft ? (
+        {canGenerate ? (
           <Button type="button" variant="outline" size="sm" disabled={isGenerating} onClick={handleGenerate}>
             {isGenerating ? (
               <Loader2 className="h-4 w-4 animate-spin" />

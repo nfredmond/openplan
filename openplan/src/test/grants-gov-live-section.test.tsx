@@ -56,7 +56,7 @@ describe("GrantsGovLiveSection", () => {
   });
 
   it("renders collapsed with the caveat and does not fetch until asked", () => {
-    render(<GrantsGovLiveSection trackedTitles={[]} />);
+    render(<GrantsGovLiveSection canTrack trackedTitles={[]} />);
     expect(screen.getByText(GRANTS_GOV_SYNC_CAVEAT)).toBeTruthy();
     expect(fetchMock).not.toHaveBeenCalled();
     expect(screen.queryByTestId("grants-gov-offline")).toBeNull();
@@ -64,7 +64,7 @@ describe("GrantsGovLiveSection", () => {
 
   it("loads opportunities on demand, passing the keyword", async () => {
     fetchMock.mockResolvedValue(loadedPayload());
-    render(<GrantsGovLiveSection trackedTitles={[]} />);
+    render(<GrantsGovLiveSection canTrack trackedTitles={[]} />);
 
     fireEvent.change(screen.getByLabelText(/Keyword \(optional\)/), {
       target: { value: "marine" },
@@ -81,18 +81,18 @@ describe("GrantsGovLiveSection", () => {
   // Review of walk defects 260 and 263: the fetch time was a bare "2:00:00 PM" on each reader's own clock.
   it("shows when the list was fetched on the workspace clock with the zone named", async () => {
     fetchMock.mockResolvedValue(loadedPayload());
-    const view = render(<GrantsGovLiveSection trackedTitles={[]} calendar={{ timeZone: "America/Chicago", source: "workspace_setting" }} />);
+    const view = render(<GrantsGovLiveSection canTrack trackedTitles={[]} calendar={{ timeZone: "America/Chicago", source: "workspace_setting" }} />);
     fireEvent.click(screen.getByTestId("grants-gov-load"));
     expect(await screen.findByText(/fetched July 18, 2026 at 14:00 \(America\/Chicago\) \(live\)$/)).toBeTruthy();
     view.unmount();
-    render(<GrantsGovLiveSection trackedTitles={[]} />);
+    render(<GrantsGovLiveSection canTrack trackedTitles={[]} />);
     fireEvent.click(screen.getByTestId("grants-gov-load"));
     expect(await screen.findByText(/fetched July 18, 2026 at 19:00 \(UTC, workspace calendar unavailable\) \(live\)$/)).toBeTruthy();
   });
 
   it("shows facet selects only after a load that returned facets, labeled with counts", async () => {
     fetchMock.mockResolvedValue(loadedPayload([OPPORTUNITY], FACETS));
-    render(<GrantsGovLiveSection trackedTitles={[]} />);
+    render(<GrantsGovLiveSection canTrack trackedTitles={[]} />);
 
     // No selects before the first load — the empty section stays single-action.
     expect(screen.queryByTestId("grants-gov-agency-filter")).toBeNull();
@@ -111,9 +111,17 @@ describe("GrantsGovLiveSection", () => {
     expect(screen.getByRole("option", { name: "County governments (6)" })).toBeTruthy();
   });
 
+  it.each([[true, 1], [false, 0]])("offers tracking when canTrack is %s: %s button", async (canTrack, buttons) => {
+    fetchMock.mockResolvedValue(loadedPayload());
+    render(<GrantsGovLiveSection canTrack={canTrack} trackedTitles={[]} />);
+    fireEvent.click(screen.getByTestId("grants-gov-load"));
+    expect(await screen.findByText(OPPORTUNITY.title)).toBeTruthy();
+    expect(screen.queryAllByRole("button", { name: "Track as opportunity" })).toHaveLength(buttons);
+  });
+
   it("keeps facet selects hidden when the response carries no facet metadata", async () => {
     fetchMock.mockResolvedValue(loadedPayload());
-    render(<GrantsGovLiveSection trackedTitles={[]} />);
+    render(<GrantsGovLiveSection canTrack trackedTitles={[]} />);
 
     fireEvent.click(screen.getByTestId("grants-gov-load"));
     await waitFor(() => {
@@ -125,7 +133,7 @@ describe("GrantsGovLiveSection", () => {
 
   it("re-runs the search with the chosen facets as query params", async () => {
     fetchMock.mockResolvedValue(loadedPayload([OPPORTUNITY], FACETS));
-    render(<GrantsGovLiveSection trackedTitles={[]} />);
+    render(<GrantsGovLiveSection canTrack trackedTitles={[]} />);
 
     fireEvent.change(screen.getByLabelText(/Keyword \(optional\)/), {
       target: { value: "marine" },
@@ -164,7 +172,7 @@ describe("GrantsGovLiveSection", () => {
 
   it("shows the honest offline state when the upstream is unreachable (502)", async () => {
     fetchMock.mockResolvedValue({ ok: false, status: 502, json: async () => ({}) });
-    render(<GrantsGovLiveSection trackedTitles={[]} />);
+    render(<GrantsGovLiveSection canTrack trackedTitles={[]} />);
 
     fireEvent.click(screen.getByTestId("grants-gov-load"));
     await waitFor(() => {
@@ -176,7 +184,7 @@ describe("GrantsGovLiveSection", () => {
   it("does not blame grants.gov for local failures like an expired session", async () => {
     // Regression: a 401/400 used to render the grants.gov-unreachable panel.
     fetchMock.mockResolvedValue({ ok: false, status: 401, json: async () => ({}) });
-    render(<GrantsGovLiveSection trackedTitles={[]} />);
+    render(<GrantsGovLiveSection canTrack trackedTitles={[]} />);
 
     fireEvent.click(screen.getByTestId("grants-gov-load"));
     await waitFor(() => {
@@ -187,7 +195,7 @@ describe("GrantsGovLiveSection", () => {
 
   it("shows the zero-hit state honestly", async () => {
     fetchMock.mockResolvedValue(loadedPayload([]));
-    render(<GrantsGovLiveSection trackedTitles={[]} />);
+    render(<GrantsGovLiveSection canTrack trackedTitles={[]} />);
 
     fireEvent.click(screen.getByTestId("grants-gov-load"));
     await waitFor(() => {
@@ -198,7 +206,7 @@ describe("GrantsGovLiveSection", () => {
   it("tracks an opportunity through the funding-opportunities route with real dates", async () => {
     fetchMock.mockResolvedValueOnce(loadedPayload());
     fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({}) });
-    render(<GrantsGovLiveSection trackedTitles={[]} />);
+    render(<GrantsGovLiveSection canTrack trackedTitles={[]} />);
 
     fireEvent.click(screen.getByTestId("grants-gov-load"));
     await waitFor(() => {
@@ -225,7 +233,7 @@ describe("GrantsGovLiveSection", () => {
     const longTitle = "L".repeat(300);
     const storedTitle = `${"L".repeat(159)}…`.slice(0, 160);
     fetchMock.mockResolvedValue(loadedPayload([{ ...OPPORTUNITY, title: longTitle }]));
-    render(<GrantsGovLiveSection trackedTitles={[storedTitle]} />);
+    render(<GrantsGovLiveSection canTrack trackedTitles={[storedTitle]} />);
 
     fireEvent.click(screen.getByTestId("grants-gov-load"));
     await waitFor(() => {
@@ -236,7 +244,7 @@ describe("GrantsGovLiveSection", () => {
 
   it("marks already-tracked titles without a track button", async () => {
     fetchMock.mockResolvedValue(loadedPayload());
-    render(<GrantsGovLiveSection trackedTitles={[OPPORTUNITY.title.toUpperCase()]} />);
+    render(<GrantsGovLiveSection canTrack trackedTitles={[OPPORTUNITY.title.toUpperCase()]} />);
 
     fireEvent.click(screen.getByTestId("grants-gov-load"));
     await waitFor(() => {
@@ -253,7 +261,7 @@ describe("GrantsGovLiveSection", () => {
       // The real funding-opportunities route's viewer-role denial string.
       json: async () => ({ error: "Workspace access denied" }),
     });
-    render(<GrantsGovLiveSection trackedTitles={[]} />);
+    render(<GrantsGovLiveSection canTrack trackedTitles={[]} />);
 
     fireEvent.click(screen.getByTestId("grants-gov-load"));
     await waitFor(() => {
@@ -278,7 +286,7 @@ describe("GrantsGovLiveSection", () => {
         throw new SyntaxError("Unexpected token 'A'");
       },
     });
-    render(<GrantsGovLiveSection trackedTitles={[]} />);
+    render(<GrantsGovLiveSection canTrack trackedTitles={[]} />);
 
     fireEvent.click(screen.getByTestId("grants-gov-load"));
     await waitFor(() => {

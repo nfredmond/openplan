@@ -78,17 +78,6 @@ export type ScenarioEntryReportSummary = {
   latestReportId: string | null;
 };
 
-export function titleizeScenarioValue(value: string | null | undefined): string {
-  if (!value) return "Unknown";
-
-  return value
-    .replace(/[_-]+/g, " ")
-    .split(" ")
-    .filter(Boolean)
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(" ");
-}
-
 export function normalizeScenarioSlug(value: string): string {
   const normalized = value
     .toLowerCase()

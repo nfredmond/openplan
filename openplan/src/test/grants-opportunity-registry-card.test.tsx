@@ -102,7 +102,7 @@ describe("GrantsOpportunityRegistryCard", () => {
       "data-opportunity-id",
       "op-1"
     );
-    expect(screen.queryByText("Selected workspace priority")).not.toBeInTheDocument();
+    expect(screen.queryByText("Selected")).not.toBeInTheDocument();
     expect(screen.queryByText("Modeling-backed")).not.toBeInTheDocument();
   });
 
@@ -235,7 +235,7 @@ describe("GrantsOpportunityRegistryCard", () => {
     expect(screen.getByText("Proposal workspace")).toBeInTheDocument();
   });
 
-  it("offers the details form only to callers who may write grants", () => {
+  it("offers the forms only to callers who may write grants", () => {
     const card = (projectLinkOptions: Array<{ id: string; name: string }> | null) => (
       <GrantsOpportunityRegistryCard
         opportunity={baseOpportunity}
@@ -245,9 +245,13 @@ describe("GrantsOpportunityRegistryCard", () => {
       />
     );
     const { rerender } = render(card(null));
-    expect(screen.queryByText("Edit details")).not.toBeInTheDocument();
+    const forms = ["Edit details", "Edit recorded dates", "Record a decision and notes", "Make maps for this application"];
+    for (const form of forms) expect(screen.queryByText(form), form).not.toBeInTheDocument();
+    // The saved record stays readable.
+    expect(screen.getByText("Strong fit")).toBeInTheDocument();
+    expect(screen.getByText("Award conditions")).toBeInTheDocument();
     rerender(card([]));
-    expect(screen.getByText("Edit details")).toBeInTheDocument();
+    for (const form of forms) expect(screen.getByText(form), form).toBeInTheDocument();
   });
 
   // Walk defect 240: every save behind this card needs programs.write, and a
@@ -266,7 +270,6 @@ describe("GrantsOpportunityRegistryCard", () => {
     expect(screen.queryByText("Record a decision and notes")).toBeNull();
     expect(screen.queryByText("Edit recorded dates")).toBeNull();
     expect(screen.queryByTestId("narrative-draft-panel")).toBeNull();
-    expect(screen.queryByText("Save award conditions")).toBeNull();
     expect(screen.getByRole("link", { name: "Award conditions" })).toHaveAttribute("href", "/grants/award-conditions?opportunityId=op-1");
     // The card's own list and badge are the record. A second copy under the focused card made a viewer read each note twice.
     expect(screen.queryByText("Decision and notes")).toBeNull();
@@ -279,7 +282,6 @@ describe("GrantsOpportunityRegistryCard", () => {
     expect(screen.getByTestId("decision-controls")).toBeInTheDocument();
     expect(screen.getByText("Edit recorded dates")).toBeInTheDocument();
     expect(screen.getByTestId("narrative-draft-panel")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Save award conditions" })).toBeInTheDocument();
   });
 
   // Review of 240: the card handed a viewer the whole application workspace, whose saves all need programs.write.
@@ -299,7 +301,7 @@ describe("GrantsOpportunityRegistryCard", () => {
     };
     try {
       const viewer = open(null);
-      expect(await screen.findByText("No application is set up yet.")).toBeInTheDocument();
+      expect(await screen.findByText("No application is set up for this opportunity yet.")).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "Initialize application" })).toBeNull();
       viewer.unmount();
       open([]);
@@ -337,7 +339,7 @@ describe("GrantsOpportunityRegistryCard", () => {
       />
     );
 
-    expect(screen.getByText("Selected workspace priority")).toBeInTheDocument();
+    expect(screen.getByText("Selected")).toBeInTheDocument();
     expect(container.querySelector(".ring-2")).not.toBeNull();
   });
 
@@ -351,8 +353,25 @@ describe("GrantsOpportunityRegistryCard", () => {
       />
     );
 
-    expect(screen.queryByText("Selected workspace priority")).not.toBeInTheDocument();
+    expect(screen.queryByText("Selected")).not.toBeInTheDocument();
     expect(container.querySelector(".ring-2")).toBeNull();
+  });
+
+  it("shows Awarded once when the status and the decision both say it, and keeps two different chips", () => {
+    const chips = (decision_state: string) => {
+      const { container, unmount } = render(
+        <GrantsOpportunityRegistryCard
+          opportunity={{ ...baseOpportunity, opportunity_status: "awarded", decision_state } as Opportunity}
+          activeFocusedOpportunityId={null}
+          projectGrantModelingEvidence={null}
+        />
+      );
+      const labels = [...container.querySelectorAll(".module-record-kicker > *")].map((chip) => chip.textContent);
+      unmount();
+      return labels;
+    };
+    expect(chips("awarded")).toEqual(["Grant application", "Awarded"]);
+    expect(chips("pursue")).toEqual(["Grant application", "Awarded", "Pursue"]);
   });
 
   it("renders project-link and program-link when present", () => {

@@ -20,7 +20,7 @@ export function GrantsAwardConversionSection({
   activeFocusedOpportunityId,
   awardCommandCallout,
   canRecordClosure = false,
-  canLinkProject,
+  canWriteGrants,
   workspaceCalendar,
 }: {
   awardedOpportunitiesMissingRecords: AwardedOpportunity[];
@@ -29,11 +29,8 @@ export function GrantsAwardConversionSection({
   awardCommandCallout: ReactNode | null;
   /** Owner or admin (awards.close): may record an award as already closed. */
   canRecordClosure?: boolean;
-  /**
-   * May write grants (programs.write). Only then is there an award form, which
-   * the save would refuse, and a project link on the opportunity's card.
-   */
-  canLinkProject: boolean;
+  /** May write grants (programs.write): may record an award here, or link a project on the opportunity's card. */
+  canWriteGrants: boolean;
   /** Null when the workspace calendar could not be read. Times then say UTC. */
   workspaceCalendar: WorkspaceCalendar | null;
 }) {
@@ -52,7 +49,7 @@ export function GrantsAwardConversionSection({
         </StatusBadge>
       </div>
 
-      {awardConversionOpportunity && !canLinkProject ? (
+      {awardConversionOpportunity && !canWriteGrants ? (
         // Links from the dashboard and the assistant still land here.
         <p id="grants-award-conversion-composer" className="mt-5 scroll-mt-24 text-sm text-muted-foreground">
           Your current access does not allow recording awards.
@@ -74,6 +71,7 @@ export function GrantsAwardConversionSection({
             defaultTitle={`${awardConversionOpportunity.title} award`}
             canRecordClosure={canRecordClosure}
             calendar={workspaceCalendar}
+            confirmInGrants
             titleLabel="Record the award"
             description={awardConversionOpportunity.title}
           />
@@ -134,7 +132,7 @@ export function GrantsAwardConversionSection({
                       <ArrowRight className="h-4 w-4" />
                     </Link>
                   ) : null}
-                  {!projectHref && canLinkProject ? (
+                  {!projectHref && canWriteGrants ? (
                     <Link
                       href={`/grants?tab=opportunities&focusOpportunityId=${opportunity.id}#${projectLinkAnchorId(opportunity.id)}`}
                       className="underline"

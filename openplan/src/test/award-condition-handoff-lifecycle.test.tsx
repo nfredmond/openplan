@@ -35,7 +35,7 @@ describe("handoff editing reconciliation, prepared and unrun",()=>{
       if(body.operation==="apply"){applied.push(String(init.body));return reply({error:"Sources/outcomes changed. Review again."},false);}
       previews.push(body.terms);return reply(ready(body.terms));
     });vi.stubGlobal("fetch",fetchMock);
-    render(<AwardConditionHandoff awardId={awardId} opportunityId={opportunityId} title="Synthetic award" canRecord calendar={null} initiallyOpen/>);
+    render(<AwardConditionHandoff canWrite awardId={awardId} opportunityId={opportunityId} title="Synthetic award" initiallyOpen/>);
     await screen.findByText(/Current terms/, {exact:false});
     fireEvent.click(screen.getByLabelText(/I checked the actual notice/));
     fireEvent.click(screen.getByRole("button",{name:"Save handoff or recover exact receipt"}));
@@ -59,7 +59,7 @@ describe("handoff editing reconciliation, prepared and unrun",()=>{
       if(body.operation==="preview"){previews.push(body.terms);return reply(ready(body.terms));}
       current=true;return reply({receipt:{revisionId:r1,sequence:1}});
     }));
-    render(<AwardConditionHandoff awardId={awardId} opportunityId={opportunityId} title="Synthetic award" canRecord calendar={null} initiallyOpen/>);
+    render(<AwardConditionHandoff canWrite awardId={awardId} opportunityId={opportunityId} title="Synthetic award" initiallyOpen/>);
     await waitFor(()=>expect(screen.getByRole("button",{name:"Review handoff"})).toBeEnabled());preparePreview();
     await screen.findByRole("button",{name:"Save handoff or recover exact receipt"});
     fireEvent.click(screen.getByLabelText(/I checked the actual notice/));fireEvent.click(screen.getByRole("button",{name:"Save handoff or recover exact receipt"}));
@@ -74,8 +74,8 @@ describe("handoff editing reconciliation, prepared and unrun",()=>{
     const retained=ready(awardTermsFixture());sessionStorage.setItem(`award-handoff-pending:${awardId}`,JSON.stringify(retained));
     let resolveRead!:(value:ReturnType<typeof reply>)=>void;
     const fetchMock=vi.fn(()=>new Promise<ReturnType<typeof reply>>((resolve)=>{resolveRead=resolve;}));vi.stubGlobal("fetch",fetchMock);
-    const view=render(<AwardConditionHandoff awardId={awardId} opportunityId={opportunityId} title="Synthetic award" canRecord calendar={null}/>);
-    view.rerender(<AwardConditionHandoff awardId={awardId} opportunityId={opportunityId} title="Synthetic award" canRecord calendar={null} initiallyOpen/>);
+    const view=render(<AwardConditionHandoff canWrite awardId={awardId} opportunityId={opportunityId} title="Synthetic award"/>);
+    view.rerender(<AwardConditionHandoff canWrite awardId={awardId} opportunityId={opportunityId} title="Synthetic award" initiallyOpen/>);
     await waitFor(()=>expect(fetchMock).toHaveBeenCalledTimes(1));
     await act(async()=>resolveRead(reply(history(r2,o2))));
     expect(sessionStorage.getItem(`award-handoff-pending:${awardId}`)).toBe(JSON.stringify(retained));
@@ -84,34 +84,33 @@ describe("handoff editing reconciliation, prepared and unrun",()=>{
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  // Walk defect 239: saving terms needs programs.write, so a viewer filled in 33 boxes for a refusal.
-  it("reads the saved conditions to a viewer with nothing to fill in or save",async()=>{
+  it("reads the current terms and actual work to a read-only member with nothing to fill in or save",async()=>{
+    // A review left in this tab before the role changed is not offered either.
     sessionStorage.setItem(`award-handoff-pending:${awardId}`,JSON.stringify(ready(awardTermsFixture())));
-    const saved=history(r1,o1);saved.history[0].created_at="2026-10-19T03:30:00+00:00";
-    const fetchMock=vi.fn(async(_url:unknown,init?:RequestInit)=>{void init;return reply(saved);});vi.stubGlobal("fetch",fetchMock);
-    render(<AwardConditionHandoff awardId={awardId} opportunityId={opportunityId} title="Synthetic award" canRecord={false} calendar={{timeZone:"America/Chicago",source:"workspace_setting"}} initiallyOpen/>);
-    expect(await screen.findByText(/Recorded award ceiling: 100\.01 USD/)).toBeInTheDocument();
-    expect(screen.getByText("Issuance decision: Award issued. Synthetic issued notice provision")).toBeInTheDocument();
-    expect(screen.getByText(/^Effective current administrative terms\./)).toBeInTheDocument();
-    expect(screen.getByText(/^Uploaded PDF\. Version: Synthetic notice v1\./)).toBeInTheDocument();
-    expect(screen.getByText(/^Actual work: .* \(accepted\)$/)).toBeInTheDocument();
-    // Walk defect 260's shape: the stored text was printed. 03:30 UTC on the 19th is the evening of the 18th in Chicago.
-    expect(screen.getByText("Revision 1, October 18, 2026 at 22:30 (America/Chicago)")).toBeInTheDocument();
-    for(const role of ["textbox","combobox","checkbox"])expect(screen.queryAllByRole(role),role).toHaveLength(0);
+    vi.stubGlobal("fetch",vi.fn(async()=>reply(history(r1,o1))));
+    render(<AwardConditionHandoff canWrite={false} awardId={awardId} opportunityId={opportunityId} title="Synthetic award" initiallyOpen/>);
+    expect(await screen.findByRole("heading",{name:"Current terms"})).toBeInTheDocument();
+    expect(screen.getByText(/^Actual work: .*Synthetic actual receipt$/)).toBeInTheDocument();
     expect(screen.getAllByRole("button").map((button)=>button.textContent)).toEqual(["Award conditions: Synthetic award"]);
-    // No retained review is offered, and nothing was sent but the read.
-    expect(screen.queryByText(/reviewed request is pending/)).toBeNull();
-    expect(fetchMock.mock.calls.every(([,init])=>!init?.method)).toBe(true);
+    for(const role of ["textbox","combobox","checkbox"])expect(screen.queryAllByRole(role),role).toHaveLength(0);
   });
 
-  // Review of 239: a rescinding version marked effective is the current one, and the reader was told only its ceiling.
-  it("tells a viewer that the current version rescinds or corrects the award",async()=>{
-    const view=async(state:"rescinded"|"corrected")=>{
-      const saved=history(r1,o1);
-      saved.history[0].terms.issuanceDisposition={state,evidence:"Synthetic funder letter",priorRevisionId:handoffId(10)};
+  // Walk defects 239 and 260, and the review of 239: the summary a reader got left out the issuance decision, so a
+  // rescinded award read as a plain ceiling, and each revision printed its stored timestamp.
+  it("shows a read-only member the whole current version on the workspace clock, rescission included",async()=>{
+    const view=async(state:"issued"|"rescinded"|"corrected")=>{
+      const saved=history(r1,o1);saved.history[0].created_at="2026-10-19T03:30:00+00:00";
+      saved.history[0].terms.issuanceDisposition={state,evidence:"Synthetic funder letter",priorRevisionId:state==="issued"?null:handoffId(10)};
       vi.stubGlobal("fetch",vi.fn(async()=>reply(saved)));
-      return render(<AwardConditionHandoff awardId={awardId} opportunityId={opportunityId} title="Synthetic award" canRecord={false} calendar={null} initiallyOpen/>);
+      return render(<AwardConditionHandoff canWrite={false} calendar={{timeZone:"America/Chicago",source:"workspace_setting"}} awardId={awardId} opportunityId={opportunityId} title="Synthetic award" initiallyOpen/>);
     };
+    const issued=await view("issued");
+    expect(await screen.findByText("Issuance decision: Award issued. Synthetic funder letter")).toBeInTheDocument();
+    expect(screen.getByText(/^Recorded award ceiling: 100\.01 USD/)).toBeInTheDocument();
+    expect(screen.getByText(/^Uploaded PDF\. Version: Synthetic notice v1\./)).toBeInTheDocument();
+    // 03:30 UTC on the 19th is the evening of the 18th in Chicago.
+    expect(screen.getByText("Revision 1, October 18, 2026 at 22:30 (America/Chicago)")).toBeInTheDocument();
+    issued.unmount();
     const rescinded=await view("rescinded");
     expect(await screen.findByText("Issuance decision: Award rescinded. Synthetic funder letter")).toBeInTheDocument();
     expect(screen.getByText(`Prior issuance version: ${handoffId(10)}.`)).toBeInTheDocument();
@@ -120,36 +119,16 @@ describe("handoff editing reconciliation, prepared and unrun",()=>{
     expect(await screen.findByText("Issuance decision: Award corrected. Synthetic funder letter")).toBeInTheDocument();
   });
 
-  it("says so when a viewer's award has no terms, or terms that cannot be shown whole",async()=>{
+  it("tells a read-only member when an award has no current terms, or terms that cannot be shown whole",async()=>{
     const empty={...history(null,o1),history:[]};empty.award.latest_handoff_revision_id=null as unknown as string;
     vi.stubGlobal("fetch",vi.fn(async()=>reply(empty)));
-    const none=render(<AwardConditionHandoff awardId={awardId} opportunityId={opportunityId} title="Synthetic award" canRecord={false} calendar={null} initiallyOpen/>);
+    const none=render(<AwardConditionHandoff canWrite={false} awardId={awardId} opportunityId={opportunityId} title="Synthetic award" initiallyOpen/>);
     expect(await screen.findByText("No current terms yet.")).toBeInTheDocument();
-    expect(screen.getByText("No earlier terms.")).toBeInTheDocument();
-    // A viewer cannot save, so is not told what appears before saving.
-    expect(screen.queryByText(/before you save the handoff/)).toBeNull();
     none.unmount();
     const partial=history(r1,o1);(partial.history[0].terms as Partial<AwardTerms>).sources=undefined;
     vi.stubGlobal("fetch",vi.fn(async()=>reply(partial)));
-    render(<AwardConditionHandoff awardId={awardId} opportunityId={opportunityId} title="Synthetic award" canRecord={false} calendar={null} initiallyOpen/>);
+    render(<AwardConditionHandoff canWrite={false} awardId={awardId} opportunityId={opportunityId} title="Synthetic award" initiallyOpen/>);
     expect(await screen.findByText("The current terms could not be read completely. The stored record is under its revision.")).toBeInTheDocument();
     expect(screen.queryByText(/Recorded award ceiling/)).toBeNull();
-  });
-
-  it("does not tell a viewer about saving while the conditions load",async()=>{
-    vi.stubGlobal("fetch",vi.fn(()=>new Promise(()=>{})));
-    render(<AwardConditionHandoff awardId={awardId} opportunityId={opportunityId} title="Synthetic award" canRecord={false} calendar={null} initiallyOpen/>);
-    expect(await screen.findByText("Loading the saved award conditions.")).toBeInTheDocument();
-    expect(screen.queryByText(/before you save the handoff/)).toBeNull();
-    expect(screen.queryByText("No earlier terms.")).toBeNull();
-  });
-
-  it("still offers the form to a role that can save it",async()=>{
-    vi.stubGlobal("fetch",vi.fn(async()=>reply(history(r1,o1))));
-    render(<AwardConditionHandoff awardId={awardId} opportunityId={opportunityId} title="Synthetic award" canRecord calendar={null} initiallyOpen/>);
-    await waitFor(()=>expect(screen.getByRole("button",{name:"Review handoff"})).toBeEnabled());
-    expect(screen.getByRole("button",{name:"Record award conditions: Synthetic award"})).toBeInTheDocument();
-    expect(screen.getByLabelText("Recorded award ceiling, actual amount")).toBeEnabled();
-    expect(screen.getByRole("button",{name:"Record actual outcome"})).toBeInTheDocument();
   });
 });

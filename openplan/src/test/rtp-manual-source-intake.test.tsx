@@ -10,9 +10,9 @@ const document = "44444444-4444-4444-8444-444444444444";
 const extraction = "55555555-5555-4555-8555-555555555555";
 const quote = "Improve access to daily destinations.";
 const page = { documentId: document, extractionId: extraction, checksum: "original-v1", contentSha256: "pages-v1", page: 112, pageCount: 140, source: "text_layer", text: quote };
-const props = { rtpCycleId: "cycle", actorId: "actor", documents: [{ id: document, title: "SYNTHETIC prior plan" }], canWrite: true };
+const props = { rtpCycleId: "cycle", actorId: "actor", documents: [{ id: document, title: "SYNTHETIC prior plan" }], canWrite: true, calendar: { timeZone: "America/Los_Angeles", source: "workspace_setting" as const } };
 function show(canWrite = true) {
-  const view = render(<ManualSourceIntake {...props} calendar={null} canWrite={canWrite} />);
+  const view = render(<ManualSourceIntake {...props} canWrite={canWrite} />);
   fireEvent.click(screen.getByText("Manual source entry"));
   return view;
 }
@@ -20,6 +20,8 @@ async function openPage() {
   fireEvent.change(screen.getByLabelText("Source document"), { target: { value: document } });
   fireEvent.click(screen.getByRole("button", { name: "Load retained versions" }));
   await waitFor(() => expect(screen.getByLabelText("Retained text version").querySelectorAll("option")).toHaveLength(2));
+  // Read at midnight UTC, which is the evening before on the workspace's clock.
+  expect(screen.getByRole("option", { name: /^October 17, 2026 at 17:00 \(America\/Los_Angeles\) · 140 pages/ })).toBeInTheDocument();
   fireEvent.change(screen.getByLabelText("Retained text version"), { target: { value: extraction } });
   fireEvent.change(screen.getByLabelText("PDF page number"), { target: { value: "112" } });
   fireEvent.click(screen.getByRole("button", { name: "Open retained page" }));

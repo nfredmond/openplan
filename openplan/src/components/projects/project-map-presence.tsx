@@ -405,11 +405,7 @@ export function ProjectMapPresence({
               {locationError ? <p className="text-sm text-destructive">{locationError}</p> : null}
             </div>
           </>
-        ) : (
-          <p className="mt-3 text-xs text-muted-foreground">
-            You have read-only access to this workspace, so the project location cannot be changed here.
-          </p>
-        )}
+        ) : null}
       </section>
 
       <section className="rounded-[0.5rem] border border-border/70 bg-background/80 p-4">

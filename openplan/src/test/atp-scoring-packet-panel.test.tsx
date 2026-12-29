@@ -69,7 +69,7 @@ async function openWith(sectionKeys: string[], calendar?: { timeZone: string; so
   fetchMock.mockImplementation(async (url: string) =>
     url === PACKET_URL ? jsonResponse(200, PACKET) : jsonResponse(200, applicationPayload(sectionKeys))
   );
-  render(<FundingOpportunityApplicationWorkspace opportunityId={OPPORTUNITY_ID} calendar={calendar} />);
+  render(<FundingOpportunityApplicationWorkspace canWrite opportunityId={OPPORTUNITY_ID} calendar={calendar} />);
   fireEvent.click(screen.getByRole("button", { name: /open application workspace/i }));
   await screen.findByTestId("application-sections");
 }
@@ -125,12 +125,12 @@ describe("ATP scoring packet panel", () => {
         ? jsonResponse(200, linked ? PACKET : { packet: null, missing: "project", scoreRun: null })
         : jsonResponse(200, applicationPayload(sectionKeys))
     );
-    const view = render(<FundingOpportunityApplicationWorkspace opportunityId={OPPORTUNITY_ID} linkedProjectId={null} />);
+    const view = render(<FundingOpportunityApplicationWorkspace canWrite opportunityId={OPPORTUNITY_ID} linkedProjectId={null} />);
     fireEvent.click(screen.getByRole("button", { name: /open application workspace/i }));
     await screen.findByRole("link", { name: "Link a project" });
 
     linked = true;
-    view.rerender(<FundingOpportunityApplicationWorkspace opportunityId={OPPORTUNITY_ID} linkedProjectId="p-main" />);
+    view.rerender(<FundingOpportunityApplicationWorkspace canWrite opportunityId={OPPORTUNITY_ID} linkedProjectId="p-main" />);
 
     const panel = await screen.findByTestId("atp-scoring-packet");
     await waitFor(() => expect(within(panel).getByText("Main Street safe routes")).toBeInTheDocument());
