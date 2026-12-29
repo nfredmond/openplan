@@ -60,6 +60,8 @@ export type PortalMapShellProps = {
   items: PublicMapShellItem[];
   readFailures: { comments: boolean; categories: boolean; closeLoop: boolean; project: boolean };
   demographicsEnabled: boolean;
+  emailUpdatesAvailable: boolean;
+  timeZone: string;
   mapFraming: PortalMapFraming;
   contextLayers: ParticipantContextLayerSet | null;
   messages: PortalMessageBundle;
@@ -164,6 +166,8 @@ export function buildPortalMapShellProps(
     items: mapItems,
     readFailures: portalProps.readFailures,
     demographicsEnabled: portalProps.demographicsEnabled,
+    emailUpdatesAvailable: portalProps.emailUpdatesAvailable,
+    timeZone: portalProps.timeZone,
     mapFraming: portalProps.mapFraming,
     contextLayers: portalProps.contextLayers,
     messages,

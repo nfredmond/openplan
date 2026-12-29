@@ -51,6 +51,13 @@ describe("ExploreStudyBriefControls", () => {
     const field = screen.getByLabelText("Your question");
     expect(field).toHaveValue("Evaluate corridor safety and access");
     expect(screen.getByText("35 of 600 characters used.")).toBeInTheDocument();
+    // The area may have been searched or uploaded, and this map cannot be drawn on.
+    expect(document.body).not.toHaveTextContent(/on the map/i);
+    fireEvent.click(screen.getByRole("button", { name: /^Next/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Next/ }));
+    expect(document.body).not.toHaveTextContent(/on the map/i);
+    fireEvent.click(screen.getByRole("button", { name: /^Back/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Back/ }));
 
     fireEvent.change(field, { target: { value: "New corridor question" } });
     // The workbench still owns the value: it is handed over on submit, not on
@@ -63,8 +70,8 @@ describe("ExploreStudyBriefControls", () => {
     const props = renderControls({
       isQueryTooLong: true,
       canSubmit: false,
-  blockReason: "Set the study area first: search a place, draw one on the map, or upload a boundary file.",
-  evaluateRunBlock: () => "Set the study area first: search a place, draw one on the map, or upload a boundary file."
+  blockReason: "Set the study area first: search a place, draw one, or upload a boundary file.",
+  evaluateRunBlock: () => "Set the study area first: search a place, draw one, or upload a boundary file."
     });
 
     expect(screen.getByText("That question is too long to run. Open the setup and shorten it.")).toBeInTheDocument();

@@ -186,7 +186,7 @@ export function ExploreStudyBriefControls({
               <p className="mt-1 text-muted-foreground">
                 {isSubmitting
                   ? "OpenPlan is collecting the corridor evidence now. Keep this window open; the result will replace this setup when it finishes."
-                  : "This uses the corridor you drew on the map. It usually takes about a minute."}
+                  : "This uses the area you set. It usually takes about a minute."}
               </p>
             </div>
           </>
@@ -252,8 +252,7 @@ export function ExploreStudyBriefControls({
           <p className="analysis-studio-label">Study brief</p>
           <h2 className="analysis-studio-title">Planning question</h2>
           <p className="analysis-studio-description">
-            Draw the corridor on the map, then set up the question you want answered. The report is
-            written from that question.
+            Set up the question you want answered. The report is written from that question.
           </p>
         </div>
       </div>

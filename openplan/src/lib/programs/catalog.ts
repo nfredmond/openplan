@@ -1,5 +1,7 @@
 import { formatMoney } from "@/lib/money/format";
 import { isDeadlinePast } from "@/lib/work/deadlines";
+import { likelyFundingOpportunities, type FundingAwardLike } from "@/lib/projects/funding";
+import { titleize } from "@/lib/ui/value-label";
 
 export const PROGRAM_TYPE_OPTIONS = [
   { value: "rtip", label: "RTIP" },
@@ -191,66 +193,51 @@ export type ProgramWorkflowSummary = {
   reviewNotes: string[];
 };
 
-export function titleizeProgramValue(value: string | null | undefined): string {
-  if (!value) return "Unknown";
-
-  return value
-    .replace(/[_-]+/g, " ")
-    .split(" ")
-    .filter(Boolean)
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(" ");
-}
-
 export function formatProgramTypeLabel(value: string | null | undefined): string {
-  return PROGRAM_TYPE_OPTIONS.find((option) => option.value === value)?.label ?? titleizeProgramValue(value);
+  return PROGRAM_TYPE_OPTIONS.find((option) => option.value === value)?.label ?? titleize(value);
 }
 
 export function formatProgramStatusLabel(value: string | null | undefined): string {
-  return PROGRAM_STATUS_OPTIONS.find((option) => option.value === value)?.label ?? titleizeProgramValue(value);
+  return PROGRAM_STATUS_OPTIONS.find((option) => option.value === value)?.label ?? titleize(value);
 }
 
 export function formatProgramLinkTypeLabel(value: string | null | undefined): string {
-  return PROGRAM_LINK_TYPE_OPTIONS.find((option) => option.value === value)?.label ?? titleizeProgramValue(value);
+  return PROGRAM_LINK_TYPE_OPTIONS.find((option) => option.value === value)?.label ?? titleize(value);
 }
 
 export function formatProgramFundingClassificationLabel(value: string | null | undefined): string {
   return (
-    PROGRAM_FUNDING_CLASSIFICATION_OPTIONS.find((option) => option.value === value)?.label ?? titleizeProgramValue(value)
+    PROGRAM_FUNDING_CLASSIFICATION_OPTIONS.find((option) => option.value === value)?.label ?? titleize(value)
   );
 }
 
 export function formatFundingOpportunityStatusLabel(value: string | null | undefined): string {
-  return FUNDING_OPPORTUNITY_STATUS_OPTIONS.find((option) => option.value === value)?.label ?? titleizeProgramValue(value);
+  return FUNDING_OPPORTUNITY_STATUS_OPTIONS.find((option) => option.value === value)?.label ?? titleize(value);
 }
 
 export function formatFundingOpportunityDecisionLabel(value: string | null | undefined): string {
-  return FUNDING_OPPORTUNITY_DECISION_OPTIONS.find((option) => option.value === value)?.label ?? titleizeProgramValue(value);
+  return FUNDING_OPPORTUNITY_DECISION_OPTIONS.find((option) => option.value === value)?.label ?? titleize(value);
 }
 
 /**
  * Likely dollars across the calls a team is pursuing. A call with no amount is
  * not $0: `amount` is null when calls are pursued and none has one, and `note`
- * says how many amounts stand behind a partial total. A call with an award
- * notice on file is no longer likely money, so every caller must read that
- * flag: the programs list once left it out and counted such calls.
+ * says how many amounts stand behind a partial total. Which calls count is
+ * `likelyFundingOpportunities`, so every caller must read the award notice flag
+ * and the awards naming these calls.
  */
 export function summarizePursuedDollars(
   opportunities: Array<{
+    id: string;
     decision_state: string;
     opportunity_status: string;
     expected_award_amount: number | string | null;
-    has_source_backed_issuance: boolean | null;
-  }>
+    has_source_backed_issuance: boolean;
+  }>,
+  awards: ReadonlyArray<Pick<FundingAwardLike, "funding_opportunity_id">>
 ): { amount: number | null; note: string } {
-  const pursued = opportunities.filter(
-    (opportunity) =>
-      opportunity.decision_state === "pursue" &&
-      !opportunity.has_source_backed_issuance &&
-      opportunity.opportunity_status !== "awarded" &&
-      opportunity.opportunity_status !== "archived"
-  );
-  if (pursued.length === 0) return { amount: 0, note: "No calls are being pursued." };
+  const pursued = likelyFundingOpportunities(opportunities, awards);
+  if (pursued.length === 0) return { amount: 0, note: "No pursued calls without an award." };
 
   const amounts = pursued
     .map((opportunity) => opportunity.expected_award_amount)
@@ -258,24 +245,24 @@ export function summarizePursuedDollars(
     .map(Number)
     .filter(Number.isFinite);
   if (amounts.length === pursued.length) {
-    return { amount: amounts.reduce((sum, value) => sum + value, 0), note: "For calls you are pursuing." };
+    return { amount: amounts.reduce((sum, value) => sum + value, 0), note: "For pursued calls with no award yet." };
   }
   return {
     amount: amounts.length > 0 ? amounts.reduce((sum, value) => sum + value, 0) : null,
-    note: `${amounts.length} of ${pursued.length} pursued calls have an amount.`,
+    note: `${amounts.length} of ${pursued.length} pursued calls with no award yet have an amount.`,
   };
 }
 
 export function formatFundingAwardMatchPostureLabel(value: string | null | undefined): string {
-  return FUNDING_AWARD_MATCH_POSTURE_OPTIONS.find((option) => option.value === value)?.label ?? titleizeProgramValue(value);
+  return FUNDING_AWARD_MATCH_POSTURE_OPTIONS.find((option) => option.value === value)?.label ?? titleize(value);
 }
 
 export function formatFundingAwardSpendingStatusLabel(value: string | null | undefined): string {
-  return FUNDING_AWARD_SPENDING_STATUS_OPTIONS.find((option) => option.value === value)?.label ?? titleizeProgramValue(value);
+  return FUNDING_AWARD_SPENDING_STATUS_OPTIONS.find((option) => option.value === value)?.label ?? titleize(value);
 }
 
 export function formatFundingAwardRiskFlagLabel(value: string | null | undefined): string {
-  return FUNDING_AWARD_RISK_FLAG_OPTIONS.find((option) => option.value === value)?.label ?? titleizeProgramValue(value);
+  return FUNDING_AWARD_RISK_FLAG_OPTIONS.find((option) => option.value === value)?.label ?? titleize(value);
 }
 
 /**
@@ -291,7 +278,7 @@ export function formatFundingAwardClosureBasisLabel(value: string | null | undef
   if (!value) return "Closure basis not loaded";
   return (
     FUNDING_AWARD_CLOSURE_BASIS_OPTIONS.find((option) => option.value === value)?.label ??
-    titleizeProgramValue(value)
+    titleize(value)
   );
 }
 
@@ -375,6 +362,28 @@ export function fundingOpportunityDecisionTone(
   if (decision === "skip") return "warning";
   if (decision === "denied") return "danger";
   return "neutral";
+}
+
+/**
+ * The status and decision chips for one opportunity. "Awarded" is a value of
+ * both fields, so a card that printed each showed the same word twice. Once an
+ * award is linked, neither says anything still to act on.
+ */
+export function fundingOpportunityBadges(opportunity: {
+  opportunity_status: string | null | undefined;
+  decision_state: string | null | undefined;
+  awardRecorded?: boolean;
+}) {
+  if (opportunity.awardRecorded) return [{ label: "Award linked", tone: "success" as const }];
+  const status = {
+    label: formatFundingOpportunityStatusLabel(opportunity.opportunity_status),
+    tone: fundingOpportunityStatusTone(opportunity.opportunity_status),
+  };
+  const decision = {
+    label: formatFundingOpportunityDecisionLabel(opportunity.decision_state),
+    tone: fundingOpportunityDecisionTone(opportunity.decision_state),
+  };
+  return status.label === decision.label ? [status] : [status, decision];
 }
 
 export function fundingAwardMatchPostureTone(

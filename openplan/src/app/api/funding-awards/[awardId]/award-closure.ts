@@ -55,6 +55,9 @@ export type CloseableFundingAward = {
   latest_handoff_revision_id?: string|null; current_handoff_revision_id?:string|null; currency_code?:string|null;
   awarded_amount: number | string | null;
   spending_status: string | null;
+  /** Selected by `CLOSEABLE_FUNDING_AWARD_COLUMNS`; other readers may not ask for it. */
+  match_amount?: number | string | null;
+  obligation_due_at?: string | null;
   obligated_on?: string | null;
   /**
    * Optional in the type even though the schema's coherence CHECK guarantees it
@@ -77,6 +80,30 @@ export type CloseableFundingAward = {
 /** The columns every read of an award-for-closure must select. */
 export const CLOSEABLE_FUNDING_AWARD_COLUMNS =
   "id, workspace_id, project_id, title, latest_handoff_revision_id, current_handoff_revision_id, currency_code, awarded_amount, match_amount, match_posture, risk_flag, notes, spending_status, obligation_due_at, expenditure_deadline_at, closure_basis, closed_at, closed_by, closure_note, closure_released_amount, obligated_on, reopened_at, reopened_by, reopen_reason, created_at, updated_at";
+
+/** The project milestone that mirrors an award's obligation deadline: one per award, enforced by the database. */
+export function obligationMilestoneRow(input: {
+  projectId: string;
+  awardId: string;
+  awardTitle: string;
+  targetDate: string | null;
+  obligatedOn: string | null;
+  userId: string;
+}) {
+  return {
+    project_id: input.projectId,
+    funding_award_id: input.awardId,
+    title: `Obligation: ${input.awardTitle}`,
+    summary: "Auto-generated from funding award obligation deadline.",
+    milestone_type: "obligation",
+    phase_code: "programming",
+    // An award already obligated has met this deadline.
+    status: input.obligatedOn ? "complete" : "scheduled",
+    target_date: input.targetDate,
+    ...(input.obligatedOn ? { actual_date: input.obligatedOn } : {}),
+    created_by: input.userId,
+  };
+}
 
 export type FundingAwardAuditLogger = {
   info: (event: string, context?: Record<string, unknown>) => void;

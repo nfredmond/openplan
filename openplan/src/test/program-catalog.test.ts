@@ -126,20 +126,30 @@ describe("the program readiness card", () => {
 // The programs list and a cycle's page both total through this, so one call set gives one figure.
 describe("likely dollars across pursued calls", () => {
   const call = (amount: number | null, change: Partial<Parameters<typeof summarizePursuedDollars>[0][number]> = {}) => ({
-    decision_state: "pursue", opportunity_status: "open", expected_award_amount: amount, has_source_backed_issuance: false, ...change,
+    id: "call", decision_state: "pursue", opportunity_status: "open", expected_award_amount: amount, has_source_backed_issuance: false, ...change,
   });
 
   it("leaves out a pursued call that already has an award notice on file", () => {
-    expect(summarizePursuedDollars([call(200000), call(300000, { has_source_backed_issuance: true })])).toEqual({
-      amount: 200000, note: "For calls you are pursuing.",
+    expect(summarizePursuedDollars([call(200000), call(300000, { has_source_backed_issuance: true })], [])).toEqual({
+      amount: 200000, note: "For pursued calls with no award yet.",
     });
     // A harmless difference stays counted: no notice, whatever the status says about opening.
-    expect(summarizePursuedDollars([call(200000), call(300000, { opportunity_status: "upcoming" })]).amount).toBe(500000);
+    expect(summarizePursuedDollars([call(200000), call(300000, { opportunity_status: "upcoming" })], []).amount).toBe(500000);
+  });
+
+  it("leaves out a pursued call that a recorded award names", () => {
+    const calls = [call(200000), call(null, { id: "awarded" })];
+    expect(summarizePursuedDollars(calls, [{ funding_opportunity_id: "awarded" }])).toEqual({
+      amount: 200000, note: "For pursued calls with no award yet.",
+    });
+    expect(summarizePursuedDollars(calls, [{ funding_opportunity_id: "another" }]).note).toBe(
+      "1 of 2 pursued calls with no award yet have an amount."
+    );
   });
 
   it("does not count a call with only a notice as a pursued call missing its amount", () => {
-    expect(summarizePursuedDollars([call(null, { has_source_backed_issuance: true })])).toEqual({
-      amount: 0, note: "No calls are being pursued.",
+    expect(summarizePursuedDollars([call(null, { has_source_backed_issuance: true })], [])).toEqual({
+      amount: 0, note: "No pursued calls without an award.",
     });
   });
 });

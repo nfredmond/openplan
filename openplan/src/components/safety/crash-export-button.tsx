@@ -208,7 +208,7 @@ export function CrashExportButton({
     }
   }
 
-  const unavailable = disabledReason ?? (bbox ? null : "Set a study area first.");
+  const unavailable = disabledReason ?? (bbox ? null : "Choose a study area and retrieve crashes first.");
 
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -235,7 +235,7 @@ export function CrashExportButton({
         {unavailable ??
           (liveFeatures
             ? "Exports the collisions on screen from this live read. The file states your filters and says the records were never saved into this workspace."
-            : "Exports every collision matching your filters in this extent, not just the ones drawn. The file states your filters, its source, and what it does not cover.")}
+            : "Exports every collision matching your filters in this area, not just the ones drawn. The file states your filters, its source, and what it does not cover.")}
       </p>
     </div>
   );

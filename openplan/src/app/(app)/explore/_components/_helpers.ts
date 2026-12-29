@@ -2,10 +2,12 @@ import type { ExpressionSpecification, LngLatBoundsLike } from "mapbox-gl";
 import { screeningScorePaint } from "@/lib/cartographic/screening-score-ramp";
 import { tractMeasurePaint } from "@/lib/cartographic/tract-measure-classes";
 import {
-  titleizeMapViewValue,
   type CrashSeverityFilter,
   type CrashUserFilter,
 } from "@/lib/analysis/map-view-state";
+import { titleize } from "@/lib/ui/value-label";
+
+export { titleize };
 import type { StatusTone } from "@/lib/ui/status";
 import type { AnalysisContextResponse, CorridorGeometry, Position } from "./_types";
 import { formatMoney } from "@/lib/money/format";
@@ -46,10 +48,6 @@ export function getBoundsFromGeometry(geometry: CorridorGeometry): LngLatBoundsL
 export function formatRunTimestamp(value: string): string {
   const parsed = new Date(value);
   return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString("en-US");
-}
-
-export function titleize(value: string | null | undefined): string {
-  return titleizeMapViewValue(value);
 }
 
 export function formatSourceToken(value: string | undefined): string {

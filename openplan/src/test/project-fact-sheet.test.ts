@@ -137,8 +137,7 @@ describe("buildProjectFactSheet", () => {
 
     expect(title).toBe("Main Street safety project fact sheet");
     expect(count(html, "<h2>Estimated cost</h2>")).toBe(1);
-    // The money formatter joins the currency code to the figure with a no-break space.
-    expect(html).toContain('<p class="amount">USD\u00a01,250,000.00</p>');
+    expect(html).toContain('<p class="amount">$1,250,000</p>');
     expect(html).toContain("Planning-level estimate. Price year 2025. Source: 2025 capital program.");
     expect(count(html, "<h2>Coming up</h2>")).toBe(1);
     expect(html).toContain("<li><strong>January 15, 2027:</strong> Draft concept plan</li>");
@@ -154,10 +153,20 @@ describe("buildProjectFactSheet", () => {
     expect(count(html, '<section class="summary">')).toBe(1);
     expect(html).toContain("<p>Add two signalized crossings near the school.</p>");
     expect(html).not.toContain("Not yet recorded");
-    // 21:40 UTC is 13:40 on the workspace's clock, and the zone is named.
-    expect(html).toContain(
-      "From the OpenPlan project record, generated December 24, 2026 at 13:40 (America/Los_Angeles)."
-    );
+    // A handout carries the day alone, on the workspace's calendar.
+    expect(html).toContain("From the OpenPlan project record, December 24, 2026.</p>");
+  });
+
+  it("writes cents only when the estimate has them, and keeps the code of another currency", () => {
+    const amount = (estimated_cost_amount: string, estimated_cost_currency: string) =>
+      /<p class="amount">([^<]*)<\/p>/.exec(
+        buildProjectFactSheet({ ...fullInput, project: { ...fullInput.project, estimated_cost_amount, estimated_cost_currency } }).html
+      )?.[1];
+
+    expect(amount("1840000", "USD")).toBe("$1,840,000");
+    expect(amount("1840000.50", "USD")).toBe("$1,840,000.50");
+    // "$" alone would not say whose dollars. The formatter joins the code with a no-break space.
+    expect(amount("1840000.00", "CAD")).toBe("CAD\u00a01,840,000");
   });
 
   it("says the price year is missing instead of leaving the amount undated", () => {
@@ -290,10 +299,14 @@ describe("buildProjectFactSheet", () => {
     expect(html).not.toContain("Invalid recorded estimate");
   });
 
-  it("names UTC when the workspace calendar could not be read", () => {
-    const { html } = buildProjectFactSheet({ ...bareInput, calendar: null });
+  it("names UTC, and no setting, when the workspace has no zone or its calendar could not be read", () => {
+    // 03:00 UTC on December 25 is the evening of the 24th across the Americas.
+    for (const calendar of [null, { timeZone: "UTC", source: "utc_fallback" as const }]) {
+      const { html } = buildProjectFactSheet({ ...bareInput, generatedAt: "2026-12-25T03:00:00.000Z", calendar });
 
-    expect(html).toContain("generated December 24, 2026 at 21:40 (UTC, workspace calendar unavailable).");
+      expect(html).toContain("From the OpenPlan project record, December 25, 2026 (UTC).</p>");
+      expect(html).not.toMatch(/time zone|calendar unavailable/);
+    }
   });
 
   it("treats every recorded word as text", () => {
@@ -521,7 +534,7 @@ describe("GET /api/projects/[projectId]/fact-sheet", () => {
     const response = await GET(request("?format=html"), params);
 
     expect(fake.calls.project_deliverables).toContainEqual(["gte", "due_date", "2026-12-24"]);
-    expect(await response.text()).toContain("generated December 24, 2026 at 19:00 (America/Los_Angeles).");
+    expect(await response.text()).toContain("From the OpenPlan project record, December 24, 2026.</p>");
   });
 
   it("lists milestones and deliverables together, soonest first, and leaves out an obligation its award has met", async () => {

@@ -18,6 +18,8 @@ let frozen: Record<string, unknown>;
 let snapshot: Record<string, unknown>;
 let metadata: Record<string, unknown>;
 let rows: Record<string, Record<string, unknown> | null>;
+const priorId = "23000000-0000-4000-8000-000000000006";
+let prior: typeof rows;
 let errors: Record<string, { message: string } | null>;
 let queries: Array<{ table: string; projection?: string; filters: Array<[string, unknown]> }>;
 const action = () => (snapshot.actions as Array<Record<string, unknown>>)[0];
@@ -42,14 +44,19 @@ beforeEach(() => {
     land_use_plan_implementation_reports: { id: otherId, workspace_id: workspaceId, plan_id: planId, adopted_version_id: versionId, reporting_period_start: "2026-01-01", reporting_period_end: "2026-09-30", summary: metadata.summary, content_hash: "", report_id: reportId },
     land_use_plan_versions: { id: versionId, workspace_id: workspaceId, plan_id: planId, version_number: 2, state: "adopted", content_hash: hashFrozenRecord(frozen), frozen_snapshot: frozen },
   };
-  anchor(); errors = {}; queries = [];
+  anchor(); errors = {}; queries = []; prior = {};
   mocks.create.mockResolvedValue({ from(table: string) {
     const query: (typeof queries)[number] = { table, filters: [] }; queries.push(query);
     const chain = {
       select(value: string) { query.projection = value; return chain; },
       eq(key: string, value: unknown) { query.filters.push([key, value]); return chain; },
       order() { return chain; }, limit() { return chain; },
-      async maybeSingle() { return { data: rows[table] ?? null, error: errors[table] ?? null }; },
+      async maybeSingle() {
+        const earlier = query.filters.some(([key, id]) => (key === "report_id" && id === priorId)
+          || (key === "id" && (id === priorId || id === prior.land_use_plan_versions?.id && id !== versionId)));
+        const row = (earlier ? prior : rows)[table];
+        return { data: row ?? null, error: errors[table] ?? null };
+      },
     }; return chain;
   } });
 });
@@ -132,6 +139,157 @@ describe("implementation report retains verified history", () => {
   });
 });
 
+
+describe("annual implementation comparison", () => {
+  const compare = async (compareActions: string | string[] = priorId) => render(await LandUsePlanReportPage({ report, compareActions }));
+  const priorSnapshot = () => (prior.report_artifacts!.metadata_json as typeof metadata).snapshot as typeof snapshot;
+  function anchorEarlier() {
+    const meta = prior.report_artifacts!.metadata_json as typeof metadata;
+    const register = prior.land_use_plan_implementation_reports!;
+    register.content_hash = meta.contentHash = createHash("sha256").update(JSON.stringify(meta.snapshot)).digest("hex");
+    register.action_status_snapshot = structuredClone(priorSnapshot().actions);
+  }
+  const id = (n: number) => "24000000-0000-4000-8000-" + String(n).padStart(12, "0");
+  const period = (start: string, end: string, register = native(), saved = snapshot) => {
+    saved.reportingPeriodStart = register.reporting_period_start = start;
+    saved.reportingPeriodEnd = register.reporting_period_end = end;
+  };
+  // Adoption freezes everything about an action except its status and evidence link.
+  beforeEach(() => {
+    rows.workspaces = { time_zone: "America/Denver", home_country_code: "US" };
+    const a = { ...action(), status: "in_progress", evidence_document_id: id(31) };
+    const [replace, add, remove, same] = [{ ...a, id: id(2), title: "Replace the evidence" },
+      { ...a, id: id(3), title: "Add the evidence", evidence_document_id: null },
+      { ...a, id: id(4), title: "Remove the evidence" }, { ...a, id: id(5), title: "Unchanged action" }];
+    snapshot.actions = [a, replace, add, remove, same];
+    period("2025-01-01", "2025-12-31");
+    // The evening of March 4 in the workspace, already March 5 in UTC.
+    rows.report_artifacts!.generated_at = "2026-03-05T02:30:00+00:00";
+    anchor();
+    prior = structuredClone(rows);
+    prior.reports = { ...report, id: priorId };
+    prior.land_use_plan_implementation_reports!.report_id = priorId;
+    period("2026-01-01", "2026-09-30");
+    rows.report_artifacts!.generated_at = "2027-02-02T18:15:00+00:00";
+    snapshot.actions = [{ ...same, updated_at: "2026-09-30T00:00:00Z" }, { ...remove, evidence_document_id: null },
+      { ...add, evidence_document_id: id(33) }, { ...replace, evidence_document_id: id(32) }, { ...a, status: "deferred" }];
+    anchor();
+  });
+
+  it("names both reports and shows status and evidence link changes from the saved lists alone", async () => {
+    const first = await compare();
+    const output = first.container.textContent!;
+    expect(screen.getByText(/^Earlier report ·/)).toHaveTextContent("Earlier report · 2025-01-01 through 2025-12-31, statuses as of March 4, 2026 at 19:30 (America/Denver)");
+    expect(screen.getByText(/^Later report ·/)).toHaveTextContent("Later report · 2026-01-01 through 2026-09-30, statuses as of February 2, 2027 at 11:15 (America/Denver)");
+    expect(screen.getByRole("link", { name: "2025-01-01 through 2025-12-31" })).toHaveAttribute("href", `/reports/${priorId}`);
+    expect(screen.getByRole("link", { name: "2026-01-01 through 2026-09-30" })).toHaveAttribute("href", `/reports/${reportId}`);
+    expect(screen.getAllByRole("article").map(row => row.textContent)).toEqual(["Remove the evidenceEvidence link removed",
+      "Add the evidenceEvidence link added", "Replace the evidenceEvidence link replaced",
+      "SYNTHETIC saved actionStatus changed from in progress to deferred"]);
+    expect(output).not.toMatch(/Unchanged action|Only in|does not establish|Due date|Responsible party/);
+    for (const document of [31, 32, 33]) expect(output).not.toContain(id(document));
+    expect(screen.getByRole("button", { name: "Print" })).toBeVisible();
+    expect(screen.getByText("Earlier report ID " + priorId)).toBeVisible();
+    expect(screen.getByText("Later report ID " + reportId)).toBeVisible();
+    expect(queries.find(q => q.table === "reports")).toEqual({ table: "reports",
+      projection: "id, workspace_id, land_use_plan_id, report_type", filters: [["id", priorId], ["workspace_id", workspaceId],
+        ["land_use_plan_id", planId], ["report_type", report.report_type]] });
+    expect(queries.filter(q => q.table === "report_artifacts").every(q => q.projection === "id, generated_at, metadata_json")).toBe(true);
+    expect(queries.filter(q => q.table === "report_artifacts").map(q => q.filters)).toEqual([[["report_id", reportId]], [["report_id", priorId]]]);
+    expect(queries.find(q => q.table === "workspaces")!.filters).toEqual([["id", workspaceId]]);
+    first.unmount();
+    rows.land_use_plans!.title = "Changed live title";
+    rows.land_use_plan_implementation_actions = { title: "Edited live action" };
+    expect((await compare()).container.textContent).toEqual(output);
+    expect(queries.some(q => q.table === "land_use_plan_implementation_actions" || q.table === "kb_documents")).toBe(false);
+  });
+
+  it("tells two reports for one period apart and reads changes in the order the reports were issued", async () => {
+    period("2026-01-01", "2026-09-30", prior.land_use_plan_implementation_reports!, priorSnapshot());
+    anchorEarlier();
+    const samePeriod = await compare();
+    expect(screen.getByText(/^Earlier report ·/)).toHaveTextContent("2026-01-01 through 2026-09-30, statuses as of March 4, 2026 at 19:30 (America/Denver)");
+    expect(screen.getByText(/^Later report ·/)).toHaveTextContent("2026-01-01 through 2026-09-30, statuses as of February 2, 2027 at 11:15 (America/Denver)");
+    expect(screen.getByText("Status changed from in progress to deferred")).toBeVisible();
+    samePeriod.unmount();
+    // Opened from the report issued first: the direction of each change stays true.
+    prior.report_artifacts!.generated_at = "2027-03-01T09:00:00+00:00";
+    rows.workspaces = null;
+    await compare();
+    expect(screen.getByText("Status changed from deferred to in progress")).toBeVisible();
+    expect(screen.getByText("Earlier report ID " + reportId)).toBeVisible();
+    expect(screen.getByText(/^Later report ·/)).toHaveTextContent("statuses as of March 1, 2027 at 09:00 (UTC, workspace calendar unavailable)");
+  });
+
+  it("ignores update times and row order alone, even beyond 1,000 actions", async () => {
+    const actions = Array.from({ length: 1002 }, (_, index) => ({ ...action(), id: id(index) }));
+    priorSnapshot().actions = actions;
+    anchorEarlier();
+    snapshot.actions = actions.map(row => ({ ...row, updated_at: "2026-09-30T00:00:00Z" })).reverse();
+    anchor();
+    const unchanged = await compare();
+    expect(screen.getByText("No status or evidence link changes between these reports.")).toBeVisible();
+    unchanged.unmount();
+    action().status = "completed";
+    anchor();
+    await compare();
+    expect(screen.getByRole("article")).toHaveTextContent("Unchanged actionStatus changed from in progress to completed");
+  });
+
+  it.each(["an action only in the later report", "an action only in the earlier report", "one action in place of another"])(
+    "withholds the comparison when the lists differ by %s", async cause => {
+      const later = snapshot.actions as Array<Record<string, unknown>>;
+      if (cause === "an action only in the later report") { priorSnapshot().actions = (priorSnapshot().actions as unknown[]).slice(1); anchorEarlier(); }
+      if (cause === "an action only in the earlier report") { snapshot.actions = later.slice(1); anchor(); }
+      if (cause === "one action in place of another") { later[0] = { ...later[0], id: id(9) }; anchor(); }
+      const view = await compare();
+      expect(screen.getByRole("alert")).toHaveTextContent("The action lists in these reports do not match, so one may be incomplete. OpenPlan did not compare them.");
+      expect(view.container.textContent).not.toMatch(/Only in|No status|Replace the evidence|SYNTHETIC saved action/);
+      expect(screen.queryByRole("button", { name: "Print" })).toBeNull();
+    });
+
+  it("requires separate review of a different adopted version", async () => {
+    const amended = prior.land_use_plan_versions!;
+    const body = amended.frozen_snapshot as typeof frozen;
+    body.version = { id: id(20), versionNumber: 1 };
+    amended.version_number = 1;
+    amended.id = prior.land_use_plan_implementation_reports!.adopted_version_id = priorSnapshot().adoptedVersionId = id(20);
+    amended.content_hash = priorSnapshot().adoptedVersionContentHash = hashFrozenRecord(body);
+    anchorEarlier();
+    await compare();
+    expect(screen.getByRole("alert")).toHaveTextContent("These reports are for different adopted versions. Review each version separately.");
+    expect(screen.queryByText("Replace the evidence")).toBeNull();
+  });
+
+  const notFound = "One report was not found in this plan. Choose two of this plan's reports.";
+  const reload = "OpenPlan could not load the reports. Reload and try again.";
+  const unverified = "OpenPlan could not verify one report. Reload to try again, or choose another report.";
+  const mismatch = "The action lists in these reports do not match";
+  it.each([["other workspace", notFound], ["other plan", notFound], ["missing report", notFound], ["repeated parameter", notFound],
+    ["invalid id", notFound], ["failed read", reload], ["failed artifact", reload], ["altered earlier report", unverified],
+    ["altered current report", unverified], ["duplicate action", mismatch], ["same report", "Choose two different reports."],
+  ])("withholds both sides for %s and says what to do", async (cause, message) => {
+    if (cause === "other workspace") prior.reports!.workspace_id = id(40);
+    if (cause === "other plan") prior.reports!.land_use_plan_id = id(41);
+    if (cause === "missing report") prior.reports = null;
+    if (cause === "failed artifact") errors.report_artifacts = { message: "PRIVATE" };
+    if (cause === "altered current report") native().action_status_snapshot = [];
+    if (cause === "failed read") errors.reports = { message: "PRIVATE" };
+    if (cause === "altered earlier report") priorSnapshot().actions = [];
+    if (cause === "duplicate action") { snapshot.actions = [action(), action()]; anchor(); }
+    const view = await compare(cause === "same report" ? reportId : cause === "repeated parameter" ? [priorId, priorId] : cause === "invalid id" ? "bad" : priorId);
+    expect(screen.getByRole("alert")).toHaveTextContent(message);
+    expect(view.container.textContent).not.toMatch(/PRIVATE|Replace the evidence|SYNTHETIC saved action/);
+    // Only a report that failed its own check is named, so the planner knows which one to replace.
+    const named = screen.queryByRole("link", { name: "Open the report that could not be verified" });
+    if (message === unverified) expect(named).toHaveAttribute("href", `/reports/${cause === "altered earlier report" ? priorId : reportId}`);
+    else expect(named).toBeNull();
+    if (["other workspace", "other plan", "missing report", "failed read"].includes(cause)) {
+      expect(queries.filter(q => q.table === "report_artifacts").map(q => q.filters)).toEqual([[["report_id", reportId]]]);
+    }
+    expect(screen.queryByRole("button", { name: "Print" })).toBeNull();
+  });
+});
 
 describe("atomic implementation report snapshot bytes", () => {
   let retained: Record<string, unknown> | null;

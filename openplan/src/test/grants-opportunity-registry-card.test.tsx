@@ -101,7 +101,7 @@ describe("GrantsOpportunityRegistryCard", () => {
       "data-opportunity-id",
       "op-1"
     );
-    expect(screen.queryByText("Selected workspace priority")).not.toBeInTheDocument();
+    expect(screen.queryByText("Selected")).not.toBeInTheDocument();
     expect(screen.queryByText("Modeling-backed")).not.toBeInTheDocument();
   });
 
@@ -243,10 +243,10 @@ describe("GrantsOpportunityRegistryCard", () => {
     );
     const { rerender } = render(card(null));
     expect(screen.queryByText("Edit details")).not.toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Save award conditions" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Award conditions" })).not.toBeInTheDocument();
     rerender(card([]));
     expect(screen.getByText("Edit details")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Save award conditions" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Award conditions" })).toBeInTheDocument();
   });
 
   it("points the decision at the award form, the project link step, or nowhere", () => {
@@ -280,7 +280,7 @@ describe("GrantsOpportunityRegistryCard", () => {
       />
     );
 
-    expect(screen.getByText("Selected workspace priority")).toBeInTheDocument();
+    expect(screen.getByText("Selected")).toBeInTheDocument();
     expect(container.querySelector(".ring-2")).not.toBeNull();
   });
 
@@ -294,8 +294,25 @@ describe("GrantsOpportunityRegistryCard", () => {
       />
     );
 
-    expect(screen.queryByText("Selected workspace priority")).not.toBeInTheDocument();
+    expect(screen.queryByText("Selected")).not.toBeInTheDocument();
     expect(container.querySelector(".ring-2")).toBeNull();
+  });
+
+  it("shows Awarded once when the status and the decision both say it, and keeps two different chips", () => {
+    const chips = (decision_state: string) => {
+      const { container, unmount } = render(
+        <GrantsOpportunityRegistryCard
+          opportunity={{ ...baseOpportunity, opportunity_status: "awarded", decision_state } as Opportunity}
+          activeFocusedOpportunityId={null}
+          projectGrantModelingEvidence={null}
+        />
+      );
+      const labels = [...container.querySelectorAll(".module-record-kicker > *")].map((chip) => chip.textContent);
+      unmount();
+      return labels;
+    };
+    expect(chips("awarded")).toEqual(["Grant application", "Awarded"]);
+    expect(chips("pursue")).toEqual(["Grant application", "Awarded", "Pursue"]);
   });
 
   it("renders project-link and program-link when present", () => {
