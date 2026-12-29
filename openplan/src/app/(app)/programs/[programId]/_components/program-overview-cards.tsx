@@ -7,7 +7,7 @@ import {
   type ProgramReadinessSummary,
   type ProgramWorkflowSummary,
 } from "@/lib/programs/catalog";
-import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { formatShortMoment, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 /**
  * The two cards on the program record's Overview tab. They live here only to
@@ -97,12 +97,18 @@ export function ProgramReadinessCard({
   );
 }
 
-/** Cycle identity and timing, straight from the program row. */
+/**
+ * Cycle identity and timing, straight from the program row. The dates are on
+ * the workspace's clock with the zone named, as the form that takes them says.
+ * Printed on the server's, a deadline saved for 5 p.m. read as midnight the
+ * next day.
+ */
 export function ProgramCycleMetadataCard({
   program,
   linkedProjectCount,
-  workspaceCalendar,
+  calendar,
 }: {
+  calendar: WorkspaceCalendar;
   program: {
     funding_classification: string | null;
     sponsor_agency: string | null;
@@ -116,8 +122,6 @@ export function ProgramCycleMetadataCard({
     updated_at: string | null;
   };
   linkedProjectCount: number;
-  /** Null when the workspace calendar could not be read. Times then say UTC. */
-  workspaceCalendar: WorkspaceCalendar | null;
 }) {
   return (
     <article className="module-section-surface">
@@ -159,17 +163,17 @@ export function ProgramCycleMetadataCard({
         </div>
         <div className="rounded-[0.5rem] border border-border/70 bg-background/80 px-4 py-3">
           <p className="text-label font-semibold text-muted-foreground">Nomination due</p>
-          <p className="mt-1 text-sm font-semibold text-foreground">{program.nomination_due_at ? formatWorkspaceRecordTime(program.nomination_due_at, workspaceCalendar) : "Not set"}</p>
+          <p className="mt-1 text-sm font-semibold text-foreground">{formatShortMoment(program.nomination_due_at, calendar.timeZone) ?? "Not set"}</p>
         </div>
         <div className="rounded-[0.5rem] border border-border/70 bg-background/80 px-4 py-3">
           <p className="text-label font-semibold text-muted-foreground">Adoption target</p>
-          <p className="mt-1 text-sm font-semibold text-foreground">{program.adoption_target_at ? formatWorkspaceRecordTime(program.adoption_target_at, workspaceCalendar) : "Not set"}</p>
+          <p className="mt-1 text-sm font-semibold text-foreground">{formatShortMoment(program.adoption_target_at, calendar.timeZone) ?? "Not set"}</p>
         </div>
       </div>
 
       <div className="module-inline-list mt-5">
-        <span className="module-inline-item">Created {formatWorkspaceRecordTime(program.created_at, workspaceCalendar)}</span>
-        <span className="module-inline-item">Updated {formatWorkspaceRecordTime(program.updated_at, workspaceCalendar)}</span>
+        <span className="module-inline-item">Created {formatShortMoment(program.created_at, calendar.timeZone) ?? "Unknown"}</span>
+        <span className="module-inline-item">Updated {formatShortMoment(program.updated_at, calendar.timeZone) ?? "Unknown"}</span>
       </div>
     </article>
   );

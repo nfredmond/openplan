@@ -54,11 +54,11 @@ vi.mock("@/lib/supabase/server", () => ({
 import { PATCH } from "@/app/api/workspaces/name/route";
 import { WorkspaceNameField } from "@/components/workspaces/workspace-name-field";
 
-function patch(body: unknown) {
+function patch(body: unknown, headers: Record<string, string> = {}) {
   return PATCH(
     new NextRequest("http://localhost/api/workspaces/name", {
       method: "PATCH",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...headers },
       body: JSON.stringify(body),
     }),
   );
@@ -76,6 +76,15 @@ beforeEach(() => {
 });
 
 describe("PATCH /api/workspaces/name", () => {
+  it("refuses a request marked as coming from the Planner Agent, even from an owner", async () => {
+    const response = await patch(
+      { workspaceId: A, name: "Agency" },
+      { "x-openplan-assistant-execution-source": "planner_agent_quick_link" },
+    );
+    expect(response.status).toBe(403);
+    expect(workspaces[0].name).toBe("Agncy");
+  });
+
   it.each(["owner", "admin"])("lets an %s change the name and nothing else", async (role) => {
     members[0].role = role;
     const response = await patch({ workspaceId: A, name: "  Agency  " });

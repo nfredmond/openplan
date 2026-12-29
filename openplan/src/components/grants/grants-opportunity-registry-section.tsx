@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import type { WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import Link from "next/link";
 import { CalendarClock, Sparkles } from "lucide-react";
 import { EmptyState } from "@/components/ui/state-block";
@@ -45,7 +46,7 @@ export function GrantsOpportunityRegistrySection({
   focusedOpportunityNarrativeDraft = null,
   focusedDraftUnavailable = false,
   projectLinkOptions = null,
-  timeZone,
+  calendar,
   recordedAwardOpportunityIds,
 }: {
   filteredOpportunities: NormalizedOpportunity[];
@@ -65,7 +66,8 @@ export function GrantsOpportunityRegistrySection({
   focusedDraftUnavailable?: boolean;
   /** Workspace projects for the link control; null when the caller may not write grants. */
   projectLinkOptions?: Array<{ id: string; name: string }> | null;
-  timeZone?: string;
+  /** The workspace's calendar. Dates and times are shown and edited on its clock. */
+  calendar?: WorkspaceCalendar | null;
   /** Opportunities that already have an award record. */
   recordedAwardOpportunityIds?: ReadonlySet<string>;
 }) {
@@ -209,7 +211,7 @@ export function GrantsOpportunityRegistrySection({
                 opportunity.id === activeFocusedOpportunityId ? focusedOpportunityNarrativeDraft : null
               }
               projectLinkOptions={projectLinkOptions}
-              timeZone={timeZone}
+              calendar={calendar}
               awardRecorded={recordedAwardOpportunityIds?.has(opportunity.id) ?? false}
             />
           ))}

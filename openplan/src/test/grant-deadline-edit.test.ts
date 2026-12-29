@@ -1,34 +1,12 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { browserDeadlineTimeZone, grantDeadlineDraft, grantDeadlinePatch } from "@/lib/grants/deadline-edit";
+import { describe, expect, it } from "vitest";
+import { grantDeadlineDraft, grantDeadlinePatch } from "@/lib/grants/deadline-edit";
 
 const recorded = {
   closesAt: "2026-10-19T18:23:45.123456+00:00",
   decisionDueAt: "2026-10-20T09:15:32.654321-04:00",
 };
 
-afterEach(() => vi.restoreAllMocks());
-
 describe("deliberate recorded deadline edits", () => {
-  it("reads the browser's declared zone rather than a machine or jurisdiction default", () => {
-    const options = Intl.DateTimeFormat("en-US", { timeZone: "UTC" }).resolvedOptions();
-    vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions")
-      .mockReturnValueOnce({ ...options, timeZone: "Pacific/Chatham" });
-    expect(browserDeadlineTimeZone()).toBe("Pacific/Chatham");
-  });
-
-  it.each(["", "Invalid/Zone"])("keeps an unavailable browser zone explicit (%s)", (timeZone) => {
-    const options = Intl.DateTimeFormat("en-US", { timeZone: "UTC" }).resolvedOptions();
-    vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions").mockReturnValueOnce({ ...options, timeZone });
-    expect(browserDeadlineTimeZone()).toBeNull();
-  });
-
-  it("keeps a failed browser zone read explicit", () => {
-    vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions").mockImplementationOnce(() => {
-      throw new Error("Synthetic zone read failure");
-    });
-    expect(browserDeadlineTimeZone()).toBeNull();
-  });
-
   it("displays offsets in the specified zone and omits both untouched microsecond values", () => {
     const draft = grantDeadlineDraft(recorded, "America/Los_Angeles");
     expect(draft).toEqual({ closesAt: "2026-10-19T11:23", decisionDueAt: "2026-10-20T06:15" });

@@ -54,13 +54,10 @@ export async function restoreLinkSet(options: {
   ownerId: string;
   createdBy: string;
   links: ReadonlyArray<StoredLinkSnapshot>;
-  /** Touch only these kinds of link. Leave out to cover every kind. */
-  linkTypes?: ReadonlyArray<string>;
 }): Promise<RestoreLinkSetResult> {
-  const { supabase, table, ownerColumn, ownerId, createdBy, links, linkTypes } = options;
+  const { supabase, table, ownerColumn, ownerId, createdBy, links } = options;
 
-  const removal = supabase.from(table).delete().eq(ownerColumn, ownerId);
-  const { error: deleteError } = await (linkTypes ? removal.in("link_type", [...linkTypes]) : removal);
+  const { error: deleteError } = await supabase.from(table).delete().eq(ownerColumn, ownerId);
   if (deleteError) {
     return {
       ok: false,
@@ -93,15 +90,13 @@ export async function replaceLinkSet(options: {
   ownerId: string;
   createdBy: string;
   nextLinks: ReadonlyArray<StoredLinkSnapshot>;
-  /** Replace only these kinds of link, and leave the rest as stored. */
-  linkTypes?: ReadonlyArray<string>;
 }): Promise<ReplaceLinkSetResult> {
-  const { supabase, table, ownerColumn, ownerId, createdBy, nextLinks, linkTypes } = options;
+  const { supabase, table, ownerColumn, ownerId, createdBy, nextLinks } = options;
 
-  const current = supabase.from(table).select("link_type, linked_id, label").eq(ownerColumn, ownerId);
-  const { data: existingLinks, error: snapshotError } = await (linkTypes
-    ? current.in("link_type", [...linkTypes])
-    : current);
+  const { data: existingLinks, error: snapshotError } = await supabase
+    .from(table)
+    .select("link_type, linked_id, label")
+    .eq(ownerColumn, ownerId);
 
   if (snapshotError) {
     return {
@@ -114,8 +109,7 @@ export async function replaceLinkSet(options: {
 
   const previousLinks = (existingLinks ?? []) as StoredLinkSnapshot[];
 
-  const removal = supabase.from(table).delete().eq(ownerColumn, ownerId);
-  const { error: deleteError } = await (linkTypes ? removal.in("link_type", [...linkTypes]) : removal);
+  const { error: deleteError } = await supabase.from(table).delete().eq(ownerColumn, ownerId);
   if (deleteError) {
     return {
       ok: false,
@@ -141,7 +135,6 @@ export async function replaceLinkSet(options: {
       ownerId,
       createdBy,
       links: previousLinks,
-      linkTypes,
     });
 
     return {

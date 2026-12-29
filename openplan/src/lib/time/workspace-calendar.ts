@@ -215,6 +215,19 @@ export function instantFromWallClock(wallClock: string | null | undefined, timeZ
 }
 
 /**
+ * What a form's `datetime-local` field holds, on a zone's clock: the instant,
+ * or null for an empty field. Text that is not a real date and time throws,
+ * naming the field, so a form refuses it. Read loosely, a year typed with five
+ * digits saved the record with no date and said nothing.
+ */
+export function typedInstant(value: string, timeZone: string, field: string): string | null {
+  if (!value.trim()) return null;
+  const instant = instantFromWallClock(value, timeZone);
+  if (!instant) throw new Error(`Enter a date and time for ${field}.`);
+  return instant;
+}
+
+/**
  * How a date or time input names its zone: the zone itself, or UTC said out
  * loud when the workspace has none.
  */

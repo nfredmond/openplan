@@ -16,8 +16,12 @@ const CAMPAIGN_ID = "77777777-7777-4777-8777-777777777777";
 const programMaybeSingleMock = vi.fn();
 const programEqMock = vi.fn(() => ({ maybeSingle: programMaybeSingleMock }));
 const programSelectMock = vi.fn(() => ({ eq: programEqMock }));
-const programUpdateEqMock = vi.fn().mockResolvedValue({ error: null });
-const programUpdateMock = vi.fn(() => ({ eq: programUpdateEqMock }));
+const programUpdateResultMock = vi.fn().mockResolvedValue({ data: { id: PROGRAM_ID }, error: null });
+const programUpdateChain = {
+  eq: vi.fn(() => programUpdateChain),
+  select: vi.fn(() => ({ maybeSingle: programUpdateResultMock })),
+};
+const programUpdateMock = vi.fn(() => programUpdateChain);
 
 const membershipMaybeSingleMock = vi.fn();
 const membershipEqUserMock = vi.fn(() => ({ maybeSingle: membershipMaybeSingleMock }));
@@ -36,9 +40,8 @@ const projectSelectMock = vi.fn((columns: string) => {
 
 const programLinksEqMock = vi.fn();
 const programLinksSelectMock = vi.fn(() => ({ eq: programLinksEqMock }));
-const programLinksDeleteEqMock = vi.fn().mockResolvedValue({ error: null });
-const programLinksDeleteMock = vi.fn(() => ({ eq: programLinksDeleteEqMock }));
-const programLinksInsertMock = vi.fn().mockResolvedValue({ error: null });
+const programLinksDeleteMock = vi.fn();
+const programLinksUpsertMock = vi.fn(() => ({ select: async () => ({ data: [{ id: "link-2" }], error: null }) }));
 
 const plansOrderMock = vi.fn();
 const plansEqProjectMock = vi.fn(() => ({ order: plansOrderMock }));
@@ -114,7 +117,7 @@ const fromMock = vi.fn((table: string) => {
     return {
       select: programLinksSelectMock,
       delete: programLinksDeleteMock,
-      insert: programLinksInsertMock,
+      upsert: programLinksUpsertMock,
     };
   }
   if (table === "plans") {
@@ -368,7 +371,7 @@ describe("/api/programs/[programId]", () => {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           status: "submitted",
-          links: [{ linkType: "plan", linkedId: PLAN_ID }],
+          addLinks: [{ linkType: "plan", linkedId: PLAN_ID }],
         }),
       }),
       {
@@ -378,18 +381,15 @@ describe("/api/programs/[programId]", () => {
 
     expect(response.status).toBe(200);
     expect(programUpdateMock).toHaveBeenCalled();
-    expect(programLinksDeleteMock).toHaveBeenCalled();
-    expect(programLinksInsertMock).toHaveBeenCalledWith([
-      expect.objectContaining({
-        program_id: PROGRAM_ID,
-        link_type: "plan",
-        linked_id: PLAN_ID,
-      }),
-    ]);
+    expect(programLinksDeleteMock).not.toHaveBeenCalled();
+    expect(programLinksUpsertMock).toHaveBeenCalledWith(
+      [expect.objectContaining({ program_id: PROGRAM_ID, link_type: "plan", linked_id: PLAN_ID })],
+      { onConflict: "program_id,link_type,linked_id", ignoreDuplicates: true }
+    );
   });
 
-  it("PATCH restores prior program links when metadata update fails after link replacement", async () => {
-    programUpdateEqMock.mockResolvedValueOnce({ error: { message: "write failed", code: "23505" } });
+  it("PATCH leaves the program links alone when the metadata update fails", async () => {
+    programUpdateResultMock.mockResolvedValueOnce({ data: null, error: { message: "write failed", code: "23505" } });
 
     const response = await patchProgramDetail(
       new NextRequest(`http://localhost/api/programs/${PROGRAM_ID}`, {
@@ -397,7 +397,7 @@ describe("/api/programs/[programId]", () => {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           status: "submitted",
-          links: [{ linkType: "plan", linkedId: PLAN_ID }],
+          addLinks: [{ linkType: "plan", linkedId: PLAN_ID }],
         }),
       }),
       {
@@ -407,23 +407,9 @@ describe("/api/programs/[programId]", () => {
 
     expect(response.status).toBe(500);
     expect(await response.json()).toMatchObject({
-      error: "Failed to update program. Previous links were restored.",
+      error: "Failed to update program. Nothing was saved.",
     });
-    expect(programLinksDeleteMock).toHaveBeenCalledTimes(2);
-    expect(programLinksInsertMock).toHaveBeenNthCalledWith(1, [
-      expect.objectContaining({
-        program_id: PROGRAM_ID,
-        link_type: "plan",
-        linked_id: PLAN_ID,
-      }),
-    ]);
-    expect(programLinksInsertMock).toHaveBeenNthCalledWith(2, [
-      expect.objectContaining({
-        program_id: PROGRAM_ID,
-        link_type: "report",
-        linked_id: REPORT_ID,
-        label: "Packet",
-      }),
-    ]);
+    expect(programLinksDeleteMock).not.toHaveBeenCalled();
+    expect(programLinksUpsertMock).not.toHaveBeenCalled();
   });
 });

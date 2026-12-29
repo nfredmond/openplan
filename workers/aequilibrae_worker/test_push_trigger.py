@@ -1069,11 +1069,13 @@ def test_volume_geojson_retains_registration_uncertainty():
             (root / "aeq_project").mkdir()
             (root / "aeq_project/project_database.sqlite").touch()
             (root / "run_output").mkdir()
-            (root / "run_output/link_volumes.csv").write_text("link_id,PCE_tot\n1,25\n")
+            (root / "run_output/link_volumes.csv").write_text("link_id,PCE_tot\n1,25.4\n2,0\n3,12\n")
+            # Link 2 carries nothing and link 3 has no shape. The volume download
+            # labels in model-run-manager.tsx promise the map file leaves both out.
+            shapes = {1: '{"type":"LineString","coordinates":[[0,0],[1,1]]}', 2: '{"type":"LineString","coordinates":[[1,1],[2,2]]}', 3: None}
             connection = mock.Mock()
-            connection.execute.return_value.fetchone.return_value = (
-                1, "local", "Synthetic link", '{"type":"LineString","coordinates":[[0,0],[1,1]]}',
-            )
+            connection.execute.side_effect = lambda _sql, params: mock.Mock(
+                fetchone=lambda: (params[0], "local", "Synthetic link", shapes[params[0]]))
             calls = []
             def post(url, **kwargs):
                 calls.append((url, kwargs))
@@ -1087,6 +1089,8 @@ def test_volume_geojson_retains_registration_uncertainty():
                 retained_bytes = (root / "run_output/volumes.geojson").read_bytes()
                 assert payload["content_hash"] == hashlib.sha256(retained_bytes).hexdigest()
                 assert payload["metadata_json"]["features"] == 1
+                mapped = [(f["properties"]["link_id"], f["properties"]["pce_tot"]) for f in main.json.loads(retained_bytes)["features"]]
+                assert mapped == [(1, 25)]
                 return mock.Mock(status_code=200, json=lambda: {**payload, "attempt_id": None})
             original_connect = main.sqlite3.connect
             with mock.patch.dict(main.os.environ, {"OPENPLAN_DEPLOYMENT_ID": "synthetic"}), mock.patch.object(main.sqlite3, "connect", side_effect=lambda path,*a,**k: connection if str(path).endswith("project_database.sqlite") else original_connect(path,*a,**k)), mock.patch.object(main.requests, "post", side_effect=post), mock.patch.object(main.requests, "get", side_effect=lambda *a, **k: mock.Mock(status_code=200, content=(root / "run_output/volumes.geojson").read_bytes())):

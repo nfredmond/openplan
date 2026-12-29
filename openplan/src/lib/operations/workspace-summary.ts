@@ -6,7 +6,9 @@ import { isDeadlinePast } from "@/lib/work/deadlines";
 import {
   describeFundingDeadlines,
   isAwardedFundingOpportunity,
-  isClosingSoonFundingOpportunity,
+  isFundingDecisionDueSoon,
+  isFundingWindowClosingSoon,
+  nearestFundingDeadline,
   isCurrentFundingCall,
   isOverdueFundingDecision,
   isPendingFundingDecision,
@@ -1486,8 +1488,9 @@ export function buildWorkspaceOperationsSummary({
   ).length;
   const openFundingOpportunities = fundingOpportunities.filter((item) => ["open", "upcoming"].includes(item.opportunityStatus ?? "")).length;
   const currentCalls = fundingOpportunities.filter((item) => isCurrentFundingCall(item, now));
-  const closingCalls = currentCalls.filter((item) => isClosingSoonFundingOpportunity(item, now))
-    .sort(compareFundingDecisionTiming);
+  // A closing date is the funder's. A decision date is ours, and is counted apart.
+  const closingCalls = currentCalls.filter((item) => isFundingWindowClosingSoon(item, now));
+  const decisionSoonCalls = currentCalls.filter((item) => isFundingDecisionDueSoon(item, now));
   const closingSoonFundingOpportunities = closingCalls.length;
   const overdueDecisionOpportunities = currentCalls.filter((item) => isOverdueFundingDecision(item, now));
 
@@ -1615,7 +1618,7 @@ export function buildWorkspaceOperationsSummary({
       const project = projects.find((item) => item.id === projectId);
       if (!project) return null;
       const closingSoonCount = opportunities.filter((opportunity) =>
-        isCurrentFundingCall(opportunity, now) && isClosingSoonFundingOpportunity(opportunity, now)
+        isCurrentFundingCall(opportunity, now) && isFundingWindowClosingSoon(opportunity, now)
       ).length;
       const openCount = opportunities.filter((opportunity) => ["open", "upcoming"].includes(opportunity.opportunityStatus ?? "")).length;
       return {
@@ -1976,7 +1979,7 @@ export function buildWorkspaceOperationsSummary({
   const firstComparisonBackedReport = reportRows.find(
     (report) => (report.comparisonAggregate?.comparisonSnapshotCount ?? 0) > 0
   );
-  const firstClosingOpportunity = closingCalls[0];
+  const firstClosingOpportunity = nearestFundingDeadline(currentCalls, (item) => item, now)?.call;
   const firstClosingProgram = firstClosingOpportunity?.programId
     ? programs.find((program) => program.id === firstClosingOpportunity.programId) ?? null
     : null;
@@ -2103,13 +2106,13 @@ export function buildWorkspaceOperationsSummary({
     });
   }
 
-  if (closingSoonFundingOpportunities > 0) {
+  if (closingSoonFundingOpportunities > 0 || decisionSoonCalls.length > 0) {
     queueCandidates.push({
       key: "funding-windows-closing",
       moduleKey: "grants",
       moduleLabel: "Grants",
       title: "Advance near-term funding windows",
-      detail: `${describeFundingDeadlines({ closingSoon: closingSoonFundingOpportunities, decisionOnlySoon: closingCalls.filter((call) => !call.closesAt).length, overdueDecision: 0 })}${firstClosingOpportunity?.title ? ` ${firstClosingOpportunity.title} is the first deadline to reopen.` : ""}${firstClosingProgram?.title ? ` Reopen ${firstClosingProgram.title} first.` : firstClosingProject?.name ? ` Reopen ${firstClosingProject.name} first.` : ""}`,
+      detail: `${describeFundingDeadlines({ closingSoon: closingSoonFundingOpportunities, decisionSoon: decisionSoonCalls.length, overdueDecision: 0 })}${firstClosingOpportunity?.title ? ` ${firstClosingOpportunity.title} is the first deadline to reopen.` : ""}${firstClosingProgram?.title ? ` Reopen ${firstClosingProgram.title} first.` : firstClosingProject?.name ? ` Reopen ${firstClosingProject.name} first.` : ""}`,
       href: firstClosingOpportunity?.programId
         ? `/programs/${firstClosingOpportunity.programId}#program-funding-opportunities`
         : firstClosingOpportunity?.projectId
