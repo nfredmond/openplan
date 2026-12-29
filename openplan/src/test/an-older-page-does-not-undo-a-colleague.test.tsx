@@ -542,3 +542,24 @@ describe("a save from an older page names only what was changed", () => {
     await waitFor(() => expect(writes).toEqual([{ workspaceId: ID, hours: 2 }]));
   });
 });
+
+it.each([
+ [contract,"Edit contract","Contract title","Save contract","Edit contract"],
+ [timeEntry,"Correct","Corrected date","Save correction","Correct"]
+] as const)("returns focus after an invoice edit %#", async (view,trigger,field,save,back)=>{
+ render(view);
+ press(trigger);
+ expect(screen.getByLabelText(field)).toHaveFocus();
+ if(trigger==="Correct") type("Corrected hours","3");
+ else type("Status","closed");
+ press(save);
+ expect(await screen.findByText("Saved.")).toBeTruthy();
+ expect(screen.getByRole("button",{name:back})).toHaveFocus();
+});
+it.each([["Add staff","Name"],["Add rate table","Table name"]])("focuses %s", (trigger,placeholder)=>{
+ render(invoicing);
+ press(trigger);
+ expect(screen.getByPlaceholderText(placeholder)).toHaveFocus();
+ press("Cancel");
+ expect(screen.getByRole("button",{name:trigger})).toHaveFocus();
+});

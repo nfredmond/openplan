@@ -1,4 +1,5 @@
 "use client";
+import { useInlineFormFocus } from "@/components/projects/use-inline-form-focus";
 
 import { typedAmountOrThrow } from "@/lib/money/typed-amount";
 import { useState } from "react";
@@ -84,12 +85,16 @@ export function StaffAndRatesPanel({
   engagements,
 }: StaffAndRatesPanelProps) {
   const router = useRouter();
+  const [staffSaved,setStaffSaved]=useState(false);
   const [staffOpen, setStaffOpen] = useState(false);
+  const staffFocus=useInlineFormFocus<HTMLButtonElement>(staffOpen);
   const [staffName, setStaffName] = useState("");
   const [staffTitle, setStaffTitle] = useState("");
   const [staffUserId, setStaffUserId] = useState<string | null>(null);
   const [staffCategory, setStaffCategory] = useState("");
+  const [tableSaved,setTableSaved]=useState(false);
   const [tableOpen, setTableOpen] = useState(false);
+  const tableFocus=useInlineFormFocus<HTMLButtonElement>(tableOpen);
   const [tableName, setTableName] = useState("");
   const [tableEngagementId, setTableEngagementId] = useState("");
   const [tableEffectiveDate, setTableEffectiveDate] = useState("");
@@ -128,6 +133,7 @@ export function StaffAndRatesPanel({
       setStaffTitle("");
       setStaffCategory("");
       setStaffOpen(false);
+      setStaffSaved(true);
       router.refresh();
     } catch (submitError) {
       setError(describeRequestFailure(submitError, "save the staff record"));
@@ -163,6 +169,7 @@ export function StaffAndRatesPanel({
       setTableEffectiveDate("");
       setEntryDrafts([{ key: 0, laborCategory: "", hourlyRate: "" }]);
       setTableOpen(false);
+      setTableSaved(true);
       router.refresh();
     } catch (submitError) {
       setError(describeRequestFailure(submitError, "save the rate table"));
@@ -176,8 +183,9 @@ export function StaffAndRatesPanel({
       <div className="space-y-3 border border-border/60 bg-background/70 px-4 py-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-xs font-semibold text-muted-foreground">Staff</p>
+          {staffSaved && <span role="status" className="text-sm">Saved.</span>}
           {canWrite && !staffOpen ? (
-            <button type="button" className="openplan-inline-label" onClick={() => setStaffOpen(true)}>
+            <button ref={staffFocus.triggerRef} type="button" className="openplan-inline-label" onClick={() => {setStaffSaved(false);setStaffOpen(true);}}>
               Add staff
             </button>
           ) : null}
@@ -194,7 +202,7 @@ export function StaffAndRatesPanel({
         )}
 
         {canWrite && staffOpen ? (
-          <form className="space-y-2 border-t border-border/50 pt-3" onSubmit={handleCreateStaff}>
+          <form className="space-y-2 border-t border-border/50 pt-3" ref={staffFocus.formRef} onSubmit={handleCreateStaff}>
             <div className="grid gap-2 md:grid-cols-3">
               <Input
                 aria-label="Staff name"
@@ -244,8 +252,9 @@ export function StaffAndRatesPanel({
       <div className="space-y-3 border border-border/60 bg-background/70 px-4 py-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-xs font-semibold text-muted-foreground">Rate tables</p>
+          {tableSaved && <span role="status" className="text-sm">Saved.</span>}
           {canWrite && !tableOpen ? (
-            <button type="button" className="openplan-inline-label" onClick={() => setTableOpen(true)}>
+            <button ref={tableFocus.triggerRef} type="button" className="openplan-inline-label" onClick={() => {setTableSaved(false);setTableOpen(true);}}>
               Add rate table
             </button>
           ) : null}
@@ -270,7 +279,7 @@ export function StaffAndRatesPanel({
         )}
 
         {canWrite && tableOpen ? (
-          <form className="space-y-2 border-t border-border/50 pt-3" onSubmit={handleCreateRateTable}>
+          <form className="space-y-2 border-t border-border/50 pt-3" ref={tableFocus.formRef} onSubmit={handleCreateRateTable}>
             <div className="grid gap-2 md:grid-cols-2">
               <Input
                 aria-label="Rate table name"
