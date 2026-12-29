@@ -20,6 +20,7 @@ import { GrantsSavedNotice } from "@/components/grants/grants-saved-notice";
 import { GrantsQueueCallout } from "@/components/grants/grants-queue-callout";
 import type { FundingOpportunityNarrativeDraftRow } from "@/components/grants/funding-opportunity-narrative-draft-panel";
 import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-membership-required";
+import { linkedRecordElsewhere } from "@/components/workspaces/linked-record-workspace";
 import { canAccessWorkspaceAction, isReadOnlyWorkspaceRole } from "@/lib/auth/role-matrix";
 import { ReadOnlyAccessNote } from "@/components/workspaces/read-only-access-note";
 import {
@@ -814,6 +815,14 @@ export default async function GrantsPage({
   const thinnestModelingProject = thinModelingProjects[0] ?? null;
   const missingModelingProject = missingModelingProjects[0] ?? null;
 
+  // Both lists are complete here: a failed or capped read of either returned above.
+  const linkedRecordLine =
+    activeFocusedOpportunityId && !opportunities.some(({ id }) => id === activeFocusedOpportunityId)
+      ? await linkedRecordElsewhere("opportunity", "funding_opportunities", activeFocusedOpportunityId, user.id, membership.workspace_id)
+      : activeFocusedInvoiceId && !invoiceById.has(activeFocusedInvoiceId)
+        ? await linkedRecordElsewhere("invoice", "billing_invoice_records", activeFocusedInvoiceId, user.id, membership.workspace_id)
+        : null;
+
   // Named from the saved records, so a stale or edited link announces nothing.
   const savedAward = fundingAwards.find((award) => award.id === filters.savedAwardId) ?? null;
   const savedAwardProject = savedAward?.project ?? null;
@@ -837,6 +846,7 @@ export default async function GrantsPage({
           belong on it — behind the notice's operator disclosure, not inside the
           sentence a planner reads. */}
       <ReadFailureNotice className="mb-4" reads={reads} />
+      {linkedRecordLine}
       <GrantsPageIntroHeader
         trackedCount={trackedCount}
         openCount={openCount}
