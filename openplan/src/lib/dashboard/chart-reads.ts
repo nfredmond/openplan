@@ -52,15 +52,15 @@ export type DashboardChartSupabaseLike = {
  * rather than drawing a short total.
  */
 export const COMMENT_READ_CAP = 5000;
-/**
- * The comment cap is above PostgREST's own `max_rows` (1,000 here), which
- * truncates a single read with no error. A `.limit(5000)` therefore came back
- * with 1,000 rows, which never reached the cap, so a busy month drew short and
- * was not marked truncated. The comment read pages instead, up to the cap.
- */
-const COMMENT_READ_PAGE_SIZE = 500;
 export const AWARD_READ_CAP = 200;
 export const INVOICE_READ_CAP = 2000;
+/**
+ * The comment and invoice caps are above PostgREST's own `max_rows` (1,000
+ * here), which truncates a single read with no error. A `.limit(5000)` therefore
+ * came back with 1,000 rows, which never reached the cap, so the figure drew
+ * short and was not marked truncated. Both reads page instead, up to the cap.
+ */
+const READ_PAGE_SIZE = 500;
 /**
  * The runs cap was already 500 when this read lived inline on the dashboard
  * page; what it did NOT have was anywhere to say so. A workspace past 500 runs
@@ -109,33 +109,18 @@ export function noDashboardChartRows(): DashboardChartRows {
 }
 
 /**
- * The window's comments, paged up to `COMMENT_READ_CAP`.
- *
- * The `id` tiebreak makes the order total, so comments submitted in the same
- * second cannot repeat or drop between pages. Stopping at the page ceiling
- * means more comments remain: that is `truncated`, which blocks the figure.
+ * Page a read up to its cap. The query must end in an order with a unique
+ * tiebreak, so a row cannot repeat or drop between pages. Stopping at the page
+ * ceiling means more rows may remain: that is `truncated`, which blocks the
+ * figure.
  */
-async function readCommentsUpToCap(
-  supabase: DashboardChartSupabaseLike,
-  workspaceId: string,
-  since: Date
-): Promise<ChartReadOutcome<EngagementCommentRow>> {
-  const read = await readEveryPage<EngagementCommentRow, NonNullable<ReadResult["error"]>>(
+async function readUpToCap<Row>(query: () => ChartFilterChain, cap: number): Promise<ChartReadOutcome<Row>> {
+  const read = await readEveryPage<Row, NonNullable<ReadResult["error"]>>(
     (from, toInclusive) =>
-      supabase
-        .from("engagement_items")
-        .select("created_at, engagement_campaigns!inner(workspace_id)")
-        .eq("engagement_campaigns.workspace_id", workspaceId)
-        .gte("created_at", since.toISOString())
-        .order("created_at", { ascending: true })
-        .order("id", { ascending: true })
-        .range(from, toInclusive) as PromiseLike<{
-        data: EngagementCommentRow[] | null;
-        error: NonNullable<ReadResult["error"]> | null;
-      }>,
-    { pageSize: COMMENT_READ_PAGE_SIZE, maxPages: COMMENT_READ_CAP / COMMENT_READ_PAGE_SIZE }
+      query().range(from, toInclusive) as PromiseLike<{ data: Row[] | null; error: ReadResult["error"] }>,
+    { pageSize: READ_PAGE_SIZE, maxPages: cap / READ_PAGE_SIZE }
   );
-  if (read.error) return outcome<EngagementCommentRow>({ data: null, error: read.error }, COMMENT_READ_CAP);
+  if (read.error) return outcome<Row>({ data: null, error: read.error }, cap);
   return { rows: read.rows, failed: false, pending: false, truncated: !read.complete };
 }
 
@@ -155,20 +140,34 @@ export async function loadDashboardChartRows(
     return noDashboardChartRows();
   }
 
-  const [comments, awardsResult, invoicesResult, runsResult] = await Promise.all([
-    readCommentsUpToCap(supabase, workspaceId, since),
+  const [comments, awardsResult, invoices, runsResult] = await Promise.all([
+    readUpToCap<EngagementCommentRow>(
+      () =>
+        supabase
+          .from("engagement_items")
+          .select("created_at, engagement_campaigns!inner(workspace_id)")
+          .eq("engagement_campaigns.workspace_id", workspaceId)
+          .gte("created_at", since.toISOString())
+          .order("created_at", { ascending: true })
+          .order("id", { ascending: true }),
+      COMMENT_READ_CAP
+    ),
     supabase
       .from("funding_awards")
       .select("id, title, awarded_amount")
       .eq("workspace_id", workspaceId)
       .order("awarded_amount", { ascending: false })
       .limit(AWARD_READ_CAP),
-    supabase
-      .from("billing_invoice_records")
-      .select("funding_award_id, amount, status")
-      .eq("workspace_id", workspaceId)
-      .order("updated_at", { ascending: false })
-      .limit(INVOICE_READ_CAP),
+    // Ordered by id alone, so an edit between two pages cannot move a row across them.
+    readUpToCap<AwardInvoiceRow>(
+      () =>
+        supabase
+          .from("billing_invoice_records")
+          .select("funding_award_id, amount, status")
+          .eq("workspace_id", workspaceId)
+          .order("id", { ascending: true }),
+      INVOICE_READ_CAP
+    ),
     // The workspace's analysis runs. This read used to sit inline on the
     // dashboard page as `runsResult`, where only `.data` was ever read — so a
     // failed query produced `[]`, and `[]` produced four KPI tiles reading zero
@@ -186,7 +185,7 @@ export async function loadDashboardChartRows(
   return {
     comments,
     awards: outcome<FundingAwardRow>(awardsResult, AWARD_READ_CAP),
-    invoices: outcome<AwardInvoiceRow>(invoicesResult, INVOICE_READ_CAP),
+    invoices,
     runs: outcome<DashboardRunRow>(runsResult, RUN_READ_CAP),
   };
 }
