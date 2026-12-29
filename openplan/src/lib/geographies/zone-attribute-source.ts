@@ -163,9 +163,9 @@ const US_ACS_RETRIEVAL_URL = `https://api.census.gov/data/${US_ACS_YEAR}/acs/acs
  * TIGERweb layer 8 (2020 vintage) serves 12-digit block-group GEOIDs with
  * centroids; truncating to 11 digits gives the tract GEOID. The AequilibraE
  * worker queries this exact layer, so the geography index here and the worker's
- * own study-area clip are drawn from the same universe. `data-sources/census.ts`
- * holds its own copy of this URL for the sketch lane's corridor clip; both are
- * deliberate readers of the same layer rather than one shared mutable constant.
+ * own study-area clip are drawn from the same universe. This file stays on the
+ * 2020 layer to match the worker's zones. The sketch lane's corridor clip in
+ * `data-sources/census.ts` reads the ACS year's own layer instead.
  */
 const US_TIGER_GEOGRAPHY_LAYER =
   "https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/tigerWMS_Census2020/MapServer/8/query";
