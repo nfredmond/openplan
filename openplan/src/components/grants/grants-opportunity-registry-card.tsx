@@ -100,6 +100,7 @@ export function GrantsOpportunityRegistryCard({
   const closesSoon = isOpportunityClosingSoon(opportunity);
   const decisionTiming = opportunityDecisionTiming(opportunity);
   const pursuitKind = resolveOpportunityPursuitKind(opportunity);
+  const formatRules = pursuitKind === "proposal" ? opportunity.submission_format_note : null;
   const modelingReadiness = describeProjectGrantModelingReadiness(projectGrantModelingEvidence, modelingReadUnavailable);
   const decisionModelingSupport = buildGrantDecisionModelingSupport(
     projectGrantModelingEvidence,
@@ -163,6 +164,9 @@ export function GrantsOpportunityRegistryCard({
           {pursuitKind === "proposal" && opportunity.solicitation_number ? (
             <span className="module-record-chip">Solicitation {opportunity.solicitation_number}</span>
           ) : null}
+          {pursuitKind === "proposal" && opportunity.questions_due_at ? (
+            <span className="module-record-chip">Questions due {formatDeadline(opportunity.questions_due_at, "questions", timeZone)}</span>
+          ) : null}
           <span className="module-record-chip">Agency {opportunity.agency_name ?? "Not set"}</span>
           <span className="module-record-chip">Lead contact {opportunity.owner_label ?? "Not set"}</span>
           <span className="module-record-chip">Application frequency {opportunity.cadence_label ?? "Not set"}</span>
@@ -200,8 +204,14 @@ export function GrantsOpportunityRegistryCard({
         {/* Only the notes someone wrote. Three "No … recorded yet" rows on
             every card said nothing a planner could act on; the decision form
             below is where the notes are written. */}
-        {opportunity.fit_notes || opportunity.readiness_notes || opportunity.decision_rationale ? (
+        {formatRules || opportunity.fit_notes || opportunity.readiness_notes || opportunity.decision_rationale ? (
           <dl className="mt-4 grid gap-x-6 gap-y-2 text-sm md:grid-cols-[10rem_minmax(0,1fr)]">
+            {formatRules ? (
+              <>
+                <dt className="font-semibold text-foreground">Format rules</dt>
+                <dd className="whitespace-pre-wrap break-words text-muted-foreground">{formatRules}</dd>
+              </>
+            ) : null}
             {opportunity.fit_notes ? (
               <>
                 <dt className="font-semibold text-foreground">Fit notes</dt>
@@ -403,7 +413,12 @@ export function GrantsOpportunityRegistryCard({
               ownerLabel: opportunity.owner_label,
               cadenceLabel: opportunity.cadence_label,
               summary: opportunity.summary,
+              solicitationNumber: opportunity.solicitation_number ?? null,
+              submissionFormatNote: opportunity.submission_format_note ?? null,
+              questionsDueAt: opportunity.questions_due_at ?? null,
             }}
+            isProposal={pursuitKind === "proposal"}
+            calendar={calendar ?? null}
             fromCatalog={trackedCatalogKey !== null}
             catalogProgramName={grantProgramTrackedAs(opportunity.title)?.name ?? null}
           />

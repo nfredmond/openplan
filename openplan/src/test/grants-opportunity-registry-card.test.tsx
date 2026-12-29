@@ -218,6 +218,8 @@ describe("GrantsOpportunityRegistryCard", () => {
       ...baseOpportunity,
       pursuit_kind: "proposal",
       solicitation_number: "RFP-2026-014",
+      submission_format_note: "Portal upload, 20-page limit.",
+      questions_due_at: "2027-03-04T23:59:59.000Z",
     } as Opportunity;
 
     render(
@@ -225,9 +227,16 @@ describe("GrantsOpportunityRegistryCard", () => {
         opportunity={proposal}
         activeFocusedOpportunityId={null}
         projectGrantModelingEvidence={null}
+        projectLinkOptions={[]}
+        calendar={{ timeZone: "America/Chicago", source: "workspace_setting" }}
       />
     );
 
+    expect(screen.getByText("Portal upload, 20-page limit.")).toBeInTheDocument();
+    // A planner typed this time, so it is never read as a date with no time.
+    expect(screen.getByText(/^Questions due .*17:59/)).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Edit details"));
+    expect(screen.getByLabelText("Questions due (America/Chicago)")).toHaveValue("2027-03-04T17:59");
     expect(screen.getByText("Proposal")).toBeInTheDocument();
     expect(screen.getByText(/Solicitation RFP-2026-014/)).toBeInTheDocument();
     expect(screen.queryByText("Grant application")).not.toBeInTheDocument();

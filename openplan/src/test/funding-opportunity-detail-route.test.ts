@@ -142,6 +142,59 @@ describe("/api/funding-opportunities/[opportunityId]", () => {
     });
   });
 
+  describe("what the solicitation set", () => {
+    const context = { params: Promise.resolve({ opportunityId: OPPORTUNITY_ID }) };
+
+    it("saves the number, format rules and questions deadline and returns them", async () => {
+      const response = await patchFundingOpportunity(
+        jsonRequest({ solicitationNumber: " RFP-2026-015 ", submissionFormatNote: "  ", questionsDueAt: "2027-03-05T21:30:00.000Z" }),
+        context
+      );
+      expect(response.status).toBe(200);
+      const saved = {
+        solicitation_number: "RFP-2026-015",
+        submission_format_note: null,
+        questions_due_at: "2027-03-05T21:30:00.000Z",
+      };
+      expect(fundingOpportunitiesUpdateMock).toHaveBeenCalledWith(saved);
+      expect((await response.json()).opportunity).toMatchObject({ id: OPPORTUNITY_ID, ...saved });
+    });
+
+    it("leaves them out of the response when another field is saved", async () => {
+      const response = await patchFundingOpportunity(jsonRequest({ title: "New title" }), context);
+      expect((await response.json()).opportunity).not.toHaveProperty("questions_due_at");
+      expect(fundingOpportunitiesSelectMock).toHaveBeenCalledWith(expect.not.stringContaining("questions_due_at"));
+    });
+
+    it.each([
+      ["a number over 160 characters", { solicitationNumber: "R".repeat(161) }],
+      ["format rules over 4,000 characters", { submissionFormatNote: "f".repeat(4001) }],
+      ["a date with no time or zone", { questionsDueAt: "2027-03-05" }],
+    ])("refuses %s", async (_name, body) => {
+      expect((await patchFundingOpportunity(jsonRequest(body), context)).status).toBe(400);
+      expect(fundingOpportunitiesUpdateMock).not.toHaveBeenCalled();
+    });
+
+    it("names the missing database update only when one of the three was being saved", async () => {
+      const missing = { data: null, error: { message: "column funding_opportunities.questions_due_at does not exist" } };
+      fundingOpportunitiesSingleMock.mockResolvedValueOnce(missing);
+      const pending = await patchFundingOpportunity(jsonRequest({ questionsDueAt: null }), context);
+      expect(pending.status).toBe(503);
+      expect((await pending.json()).error).toContain("20260727000015_pursuit_kind_and_solicitation");
+
+      fundingOpportunitiesSingleMock.mockResolvedValueOnce(missing);
+      expect((await patchFundingOpportunity(jsonRequest({ title: "New title" }), context)).status).toBe(500);
+    });
+
+    it("stays closed to the Planner Agent, which may only record a decision", async () => {
+      const request = jsonRequest({ decisionState: "pursue", questionsDueAt: "2027-03-05T21:30:00.000Z" });
+      request.headers.set("x-openplan-assistant-execution-source", "planner_agent_quick_link");
+      const response = await patchFundingOpportunity(request, context);
+      expect(response.status).toBe(400);
+      expect(fundingOpportunitiesUpdateMock).not.toHaveBeenCalled();
+    });
+  });
+
   it("PATCH reports an update that matched no rows as a refused write, not a broken one", async () => {
     // PostgREST answers `.single()` with PGRST116 when the UPDATE touched
     // nothing. The route already read this opportunity through the caller's own

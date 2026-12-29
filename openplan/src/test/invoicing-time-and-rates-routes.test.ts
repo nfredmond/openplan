@@ -798,6 +798,24 @@ describe("PATCH /api/invoicing/rate-tables/[rateTableId]", () => {
     expect(body.rateTable.entries).toHaveLength(2);
   });
 
+  it.each(["2027-01-01", null])("saves an effective date of %s", async (effectiveDate) => {
+    const response = await patchRateTable(
+      jsonRequest(`http://localhost/api/invoicing/rate-tables/${RATE_TABLE}`, "PATCH", { workspaceId: WORKSPACE, effectiveDate }),
+      context
+    );
+    expect(response.status).toBe(200);
+    expect(rateTableUpdateMock).toHaveBeenCalledWith({ effective_date: effectiveDate });
+  });
+
+  it.each(["infinity", "2027-02-30", "1/1/2027"])("refuses %s as an effective date", async (effectiveDate) => {
+    const response = await patchRateTable(
+      jsonRequest(`http://localhost/api/invoicing/rate-tables/${RATE_TABLE}`, "PATCH", { workspaceId: WORKSPACE, effectiveDate }),
+      context
+    );
+    expect(response.status).toBe(400);
+    expect(rateTableUpdateMock).not.toHaveBeenCalled();
+  });
+
   it("rejects an hourly rate beyond NUMERIC(10,2) before any delete can run", async () => {
     const response = await patchRateTable(
       jsonRequest(`http://localhost/api/invoicing/rate-tables/${RATE_TABLE}`, "PATCH", {

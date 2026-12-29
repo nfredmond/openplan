@@ -110,7 +110,7 @@ export function buildProjectTimelineItems({
       badge: `Submittal · ${recordCodeLabel(item.status)}`,
       tone: toneForSubmittalStatus(item.status),
     })),
-    ...projectInvoices.map((item) => ({
+    ...projectInvoices.slice(0, LANE_WINDOW).map((item) => ({
       id: `invoice-${item.id}`,
       type: "invoice",
       title: item.invoice_number,
