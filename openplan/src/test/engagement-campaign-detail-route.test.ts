@@ -977,6 +977,18 @@ describe("/api/engagement/campaigns/[campaignId]", () => {
       expect((await response.json()).error).toMatch(/after it opens/);
     });
 
+    it("checks the participation window only when a save changes it", async () => {
+      campaignMaybeSingleMock.mockResolvedValueOnce({
+        data: {
+          id: "11111111-1111-4111-8111-111111111111", workspace_id: "33333333-3333-4333-8333-333333333333", project_id: null,
+          title: "Downtown listening campaign", status: "active", engagement_type: "comment_collection",
+          participation_starts_at: "2027-05-02T12:00:00Z", participation_ends_at: "2027-05-01T12:00:00Z",
+        },
+        error: null,
+      });
+      expect((await patchBody({ title: "Renamed campaign" })).status).toBe(200);
+    });
+
     it("closes submissions at the server's time", async () => {
       campaignWithClosedAt(null);
       vi.setSystemTime(new Date("2026-04-02T09:30:00.000Z"));

@@ -124,8 +124,10 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       return NextResponse.json({ error: "Contract is not available in the requested workspace" }, { status: 404 });
     }
 
+    // Dates already saved in the wrong order do not hold back the other fields.
     const { startDate = engagement.start_date, endDate = engagement.end_date } = parsed.data;
-    const dateProblem = contractDateProblem(startDate, endDate);
+    const datesSent = parsed.data.startDate !== undefined || parsed.data.endDate !== undefined;
+    const dateProblem = datesSent ? contractDateProblem(startDate, endDate) : null;
     if (dateProblem) return NextResponse.json({ error: dateProblem }, { status: 400 });
 
     if (parsed.data.clientId) {

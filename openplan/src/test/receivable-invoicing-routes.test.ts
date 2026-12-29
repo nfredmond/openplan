@@ -581,6 +581,16 @@ describe("PATCH /api/invoicing/engagements/[engagementId]", () => {
     expect(engagementUpdateMock).toHaveBeenCalledOnce();
   });
 
+  it("saves another field of a contract whose stored dates are reversed", async () => {
+    engagementSingleMock.mockResolvedValueOnce({
+      data: { id: ENGAGEMENT, workspace_id: WORKSPACE, client_id: CLIENT, start_date: "2027-04-02", end_date: "2027-04-01" }, error: null,
+    });
+    const response = await patchEngagement(jsonRequest(`http://localhost/api/invoicing/engagements/${ENGAGEMENT}`,
+      "PATCH", { workspaceId: WORKSPACE, status: "closed" }), context);
+    expect(response.status).toBe(200);
+    expect(engagementUpdateMock).toHaveBeenCalledWith({ status: "closed" });
+  });
+
   it("updates engagement status and clears the ceiling", async () => {
     const response = await patchEngagement(
       jsonRequest(`http://localhost/api/invoicing/engagements/${ENGAGEMENT}`, "PATCH", {

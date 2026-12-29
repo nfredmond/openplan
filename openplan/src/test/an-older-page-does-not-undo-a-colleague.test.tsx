@@ -296,6 +296,27 @@ describe("a save from an older page names only what was changed", () => {
     await waitFor(() => expect(canLeave()).toBe(true));
   });
 
+  it("saves another field of a contract whose stored dates are reversed, and still checks a changed date", async () => {
+    render(
+      <EngagementComposer
+        workspaceId={ID} canWrite clients={[{ id: "client", name: "City" }]} projects={[]}
+        engagement={{
+          id: "contract", clientId: "client", projectId: null, title: "On-call", referenceCode: null, engagementKind: "on_call", billingBasis: null,
+          notToExceedAmount: null, startDate: "2026-12-31", endDate: "2026-01-01", status: "active", notes: null,
+        }}
+      />
+    );
+    press("Edit contract");
+    expect(screen.getByLabelText("End date")).toHaveAccessibleDescription(/before the start date/);
+    type("End date", "2026-02-01");
+    press("Save contract");
+    expect(writes).toHaveLength(0);
+    type("End date", "2026-01-01");
+    type("Notes", "Closed out");
+    press("Save contract");
+    await waitFor(() => expect(writes).toEqual([{ workspaceId: ID, notes: "Closed out" }]));
+  });
+
   it("explains a reversed contract beside the end date", () => {
     render(contract);
     press("Edit contract");

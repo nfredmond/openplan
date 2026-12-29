@@ -135,7 +135,8 @@ export function EngagementComposer({
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
-    if (dateProblem) {
+    // Dates saved in the wrong order do not hold back the other fields.
+    if (dateProblem && (startDate !== opened.startDate || endDate !== opened.endDate)) {
       document.getElementById(`engagement-end-${idSuffix}`)?.focus();
       return;
     }

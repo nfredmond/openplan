@@ -574,7 +574,8 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 
     const { participationStartsAt = access.campaign.participation_starts_at,
       participationEndsAt = access.campaign.participation_ends_at } = parsed.data;
-    const windowProblem = participationWindowProblem(participationStartsAt, participationEndsAt);
+    const windowSent = parsed.data.participationStartsAt !== undefined || parsed.data.participationEndsAt !== undefined;
+    const windowProblem = windowSent ? participationWindowProblem(participationStartsAt, participationEndsAt) : null;
     if (windowProblem) return NextResponse.json({ error: windowProblem }, { status: 400 });
 
     let nextProjectId = access.campaign.project_id;

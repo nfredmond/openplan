@@ -291,7 +291,8 @@ export function EngagementCampaignControls({
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
-    if (windowProblem) {
+    const windowChanged = "participationStartsAt" in detailChanges || "participationEndsAt" in detailChanges;
+    if (windowProblem && windowChanged) {
       document.getElementById("campaign-control-participation-ends")?.focus();
       return;
     }

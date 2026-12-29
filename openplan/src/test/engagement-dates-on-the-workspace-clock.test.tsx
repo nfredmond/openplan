@@ -87,6 +87,18 @@ describe("participation dates on the workspace clock", () => {
     await saveCampaign(writes);
   });
 
+  it("saves another field of a campaign whose stored window is reversed", async () => {
+    const writes = stubCampaignFetch();
+    render(
+      <EngagementCampaignControls
+        campaign={campaign({ participation_starts_at: "2026-10-21T01:00:00+00:00", participation_ends_at: "2026-10-01T15:00:00+00:00" })}
+        projects={[]} calendar={LA}
+      />
+    );
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Open house" } });
+    expect(await saveCampaign(writes)).toEqual({ title: "Open house" });
+  });
+
   it("shows a late-evening Pacific close as that evening and leaves the opening it did not change", async () => {
     const patchBodies = stubCampaignFetch();
     render(
