@@ -4,10 +4,10 @@ December 29, 2026. **Do not install until every running copy of the app has both
 
 | Reader change | Without it, after this file is installed |
 | --- | --- |
-| `15dbb46ca295b130d6c479b60fdff64381889e80` | Comment review, privacy checks and comment history fail. |
+| `15dbb46ca295b130d6c479b60fdff64381889e80` | Comment review, privacy checks, comment history, adding a staff comment, the campaign export and a plan's comment and response record fail. |
 | `e04474aa417af2dae5383ad48f93a0aafc3386a5` | Comment counts on a plan, chapter drafts, plan packets and plan exports fail. They show an error, not a wrong count. |
 
-Commit `896a6e414` holds the first as `e346fc74e` and lacks the second. v0.72.0 has neither. Read `deployment.commit` from `/api/health` on each running copy, then run `git merge-base --is-ancestor e04474aa4 <commit>`. For a cherry-pick, compare `openplan/src/lib/supabase/comment-reads.ts` in that commit instead.
+Commit `896a6e414` holds the first as `e346fc74e` and lacks the second. `086106218` (pull request 550) adds the second to it. v0.72.0 has neither. Read `deployment.commit` from `/api/health` on each running copy, then run `git merge-base --is-ancestor e04474aa4 <commit>`. For a cherry-pick, compare `openplan/src/lib/supabase/comment-reads.ts` in that commit instead.
 
 The readers send signed-in requests for comment metadata or history records to two redacted views. On a missing view only, they use the original read, so the app can go live before this file. The staff insert no longer requests the protected field.
 

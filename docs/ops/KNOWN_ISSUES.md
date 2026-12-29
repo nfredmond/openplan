@@ -1,6 +1,6 @@
 # OpenPlan known issues
 
-What is open or accepted, one row each: 113 open and 186 accepted. **Open** means a change to OpenPlan
+What is open or accepted, one row each: 114 open and 189 accepted. **Open** means a change to OpenPlan
 would fix it. **Accepted** means it stays, for the reason in the last column.
 Closed rows, each row's dated history and its full earlier wording are in
 [KNOWN_ISSUES_CLOSED.md](KNOWN_ISSUES_CLOSED.md). Work is scheduled only in
@@ -191,6 +191,8 @@ Rows are grouped by the module a user meets them in.
 | KI-2026-12-29-046 | Low | Open | The drawdown worksheet notice prints dates as stored, such as 2026-12-01. | Use the shared date words. The worksheet's fixed example then needs new hashes. |
 | KI-2026-12-29-058 | Low | Open | A draft invoice billed from a contract with no due date cannot be given one later. It has to be voided and prepared again. The Billing tab now asks for the date first. | Let the database accept a first due date while the invoice is a draft. Needs a migration. |
 | KI-2026-12-29-059 | Low | Open | When a client invoice PDF is refused because its payments could not be read, the browser shows a failed download without the reason. | Ask for the file from the page, and show the reason beside the button. |
+| KI-2026-12-29-063 | Low | Open | The step-by-step form for a new reimbursement request still accepts typing while it saves, and clears it afterwards. | Lock the boxes until the save is answered, as the other invoicing forms do. |
+| KL-2026-12-29-016 | Limit | Accepted | A contract entry corrected in the moment between the total check and the save is billed at the newer amount. The draft is saved and the page says both amounts. | Refusing it needs a change inside the database's billing function. |
 
 ## Travel modeling, scenarios and model validation
 
@@ -284,8 +286,10 @@ Rows are grouped by the module a user meets them in.
 | KI-2026-12-29-037 | Low | Open | The survey builder checks the size of each question's answer, not the whole survey. Several very long required questions, such as two required rankings of 300 options each, can together be too long to send. | Check the whole survey's size before it is published. |
 | KL-2026-12-29-012 | Limit | Accepted | Comparing comments with crashes at 1,000 m takes about 4 seconds in a city with 500,000 crashes. The page offers up to 500 m; a larger distance can only be typed in the address. | Stays: the choices offered are fast. |
 | KI-2026-12-29-047 | Low | Open | Two browser tabs open on the same public comment or survey share one unfinished draft. If both save the survey to the site, the last save replaces the earlier one. If one tab sends while the other is still saving, the sent answers can come back as an unsent draft. | Have the site check which version a save started from. |
-| KL-2026-12-29-014 | Limit | Accepted | A survey receipt kept in the browser before December 29, 2026 lacks the original questions and option words. The downloaded file shows an ellipsis where they are missing. | Stays: the words were not kept. New receipts have them. |
+| KL-2026-12-29-014 | Limit | Accepted | A survey receipt kept in the browser before December 29, 2026 lacks the original questions and option words. The downloaded file gives their saved references instead, and no sent time. | Stays: the words were not kept. New receipts have them. |
 | KI-2026-12-29-053 | Low | Open | If staff archive every question of a survey, or the page cannot read the survey again after it changed, while someone is answering, the form leaves the page. Their answers stay in the browser's saved copy, but a browser that blocks storage loses them. | Keep the form and its text on the page until the resident leaves. |
+| KL-2026-12-29-017 | Limit | Accepted | A survey answer kept in a browser before this release has no saved question wording. If its question is removed later, the page shows only what the resident wrote, and leaves out a picked choice. | Stays: the words were not kept. New answers have them. |
+| KL-2026-12-29-018 | Limit | Accepted | If a browser can keep a survey draft's key but not the answers, set-aside answers last only until the page is closed. | The Copy button keeps them. |
 
 ## Data hub and Documents
 
@@ -333,7 +337,6 @@ Rows are grouped by the module a user meets them in.
 | --- | --- | --- | --- | --- |
 | KI-2026-09-05-037 | Low | Open | Reminder settings can look switched on while a notice says reminders are not running. | Make the settings say when delivery is off. |
 | KI-2026-10-12-016 | Medium | Accepted | Dates follow the workspace calendar. No reminder email has been seen to arrive from the hosted site. | Stays until a real reminder delivery is checked on hosted. |
-| KI-2026-12-29-018 | Low | Open | The daily reminder run stops at 100,000 due items of one kind across the installation and leaves out the oldest overdue ones. The server log says so. | Read them in parts. |
 | KL-2026-12-29-008 | Limit | Accepted | The My Work calendar file is a snapshot, so a date that moves needs a new download. No file is made when one kind of record has 100 or more dates in the next 12 months. | Stays: a live calendar needs a stored secret and a migration. |
 | KI-2026-12-29-033 | Low | Open | The database keeps one reminder for each person, record and day. If a grant closing moves back to a day whose reminder was already read, no new reminder is sent. | Let a reminder name the change it is about. Needs a migration. |
 
@@ -368,6 +371,7 @@ Rows are grouped by the module a user meets them in.
 | KL-2026-12-29-010 | Limit | Accepted | In a very large workspace some totals stop: the dashboard award figure at 200 awards or 2,000 reimbursement requests, Planner Agent totals past 6,000 records of a kind, and the project status report past 500 projects. Each says so. | Stays: no total is better than a short one. |
 | KL-2026-09-04-015 | Record | Accepted | The September first-week run ended with nine passes and three partial outcomes. No complete rerun on the corrected build was made. | Stays as a record. The September 7 release policy replaced whole-campaign gates. |
 | KI-2026-12-29-034 | Low | Open | About 50 forms still show the browser's own words, such as "Failed to fetch", when a request gets no answer, and a few routes can return a raw database message. | Use the shared sentence that says whether anything may have been saved. |
+| KI-2026-12-29-062 | Low | Open | Screens and forms that list the team read only its first 200 members. In a larger workspace a later member can be missing from an assignee list, or refused as one. | Read every page, as the daily reminder run now does. |
 
 ## Hosted site and operations
 

@@ -31,7 +31,7 @@ Install the 15 database changes in this order. They change no saved record. Run 
 
 To check, open `/api/health` on every running copy. `deployment.commit` must be this release's commit, or one that contains `e04474aa4`. If it says `unknown`, set `OPENPLAN_COMMIT_SHA` when you start OpenPlan.
 
-An older build still running after that change shows errors until this release replaces it. v0.72.0 cannot open comment review or comment history. A build with `15dbb46ca` but not `e04474aa4` opens those, but fails on comment counts on a plan, chapter drafts, plan packets and plan exports.
+An older build still running after that change shows errors until this release replaces it. v0.72.0 cannot open comment review or history, add a staff comment, export a campaign, or show or export a plan's comments and responses. A build with `15dbb46ca` but not `e04474aa4` opens those, but fails on comment counts on a plan, chapter drafts, plan packets and plan exports.
 
 - `20261229000100_model_links_same_workspace.sql`
 - `20261229000200_record_links_same_workspace.sql`
@@ -90,6 +90,11 @@ Before you install, run the check in `docs/ops/hosted-install-windows/20261229-s
 - Viewers can open approved comment photos and see when a photo is only for editors.
 - Survey results show budget amounts with their units and cents, and each response shows when and how it arrived.
 - A campaign's report is called an engagement report, and new ones count waiting comments and waiting survey responses separately.
+- If a survey changes while a resident is answering, answers to questions it no longer asks stay on the page under "Answers that will not be sent", ready to copy.
+- When a choice a resident picked is no longer offered, the form shows what they had answered. The notice says answers were brought back only when some still fit.
+- Saving a survey to finish later loads the new questions when the survey has changed.
+- Survey and comment receipts download as readable text with the campaign name, receipt number and the date and time sent.
+- If the team changes a campaign before a resident sends a comment, the form says so by the Send button and loads the changes. Nothing written is lost.
 
 **Corridor analysis, scenarios and models**
 
@@ -142,6 +147,13 @@ Before you install, run the check in `docs/ops/hosted-install-windows/20261229-s
 - Settlement and delivery lists show only documents with an original file, a dispute larger than the balance is questioned, and a correction is kept when a newer version was saved first.
 - Saving a proposal's questions deadline no longer erases a newer date a colleague saved. The form shows the saved date and keeps what you typed.
 - An unsaved grant date stays in the form when the page refreshes.
+- Invoice PDFs inside a project ZIP leave out payments, balances and contract totals, whoever makes the file. A saved project bundle with an invoice may say its sources changed. Its download is unchanged.
+- Preparing a draft invoice from a contract stops when an entry, rate or baseline changed since you opened the page. It shows the new total and keeps your choices.
+- Contract, staff, rate, time and invoice forms no longer lose what you type while a save is on its way. Changing a settlement amount while it saves becomes a correction, not a second payment.
+- Supporting document lists on contracts include every original document, and a project's contract list no longer stops early.
+- The daily reminder run reaches every due record and everyone on a large team. A run that stopped early is not counted as finished.
+- If a workspace's reminder settings cannot be read, OpenPlan sends it nothing that day and catches up on the next run.
+- A grant's closing date is the same day on change notices, older reminders, the Planner Agent's grant list and map briefs, wherever the workspace is.
 
 **Plans**
 
@@ -162,6 +174,7 @@ Before you install, run the check in `docs/ops/hosted-install-windows/20261229-s
 - A plan cost or revenue priced in a later year than its money is spent is no longer counted in the balance. The period, plan total, printed file and project list spreadsheet say which amount and why.
 - The regional plan list and its totals include every plan, and the page says so when the whole list could not be read.
 - A draft plan that already has an engagement campaign is no longer told to set one up.
+- Comment counts on a plan, chapter drafts, plan packets and both plan exports keep working after the private comment change is installed.
 
 **Getting around**
 
