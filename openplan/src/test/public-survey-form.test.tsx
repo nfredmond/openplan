@@ -545,6 +545,8 @@ describe("PublicSurveyForm", () => {
 
     const message = screen.getByText("Responda las preguntas obligatorias antes de enviar.");
     expect(message.closest("[lang]")?.getAttribute("lang")).toBe("es");
+    expect(message.closest("fieldset")).toHaveFocus();
+    expect(document.activeElement?.id).toBe("survey-question-q-single");
     expect(screen.queryByText("Please answer the required questions before submitting.")).toBeNull();
     expect(fetchSpy).not.toHaveBeenCalled();
   });

@@ -1467,7 +1467,7 @@ function QuestionField({
   translator: PortalTranslator;
   shareToken: string;
   /** The server validator's own words — English. See `englishSentence`. */
-  error?: string;
+  error?: PortalDisclosureView;
   /** This participant's saved answer, when they are resuming. */
   initialAnswer?: unknown;
   onChange: (answer: unknown) => void;
@@ -1588,7 +1588,7 @@ function QuestionField({
       {/* Above the controls, so it is in view when a refused send moves here. */}
       {error ? (
         <p role="alert" className="mb-3 text-sm text-destructive">
-          <PendingCopy>{error}</PendingCopy>
+          <Copy of={error} />
         </p>
       ) : null}
       <div className="mt-1">{renderWidget()}</div>
@@ -1703,7 +1703,7 @@ export function PublicSurveyForm({
     setFocusReceipt(false);
   }, [submitted, focusReceipt]);
   const [error, setError] = useState<PortalDisclosureView | null>(null);
-  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [fieldErrors, setFieldErrors] = useState<Record<string, PortalDisclosureView>>({});
   // Remounts every widget on "submit another" so local widget state resets.
   const [formNonce, setFormNonce] = useState(0);
 
@@ -2155,20 +2155,13 @@ export function PublicSurveyForm({
     const payloadAnswers = payloadOf(answers);
 
     if (payloadAnswers.length === 0) {
-      // SAME CHECK, translated words. The condition is unchanged — nothing
-      // answered, no request — because the server validator is the authority on
-      // what a valid response is and its contract must not move. Only what the
-      // resident READS changes.
-      //
-      // Which sentence: with a required question on the form, "answer the
-      // required questions" is both true and in the catalog, so a Spanish
-      // resident gets Spanish. With nothing required it would be false, so the
-      // weaker English sentence is used and marked as English.
-      setError(
-        visibleQuestions.some((question) => question.required)
-          ? portalMessageView(translator, "survey.requiredMissing")
-          : englishSentence(PENDING_PORTAL_COPY.noAnswers)
-      );
+      const first = visibleQuestions.find((question) => question.required);
+      if (first) {
+        setFieldErrors({ [first.id]: portalMessageView(translator, "survey.requiredMissing") });
+        document.getElementById(surveyQuestionElementId(first.id))?.focus();
+      } else {
+        setError(englishSentence(PENDING_PORTAL_COPY.noAnswers));
+      }
       return;
     }
 
@@ -2224,7 +2217,7 @@ export function PublicSurveyForm({
           ? document.getElementById(surveyQuestionElementId(payload.questionId))
           : null;
         if (payload.questionId && refusedQuestion) {
-          setFieldErrors({ [payload.questionId]: payload.error || PENDING_PORTAL_COPY.reviewAnswer });
+          setFieldErrors({ [payload.questionId]: englishSentence(payload.error || PENDING_PORTAL_COPY.reviewAnswer) });
           // A question takes focus only once the form lets go.
           flushSync(() => setIsSubmitting(false));
           refusedQuestion.focus();
