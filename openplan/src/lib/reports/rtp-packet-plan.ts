@@ -19,7 +19,7 @@ import type { RtpCommentResponseSummary } from "@/lib/rtp/comment-response";
  * words cannot be compared digest by digest: the words changed, not the plan.
  * `rtp-packet-words.test.ts` fails, and gives the new value, when a packet reads differently.
  */
-export const PACKET_WORDS = "a726f22007bab90c53a126f4cd52307d2878704632c0ef7c7bcd809bdca7c5e2";
+export const PACKET_WORDS = "63f1e05e30a235bbfc9ca7bd1bb79d04f1e2415798047de32975c978cc55f3b9";
 
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
 const fact = z.object({ label: z.string(), digest: hash });
@@ -347,10 +347,13 @@ function compareFunding(stored: Record<string, unknown> | null, plan: RtpLivePla
   const sameReimbursement = first && reimbursement === first.reimbursementLabel
     && (["paidReimbursementAmount", "outstandingReimbursementAmount", "uninvoicedAwardAmount"] as const).every((key) => saved[key] === first[key])
     && (saved.latestSourceUpdatedAt === live.latestSourceUpdatedAt || ["Review reimbursement exceptions", "Reimbursement availability unassessed"].includes(live.reimbursementLabel));
-  if (!sameReimbursement && reimbursement && reimbursement !== live.reimbursementLabel) {
-    changes.push("Reimbursement status: " + fundingWords(reimbursement) + " to " + fundingWords(live.reimbursementLabel) + ".");
-  } else if (!sameReimbursement && reimbursement && text(stored.reimbursementReason) && stored.reimbursementReason !== live.reimbursementReason) {
-    changes.push("The reason for the reimbursement status changed.");
+  if (!sameReimbursement && reimbursement) {
+    // Two saved labels can read the same in today's words.
+    const [from, to] = [fundingWords(reimbursement), fundingWords(live.reimbursementLabel)];
+    if (from !== to) changes.push("Reimbursement status: " + from + " to " + to + ".");
+    else if (reimbursement !== live.reimbursementLabel || (text(stored.reimbursementReason) && stored.reimbursementReason !== live.reimbursementReason)) {
+      changes.push("The reason for the reimbursement status changed.");
+    }
   }
   if (!sameGap && savedNumber(stored.gapProjectCount) !== null && (saved.gapProjectCount !== live.gapProjectCount || limit(saved) !== limit(live))) {
     const describe = (v: PortfolioFundingSnapshot) =>

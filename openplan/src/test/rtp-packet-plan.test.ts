@@ -596,6 +596,11 @@ describe("a packet made before plan records were kept", () => {
     expect(await funding()).toContain("Reimbursement status: Reimbursement paid to Review reimbursement exceptions.");
     source.rtpFundingSnapshot = { ...saved, reimbursementLabel: "Review reimbursement exceptions", reimbursementReason: "Another printed reason." };
     expect(await funding()).toContain("The reason for the reimbursement status changed.");
+    // Two saved labels that read the same today: one status, another reason.
+    Object.assign(db.funding_awards[0], { spending_status: "fully_spent" });
+    Object.assign(db.billing_invoice_records[0], { retention_percent: 0, retention_amount: 0, net_amount: 100 });
+    source.rtpFundingSnapshot = { ...saved, reimbursementLabel: "Reimbursement comparability requires award-version review" };
+    expect(await funding()).toBe("The reason for the reimbursement status changed.");
   });
 
   it("does not call reimbursement changed when only the rule for its status changed", async () => {

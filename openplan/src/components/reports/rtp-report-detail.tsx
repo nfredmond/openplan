@@ -325,13 +325,13 @@ export function RtpReportDetail({
                   <div className="rounded-xl border border-border/70 bg-background px-3 py-3">
                     <p className="text-label font-semibold text-muted-foreground">Funding at generation</p>
                     <p className="mt-2 text-sm font-semibold text-foreground">{fundingWords(generationContext.fundingSnapshot?.label ?? "Unknown")}</p>
-                    <p className="mt-1 text-xs text-muted-foreground">{generationContext.fundingSnapshot?.comparableFunding ? planAwardAmounts(generationContext.fundingSnapshot.comparableFunding) : generationContext.fundingSnapshot?.reason ?? "No funding summary saved."}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">{generationContext.fundingSnapshot?.comparableFunding ? planAwardAmounts(generationContext.fundingSnapshot.comparableFunding) : fundingWords(generationContext.fundingSnapshot?.reason ?? "No funding summary saved.")}</p>
                     <p className="mt-2 text-xs text-muted-foreground">{fundingWords(generationContext.fundingSnapshot?.reimbursementLabel ?? "Reimbursement status unknown")}</p>
                   </div>
                   <div className="rounded-xl border border-border/70 bg-background px-3 py-3">
                     <p className="text-label font-semibold text-muted-foreground">Current funding</p>
                     <p className="mt-2 text-sm font-semibold text-foreground">{fundingWords(currentContext.fundingSnapshot?.label ?? "Unknown")}</p>
-                    <p className="mt-1 text-xs text-muted-foreground">{currentContext.fundingSnapshot?.comparableFunding ? planAwardAmounts(currentContext.fundingSnapshot.comparableFunding) : currentContext.fundingSnapshot?.reason ?? "Current funding unavailable."}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">{currentContext.fundingSnapshot?.comparableFunding ? planAwardAmounts(currentContext.fundingSnapshot.comparableFunding) : fundingWords(currentContext.fundingSnapshot?.reason ?? "Current funding unavailable.")}</p>
                     <p className="mt-2 text-xs text-muted-foreground">{fundingWords(currentContext.fundingSnapshot?.reimbursementLabel ?? "Reimbursement status unknown")}</p>
                   </div>
                 </div>

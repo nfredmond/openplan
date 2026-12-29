@@ -239,11 +239,16 @@ function formatRtpExportMoment(value: string | null | undefined, calendar: RtpEx
   const stamp = formatWorkspaceTime(value, calendar);
   // The cover states UTC for the whole document. Local stamps keep their
   // offset names because a review can cross a daylight saving change.
-  return !calendar || calendar.timeZone === "UTC" ? stamp.replace(/ UTC$/, "") : stamp;
+  return timesInUtc(calendar) ? stamp.replace(/ UTC$/, "") : stamp;
+}
+
+/** Every time prints without a zone, so the cover has to name it. */
+function timesInUtc(calendar: RtpExportCalendar): boolean {
+  return !calendar || calendar.timeZone === "UTC";
 }
 
 function formatRtpExportCurrency(value: number | null | undefined): string {
-  if (value === null || value === undefined || !Number.isFinite(value)) return "Unassessed";
+  if (value === null || value === undefined || !Number.isFinite(value)) return "Not assessed";
   return formatMoney(value, { precision: "auto" });
 }
 
@@ -997,7 +1002,8 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput, generatedAt = new 
 <body>
   <main>
 ${packetHeader(cycle, documentTitle)}
-      <div><dt>Generated</dt><dd>${esc(formatWorkspaceTime(generatedAt, calendar))}</dd></div>
+      <div><dt>Generated</dt><dd>${esc(formatRtpExportMoment(generatedAt, calendar))}</dd></div>${timesInUtc(calendar) ? `
+      <div><dt>All times</dt><dd>UTC</dd></div>` : ""}
     </dl>
   </header>
   ${buildRtpPacketScanSummary({ printedSections, enabledSectionKeys, composition, stats, chapters, linkedProjects, campaigns })}

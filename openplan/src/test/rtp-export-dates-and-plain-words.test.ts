@@ -90,7 +90,7 @@ describe("the RTP document's dates", () => {
       expect(text.match(/\bUTC\b/g)).toHaveLength(1);
       expect(text).not.toMatch(/workspace calendar unavailable|no workspace time zone set/);
       expect(text).toContain("May 1, 2027, 3:00 PM to May 21, 2027, 6:59 AM");
-      expect(text).toContain("Generated Dec 25, 2026, 4:10 AM UTC");
+      expect(text).toContain("Generated Dec 25, 2026, 4:10 AM All times UTC");
     }
   });
 
@@ -100,8 +100,8 @@ describe("the RTP document's dates", () => {
     expect(text).toContain("Plan last updated: Dec 19, 2026, 5:30 PM PST");
   });
 
-  it("labels each local time when the workspace observes clock changes", () => {
-    for (const calendar of [PACIFIC]) {
+  it("prints no time of day without a zone, beside it or on the cover for every time", () => {
+    for (const calendar of [PACIFIC, NO_ZONE_SET, null]) {
       const text = readerText(render(calendar));
       const times = [...text.matchAll(/\b\d{1,2}:\d{2}(?::\d{2})?(?:\s?[AP]M)?/g)];
       expect(times.length).toBeGreaterThanOrEqual(4);
@@ -109,7 +109,9 @@ describe("the RTP document's dates", () => {
         const after = text.slice(match.index! + match[0].length, match.index! + match[0].length + 60);
         return !/^ (?:UTC|[A-Z]{2,4}T)\b/.test(after);
       });
-      expect(unzoned.map((match) => match[0])).toEqual([]);
+      const cover = text.slice(0, text.indexOf("At a glance"));
+      expect(cover.includes("All times UTC")).toBe(calendar !== PACIFIC);
+      if (calendar === PACIFIC) expect(unzoned.map((match) => match[0])).toEqual([]);
     }
   });
 });

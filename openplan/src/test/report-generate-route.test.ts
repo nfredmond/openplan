@@ -1880,9 +1880,12 @@ describe("POST /api/reports/[reportId]/generate", () => {
         // The file prints the saved generation time, not a second reading of the clock.
         const generatedAt = artifactsInsertMock.mock.calls[0][0].generated_at as string;
         expect(document).toContain(target === "rtp"
-          ? formatWorkspaceTime(generatedAt, { timeZone: "UTC", source: "utc_fallback" })
+          ? `<dt>Generated</dt><dd>${formatWorkspaceTime(generatedAt, { timeZone: "UTC", source: "utc_fallback" }).replace(/ UTC$/, "")}</dd>`
           : formatEvidenceTimestamp(generatedAt));
-        if (target === "rtp") expect(document).not.toContain("no workspace time zone set");
+        if (target === "rtp") {
+          expect(document).toContain("<dt>All times</dt><dd>UTC</dd>");
+          expect(document).not.toContain("no workspace time zone set");
+        }
         expect(options.generatedAt).toBeNull();
         expect(serviceStorageUploadMock).toHaveBeenCalledTimes(1);
         const [path, bytes] = serviceStorageUploadMock.mock.calls[0];

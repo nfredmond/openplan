@@ -26,7 +26,7 @@ describe("buildRtpExportHtml", () => {
     expect(html).toContain("$0.03 awarded");
     expect(html).not.toMatch(/award-version|unbound invoice|0.03 USD/);
     expect(html).toContain("Reimbursements not assessed");
-    expect(html).toContain('<strong>Unassessed</strong><br/><span class="muted">uncovered after likely dollars, not counting local match</span>');
+    expect(html).toContain('<strong>Not assessed</strong><br/><span class="muted">uncovered after likely dollars, not counting local match</span>');
     const unset=buildPortfolioFundingSnapshot({projects:[{profile:{funding_need_amount:100},awards:[]},{profile:null,awards:[]}]});
     expect(render(unset)).toContain('uncovered after likely dollars, not counting local match or 1 project with no funding need set</span>');
     const none=render(buildPortfolioFundingSnapshot({projects:[{profile:null,awards:[]},{profile:null,awards:[]}]}));
