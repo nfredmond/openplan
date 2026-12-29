@@ -61,6 +61,8 @@ export async function fetchTractOverlayFeatures(
     retries: 1,
     cacheTtlMs: 30 * 60 * 1000,
     cacheKey: `tiger-tract-outlines:${bbox.minLon.toFixed(3)}:${bbox.minLat.toFixed(3)}:${bbox.maxLon.toFixed(3)}:${bbox.maxLat.toFixed(3)}`,
+    // An empty list is asked again on the next try, not served for 30 minutes.
+    cacheWhen: (payload) => Boolean((payload as TigerGeoJsonResponse | null)?.features?.length),
   }).catch(() => null);
 
   if (!data?.features?.length) {
