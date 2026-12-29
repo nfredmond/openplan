@@ -259,6 +259,8 @@ export const PL_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.draftRestored": "Przywróciliśmy odpowiedzi zapisane w dniu {date}.",
   "survey.questionChanged": "To pytanie mogło się zmienić od czasu udzielenia odpowiedzi. Proszę je sprawdzić, a potem zachować lub zmienić odpowiedź.",
   "survey.keepAnswer": "Zachowaj tę odpowiedź",
+  "survey.answerGone": "Jedna z wybranych tu opcji nie jest już dostępna. Proszę ponownie odpowiedzieć na to pytanie.",
+  "survey.leaveBlank": "Zostaw puste",
   "survey.draftNotKept": "Ta przeglądarka nie mogła zachować odpowiedzi. Zostaną utracone po opuszczeniu tej strony.",
   "survey.draftGone": "Wcześniej zapisane odpowiedzi nie są już dostępne, dlatego formularz jest pusty.",
   "survey.draftCheckFailed": "Nie udało się teraz sprawdzić zapisanych odpowiedzi. Jeśli zostały zapisane, nie przepadły. Aby spróbować ponownie, proszę odświeżyć stronę.",

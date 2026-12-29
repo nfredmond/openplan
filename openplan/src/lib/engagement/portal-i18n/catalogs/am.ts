@@ -259,6 +259,8 @@ export const AM_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.draftRestored": "በ{date} ያስቀመጧቸውን መልሶች መልሰናል።",
   "survey.questionChanged": "ይህ ጥያቄ ከመለሱት በኋላ ተቀይሮ ሊሆን ይችላል። ይመልከቱት፣ ከዚያ መልስዎን ያቆዩ ወይም ይቀይሩ።",
   "survey.keepAnswer": "ይህን መልስ አቆይ",
+  "survey.answerGone": "እዚህ የመረጡት አማራጭ ከእንግዲህ አይቀርብም። እባክዎ ይህን ጥያቄ እንደገና ይመልሱ።",
+  "survey.leaveBlank": "ይህን ባዶ ተው",
   "survey.draftNotKept": "ይህ አሳሽ መልሶችዎን ማስቀመጥ አልቻለም። ከዚህ ገጽ ከወጡ ይጠፋሉ።",
   "survey.draftGone": "ቀደም ብለው ያስቀመጧቸው መልሶች ከአሁን በኋላ አይገኙም፣ ስለዚህ ይህ ቅጽ ባዶ ሆኖ ይጀምራል።",
   "survey.draftCheckFailed": "የተቀመጡ መልሶች መኖራቸውን አሁን ማረጋገጥ አልቻልንም። አስቀምጠው ከሆነ አልጠፉም። እንደገና ለመሞከር ይህን ገጽ እንደገና ይጫኑ።",

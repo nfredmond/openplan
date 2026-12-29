@@ -351,6 +351,8 @@ const CURRENT_ENGLISH: PortalCatalogSources = {
   // 2026-12-29: a question that changed under a kept answer, and answers this browser could not keep; unreviewed machine translations
   "survey.questionChanged": "b616f8b8",
   "survey.keepAnswer": "e5b51096",
+  "survey.answerGone": "6014c390",
+  "survey.leaveBlank": "5f9b719a",
   "survey.draftNotKept": "35b89919",
 };
 

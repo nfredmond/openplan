@@ -1450,6 +1450,7 @@ function forgetKey(key: string): boolean {
 /** Keep a value in this browser. True only when it can be read back. */
 function keepInBrowser(key: string, value: string): boolean {
   try {
+    if (window.localStorage.getItem(key) === value) return true;
     window.localStorage.setItem(key, value);
     return window.localStorage.getItem(key) === value;
   } catch {
@@ -1468,6 +1469,7 @@ function QuestionField({
   initialAnswer,
   onChange,
   onKeep,
+  answerGone = false,
   previewMode = false,
 }: {
   question: PortalSurveyQuestion;
@@ -1480,6 +1482,8 @@ function QuestionField({
   onChange: (answer: unknown) => void;
   /** Set while the answer was given to an earlier form of this question. */
   onKeep?: () => void;
+  /** That answer names a choice this question no longer has, so it can only be answered again or left blank. */
+  answerGone?: boolean;
   onUploadChange: (change: number) => void;
   /** Operator preview — reaches only the file widget, the one that uploads on selection. */
   previewMode?: boolean;
@@ -1581,11 +1585,13 @@ function QuestionField({
       {onKeep ? (
         <div className="mb-3 space-y-2 text-sm">
           <p>
-            <Copy of={portalMessageView(translator, "survey.questionChanged")} />
+            <Copy of={portalMessageView(translator, answerGone ? "survey.answerGone" : "survey.questionChanged")} />
           </p>
-          <Button type="button" variant="outline" size="sm" className="h-auto min-h-11 whitespace-normal" onClick={onKeep}>
-            <Copy of={portalMessageView(translator, "survey.keepAnswer")} />
-          </Button>
+          {answerGone && question.required ? null : (
+            <Button type="button" variant="outline" size="sm" className="h-auto min-h-11 whitespace-normal" onClick={onKeep}>
+              <Copy of={portalMessageView(translator, answerGone ? "survey.leaveBlank" : "survey.keepAnswer")} />
+            </Button>
+          )}
         </div>
       ) : null}
       {/* Above the controls, so it is in view when a refused send moves here. */}
@@ -1721,6 +1727,8 @@ export function PublicSurveyForm({
   // That draft could not be opened yet. Nothing here replaces it, and every
   // visit and save tries again until it opens, expires or is discarded.
   const [siteDraftUnread, setSiteDraftUnread] = useState(false);
+  // Counts what makes an earlier request for that draft moot: a newer one, a cleared form or a send.
+  const opening = useRef(0);
   const [isSavingDraft, setIsSavingDraft] = useState(false);
   const [draftNotice, setDraftNotice] = useState<DraftNotice | null>(null);
   /** Answers a resumed draft returned — seeded into the widgets themselves. */
@@ -1780,7 +1788,18 @@ export function PublicSurveyForm({
     const kept = keepInBrowser(localAnswerKey, JSON.stringify({ version: 1, configurationVersionId, answers, askedAs, submittedBy, receiptId, priorReceipt, siteDraftUnread, requestId: requestId.current }));
     // The form still sends when nothing is kept, and says so.
     setStorageUnavailable(!kept);
+    // What was typed since a save is not in it, so its promise ends here.
+    if (!kept) setDraftNotice((notice) => (notice?.kind === "saved" ? null : notice));
   }, [localReady, localProblem, localAnswerKey, previewMode, configurationVersionId, answers, askedAs, submittedBy, receiptId, priorReceipt, siteDraftUnread]);
+
+  /** Whether the copy in this browser has these answers, and not older ones. */
+  function holdsHere(given: Record<string, unknown>): boolean {
+    try {
+      return JSON.stringify(JSON.parse(window.localStorage.getItem(localAnswerKey) ?? "null")?.answers) === JSON.stringify(given);
+    } catch {
+      return false;
+    }
+  }
 
   function readStoredToken(): string | null {
     try {
@@ -1790,14 +1809,14 @@ export function PublicSurveyForm({
     }
   }
 
-  /** Saved answers this survey still asks for and offers. An answer nobody can place counts as changed. */
+  /** Saved answers this survey still asks for. One nobody can place, or whose choice is gone, counts as changed. */
   function keptAnswers(saved: { questionId: string; answer: unknown; asked: unknown }[]): KeptAnswers {
     const kept: KeptAnswers = { answers: {}, askedAs: {} };
     for (const { questionId, answer, asked } of saved) {
       const question = questions.find((entry) => entry.id === questionId);
-      if (!question || !stillOffered(question, answer)) continue;
+      if (!question || !asAnswerRecord(answer)) continue;
       kept.answers[questionId] = answer;
-      kept.askedAs[questionId] = typeof asked === "string" ? asked : "";
+      kept.askedAs[questionId] = typeof asked === "string" && stillOffered(question, answer) ? asked : "";
     }
     return kept;
   }
@@ -1824,6 +1843,7 @@ export function PublicSurveyForm({
    * only when the site says that draft is gone.
    */
   async function openSiteDraft(token: string): Promise<(KeptAnswers & { token: string | null }) | null> {
+    const mine = ++opening.current;
     try {
       const response = await fetch(`/api/engage/${shareToken}/survey/draft/resume`, {
         method: "POST",
@@ -1835,6 +1855,7 @@ export function PublicSurveyForm({
         answers?: { questionId: string; answer: unknown; asked?: string }[];
         savedAt?: string;
       };
+      if (mine !== opening.current) return null;
       const gone = response.status === 404 && payload.code === "DRAFT_NOT_FOUND";
       if (!gone && !response.ok) throw new Error("The saved answers could not be read");
       const typed = latest.current;
@@ -1852,7 +1873,7 @@ export function PublicSurveyForm({
       const both = { answers: { ...site.answers, ...typed.answers }, askedAs: { ...site.askedAs, ...typed.askedAs } };
       return { ...bringBack(both, false, payload.savedAt ?? null), token };
     } catch {
-      setDraftNotice({ kind: "checkFailed" });
+      if (mine === opening.current) setDraftNotice({ kind: "checkFailed" });
       return null;
     }
   }
@@ -1882,6 +1903,8 @@ export function PublicSurveyForm({
             setAnswers(saved.answers);
             setReceiptId(saved.receiptId);
             setSubmitted(true);
+            setResumeToken(token);
+            setSiteDraftUnread(token !== null && saved.siteDraftUnread === true);
             return;
           }
           setPriorReceipt(priorReceipt);
@@ -1956,11 +1979,12 @@ export function PublicSurveyForm({
 
   const changedSinceAnswered = (questionId: string) =>
     answers[questionId] !== undefined && askedAs[questionId] !== fingerprints.get(questionId);
-  function keepAnswer(questionId: string) {
+  /** Confirm the answer as it stands, which is blank when its choice is gone. */
+  function keepAnswer(question: PortalSurveyQuestion) {
     setError(null);
-    setAskedAs((previous) => ({ ...previous, [questionId]: fingerprints.get(questionId) ?? "" }));
+    setAnswer(question.id, stillOffered(question, answers[question.id]) ? answers[question.id] : undefined);
     // The button that was pressed goes with the question it asked.
-    document.getElementById(surveyQuestionElementId(questionId))?.focus();
+    document.getElementById(surveyQuestionElementId(question.id))?.focus();
   }
 
   /** The answers this participant would submit, in payload shape. */
@@ -2012,7 +2036,11 @@ export function PublicSurveyForm({
       const token = payload.resumeToken ?? kept.token;
       setResumeToken(token);
       // Coming back takes the site's key or the answers themselves, in this browser.
-      const wayBack = (token !== null && keepInBrowser(draftStorageKey, token)) || !storageUnavailable;
+      const keyKept = token !== null && keepInBrowser(draftStorageKey, token);
+      const answersKept = holdsHere(kept.answers);
+      // An older copy left here would be opened in place of the draft just saved.
+      if (keyKept && !answersKept) forgetKey(localAnswerKey);
+      const wayBack = keyKept || answersKept;
       setDraftNotice(
         wayBack
           ? { kind: "saved", expiresAt: payload.expiresAt ?? null, filesNotSaved: Boolean(payload.filesNotSaved) }
@@ -2026,12 +2054,13 @@ export function PublicSurveyForm({
     }
   }
 
-  /** Start again with an empty form, here and in this browser. */
-  function clearForm() {
+  /** Start again with an empty form, here and in this browser. A site draft named here was never opened, so it is tried again. */
+  function clearForm(unopened: string | null = null) {
+    opening.current += 1;
     forgetKey(localAnswerKey);
-    forgetKey(draftStorageKey);
-    setResumeToken(null);
-    setSiteDraftUnread(false);
+    if (!unopened) forgetKey(draftStorageKey);
+    setResumeToken(unopened);
+    setSiteDraftUnread(unopened !== null);
     setLocalProblem(null);
     setLocalReady(true);
     requestId.current = null;
@@ -2052,6 +2081,7 @@ export function PublicSurveyForm({
     setFormNonce((nonce) => nonce + 1);
     // The button that was pressed is gone with what it cleared.
     setFocusTitle(true);
+    if (unopened) void openSiteDraft(unopened);
   }
 
   /** Delete the site's draft, then the browser's copy, and only then say the answers are gone. */
@@ -2119,6 +2149,7 @@ export function PublicSurveyForm({
     }
     try {
       let finishedDraft = resumeToken;
+      let unopened = false;
       if (siteDraftUnread && resumeToken) {
         const opened = await openSiteDraft(resumeToken);
         // Answers that just came back are looked at before anything is sent.
@@ -2127,6 +2158,7 @@ export function PublicSurveyForm({
           return;
         }
         finishedDraft = opened?.token ?? null;
+        unopened = !opened;
       }
       const response = await fetch(`/api/engage/${shareToken}/survey/submit`, {
         method: "POST",
@@ -2166,10 +2198,14 @@ export function PublicSurveyForm({
       }
       // The response is in. The draft is the server's to delete (it was told the
       // token above); this browser forgets its credential either way, so a
-      // "resume" cannot reopen answers that have already been submitted.
-      forgetKey(draftStorageKey);
-      setResumeToken(null);
-      setSiteDraftUnread(false);
+      // "resume" cannot reopen answers that have already been submitted. A draft
+      // nobody could open is not in this response, so its only key stays.
+      opening.current += 1;
+      if (!unopened) {
+        forgetKey(draftStorageKey);
+        setResumeToken(null);
+        setSiteDraftUnread(false);
+      }
       setDraftNotice(null);
       // The receipt, here, kept and downloaded, is what was sent.
       setAnswers(Object.fromEntries(payloadAnswers.map(({ questionId, answer }) => [questionId, answer])));
@@ -2352,7 +2388,7 @@ export function PublicSurveyForm({
           variant="outline"
           className="mt-3"
           onClick={() => {
-            clearForm();
+            clearForm(siteDraftUnread ? resumeToken : null);
           }}
         >
           <PendingCopy>{PENDING_PORTAL_COPY.submitAnother}</PendingCopy>
@@ -2408,9 +2444,10 @@ export function PublicSurveyForm({
             translator={translator}
             shareToken={shareToken}
             error={fieldErrors[question.id]}
-            initialAnswer={restoredAnswers[question.id]}
+            initialAnswer={stillOffered(question, restoredAnswers[question.id]) ? restoredAnswers[question.id] : undefined}
             onChange={(answer) => setAnswer(question.id, answer)}
-            onKeep={changedSinceAnswered(question.id) ? () => keepAnswer(question.id) : undefined}
+            onKeep={changedSinceAnswered(question.id) ? () => keepAnswer(question) : undefined}
+            answerGone={!stillOffered(question, answers[question.id])}
             previewMode={previewMode}
           />
         ))}
@@ -2514,9 +2551,12 @@ export function PublicSurveyForm({
           </Button>
         ) : null}
         {saveNotice ? draftNoticeBox : null}
-        <p className="basis-full text-xs text-muted-foreground">
-          <Copy of={draftNote} />
-        </p>
+        {/* A save this browser holds only the key to is described by its own notice. */}
+        {storageUnavailable && draftNotice?.kind === "saved" ? null : (
+          <p className="basis-full text-xs text-muted-foreground">
+            <Copy of={draftNote} />
+          </p>
+        )}
       </div>
 
       <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

@@ -543,6 +543,8 @@ export const EN_PORTAL_MESSAGES = {
   "survey.draftRestored": "We brought back the answers you saved on {date}.",
   "survey.questionChanged": "This question may have changed since you answered it. Check it, then keep or change your answer.",
   "survey.keepAnswer": "Keep this answer",
+  "survey.answerGone": "A choice you made here is no longer offered. Please answer this question again.",
+  "survey.leaveBlank": "Leave this blank",
   "survey.draftNotKept": "This browser could not keep your answers. They will be lost if you leave this page.",
   "survey.draftGone": "The answers you saved earlier are no longer available, so this form is starting empty.",
   "survey.draftCheckFailed":
@@ -911,6 +913,8 @@ const ES_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.draftRestored": "Hemos recuperado las respuestas que guardó el {date}.",
   "survey.questionChanged": "Es posible que esta pregunta haya cambiado desde que la respondió. Revísela y luego conserve o cambie su respuesta.",
   "survey.keepAnswer": "Conservar esta respuesta",
+  "survey.answerGone": "Una opción que eligió aquí ya no se ofrece. Vuelva a responder esta pregunta.",
+  "survey.leaveBlank": "Dejar en blanco",
   "survey.draftNotKept": "Este navegador no pudo guardar sus respuestas. Se perderán si sale de esta página.",
   "survey.draftGone":
     "Las respuestas que guardó antes ya no están disponibles, así que este formulario empieza vacío.",

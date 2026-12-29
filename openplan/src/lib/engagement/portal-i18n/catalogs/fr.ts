@@ -259,6 +259,8 @@ export const FR_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.draftRestored": "Nous avons récupéré les réponses que vous avez enregistrées le {date}.",
   "survey.questionChanged": "Cette question a peut-être changé depuis votre réponse. Vérifiez-la, puis gardez ou modifiez votre réponse.",
   "survey.keepAnswer": "Garder cette réponse",
+  "survey.answerGone": "Un choix que vous aviez fait ici n'est plus proposé. Veuillez répondre de nouveau à cette question.",
+  "survey.leaveBlank": "Laisser vide",
   "survey.draftNotKept": "Ce navigateur n'a pas pu conserver vos réponses. Elles seront perdues si vous quittez cette page.",
   "survey.draftGone": "Les réponses que vous aviez enregistrées ne sont plus disponibles. Ce formulaire est donc vide.",
   "survey.draftCheckFailed": "Nous n'avons pas pu vérifier vos réponses enregistrées pour le moment. Si vous en aviez enregistré, elles ne sont pas perdues. Rechargez cette page pour réessayer.",

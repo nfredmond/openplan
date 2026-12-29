@@ -259,6 +259,8 @@ export const ZH_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.draftRestored": "我们已恢复您在 {date} 保存的回答。",
   "survey.questionChanged": "您回答之后，此问题可能已有更改。请查看问题，然后保留或更改您的回答。",
   "survey.keepAnswer": "保留此回答",
+  "survey.answerGone": "您在此处选择的某个选项已不再提供。请重新回答此问题。",
+  "survey.leaveBlank": "将此题留空",
   "survey.draftNotKept": "此浏览器无法保留您的回答。如果您离开此页面，回答将会丢失。",
   "survey.draftGone": "您之前保存的回答已不可用，因此此表格从空白开始。",
   "survey.draftCheckFailed": "目前无法检查已保存的回答。如果您曾保存过，回答没有丢失，请重新加载此页面再试。",

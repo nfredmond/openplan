@@ -259,6 +259,8 @@ export const SO_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.draftRestored": "Waxaan soo celinay jawaabihii aad kaydisay {date}.",
   "survey.questionChanged": "Su'aashani waxaa laga yaabaa inay isbeddeshay tan iyo markii aad ka jawaabtay. Eeg, ka dibna hayso ama beddel jawaabtaada.",
   "survey.keepAnswer": "Hayso jawaabtan",
+  "survey.answerGone": "Doorasho aad halkan ka dooratay lama bixiyo hadda. Fadlan mar kale ka jawaab su'aashan.",
+  "survey.leaveBlank": "Ka tag iyadoo bannaan",
   "survey.draftNotKept": "Biraawsarkani ma kaydin karin jawaabahaaga. Way lumi doonaan haddii aad ka baxdo boggan.",
   "survey.draftGone": "Jawaabihii aad hore u kaydisay lama heli karo, sidaas darteed foomkani wuxuu ka bilaabanayaa isagoo madhan.",
   "survey.draftCheckFailed": "Hadda ma hubin karin in jawaabo la kaydiyay jiraan. Haddii aad wax kaydisay, ma lumin. Dib u soo rar boggan si aad mar kale isku daydo.",

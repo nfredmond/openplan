@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PublicEngagementPortal } from "@/components/engagement/public-engagement-portal";
 import { resolvePortalMapFraming } from "@/lib/engagement/public-portal-data";
@@ -712,10 +712,71 @@ describe("a survey kept and sent as the resident gave it", () => {
       await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
     });
 
-    it("asks again when the option they chose is gone", async () => {
-      await comeBackToB([{ ...CONDITIONAL_SURVEY[0], options: [{ id: OPT_CAR, label: "Car", value: null }] }, wish()]);
-      expect(await screen.findByRole("status")).toHaveTextContent(changed);
-      await waitFor(() => expect(Object.keys(localCopy().answers)).toEqual([Q_WISH]));
+    describe("when the option they chose is gone", () => {
+      const gone = EN.messages.messages["survey.answerGone"];
+      const noBus = (required = false): SourceQuestion[] => [
+        { ...CONDITIONAL_SURVEY[0], required, options: [{ id: OPT_CAR, label: "Car", value: null }] },
+        wish(),
+      ];
+      /** Nothing is sent, and the resident is taken to the question that lost its answer. */
+      const expectHeld = async (send: ReturnType<typeof receive>) => {
+        expect(await screen.findByText(gone)).toBeInTheDocument();
+        expect(screen.getByRole("status")).toHaveTextContent(changed);
+        expect(screen.getByRole("radio", { name: /Car/ })).not.toBeChecked();
+        expect(screen.queryByRole("button", { name: "Keep this answer" })).toBeNull();
+        press("Submit survey");
+        expect(await screen.findByRole("alert")).toHaveTextContent(changed);
+        expect(document.activeElement).toContainElement(screen.getByRole("radio", { name: /Car/ }));
+        expect(send.mock.calls.filter(([url]) => url.endsWith("/submit"))).toEqual([]);
+      };
+
+      it("holds the send until they leave it blank, across a reload", async () => {
+        const send = receive();
+        const view = await comeBackToB(noBus());
+        await expectHeld(send);
+        view.unmount();
+        await open(noBus(), "version-b");
+        await expectHeld(send);
+        press("Leave this blank");
+        expect(screen.queryByText(gone)).toBeNull();
+        press("Submit survey");
+        await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+        expect(sent(send.mock.calls[0]).answers).toEqual([{ questionId: Q_WISH, answer: { text: "Trees" } }]);
+      });
+
+      it("takes a new choice, and offers no blank for a required question", async () => {
+        const send = receive();
+        await comeBackToB(noBus(true));
+        await expectHeld(send);
+        expect(screen.queryByRole("button", { name: "Leave this blank" })).toBeNull();
+        fireEvent.click(screen.getByRole("radio", { name: /Car/ }));
+        expect(screen.queryByText(gone)).toBeNull();
+        press("Submit survey");
+        await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+        expect(sent(send.mock.calls[0]).answers[0]).toEqual({ questionId: Q_MODE, answer: { option_id: OPT_CAR } });
+      });
+
+      it("never sends the missing option along with a new selection", async () => {
+        const send = receive();
+        const pickAny = (options: SourceQuestion["options"]): SourceQuestion[] => [{ ...CONDITIONAL_SURVEY[0], questionType: "multiple_choice", options }];
+        window.localStorage.setItem(LOCAL_KEY, JSON.stringify({ version: 1, configurationVersionId: "version-a", answers: { [Q_MODE]: { option_ids: [OPT_BUS] } }, submittedBy: "" }));
+        await open(pickAny([{ id: OPT_CAR, label: "Car", value: null }]), "version-b");
+        await screen.findByText(gone);
+        fireEvent.click(screen.getByRole("checkbox", { name: /Car/ }));
+        press("Submit survey");
+        await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+        expect(sent(send.mock.calls[0]).answers).toEqual([{ questionId: Q_MODE, answer: { option_ids: [OPT_CAR] } }]);
+      });
+
+      it("holds the send for a draft opened from the site", async () => {
+        window.localStorage.setItem(TOKEN_KEY, token);
+        const answers = [{ questionId: Q_MODE, answer: { option_id: OPT_BUS }, asked: "0a1b2c3d" }, { questionId: Q_WISH, answer: { text: "Trees" } }];
+        const send = vi.fn(async (_url: string, _init: RequestInit) => reply({ answers, savedAt: "2026-12-29T00:00:00.000Z" }));
+        vi.stubGlobal("fetch", send);
+        await open(noBus());
+        await expectHeld(send);
+        expect(screen.queryByText(/brought back the answers/)).toBeNull();
+      });
     });
 
     it("asks about every answer a copy kept before questions were recorded with them", async () => {
@@ -788,6 +849,38 @@ describe("a survey kept and sent as the resident gave it", () => {
       press("Save and finish later");
       expect(await screen.findByText(/You can come back/)).toBeInTheDocument();
       expect(localCopy().answers).toEqual({ [Q_WISH]: { text: "Trees" } });
+    });
+
+    it("opens the newer draft from the site when only an older copy stayed here", async () => {
+      const unavailable = EN.messages.messages["recovery.storageUnavailable"];
+      const send = vi.fn(async (url: string, _init: RequestInit) =>
+        url.endsWith("/resume")
+          ? reply({ answers: [{ questionId: Q_WISH, answer: { text: "Trees and buses" } }], savedAt: "2026-12-29T00:00:00.000Z" })
+          : reply({ saved: true, resumeToken: token, expiresAt: "2027-01-28T00:00:00.000Z" }, 201));
+      vi.stubGlobal("fetch", send);
+      const view = await open();
+      type("Trees");
+      await waitFor(() => expect(localCopy().answers).toEqual({ [Q_WISH]: { text: "Trees" } }));
+      const setItem = Storage.prototype.setItem;
+      const full = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
+        if (key === LOCAL_KEY) throw new DOMException("Full", "QuotaExceededError");
+        setItem.call(this, key, value);
+      });
+      type("Trees and buses");
+      expect(await screen.findByText(unavailable)).toBeInTheDocument();
+      press("Save and finish later");
+      expect(await screen.findByText(/You can come back/)).toBeInTheDocument();
+      expect(screen.queryByText(unavailable)).toBeNull();
+      expect(localCopy()).toBeNull();
+      // Later typing is not covered by that promise.
+      type("Trees, buses and shade");
+      expect(await screen.findByText(unavailable)).toBeInTheDocument();
+      expect(screen.queryByText(/You can come back/)).toBeNull();
+
+      view.unmount();
+      full.mockRestore();
+      await open();
+      await waitFor(() => expect(wishBox()).toHaveValue("Trees and buses"));
     });
   });
 
@@ -888,6 +981,40 @@ describe("a survey kept and sent as the resident gave it", () => {
       await waitFor(() => expect(urls(send).at(-1)).toBe("submit"));
       // The draft was not part of this response, so the response does not delete it.
       expect(sent(send.mock.calls.at(-1)!)).not.toHaveProperty("resumeToken");
+    });
+
+    it.each(["at once", "after a reload"])("offers that draft again with the next response, %s", async (when) => {
+      calls();
+      const view = await open();
+      await screen.findByText(failed);
+      type("Trees");
+      press("Submit survey");
+      await screen.findByRole("link", { name: "Save receipt" });
+      expect(window.localStorage.getItem(TOKEN_KEY)).toBe(token);
+      if (when === "after a reload") {
+        await waitFor(() => expect(localCopy().receiptId).toBe("session-1"));
+        view.unmount();
+        await open();
+        await screen.findByRole("link", { name: "Save receipt" });
+      }
+      siteWorks = true;
+      press("Submit another response");
+      await waitFor(() => expect(screen.getByRole("radio", { name: /Bus/ })).toBeChecked());
+      expect(wishBox()).toHaveValue("");
+      expect(screen.getByRole("button", { name: "Discard saved answers" })).toBeEnabled();
+    });
+
+    it.each([200, 503])("leaves discarded answers discarded when they arrive late with %s", async (status) => {
+      let arrive!: (response: Response) => void;
+      vi.stubGlobal("fetch", vi.fn((url: string) =>
+        url.endsWith("/resume") ? new Promise<Response>((resolve) => { arrive = resolve; }) : Promise.resolve(reply({ discarded: true }))));
+      await open();
+      fireEvent.click(await screen.findByRole("button", { name: "Discard saved answers" }));
+      await screen.findByText(EN.messages.messages["survey.draftDiscarded"]);
+      await act(async () => arrive(reply(savedOnSite, status)));
+      expect(screen.getByRole("status")).toHaveTextContent(EN.messages.messages["survey.draftDiscarded"]);
+      expect(screen.getByRole("radio", { name: /Bus/ })).not.toBeChecked();
+      expect(localCopy().answers).toEqual({});
     });
 
     it("stops when the draft has expired, and not for a page that is only closed", async () => {

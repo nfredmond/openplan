@@ -259,6 +259,8 @@ export const HT_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.draftRestored": "Nou remete repons ou te sove nan dat {date} yo.",
   "survey.questionChanged": "Kesyon sa a gendwa chanje depi ou te reponn li. Gade l, epi kenbe oswa chanje repons ou.",
   "survey.keepAnswer": "Kenbe repons sa a",
+  "survey.answerGone": "Yon chwa ou te fè isit la pa disponib ankò. Tanpri reponn kesyon sa a ankò.",
+  "survey.leaveBlank": "Kite sa a vid",
   "survey.draftNotKept": "Navigatè sa a pa t kapab kenbe repons ou yo. Y ap pèdi si ou kite paj sa a.",
   "survey.draftGone": "Repons ou te sove anvan yo pa disponib ankò, kidonk fòm sa a kòmanse vid.",
   "survey.draftCheckFailed": "Nou pa t kapab verifye kounye a si gen repons ki sove. Si ou te sove kèk, yo pa pèdi. Rechaje paj sa a pou eseye ankò.",
