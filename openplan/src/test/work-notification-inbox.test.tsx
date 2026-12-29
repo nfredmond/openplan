@@ -198,6 +198,34 @@ describe("the reminder panel", () => {
     }
   });
 
+  it("names each action and opens only records the caller can read in that workspace", async () => {
+    const common = { ...rows()[0], workspace_id: "ws", project_id: "p" };
+    const award = { ...common, id: "a", title: "Bridge", subject_table: "funding_awards", subject_id: "award",
+      kind: "award_expenditure_due", body: "USD 50,000.00 of this award is authorized and not yet claimed." };
+    const invoice = { ...common, id: "b", title: "Invoice 12", subject_table: "billing_invoice_records", subject_id: "bill", kind: "invoice_due" };
+    const tables = {
+      work_notifications: [award, invoice],
+      funding_awards: [{ id: "award", title: "Bridge", workspace_id: "ws", project_id: "p", expenditure_deadline_at: "2026-08-01T00:00:00Z" }],
+      billing_invoice_records: [{ id: "bill", workspace_id: "ws", status: "submitted", due_date: "2026-08-01" }],
+    };
+    const view = (db: FakeWorkDb) => loadWorkNotifications(db, ALICE);
+    const reader = new FakeWorkDb({ tables });
+    await renderPanel(await view(reader));
+    expect(screen.getByRole("button", { name: "Mark read for Bridge, Award lapse" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Mark read for Invoice 12, Invoice" })).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/50,000|authorized/);
+    for (const [name, href] of [["award", "/projects/p?tab=funding#funding-award-award"], ["invoice", "/invoicing?workspaceId=ws&focusInvoiceId=bill#invoice-record-bill"]]) {
+      fireEvent.click(screen.getByRole("button", { name: `Open ${name}` }));
+      await waitFor(() => expect(pushMock).toHaveBeenCalledWith(href));
+    }
+    for (const db of [new FakeWorkDb({ tables, errors: { funding_awards: { message: "denied" }, billing_invoice_records: { message: "denied" } } }),
+      new FakeWorkDb({ tables: { ...tables, work_notifications: [award, invoice].map(row => ({ ...row, workspace_id: "other" })) } })]) {
+      const result = await view(db);
+      expect(result.ok && result.rows).toHaveLength(2);
+      expect(JSON.stringify(result)).not.toMatch(/50,000|authorized|focusInvoiceId|funding-award-award/);
+    }
+  });
+
   it("opens the exact changed opportunity in its workspace and labels a cleared date as recorded", async () => {
     const body = "Pursue-or-skip decision deadline recorded in OpenPlan. Previous: 2026-10-18T18:00:00.123456Z. New: not recorded (cleared). Actor unknown.";
     await renderPanel(await inboxFrom([{
@@ -357,7 +385,7 @@ describe("the reminder panel", () => {
   it("moves focus to the next reminder, then to the heading when none remain", async () => {
     const panel = async (from: number) => <WorkNotificationInboxPanel inbox={await inboxFrom(rows().slice(from))} sweepFreshness="healthy" />;
     const view = render(await panel(0));
-    const mark = () => screen.getAllByRole("button", { name: "Mark read" })[0];
+    const mark = () => screen.getAllByRole("button", { name: /^Mark read for / })[0];
     for (const from of [1, 2]) {
       fireEvent.click(mark());
       await waitFor(() => expect(refreshMock).toHaveBeenCalledTimes(from));
@@ -369,7 +397,7 @@ describe("the reminder panel", () => {
   it("marks one read through the route, then re-reads the page", async () => {
     await renderPanel(await inboxFrom(rows()));
 
-    fireEvent.click(screen.getAllByRole("button", { name: "Mark read" })[0]);
+    fireEvent.click(screen.getAllByRole("button", { name: /^Mark read for / })[0]);
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
@@ -398,7 +426,7 @@ describe("the reminder panel", () => {
     });
     await renderPanel(await inboxFrom(rows()));
 
-    fireEvent.click(screen.getAllByRole("button", { name: "Mark read" })[0]);
+    fireEvent.click(screen.getAllByRole("button", { name: /^Mark read for / })[0]);
 
     await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("was not saved"));
     expect(refreshMock).not.toHaveBeenCalled();

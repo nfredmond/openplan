@@ -108,6 +108,7 @@ import {
   MEASURE_CLAIM_SWEEP_COLUMNS,
 } from "@/lib/measures/claims";
 import { parseWorkspaceHomeGeography, resolveJurisdiction } from "@/lib/workspaces/home-geography";
+import { buildInvoiceTriageHref } from "@/lib/invoicing/triage-links";
 import { GRANT_DECISION_LABEL, fundingClosing, fundingClosingText, fundingDeadlineFacts, isApplicationOutstanding, isFundingDecisionOutstanding } from "@/lib/operations/funding-decision-status";
 import { awardSpendByDue } from "@/lib/my-work/sources";
 import { ID_FILTER_BATCH_SIZE, inBatches, readEveryPage, readEveryPageByIds, type PagedReadPage } from "@/lib/supabase/paged-read";
@@ -1896,6 +1897,7 @@ export type WorkNotificationInboxRow = {
   title: string;
   body: string;
   opportunity?: { id: string; workspaceId: string };
+  record?: { label: "award" | "invoice"; workspaceId: string; href: string };
   projectId: string | null;
   createdAt: string | null;
   calendar?: WorkspaceCalendar | null;
@@ -1988,7 +1990,7 @@ async function currentNotices(supabase: unknown, recipientUserId: string, limit:
       const subject = String(row.subject_id);
       current.push({
         row, calendar: calendarFor(rowWorkspaceId(row) ?? ""),
-        grant: grants.byId.get(subject), award: awards.byId.get(subject), report: awards.reports.get(subject),
+        grant: grants.byId.get(subject), award: awards.byId.get(subject), report: awards.reports.get(subject), invoice: awards.invoices.get(subject),
       });
       if (current.length === limit && row.due_on) {
         run = row.created_at;
@@ -2025,7 +2027,7 @@ export async function loadWorkNotifications(
     const { current, truncated } = await currentNotices(supabase, recipientUserId, limit, now);
     const actorName = await loadActorNames(current.map(item => item.row), recipientUserId, options.loadRoster);
     const overdue = new Set<string>();
-    const rows = current.map(({ row, calendar, grant, award, report }): WorkNotificationInboxRow => {
+    const rows = current.map(({ row, calendar, grant, award, report, invoice }): WorkNotificationInboxRow => {
       const kind = asString(row.kind);
       const timeZone = zoneOf(calendar);
       const said = grant && kind === "grant_decision_due"
@@ -2046,9 +2048,22 @@ export async function loadWorkNotifications(
         if (body.endsWith(RESCISSION_NOTICE)) body = body.slice(0, -RESCISSION_NOTICE.length);
         if (submittalAwardRescinded(report)) body += RESCISSION_NOTICE;
       }
+      // Only a current record returned by the recipient's own client can supply a destination.
+      const workspaceId = asString(row.workspace_id);
+      const subjectId = asString(row.subject_id);
+      const projectId = asString(award?.project_id);
+      let record: WorkNotificationInboxRow["record"];
+      if (workspaceId && subjectId && row.subject_table === "funding_awards" && award?.workspace_id === workspaceId
+          && projectId && (kind === "award_obligation_due" || kind === "award_expenditure_due")) {
+        record = { label: "award", workspaceId, href: `/projects/${encodeURIComponent(projectId)}?tab=funding#funding-award-${encodeURIComponent(subjectId)}` };
+      }
+      if (workspaceId && subjectId && row.subject_table === "billing_invoice_records" && invoice?.workspace_id === workspaceId && kind === "invoice_due") {
+        record = { label: "invoice", workspaceId, href: buildInvoiceTriageHref({ workspaceId, invoiceId: subjectId, linkage: "all", overdue: "all" }) };
+      }
       const common = {
         id: String(row.id),
-        title: asString(row.title) ?? "(untitled reminder)",
+        title: (record?.label === "award" && asString(award?.title)) || asString(row.title) || "(untitled reminder)",
+        ...(record ? { record } : {}),
         calendar,
         body,
         ...(row.subject_table === "funding_opportunities" && asString(row.subject_id) && asString(row.workspace_id)

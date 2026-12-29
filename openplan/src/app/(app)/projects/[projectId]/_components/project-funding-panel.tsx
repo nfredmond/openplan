@@ -527,7 +527,7 @@ export function ProjectFundingPanel({
                 const rescinded = isRescindedAward(award);
 
                 return (
-                  <div key={award.id} className="module-record-row">
+                  <div key={award.id} id={`funding-award-${award.id}`} className="module-record-row scroll-mt-24">
                     <div className="module-record-main">
                       <div className="module-record-kicker">
                         {rescinded ? <StatusBadge tone="danger">Rescinded by the funder</StatusBadge> : null}
