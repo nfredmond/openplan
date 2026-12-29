@@ -81,7 +81,7 @@ describe("ExploreGeospatialBriefing", () => {
     );
 
     expect(screen.getByText("Census retrieval URL not captured for this run.")).toBeInTheDocument();
-    expect(screen.getByText("Fetched: Unknown")).toBeInTheDocument();
+    expect(screen.queryByText(/^Fetched:/)).not.toBeInTheDocument();
     // An absent crash source is a coverage gap, stated as one — and explicitly
     // not presentable as "no crashes occurred here".
     expect(screen.getByText(/This run has no crash figures/)).toBeInTheDocument();
