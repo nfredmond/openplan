@@ -70,8 +70,32 @@ vi.mock("next/link", () => ({
   ),
 }));
 
+// The roster is read with the service role, after its own check that the
+// caller belongs to the workspace. A different workspace returns nobody.
+let roster: Array<{ user_id: string; role: string; email: string | null }>;
+let rosterError: { message: string } | null;
+const serviceRoleClient = {
+  from(table: string) {
+    if (table !== "workspace_members") throw new Error(`Unexpected service table: ${table}`);
+    const filters: Record<string, string> = {};
+    const members = () => (filters.workspace_id === WORKSPACE_ID ? roster : []);
+    const query = {
+      eq(column: string, value: string) {
+        filters[column] = value;
+        return query;
+      },
+      order: () => query,
+      maybeSingle: async () => ({ data: members().find((member) => member.user_id === filters.user_id) ?? null, error: rosterError }),
+      limit: async () => ({ data: members(), error: null }),
+    };
+    return { select: () => query };
+  },
+  auth: { admin: { getUserById: async (id: string) => ({ data: { user: { email: roster.find((member) => member.user_id === id)?.email } } }) } },
+};
+
 vi.mock("@/lib/supabase/server", () => ({
   createClient: (...args: unknown[]) => createClientMock(...args),
+  createServiceRoleClient: () => serviceRoleClient,
 }));
 
 vi.mock("@/lib/workspaces/current", async () => {
@@ -87,6 +111,7 @@ vi.mock("@/components/assistant/approved-hold-recovery", () => ({ ApprovedHoldRe
 import AssistantActivityPage from "@/app/(app)/assistant-activity/page";
 
 const WORKSPACE_ID = "workspace-1";
+const APPROVER_ID = "99999999-9999-4999-8999-999999999999";
 
 const EXECUTIONS = [
   {
@@ -127,7 +152,7 @@ const EXECUTIONS = [
 
 type Execution = Omit<(typeof EXECUTIONS)[number], "input_summary"> & {
   input_summary: { reportId: string } | null;
-  actor_kind?: string; approved_by_user_id?: string; approved_at?: string;
+  actor_kind?: string; actor_agent_id?: string | null; approved_by_user_id?: string; approved_at?: string;
 };
 let rows: Execution[];
 
@@ -155,6 +180,11 @@ describe("AssistantActivityPage", () => {
     });
 
     rows = [...EXECUTIONS];
+    roster = [
+      { user_id: "user-1", role: "member", email: "caller@example.gov" },
+      { user_id: APPROVER_ID, role: "admin", email: "ana@example.gov" },
+    ];
+    rosterError = null;
     projections.length = 0;
     executionsRangeMock.mockReset();
 
@@ -230,7 +260,7 @@ describe("AssistantActivityPage", () => {
       ...EXECUTIONS[1], id: `11111111-1111-4111-8111-${String(i).padStart(12, "0")}`,
       started_at: "2026-03-08T08:00:00.000Z", completed_at: "2026-03-09T07:10:00.000Z",
       action_kind: `refused_${i}`, error_message: "PRIVATE refusal", input_summary: { reportId: "PRIVATE" },
-      ...(i ? { actor_kind: "planner_agent", approved_by_user_id: "approver", approved_at: "2026-03-08T07:59:59Z" } : {}),
+      ...(i ? { actor_kind: "planner_agent", approved_by_user_id: APPROVER_ID, approved_at: "2026-03-08T07:59:59Z" } : {}),
     }));
     rows = [...tied,
       { ...tied[0], id: "before", started_at: "2026-03-08T07:59:59.999Z", action_kind: "outside" },
@@ -253,23 +283,31 @@ describe("AssistantActivityPage", () => {
     expect(screen.getAllByRole("heading", { name: /^Refused / })).toHaveLength(50);
     expect(screen.queryByText("Refused 0")).toBeNull();
     expect(document.body.textContent).not.toMatch(/Outside|PRIVATE/);
-    expect(screen.getAllByText(/Approved by approver/)).toHaveLength(50);
+    expect(screen.getAllByText(/Drafted by the Planner Agent · Approved by ana@example\.gov at Mar 7, 2026, 11:59 PM PST/)).toHaveLength(50);
+    expect(document.body.innerHTML).not.toContain(APPROVER_ID);
     const older = new URL(screen.getByRole("link", { name: "Older" }).getAttribute("href")!, "https://example.org");
     cleanup();
     await renderPage(Object.fromEntries(older.searchParams));
     expect(screen.getAllByRole("heading", { name: /^Refused / })).toHaveLength(1);
     expect(screen.getByText("Refused 0")).toBeTruthy();
     expect(screen.queryByText("Older")).toBeNull();
-    expect(document.body.textContent).toContain("Approval not recorded");
+    expect(document.body.textContent).toContain("Authorship not recorded · Approval not recorded");
     expect(document.body.textContent).not.toMatch(/Approved by|Outside|PRIVATE/);
     const response = await download(screen.getByRole("link", { name: /Download CSV/ }).getAttribute("href")!);
     expect(response.status).toBe(200);
     expect(response.headers.get("Cache-Control")).toMatch(/no-store/);
     const csv = await response.text();
     expect(csv.trim().split(/\r?\n/)).toHaveLength(52);
-    expect(csv).toContain("failed,approver,2026-03-08T07:59:59Z");
-    expect(csv).toContain("refused_0,2026-03-08T08:00:00.000Z,2026-03-09T07:10:00.000Z,failed,Not recorded,");
-    expect(csv).not.toMatch(/outside|PRIVATE|fed987|approval-1|user-1|planner_agent_quick_link/);
+    const lines = csv.trim().split(/\r?\n/);
+    expect(lines[0]).toBe(
+      "Action,Author,Started (America/Los_Angeles),Completed (America/Los_Angeles),Outcome,Approval,Approved by,Approved at (America/Los_Angeles),Started (exact),Approver account ID"
+    );
+    // The approval was given the evening before, on the workspace's clock.
+    expect(lines).toContain(
+      `Refused 1,Planner Agent,2026-03-08 00:00,2026-03-09 00:10,Failed,Required,ana@example.gov,2026-03-07 23:59,2026-03-08T08:00:00.000Z,${APPROVER_ID}`
+    );
+    expect(lines).toContain("Refused 0,Not recorded,2026-03-08 00:00,2026-03-09 00:10,Failed,Not recorded,Not recorded,,2026-03-08T08:00:00.000Z,");
+    expect(csv).not.toMatch(/outside|PRIVATE|fed987|approval-1|user-1|planner_agent_quick_link|caller@/i);
     for (const select of projections) expect(select).not.toMatch(/input_|error_message|approval_id|key|chat/);
   });
 
@@ -283,6 +321,63 @@ describe("AssistantActivityPage", () => {
     expect(csv).not.toContain("different-private-value");
     expect(new Set(csv.trim().split(/\r?\n/)).size).toBe(1002);
     expect(csv.trim().split(/\r?\n/)).toHaveLength(1002);
+  });
+
+  /**
+   * The table also holds what members save by hand, and actions that never
+   * needed approval. Neither may read as an agent acting without one.
+   */
+  function mixedRows() {
+    // The fake compares text, so these use the same form as the day bounds.
+    const base = { ...EXECUTIONS[0], started_at: "2027-01-01T07:00:00.000Z", completed_at: "2027-01-01T07:00:05.000Z" };
+    rows = [
+      { ...base, id: "a-manual", action_kind: "create_funding_opportunity", approval: "approval_required",
+        execution_source: "manual", actor_kind: "user", actor_agent_id: null },
+      { ...base, id: "b-safe-agent", actor_kind: "planner_agent", actor_agent_id: "openplan.planner_agent" },
+      { ...base, id: "c-legacy", action_kind: "record_stage_gate_hold", approval: "approval_required", outcome: "failed" },
+      { ...base, id: "d-former", action_kind: "launch_model_run", approval: "approval_required", actor_kind: "planner_agent",
+        actor_agent_id: "openplan.planner_agent", approved_by_user_id: "gone-0000", approved_at: "2027-01-01T06:59:00.000Z" },
+      { ...base, id: "e-next-day", started_at: "2027-01-01T08:00:00.000Z" },
+    ];
+  }
+  const newYearsEve = { from: "2026-12-31", to: "2026-12-31", workspaceId: WORKSPACE_ID };
+
+  it("downloads who acted and whether approval was needed, on the workspace's clock", async () => {
+    mixedRows();
+    const lines = (await (await download("?" + new URLSearchParams(newYearsEve))).text()).trim().split(/\r?\n/);
+    // 11 p.m. Pacific on December 31 is the next day in UTC. It belongs to December.
+    expect(lines.slice(1)).toEqual([
+      "Re-queue model run,Planner Agent,2026-12-31 23:00,2026-12-31 23:00,Succeeded,Required,Former member,2026-12-31 22:59,2027-01-01T07:00:00.000Z,gone-0000",
+      "Record stage-gate hold,Not recorded,2026-12-31 23:00,2026-12-31 23:00,Failed,Not recorded,Not recorded,,2027-01-01T07:00:00.000Z,",
+      "Generate report artifact,Planner Agent,2026-12-31 23:00,2026-12-31 23:00,Succeeded,Not required,Not required,,2027-01-01T07:00:00.000Z,",
+      "Create funding opportunity,Workspace member,2026-12-31 23:00,2026-12-31 23:00,Succeeded,Not required,Not required,,2027-01-01T07:00:00.000Z,",
+    ]);
+  });
+
+  it.each([
+    ["a failed roster check", () => { rosterError = { message: "PRIVATE" }; }],
+    ["a caller outside the roster", () => { roster = roster.filter((member) => member.user_id !== "user-1"); }],
+    ["a roster at its limit", () => { roster.push(...Array.from({ length: 198 }, (_, i) => ({ user_id: `m-${i}`, role: "member", email: null }))); }],
+  ])("names no approver after %s", async (_name, arrange) => {
+    mixedRows();
+    arrange();
+    const csv = await (await download("?" + new URLSearchParams(newYearsEve))).text();
+    expect(csv).toContain("Required,Name unavailable,2026-12-31 22:59");
+    expect(csv).not.toMatch(/Former member|@example|PRIVATE/);
+  });
+
+  it("shows a member's own save, an action that needed no approval and an unknown record differently", async () => {
+    mixedRows();
+    await renderPage(newYearsEve);
+    const row = (title: string) => screen.getByRole("heading", { name: title }).closest(".module-record-row")!.textContent;
+    expect(row("Create funding opportunity")).toMatch(/Saved by a workspace member$/);
+    expect(row("Create funding opportunity")).not.toMatch(/Approval|approval/);
+    expect(row("Generate report artifact")).toContain("Drafted by the Planner Agent · No approval needed");
+    expect(row("Record stage-gate hold")).toContain("Authorship not recorded · Approval not recorded");
+    expect(row("Re-queue model run")).toContain("Approved by a former member at Dec 31, 2026, 10:59 PM PST");
+    expect(document.body.innerHTML).not.toMatch(/gone-0000|Recorded author type/);
+    // The member's save is of a kind the agent needs approval for. It needed none.
+    expect(screen.getByText(/4 actions · 2 required approval · 1 failed/)).toBeInTheDocument();
   });
 
   it.each(["failure", "short", "duplicate"])("refuses a later %s page", async (problem) => {

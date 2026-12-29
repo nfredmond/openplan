@@ -14,7 +14,11 @@ import { createClient } from "@/lib/supabase/server";
 import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
 import type { StatusTone } from "@/lib/ui/status";
 import {
+  activityAuthor,
   activityFilters,
+  approvalNeeded,
+  formatActionKindLabel,
+  loadApproverNames,
   recordedApproval,
   type ActivitySearch,
   loadAssistantActivityRows,
@@ -27,21 +31,6 @@ export const metadata = moduleMetadata("Planner Agent activity");
 
 const ACTIVITY_LIMIT = 50;
 
-const ACTION_KIND_LABELS: Record<string, string> = {
-  generate_report_artifact: "Generate report artifact",
-  create_rtp_packet_record: "Create RTP packet record",
-  create_funding_opportunity: "Create funding opportunity",
-  create_project_funding_profile: "Create project funding profile",
-  update_funding_opportunity_decision: "Update funding opportunity decision",
-  link_billing_invoice_funding_award: "Link billing invoice to funding award",
-  create_project_record: "Create project record",
-  record_stage_gate_hold: "Record stage-gate hold",
-  refresh_gtfs_feed: "Refetch transit feed",
-  launch_model_run: "Re-queue model run",
-  create_survey_question_draft: "Draft a survey question (unpublished)",
-  create_rtp_horizon_bands_from_cycle_horizon: "Scaffold plan horizon periods",
-};
-
 const APPROVAL_PRESENTATION: Record<
   AssistantActionExecutionRow["approval"],
   { label: string; tone: StatusTone }
@@ -51,20 +40,10 @@ const APPROVAL_PRESENTATION: Record<
   approval_required: { label: "Approval required", tone: "warning" },
 };
 
-function formatActionKindLabel(actionKind: string) {
-  const known = ACTION_KIND_LABELS[actionKind];
-  if (typeof known === "string") return known;
-
-  const humanized = actionKind.split("_").filter(Boolean).join(" ");
-  return humanized.length > 0 ? humanized.slice(0, 1).toUpperCase() + humanized.slice(1) : actionKind;
-}
-
-function describeRowAuthorship(row: AssistantActionExecutionRow) {
-  if (row.actor_kind === "planner_agent") return "Drafted by the Planner Agent";
-  // The migration defaulted existing rows to user, even for older agent links.
-  if (row.actor_kind === "user" && row.execution_source === "manual") return "Recorded author type · workspace member";
-  return "Authorship not recorded";
-}
+const AUTHOR_TEXT = {
+  planner_agent: "Drafted by the Planner Agent",
+  member: "Saved by a workspace member",
+};
 
 export default async function AssistantActivityPage({ searchParams }: {
   searchParams?: Promise<ActivitySearch>;
@@ -102,6 +81,7 @@ export default async function AssistantActivityPage({ searchParams }: {
   const executionsError = !result || result.error;
   const executions = result?.data ?? [];
   const summary = buildAssistantActivitySummary(executions);
+  const approverName = await loadApproverNames(user.id, workspaceId, executions);
   const query = new URLSearchParams({
     from: filters?.from ?? "", to: filters?.to ?? "", outcome: filters?.outcome ?? "",
   });
@@ -227,10 +207,17 @@ export default async function AssistantActivityPage({ searchParams }: {
           <div className="mt-5 module-record-list">
             {executions.map((execution) => {
               const consent = recordedApproval(execution);
+              const author = activityAuthor(execution);
+              const approver = consent ? approverName(consent.by) : null;
               const approval = APPROVAL_PRESENTATION[execution.approval] ?? {
                 label: execution.approval,
                 tone: "neutral" as StatusTone,
               };
+              // A member's own save needed nobody's approval, so it says nothing about one.
+              const approvalText = consent && approver
+                ? `Approved by ${approver.email ?? (approver.former ? "a former member" : "a member (name unavailable)")} at ${formatShortMoment(consent.at, calendar.timeZone)}`
+                : author === "member" ? null
+                  : approvalNeeded(execution) === false ? "No approval needed" : "Approval not recorded";
 
               return (
                 <div key={execution.id} className="module-record-row">
@@ -240,7 +227,7 @@ export default async function AssistantActivityPage({ searchParams }: {
                         <StatusBadge tone={execution.outcome === "succeeded" ? "success" : "danger"}>
                           {execution.outcome === "succeeded" ? "Succeeded" : "Failed"}
                         </StatusBadge>
-                        <StatusBadge tone={approval.tone}>{approval.label}</StatusBadge>
+                        {author === "member" ? null : <StatusBadge tone={approval.tone}>{approval.label}</StatusBadge>}
                       </div>
 
                       <div className="space-y-1">
@@ -250,9 +237,7 @@ export default async function AssistantActivityPage({ searchParams }: {
                           Completed {formatShortMoment(execution.completed_at, calendar.timeZone)}
                         </p>
                         <p className="text-label text-muted-foreground [overflow-wrap:anywhere]">
-                          {describeRowAuthorship(execution)} · {consent
-                            ? `Approved by ${consent.by} at ${formatShortMoment(consent.at, calendar.timeZone)}`
-                            : "Approval not recorded"}
+                          {[author ? AUTHOR_TEXT[author] : "Authorship not recorded", approvalText].filter(Boolean).join(" · ")}
                         </p>
                       </div>
                     </div>

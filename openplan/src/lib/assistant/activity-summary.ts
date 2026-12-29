@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { kbDocumentDayBounds } from "@/lib/knowledge-base/document-list-filters";
 import { readEveryPageAsResult } from "@/lib/supabase/paged-read";
+import { createServiceRoleClient } from "@/lib/supabase/server";
+import { WORKSPACE_ROSTER_LIMIT, loadWorkspaceRoster, type RosterServiceClient } from "@/lib/workspaces/roster";
 
 export type AssistantActionExecutionRow = {
   id: string;
@@ -64,6 +66,83 @@ export function recordedApproval(row: AssistantActionExecutionRow) {
   return row.approved_by_user_id && row.approved_at
     ? { by: row.approved_by_user_id, at: row.approved_at }
     : null;
+}
+
+const ACTION_KIND_LABELS: Record<string, string> = {
+  generate_report_artifact: "Generate report artifact",
+  create_rtp_packet_record: "Create RTP packet record",
+  create_funding_opportunity: "Create funding opportunity",
+  create_project_funding_profile: "Create project funding profile",
+  update_funding_opportunity_decision: "Update funding opportunity decision",
+  link_billing_invoice_funding_award: "Link billing invoice to funding award",
+  create_project_record: "Create project record",
+  record_stage_gate_hold: "Record stage-gate hold",
+  refresh_gtfs_feed: "Refetch transit feed",
+  launch_model_run: "Re-queue model run",
+  create_survey_question_draft: "Draft a survey question (unpublished)",
+  create_rtp_horizon_bands_from_cycle_horizon: "Scaffold plan horizon periods",
+};
+
+export function formatActionKindLabel(actionKind: string) {
+  const known = ACTION_KIND_LABELS[actionKind];
+  if (typeof known === "string") return known;
+
+  const humanized = actionKind.split("_").filter(Boolean).join(" ");
+  return humanized.length > 0 ? humanized.slice(0, 1).toUpperCase() + humanized.slice(1) : actionKind;
+}
+
+/**
+ * Who composed the action, or null when the record cannot say. The same table
+ * holds what members save by hand, so a row is not the agent's by default.
+ */
+export function activityAuthor(row: Pick<AssistantActionExecutionRow, "actor_kind" | "execution_source">) {
+  if (row.actor_kind === "planner_agent") return "planner_agent" as const;
+  // The migration defaulted existing rows to user, even for older agent links.
+  if (row.actor_kind === "user" && row.execution_source === "manual") return "member" as const;
+  return null;
+}
+
+/**
+ * Whether the row needed someone's approval. A member's own save needs none,
+ * and neither does a safe or review action. Null when the record cannot say
+ * who acted, so a missing approval is never implied on a normal row.
+ */
+export function approvalNeeded(
+  row: Pick<AssistantActionExecutionRow, "actor_kind" | "execution_source" | "approval">
+): boolean | null {
+  const author = activityAuthor(row);
+  if (author === "member" || row.approval !== "approval_required") return false;
+  return author ? true : null;
+}
+
+/**
+ * Names recorded approvers by email, never by account id. The roster helper
+ * confirms the caller's own membership before it reads anyone else. A person
+ * who has left is said to have left. A failed or capped lookup names no one.
+ */
+export async function loadApproverNames(
+  callerId: string,
+  workspaceId: string,
+  rows: readonly AssistantActionExecutionRow[]
+) {
+  let roster: Awaited<ReturnType<typeof loadWorkspaceRoster>> | null = null;
+  if (rows.some(recordedApproval)) {
+    try {
+      roster = await loadWorkspaceRoster(
+        createServiceRoleClient() as unknown as RosterServiceClient, callerId, workspaceId
+      );
+    } catch {
+      roster = null;
+    }
+  }
+  return (userId: string): { email: string | null; former: boolean } => {
+    if (!roster?.ok) return { email: null, former: false };
+    const member = roster.members.find((entry) => entry.userId === userId);
+    return {
+      email: member?.email ?? null,
+      former: !member && roster.members.length < WORKSPACE_ROSTER_LIMIT,
+    };
+  };
 }
 
 /** The screen stops at one page. A download must exhaust the same query. */
@@ -138,14 +217,15 @@ export type AssistantActivitySummary = {
 };
 
 export function buildAssistantActivitySummary(
-  executions: Pick<AssistantActionExecutionRow, "action_kind" | "approval" | "outcome">[]
+  executions: Pick<AssistantActionExecutionRow, "action_kind" | "approval" | "outcome" | "actor_kind" | "execution_source">[]
 ): AssistantActivitySummary {
   return executions.reduce<AssistantActivitySummary>(
     (summary, execution) => {
       summary.total += 1;
       summary.byOutcome[execution.outcome] = (summary.byOutcome[execution.outcome] ?? 0) + 1;
       summary.byActionKind[execution.action_kind] = (summary.byActionKind[execution.action_kind] ?? 0) + 1;
-      if (execution.approval === "approval_required") summary.approvalGated += 1;
+      // A member's own save of the same kind of record needed no approval.
+      if (approvalNeeded(execution) !== false) summary.approvalGated += 1;
       if (execution.outcome === "failed") summary.failed += 1;
       return summary;
     },

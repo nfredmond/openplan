@@ -117,14 +117,16 @@ describe("the activity summary counts what the ledger shows", () => {
   const rows = [
     { id: "a", action_kind: "generate_report_artifact", outcome: "succeeded", approval: "auto" },
     { id: "b", action_kind: "create_funding_opportunity", outcome: "failed", approval: "approval_required" },
-    { id: "c", action_kind: "generate_report_artifact", outcome: "succeeded", approval: "approval_required" },
+    { id: "c", action_kind: "generate_report_artifact", outcome: "succeeded", approval: "approval_required", actor_kind: "planner_agent" },
+    // A member's own save of a kind the agent needs approval for. It needed none.
+    { id: "d", action_kind: "create_project_record", outcome: "succeeded", approval: "approval_required", actor_kind: "user", execution_source: "manual" },
   ] as unknown as AssistantActionExecutionRow[];
 
   it("totals by outcome, by action, and by whether approval gated it", () => {
     const summary = buildAssistantActivitySummary(rows);
 
-    expect(summary.total).toBe(3);
-    expect(summary.byOutcome).toMatchObject({ succeeded: 2, failed: 1 });
+    expect(summary.total).toBe(4);
+    expect(summary.byOutcome).toMatchObject({ succeeded: 3, failed: 1 });
     expect(summary.byActionKind).toMatchObject({
       generate_report_artifact: 2,
       create_funding_opportunity: 1,

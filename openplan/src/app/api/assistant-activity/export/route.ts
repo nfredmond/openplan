@@ -1,9 +1,17 @@
 import { type NextRequest, NextResponse } from "next/server";
-import { activityFilters, loadAssistantActivityRows, recordedApproval } from "@/lib/assistant/activity-summary";
+import {
+  activityAuthor,
+  activityFilters,
+  approvalNeeded,
+  formatActionKindLabel,
+  loadApproverNames,
+  loadAssistantActivityRows,
+  recordedApproval,
+} from "@/lib/assistant/activity-summary";
 import { escapeCsvField } from "@/lib/export/csv";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { createClient } from "@/lib/supabase/server";
-import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { dateTimeInputOf, loadWorkspaceCalendar, workspaceZoneLabel } from "@/lib/time/workspace-calendar";
 import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
 
 export async function GET(request: NextRequest) {
@@ -37,12 +45,30 @@ export async function GET(request: NextRequest) {
     const { data, error } = await loadAssistantActivityRows(supabase, { workspaceId, filters, limit: null });
     if (error || !data) return unavailable();
 
-    const lines = ["Action,Started,Completed,Outcome,Approved by (user ID),Approved at"];
+    // The table also holds what members save by hand. Say who acted and
+    // whether an approval was needed, so a missing one is never implied.
+    const approverName = await loadApproverNames(user.id, workspaceId, data);
+    const zone = workspaceZoneLabel(calendar);
+    const local = (value: string | null | undefined) => dateTimeInputOf(value, calendar.timeZone).replace("T", " ");
+    const lines = [[
+      "Action", "Author", `Started (${zone})`, `Completed (${zone})`, "Outcome", "Approval",
+      "Approved by", `Approved at (${zone})`, "Started (exact)", "Approver account ID",
+    ].map(escapeCsvField).join(",")];
     for (const row of data) {
       const approval = recordedApproval(row);
+      const approver = approval ? approverName(approval.by) : null;
+      const author = activityAuthor(row);
+      const needed = approvalNeeded(row);
       lines.push([
-        row.action_kind, row.started_at, row.completed_at, row.outcome,
-        approval?.by ?? "Not recorded", approval?.at,
+        formatActionKindLabel(row.action_kind),
+        author === "planner_agent" ? "Planner Agent" : author === "member" ? "Workspace member" : "Not recorded",
+        local(row.started_at), local(row.completed_at),
+        row.outcome === "succeeded" ? "Succeeded" : "Failed",
+        needed === null ? "Not recorded" : needed ? "Required" : "Not required",
+        approver
+          ? approver.email ?? (approver.former ? "Former member" : "Name unavailable")
+          : needed === false ? "Not required" : "Not recorded",
+        local(approval?.at), row.started_at, approval?.by,
       ].map(escapeCsvField).join(","));
     }
     audit.info("activity_exported", { workspaceId, count: data.length });
