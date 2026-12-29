@@ -14,7 +14,7 @@ import { planReviewNow, currentRtpSavedLabel } from "@/lib/rtp/catalog";
 import { loadReportPacketFreshness, UNASSESSED_PACKET_FRESHNESS } from "@/lib/reports/packet-freshness-loader";
 import { readSavedPortfolioFunding } from "@/lib/reports/rtp-packet-plan";
 import { createClient } from "@/lib/supabase/server";
-import { loadWorkspaceCalendar, verifiedCalendar } from "@/lib/time/workspace-calendar";
+import { enteredDayOrTime, loadWorkspaceCalendar, UTC_TIME_ZONE, verifiedCalendar } from "@/lib/time/workspace-calendar";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import {
   buildProjectRecordEntry,
@@ -916,6 +916,8 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
   if (comparableProjectRecords.length > 0) {
     const countChanges: string[] = [];
     const timingChanges: string[] = [];
+    const recordDate = (at: string | null) =>
+      formatCompactDateTime(at && enteredDayOrTime(at, calendar?.timeZone ?? UTC_TIME_ZONE), calendar);
 
     for (const item of comparableProjectRecords) {
       const currentEntry = currentProjectRecordsByKey.get(
@@ -935,7 +937,7 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
 
       if (item.value.latestAt !== currentEntry.latestAt) {
         timingChanges.push(
-          `${item.label}: ${formatCompactDateTime(item.value.latestAt, calendar)} -> ${formatCompactDateTime(currentEntry.latestAt, calendar)}.`
+          `${item.label}: ${recordDate(item.value.latestAt)} -> ${recordDate(currentEntry.latestAt)}.`
         );
       }
     }

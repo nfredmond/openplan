@@ -8,7 +8,7 @@ import {
 import { RecordAssigneeControl } from "@/components/projects/record-assignee-control";
 import { RecordEditControl } from "@/components/projects/record-edit-control";
 import { DecisionOutcomeControl } from "@/components/projects/decision-outcome-control";
-import { dateTimeInputOf, todayIn, UTC_TIME_ZONE, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { dateTimeInputOf, enteredDayOrTime, todayIn, UTC_TIME_ZONE, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 import {
   fmtDateTime,
@@ -316,7 +316,7 @@ export function ProjectRiskAndDecisionLog({
                     <div className="space-y-1.5">
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <h3 className="module-record-title">{meeting.title}</h3>
-                        {meeting.meeting_at ? <p className="module-record-stamp">{fmtDateTime(meeting.meeting_at, timeZone)}</p> : null}
+                        {meeting.meeting_at ? <p className="module-record-stamp">{fmtDateTime(enteredDayOrTime(meeting.meeting_at, timeZone), timeZone)}</p> : null}
                       </div>
                       {meeting.attendees_summary ? (
                         <p className="text-xs text-muted-foreground">Attendees: {meeting.attendees_summary}</p>

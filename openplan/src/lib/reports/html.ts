@@ -25,7 +25,7 @@ import {
   titleize,
 } from "@/lib/reports/catalog";
 import { formatEvidenceTimestamp } from "@/lib/grants/evidence-timestamp";
-import { calendarDayOf, UTC_TIME_ZONE, wallClockTimeOf } from "@/lib/time/workspace-calendar";
+import { enteredDayOrTime, UTC_TIME_ZONE } from "@/lib/time/workspace-calendar";
 import { calendarDateInTimeZone } from "@/lib/work/deadlines";
 
 /**
@@ -429,15 +429,8 @@ function formatCurrency(value: number | null | undefined): string {
   return formatMoney(value, { precision: "auto", absent: "Unassessed" });
 }
 
-/**
- * A date a planner entered on a project record. One saved with no time of day
- * sits at midnight on the agency's clock, and prints as the date alone.
- */
 function formatRecordDate(value: string | null | undefined): string {
-  const zone = reportTimeZone ?? UTC_TIME_ZONE;
-  const day = calendarDayOf(value, zone);
-  const onTheMinute = value ? new Date(value).getTime() % 60_000 === 0 : false;
-  return day && onTheMinute && wallClockTimeOf(value, zone) === "00:00" ? formatDateTime(day) : formatDateTime(value);
+  return formatDateTime(value && enteredDayOrTime(value, reportTimeZone ?? UTC_TIME_ZONE));
 }
 
 /**

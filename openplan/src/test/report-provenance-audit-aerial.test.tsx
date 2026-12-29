@@ -140,6 +140,17 @@ function blockedContext(): ReportAerialEvidenceSourceContext {
   return context;
 }
 
+describe("ReportProvenanceAudit project records", () => {
+  it.each([
+    ["2026-12-02T06:00:00+00:00", "Latest: Trail committee · December 2, 2026"],
+    ["2026-12-02T00:00:00+00:00", "Latest: Trail committee · Dec 1, 2026, 6:00 PM CST"],
+  ])("prints a day saved without a time as the day, and a real evening time as the time", (latestAt, text) => {
+    render(<ReportProvenanceAudit {...baseProps(null)} calendar={{ timeZone: "America/Chicago", source: "workspace_setting" }}
+      projectRecordsSnapshot={[{ key: "meetings", label: "Meetings", anchor: "project-meetings", value: { count: 1, latestTitle: "Trail committee", latestAt } }]} />);
+    expect(screen.getByText(text)).toBeInTheDocument();
+  });
+});
+
 describe("ReportProvenanceAudit aerial evidence display", () => {
   it("does not call a freshly generated source packet unaudited merely because it cites no model run", () => {
     render(<ReportProvenanceAudit {...baseProps(null)} />);

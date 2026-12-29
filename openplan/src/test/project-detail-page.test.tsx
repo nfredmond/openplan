@@ -4377,6 +4377,16 @@ describe("ProjectDetailPage", () => {
     expect(screen.getAllByText(decisionDay)).toHaveLength(2);
   });
 
+  it("shows a meeting saved with a day and no time as that day, in its list and the activity feed", async () => {
+    workspaceCalendarMock.mockResolvedValueOnce({ data: { time_zone: "America/Los_Angeles", home_country_code: null }, error: null });
+    meetingsLimitMock.mockResolvedValue({
+      data: [{ id: "meeting-1", title: "Design sync", notes: null, meeting_at: "2026-12-10T08:00:00+00:00", attendees_summary: null, created_at: "2026-12-01T00:00:00+00:00" }],
+      error: null,
+    });
+    await renderPage("record");
+    expect(screen.getAllByText("Dec 10, 2026")).toHaveLength(2);
+  });
+
   // A failed read, and a saved zone the runtime rejects even though the home
   // country has a zone of its own. The add form says UTC for both, so the list,
   // the activity feed and the edit form must too.
