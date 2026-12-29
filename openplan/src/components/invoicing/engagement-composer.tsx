@@ -1,4 +1,5 @@
 "use client";
+import { useInlineFormFocus } from "@/components/projects/use-inline-form-focus";
 
 import { contractDateProblem } from "@/lib/invoicing/request-dates";
 import { changedFields } from "@/lib/api/changed-fields";
@@ -107,6 +108,8 @@ export function EngagementComposer({
   const router = useRouter();
   const isEdit = Boolean(engagement);
   const [open, setOpen] = useState(false);
+  const [confirmed,setConfirmed]=useState(false);
+  const focus=useInlineFormFocus<HTMLButtonElement>(open);
   // The engagement as the form opened on it. A save names only what differs.
   const [opened, setOpened] = useState(() => engagementDetails(engagement, defaultClientId));
   const [details, setDetails] = useState(opened);
@@ -132,7 +135,7 @@ export function EngagementComposer({
       setDetails(current);
     }
     setError(null);
-    setOpen(true);
+    setConfirmed(false); setOpen(true);
   }
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -175,6 +178,7 @@ export function EngagementComposer({
         setDetails(next);
       }
       setOpen(false);
+      setConfirmed(true);
       router.refresh();
     } catch (submitError) {
       setError(describeRequestFailure(submitError, "save the contract"));
@@ -185,16 +189,16 @@ export function EngagementComposer({
 
   if (!open) {
     return (
-      <button type="button" className="openplan-inline-label" onClick={openForm}>
+      <><button ref={focus.triggerRef} type="button" className="openplan-inline-label" onClick={openForm}>
         {isEdit ? "Edit contract" : "Add contract"}
-      </button>
+      </button> {confirmed && <span role="status" className="text-sm">Saved.</span>}</>
     );
   }
 
   const idSuffix = engagement?.id ?? "new";
 
   return (
-    <form className="mt-2 border border-border/60 bg-background/70 px-4 py-4" onSubmit={handleSubmit}><fieldset disabled={isSaving} className="min-w-0 space-y-3">
+    <form ref={focus.formRef} className="mt-2 border border-border/60 bg-background/70 px-4 py-4" onSubmit={handleSubmit}><fieldset disabled={isSaving} className="min-w-0 space-y-3">
       <div className="grid gap-3 md:grid-cols-2">
         <div className="space-y-1.5">
           <label htmlFor={`engagement-title-${idSuffix}`} className="text-sm font-medium">

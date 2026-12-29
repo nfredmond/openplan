@@ -12,6 +12,36 @@ The rules for the register are in that file.
 
 ## Closed by the December 29, 2026 database work
 
+- KI-2026-12-29-050: A settlement correction saved by Retry closes its form when it matches, and figures typed into a returned consultant invoice are kept. Proof: contract-review-layout.test.tsx. The row as it stood:
+
+| ID | Severity | Status | What a user meets | What would fix it, or why it stays |
+| --- | --- | --- | --- | --- |
+| KI-2026-12-29-050 | Low | Open | After a lost contract settlement correction is saved by Retry, the form stays open and calls the planner's own entry a newer version. Figures typed into a returned consultant invoice are cleared when an earlier try is saved by Retry. | Close the form when the saved version matches it, and keep the newer figures. |
+
+- KI-2026-12-29-001: Only owners and admins can read a workspace's invitations (migration 20261229000700). Proof: permission-integrity-rls.test.ts. The row as it stood:
+
+| ID | Severity | Status | What a user meets | What would fix it, or why it stays |
+| --- | --- | --- | --- | --- |
+| KI-2026-12-29-001 | Medium | Open | Any member of a workspace, viewers included, can read its invitations through the Data API, with the invited email addresses and roles. The screens show them only to owners and admins. | Limit reading to owners and admins. Needs a migration. |
+
+- KI-2026-12-29-002: The database refuses a link to another workspace's record, and refuses moving a record that others link to, for every new or changed link (migrations 20261229000100 to 20261229000400). The one link still checked only by the app is KI-2026-12-29-057. Proof: same-workspace-links-rls.test.ts. The row as it stood:
+
+| ID | Severity | Status | What a user meets | What would fix it, or why it stays |
+| --- | --- | --- | --- | --- |
+| KI-2026-12-29-002 | Medium | Open | OpenPlan checks that linked records belong to one workspace when they are saved in the app, but for many links the database does not. Someone who can edit two workspaces could join their records through the Data API. | Hold the rule in the database after checking existing rows. Needs a migration. |
+
+- KI-2026-12-29-003: Members can no longer read the code in comments, review views or stored history (migration 20261229000800). Proof: permission-integrity-rls.test.ts. The row as it stood:
+
+| ID | Severity | Status | What a user meets | What would fix it, or why it stays |
+| --- | --- | --- | --- | --- |
+| KI-2026-12-29-003 | Medium | Open | Each public comment is stored with a code made from the sender's internet address. The screens do not show it, but a workspace member can read it through the Data API, and it could be traced back to the address. | Make the code with a secret key and keep it from members. Needs a migration. |
+
+- KI-2026-12-29-004: A policy records how each threshold is measured, percent of the rest of the area or percentage points, and each is tested that way (migration 20261229001000). Proof: title-vi-service-equity.test.ts and title-vi-service-equity-route.test.ts. The row as it stood:
+
+| ID | Severity | Status | What a user meets | What would fix it, or why it stays |
+| --- | --- | --- | --- | --- |
+| KI-2026-12-29-004 | High | Open | The Title VI comparison tests both thresholds against how much worse a group's service is, as a percent of the rest of the service area's. The form named the wrong unit (percentage points) until December 29, 2026; it now names the right one. An agency whose adopted threshold is in percentage points still cannot record it, and a threshold recorded before that date may have been meant in points. | Let the adopted policy say which measure it uses, and ask an agency with an older record to confirm it. |
+
 - KI-2026-12-29-049: Reply and Cancel reply, Mark read and Add section now move the keyboard to the form, the next reminder or the new section. Add line already returned to its button and has a test. The row as it stood:
 
 | ID | Severity | Status | What a user meets | What would fix it, or why it stays |

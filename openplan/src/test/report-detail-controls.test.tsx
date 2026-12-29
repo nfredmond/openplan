@@ -120,7 +120,10 @@ describe("ReportDetailControls", () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
     expect(fetchMock).toHaveBeenCalledWith("/api/reports/report-review", {
       method: "PATCH", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ title: "Reviewed consultation", summary: "Updated filing note", status: "archived" }),
+      body: JSON.stringify({
+        title: "Reviewed consultation", summary: "Updated filing note", status: "archived",
+        replaces: { title: "Saved consultation", summary: "Original note", status: "generated" },
+      }),
     });
   });
 

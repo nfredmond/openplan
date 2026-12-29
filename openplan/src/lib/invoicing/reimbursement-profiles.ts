@@ -171,7 +171,7 @@ export type ReimbursementProfileRegistry = {
  * reason.
  */
 export const INTERIM_DEFAULT_RATIONALE =
-  "No reimbursement profile is registered for this workspace's jurisdiction, so an explicitly-labeled interim default profile is applied and disclosed.";
+  "No local process is on file. This worksheet uses a temporary default. Check the funder's requirements before submitting.";
 
 /** Trim-and-upcase a jurisdiction code, treating blank as absent. */
 function normalizeJurisdictionPart(value: string | null | undefined): string | null {

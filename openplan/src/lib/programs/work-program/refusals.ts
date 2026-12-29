@@ -22,6 +22,7 @@ function problemWith(issue: Issue): string {
 }
 /** "content.tasks.0.fee" as "Tasks 1 fee". */
 function pathInWords(path: PropertyKey[]): string {
+ if (path.length === 1 && path[0] === "ceiling") return "Shared limit";
  const words = path.filter(part => part !== "content" && part !== "draft" && part !== "assessment").map(part => typeof part === "number" ? String(part + 1) : String(part).replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase()).join(" ");
  return words.charAt(0).toUpperCase() + words.slice(1);
 }

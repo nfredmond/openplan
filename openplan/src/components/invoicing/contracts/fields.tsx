@@ -1,6 +1,7 @@
 "use client";
 import { createContext, useContext, useEffect, useEffectEvent, useState, useId, cloneElement, isValidElement, type ReactNode, type ReactElement } from "react";
 import type { ActualVersion,ContractCommand,ContractState } from "@/lib/invoicing/contracts/schema";
+import { cents,decimal,decimalText } from "@/lib/programs/work-program/reporting";
 import { UTC_TIME_ZONE, formatRecordedMoment } from "@/lib/time/workspace-calendar";
 /** A saved time on the workspace clock, with the zone named. Absent means UTC. */
 export function RecordedAt({value,timeZone=UTC_TIME_ZONE}:{value:string;timeZone?:string}) { return <time dateTime={value}>{formatRecordedMoment(value,timeZone)??value}</time>; }
@@ -24,9 +25,12 @@ export function savedDraft(command:ContractCommand,engagementId:string):SavedDra
 }
 // Set when a save is sent, or to say which version an unfinished entry was begun on.
 export const notTyped=["requestId","entryId","expectedVersion","draftVersion"];
-const typed=(v:unknown):unknown=>typeof v==="string"?v.trim():Array.isArray(v)?v.map(typed):v&&typeof v==="object"?Object.entries(v).filter(([k,x])=>x!=null&&!notTyped.includes(k)).sort(([a],[b])=>a<b?-1:1).map(([k,x])=>[k,typed(x)]):v;
-/** Whether two entries say the same thing. An empty box and one that was never there are the same. */
-export const sameContent=(a:unknown,b:unknown)=>JSON.stringify(typed(a))===JSON.stringify(typed(b));
+/** Figures the database writes with cents: "$1,000", "1000" and "1000.00" are the same. */
+const figures=["amount","hours","fee","cost","hoursPerDay"];
+const typedFigure=(v:string)=>{const read=decimal.safeParse(v);return read.success?decimalText(cents(read.data)):v.trim();};
+const typed=(v:unknown,key=""):unknown=>typeof v==="string"?figures.includes(key)?typedFigure(v):v.trim():Array.isArray(v)?v.map(x=>typed(x)):v&&typeof v==="object"?Object.entries(v).filter(([k,x])=>x!=null&&!notTyped.includes(k)).sort(([a],[b])=>a<b?-1:1).map(([k,x])=>[k,typed(x,k)]):v;
+/** Whether two entries, or two answers to the box `key`, say the same thing. An empty box and one that was never there are the same. */
+export const sameContent=(a:unknown,b:unknown,key="")=>JSON.stringify(typed(a,key))===JSON.stringify(typed(b,key));
 const retainedDraftKey=(userId:string,name:string)=>`contract-draft:${userId}:${name}`;
 /** Removes the copy of an unfinished entry only when it still says `content`. A newer one stays, and so does one that cannot be read. */
 export function dropRetainedDraft(userId:string,{name,content}:SavedDraft){const key=retainedDraftKey(userId,name);try{const kept=localStorage.getItem(key);if(kept&&sameContent(JSON.parse(kept),content))localStorage.removeItem(key);}catch{/* It is still offered, which loses nothing. */}}

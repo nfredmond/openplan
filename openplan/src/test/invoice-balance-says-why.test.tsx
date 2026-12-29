@@ -104,7 +104,7 @@ describe("the balance under an invoice", () => {
     "tells %s that it is access, and offers no settlement link", async (_label, access) => {
       mocks.contractAccess.mockResolvedValue(access);
       const html = await render();
-      expect(html).toContain("You do not have access to this contract&#x27;s invoice balance.");
+      expect(html).toContain("You do not have access to this contract&#x27;s invoice balance, so your PDF leaves out payments.");
       expect(html).not.toContain("unassessed");
       // The settlement page answers a refused reader with a 404.
       expect(html).not.toContain("<a");

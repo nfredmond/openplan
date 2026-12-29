@@ -209,6 +209,6 @@ describe("Report draft custody", () => {
     expect(generate()).toBeDisabled();
     fireEvent.click(save());
     await waitFor(() => expect(generate()).toBeEnabled());
-    expect(JSON.parse(String(fetchMock.mock.calls[1][1]?.body))).toEqual({ summary: "Revision after generation" });
+    expect(JSON.parse(String(fetchMock.mock.calls[1][1]?.body))).toEqual({ summary: "Revision after generation", replaces: { summary: "Saved summary" } });
   });
 });

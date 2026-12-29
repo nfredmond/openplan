@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { COUNTED_INVOICE_COLUMNS, countedInvoicesQuery, type CountedInvoiceFixture } from "./helpers/counted-invoices-fake";
 import { NextRequest } from "next/server";
@@ -98,7 +99,7 @@ const invoiceInsertSelectMock = vi.fn(() => ({ single: invoiceInsertSingleMock }
 const invoiceInsertMock = vi.fn(() => ({ select: invoiceInsertSelectMock }));
 const invoiceUpdateSingleMock = vi.fn();
 const invoiceUpdateSelectMock = vi.fn(() => ({ single: invoiceUpdateSingleMock }));
-const invoiceUpdateEqMock = vi.fn(() => ({ select: invoiceUpdateSelectMock }));
+const invoiceUpdateEqMock = vi.fn(() => ({ select: invoiceUpdateSelectMock, eq:vi.fn().mockReturnThis(), is:vi.fn().mockReturnThis() }));
 const invoiceUpdateMock = vi.fn(() => ({ eq: invoiceUpdateEqMock }));
 
 // client_invoice_line_items — insert().select() for new sets, plain awaited
@@ -1612,6 +1613,44 @@ describe("PATCH /api/invoicing/client-invoices/[invoiceId]: an entered sent or p
       context
     );
   }
+
+  it("only fills a missing due date when sending, never before the invoice date",async()=>{
+    for(const [dueDate,expected] of [["2026-09-29",422],["2026-02-30",400],["2026-10-31",200]] as const){
+      invoiceIs({status:"draft",invoice_date:"2026-09-30",due_date:null});
+      expect((await patch({status:"sent",sentDate:"2026-10-01",dueDate})).status).toBe(expected);
+      invoiceDetailSingleMock.mockReset();
+    }
+    expect(invoiceUpdateMock).toHaveBeenCalledOnce();
+    expect(invoiceUpdateMock).toHaveBeenCalledWith({status:"sent",sent_date:"2026-10-01",due_date:"2026-10-31"});
+  });
+
+  it("says why a contract-billed invoice keeps its due date and cannot be voided once sent", async () => {
+    // Stands in for the retained_contract_invoice trigger: only the status, its dates and updated_at may change.
+    const migration = readFileSync("supabase/migrations/20260911000002_contract_billing.sql", "utf8");
+    const message = "Contract billing identity is retained; record a documented credit or payment";
+    expect(migration).toContain(message);
+    const guarded = (was: string) => {
+      invoiceIs({ status: was, invoice_date: "2026-09-30", due_date: null });
+      invoiceUpdateMock.mockImplementationOnce(((change: Record<string, unknown>) => {
+        const kept = Object.keys(change).every((key) => ["status", "sent_date", "paid_date"].includes(key));
+        const voided = was === "sent" && change.status === "void";
+        const single = async () => kept && !voided ? { data: { id: INVOICE }, error: null } : { data: null, error: { code: "23514", message } };
+        const chain: Record<string, unknown> = { single };
+        for (const method of ["eq", "is", "select"]) chain[method] = () => chain;
+        return chain;
+      }) as never);
+    };
+    guarded("draft");
+    const dated = await patch({ status: "sent", sentDate: "2026-10-01", dueDate: "2026-10-31" });
+    expect(dated.status).toBe(409);
+    expect((await dated.json()).error).toContain("its due date is fixed. Void it and prepare it again");
+    guarded("draft");
+    expect((await patch({ status: "sent", sentDate: "2026-10-01", dueDate: null })).status).toBe(200);
+    guarded("sent");
+    const voided = await patch({ status: "void" });
+    expect(voided.status).toBe(409);
+    expect((await voided.json()).error).toContain("Record a credit under Settlement.");
+  });
 
   it("records the sent date the planner entered", async () => {
     invoiceIs({ status: "draft", invoice_date: "2026-09-30" });
