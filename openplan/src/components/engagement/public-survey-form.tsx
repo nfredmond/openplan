@@ -2090,6 +2090,30 @@ export function PublicSurveyForm({
     }
   }
 
+  const saveNotice = draftNotice !== null && ["saved", "saveFailed", "discarded"].includes(draftNotice.kind);
+  const draftNoticeBox = draftNotice ? (
+    <p
+      role="status"
+      className={cn(
+        "rounded-lg border px-3 py-2 text-xs",
+        // What a button just did is said beside that button. News about an
+        // earlier visit is said above the questions.
+        saveNotice ? "basis-full" : "mb-4",
+        draftNotice.kind === "saveFailed" || draftNotice.kind === "checkFailed"
+          ? "border-red-300/80 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300"
+          : "border-border/70 bg-muted/40 text-muted-foreground"
+      )}
+    >
+      <Copy of={draftNoticeView(draftNotice)} />
+      {draftNotice.kind === "saved" && draftNotice.filesNotSaved ? (
+        <>
+          {" "}
+          <Copy of={portalMessageView(translator, "survey.draftFilesNotSaved")} />
+        </>
+      ) : null}
+    </p>
+  ) : null;
+
   const hasUntranslatedCopy = translator.locale !== PENDING_COPY_LOCALE;
 
   // The whole form is one language and one direction. Set here rather than
@@ -2180,25 +2204,7 @@ export function PublicSurveyForm({
         </p>
       ) : null}
 
-      {draftNotice ? (
-        <p
-          role="status"
-          className={cn(
-            "mb-4 rounded-lg border px-3 py-2 text-xs",
-            draftNotice.kind === "saveFailed" || draftNotice.kind === "checkFailed"
-              ? "border-red-300/80 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300"
-              : "border-border/70 bg-muted/40 text-muted-foreground"
-          )}
-        >
-          <Copy of={draftNoticeView(draftNotice)} />
-          {draftNotice.kind === "saved" && draftNotice.filesNotSaved ? (
-            <>
-              {" "}
-              <Copy of={portalMessageView(translator, "survey.draftFilesNotSaved")} />
-            </>
-          ) : null}
-        </p>
-      ) : null}
+      {saveNotice ? null : draftNoticeBox}
 
       <div key={formNonce} className="space-y-4">
         {/*
@@ -2320,6 +2326,7 @@ export function PublicSurveyForm({
             <Copy of={portalMessageView(translator, "survey.draftDiscard")} />
           </Button>
         ) : null}
+        {saveNotice ? draftNoticeBox : null}
         <p className="basis-full text-xs text-muted-foreground">
           <Copy of={draftNote} />
         </p>
