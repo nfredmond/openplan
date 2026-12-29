@@ -219,7 +219,8 @@ const BASELINE: Readonly<Record<string, number>> = {
   geometry: 9,
   "governance hold": 2,
   ingest: 6,
-  input: 30,
+  // “Changed inputs” and “Saved run inputs” refer to model inputs, not public comments.
+  input: 32,
   intake: 2,
   lane: 0,
   legible: 1,
@@ -248,7 +249,7 @@ const BASELINE: Readonly<Record<string, number>> = {
   spine: 2,
   "study area": 20,
   submission: 3,
-  surface: 7,
+  surface: 6,
   trace: 0,
   upstream: 0,
   // The cross-workspace package notice uses the real membership object three

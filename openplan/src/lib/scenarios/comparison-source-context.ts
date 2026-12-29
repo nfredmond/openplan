@@ -1,3 +1,5 @@
+import { DEFAULT_TRIP_GEN_RATE_BY_KEY, TRIP_GEN_UNIT_LABELS } from "@/lib/models/ite-rates";
+
 export type ScenarioComparisonAssumptionInput = Record<string, unknown> | null | undefined;
 
 export type ScenarioComparisonSourceContextInput = {
@@ -58,6 +60,34 @@ const PLANNER_ASSUMPTION_LABELS: Record<string, string> = {
   network_source: "Network source",
   projectPackage: "Project package",
   transitService: "Transit service",
+  vmt_horizon: "VMT horizon",
+  network_scope: "Network scope",
+  networkScope: "Network scope",
+  landUse: "Land use",
+  transportation: "Transportation",
+  transit: "Transit",
+  housing: "Housing",
+  lanes: "Lanes",
+  speedMph: "Speed (mph)",
+  headway: "Headway",
+  ridership: "Ridership",
+  parkingSpaces: "Parking spaces",
+  growthRatePct: "Growth rate (%)",
+  annualGrowthPct: "Annual growth (%)",
+  networkVersion: "Network version",
+  dataVersion: "Data version",
+  sourceVersion: "Source version",
+  population: "Population",
+  households: "Households",
+  employment: "Employment",
+  jobs: "Jobs",
+  housingUnits: "Housing units",
+  headwayMinutes: "Headway (minutes)",
+  serviceHours: "Service hours",
+  frequency: "Frequency",
+  fare: "Fare",
+  quantity: "Quantity",
+  value: "Value",
 };
 
 const DEFAULT_SCENARIO_COMPARISON_CAVEAT =
@@ -98,11 +128,106 @@ function dedupeStrings(values: Array<string | null | undefined>): string[] {
   return result;
 }
 
-function formatAssumptionValue(value: unknown): string | null {
-  if (typeof value === "string" && value.trim().length > 0) return value.trim();
+// Only named planning fields can leave a snapshot. Free text can itself contain a
+// local path, credential or serialized configuration even under a familiar label.
+export function planningValue(value: unknown): string | null {
+  if (typeof value === "string") {
+    const text = value.trim();
+    if (!text) return null;
+    if (/[\\/={}\r\n]|(?:secret|password|token|api.?key|bearer |worker|sk-|eyJ)[\w -]*|[\w-]{32,}/i.test(text)) {
+      return "Private value hidden";
+    }
+    return text;
+  }
   if (typeof value === "number" && Number.isFinite(value)) return String(value);
   if (typeof value === "boolean") return value ? "Yes" : "No";
   return null;
+}
+
+type PlanningField = { label: string; value: string };
+type PlanningFields = Map<string, PlanningField>;
+
+export function planningFields(input: ScenarioComparisonAssumptionInput): PlanningFields {
+  const fields: PlanningFields = new Map();
+  const add = (key: string, label: string, raw: unknown, unit?: unknown) => {
+    const value = planningValue(raw);
+    if (value === null) return;
+    const suffix = planningValue(unit);
+    fields.set(key, { label, value: suffix ? value + (suffix === "%" ? "" : " ") + suffix : value });
+  };
+  function collect(record: ScenarioComparisonAssumptionInput, path = "", prefix = "") {
+    if (!record) return;
+    for (const [key, label] of Object.entries(PLANNER_ASSUMPTION_LABELS)) {
+      const raw = record[key];
+      const nested = asRecord(raw);
+      // Treat the legacy spelling as the same field unless both were supplied.
+      const identity = key === "network_source" && record.networkSource == null ? "networkSource"
+        : key === "network_scope" && record.networkScope == null ? "networkScope" : key;
+      if (nested) {
+        collect(nested, path + identity + ".", prefix + label + " · ");
+      } else {
+        add(path + identity, prefix + label, raw, key === "quantity" || key === "value" ? record.unit ?? record.units : undefined);
+      }
+    }
+  }
+  collect(input);
+  const change = asRecord(input?.guidedProjectChange);
+  add("guided.pct", "Assigned auto trip change", change?.autoTripChangePct, "%");
+  add("guided.basis", "Basis for trip change", change?.basis);
+  add("guided.version", "Trip change source version", change?.sourceVersion);
+
+  const program = asRecord(input?.tripGenProgram);
+  add("trip.length", "Average trip length", program?.avgTripLengthMiles, "miles");
+  const basis = program?.comparisonBasis;
+  add("trip.basis", "Comparison basis", basis === "no_build_zero" ? "No build, zero trips"
+    : basis === "existing_use_net_new" ? "Net new trips over existing use" : basis);
+  add("trip.version", "Trip generation source version", program?.sourceVersion);
+  const seen = new Map<string, number>();
+  for (const [index, raw] of (Array.isArray(program?.lineItems) ? program.lineItems : []).entries()) {
+    const item = asRecord(raw);
+    if (!item) continue;
+    const custom = asRecord(item.rate);
+    const defaultRate = !custom && typeof item.rateKey === "string" ? DEFAULT_TRIP_GEN_RATE_BY_KEY.get(item.rateKey) : null;
+    const rate = custom ?? defaultRate ?? item;
+    // Keep the key internal. Reordering line items must not change the comparison.
+    const id = [item.id, item.lineItemId, rate.key, item.rateKey, rate.landUse].find((v) => typeof v === "string" && v);
+    const key = typeof id === "string" ? "rate:" + id : "item:" + index;
+    const occurrence = (seen.get(key) ?? 0) + 1;
+    seen.set(key, occurrence);
+    const path = key + ":" + occurrence + ".";
+    const name = defaultRate?.landUse ?? planningValue(rate.landUse) ?? "Land use " + (index + 1);
+    const prefix = name + (occurrence > 1 ? " (" + occurrence + ")" : "") + " · ";
+    const unit = TRIP_GEN_UNIT_LABELS[rate.unitBasis as keyof typeof TRIP_GEN_UNIT_LABELS] ?? item.unit ?? rate.unitBasis;
+    add(path + "quantity", prefix + "Quantity", item.quantity, unit);
+    add(path + "internal", prefix + "Internal capture share", item.internalCaptureShare);
+    add(path + "passBy", prefix + "Pass-by share", item.passByShare);
+    add(path + "version", prefix + "Source version", item.sourceVersion);
+    if (!custom && !item.rateKey) add(path + "daily", prefix + "Daily trips per unit", item.dailyTripsPerUnit);
+    if (custom) {
+      add(path + "use", prefix + "Land use", custom.landUse);
+      add(path + "unit", prefix + "Unit", unit);
+      add(path + "daily", prefix + "Daily trips per unit", custom.dailyTripsPerUnit);
+      add(path + "amPeak", prefix + "AM share of daily trips", custom.amPeakShareOfDaily);
+      add(path + "pmPeak", prefix + "PM share of daily trips", custom.pmPeakShareOfDaily);
+      add(path + "amIn", prefix + "AM inbound share", custom.amInboundShare);
+      add(path + "pmIn", prefix + "PM inbound share", custom.pmInboundShare);
+    }
+  }
+  return fields;
+}
+
+export function changedPlanningFields(baseline: PlanningFields, alternative: PlanningFields) {
+  return Array.from(new Set([...baseline.keys(), ...alternative.keys()])).flatMap((key) => {
+    const before = baseline.get(key);
+    const after = alternative.get(key);
+    if (before?.value === after?.value) return [];
+    return [{
+      label: after?.label ?? before?.label,
+      change: !before ? "Added" : !after ? "Removed" : "Changed",
+      baseline: before?.value ?? "Not recorded",
+      alternative: after?.value ?? "Not recorded",
+    }];
+  });
 }
 
 function assumptionCount(assumptions: ScenarioComparisonAssumptionInput): number {
@@ -120,16 +245,9 @@ export function formatScenarioPlannerAssumptions(
   roleLabel: "Baseline" | "Alternative",
   assumptions: ScenarioComparisonAssumptionInput
 ): string {
-  const knownItems = Object.entries(assumptions ?? {})
-    .map(([key, value]) => {
-      const label = PLANNER_ASSUMPTION_LABELS[key];
-      const formattedValue = formatAssumptionValue(value);
-      return label && formattedValue ? `${label}: ${formattedValue}` : null;
-    })
-    .filter((value): value is string => Boolean(value));
-
+  const knownItems = Array.from(planningFields(assumptions).values(), ({ label, value }) => label + ": " + value);
   if (knownItems.length > 0) {
-    return `${roleLabel}: ${knownItems.slice(0, 3).join(" · ")}`;
+    return roleLabel + ": " + knownItems.join(" · ");
   }
 
   const count = assumptionCount(assumptions);

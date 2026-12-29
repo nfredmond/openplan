@@ -225,6 +225,11 @@ export function buildScenarioComparisonBoard({
       (item): item is { entry: ScenarioComparisonBoardEntry; evidence: ResolvedEntryEvidence } =>
         Boolean(item.evidence && item.evidence.runId !== baselineRunId)
     )
+    // A similarly named score is never a comparison between these methods.
+    .filter(({ evidence }) => {
+      const engines = [baselineEvidence.modelRun?.engineKey, evidence.modelRun?.engineKey];
+      return !(engines.includes("aequilibrae") && (engines.includes("behavioral_demand") || engines.includes("activitysim")));
+    })
     .map(({ entry, evidence }) => {
       const deltas = buildMetricDeltas(evidence.metrics, baselineEvidence.metrics);
       const changedMetricCount = deltas.filter((metric) => metric.delta !== null && metric.delta !== 0).length;

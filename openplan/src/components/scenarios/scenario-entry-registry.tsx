@@ -7,6 +7,7 @@ import { ArrowRight, FileStack, Loader2, Play, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { formatScenarioPlannerAssumptions } from "@/lib/scenarios/comparison-source-context";
 import { Textarea } from "@/components/ui/textarea";
 import {
   MANAGED_RUN_MODE_DEFINITIONS,
@@ -533,10 +534,7 @@ function ScenarioEntryCard({
           </p>
           <p className="mt-1 text-sm text-muted-foreground">
             {assumptions.length > 0
-              ? assumptions
-                  .slice(0, 3)
-                  .map(([key, value]) => `${key}: ${String(value)}`)
-                  .join(" · ")
+              ? formatScenarioPlannerAssumptions(entry.entry_type === "baseline" ? "Baseline" : "Alternative", entry.assumptions_json)
               : "Add JSON assumptions so reviewers can see what changed without reading prose."}
           </p>
         </div>

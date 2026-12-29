@@ -30,6 +30,8 @@ import { loadGuidedComparisonEvidence } from "@/lib/models/guided-comparison-evi
 import { buildScenarioComparisonBoard } from "@/lib/scenarios/comparison-board";
 import { scenarioComparisonSourceContextFromMetadata } from "@/lib/scenarios/comparison-source-context";
 import { looksLikePendingScenarioSpineSchema } from "@/lib/scenarios/api";
+import { readEveryPageAsResult, readEveryPageByIds } from "@/lib/supabase/paged-read";
+import { ScenarioInputComparison, type SavedInputRun } from "@/components/scenarios/scenario-input-comparison";
 import { createClient } from "@/lib/supabase/server";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
 import {
@@ -71,14 +73,6 @@ type ScenarioEntryRow = {
   sort_order: number;
   created_at: string;
   updated_at: string;
-};
-
-type ScenarioAttachedModelRunRow = {
-  id: string;
-  run_title: string;
-  engine_key: string;
-  status: string;
-  result_summary_json: Record<string, unknown> | null;
 };
 
 type ScenarioComparisonSnapshotRow = {
@@ -187,20 +181,29 @@ export default async function ScenarioSetDetailPage({
 
   const scenarioSet = scenarioSetData as ScenarioSetRow;
 
+  const readEntries = (includeModelRun: boolean) => readEveryPageAsResult<
+    Omit<ScenarioEntryRow, "attached_model_run_id"> & { attached_model_run_id?: string | null }
+  >(
+    (from, to) => {
+      const query = includeModelRun
+        ? supabase.from("scenario_entries").select("id, scenario_set_id, entry_type, label, slug, summary, assumptions_json, attached_run_id, attached_model_run_id, status, sort_order, created_at, updated_at")
+        : supabase.from("scenario_entries").select("id, scenario_set_id, entry_type, label, slug, summary, assumptions_json, attached_run_id, status, sort_order, created_at, updated_at");
+      return query.eq("scenario_set_id", scenarioSet.id)
+        .order("sort_order")
+        .order("created_at")
+        .order("id")
+        .range(from, to);
+    },
+    "Could not load all scenario entries."
+  );
+
   const [projectResult, entriesResult, runsResult, modelsResult] = await Promise.all([
     supabase
       .from("projects")
       .select("id, workspace_id, name, summary, status, plan_type, delivery_phase, updated_at")
       .eq("id", scenarioSet.project_id)
       .maybeSingle(),
-    supabase
-      .from("scenario_entries")
-      .select(
-        "id, scenario_set_id, entry_type, label, slug, summary, assumptions_json, attached_run_id, attached_model_run_id, status, sort_order, created_at, updated_at"
-      )
-      .eq("scenario_set_id", scenarioSet.id)
-      .order("sort_order", { ascending: true })
-      .order("created_at", { ascending: true }),
+    readEntries(true),
     supabase
       .from("runs")
       .select("id, title, created_at")
@@ -229,24 +232,14 @@ export default async function ScenarioSetDetailPage({
   // select with a missing-column error; fall back to the legacy select and
   // treat every entry as legacy-run-backed. Classify that case FIRST — it has a
   // truer thing to say than "could not be read" — and register whatever is left.
-  let entryRows = (entriesResult.data ?? []) as ScenarioEntryRow[];
-  let entriesUnreadable = false;
-  if (entriesResult.error && looksLikePendingSchema(entriesResult.error.message)) {
-    const legacyEntriesResult = await supabase
-      .from("scenario_entries")
-      .select(
-        "id, scenario_set_id, entry_type, label, slug, summary, assumptions_json, attached_run_id, status, sort_order, created_at, updated_at"
-      )
-      .eq("scenario_set_id", scenarioSet.id)
-      .order("sort_order", { ascending: true })
-      .order("created_at", { ascending: true });
-    entriesUnreadable = reads.check("this scenario set's entries", legacyEntriesResult);
-    entryRows = ((legacyEntriesResult.data ?? []) as Array<Omit<ScenarioEntryRow, "attached_model_run_id">>).map(
-      (entry) => ({ ...entry, attached_model_run_id: null })
-    );
-  } else {
-    entriesUnreadable = reads.check("this scenario set's entries", entriesResult);
-  }
+  const entriesRead = entriesResult.error && looksLikePendingSchema(entriesResult.error.message)
+    ? await readEntries(false)
+    : entriesResult;
+  const entriesUnreadable = reads.check("this scenario set's entries", entriesRead);
+  const entryRows: ScenarioEntryRow[] = (entriesRead.data ?? []).map((entry) => ({
+    ...entry,
+    attached_model_run_id: entry.attached_model_run_id ?? null,
+  }));
 
   const runIds = entryRows
     .map((entry) => entry.attached_run_id)
@@ -254,9 +247,12 @@ export default async function ScenarioSetDetailPage({
   const attachedModelRunIds = entryRows
     .map((entry) => entry.attached_model_run_id)
     .filter((value): value is string => Boolean(value));
-  const attachedRunsResult = runIds.length
-    ? await supabase.from("runs").select("id, title, summary_text, metrics, created_at").in("id", runIds)
-    : { data: [], error: null };
+  const attachedRunsResult = await readEveryPageByIds<{
+    id: string; title: string; summary_text: string | null; metrics: Record<string, unknown> | null; created_at: string;
+  }>(runIds, (batch, from, to) => supabase.from("runs")
+    .select("id, title, summary_text, metrics, created_at")
+    .eq("workspace_id", scenarioSet.workspace_id)
+    .in("id", batch).order("id").range(from, to), "Could not load all attached runs.");
   // The attached runs ARE the evidence a comparison card cites. Losing them
   // silently turns "this alternative moved these metrics" into a blank card that
   // reads as "nothing moved".
@@ -266,14 +262,18 @@ export default async function ScenarioSetDetailPage({
   // classified, everything else is collected.
   let modelRunsSchemaPending = false;
 
-  let attachedModelRuns: ScenarioAttachedModelRunRow[] = [];
+  let attachedModelRuns: SavedInputRun[] = [];
   let attachedModelRunsUnreadable = false;
   if (attachedModelRunIds.length) {
     try {
-      const attachedModelRunsResult = await supabase
-        .from("model_runs")
-        .select("id, run_title, engine_key, status, result_summary_json")
-        .in("id", attachedModelRunIds);
+      const attachedModelRunsResult = await readEveryPageByIds<SavedInputRun>(
+        attachedModelRunIds,
+        (batch, from, to) => supabase.from("model_runs")
+          .select("id, run_title, engine_key, status, result_summary_json, assumption_snapshot_json, completed_at, config_version:input_snapshot_json->>configVersion, adjustment:input_snapshot_json->scenarioAdjustment")
+          .eq("workspace_id", scenarioSet.workspace_id)
+          .in("id", batch).order("id").range(from, to),
+        "Could not load all attached model runs."
+      );
       const attachedClassification = classifyModelRunsRead(
         reads,
         "the model runs attached to these entries",
@@ -281,7 +281,7 @@ export default async function ScenarioSetDetailPage({
       );
       modelRunsSchemaPending = modelRunsSchemaPending || attachedClassification.schemaPending;
       attachedModelRunsUnreadable = attachedClassification.unreadable;
-      attachedModelRuns = (attachedModelRunsResult.data ?? []) as ScenarioAttachedModelRunRow[];
+      attachedModelRuns = attachedModelRunsResult.data ?? [];
     } catch (error) {
       // supabase-js answers with an `error` rather than throwing, so reaching
       // here means the transport itself failed. It is still a read that did not
@@ -293,13 +293,42 @@ export default async function ScenarioSetDetailPage({
     }
   }
 
+  // The synchronous trip engine stores the actual program in its worksheet,
+  // including runs launched with an inline override or a separate assumption set.
+  const tripWorksheets = await readEveryPageByIds<{ run_id: string; line_items: unknown }>(
+    attachedModelRuns.filter((run) => run.engine_key === "ite_trip_generation" && run.status === "succeeded")
+      .map((run) => run.id),
+    (batch, from, to) => supabase.from("model_run_kpis")
+      .select("run_id, line_items:breakdown_json->lineItems")
+      .in("run_id", batch)
+      .eq("kpi_name", "project_daily_trip_ends")
+      .is("attempt_id", null)
+      .order("id").range(from, to),
+    "Could not load all trip generation worksheets."
+  );
+  const worksheetsUnreadable = reads.check("trip generation worksheets", tripWorksheets);
+  const worksheetByRun = new Map<string, unknown>();
+  for (const row of tripWorksheets.data ?? []) {
+    // A duplicate worksheet is ambiguous. Never choose one by its row order.
+    worksheetByRun.set(row.run_id, worksheetByRun.has(row.run_id) ? null : row.line_items);
+  }
+  for (const run of attachedModelRuns) {
+    if (run.engine_key === "ite_trip_generation") {
+      run.lineItems = worksheetByRun.get(run.id);
+      run.worksheetUnreadable = worksheetsUnreadable || run.lineItems === null;
+    }
+  }
+
   const runMap = new Map((attachedRunsResult.data ?? []).map((run) => [run.id, run]));
   const attachedModelRunMap = new Map(attachedModelRuns.map((run) => [run.id, run]));
+  // Keep launch snapshots and worksheets out of the client-side entry editor.
+  const boardRuns = new Map(attachedModelRuns.map(({ id, run_title, engine_key, status, result_summary_json }) =>
+    [id, { id, run_title, engine_key, status, result_summary_json }] as const));
   const entries = entryRows.map((entry) => ({
     ...entry,
     attachedRun: entry.attached_run_id ? runMap.get(entry.attached_run_id) ?? null : null,
     attachedModelRun: entry.attached_model_run_id
-      ? attachedModelRunMap.get(entry.attached_model_run_id) ?? null
+      ? boardRuns.get(entry.attached_model_run_id) ?? null
       : null,
   }));
 
@@ -317,17 +346,16 @@ export default async function ScenarioSetDetailPage({
   let modelRunOptionsUnreadable = false;
   try {
     const [entryPointedRunsResult, workspaceModelRunsResult] = await Promise.all([
-      entries.length
-        ? supabase
-            .from("model_runs")
-            .select("id, run_title, engine_key, status, scenario_entry_id")
-            .in(
-              "scenario_entry_id",
-              entries.map((entry) => entry.id)
-            )
-            .eq("status", "succeeded")
-            .order("created_at", { ascending: false })
-        : Promise.resolve({ data: [], error: null }),
+      readEveryPageByIds<(typeof modelRunOptionRows)[number]>(
+        entries.map((entry) => entry.id),
+        (batch, from, to) => supabase.from("model_runs")
+          .select("id, run_title, engine_key, status, scenario_entry_id")
+          .in("scenario_entry_id", batch)
+          .eq("workspace_id", scenarioSet.workspace_id)
+          .eq("status", "succeeded")
+          .order("created_at", { ascending: false }).order("id").range(from, to),
+        "Could not load all model run options."
+      ),
       supabase
         .from("model_runs")
         .select("id, run_title, engine_key, status, scenario_entry_id")
@@ -391,16 +419,17 @@ export default async function ScenarioSetDetailPage({
   let tripGenRunsUnreadable = false;
   if (entries.length >= 2) {
     try {
-      const tripGenRunsResult = await supabase
-        .from("model_runs")
-        .select("id, model_id, scenario_entry_id, status, engine_key")
-        .in(
-          "scenario_entry_id",
-          entries.map((entry) => entry.id)
-        )
-        .eq("engine_key", "ite_trip_generation")
-        .eq("status", "succeeded")
-        .order("created_at", { ascending: false });
+      const tripGenRunsResult = await readEveryPageByIds<ScenarioTripGenModelRunRow>(
+        entries.map((entry) => entry.id),
+        (batch, from, to) => supabase.from("model_runs")
+          .select("id, model_id, scenario_entry_id, status, engine_key")
+          .in("scenario_entry_id", batch)
+          .eq("engine_key", "ite_trip_generation")
+          .eq("status", "succeeded")
+          .eq("workspace_id", scenarioSet.workspace_id)
+          .order("created_at", { ascending: false }).order("id").range(from, to),
+        "Could not load all trip generation runs."
+      );
       const tripGenClassification = classifyModelRunsRead(
         reads,
         "the trip-generation runs behind the save affordance",
@@ -634,6 +663,7 @@ export default async function ScenarioSetDetailPage({
         ["saved comparisons", comparisonSnapshotsUnreadable],
         ["indicator deltas", comparisonIndicatorDeltasUnreadable],
         ["trip-generation runs", tripGenRunsUnreadable],
+        ["trip generation worksheets", worksheetsUnreadable],
         ["guided comparison evidence", guidedEvidence.unreadable],
         ["reports", reportsUnreadable],
         ["report-to-run links", reportRunsUnreadable],
@@ -939,9 +969,18 @@ export default async function ScenarioSetDetailPage({
             <div className="module-section-heading">
               <h2 className="module-section-title">Baseline and alternative comparisons</h2>
               <p className="module-section-description">
-                Attached runs now roll up into a decision-useful comparison surface so planners can see where each alternative actually moves the scorecard before opening Studio.
+                Compare current assumptions with those saved at launch.
               </p>
             </div>
+
+            {!entriesUnreadable ? (
+              <ScenarioInputComparison
+                baseline={baselineEntry}
+                alternatives={alternativeEntries}
+                runs={attachedModelRunMap}
+                unreadable={attachedModelRunsUnreadable || attachedRunsUnreadable}
+              />
+            ) : null}
 
             {comparisonEvidenceUnreadable ? (
               <div className="module-empty-state mt-5 text-sm">
@@ -950,7 +989,7 @@ export default async function ScenarioSetDetailPage({
               </div>
             ) : comparisonBoard.length === 0 ? (
               <div className="module-empty-state mt-5 text-sm">
-                No comparison cards yet. Attach distinct runs to the baseline and at least one alternative to light up the board.
+                No comparison cards yet. Scorecards need distinct runs with comparable results.
               </div>
             ) : (
               <div className="mt-5 module-record-list">
@@ -993,8 +1032,6 @@ export default async function ScenarioSetDetailPage({
                       <h4 className="mt-2 text-sm font-semibold text-foreground">{card.sourceContext.pairingLabel}</h4>
                       <div className="mt-2 space-y-1.5 text-sm text-muted-foreground">
                         <p>{card.sourceContext.sourceSummary}</p>
-                        <p>{card.sourceContext.baselineAssumptions}</p>
-                        <p>{card.sourceContext.alternativeAssumptions}</p>
                         <p>{card.sourceContext.caveatSummary}</p>
                         <p>{card.sourceContext.exportReadiness}</p>
                       </div>
@@ -1035,7 +1072,7 @@ export default async function ScenarioSetDetailPage({
             )}
           </article>
 
-          <article className="module-section-surface">
+          <article id="scenario-sources" className="module-section-surface">
             <div className="module-section-header">
               <div className="module-section-heading">
                 <h2 className="module-section-title">Assumptions, data, and measured indicators</h2>
