@@ -115,7 +115,7 @@ describe("recorded grant deadline notifications", () => {
     expect(result.perSource.grant_application_due).toMatchObject({ pending: true, failed: false, scanned: 0, candidates: 0 });
     expect(result.perSource.grant_application_due.message).toContain("older sweep writers retire");
     expect(db.rpcCalls).toEqual(["work_notification_kind_activation", "insert_work_notification_reminders"]);
-    expect(db.reads.some((read) => read.table === "funding_opportunities" && read.select.includes("closes_at"))).toBe(false);
+    expect(db.reads.some((read) => read.table === "funding_opportunities" && read.filters.some((filter) => filter.kind === "notNull" && filter.column === "closes_at"))).toBe(false);
     expect(db.notifications.map((row) => row.kind)).toEqual(["grant_decision_due", "grant_decision_due"]);
     expect((await sweepWorkDeadlines(db as unknown as WorkSweepClient, options)).notificationsCreated).toBe(0);
     expect(db.upsertCalls).toHaveLength(0);
@@ -161,7 +161,7 @@ describe("recorded grant deadline notifications", () => {
     expect(loadRoster).toHaveBeenCalledWith(expect.anything(), creator, workspace);
     expect(result.emailDigestsDisabled).toBe(1);
     expect(db.outbox).toEqual([]);
-    const sourceRead = db.reads.find((r) => r.table === "funding_opportunities" && r.select.includes("closes_at"));
+    const sourceRead = db.reads.find((r) => r.table === "funding_opportunities" && r.filters.some((filter) => filter.kind === "notNull" && filter.column === "closes_at"));
     expect(sourceRead?.select).toBe("id, workspace_id, project_id, title, opportunity_status, decision_state, funding_awards(id), has_source_backed_issuance, closes_at, agency_name, created_by, created_at");
     expect(sourceRead?.filters).toContainEqual({ kind: "notNull", column: "closes_at" });
     expect(sourceRead?.filters).toContainEqual({ kind: "eq", column: "decision_state", value: "pursue" });

@@ -357,11 +357,7 @@ export function EngagementContextLayersPanel({
             </Button>
           </FormActions>
         </Form>
-      ) : (
-        <p className="mt-4 text-sm text-muted-foreground">
-          Your workspace role can view this campaign&rsquo;s map layers but not change them.
-        </p>
-      )}
+      ) : null}
 
       {layers.length === 0 && !readFailure ? (
         <p className="mt-5 text-sm text-muted-foreground">

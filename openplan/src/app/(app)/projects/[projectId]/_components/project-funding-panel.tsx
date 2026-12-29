@@ -459,21 +459,23 @@ export function ProjectFundingPanel({
             </div>
           </div>
 
-          <div className="grid gap-4 xl:grid-cols-[0.9fr_1.1fr] mt-5">
-            <ProjectFundingProfileEditor
-              projectId={projectId}
-              initialFundingNeedAmount={projectFundingProfile?.funding_need_amount ?? null}
-              initialLocalMatchNeedAmount={projectFundingProfile?.local_match_need_amount ?? null}
-              initialNotes={projectFundingProfile?.notes ?? null}
-            />
+          {canWriteAwards ? (
+            <div className="grid gap-4 xl:grid-cols-[0.9fr_1.1fr] mt-5">
+              <ProjectFundingProfileEditor
+                projectId={projectId}
+                initialFundingNeedAmount={projectFundingProfile?.funding_need_amount ?? null}
+                initialLocalMatchNeedAmount={projectFundingProfile?.local_match_need_amount ?? null}
+                initialNotes={projectFundingProfile?.notes ?? null}
+              />
 
-            <ProjectFundingAwardCreator
-              projectId={projectId}
-              opportunityOptions={fundingOpportunities.map((opportunity) => ({ id: opportunity.id, title: opportunity.title }))}
-              canRecordClosure={canCloseAwards}
-              calendar={calendar}
-            />
-          </div>
+              <ProjectFundingAwardCreator
+                projectId={projectId}
+                opportunityOptions={fundingOpportunities.map((opportunity) => ({ id: opportunity.id, title: opportunity.title }))}
+                canRecordClosure={canCloseAwards}
+                calendar={calendar}
+              />
+            </div>
+          ) : null}
 
           {projectFundingProfile?.notes ? (
             <div className="module-note mt-5 text-sm">Funding notes: {projectFundingProfile.notes}</div>
@@ -727,21 +729,23 @@ export function ProjectFundingPanel({
                       </div>
                     </div>
 
-                    <div className="mt-4">
-                      <FundingOpportunityDecisionControls
-                        opportunityId={opportunity.id}
-                        initialDecisionState={opportunity.decision_state as "monitor" | "pursue" | "skip"}
-                        initialExpectedAwardAmount={opportunity.expected_award_amount}
-                        initialFitNotes={opportunity.fit_notes}
-                        initialReadinessNotes={opportunity.readiness_notes}
-                        initialDecisionRationale={opportunity.decision_rationale}
-                        awardHref={
-                          !canWriteAwards || fundingAwards.some((award) => award.funding_opportunity_id === opportunity.id)
-                            ? null
-                            : buildFocusedGrantsAwardConversionHref(opportunity.id)
-                        }
-                      />
-                    </div>
+                    {canWriteAwards ? (
+                      <div className="mt-4">
+                        <FundingOpportunityDecisionControls
+                          opportunityId={opportunity.id}
+                          initialDecisionState={opportunity.decision_state as "monitor" | "pursue" | "skip"}
+                          initialExpectedAwardAmount={opportunity.expected_award_amount}
+                          initialFitNotes={opportunity.fit_notes}
+                          initialReadinessNotes={opportunity.readiness_notes}
+                          initialDecisionRationale={opportunity.decision_rationale}
+                          awardHref={
+                            fundingAwards.some((award) => award.funding_opportunity_id === opportunity.id)
+                              ? null
+                              : buildFocusedGrantsAwardConversionHref(opportunity.id)
+                          }
+                        />
+                      </div>
+                    ) : null}
                   </div>
                 </div>
               ))}

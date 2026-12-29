@@ -25,10 +25,10 @@ describe("RunHistory refresh", () => {
       .mockResolvedValueOnce({ ok: true, json: async () => ({ runs: [newRun] }) });
     vi.stubGlobal("fetch", fetchMock);
 
-    const view = render(<RunHistory workspaceId="workspace-1" />);
+    const view = render(<RunHistory canDelete workspaceId="workspace-1" />);
     await screen.findByText("No analysis runs yet");
 
-    view.rerender(<RunHistory workspaceId="workspace-1" currentRunId="run-new" />);
+    view.rerender(<RunHistory canDelete workspaceId="workspace-1" currentRunId="run-new" />);
     await screen.findByText("Freshly saved corridor run");
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
   });
@@ -70,7 +70,7 @@ describe("RunHistory with more runs than one page", () => {
 
   it("prints the true total and reaches the oldest run", async () => {
     stubRoute();
-    render(<RunHistory workspaceId="workspace-1" />);
+    render(<RunHistory canDelete workspaceId="workspace-1" />);
 
     await screen.findByText("Corridor 24");
     expect(screen.getByText("60 stored")).toBeInTheDocument();
@@ -83,12 +83,23 @@ describe("RunHistory with more runs than one page", () => {
     expect(screen.queryByRole("button", { name: "Show older" })).toBeNull();
   });
 
+  it("lets a read-only member open a run and not delete one", async () => {
+    stubRoute();
+    const { rerender } = render(<RunHistory canDelete workspaceId="workspace-1" onLoadRun={vi.fn()} />);
+    await screen.findByText("Corridor 3");
+    expect(within(row("Corridor 3")).getByRole("button", { name: "Delete run" })).toBeInTheDocument();
+
+    rerender(<RunHistory canDelete={false} workspaceId="workspace-1" onLoadRun={vi.fn()} />);
+    expect(screen.queryByRole("button", { name: "Delete run" })).toBeNull();
+    expect(within(row("Corridor 3")).getByRole("button", { name: "Load run" })).toBeInTheDocument();
+  });
+
   it("reads the full run only when it is opened or pinned, and does not read the list again", async () => {
     const fetchMock = stubRoute();
     const onLoadRun = vi.fn();
     const onCompareRun = vi.fn();
     const props = { workspaceId: "workspace-1", onLoadRun, onCompareRun };
-    const view = render(<RunHistory {...props} />);
+    const view = render(<RunHistory canDelete {...props} />);
     await screen.findByText("Corridor 3");
     expect(fetchMock).toHaveBeenCalledTimes(1);
 
@@ -96,7 +107,7 @@ describe("RunHistory with more runs than one page", () => {
     await waitFor(() =>
       expect(onLoadRun).toHaveBeenCalledWith(expect.objectContaining({ id: "run-3", summary_text: "Full" }))
     );
-    view.rerender(<RunHistory {...props} currentRunId="run-3" />);
+    view.rerender(<RunHistory canDelete {...props} currentRunId="run-3" />);
     fireEvent.click(within(row("Corridor 4")).getByRole("button", { name: "Use as baseline" }));
     await waitFor(() =>
       expect(onCompareRun).toHaveBeenCalledWith(expect.objectContaining({ id: "run-4", summary_text: "Full" }))
@@ -107,7 +118,7 @@ describe("RunHistory with more runs than one page", () => {
   it("says in the row that a run could not be opened and lets the planner try again", async () => {
     stubRoute({ one: () => ({ ok: false, status: 404, json: async () => ({ error: "Run not found" }) }) });
     const onLoadRun = vi.fn();
-    render(<RunHistory workspaceId="workspace-1" onLoadRun={onLoadRun} />);
+    render(<RunHistory canDelete workspaceId="workspace-1" onLoadRun={onLoadRun} />);
     await screen.findByText("Corridor 3");
 
     fireEvent.click(within(row("Corridor 3")).getByRole("button", { name: "Load run" }));

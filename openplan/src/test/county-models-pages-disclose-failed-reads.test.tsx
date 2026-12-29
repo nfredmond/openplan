@@ -124,8 +124,8 @@ vi.mock("@/components/cartographic/cartographic-selection-link", () => ({
 // The detail client owns its own loading and error states over a separate API
 // call; this file is about the SERVER page's reads, so it is stubbed out.
 vi.mock("@/components/county-runs/county-run-detail-client", () => ({
-  CountyRunDetailClient: ({ countyOnrampWorkerConfigured }: { countyOnrampWorkerConfigured?: boolean | null }) => (
-    <div data-testid="county-run-detail-client" data-worker-configured={String(countyOnrampWorkerConfigured)} />
+  CountyRunDetailClient: ({ countyOnrampWorkerConfigured, canWrite, readOnly }: { countyOnrampWorkerConfigured?: boolean | null; canWrite: boolean; readOnly?: boolean }) => (
+    <div data-testid="county-run-detail-client" data-access={`${canWrite}/${readOnly}`} data-worker-configured={String(countyOnrampWorkerConfigured)} />
   ),
 }));
 
@@ -406,6 +406,33 @@ describe("/county-runs/[countyRunId] passes whether this copy has a county worke
 
   it("passes true on a copy with a county worker", async () => {
     expect(await renderWithWorkerUrl("https://worker.example.test/jobs")).toBe("true");
+  });
+});
+
+describe("/county-runs/[countyRunId] passes the reader's role in the run's own workspace", () => {
+  it.each([
+    ["member", "true/false"],
+    ["viewer", "false/true"],
+    [null, "false/false"],
+  ])("%s", async (role, access) => {
+    setTable("county_runs", {
+      data: { id: COUNTY_RUN_ID, workspace_id: "workspace-2", run_name: null, geography_type: null, geography_id: null } as never,
+      error: null,
+    });
+    setTable("workspace_members", role
+      ? { data: { role } as never, error: null }
+      : { data: null, error: { message: "read failed" } });
+    render(
+      await CountyRunDetailPage({
+        params: Promise.resolve({ countyRunId: COUNTY_RUN_ID }),
+        searchParams: Promise.resolve({}),
+      })
+    );
+
+    expect(screen.getByTestId("county-run-detail-client")).toHaveAttribute("data-access", access);
+    expect(queries).toContainEqual({ table: "workspace_members", method: "eq", args: ["workspace_id", "workspace-2"] });
+    if (role) expect(screen.queryByTestId("county-run-read-failures")).toBeNull();
+    else expect(screen.getByTestId("county-run-read-failures")).toHaveTextContent(/your role in this workspace/);
   });
 });
 

@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { CartographicSurfaceWide } from "@/components/cartographic/cartographic-surface-wide";
+import { ReadOnlyAccessNote } from "@/components/workspaces/read-only-access-note";
 import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-membership-required";
 import { ProjectRecordComposer } from "@/components/projects/project-record-composer";
 import { ProjectBudgetEditor } from "@/components/projects/project-budget-editor";
@@ -80,7 +81,7 @@ import {
   type ProjectCorridorRow,
 } from "@/lib/cartographic/project-corridor-record";
 import { deriveHomeMapView, HOME_GEOGRAPHY_VIEW_COLUMNS, homeGeographyLabel, parseWorkspaceHomeGeography } from "@/lib/workspaces/home-geography";
-import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
+import { canAccessWorkspaceAction, isReadOnlyWorkspaceRole } from "@/lib/auth/role-matrix";
 import type {
   BillingInvoiceRow,
   FundingAwardRow,
@@ -1204,6 +1205,7 @@ export default async function ProjectDetailPage({
       </nav>
 
       <h1 className="module-intro-title">{project.name}</h1>
+      {isReadOnlyWorkspaceRole(projectRole) ? <ReadOnlyAccessNote /> : null}
 
       {reads.any ? (
         <StateBlock
@@ -1282,7 +1284,7 @@ export default async function ProjectDetailPage({
       </PageTabPanel>
 
       <PageTabPanel tabKey="delivery" active={activeTab === "delivery"}>
-          <ProjectRecordComposer projectId={project.id} workspaceId={project.workspace_id} calendar={workspaceCalendar} recordTypes={deliverableReadState === "readable" ? ["milestone", "submittal", "deliverable"] : ["milestone", "submittal"]} />
+          {canAccessWorkspaceAction("plans.write", projectRole) ? <ProjectRecordComposer projectId={project.id} workspaceId={project.workspace_id} calendar={workspaceCalendar} recordTypes={deliverableReadState === "readable" ? ["milestone", "submittal", "deliverable"] : ["milestone", "submittal"]} /> : null}
 
           <ProjectDeliveryBoard
             project={project}
@@ -1401,13 +1403,14 @@ export default async function ProjectDetailPage({
             aerialSchemaPending={aerialEvidencePending}
             projectId={project.id}
             projectPlaceLabel={project.place_label ?? null}
+            canWrite={canAccessWorkspaceAction("programs.write", projectRole)}
           />
 
           <ProjectDocumentsPanel timeZone={timeZone} library={documentsLane.library} projectId={project.id} canGenerateEvidenceBundle={canAccessWorkspaceAction("programs.write", projectRole)} />
       </PageTabPanel>
 
       <PageTabPanel tabKey="record" active={activeTab === "record"}>
-          <ProjectRecordComposer projectId={project.id} workspaceId={project.workspace_id} calendar={workspaceCalendar} recordTypes={["risk", "issue", "decision", "meeting"]} />
+          {canAccessWorkspaceAction("plans.write", projectRole) ? <ProjectRecordComposer projectId={project.id} workspaceId={project.workspace_id} calendar={workspaceCalendar} recordTypes={["risk", "issue", "decision", "meeting"]} /> : null}
 
           <ProjectRiskAndDecisionLog
             projectId={project.id}

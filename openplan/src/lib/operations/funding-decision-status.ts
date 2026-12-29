@@ -19,7 +19,7 @@
  * null decision_state.
  */
 
-import { isDeadlinePast } from "@/lib/work/deadlines";
+import { formatWorkDeadlineDate, isDeadlinePast } from "@/lib/work/deadlines";
 
 export const FUNDING_CLOSING_SOON_WINDOW_DAYS = 14;
 const FUNDING_CLOSING_SOON_WINDOW_MS = FUNDING_CLOSING_SOON_WINDOW_DAYS * 86400000;
@@ -132,6 +132,21 @@ export function isFundingDecisionOutstanding(
  * Work and every reminder use it, so one stored date has one name.
  */
 export const GRANT_DECISION_LABEL = "Grant decision";
+
+/**
+ * The call's closing date, said beside a pursue-or-skip decision date wherever
+ * one is listed. The decision is ours and the closing is the funder's, so a row
+ * dated by one must name the other. Null once the application is in, and when
+ * no closing date is recorded.
+ */
+export function fundingClosingText(
+  facts: FundingOpportunityDeadlineFacts,
+  now: Date,
+  timeZone: string
+): string | null {
+  if (!facts.closesAt || !isPendingFundingDecision(facts)) return null;
+  return `Call ${isDeadlinePast(facts.closesAt, now) ? "closed" : "closes"} ${formatWorkDeadlineDate(facts.closesAt, timeZone)}`;
+}
 
 /** A pending decision whose recorded decision_due_at has already passed. */
 export function isOverdueFundingDecision(

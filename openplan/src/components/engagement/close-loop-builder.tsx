@@ -193,7 +193,10 @@ export function EngagementCloseLoopBuilder({
   initialEntries,
   initialReadError = false,
   sourceItems = [],
+  canWrite,
 }: {
+  /** engagement.write, as the response routes check. False shows the responses with every control off. */
+  canWrite: boolean;
   workspaceId: string;
   userId: string;
   campaignId: string;
@@ -321,7 +324,7 @@ export function EngagementCloseLoopBuilder({
       </div>
 
       <ResponseHistory campaignId={campaignId} revision={historyRevision} />
-      <DecisionLinksPanel actorId={userId} workspaceId={workspaceId} campaignId={campaignId} responses={entries} responsesUnavailable={readError || readLoading} revision={historyRevision} />
+      {canWrite ? <DecisionLinksPanel actorId={userId} workspaceId={workspaceId} campaignId={campaignId} responses={entries} responsesUnavailable={readError || readLoading} revision={historyRevision} /> : null}
 
       {readError && <div className="mt-4 space-y-2">
         <p role="alert" className={ERROR_CLASS}>Saved staff responses could not be loaded. Retry before adding or changing a response.</p>
@@ -330,10 +333,10 @@ export function EngagementCloseLoopBuilder({
         </Button>
       </div>}
       {writes.recovery}
-      <fieldset disabled={readError || readLoading || !writes.ready || writes.busy || Boolean(writes.pending)} className="min-w-0">
+      <fieldset disabled={!canWrite || readError || readLoading || !writes.ready || writes.busy || Boolean(writes.pending)} className="min-w-0">
       <div className="mt-5 space-y-3">
         {entries.length === 0 ? (
-          !readError && <p className="text-sm text-muted-foreground">No entries yet. Draft from community input or add one below.</p>
+          !readError && <p className="text-sm text-muted-foreground">{canWrite ? "No entries yet. Draft one from comments or add one below." : "No entries yet."}</p>
         ) : (
           entries.map((entry) => (
             <CloseLoopCard
@@ -347,6 +350,8 @@ export function EngagementCloseLoopBuilder({
         )}
       </div>
 
+      {canWrite ? (
+      <>
       {/* AI draft-assist — seeds "you said" from approved input; never auto-publishes. */}
       <div className="mt-6 space-y-3 border-t border-border/60 pt-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -416,6 +421,8 @@ export function EngagementCloseLoopBuilder({
           {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />} Add entry
         </Button>
       </form>
+      </>
+      ) : null}
       </fieldset>
     </article>
   );
