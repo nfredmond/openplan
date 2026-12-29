@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Save, Settings2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { changedLinks, LINK_OWNERS } from "@/lib/api/link-changes";
 import {
   formatPlanLinkTypeLabel,
   PLAN_LINK_TYPE_OPTIONS,
@@ -45,7 +46,7 @@ type PlanDetailControlsProps = {
 type PlanLinkOptionRecord = { id: string; label: string };
 type PlanLinkOptionSet = { records: PlanLinkOptionRecord[]; unreadable: boolean; truncated: boolean };
 type PlanLinkOptionsByType = Record<string, PlanLinkOptionSet | undefined>;
-type StoredPlanLink = { id: string; link_type: string; linked_id: string; label: string | null };
+type StoredPlanLink = { link_type: string; linked_id: string };
 
 type LinkEditorState =
   | { status: "loading" }
@@ -75,23 +76,8 @@ function readSelectedIds(event: React.ChangeEvent<HTMLSelectElement>) {
 
 const LINK_TYPES = PLAN_LINK_TYPE_OPTIONS.map((option) => option.value as PlanLinkType);
 
-/**
- * The most links one save may carry — the cap `PATCH /api/plans/[planId]`
- * enforces as `links: z.array(...).max(40)`.
- *
- * The picker can offer 200 records per type across four types, so a select-all
- * builds an over-cap payload in one keystroke. That payload fails zod BEFORE the
- * route reads anything else, which refuses the WHOLE update — the planner's
- * title, status and summary edits included — and answers a bare "Invalid plan
- * update payload" naming neither a cap nor a count. So the editor stops first
- * and says what to do about it.
- *
- * Held to the route's own number from both sides by
- * `src/test/plan-links-editor-reaches-a-planner.test.tsx` ("uses the cap the
- * route actually enforces"): the real route must accept this many and refuse one
- * more, so raising either cap alone fails the build.
- */
-const PLAN_LINK_SAVE_LIMIT = 40;
+/** The most linked records one plan can hold, which the route enforces too. */
+const PLAN_LINKS_MAX = LINK_OWNERS.plan.max;
 
 function linkFieldLabel(linkType: string): string {
   return LINK_FIELD_LABELS[linkType] ?? `${formatPlanLinkTypeLabel(linkType)} links`;
@@ -157,49 +143,28 @@ export function PlanDetailControls({ plan, projects }: PlanDetailControlsProps) 
   }, [plan.id]);
 
   /**
-   * A stored link the picker cannot show, split by WHY — the two need opposite
-   * handling and a planner is owed the difference.
-   *
-   * `preserved`: its type's list failed to read, or the list was truncated, so
-   * the record may well exist. It is resubmitted unchanged.
-   * `dangling`: the list is complete and the target is not in it, so the record
-   * is gone from this workspace. Saving removes the link, and the editor says so
-   * BEFORE the planner saves.
+   * The stored links this form speaks for, by type: every link in a list that
+   * was read whole. One of these the planner leaves unselected is removed on
+   * save, which includes a link to a record that is gone (`gone`, announced
+   * below the pickers). A link in a list that failed to read or was cut short
+   * is not here, so saving leaves it as stored.
    */
-  const unshownLinks = useMemo(() => {
-    if (linkEditor.status !== "ready") return { preserved: [] as StoredPlanLink[], dangling: [] as StoredPlanLink[] };
+  const savedLinks = useMemo(() => {
+    const byType: Record<string, string[]> = {};
+    let gone = 0;
+    if (linkEditor.status !== "ready") return { byType, gone };
 
-    const preserved: StoredPlanLink[] = [];
-    const dangling: StoredPlanLink[] = [];
-
-    for (const link of linkEditor.storedLinks) {
-      const optionSet = linkEditor.options[link.link_type];
+    for (const linkType of LINK_TYPES) {
+      const optionSet = linkEditor.options[linkType];
       const offered = new Set((optionSet?.records ?? []).map((record) => record.id));
-      if (offered.has(link.linked_id)) continue;
-
-      if (!optionSet || optionSet.unreadable || optionSet.truncated) {
-        preserved.push(link);
-        continue;
-      }
-
-      dangling.push(link);
+      const readWhole = Boolean(optionSet) && !optionSet?.unreadable && !optionSet?.truncated;
+      const stored = linkEditor.storedLinks.filter((link) => link.link_type === linkType).map((link) => link.linked_id);
+      byType[linkType] = stored.filter((id) => offered.has(id) || readWhole);
+      gone += byType[linkType].filter((id) => !offered.has(id)).length;
     }
 
-    return { preserved, dangling };
+    return { byType, gone };
   }, [linkEditor]);
-
-  const buildLinkPayload = useCallback(() => {
-    if (linkEditor.status !== "ready") return null;
-
-    const selected = LINK_TYPES.flatMap((linkType) =>
-      (selectedLinkIds[linkType] ?? []).map((linkedId) => ({ linkType, linkedId }))
-    );
-
-    return [
-      ...selected,
-      ...unshownLinks.preserved.map((link) => ({ linkType: link.link_type, linkedId: link.linked_id })),
-    ];
-  }, [linkEditor.status, selectedLinkIds, unshownLinks]);
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -207,19 +172,20 @@ export function PlanDetailControls({ plan, projects }: PlanDetailControlsProps) 
     setIsSaving(true);
 
     try {
-      // `links` REPLACES the plan's whole link set. Omitting the key leaves the
-      // stored links untouched, which is the only safe thing to send when the
-      // editor could not read them — otherwise saving a title would delete
-      // every link on the plan.
-      const links = buildLinkPayload();
+      // Only the links changed here are sent, so one a colleague added or
+      // removed since this page loaded stays as stored. Nothing is sent for
+      // links the editor could not read.
+      const linkChanges = linkEditor.status === "ready" ? changedLinks(savedLinks.byType, selectedLinkIds) : {};
 
-      // Refuse locally rather than let the route refuse the whole update. The
-      // count includes links preserved from a truncated or unreadable list, so
-      // this says what saving WOULD attach, not what was hand-selected.
-      if (links && links.length > PLAN_LINK_SAVE_LIMIT) {
+      // Refuse here rather than save the details and have the route refuse the links.
+      const linkCount =
+        linkEditor.status === "ready"
+          ? linkEditor.storedLinks.length + (linkChanges.addLinks?.length ?? 0) - (linkChanges.removeLinks?.length ?? 0)
+          : 0;
+      if (linkCount > PLAN_LINKS_MAX) {
         setError(
-          `A plan can carry up to ${PLAN_LINK_SAVE_LIMIT} linked records, and saving would attach ${links.length}. ` +
-            `Deselect ${links.length - PLAN_LINK_SAVE_LIMIT} to save. Nothing was changed.`
+          `A plan can carry up to ${PLAN_LINKS_MAX} linked records, and saving would attach ${linkCount}. ` +
+            `Deselect ${linkCount - PLAN_LINKS_MAX} to save. Nothing was changed.`
         );
         return;
       }
@@ -235,7 +201,7 @@ export function PlanDetailControls({ plan, projects }: PlanDetailControlsProps) 
           projectId: projectId || null,
           geographyLabel: geographyLabel.trim() ? geographyLabel.trim() : null,
           horizonYear: horizonYear ? Number(horizonYear) : null,
-          ...(links ? { links } : {}),
+          ...linkChanges,
         }),
       });
 
@@ -244,6 +210,20 @@ export function PlanDetailControls({ plan, projects }: PlanDetailControlsProps) 
         throw new Error(payload.error || "Failed to update plan");
       }
 
+      // What was just saved is the new starting point, so a second save sends only what changes next.
+      setLinkEditor((current) =>
+        current.status === "ready"
+          ? {
+              ...current,
+              storedLinks: [
+                ...current.storedLinks.filter((link) => !savedLinks.byType[link.link_type]?.includes(link.linked_id)),
+                ...LINK_TYPES.flatMap((linkType) =>
+                  (selectedLinkIds[linkType] ?? []).map((linkedId) => ({ link_type: linkType, linked_id: linkedId }))
+                ),
+              ],
+            }
+          : current
+      );
       router.refresh();
     } catch (submitError) {
       setError(submitError instanceof Error ? submitError.message : "Failed to update plan");
@@ -450,14 +430,14 @@ export function PlanDetailControls({ plan, projects }: PlanDetailControlsProps) 
 
               <p className="text-xs text-muted-foreground">
                 Multi-select uses platform-native controls. Hold Command/Ctrl to keep multiple linked records selected,
-                and deselect one to detach it when you save. Up to {PLAN_LINK_SAVE_LIMIT} linked records can be saved on
+                and deselect one to detach it when you save. Up to {PLAN_LINKS_MAX} linked records can be saved on
                 one plan.
               </p>
 
-              {unshownLinks.dangling.length > 0 ? (
+              {savedLinks.gone > 0 ? (
                 <p className="rounded-[0.5rem] border border-amber-300/80 bg-amber-50 px-4 py-3 text-xs text-amber-800 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
-                  {unshownLinks.dangling.length} stored link
-                  {unshownLinks.dangling.length === 1 ? "" : "s"} point to records that are no longer in this workspace,
+                  {savedLinks.gone} stored link
+                  {savedLinks.gone === 1 ? "" : "s"} point to records that are no longer in this workspace,
                   so they cannot be shown above. Saving this form will remove them from the plan.
                 </p>
               ) : null}

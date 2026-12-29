@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
+import { LINK_OWNERS } from "@/lib/api/link-changes";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
@@ -39,7 +40,7 @@ const createPlanSchema = z.object({
   geographyLabel: z.string().trim().max(160).optional(),
   horizonYear: z.number().int().min(1900).max(2200).optional(),
   summary: z.string().trim().max(4000).optional(),
-  links: z.array(planLinkInputSchema).max(40).optional(),
+  links: z.array(planLinkInputSchema).max(LINK_OWNERS.plan.max).optional(),
 });
 
 type LinkInput = z.infer<typeof planLinkInputSchema>;

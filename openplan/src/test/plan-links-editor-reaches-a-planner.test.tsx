@@ -26,9 +26,9 @@ import { PLAN_LINK_TYPE_OPTIONS } from "@/lib/plans/catalog";
  *      populated with this workspace's records, with stored links pre-selected.
  *   2. THE WRITE LANDS — selecting a record and saving makes the real route
  *      write that row into `plan_links`.
- *   3. A FAILED READ MAY NOT DELETE DATA — `links` REPLACES the whole set, so an
- *      editor that could not read the current links must omit the key entirely.
- *      Otherwise saving a title silently detaches every record on the plan.
+ *   3. A SAVE CHANGES ONLY WHAT THE PLANNER CHANGED — the editor sends the
+ *      links it added and removed, never the whole set. A link a colleague
+ *      added since the page loaded, or one the editor could not read, stays.
  */
 
 const PLAN_ID = "11111111-1111-4111-8111-111111111111";
@@ -54,7 +54,7 @@ type SupabaseDouble = {
   client: unknown;
   queries: RecordedQuery[];
   inserts: Array<{ table: string; rows: Row[] }>;
-  deletes: Array<{ table: string; filters: Array<{ column: string; value: unknown }> }>;
+  deletes: Array<{ table: string; rows: Row[] }>;
   updates: Array<{ table: string; values: Row }>;
 };
 
@@ -139,18 +139,37 @@ function createSupabaseDouble(store: Record<string, Row[]>, failingTables: strin
     from(table: string) {
       return {
         select: (columns: string) => selectBuilder(table, columns),
-        insert: async (rows: Row[]) => {
-          inserts.push({ table, rows });
-          store[table] = [...(store[table] ?? []), ...rows];
-          return { error: null };
-        },
-        delete: () => ({
-          eq: async (column: string, value: unknown) => {
-            deletes.push({ table, filters: [{ column, value }] });
-            store[table] = (store[table] ?? []).filter((row) => row[column] !== value);
-            return { error: null };
+        // `ON CONFLICT DO NOTHING` on the link's own key: a row already stored is skipped.
+        upsert: (rows: Row[]) => ({
+          select: async () => {
+            const key = (row: Row) => `${row.plan_id}:${row.link_type}:${row.linked_id}`;
+            const stored = new Set((store[table] ?? []).map(key));
+            const fresh = rows.filter((row) => !stored.has(key(row))).map((row) => ({ id: `new-${key(row)}`, ...row }));
+            inserts.push({ table, rows: fresh });
+            store[table] = [...(store[table] ?? []), ...fresh];
+            return { data: fresh, error: null };
           },
         }),
+        delete: () => {
+          const filters: Array<(row: Row) => boolean> = [];
+          const builder = {
+            eq(column: string, value: unknown) {
+              filters.push((row) => row[column] === value);
+              return builder;
+            },
+            in(column: string, values: unknown[]) {
+              filters.push((row) => values.includes(row[column]));
+              return builder;
+            },
+            select: async () => {
+              const gone = (store[table] ?? []).filter((row) => filters.every((keep) => keep(row)));
+              deletes.push({ table, rows: gone });
+              store[table] = (store[table] ?? []).filter((row) => !gone.includes(row));
+              return { data: gone, error: null };
+            },
+          };
+          return builder;
+        },
         update: (values: Row) => ({
           eq: async () => {
             updates.push({ table, values });
@@ -480,43 +499,86 @@ describe("plan links reach a planner", () => {
 
     // The request the planner's click produced.
     expect(patchBodies).toHaveLength(1);
-    expect(patchBodies[0].links).toEqual([
-      { linkType: "report", linkedId: REPORT_LINKED_ID },
+    // Only what changed is named. The report that stayed selected is not sent.
+    expect(patchBodies[0]).not.toHaveProperty("links");
+    expect(patchBodies[0].addLinks).toEqual([
       { linkType: "report", linkedId: REPORT_UNLINKED_ID },
       { linkType: "project_record", linkedId: OTHER_PROJECT_ID },
     ]);
+    expect(patchBodies[0].removeLinks).toEqual([{ linkType: "scenario_set", linkedId: SCENARIO_ID }]);
 
-    // And what the REAL route wrote: the link rows, with the labels it resolved
-    // from the target records itself.
+    // And what the REAL route wrote: the new link rows, with the labels it
+    // resolved from the target records itself.
     const linkInsert = supabase.inserts.find((insert) => insert.table === "plan_links");
     expect(linkInsert?.rows).toEqual([
-      {
-        plan_id: PLAN_ID,
-        link_type: "report",
-        linked_id: REPORT_LINKED_ID,
-        label: "Existing conditions memo",
-        created_by: USER_ID,
-      },
-      {
+      expect.objectContaining({
         plan_id: PLAN_ID,
         link_type: "report",
         linked_id: REPORT_UNLINKED_ID,
         label: "Public review draft",
         created_by: USER_ID,
-      },
-      {
+      }),
+      expect.objectContaining({
         plan_id: PLAN_ID,
         link_type: "project_record",
         linked_id: OTHER_PROJECT_ID,
         label: "River Trail Extension",
         created_by: USER_ID,
-      },
+      }),
     ]);
-    // The detached scenario link is gone from the stored set.
+    // The detached scenario link is gone from the stored set, and the report
+    // that was never touched is the same stored row as before.
     expect(store.plan_links.some((row) => row.link_type === "scenario_set")).toBe(false);
+    expect(store.plan_links.find((row) => row.linked_id === REPORT_LINKED_ID)?.id).toBe(
+      "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2"
+    );
   });
 
-  it("omits links entirely when the stored link set could not be read, so saving cannot delete them", async () => {
+  it("keeps a link a colleague added after this page loaded, and sends no link when none changed", async () => {
+    const store = baseStore();
+    const supabase = createSupabaseDouble(store);
+    createClientMock.mockResolvedValue(supabase.client);
+
+    await renderPlanDetailPage();
+    await waitFor(() => expect(selectFor("Linked reports")).toBeInTheDocument());
+
+    // A colleague links the second report from their own page.
+    const colleaguesLink = {
+      id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3",
+      plan_id: PLAN_ID,
+      link_type: "report",
+      linked_id: REPORT_UNLINKED_ID,
+      label: "Public review draft",
+    };
+    store.plan_links.push(colleaguesLink);
+
+    // This planner changes only the title, on a page that never saw that link.
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Countywide ATP, second draft" } });
+    submitPlanForm();
+    await waitFor(() => expect(routerRefreshMock).toHaveBeenCalled());
+
+    expect(patchBodies[0]).toMatchObject({ title: "Countywide ATP, second draft" });
+    expect(patchBodies[0]).not.toHaveProperty("addLinks");
+    expect(patchBodies[0]).not.toHaveProperty("removeLinks");
+    expect(store.plan_links).toContain(colleaguesLink);
+    expect(store.plan_links).toHaveLength(3);
+
+    // Then they detach the scenario set. Their colleague's report still stays.
+    setSelected(selectFor("Linked scenario sets"), []);
+    submitPlanForm();
+    await waitFor(() => expect(patchBodies).toHaveLength(2));
+    await waitFor(() => expect(store.plan_links).toHaveLength(2));
+
+    expect(patchBodies[1].removeLinks).toEqual([{ linkType: "scenario_set", linkedId: SCENARIO_ID }]);
+    expect(store.plan_links).toContain(colleaguesLink);
+
+    // A third save has nothing left to change, so it names no link again.
+    submitPlanForm();
+    await waitFor(() => expect(patchBodies).toHaveLength(3));
+    expect(patchBodies[2]).not.toHaveProperty("removeLinks");
+  });
+
+  it("sends no link change when the stored link set could not be read, so saving cannot delete them", async () => {
     const store = baseStore();
     // `plan_links` unreadable: the editor cannot know what is attached.
     const supabase = createSupabaseDouble(store, ["plan_links"]);
@@ -533,9 +595,10 @@ describe("plan links reach a planner", () => {
     submitPlanForm();
 
     await waitFor(() => expect(patchBodies).toHaveLength(1));
-    expect(patchBodies[0]).not.toHaveProperty("links");
-    // `replaceLinkSet` starts by deleting the owner's rows. It must not have run.
+    expect(patchBodies[0]).not.toHaveProperty("addLinks");
+    expect(patchBodies[0]).not.toHaveProperty("removeLinks");
     expect(supabase.deletes.filter((entry) => entry.table === "plan_links")).toHaveLength(0);
+    expect(store.plan_links).toHaveLength(2);
   });
 
   it("discloses a truncated option list and keeps links to records beyond it", async () => {
@@ -570,21 +633,18 @@ describe("plan links reach a planner", () => {
 
     submitPlanForm();
 
-    await waitFor(() => expect(patchBodies).toHaveLength(1));
-    expect(patchBodies[0].links).toContainEqual({ linkType: "report", linkedId: REPORT_LINKED_ID });
+    await waitFor(() => expect(routerRefreshMock).toHaveBeenCalled());
+    // The link to a report outside the list is not named, so it stays stored.
+    expect(patchBodies[0]).not.toHaveProperty("removeLinks");
+    expect(store.plan_links.some((row) => row.linked_id === REPORT_LINKED_ID)).toBe(true);
   });
 
   /**
-   * The editor can offer 200 records per type across four types, while PATCH
-   * accepts `links` as `z.array(...).max(40)`. Before this, no UI could build an
-   * over-cap payload — only an API caller could, and they could read the schema.
-   * A picker makes it one Ctrl+A away, and the route's refusal for it is a bare
-   * "Invalid plan update payload" that names no cap and no count.
-   *
-   * The two assertions pin the editor's number to the ROUTE's number from both
-   * sides: raise the route's cap without the editor and "the route refuses 41"
-   * fails; raise the editor's without the route and "the editor refuses before
-   * sending" fails.
+   * The editor can offer 200 records per type across four types, and a plan
+   * holds 40 links. A picker makes an over-limit choice one Ctrl+A away, and the
+   * route's refusal for an over-long list is a bare "Invalid plan update
+   * payload" that names no limit and no count. The editor and the route read
+   * the one number in `LINK_OWNERS.plan.max`.
    */
   it("refuses an over-cap link set in the editor, naming the limit, instead of posting it for a bare 400", async () => {
     const store = baseStore();
@@ -628,7 +688,7 @@ describe("plan links reach a planner", () => {
     expect(supabase.updates.filter((entry) => entry.table === "plans")).toHaveLength(0);
   });
 
-  it("uses the cap the route actually enforces", async () => {
+  it("holds the same limit in the route, counted against what is stored", async () => {
     const store = baseStore();
     store.projects = [
       ...store.projects,
@@ -650,31 +710,25 @@ describe("plan links reach a planner", () => {
     const projectIds = (store.projects as Array<{ id: string }>).map((project) => project.id);
     const context = { params: Promise.resolve({ planId: PLAN_ID }) };
 
-    async function patchWithLinkCount(count: number) {
-      return patchPlanDetail(
+    const patchAdding = (ids: string[]) =>
+      patchPlanDetail(
         new NextRequest(`http://localhost/api/plans/${PLAN_ID}`, {
           method: "PATCH",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            links: projectIds
-              .slice(0, count)
-              .map((linkedId) => ({ linkType: "project_record", linkedId })),
-          }),
+          body: JSON.stringify({ addLinks: ids.map((linkedId) => ({ linkType: "project_record", linkedId })) }),
         }),
         context
       );
-    }
 
-    // Exactly at the editor's cap the route stores the set...
-    const atCap = await patchWithLinkCount(40);
-    expect(atCap.status).toBe(200);
+    // The plan already holds two links, so 38 more fill it...
+    expect((await patchAdding(projectIds.slice(0, 38))).status).toBe(200);
+    expect(store.plan_links).toHaveLength(40);
 
-    // ...and one over it is refused by schema validation, which is why the
-    // editor must stop first. Asserted on the message so a refusal for an
-    // unrelated reason (an unresolvable record) cannot pass this as a cap check.
-    const overCap = await patchWithLinkCount(41);
-    expect(overCap.status).toBe(400);
-    expect((await overCap.json()).error).toMatch(/invalid plan update payload/i);
+    // ...and one more is refused by name, with nothing added.
+    const overCap = await patchAdding(projectIds.slice(38, 39));
+    expect(overCap.status).toBe(409);
+    expect((await overCap.json()).error).toBe("A plan can hold 40 linked records. This one has 40. Nothing was added.");
+    expect(store.plan_links).toHaveLength(40);
   });
 
   it("keeps links of a type whose option list failed to read, and says so instead of showing none", async () => {
@@ -692,9 +746,10 @@ describe("plan links reach a planner", () => {
 
     submitPlanForm();
 
-    await waitFor(() => expect(patchBodies).toHaveLength(1));
-    // The stored report link is resubmitted untouched rather than dropped.
-    expect(patchBodies[0].links).toContainEqual({ linkType: "report", linkedId: REPORT_LINKED_ID });
+    await waitFor(() => expect(routerRefreshMock).toHaveBeenCalled());
+    // The stored report link is not named, so it stays as stored.
+    expect(patchBodies[0]).not.toHaveProperty("removeLinks");
+    expect(store.plan_links.some((row) => row.linked_id === REPORT_LINKED_ID)).toBe(true);
   });
 
   /**

@@ -141,6 +141,9 @@ export const PROGRAM_LINK_TYPE_OPTIONS = [
   { value: "project_record", label: "Project Record" },
 ] as const;
 
+/** The most projects one request can add to a program or remove from it. */
+export const PROGRAM_PROJECTS_PER_REQUEST = 200;
+
 export type ProgramType = (typeof PROGRAM_TYPE_OPTIONS)[number]["value"];
 export type ProgramStatus = (typeof PROGRAM_STATUS_OPTIONS)[number]["value"];
 export type ProgramLinkType = (typeof PROGRAM_LINK_TYPE_OPTIONS)[number]["value"];

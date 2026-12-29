@@ -54,7 +54,7 @@ import {
 } from "@/lib/reports/catalog";
 import { PACKET_FRESHNESS_LABELS } from "@/lib/reports/packet-labels";
 import { formatMoney } from "@/lib/money/format";
-import { readLinkedRecords } from "@/lib/programs/links";
+import { readLinkedRecords } from "@/lib/api/link-changes";
 import { readProgramProjectRows } from "@/lib/programs/project-list-read";
 import { readEveryPageAsResult } from "@/lib/supabase/paged-read";
 import { CAMPAIGN_ITEM_STATUS_COLUMNS, readEveryCampaignItem } from "@/lib/engagement/campaign-item-reads";
