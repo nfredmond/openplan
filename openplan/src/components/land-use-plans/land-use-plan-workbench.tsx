@@ -319,7 +319,7 @@ export function LandUsePlanWorkbench({ planId, versionId }: { planId: string; ve
   }
 
   return (
-    <div className="space-y-6" ref={formCustody.root} onInputCapture={formCustody.change} onChangeCapture={formCustody.change} onResetCapture={formCustody.reset}>
+    <div className="space-y-6" ref={formCustody.root} onChangeCapture={formCustody.change} onResetCapture={formCustody.reset}>
       <header className="rounded-xl border border-border bg-card p-5 shadow-sm">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div><p className="text-xs font-semibold text-muted-foreground">{data.descriptor.terminology.plan} · version {data.activeVersion.version_number}</p><h1 className="min-w-0 break-words [overflow-wrap:anywhere] mt-1 text-3xl font-bold">{displayPlan.title}</h1><p className="mt-2 text-sm text-muted-foreground">{displayPlan.authority_label} · {displayPlan.geography_label}</p></div>

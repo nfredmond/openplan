@@ -85,6 +85,12 @@ describe("GET /api/engage/[shareToken] — a failed read is a status, never an e
     itemsResolve.mockResolvedValue({ data: [], error: null });
   });
 
+  it("sends the staff summary only where the campaign has no public description", async () => {
+    expect((await (await call()).json()).campaign).toMatchObject({ summary: "Help us identify the most urgent corridor issues.", publicDescription: null });
+    campaignMaybeSingle.mockResolvedValue({ data: { title: "Downtown", summary: "Internal grant framing", public_description: "Tell us about Main Street.", updated_at: "2026-03-28T18:00:00.000Z" }, error: null });
+    expect((await (await call()).json()).campaign).toMatchObject({ summary: null, publicDescription: "Tell us about Main Street." });
+  });
+
   it("does not answer 200 with zero comments when the comment read failed", async () => {
     itemsResolve.mockResolvedValue({
       data: null,

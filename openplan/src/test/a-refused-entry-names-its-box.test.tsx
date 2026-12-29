@@ -175,7 +175,7 @@ describe("a saved entry", () => {
     expect(note).not.toBeInTheDocument();
   });
 
-  it.each(["input", "invalid"] as const)("is no longer called saved once the next one is started or stopped (%s)", async (event) => {
+  it.each(["change", "invalid"] as const)("is no longer called saved once the next one is started or stopped (%s)", async (event) => {
     server(contract());
     render(<ContractManagement userId="planner" initial={contract()} />);
     tab("Settlement");
@@ -183,7 +183,7 @@ describe("a saved entry", () => {
     type(form, { invoiceId: `outgoing:${id(2)}`, sourceKey: "WIRE-8", date: "2026-09-02", amount: "50", sourceReference: "Bank notice", documentId: id(3) });
     fireEvent.click(pressed(form));
     const note = await screen.findByText("Saved.");
-    fireEvent[event](box(form, "sourceReference"));
+    fireEvent[event](box(form, "sourceReference"), { target: { value: "Next notice" } });
     expect(note).not.toBeInTheDocument();
   });
 

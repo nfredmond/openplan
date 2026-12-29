@@ -63,7 +63,9 @@ export function useEntryRefusal() {
   const nextEntry = () => setShown(now => (now?.atTop ? null : now));
   return {
     pressed: {
-      onInputCapture: nextEntry,
+      // Never onInputCapture: the browser lets React redraw after it and before onChange, which puts the
+      // old value back over what was just typed.
+      onChangeCapture: nextEntry,
       onInvalidCapture: nextEntry,
       onClickCapture(event: MouseEvent<HTMLElement>) {
         const button = (event.target as HTMLElement).closest("button");
