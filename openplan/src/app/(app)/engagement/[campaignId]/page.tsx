@@ -19,7 +19,7 @@ import { EngagementNotificationsInbox } from "@/components/engagement/notificati
 import { EngagementPublicLinkCompact } from "@/components/engagement/engagement-public-link-compact";
 import { EngagementCampaignCreatedNotice } from "@/components/engagement/campaign-created-notice";
 import { EngagementBulkModeration, type BulkItem } from "@/components/engagement/engagement-bulk-moderation";
-import { CampaignTranslationsPanel } from "@/components/engagement/campaign-translations-panel";
+import { CampaignTranslationsPanelLazy } from "@/components/engagement/campaign-translations-panel-lazy";
 import { CampaignLinkedReportsSection } from "@/components/engagement/campaign-linked-reports-section";
 import { CampaignHandoffReadinessSection } from "@/components/engagement/campaign-handoff-readiness-section";
 import { loadCampaignReportProjects, loadCoveredProjectReports } from "@/lib/engagement/campaign-projects";
@@ -816,7 +816,7 @@ export default async function EngagementCampaignDetailPage({
             canWrite={canManageContextLayers}
           />
 
-          <CampaignTranslationsPanel
+          <CampaignTranslationsPanelLazy
             key={`${user.id}:${campaign.workspace_id}:${campaign.id}`}
             userId={user.id}
             workspaceId={campaign.workspace_id}

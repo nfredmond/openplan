@@ -507,6 +507,13 @@ vi.mock("@/lib/engagement/survey-responses", async (importOriginal) => {
   };
 });
 
+// The page fetches the translations panel's code when its group is opened
+// (campaign-translations-panel-lazy.test.tsx). Here it is shown at once, so
+// these tests read what the page hands it.
+vi.mock("@/components/engagement/campaign-translations-panel-lazy", async () => ({
+  CampaignTranslationsPanelLazy: (await import("@/components/engagement/campaign-translations-panel")).CampaignTranslationsPanel,
+}));
+
 vi.mock("@/components/engagement/engagement-campaign-controls", () => ({
   // The calendar is exposed so the participation inputs' zone wiring can be checked.
   EngagementCampaignControls: ({ calendar }: { calendar?: { timeZone: string; source: string } }) => (
