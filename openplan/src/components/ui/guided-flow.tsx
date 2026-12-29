@@ -609,17 +609,12 @@ export function GuidedFlow<V extends GuidedFlowValues>({
     }
   }, [flow.id, isOpen, step, stepIndex]);
 
-  // A refusal about a field is said once, under that field, by
-  // `GuidedFlowFieldProblem`. Only one that names no field on this step is said
-  // here.
+  // A refusal that names a field is said once, under that field, by
+  // `GuidedFlowFieldProblem`. That holds for a field a step's `check` names
+  // without declaring it. Only one that names no field is said here.
   const problemsHere = flow.problems.filter((problem) => problem.stepIndex === stepIndex);
-  const isUnderItsField = (problem: GuidedFlowProblem) =>
-    Boolean(problem.field && step?.fields.some((field) => field.name === problem.field));
-  const stepProblems = problemsHere.filter((problem) => !isUnderItsField(problem));
-  const refusedFields = problemsHere
-    .filter(isUnderItsField)
-    .map((problem) => problem.field)
-    .join(" ");
+  const stepProblems = problemsHere.filter((problem) => !problem.field);
+  const refusedFields = problemsHere.flatMap((problem) => problem.field ?? []).join(" ");
 
   // The other half of that rule: a refused field with no sentence under it is a
   // refusal nobody can read.
