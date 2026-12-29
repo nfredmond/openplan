@@ -141,3 +141,41 @@ describe("a correction", () => {
     }
   });
 });
+
+describe("a save sent after someone else signs in", () => {
+  const other = () => Response.json({ code: "signed_in_as_another", error: "Someone else is now signed in on this browser, so this was refused." }, { status: 409 });
+  it("says whose save it is, apart from the entry, and keeps it for its owner when it is refused", async () => {
+    const { sent, headers, open } = page(other, other);
+    const first = open();
+    await openActuals();
+    entry("Entry A", "2");
+    save();
+    await screen.findByText("Someone else is now signed in on this browser, so this was refused. The save is kept here for them.");
+    expect(headers[0].get("x-openplan-expected-user")).toBe("planner");
+    expect(JSON.stringify(sent[0])).not.toContain("planner");
+    const copy = localStorage.getItem(PENDING);
+    expect(JSON.parse(copy!)).toEqual(sent[0]);
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(sent).toHaveLength(2));
+    await screen.findByText(/^Someone else is now signed in/);
+    expect(localStorage.getItem(PENDING)).toBe(copy);
+    expect(kept()).toMatchObject({ description: "Entry A" });
+    // The same person signs in again and the page is reopened.
+    first.unmount();
+    open();
+    fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
+    await screen.findByText("Saved.");
+    expect(sent[2]).toEqual(sent[0]);
+    expect(localStorage.getItem(PENDING)).toBeNull();
+  });
+
+  it("names the owner of a save kept before this change, from the key it was kept under", async () => {
+    localStorage.setItem(PENDING, JSON.stringify({ kind: "settlement", requestId: id(7) }));
+    const { sent, headers, open } = page();
+    open();
+    fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
+    await screen.findByText("Saved.");
+    expect(sent).toEqual([{ kind: "settlement", requestId: id(7) }]);
+    expect(headers[0].get("x-openplan-expected-user")).toBe("planner");
+  });
+});

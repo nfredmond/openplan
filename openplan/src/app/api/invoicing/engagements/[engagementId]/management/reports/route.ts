@@ -9,7 +9,7 @@ type Context = { params: Promise<{ engagementId: string }> };
 async function accessReport(request: NextRequest, context: Context) {
  const { engagementId } = await context.params;
  createApiAuditLogger("invoicing.contract.report",request).info("contract_report_requested",{engagementId,method:request.method});
- const access = await contractAccess(engagementId);
+ const access = await contractAccess(engagementId, request);
  if (access.response) return access;
  const query = schema.safeParse(Object.fromEntries(request.nextUrl.searchParams));
  if (!query.success) return { response: NextResponse.json({error:"Choose an issued snapshot and format"},{status:400}) };

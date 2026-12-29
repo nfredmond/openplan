@@ -25,6 +25,7 @@ import { MasterTermsPanel } from "./master-terms";
 import { useEntryRefusal } from "@/components/ui/entry-refusal";
 import { RetrySave,useFocusNotice } from "@/components/ui/retry-save";
 import { HELD_SAVE,dropKeptSave,sendRecoverableSave } from "@/lib/http/recoverable-save";
+import { expectedUserHeader } from "@/lib/http/expected-user";
 import { contractCommandName } from "@/lib/invoicing/contracts/command-name";
 const tabs=["Position","Baselines","Master terms","Actuals","Rates","Remaining work","Billing","Received invoices","Accounting","Access","Settlement","Acceptance","Closeout","Snapshots"] as const;
 const metricNames:Record<typeof contractMetrics[number],string>={incurred:"Cost",commitments:"Committed",payments:"Payments",credits:"Credits",hours:"Hours"};
@@ -48,9 +49,11 @@ export function ContractManagement({userId,initial,timeZone}:{userId:string;init
   if(over&&!await confirm({headline:"More than the open balance",prompt:`Invoice ${over.number} has an open balance of ${contractMoney(over.open,over.currency)}.`,consequence:`Saving this leaves it overpaid by ${contractMoney(over.overpaid,over.currency)}.`,confirmLabel:"Save it",cancelLabel:"Go back",tone:"caution"}))return false;
   setBusy(true);
   try{
-   const result=await sendRecoverableSave(endpoint,key,command,pending);
+   const result=await sendRecoverableSave(endpoint,key,command,pending,userId);
    if(result.outcome==="unknown"){setPending(command);notice.focus();return false;}
    if(result.outcome==="held"){setPending(result.command);if(!refusal.refuse({error:HELD_SAVE}))tellAtTop(HELD_SAVE);return false;}
+   // Refused only because someone else is signed in: it waits here for its owner, and what is on the page stays.
+   if(result.outcome==="refused"&&result.kept){setPending(command);tellAtTop(`${result.body.error} The save is kept here for them.`);return false;}
    const retry=!!pending;setPending(null);
    if(result.outcome==="refused"){
     const {body}=result;
@@ -65,7 +68,7 @@ export function ContractManagement({userId,initial,timeZone}:{userId:string;init
    return true;
   }finally{setBusy(false);}
  }
- async function report(id:string,format:"pdf"|"xlsx",prepare:boolean){setMessage("");refusal.clear();setBusy(true);try{const url=`/api/invoicing/engagements/${state.engagement.id}/management/reports?reportId=${id}&format=${format}`;const response=await fetch(url,{method:prepare?"POST":"GET"});const body=await response.json();if(!response.ok)throw new Error(body.error);if(prepare)refusal.say("Report queued in Documents. Refresh its status when the worker finishes.",tellAtTop);else if(body.document)setDownloads(d=>({...d,[`${id}:${format}`]:body.document}));else refusal.say("Report has not been prepared yet.",tellAtTop);}catch(e){const error=prepare?describeRequestFailure(e,"prepare the report"):describeReadFailure(e,"check the report");if(!refusal.refuse({error}))tellAtTop(error);}finally{setBusy(false);}}
+ async function report(id:string,format:"pdf"|"xlsx",prepare:boolean){setMessage("");refusal.clear();setBusy(true);try{const url=`/api/invoicing/engagements/${state.engagement.id}/management/reports?reportId=${id}&format=${format}`;const response=await fetch(url,{method:prepare?"POST":"GET",headers:expectedUserHeader(userId)});const body=await response.json();if(!response.ok)throw new Error(body.error);if(prepare)refusal.say("Report queued in Documents. Refresh its status when the worker finishes.",tellAtTop);else if(body.document)setDownloads(d=>({...d,[`${id}:${format}`]:body.document}));else refusal.say("Report has not been prepared yet.",tellAtTop);}catch(e){const error=prepare?describeRequestFailure(e,"prepare the report"):describeReadFailure(e,"check the report");if(!refusal.refuse({error}))tellAtTop(error);}finally{setBusy(false);}}
  let position:ReturnType<typeof reconcileContract>|undefined,error="";if(admin)try{position=reconcileContract(state);}catch(e){error=e instanceof Error?e.message:"Contract totals could not be reconciled";}
  let invoices:ReturnType<typeof settlementPosition>=[];if(admin)try{invoices=settlementPosition(state);}catch(e){error=e instanceof Error?e.message:"Invoice balances unavailable";}
  const agreementInvoices=invoices.filter(i=>i.direction===position?.billingDirection);
