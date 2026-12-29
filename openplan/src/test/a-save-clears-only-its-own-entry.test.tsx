@@ -229,6 +229,7 @@ describe("a correction", () => {
     open();
     fireEvent.click(screen.getByRole("button", { name: "Settlement" }));
     fireEvent.click(screen.getByRole("button", { name: /^Correct payment/ }));
+    expect(screen.getByLabelText("Invoice")).toHaveFocus();
     type("Amount", "30.00");
     type("Reason for the correction", "Typing error");
     type("Supporting document", id(6));
@@ -240,6 +241,7 @@ describe("a correction", () => {
     expect(await screen.findByText(MOVED)).toHaveTextContent("Payment, $30.00, 2026-09-08");
     submit();
     await waitFor(() => expect(sent).toHaveLength(3));
+    await waitFor(()=>expect(screen.getByRole("button",{name:/^Correct payment/})).toHaveFocus());
     expect(sent[2]).toMatchObject({ expectedVersion: 2, content: { eventId: id(70), amount: "40.00" } });
   });
 });
