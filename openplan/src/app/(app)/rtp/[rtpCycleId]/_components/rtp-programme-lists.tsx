@@ -27,11 +27,12 @@ import Link from "next/link";
 import { Download } from "lucide-react";
 import { EmptyState, StateBlock } from "@/components/ui/state-block";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { decimalUnitsAtScale, moneyFromCents, parseExactDecimal } from "@/lib/money/optional-amount";
+import { parseOptionalAmount } from "@/lib/money/optional-amount";
 import {
   formatRtpPortfolioRoleLabel,
   rtpPortfolioRoleTone,
 } from "@/lib/rtp/catalog";
+import { rtpProjectSubtotalText, type RtpFiscalPlan } from "@/lib/rtp/fiscal-constraint";
 import { priorityAssessmentLabel, priorityTierTone, type RtpPriorityTier } from "@/lib/rtp/priority-scoring";
 import { GAP_LEAVES_OUT, fundingGapText, projectFundingStackTone } from "@/lib/projects/funding";
 import { formatMoney } from "@/lib/money/format";
@@ -79,8 +80,6 @@ type Group = {
   bandYears: string | null;
   role: string;
   entries: RtpProgrammeListEntry[];
-  pricedCents: bigint;
-  unpricedCount: number;
 };
 
 function buildGroups(
@@ -105,17 +104,9 @@ function buildGroups(
         bandYears: band ? `${band.startYear}–${band.endYear}` : null,
         role: entry.portfolioRole,
         entries: [],
-        pricedCents: BigInt(0),
-        unpricedCount: 0,
       } satisfies Group);
 
-    // Add the stored decimal digits before formatting, even for totals above the safe integer range.
-    const amount = parseExactDecimal(entry.estimatedCost);
-    const cents = amount && !amount.negative ? decimalUnitsAtScale(amount, 2, false) : null;
-    group.entries.push(cents === null ? { ...entry, estimatedCost: null } : entry);
-    if (cents === null) group.unpricedCount += 1;
-    else group.pricedCents += cents;
-
+    group.entries.push(entry);
     groups.set(key, group);
   }
 
@@ -133,22 +124,9 @@ function buildGroups(
   });
 }
 
-function subtotalLine(group: Group): string {
-  if (group.entries.length === 0) return "No projects";
-  if (group.unpricedCount === 0) {
-    return `${formatMoney(moneyFromCents(group.pricedCents), { precision: "auto" })} across ${group.entries.length} project${group.entries.length === 1 ? "" : "s"}`;
-  }
-  if (group.unpricedCount === group.entries.length) {
-    // Never "$0" — that is the misreading this whole lane guards against.
-    return `No costs recorded for ${group.entries.length === 1 ? "this project" : `these ${group.entries.length} projects`}`;
-  }
-  // The plural belongs to the TOTAL and the verb agrees with the count:
-  // "1 of 2 projects has", "2 of 3 projects have".
-  return `${formatMoney(moneyFromCents(group.pricedCents), { precision: "auto" })} so far, ${group.unpricedCount} of ${group.entries.length} projects ${group.unpricedCount === 1 ? "has" : "have"} no cost recorded`;
-}
-
 export function RtpProgrammeLists({
   cycleId,
+  plan,
   entries,
   bands,
   readFailed,
@@ -161,6 +139,8 @@ export function RtpProgrammeLists({
   /** True only when that control shows its button: there is at least one project to add. */
   canAddProjects?: boolean;
   cycleId: string;
+  /** The plan's price year and inflation rate, for costs that name no year of their own. */
+  plan: Pick<RtpFiscalPlan, "financial_basis_year" | "annual_inflation_rate">;
   entries: readonly RtpProgrammeListEntry[];
   bands: readonly RtpProgrammeListBand[];
   readFailed: boolean;
@@ -224,12 +204,12 @@ export function RtpProgrammeLists({
                     {formatRtpPortfolioRoleLabel(group.role)}
                   </StatusBadge>
                 </div>
-                <p className="text-xs text-muted-foreground">{subtotalLine(group)}</p>
+                <p className="text-xs text-muted-foreground">{rtpProjectSubtotalText(group.entries, plan)}</p>
               </header>
 
               <ul className="divide-y divide-border/40">
                 {group.entries.map((entry) => {
-                  const cost = entry.estimatedCost;
+                  const cost = parseOptionalAmount(entry.estimatedCost) === null ? null : entry.estimatedCost;
                   return (
                     <li key={entry.id} className="px-4 py-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
