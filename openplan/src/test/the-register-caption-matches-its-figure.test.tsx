@@ -184,8 +184,8 @@ describe("the reimbursement lane's 'Net requested' tile", () => {
     expect(workspaceEqMock).toHaveBeenCalledWith("id", "workspace-1");
     expect(invoicesSelectMock.mock.calls[0][0].split(", ")).toContain("created_at");
     expect(screen.getByText("Recorded Dec 15, 2026, 8:11 PM MST")).toBeInTheDocument();
-    expect(screen.getByText("Invoice date 2026-12-15")).toBeInTheDocument();
-    expect(screen.getByText("Due 2026-12-31")).toBeInTheDocument();
+    expect(screen.getByText("Invoice date Dec 15, 2026")).toBeInTheDocument();
+    expect(screen.getByText("Due Dec 31, 2026")).toBeInTheDocument();
   });
 
   it("keeps a missing invoice timestamp distinct from an unavailable workspace calendar", async () => {
@@ -299,7 +299,7 @@ describe("the reimbursement lane's 'Net requested' tile", () => {
       for (const [position, invoiceId, overdue] of [[0, "invoice-2", "overdue"], [1, "invoice-4", "all"]] as const) {
         const row = followUps[position];
         expect(within(row).getByText("Award-linked")).toBeInTheDocument();
-        expect(within(row).getByText("Project Ridge Corridor · Due 2026-12-01")).toBeInTheDocument();
+        expect(within(row).getByText("Project Ridge Corridor · Due Dec 1, 2026")).toBeInTheDocument();
         expect(within(row).getByRole("link", { name: "Review in register" })).toHaveAttribute(
           "href",
           `/invoicing?workspaceId=workspace-1&linkage=linked${overdue === "all" ? "" : "&overdue=overdue"}&projectId=project-1&focusInvoiceId=${invoiceId}#invoice-record-${invoiceId}`

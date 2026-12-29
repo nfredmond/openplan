@@ -77,8 +77,8 @@ describe("plan readiness helpers", () => {
         reportArtifactCount: 2,
       })
     ).toMatchObject({
-      label: "Ready for operator review",
-      planningOutputLabel: "Planning outputs on record",
+      label: "Ready for review",
+      planningOutputLabel: "Reports on record",
       planningOutputTone: "success",
     });
   });

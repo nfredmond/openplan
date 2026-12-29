@@ -1,4 +1,4 @@
-import { GAP_LEAVES_OUT } from "@/lib/projects/funding";
+import { GAP_LEAVES_OUT, fundingWords } from "@/lib/projects/funding";
 import { comparableFundingDisclosure } from "@/lib/grants/award-handoff";
 import { Compass, Plane } from "lucide-react";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -80,9 +80,9 @@ export function ProjectPostureUnified({
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex min-w-0 flex-wrap items-center gap-2.5">
                 <p className="text-label font-semibold text-muted-foreground">Funding</p>
-                <StatusBadge className="max-w-full whitespace-normal" tone={toneForFundingStackStatus(rtpPosture.status)}>{rtpPosture.label}</StatusBadge>
+                <StatusBadge className="max-w-full whitespace-normal" tone={toneForFundingStackStatus(rtpPosture.status)}>{fundingWords(rtpPosture.label)}</StatusBadge>
                 <StatusBadge className="max-w-full whitespace-normal" tone={toneForReimbursementStatus(rtpPosture.reimbursementStatus)}>
-                  {rtpPosture.reimbursementLabel}
+                  {fundingWords(rtpPosture.reimbursementLabel)}
                 </StatusBadge>
               </div>
               <p className="text-label text-muted-foreground">
@@ -104,8 +104,8 @@ export function ProjectPostureUnified({
               )}{" "}
               · {rtpPosture.awardCount} award{rtpPosture.awardCount === 1 ? "" : "s"} on record</>}
             </p>
-            <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">{rtpPosture.reason}</p>
-            <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{rtpPosture.reimbursementReason}</p>
+            <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">{fundingWords(rtpPosture.reason)}</p>
+            <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{fundingWords(rtpPosture.reimbursementReason)}</p>
           </div>
         ) : (
           <div className="rounded-[0.75rem] border border-dashed border-border/60 bg-background/60 px-5 py-4 text-sm text-muted-foreground">

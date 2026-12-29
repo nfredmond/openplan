@@ -35,6 +35,7 @@ import {
 } from "@/lib/invoicing/reimbursement-profile-binding";
 import { reimbursementProfileRegistry } from "@/lib/invoicing/reimbursement-profiles";
 import { requestCostsBeforeObligation } from "@/lib/invoicing/request-dates";
+import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 import { buildInvoicingHref, buildInvoiceTriageHref } from "@/lib/invoicing/triage-links";
 import { buildFocusedInvoiceHref } from "@/lib/operations/grants-links";
 import { readEveryPageByIds } from "@/lib/supabase/paged-read";
@@ -520,7 +521,7 @@ export async function ReimbursementLane({
                   <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
                     <span>
                       {invoice.project_id ? `Project ${projectNameById.get(invoice.project_id) ?? "name unavailable"}` : "Workspace-level record"}
-                      {invoice.due_date ? ` · Due ${invoice.due_date}` : ""}
+                      {invoice.due_date ? ` · Due ${formatWorkDeadlineDate(invoice.due_date)}` : ""}
                     </span>
                     <span className="font-semibold text-foreground">{registerFigures([invoice], "unsettled", workspaceFundingAwards)}</span>
                   </div>
@@ -795,11 +796,11 @@ export async function ReimbursementLane({
                   )}
                   <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 border-t border-border/50 pt-3 text-xs text-muted-foreground">
                     {invoice.period_start || invoice.period_end ? (
-                      <span>Period {invoice.period_start ?? "start not recorded"} to {invoice.period_end ?? "end not recorded"}</span>
+                      <span>Period {formatWorkDeadlineDate(invoice.period_start) ?? "start not recorded"} to {formatWorkDeadlineDate(invoice.period_end) ?? "end not recorded"}</span>
                     ) : null}
-                    {invoice.invoice_date ? <span>Invoice date {invoice.invoice_date}</span> : null}
-                    {invoice.due_date ? <span>Due {invoice.due_date}</span> : null}
-                    {invoice.status === "paid" ? <span>Paid {invoice.paid_date ?? "date not recorded"}</span> : null}
+                    {invoice.invoice_date ? <span>Invoice date {formatWorkDeadlineDate(invoice.invoice_date)}</span> : null}
+                    {invoice.due_date ? <span>Due {formatWorkDeadlineDate(invoice.due_date)}</span> : null}
+                    {invoice.status === "paid" ? <span>Paid {formatWorkDeadlineDate(invoice.paid_date) ?? "date not recorded"}</span> : null}
                     {invoice.resubmits_invoice_id ? (
                       <span>Resubmits {invoiceNumberById.get(invoice.resubmits_invoice_id) ?? "a rejected request"}</span>
                     ) : null}

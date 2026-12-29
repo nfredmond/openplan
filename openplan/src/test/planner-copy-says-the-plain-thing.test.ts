@@ -208,7 +208,7 @@ const BASELINE: Readonly<Record<string, number>> = {
   // "Billing basis" field as the form that records one.
   // 21 on 2026-12-28: the fund page's apportionment table stacks on a phone, where each
   // row repeats its "Basis" column heading.
-  basis: 20,
+  basis: 19,
   bootstrap: 0,
   cadence: 0,
   campaign: 46,

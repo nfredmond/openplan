@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
 import { loadProjectAccess } from "@/lib/programs/api";
@@ -6,6 +7,7 @@ import { readAssistantExecutionSource } from "@/lib/assistant/action-approval-se
 import { readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { AWARD_HANDOFF_BODY_LIMIT, serializeHandoffApply, HANDOFF_AWARD_SELECT, handoffRequestSchema, awardTermsSchema } from "@/lib/grants/award-handoff";
+import { awardTermsConflicts, refusalSentences } from "@/lib/grants/award-terms-entry";
 import { handoffFailure, verifyHandoffBytes } from "@/lib/grants/award-handoff-server";
 
 type Context = { params: Promise<{ awardId: string }> };
@@ -19,6 +21,21 @@ async function access(awardId: string, write: boolean) {
   if (permission.error) return { response: NextResponse.json({ error: "Award access unavailable" }, { status: 503 }) };
   if (!permission.allowed || !permission.membership || permission.project?.workspace_id !== award.data.workspace_id) return { response: NextResponse.json({ error: "Award access denied" }, { status: 403 }) };
   return { client, user, award: award.data };
+}
+
+const INCOMPLETE = "The award terms could not be read completely. Try again.";
+/** The work, obligations and invoices recorded on an award, or the response to send when any of them did not arrive whole. */
+async function readAwardRecords(client: SupabaseClient, award: { id: string; project_id: string }) {
+  const [occurrences, obligations, invoices] = await Promise.all([
+    client.from("funding_award_handoff_fulfillment").select("id, condition_key, occurrence_key, requirement, submittal_id, milestone_id, submittal_status, submitted_at, fulfillment_evidence, milestone_status, actual_date", { count: "exact" }).eq("award_id", award.id).order("id"),
+    client.from("project_milestones").select("id, title, status, target_date, actual_date, assignee_user_id, owner_label, notes, funding_award_id, handoff_origin_revision_id", { count: "exact" }).eq("project_id", award.project_id).eq("funding_award_id", award.id).eq("milestone_type", "obligation").order("id"),
+    client.from("billing_invoice_records").select("id, invoice_number, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, status", { count: "exact" }).eq("funding_award_id", award.id).order("id"),
+  ]);
+  for (const read of [occurrences, obligations, invoices]) {
+    if (read.error) return { response: handoffFailure(read.error) };
+    if (read.count !== read.data?.length) return { response: NextResponse.json({ error: INCOMPLETE }, { status: 503 }) };
+  }
+  return { occurrences: occurrences.data!, obligations: obligations.data!, invoices: invoices.data! };
 }
 
 export async function GET(request: NextRequest, context: Context) {
@@ -35,25 +52,18 @@ export async function GET(request: NextRequest, context: Context) {
     if(!opportunity.data || opportunity.data.workspace_id!==award!.workspace_id || opportunity.data.project_id!==award!.project_id || opportunity.data.pursuit_kind!=="grant")return NextResponse.json({error:"Grant opportunity unavailable for this award"},{status:404});
     const sections=await client!.from("funding_opportunity_application_sections").select("id, section_key, title, status, final_markdown, finalized_from_draft_id, finalized_by, finalized_at, updated_by, updated_at",{count:"exact"}).eq("workspace_id",award!.workspace_id).eq("opportunity_id",opportunityId).order("id");
     if(sections.error)return handoffFailure(sections.error);
-    if(sections.count!==sections.data?.length)return NextResponse.json({error:"Complete application snapshot unavailable"},{status:503});
+    if(sections.count!==sections.data?.length)return NextResponse.json({error:INCOMPLETE},{status:503});
     application={label:"Current reviewed application, not proof of submission",sections:sections.data};
   }
   // Exact count detects Data API truncation. Refuse instead of presenting partial history.
   const history = await client!.from("funding_award_handoff_revisions").select("id, sequence, predecessor_id, proposal, proposal_hash, terms, receipt, actor_id, created_at", { count: "exact" }).eq("award_id", awardId).order("sequence");
   if (history.error) return handoffFailure(history.error);
-  if (history.count !== history.data?.length) return NextResponse.json({ error: "Complete award history unavailable" }, { status: 503 });
-  const links = await client!.from("funding_award_handoff_fulfillment").select("id, condition_key, occurrence_key, requirement, submittal_id, milestone_id, submittal_status, submitted_at, fulfillment_evidence, milestone_status, actual_date", { count: "exact" }).eq("award_id", awardId).order("id");
-  if (links.error) return handoffFailure(links.error);
-  if (links.count !== links.data?.length) return NextResponse.json({ error: "Complete current occurrence set unavailable" }, { status: 503 });
-  const invoices=await client!.from("billing_invoice_records").select("id, invoice_number, award_handoff_revision_id, currency_code, handoff_applicable_revision_id, status",{count:"exact"}).eq("funding_award_id",awardId).order("id");
-  if(invoices.error)return handoffFailure(invoices.error);
-  if(invoices.count!==invoices.data?.length)return NextResponse.json({error:"Complete invoice applicability set unavailable"},{status:503});
+  if (history.count !== history.data?.length) return NextResponse.json({ error: INCOMPLETE }, { status: 503 });
+  const records = await readAwardRecords(client!, award!);
+  if (records.response) return records.response;
   const issuance=opportunityId ? await client!.from("funding_opportunity_issuance").select("opportunity_id, source_backed_award_count, award_ids").eq("opportunity_id",opportunityId).maybeSingle() : {data:null,error:null};
   if(issuance.error)return handoffFailure(issuance.error);
-  const legacy = await client!.from("project_milestones").select("id, title, status, target_date, actual_date, assignee_user_id, owner_label, notes, funding_award_id, handoff_origin_revision_id", {count:"exact"}).eq("project_id",award!.project_id).eq("funding_award_id",awardId).eq("milestone_type","obligation").is("handoff_origin_revision_id",null).order("id");
-  if(legacy.error)return handoffFailure(legacy.error);
-  if(legacy.count!==legacy.data?.length)return NextResponse.json({error:"Complete legacy obligation set unavailable"},{status:503});
-  return NextResponse.json({ legacyObligations:legacy.data, award, application, history: history.data, occurrences: links.data, invoices:invoices.data, issuance:issuance.data, sourceLimits: "Use a notice PDF uploaded to this workspace. A PDF exported from an OpenPlan application cannot be used." });
+  return NextResponse.json({ award, application, history: history.data, ...records, issuance: issuance.data, sourceLimits: "Use a notice PDF uploaded to this workspace. A PDF exported from an OpenPlan application cannot be used." });
 }
 
 export async function POST(request: NextRequest, context: Context) {
@@ -64,7 +74,7 @@ export async function POST(request: NextRequest, context: Context) {
     if (!z.string().uuid().safeParse(awardId).success) return NextResponse.json({ error: "Invalid award" }, { status: 400 });
     const body = await readJsonOrNullWithLimit(request, AWARD_HANDOFF_BODY_LIMIT); if (!body.ok) return body.response;
     const parsed = handoffRequestSchema.safeParse(body.data);
-    if (!parsed.success) return NextResponse.json({ error: "Complete actual award terms are required", issues: parsed.error.issues }, { status: 422 });
+    if (!parsed.success) return NextResponse.json({ error: "The award terms are incomplete. Check each box and try again.", issues: parsed.error.issues }, { status: 422 });
     const scoped = await access(awardId, true); if (scoped.response) return scoped.response;
     const { client, user, award } = scoped; const input = parsed.data;
     if (input.operation === "apply") {
@@ -81,7 +91,7 @@ export async function POST(request: NextRequest, context: Context) {
       // snapshot, then compare the complete DB representation again inside apply.
       const refresh = await createServiceRoleClient().rpc("award_handoff_command", { p_actor: user!.id, p_award: awardId, p_operation: "preview", p_payload: { requestKey: key.data, opportunityId: input.reviewed.opportunityId, terms: input.reviewed.terms } });
       if (refresh.error) return handoffFailure(refresh.error);
-      if (refresh.data.reviewHash !== input.reviewHash) return NextResponse.json({ error: "Sources/outcomes changed. Review again." }, { status: 409 });
+      if (refresh.data.reviewHash !== input.reviewHash) return NextResponse.json({ error: "The notice, the work or the award changed since you checked these terms. Start again from the saved terms." }, { status: 409 });
       const verified = await verifyHandoffBytes(refresh.data.reviewed);
       const apply = await createServiceRoleClient().rpc("award_handoff_command", { p_actor: user!.id, p_award: awardId, p_operation: "apply", p_payload: input.reviewed, p_hash: input.reviewHash, p_verified: verified });
       if (apply.error) return handoffFailure(apply.error);
@@ -90,11 +100,15 @@ export async function POST(request: NextRequest, context: Context) {
     }
     const result = await createServiceRoleClient().rpc("award_handoff_command", { p_actor: user!.id, p_award: awardId, p_operation: "preview", p_payload: input });
     if (result.error) return handoffFailure(result.error);
+    const records = await readAwardRecords(client!, award!);
+    if (records.response) return records.response;
+    const conflicts = awardTermsConflicts(input.terms, { award: award!, ...records });
+    if (Object.keys(conflicts).length) return NextResponse.json({ error: refusalSentences(conflicts) }, { status: 422 });
     serializeHandoffApply(result.data); // Refuse unusable review before byte work or ready response.
     await verifyHandoffBytes(result.data.reviewed);
     return NextResponse.json(result.data);
   } catch (error) {
     audit.warn("award_handoff_refused", { awardId: (await context.params).awardId, message: error instanceof Error ? error.message : "Unavailable" });
-    return NextResponse.json({ error: error instanceof Error ? error.message : "Award handoff unavailable. No partial transfer is accepted." }, { status: 422 });
+    return NextResponse.json({ error: error instanceof Error ? error.message : "The award terms could not be reached. Try again." }, { status: 422 });
   }
 }

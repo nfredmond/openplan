@@ -236,7 +236,7 @@ describe("costs before the award was obligated", () => {
   it("warns on a period that starts before the obligated date, and on an earlier invoice date with no period", () => {
     expect(requestCostsBeforeObligation({ obligatedOn: "2026-06-30", periodStart: "2026-06-29", invoiceDate: "2026-07-15" })).toHaveLength(1);
     expect(requestCostsBeforeObligation({ obligatedOn: "2026-06-30", periodStart: null, invoiceDate: "2026-01-15" })[0].message).toBe(
-      "This request is dated 2026-01-15, before the award was obligated on 2026-06-30. Costs before that date are generally not reimbursable unless the agreement allows them."
+      "This request is dated Jan 15, 2026, before the award was obligated on Jun 30, 2026. Costs before that date are generally not reimbursable unless the agreement allows them."
     );
   });
 

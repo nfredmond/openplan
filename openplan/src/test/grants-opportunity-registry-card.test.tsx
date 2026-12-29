@@ -316,10 +316,10 @@ describe("GrantsOpportunityRegistryCard", () => {
     try {
       const viewer = open(null);
       expect(await screen.findByText("No application is set up for this opportunity yet.")).toBeInTheDocument();
-      expect(screen.queryByRole("button", { name: "Initialize application" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Start application" })).toBeNull();
       viewer.unmount();
       open([]);
-      expect(await screen.findByRole("button", { name: "Initialize application" })).toBeInTheDocument();
+      expect(await screen.findByRole("button", { name: "Start application" })).toBeInTheDocument();
     } finally {
       vi.unstubAllGlobals();
     }

@@ -663,8 +663,8 @@ describe("ProgramDetailPage", () => {
       await renderPage("linked");
 
       expect(screen.getByText("No linked plans")).toBeInTheDocument();
-      expect(screen.getByText("No engagement evidence linked")).toBeInTheDocument();
-      expect(screen.getByText("No supporting models visible")).toBeInTheDocument();
+      expect(screen.getByText("No engagement linked")).toBeInTheDocument();
+      expect(screen.getByText("No supporting models")).toBeInTheDocument();
 
       expect(screen.queryByText("Some program records unavailable")).not.toBeInTheDocument();
       expect(screen.queryByText("Plan links unavailable")).not.toBeInTheDocument();
@@ -695,7 +695,7 @@ describe("ProgramDetailPage", () => {
       ).toBeInTheDocument();
 
       // (c) the sections whose reads SUCCEEDED still say what is true about them
-      expect(screen.getByText("No engagement evidence linked")).toBeInTheDocument();
+      expect(screen.getByText("No engagement linked")).toBeInTheDocument();
 
       cleanup();
       await renderPage("funding");
@@ -826,7 +826,7 @@ describe("ProgramDetailPage", () => {
       cleanup();
       await renderPage("linked");
       expect(screen.queryByText("No linked plans")).not.toBeInTheDocument();
-      expect(screen.queryByText("No engagement evidence linked")).not.toBeInTheDocument();
+      expect(screen.queryByText("No engagement linked")).not.toBeInTheDocument();
       expect(screen.queryByText("No linked projects")).not.toBeInTheDocument();
     });
 

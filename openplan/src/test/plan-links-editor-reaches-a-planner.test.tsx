@@ -595,8 +595,8 @@ describe("plan links reach a planner", () => {
     await renderPlanDetailPage();
     await waitFor(() => expect(selectFor("Linked reports")).toBeInTheDocument());
 
-    // A colleague renames the plan after this page loaded.
-    Object.assign(store.plans[0], { title: "Renamed by a colleague", updated_at: "2026-03-29T09:00:00.000Z" });
+    // A colleague renames the plan after this page loaded. A new row, so the page keeps the one it read.
+    store.plans[0] = { ...store.plans[0], title: "Renamed by a colleague", updated_at: "2026-03-29T09:00:00.000Z" };
 
     fireEvent.change(screen.getByLabelText("Summary"), { target: { value: "New summary." } });
     submitPlanForm();

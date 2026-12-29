@@ -3,6 +3,7 @@
 import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { useRefreshedForm } from "@/components/ui/use-refreshed-form";
 import { Loader2 } from "lucide-react";
 import { OBLIGATION_DATE_MESSAGE } from "@/lib/projects/award-obligation";
 import { todayIn } from "@/lib/time/workspace-calendar";
@@ -17,14 +18,11 @@ import { describeRequestFailure } from "@/lib/http/request-failure";
  */
 export function AwardObligatedOnControl({
   awardId,
-  updatedAt,
   timeZone,
   obligatedOn,
   canWrite,
 }: {
   awardId: string;
-  /** The award version on screen. The route refuses a save over a newer one. */
-  updatedAt: string;
   obligatedOn: string | null | undefined;
   /** The workspace's zone, which the route checks the date against. */
   timeZone: string;
@@ -32,6 +30,17 @@ export function AwardObligatedOnControl({
 }) {
   const router = useRouter();
   const [draft, setDraft] = useState(obligatedOn ?? "");
+  // The date this control opened with or last saved. The route refuses a save over any other.
+  const [opened, setOpened] = useState(obligatedOn ?? "");
+  useRefreshedForm({
+    stored: { date: obligatedOn ?? "" },
+    form: { date: draft },
+    opened: { date: opened },
+    apply: (form, now) => {
+      setDraft(form.date);
+      setOpened(now.date);
+    },
+  });
   const [state, setState] = useState<{ kind: "idle" | "saving" } | { kind: "saved"; warning?: string } | { kind: "failed"; message: string }>({ kind: "idle" });
 
   if (obligatedOn === undefined) return null;
@@ -47,7 +56,7 @@ export function AwardObligatedOnControl({
       const response = await fetch(`/api/funding-awards/${awardId}`, {
         method: "PATCH",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ obligatedOn: draft || null, expectedUpdatedAt: updatedAt }),
+        body: JSON.stringify({ obligatedOn: draft || null, replaces: { obligatedOn: opened || null } }),
       });
       const payload = (await response.json().catch(() => null)) as { error?: string; details?: string; warning?: string } | null;
       if (!response.ok) {
@@ -59,6 +68,7 @@ export function AwardObligatedOnControl({
         });
         return;
       }
+      setOpened(draft);
       setState({ kind: "saved", warning: payload?.warning });
       router.refresh();
     } catch (error) {

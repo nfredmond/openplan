@@ -1849,7 +1849,7 @@ describe("ProjectDetailPage", () => {
       if (source === "list") reportsLimitMock.mockResolvedValue({ data: null, count: 0, error: { message: "reports denied" } });
       else packetEvidencePatch.mockImplementationOnce(() => ({ reports: "packet denied" }));
       await renderPage("funding");
-      const evidence = screen.getByText("Planning evidence support").closest(".grid") as HTMLElement;
+      const evidence = screen.getByText("Planning evidence").closest(".grid") as HTMLElement;
       expect(within(evidence).getByText("Evidence unavailable")).toBeInTheDocument();
       expect(within(evidence).getByText(/Retry the report evidence check/)).toBeInTheDocument();
       expect(within(evidence).queryByText("Evidence not linked")).toBeNull();
@@ -1862,7 +1862,7 @@ describe("ProjectDetailPage", () => {
         else db.report_artifacts.forEach((artifact) => { artifact.metadata_json = null; });
       });
       await renderPage("funding");
-      const evidence = screen.getByText("Planning evidence support").closest(".grid") as HTMLElement;
+      const evidence = screen.getByText("Planning evidence").closest(".grid") as HTMLElement;
       expect(within(evidence).getByText("Evidence unavailable")).toBeInTheDocument();
       expect(within(evidence).getByText(/Retry the report evidence check/)).toBeInTheDocument();
       expect(within(evidence).queryByText("Evidence not linked")).toBeNull();
@@ -1903,7 +1903,7 @@ describe("ProjectDetailPage", () => {
       const cue = screen.getByText(/Saved comparison context from Downtown Safety Packet requires evidence review/);
       expect(cue.textContent).toContain("Source evidence unassessed");
       expect(cue.textContent).toContain("did not track a comparable jurisdiction baseline");
-      const evidence = screen.getByText("Planning evidence support").closest(".grid") as HTMLElement;
+      const evidence = screen.getByText("Planning evidence").closest(".grid") as HTMLElement;
       expect(within(evidence).getByText("Evidence unassessed")).toBeInTheDocument();
       expect(within(evidence).getByText(/Review unavailable evidence or missing baselines/)).toBeInTheDocument();
     });

@@ -43,7 +43,7 @@ const forms: Array<[string, (calendar: WorkspaceCalendar) => ReactElement, strin
   ["an award", (calendar) => (
     <AwardDetailsEditor
       award={{
-        id: ID, updated_at: STORED, title: "Ridge", awarded_amount: 1, match_amount: 0, match_posture: "partial", obligation_due_at: STORED,
+        id: ID, title: "Ridge", awarded_amount: 1, match_amount: 0, match_posture: "partial", obligation_due_at: STORED,
         spending_status: "active", risk_flag: "none", notes: null,
       }}
       calendar={calendar}

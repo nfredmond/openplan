@@ -255,7 +255,7 @@ type QueryBuilderLike = QueryResultLike & {
 type SupabaseQueryClientLike = { from: (table: string) => QueryBuilderLike };
 
 function formatAmount(value: number): string {
-  return formatMoney(value, { precision: "whole" });
+  return formatMoney(value, { precision: "auto" });
 }
 
 function fundingSummaryClaims(

@@ -13,6 +13,8 @@ import type { ReportArtifactFormat } from "@/lib/reports/client";
 import { titleize } from "@/lib/reports/catalog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { useRefreshedForm } from "@/components/ui/use-refreshed-form";
+import { describeRequestFailure } from "@/lib/http/request-failure";
 import {
   describeReportSourceReviewPosture,
   formatDriftLabelList,
@@ -160,7 +162,7 @@ export function ReportDetailControls({
   );
   // A carried selection is a draft, not saved evidence. Only a successful save
   // advances this baseline; later edits stay pending even if a save is in flight.
-  const [savedDraft, setSavedDraft] = useState<ReportDraft>(() => ({
+  const storedDraft: ReportDraft = {
     guidedSnapshotId: guidedComparison?.snapshotId ?? null,
     title: report.title.trim(),
     summary: (report.summary ?? "").trim(),
@@ -169,7 +171,28 @@ export function ReportDetailControls({
     agreementCorridors: agreementCorridorSelections,
     aerialCustodyId: aerialOrthoSelections[0]?.custodyId ?? null,
     safetyIngestId: safetyIngestSelections[0]?.ingestId ?? null,
-  }));
+  };
+  const [savedDraft, setSavedDraft] = useState(storedDraft);
+  useRefreshedForm({
+    stored: storedDraft,
+    form: {
+      guidedSnapshotId, title, summary, status,
+      modelRunIds: selectedModelRunIds, agreementCorridors: selectedAgreementCorridors,
+      aerialCustodyId: selectedAerialCustodyId, safetyIngestId: selectedSafetyIngestId,
+    },
+    opened: savedDraft,
+    apply: (form, opened) => {
+      setGuidedSnapshotId(form.guidedSnapshotId);
+      setTitle(form.title);
+      setSummary(form.summary);
+      setStatus(form.status);
+      setSelectedModelRunIds(form.modelRunIds);
+      setSelectedAgreementCorridors(form.agreementCorridors);
+      setSelectedAerialCustodyId(form.aerialCustodyId);
+      setSelectedSafetyIngestId(form.safetyIngestId);
+      setSavedDraft(opened);
+    },
+  });
   const draft = {
     guidedSnapshotId,
     title: title.trim(),
@@ -193,7 +216,7 @@ export function ReportDetailControls({
   const textErrors = reportTextErrors(title, summary);
   const hasTextError = Boolean(textErrors.title || textErrors.summary);
   const [isSaving, setIsSaving] = useState(false);
-  const [nothingToSave, setNothingToSave] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
   // The generate route has accepted "pdf" since the module shipped; the UI
   // hardcoded "html", so the PDF path was unreachable from the app.
@@ -220,7 +243,7 @@ export function ReportDetailControls({
       return;
     }
     setError(null);
-    setNothingToSave(!hasUnsavedChanges);
+    setMessage(hasUnsavedChanges ? null : "No changes to save.");
     if (!hasUnsavedChanges) return;
     setIsSaving(true);
 
@@ -265,21 +288,22 @@ export function ReportDetailControls({
         }),
       });
 
-      const payload = (await response.json()) as { error?: string; guidedComparisonSelectionV1?: GuidedComparisonSelectionV1 | null };
+      const payload = (await response.json().catch(() => ({}))) as { error?: string; guidedComparisonSelectionV1?: GuidedComparisonSelectionV1 | null };
       if (!response.ok) {
-        throw new Error(payload.error || "Failed to update report");
+        throw new Error(payload.error || "The report was not saved. Try again.");
       }
 
-      setSavedDraft({ ...draft, guidedSnapshotId: payload.guidedComparisonSelectionV1 === undefined
-        ? draft.guidedSnapshotId : payload.guidedComparisonSelectionV1?.snapshotId ?? null });
+      setSavedDraft((saved) => ({
+        ...saved,
+        ...changedFields(savedDraft, draft),
+        ...(payload.guidedComparisonSelectionV1 === undefined
+          ? {} : { guidedSnapshotId: payload.guidedComparisonSelectionV1?.snapshotId ?? null }),
+      }));
       setResealGuided(false);
+      setMessage("Saved.");
       router.refresh();
     } catch (submitError) {
-      setError(
-        submitError instanceof Error
-          ? submitError.message
-          : "Failed to update report"
-      );
+      setError(describeRequestFailure(submitError, "save the report"));
     } finally {
       setIsSaving(false);
     }
@@ -288,6 +312,7 @@ export function ReportDetailControls({
   async function handleGenerate() {
     if (isSaving || isGenerating || hasUnsavedChanges || hasTextError) return;
     setError(null);
+    setMessage(null);
     setIsGenerating(true);
 
     try {
@@ -302,13 +327,13 @@ export function ReportDetailControls({
         }
       );
 
-      const payload = (await response.json()) as {
+      const payload = (await response.json().catch(() => ({}))) as {
         error?: string;
         warnings?: Array<unknown>;
       };
 
       if (!response.ok) {
-        throw new Error(payload.error || "Failed to generate report");
+        throw new Error(payload.error || "The packet was not generated. Try again.");
       }
 
       setWarningCount(payload.warnings?.length ?? 0);
@@ -316,11 +341,7 @@ export function ReportDetailControls({
       setSavedDraft((saved) => ({ ...saved, status: "generated" }));
       router.refresh();
     } catch (submitError) {
-      setError(
-        submitError instanceof Error
-          ? submitError.message
-          : "Failed to generate report"
-      );
+      setError(describeRequestFailure(submitError, "generate the packet"));
     } finally {
       setIsGenerating(false);
     }
@@ -508,7 +529,7 @@ export function ReportDetailControls({
             </div>
             <p className="text-xs leading-relaxed text-muted-foreground">
               Cited worker runs appear in the generated packet with their engine,
-              status, and screening-grade caveats. Save report details to apply the
+              status, and screening-grade caveats. Save details to apply the
               citation change.
             </p>
           </div>
@@ -723,10 +744,10 @@ export function ReportDetailControls({
         {/* Actions */}
         {hasUnsavedChanges ? (
           <p role="status" className="text-sm text-amber-800 dark:text-amber-200">
-            {metadataOnly ? <span>Unsaved report details. Save report details to keep these edits. Saved file contents stay unchanged.</span> : <span>Unsaved report edits or evidence choices. Save report details before generating. Existing downloads still contain the previously saved version.</span>}
+            {metadataOnly ? <span>Unsaved report details. Save them to keep these edits. Saved file contents stay unchanged.</span> : <span>Unsaved report edits or evidence choices. Save details before generating. Existing downloads still contain the previously saved version.</span>}
           </p>
         ) : null}
-        {nothingToSave && !hasUnsavedChanges ? <p role="status" className="text-sm text-foreground">No changes to save.</p> : null}
+        {message && !hasUnsavedChanges ? <p role="status" className="text-sm text-foreground">{message}</p> : null}
         <div className="flex flex-wrap gap-3 border-t border-border/50 pt-4">
           <Button type="submit" disabled={isSaving || isGenerating}>
             {isSaving ? (
@@ -737,7 +758,7 @@ export function ReportDetailControls({
             ) : (
               <span className="inline-flex items-center gap-2">
                 <Save className="h-4 w-4" />
-                Save report details
+                Save details
               </span>
             )}
           </Button>

@@ -10,12 +10,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { AwardNoticePicker } from "./award-notice-picker";
-import { serializeHandoffApply, awardTermsSchema, type AwardTerms, type AwardOccurrence } from "@/lib/grants/award-handoff";
+import { dispositionLabels, serializeHandoffApply, awardTermsSchema, type AwardTerms, type AwardOccurrence } from "@/lib/grants/award-handoff";
 import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
-import { dispositionLabels, InvoiceAwardTermsReview } from "@/components/invoicing/invoice-award-terms";
+import { InvoiceAwardTermsReview } from "@/components/invoicing/invoice-award-terms";
 
 type Revision = { id: string; sequence: number; proposal: unknown; terms: AwardTerms; receipt: unknown; created_at: string };
-type History = { legacyObligations:Array<{id:string;title:string;status:string;actual_date:string|null;assignee_user_id:string|null;notes:string|null}>; issuance?:{source_backed_award_count:number|string;award_ids:string[]}|null; award: { id:string; workspace_id:string; project_id:string; current_handoff_revision_id: string | null; latest_handoff_revision_id: string | null; has_source_backed_issuance: boolean }; application:unknown; history: Revision[]; occurrences: Array<{ id: string; requirement: AwardOccurrence; submittal_id: string | null; milestone_id: string | null; submittal_status:string|null;submitted_at:string|null;fulfillment_evidence:string|null;milestone_status:string|null;actual_date:string|null }>; invoices:Array<{id:string;invoice_number:string;award_handoff_revision_id:string|null;currency_code:string|null;status:string}>; sourceLimits: string };
+type History = { obligations:Array<{id:string;title:string;status:string;actual_date:string|null;handoff_origin_revision_id:string|null}>; issuance?:{source_backed_award_count:number|string;award_ids:string[]}|null; award: { id:string; workspace_id:string; project_id:string; current_handoff_revision_id: string | null; latest_handoff_revision_id: string | null; has_source_backed_issuance: boolean; spending_status?: string | null }; application:unknown; history: Revision[]; occurrences: Array<{ id: string; requirement: AwardOccurrence; submittal_id: string | null; milestone_id: string | null; submittal_status:string|null;submitted_at:string|null;fulfillment_evidence:string|null;milestone_status:string|null;actual_date:string|null }>; invoices:Array<{id:string;invoice_number:string;award_handoff_revision_id:string|null;currency_code:string|null;status:string}>; sourceLimits: string };
 type Review = { reviewed: Record<string, unknown>; reviewHash: string };
 const unknown = "Not recorded; unresolved";
 const AUTHORIZATION_LABELS = { unknownReason: "Why the authorized amount is unknown", authority: "Who authorized spending", scope: "What the authorization covers", period: "Authorization period", evidence: "Evidence of authorization" } as const;
@@ -83,9 +83,12 @@ export function AwardConditionHandoff(props:HandoffProps) {
   return <AwardConditionHandoffSession key={JSON.stringify([props.userId,props.awardId,props.opportunityId])} {...props} />;
 }
 
+const currentRevision = (data: History) => data.history.find((revision) => revision.id === data.award.current_handoff_revision_id);
+/** The invoices these terms cover that are still on the award. One that has left it has no row to untick. */
+const coveredOnAward = (terms: AwardTerms, data: History) => terms.invoiceApplicability.filter((covered) => data.invoices.some((invoice) => invoice.id === covered.invoiceId));
 /** Fresh editing starts with current occurrences, never a pending version's old IDs. */
 function editingTerms(data:History):AwardTerms {
-  const current = data.history.find((revision) => revision.id === data.award.current_handoff_revision_id);
+  const current = currentRevision(data);
   if (data.award.current_handoff_revision_id && !current) throw new Error("Current terms are unavailable. Reload before reviewing.");
   const baseline = current ?? data.history.at(-1);
   if (!baseline) return emptyTerms;
@@ -125,14 +128,17 @@ function AwardConditionHandoffSession({ userId, awardId, opportunityId, title, i
       if(!active.current || controller.signal.aborted || request.current!==controller)return;
       if(!response.ok)throw new Error(data.error);
       if(data.award.id!==awardId)throw new Error("Award history does not match this selection");
-      if(!reviewRef.current && (intent==="rebase" || (intent==="initialize" && !initialized.current))){setTerms(editingTerms(data));initialized.current=true;}
+      if(!reviewRef.current){
+        const start=intent==="rebase" || (intent==="initialize" && !initialized.current) ? editingTerms(data) : null;
+        setTerms((old)=>({...(start ?? old),invoiceApplicability:coveredOnAward(start ?? old,data)}));if(start)initialized.current=true;
+      }
       setHistory(data);
     } catch(error){if(active.current && !controller.signal.aborted && request.current===controller)setMessage(messageOf(error));}
     finally {if(active.current && request.current===controller)setBusy(false);}
   },[awardId,opportunityId]);
   useEffect(()=>{if(initiallyOpen)void load("initialize");},[initiallyOpen,load]);
   async function preview() {
-    setMessage(""); const entry = readAwardTermsEntry(terms);
+    setMessage(""); const entry = readAwardTermsEntry(terms, history);
     if (!entry.ok) { setRefused((count) => count + 1); return; }
     setRefused(0); setBusy(true); setStep("checking"); try {
       const response = await fetch(`/api/funding-awards/${awardId}/handoff`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ operation: "preview", requestKey: key, opportunityId, terms: entry.terms }) });
@@ -150,16 +156,16 @@ function AwardConditionHandoffSession({ userId, awardId, opportunityId, title, i
   }
   const set = <K extends keyof AwardTerms>(field: K, value: AwardTerms[K]) => setTerms((old) => ({ ...old, [field]: value }));
   const refusals = useMemo<EntryRefusals>(() => {
-    const entry = refused ? readAwardTermsEntry(terms) : null;
+    const entry = refused ? readAwardTermsEntry(terms, history) : null;
     return entry && !entry.ok ? entry.refusals : {};
-  }, [refused, terms]);
+  }, [refused, terms, history]);
   const refusalCount = Object.keys(refusals).length;
   useEffect(() => { if (refused) form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(); }, [refused]);
   const revisionName = (id: string | null) => { const found = history?.history.find((revision) => revision.id === id); return found ? `revision ${found.sequence}` : id ? "not found" : "none"; };
   const names = new Map<string, string>([
     ...(history?.history.map((r) => [r.id, `revision ${r.sequence}`] as const) ?? []),
     ...(history?.occurrences.map((o) => [o.id, o.requirement.requirement] as const) ?? []),
-    ...(history?.legacyObligations?.map((o) => [o.id, o.title] as const) ?? []),
+    ...(history?.obligations.map((o) => [o.id, o.title] as const) ?? []),
     ...(history?.invoices?.map((i) => [i.id, i.invoice_number] as const) ?? []),
   ]);
   const setAuthorization = (patch: Partial<AwardTerms["authorization"]>) => set("authorization", { ...terms.authorization, ...patch });
@@ -170,7 +176,9 @@ function AwardConditionHandoffSession({ userId, awardId, opportunityId, title, i
     if (source.id) documentOptions.push([source.id, titles[source.id] || (source.id === terms.noticeSourceId ? "Award notice" : supportingPdfName(terms, index))]);
   }
   // A reader gets the complete current version, rescission included, or is told it cannot be shown.
-  const current = history?.history.find((revision) => revision.id === history.award.current_handoff_revision_id);
+  const current = history ? currentRevision(history) : undefined;
+  const saved = canWrite ? (current ?? history?.history.at(-1))?.terms : undefined;
+  const invoicesGone = history && saved ? saved.invoiceApplicability.length - coveredOnAward(saved, history).length : 0;
   const currentTerms = current ? awardTermsSchema.safeParse(current.terms) : null;
   return <section className="module-section-surface space-y-4">
     <Button variant="outline" className="h-auto min-h-10 max-w-full whitespace-normal text-start [overflow-wrap:anywhere]" onClick={() => { setOpen(!open); if (!open) void load(); }}>{canWrite ? "Record award conditions" : "Award conditions"}: {title}</Button>
@@ -205,10 +213,10 @@ function AwardConditionHandoffSession({ userId, awardId, opportunityId, title, i
           }} workspaceId={history?.award.workspace_id??""} />
           <Choice path="acceptanceSourceId" label="Document showing the acceptance or decline" value={terms.acceptanceSourceId ?? ""} options={documentOptions} disabled={documentOptions.length === 1} change={(v) => set("acceptanceSourceId", v || null)} />
           <Choice path="authorization.sourceId" label="Document showing the spending authorization" value={terms.authorization.sourceId ?? ""} options={documentOptions} disabled={documentOptions.length === 1} change={(v) => setAuthorization({ sourceId: v || null })} />
-          <OccurrenceEditor legacy={history?.legacyObligations??[]} rows={terms.occurrences} change={(v) => set("occurrences",v)} />
-          {history?.invoices.length ? <div className="space-y-2"><h3 className="font-semibold">Invoices on earlier terms</h3><p className="text-sm">Tick each invoice that these terms also cover, and say why. Only invoices in the same currency can be ticked.</p>{history.invoices.map((invoice)=><div key={invoice.id}><label><input type="checkbox" disabled={!invoice.award_handoff_revision_id || invoice.currency_code!==terms.currency.code.trim().toUpperCase()} checked={terms.invoiceApplicability.some((i)=>i.invoiceId===invoice.id)} onChange={(e)=>set("invoiceApplicability",e.target.checked?[...terms.invoiceApplicability,{invoiceId:invoice.id,reason:''}]:terms.invoiceApplicability.filter((i)=>i.invoiceId!==invoice.id))}/>{invoice.invoice_number}, {inWords(invoice.status)}, {invoice.currency_code??'currency unknown'}, {invoice.award_handoff_revision_id ? revisionName(invoice.award_handoff_revision_id) : 'no terms recorded'}</label>{terms.invoiceApplicability.some((i)=>i.invoiceId===invoice.id)?<Field path={`invoiceApplicability.${terms.invoiceApplicability.findIndex((i)=>i.invoiceId===invoice.id)}.reason`} label="Why these terms cover this invoice" value={terms.invoiceApplicability.find((i)=>i.invoiceId===invoice.id)!.reason} change={(v)=>set("invoiceApplicability",terms.invoiceApplicability.map((i)=>i.invoiceId===invoice.id?{...i,reason:v}:i))}/>:null}</div>)}</div>:null}
-
-          <label className="flex gap-2 text-sm"><input type="checkbox" checked={terms.effective} onChange={(e) => set("effective", e.target.checked)} />These terms are in effect. Leave this clear for an amendment that is still pending.</label>
+          <OccurrenceEditor existing={history?.obligations.filter((o) => !o.handoff_origin_revision_id) ?? []} rows={terms.occurrences} change={(v) => set("occurrences",v)} />
+          {history?.invoices.length ? <div className="space-y-2"><h3 className="font-semibold">Invoices on earlier terms</h3><p className="text-sm">Tick each invoice that these terms also cover, and say why. Only invoices in the same currency can be ticked.</p>{history.invoices.map((invoice)=><div key={invoice.id}><label><input type="checkbox" disabled={!terms.invoiceApplicability.some((i)=>i.invoiceId===invoice.id) && (!invoice.award_handoff_revision_id || invoice.currency_code!==terms.currency.code.trim().toUpperCase())} checked={terms.invoiceApplicability.some((i)=>i.invoiceId===invoice.id)} onChange={(e)=>set("invoiceApplicability",e.target.checked?[...terms.invoiceApplicability,{invoiceId:invoice.id,reason:''}]:terms.invoiceApplicability.filter((i)=>i.invoiceId!==invoice.id))}/>{invoice.invoice_number}, {inWords(invoice.status)}, {invoice.currency_code??'currency unknown'}, {invoice.award_handoff_revision_id ? revisionName(invoice.award_handoff_revision_id) : 'no terms recorded'}</label>{terms.invoiceApplicability.some((i)=>i.invoiceId===invoice.id)?<Field path={`invoiceApplicability.${terms.invoiceApplicability.findIndex((i)=>i.invoiceId===invoice.id)}.reason`} label="Why these terms cover this invoice" value={terms.invoiceApplicability.find((i)=>i.invoiceId===invoice.id)!.reason} change={(v)=>set("invoiceApplicability",terms.invoiceApplicability.map((i)=>i.invoiceId===invoice.id?{...i,reason:v}:i))}/>:null}</div>)}</div>:null}
+          {invoicesGone ? <p className="text-sm">{counted(invoicesGone, "invoice")} on the saved terms {invoicesGone === 1 ? "is" : "are"} no longer on this award, so {invoicesGone === 1 ? "it is" : "they are"} left out here.</p> : null}
+          <label className="flex gap-2 text-sm"><input type="checkbox" aria-invalid={refusals.effective ? true : undefined} checked={terms.effective} onChange={(e) => set("effective", e.target.checked)} />These terms are in effect. Leave this clear for an amendment that is still pending.</label>
         </fieldset></Refusals.Provider> : history ? <div className="min-w-0 space-y-3"><h2 className="font-semibold">Current terms</h2>{currentTerms?.success ? <InvoiceAwardTermsReview terms={currentTerms.data} names={names}/> : <p className="text-sm">{currentTerms ? "The current terms could not be read completely. The stored copy is under its revision." : "No current terms yet."}</p>}</div> : null}
       </div>
       {!canWrite ? null : review ? <div className="space-y-3"><h2 className="font-semibold">Check these terms</h2><InvoiceAwardTermsReview terms={review.reviewed.terms as AwardTerms} names={names}/>
@@ -218,7 +226,7 @@ function AwardConditionHandoffSession({ userId, awardId, opportunityId, title, i
         <Button disabled={busy || !confirmed} onClick={() => void apply()}>{step === "saving" ? "Saving..." : "Save these terms"}</Button>
         <Button variant="outline" disabled={busy} onClick={() => { sessionStorage.removeItem(storageKey); retainReview(null); setKey(crypto.randomUUID()); setConfirmed(false); void load("rebase"); }}>Discard and start from the saved terms</Button>
       </div> : <div className="space-y-2"><Button disabled={busy || !history || recoveryBlocked} onClick={() => void preview()}>{step === "checking" ? "Checking..." : "Review these terms"}</Button>
-        {refusalCount ? <p role="alert" className="text-sm text-destructive">{counted(refusalCount, "box needs", "boxes need")} a change. {["sources", "occurrences", "invoiceApplicability"].map((list) => refusals[list]).filter(Boolean).join(" ")}</p> : null}</div>}
+        {refusalCount ? <p role="alert" className="text-sm text-destructive">{counted(refusalCount, "box needs", "boxes need")} a change. {["sources", "occurrences", "invoiceApplicability", "effective"].map((list) => refusals[list]).filter(Boolean).join(" ")}</p> : null}</div>}
       <p role="status" className="text-sm whitespace-pre-wrap">{message}</p>
     </> : null}
   </section>;
@@ -242,21 +250,22 @@ function NoticeSources({ terms, change, workspaceId, remember }: { remember: (id
     <Button type="button" variant="outline" onClick={()=>change({...terms,sources:[...terms.sources,{family:'kb_pdf',id:'',version:'',sourceDate:'',citation:''}]})}>Add supporting PDF</Button>
   </div>;
 }
-function OccurrenceEditor({ rows, change, legacy }: { legacy:History["legacyObligations"]; rows: AwardOccurrence[]; change: (r: AwardOccurrence[]) => void }) {
-  const refusals = useContext(Refusals);
+function OccurrenceEditor({ rows, change, existing }: { existing:History["obligations"]; rows: AwardOccurrence[]; change: (r: AwardOccurrence[]) => void }) {
+  const refusals = useContext(Refusals); const add = useRef<HTMLButtonElement>(null);
   return <div className="space-y-3"><h3 className="font-semibold">Award requirements and deadlines</h3><p className="text-sm">Add one entry for each due date. Give entries for the same requirement the same requirement code, and keep both codes when the terms change.</p>
     {rows.map((row,index) => { const edit = (patch: Partial<AwardOccurrence>) => change(rows.map((r,i) => i === index ? { ...r,...patch } : r)); const applies = refusals[`occurrences.${index}.fulfillmentStillApplies`]; const at = (field: string) => `occurrences.${index}.${field}`; return <fieldset key={index} className="border-l-2 pl-3 space-y-2"><legend>Entry {index+1}</legend>
       {(['conditionKey','occurrenceKey','requirement','responsibleParty','citation','distinctSourceIdentity','reason'] as const).map((field) => <Field key={field} path={at(field)} label={({conditionKey:"Requirement code, such as report",occurrenceKey:"Date code, such as first",requirement:"Requirement",responsibleParty:"Responsible organization or role",citation:"Page or clause in the notice",distinctSourceIdentity:"What sets this entry apart in the notice",reason:"Reason for this entry"})[field]} value={row[field]} change={(v) => edit({ [field]: v })} />)}
       <Choice path={at("kind")} label="Kind" value={row.kind} options={Object.entries(KIND_LABELS)} change={(v) => edit({ kind: v as AwardOccurrence["kind"] })} />
       <Choice path={at("disposition")} label="What to do" value={row.disposition} options={Object.entries(dispositionLabels)} change={(v) => edit({ disposition: v as AwardOccurrence["disposition"] })} />
-      {row.disposition==='adopt_legacy'?<Choice path={at("legacyObligationId")} label="Existing obligation" value={row.legacyObligationId ?? ""} options={[["", "Select an obligation"], ...legacy.map((m) => [m.id, `${m.title}, ${inWords(m.status)}, completed ${m.actual_date ?? "date not recorded"}`] as const)]} change={(v) => edit({ legacyObligationId: v || null })} />:null}
+      {row.disposition==='adopt_legacy'?<Choice path={at("legacyObligationId")} label="Existing obligation" value={row.legacyObligationId ?? ""} options={[["", "Select an obligation"], ...existing.map((m) => [m.id, `${m.title}, ${inWords(m.status)}, completed ${m.actual_date ?? "date not recorded"}`] as const)]} change={(v) => edit({ legacyObligationId: v || null })} />:null}
       <Choice label="Due on" value={row.clock.kind} options={Object.entries(CLOCK_LABELS)} change={(v) => edit({ clock: v === 'date_only' ? { kind:'date_only', date:'' } : v === 'instant' ? { kind:'instant', value:'', sourceZone:'', calendarDate:'', calendarDateBasis:'' } : { kind:'unresolved_trigger', trigger:'' } })} />
       {row.clock.kind === 'date_only' ? <Field type="date" path={at("clock.date")} label="Due date" value={row.clock.date} change={(v) => edit({ clock:{ kind:'date_only',date:v } })} /> : row.clock.kind === 'unresolved_trigger' ? <Field path={at("clock.trigger")} label="What the date waits on" value={row.clock.trigger} change={(v) => edit({ clock:{ kind:'unresolved_trigger', trigger:v } })} /> : <>
         {(['value','sourceZone','calendarDate','calendarDateBasis'] as const).map((field) => <Field key={field} path={at(`clock.${field}`)} type={field === "calendarDate" ? "date" : undefined} label={INSTANT_LABELS[field]} value={row.clock.kind === 'instant' ? row.clock[field] : ''} change={(v) => { if (row.clock.kind === 'instant') edit({ clock:{ ...row.clock,[field]:v } }); }} />)}
       </>}
       <label className="flex gap-2 text-sm"><input type="checkbox" aria-invalid={applies ? true : undefined} checked={row.fulfillmentStillApplies} onChange={(e) => edit({ fulfillmentStillApplies:e.target.checked })} />Work already done still meets this requirement.</label>{applies === undefined ? null : <p className="text-sm text-destructive">{applies}</p>}
+      {row.priorOccurrenceId ? null : <Button type="button" variant="outline" size="sm" onClick={() => { change(rows.filter((r) => r !== row)); add.current?.focus(); }}>Remove entry {index + 1}</Button>}
     </fieldset>; })}
-    <Button type="button" variant="outline" onClick={() => change([...rows,{ conditionKey:'', occurrenceKey:'', requirement:'', responsibleParty:'',citation:'',kind:'report',clock:{ kind:'unresolved_trigger',trigger:'' }, disposition:'new',legacyObligationId:null,priorOccurrenceId:null,reason:'New source requirement',distinctSourceIdentity:'',fulfillmentStillApplies:false }])}>Add an entry</Button>
+    <Button ref={add} type="button" variant="outline" onClick={() => change([...rows,{ conditionKey:'', occurrenceKey:'', requirement:'', responsibleParty:'',citation:'',kind:'report',clock:{ kind:'unresolved_trigger',trigger:'' }, disposition:'new',legacyObligationId:null,priorOccurrenceId:null,reason:'New source requirement',distinctSourceIdentity:'',fulfillmentStillApplies:false }])}>Add an entry</Button>
   </div>;
 }
 

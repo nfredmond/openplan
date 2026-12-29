@@ -410,7 +410,7 @@ describe("PlanDetailPage — a failed read may not be rendered as an answer", ()
     cleanup();
     await renderPage("overview");
 
-    expect(screen.queryByText("No explicit links stored on the plan yet.")).not.toBeInTheDocument();
+    expect(screen.queryByText("Nothing is linked yet.")).not.toBeInTheDocument();
     expect(
       screen.getByText("The plan's link set could not be read, so the number of stored links is unknown, not zero.")
     ).toBeInTheDocument();

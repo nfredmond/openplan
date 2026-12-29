@@ -134,7 +134,7 @@ function DeadlineForm({ opportunityId, workspaceId, calendar, opensAt, closesAt,
       if (Object.keys(patch).length === 0) return;
       setSaving(true); onBusy(true);
       const response = await fetch(`/api/funding-opportunities/${encodeURIComponent(opportunityId)}`, {
-        method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(patch),
+        method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...patch, replaces: { opensAt, closesAt, decisionDueAt } }),
       });
       const body = await response.json().catch(() => null) as { error?: unknown; opportunity?: { id?: unknown; workspace_id?: unknown; cadence_label?: string | null; summary?: string | null; opens_at?: unknown; closes_at?: unknown; decision_due_at?: unknown } } | null;
       if (!alive.current) return;

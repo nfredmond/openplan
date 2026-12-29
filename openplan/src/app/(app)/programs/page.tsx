@@ -37,7 +37,7 @@ import {
 } from "@/lib/reports/catalog";
 import { PACKET_FRESHNESS_LABELS } from "@/lib/reports/packet-labels";
 import { moduleMetadata } from "@/lib/ui/page-title";
-import { formatMoney, ROUNDED_MONEY_NOTE } from "@/lib/money/format";
+import { formatMoney } from "@/lib/money/format";
 import { readEveryPageAsResult } from "@/lib/supabase/paged-read";
 
 export const metadata = moduleMetadata("Programming cycles");
@@ -1001,8 +1001,8 @@ export default async function ProgramsPage({
                   label: "Likely dollars",
                   value: callFiguresUnavailable
                     ? "—"
-                    : formatMoney(pursuedDollars.amount, { precision: "whole", absent: "Not recorded" }),
-                  note: callFiguresUnavailable ?? `${pursuedDollars.note} ${ROUNDED_MONEY_NOTE}`,
+                    : formatMoney(pursuedDollars.amount, { precision: "auto", absent: "Not recorded" }),
+                  note: callFiguresUnavailable ?? pursuedDollars.note,
                 },
                 {
                   label: "Missing a report",
@@ -1073,7 +1073,7 @@ export default async function ProgramsPage({
                     <span className="module-record-chip">Agency {opportunity.agency_name ?? "Not set"}</span>
                     <span className="module-record-chip">Lead contact {opportunity.owner_label ?? "Not set"}</span>
                     <span className="module-record-chip">Application frequency {opportunity.cadence_label ?? "Not set"}</span>
-                    <span className="module-record-chip">Likely {formatMoney(opportunity.expected_award_amount, { precision: "whole", absent: "Not set" })}</span>
+                    <span className="module-record-chip">Likely {formatMoney(opportunity.expected_award_amount, { precision: "auto", absent: "Not set" })}</span>
                     <span className="module-record-chip">Opens {formatDeadline(fundingOpening(opportunity), "opens", calendar.timeZone)}</span>
                     <span className="module-record-chip">Closes {formatDeadline(opportunity.closes_at, "closes", calendar.timeZone)}</span>
                     <span className="module-record-chip">Decision due {formatDeadline(opportunity.decision_due_at, "decision", calendar.timeZone)}</span>

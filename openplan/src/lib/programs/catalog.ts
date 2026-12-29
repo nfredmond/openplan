@@ -2,6 +2,7 @@ import { formatMoney } from "@/lib/money/format";
 import { isTimestampPast } from "@/lib/time/workspace-calendar";
 import { noAmountNote, sumLikelyFunding, type FundingAwardLike } from "@/lib/projects/funding";
 import { titleize } from "@/lib/ui/value-label";
+import { counted } from "@/lib/text/words";
 
 export const PROGRAM_TYPE_OPTIONS = [
   { value: "rtip", label: "RTIP" },
@@ -461,7 +462,7 @@ export function buildProgramReadiness({
       key: "project",
       label: "Linked project",
       ready: hasProject,
-      detail: hasProject ? "A primary or related project record is attached." : "Attach the candidate project package.",
+      detail: hasProject ? "A primary or related project record is attached." : "Link the project.",
     },
     {
       key: "plan",
@@ -469,17 +470,17 @@ export function buildProgramReadiness({
       ready: planCount > 0,
       detail:
         planCount > 0
-          ? `${planCount} linked plan record${planCount === 1 ? "" : "s"} support the package basis.`
+          ? `${counted(planCount, "plan")} linked.`
           : "Link at least one adopted or in-flight plan record.",
     },
     {
       key: "report",
-      label: "Package output",
+      label: "Report",
       ready: reportCount > 0,
       detail:
         reportCount > 0
-          ? `${reportCount} linked report${reportCount === 1 ? "" : "s"} can support the submittal packet.`
-          : "Link a report or packet record for the program narrative.",
+          ? `${counted(reportCount, "report")} linked.`
+          : "Link a report for this program.",
     },
     {
       key: "engagement_campaign",
@@ -488,13 +489,13 @@ export function buildProgramReadiness({
       detail:
         engagementCampaignCount > 0
           ? `${engagementCampaignCount} engagement campaign${engagementCampaignCount === 1 ? "" : "s"} document public input.`
-          : "Link engagement evidence that supports the programming recommendation.",
+          : "Link the engagement campaign behind this recommendation.",
     },
     {
       key: "sponsor_agency",
       label: "Sponsor agency",
       ready: Boolean(sponsorAgency?.trim()),
-      detail: sponsorAgency?.trim() ? sponsorAgency.trim() : "Capture the sponsoring agency or MPO lead.",
+      detail: sponsorAgency?.trim() ? sponsorAgency.trim() : "Name the sponsoring agency or MPO lead.",
     },
     {
       key: "fiscal_window",
@@ -502,7 +503,7 @@ export function buildProgramReadiness({
       ready: hasFiscalWindow,
       detail: hasFiscalWindow
         ? formatFiscalWindow(fiscalYearStart, fiscalYearEnd)
-        : "Add the fiscal years covered by this package.",
+        : "Add the fiscal years this program covers.",
     },
     {
       key: "schedule",
@@ -523,8 +524,8 @@ export function buildProgramReadiness({
   if (ready) {
     return {
       status: "ready",
-      label: "Package basis ready",
-      reason: "Core cycle metadata and linked package evidence are on record.",
+      label: "Ready",
+      reason: "Every item is on record.",
       tone: "success",
       ready,
       readyCheckCount,
@@ -538,7 +539,7 @@ export function buildProgramReadiness({
 
   return {
     status: "incomplete",
-    label: readyCheckCount >= 5 ? "Package in progress" : "Needs setup",
+    label: readyCheckCount >= 5 ? "In progress" : "Needs setup",
     reason: missingChecks[0]?.detail ?? "Add funding-cycle metadata and supporting records.",
     tone: readyCheckCount === 0 ? "neutral" : "warning",
     ready,
@@ -574,11 +575,11 @@ export function buildProgramWorkflowSummary({
   const reviewNotes: string[] = [];
 
   if (generatedReportCount > 0) {
-    reviewNotes.push(`${generatedReportCount} generated report artifact${generatedReportCount === 1 ? "" : "s"} available.`);
+    reviewNotes.push(`${counted(generatedReportCount, "generated report")}.`);
   } else if (reportCount > 0) {
-    reviewNotes.push("Report records exist, but no generated packet artifacts are visible yet.");
+    reviewNotes.push("Reports are linked, but none has been generated.");
   } else {
-    reviewNotes.push("No packet output is linked yet.");
+    reviewNotes.push("No report is linked yet.");
   }
 
   if (engagementCampaignCount > 0) {
@@ -586,16 +587,16 @@ export function buildProgramWorkflowSummary({
       `${approvedEngagementItemCount} approved engagement item${approvedEngagementItemCount === 1 ? "" : "s"} and ${pendingEngagementItemCount} pending.`
     );
   } else {
-    reviewNotes.push("No engagement evidence is linked yet.");
+    reviewNotes.push("No engagement is linked yet.");
   }
 
   if (programStatus === "programmed" || programStatus === "adopted") {
     return {
       label: "Programmed cycle on record",
-      reason: "This package is already marked as programmed or adopted.",
+      reason: "This program is marked as programmed or adopted.",
       tone: "success",
       packageLabel: "Cycle action recorded",
-      packageDetail: "Use this record to preserve traceability back to plans, reports, and engagement evidence.",
+      packageDetail: "Its plans, reports and engagement stay linked here.",
       packageTone: "success",
       actionItems,
       reviewNotes,
@@ -605,10 +606,10 @@ export function buildProgramWorkflowSummary({
   if (programStatus === "submitted") {
     return {
       label: "Awaiting programming action",
-      reason: "The package has been submitted and should now be tracked against adoption timing and revisions.",
+      reason: "Submitted. Track the adoption date and any revisions.",
       tone: "info",
       packageLabel: "Submission logged",
-      packageDetail: "Keep packet outputs and public record evidence current while the cycle moves through review.",
+      packageDetail: "Keep the reports and engagement records current during review.",
       packageTone: "info",
       actionItems,
       reviewNotes,
@@ -617,11 +618,11 @@ export function buildProgramWorkflowSummary({
 
   if (readiness.ready) {
     return {
-      label: "Ready for package assembly",
-      reason: "The cycle has the minimum metadata and supporting records needed for operator review.",
+      label: "Ready to assemble",
+      reason: "Every item is on record. Review them before submitting.",
       tone: "success",
-      packageLabel: "Package basis assembled",
-      packageDetail: `${planCount} linked plan basis item${planCount === 1 ? "" : "s"} and ${reportCount} packet record${reportCount === 1 ? "" : "s"} are on file.`,
+      packageLabel: "Every item on record",
+      packageDetail: `${counted(planCount, "plan")} and ${counted(reportCount, "report")} linked.`,
       packageTone: "success",
       actionItems,
       reviewNotes,
@@ -629,7 +630,7 @@ export function buildProgramWorkflowSummary({
   }
 
   return {
-    label: programStatus === "assembling" ? "Assembling package" : "Needs package setup",
+    label: programStatus === "assembling" ? "Assembling" : "Not ready to assemble",
     // A count, not the first missing item: every page that shows this also lists
     // the items, so naming one here printed it twice.
     reason: `${readiness.missingCheckCount} of ${readiness.totalCheckCount} items still missing.`,

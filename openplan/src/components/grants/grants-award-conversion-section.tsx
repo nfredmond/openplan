@@ -108,7 +108,7 @@ export function GrantsAwardConversionSection({
                     </p>
                   </div>
                   <div className="text-right text-sm">
-                    <p className="font-semibold text-foreground">{formatMoney(opportunity.expected_award_amount, { precision: "whole", absent: "Not set" })}</p>
+                    <p className="font-semibold text-foreground">{formatMoney(opportunity.expected_award_amount, { precision: "auto", absent: "Not set" })}</p>
                     <p className="text-muted-foreground">Likely award</p>
                   </div>
                 </div>

@@ -66,12 +66,14 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
+import { useInlineFormFocus } from "@/components/projects/use-inline-form-focus";
 import { changedFields } from "@/lib/api/changed-fields";
 import { ExtractionProvenanceChip } from "@/components/rtp/extraction-provenance-chip";
 import {
   transcriptionDocumentHref,
   type TranscriptionRecord,
 } from "@/lib/rtp/extraction/display";
+import { describeRequestFailure } from "@/lib/http/request-failure";
 import { formatMoney } from "@/lib/money/format";
 import { parseOptionalAmount } from "@/lib/money/optional-amount";
 import type { RtpFiscalEntryKind } from "@/lib/rtp/fiscal-constraint";
@@ -157,6 +159,8 @@ function isCostKind(kind: RtpFiscalEntryKind): boolean {
 function formatCurrency(value: number): string {
   return formatMoney(value, { precision: "auto" });
 }
+
+const bandLabelId = (bandId: string) => `rtp-ledger-band-${bandId}`;
 
 const SELECT_CLASS =
   "flex h-11 w-full rounded-xl border border-input bg-background px-3.5 text-sm shadow-xs transition-[color,box-shadow,border-color] outline-none focus-visible:border-[color:var(--focus-ring-light)] focus-visible:ring-3 focus-visible:ring-[color:var(--focus-ring-light)]/35";
@@ -332,6 +336,10 @@ export function RtpFinancialLedgerEditor({
   const { confirm, confirmDialog } = useConfirmDialog();
   const [addingBandId, setAddingBandId] = useState<string | null>(null);
   const [editingLineId, setEditingLineId] = useState<string | null>(null);
+  // The button a closed form gives the keyboard back to: `add:<period>` or `save:<line>`.
+  const [triggerKey, setTriggerKey] = useState<string | null>(null);
+  /** The last write that went through, said beside the period or line it belongs to. */
+  const [done, setDone] = useState<{ key: string; message: string } | null>(null);
   const [draft, setDraft] = useState<LineDraft>(EMPTY_DRAFT);
   // The line as its form opened on it. A save names only what differs.
   const [openedDraft, setOpenedDraft] = useState<LineDraft>(EMPTY_DRAFT);
@@ -378,11 +386,32 @@ export function RtpFinancialLedgerEditor({
     setError(null);
   }
 
+  const openFormScope = addingBandId ? `add:${addingBandId}` : editingLineId ? `save:${editingLineId}` : null;
+  // Escape closes the form only while nothing typed would be lost.
+  const focus = useInlineFormFocus<HTMLButtonElement>(openFormScope ?? false, () => {
+    if (!isBusy && Object.keys(changedFields(openedDraft, draft)).length === 0) resetForms();
+  });
+
+  /** Closes the form over a saved write and hands the keyboard to the button named by `key`. */
+  function closeSaved(key: string) {
+    resetForms();
+    setTriggerKey(key);
+    setDone({ key, message: "Saved." });
+  }
+
+  function renderDone(key: string) {
+    return done?.key === key ? <p role="status" className="text-label text-muted-foreground">{done.message}</p> : null;
+  }
+
   function openAddForm(bandId: string) {
     setError(null);
+    setDone(null);
+    setTriggerKey(`add:${bandId}`);
     setEditingLineId(null);
     setAddingBandId(bandId);
-    setDraft({ ...EMPTY_DRAFT, horizonBandId: bandId });
+    const blank = { ...EMPTY_DRAFT, horizonBandId: bandId };
+    setDraft(blank);
+    setOpenedDraft(blank);
   }
 
   /** The refusal for one write, rendered where that write was asked for. */
@@ -400,6 +429,8 @@ export function RtpFinancialLedgerEditor({
 
   function openEditForm(line: RtpFinancialLedgerLine) {
     setError(null);
+    setDone(null);
+    setTriggerKey(`save:${line.id}`);
     setAddingBandId(null);
     setEditingLineId(line.id);
     setDraft(draftFromLine(line));
@@ -410,9 +441,10 @@ export function RtpFinancialLedgerEditor({
     key: string,
     method: "POST" | "PATCH" | "DELETE",
     body: Record<string, unknown>,
-    failureMessage: string
+    attempt: string
   ): Promise<boolean> {
     setError(null);
+    setDone(null);
     setPendingKey(key);
 
     try {
@@ -424,13 +456,13 @@ export function RtpFinancialLedgerEditor({
 
       const payload = (await response.json().catch(() => ({}))) as { error?: string; details?: string };
       if (!response.ok) {
-        throw new Error(payload.details || payload.error || failureMessage);
+        throw new Error(payload.details || payload.error || `Could not ${attempt}.`);
       }
 
       router.refresh();
       return true;
     } catch (caught) {
-      setError({ scope: key, message: caught instanceof Error ? caught.message : failureMessage });
+      setError({ scope: key, message: describeRequestFailure(caught, attempt) });
       return false;
     } finally {
       setPendingKey(null);
@@ -451,10 +483,10 @@ export function RtpFinancialLedgerEditor({
       key,
       "POST",
       lineFields({ ...draft, horizonBandId: bandId }, validated),
-      "Failed to add this ledger line"
+      "add this line"
     );
 
-    if (saved) resetForms();
+    if (saved) closeSaved(key);
   }
 
   async function handleUpdate(event: React.FormEvent<HTMLFormElement>, line: RtpFinancialLedgerLine) {
@@ -484,17 +516,18 @@ export function RtpFinancialLedgerEditor({
       key,
       "PATCH",
       { assumptionId: line.id, ...changes },
-      "Failed to update this ledger line"
+      "save this line"
     );
 
-    if (saved) resetForms();
+    // A moved line leaves this period with its button, so its new period takes the keyboard.
+    if (saved) closeSaved(horizonBandId === line.horizonBandId ? key : `add:${horizonBandId}`);
   }
 
   async function handleDelete(line: RtpFinancialLedgerLine) {
     // Asked before, not undone after: the row is deleted outright, and it is
     // money in a financial element a board may already have adopted.
     const confirmed = await confirm({
-      headline: "Funding source removal",
+      headline: isCostKind(line.entryKind) ? "Cost removal" : "Funding source removal",
       prompt: `Remove “${line.sourceName}” (${formatAmount(line.amount)}) from this plan's financial element?`,
       consequence:
         "This cannot be undone, and the comparison of costs and revenue will be recomputed without it.",
@@ -502,12 +535,16 @@ export function RtpFinancialLedgerEditor({
     });
     if (!confirmed) return;
 
-    await submitLedgerWrite(
+    const removed = await submitLedgerWrite(
       `delete:${line.id}`,
       "DELETE",
       { assumptionId: line.id },
-      "Failed to remove this ledger line"
+      "remove this line"
     );
+    if (!removed) return;
+    // The line and its buttons are about to go, so the keyboard stays with its period.
+    setDone({ key: `add:${line.horizonBandId}`, message: "Removed." });
+    document.getElementById(bandLabelId(line.horizonBandId))?.focus();
   }
 
   function renderDraftFields(idPrefix: string, options?: { allowBandChange?: boolean }) {
@@ -640,6 +677,8 @@ export function RtpFinancialLedgerEditor({
       return (
         <li key={line.id}>
           <form
+            ref={focus.formRef}
+            onKeyDown={focus.onKeyDown}
             onSubmit={(event) => handleUpdate(event, line)}
             className="rounded-[0.5rem] border border-border/60 bg-muted/20 p-4"
           ><fieldset disabled={isSaving} className="min-w-0 space-y-3">
@@ -704,7 +743,9 @@ export function RtpFinancialLedgerEditor({
           </p>
           {canWrite ? (
             <div className="flex items-center gap-1">
+              {renderDone(`save:${line.id}`)}
               <Button
+                ref={triggerKey === `save:${line.id}` ? focus.triggerRef : undefined}
                 type="button"
                 variant="ghost"
                 size="sm"
@@ -733,12 +774,6 @@ export function RtpFinancialLedgerEditor({
 
   // Exactly one banner is ever rendered for a given error — two `role="alert"`
   // nodes carrying the same sentence would be announced twice.
-  const openFormScope = addingBandId
-    ? `add:${addingBandId}`
-    : editingLineId
-      ? `save:${editingLineId}`
-      : null;
-
   const errorBanner =
     error && error.scope !== openFormScope ? (
       <p
@@ -809,7 +844,7 @@ export function RtpFinancialLedgerEditor({
             <article key={band.id} className="space-y-3 rounded-[0.5rem] border border-border/60 bg-background/70 px-4 py-4">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="space-y-0.5">
-                  <p className="text-sm font-semibold text-foreground">{band.label}</p>
+                  <p id={bandLabelId(band.id)} tabIndex={-1} className="text-sm font-semibold text-foreground">{band.label}</p>
                   <p className="text-label text-muted-foreground">
                     {band.startYear}–{band.endYear}
                   </p>
@@ -827,8 +862,10 @@ export function RtpFinancialLedgerEditor({
                       {formatSubtotal(costSubtotal, costLines.length)}
                     </p>
                   </div>
+                  {renderDone(addKey)}
                   {canWrite && !isAdding ? (
                     <Button
+                      ref={triggerKey === addKey ? focus.triggerRef : undefined}
                       type="button"
                       variant="outline"
                       size="sm"
@@ -877,6 +914,8 @@ export function RtpFinancialLedgerEditor({
 
               {isAdding ? (
                 <form
+                  ref={focus.formRef}
+                  onKeyDown={focus.onKeyDown}
                   onSubmit={(event) => handleCreate(event, band.id)}
                   className="rounded-[0.5rem] border border-border/60 bg-muted/20 p-4"
                 ><fieldset disabled={isSavingNew} className="min-w-0 space-y-3">

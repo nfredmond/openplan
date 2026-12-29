@@ -1,4 +1,4 @@
-import { awardTermsSchema, type AwardTerms } from "@/lib/grants/award-handoff";
+import { awardTermsSchema, dispositionLabels, type AwardTerms } from "@/lib/grants/award-handoff";
 import { formatMoney } from "@/lib/money/format";
 
 export type InvoiceAwardTerms = {
@@ -71,16 +71,6 @@ export function revisionLabel(sequence: unknown) {
   return typeof sequence === "number" && Number.isSafeInteger(sequence) && sequence > 0
     ? `revision ${sequence}` : "revision number unavailable";
 }
-
-export const dispositionLabels = {
-  new: "Add a new requirement",
-  carry: "Carry the prior requirement forward",
-  reschedule: "Change the scheduled date",
-  replace: "Replace the prior requirement",
-  reopen: "Reopen the prior requirement",
-  withdraw: "Withdraw the prior requirement",
-  adopt_legacy: "Bring an existing obligation into the award conditions",
-};
 
 /**
  * One version of the terms as text. `names` gives a saved version, requirement,

@@ -312,7 +312,7 @@ describe("/api/programs", () => {
             readyCheckCount: 8,
           }),
           workflow: expect.objectContaining({
-            label: "Ready for package assembly",
+            label: "Ready to assemble",
           }),
         }),
       ],

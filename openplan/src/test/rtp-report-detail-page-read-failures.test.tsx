@@ -421,7 +421,7 @@ describe("the RTP branch of the report detail page does not publish a failed rea
     membershipMaybeSingleMock.mockResolvedValue({ data: { workspace_id: "workspace-1", user_id: "user-1", role }, error: null });
     await renderPage();
     expectRtpMembershipQuery();
-    expect(screen.getByRole("button", { name: "Save report details" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save details" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^(Re)?generate (HTML|PDF) packet$/i })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Save.*section/i })).toBeInTheDocument();
     // The button and the card beside it name the same thing.
@@ -445,7 +445,7 @@ describe("the RTP branch of the report detail page does not publish a failed rea
       expectRtpMembershipQuery();
       expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
       expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
-      expect(screen.queryByRole("button", { name: /Save report details|generate.*packet|Save.*section|preset/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /Save details|generate.*packet|Save.*section|preset/i })).not.toBeInTheDocument();
       for (const id of ["report-controls", "detail-title", "detail-summary", "detail-status"]) {
         expect(document.getElementById(id)).toBeInTheDocument();
       }

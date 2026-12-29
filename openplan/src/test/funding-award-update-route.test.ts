@@ -100,12 +100,25 @@ vi.mock("@/lib/projects/rtp-posture-writeback", () => ({
 
 import { PATCH as patchFundingAward } from "@/app/api/funding-awards/[awardId]/route";
 
-/** An edit made from the version of the award these tests put on record, unless it names another. */
+/** The award a test last put on record, which is the one its form opened on. */
+let onRecord: Record<string, unknown> = {};
+
+/** What each field of that award shows, keyed as a form sends it. */
+function shown(): Record<string, unknown> {
+  const columns = {
+    title: "title", awardedAmount: "awarded_amount", matchAmount: "match_amount", matchPosture: "match_posture",
+    spendingStatus: "spending_status", currencyCode: "currency_code", obligationDueAt: "obligation_due_at",
+    expenditureDeadlineAt: "expenditure_deadline_at", obligatedOn: "obligated_on", riskFlag: "risk_flag", notes: "notes",
+  };
+  return Object.fromEntries(Object.entries(columns).map(([field, column]) => [field, onRecord[column] ?? null]));
+}
+
+/** An edit made from the award these tests put on record, unless it says it opened on something else. */
 function patchRequest(payload: Record<string, unknown>, headers: Record<string, string> = {}) {
   return new NextRequest(`http://localhost/api/funding-awards/${AWARD_ID}`, {
     method: "PATCH",
     headers: { "content-type": "application/json", ...headers },
-    body: JSON.stringify({ expectedUpdatedAt: VERSION, ...payload }),
+    body: JSON.stringify({ replaces: shown(), ...payload }),
   });
 }
 
@@ -114,7 +127,7 @@ function context() {
 }
 
 function awardRow(overrides: Record<string, unknown> = {}) {
-  return {
+  return (onRecord = {
     id: AWARD_ID,
     workspace_id: WORKSPACE_ID,
     project_id: PROJECT_ID,
@@ -131,7 +144,7 @@ function awardRow(overrides: Record<string, unknown> = {}) {
     reopen_reason: null,
     updated_at: VERSION,
     ...overrides,
-  };
+  });
 }
 
 /** The single patch object handed to `.update()` by whichever branch ran. */
@@ -468,14 +481,14 @@ describe("PATCH /api/funding-awards/[awardId]", () => {
       expect(lastUpdatePatch()).toEqual({ title: "Renamed", notes: "Audit letter filed" });
     });
 
-    it("says to reload when the award closed after it was read", async () => {
+    it("saves nothing when the award closed after it was read", async () => {
       awardUpdateMaybeSingleMock.mockResolvedValue({ data: null, error: null });
       awardMaybeSingleMock
         .mockResolvedValueOnce({ data: awardRow(), error: null })
         .mockResolvedValueOnce({ data: { updated_at: "2026-12-01T10:00:05.000000+00:00" }, error: null });
       const response = await patchFundingAward(patchRequest({ matchAmount: 12_000 }), context());
       expect(response.status).toBe(409);
-      expect((await response.json()).details).toContain("Reload the page");
+      expect((await response.json()).error).toBe("Someone else saved this award at the same moment, so nothing was saved. Try again.");
     });
 
     it.each([100.005, 1_000_000_000_000])("refuses %s, which the database would round or reject", async (awardedAmount) => {
@@ -688,26 +701,80 @@ describe("PATCH /api/funding-awards/[awardId]", () => {
     });
   });
 
-  it.each([
-    ["an older version", { expectedUpdatedAt: "2026-11-30T10:00:00.000000+00:00" }],
-    ["no version", { expectedUpdatedAt: undefined }],
-  ])("refuses an edit made from %s before it touches the award, its claims or its milestone", async (_name, version) => {
-    awardMaybeSingleMock.mockResolvedValue({
-      data: awardRow({ obligation_due_at: "2027-05-10T19:00:00.000Z", obligated_on: "2026-04-10" }),
-      error: null,
+  describe("two people editing one award", () => {
+    const openedOn = { title: "ATP award", awardedAmount: 1_000_000, matchAmount: 10_000, matchPosture: "partial", spendingStatus: "active", currencyCode: null, riskFlag: "none", notes: null };
+    const colleague = (saved: Record<string, unknown>) =>
+      awardMaybeSingleMock.mockResolvedValue({
+        data: awardRow({ match_amount: "10000.00", match_posture: "partial", risk_flag: "none", updated_at: "2026-12-01T11:00:00.000000+00:00", ...saved }),
+        error: null,
+      });
+    const pick = (...fields: Array<keyof typeof openedOn>) => Object.fromEntries(fields.map((field) => [field, openedOn[field]]));
+    const terms = pick("awardedAmount", "matchAmount", "matchPosture", "spendingStatus", "currencyCode");
+
+    it("keeps both when they changed different fields", async () => {
+      colleague({ risk_flag: "critical", awarded_amount: 5 });
+      const response = await patchFundingAward(patchRequest({ notes: "Mine", replaces: pick("notes") }), context());
+      expect(response.status).toBe(200);
+      // Only this person's field is written, and only over the row that was checked.
+      expect(lastUpdatePatch()).toEqual({ notes: "Mine" });
+      expect(awardUpdateEqVersionMock).toHaveBeenCalledWith("updated_at", "2026-12-01T11:00:00.000000+00:00");
     });
-    const response = await patchFundingAward(
-      patchRequest({ obligationDueAt: "2027-05-15T19:00:00.000Z", obligatedOn: "2026-04-20", awardedAmount: 5, ...version }),
-      context()
-    );
-    expect(response.status).toBe(409);
-    expect(await response.json()).toEqual({
-      error: "This award changed after the page loaded, so nothing was saved.",
-      details: "Reload the page and check the award before trying again.",
+
+    it("refuses the same field, names it and shows the saved value", async () => {
+      colleague({ title: "Their name" });
+      const response = await patchFundingAward(patchRequest({ title: "My name", replaces: pick("title") }), context());
+      expect(response.status).toBe(409);
+      expect((await response.json()).error).toBe(
+        "The award name was changed after you opened this form. Saved award name: Their name. Nothing was saved, and what you typed is still here. Copy what you need, then reload the page."
+      );
+      expect(awardUpdateMock).not.toHaveBeenCalled();
     });
-    expect(awardUpdateMock).not.toHaveBeenCalled();
-    expect(invoicesSelectMock).not.toHaveBeenCalled();
-    expect(milestoneUpdates).toEqual([]);
+
+    it.each([
+      ["the match", { match_amount: 20_000 }, { awardedAmount: 1_200_000 }, "The local match was changed after you opened this form. Saved local match: $20,000.00."],
+      ["the amount", { awarded_amount: 900_000 }, { spendingStatus: "delayed" }, "The award amount was changed after you opened this form. Saved award amount: $900,000.00."],
+      ["the status", { spending_status: "delayed" }, { matchAmount: 5 }, "The spending status was changed after you opened this form. Saved spending status: "],
+      ["the currency", { currency_code: "CAD" }, { awardedAmount: 1_200_000 }, "The currency was changed after you opened this form. Saved currency: CAD."],
+      ["an amount in another currency", { awarded_amount: 900_000, currency_code: "CAD" }, { matchPosture: "secured", replaces: { ...terms, currencyCode: "CAD" } }, "Saved award amount: CA$900,000.00."],
+    ])("saves no money term beside a change to %s this person did not see", async (_name, saved, edit, message) => {
+      colleague(saved);
+      const response = await patchFundingAward(patchRequest({ replaces: terms, ...edit }), context());
+      expect(response.status).toBe(409);
+      expect((await response.json()).error).toContain(message);
+      expect(awardUpdateMock).not.toHaveBeenCalled();
+      expect(invoicesSelectMock).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["obligationDueAt", "obligation_due_at", "2027-03-02T07:30:00.000Z", "Saved obligation due date: Mar 1, 2027, 11:30 PM PST."],
+      ["expenditureDeadlineAt", "expenditure_deadline_at", "2028-06-30T00:00:00.000Z", "Saved lapse date: Jun 30, 2028."],
+      ["obligatedOn", "obligated_on", "2026-04-10", "Saved obligated date: Apr 10, 2026."],
+      ["obligatedOn", "obligated_on", null, "Saved obligated date: Not recorded."],
+    ])("shows a colleague's %s as the project page does", async (field, column, saved, message) => {
+      workspaceRowMock.mockReturnValue({ data: { time_zone: "America/Los_Angeles", home_country_code: "US" }, error: null });
+      colleague({ [column]: saved });
+      const response = await patchFundingAward(patchRequest({ [field]: null, replaces: { [field]: "2026-01-05T00:00:00.000Z" }, ...(saved ? {} : { obligatedOn: "2026-04-20" }) }), context());
+      expect(response.status).toBe(409);
+      expect((await response.json()).error).toContain(message);
+    });
+
+    it("saves a money term while a colleague changed only the note", async () => {
+      colleague({ notes: "Theirs" });
+      expect((await patchFundingAward(patchRequest({ awardedAmount: 1_200_000, replaces: terms }), context())).status).toBe(200);
+      expect(lastUpdatePatch()).toEqual({ awarded_amount: 1_200_000 });
+    });
+
+    it.each([
+      ["an older page, which sent a version", { expectedUpdatedAt: VERSION, replaces: undefined }],
+      ["a form that left out the other money terms", { replaces: { awardedAmount: 1_000_000 } }],
+    ])("refuses %s before it touches the award, its claims or its milestone", async (_name, seen) => {
+      const response = await patchFundingAward(patchRequest({ obligatedOn: "2026-04-20", awardedAmount: 5, ...seen }), context());
+      expect(response.status).toBe(409);
+      expect((await response.json()).error).toBe("This form is out of date, so nothing was saved. Copy what you need, then reload the page.");
+      expect(awardUpdateMock).not.toHaveBeenCalled();
+      expect(invoicesSelectMock).not.toHaveBeenCalled();
+      expect(milestoneUpdates).toEqual([]);
+    });
   });
 
   it.each([

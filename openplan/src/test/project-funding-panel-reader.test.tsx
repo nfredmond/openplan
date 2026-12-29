@@ -113,7 +113,7 @@ describe("the project Funding tab for a reader", () => {
 
   it("lets each posture badge wrap inside its own column", () => {
     renderPanel(false);
-    const badges = screen.getAllByText("Reimbursement posture unknown");
+    const badges = screen.getAllByText("Nothing to claim yet");
     // The claims card and the review row.
     expect(badges).toHaveLength(2);
     for (const badge of badges) {

@@ -444,7 +444,7 @@ export function buildRtpFiscalConstraint(
     summaryBlockers.push({
       code: "no_horizon_bands",
       detail:
-        "This plan has no horizon bands, so costs and revenues belong to no period and cannot be compared. Add the periods this plan programs money across.",
+        "This plan has no planning periods, so its costs and revenue cannot be compared. Add its periods first.",
       publicDetail:
         "The agency has not published the periods this plan's money is planned across, so costs and revenue cannot be compared yet.",
     });
@@ -473,7 +473,7 @@ export function buildRtpFiscalConstraint(
   if (unbandedCount > 0) {
     summaryBlockers.push({
       code: "unbanded_constrained_project",
-      detail: `${unbandedCount} constrained ${unbandedCount === 1 ? "project is" : "projects are"} not assigned to a horizon band, so ${unbandedCount === 1 ? "its cost belongs" : "their costs belong"} to no period.`,
+      detail: `${unbandedCount} constrained ${unbandedCount === 1 ? "project is" : "projects are"} not assigned to a planning period, so ${unbandedCount === 1 ? "its cost belongs" : "their costs belong"} to no period.`,
       publicDetail: `${unbandedCount} ${unbandedCount === 1 ? "project in the constrained program is" : "projects in the constrained program are"} not assigned to a funding period, so ${unbandedCount === 1 ? "its cost is" : "their costs are"} not counted.`,
     });
   }
@@ -510,7 +510,7 @@ export function buildRtpFiscalConstraint(
     const years = [...observedBasisYears].sort((a, b) => a - b);
     summaryBlockers.push({
       code: "irreconcilable_base_years",
-      detail: `Amounts are recorded in ${years.length} different base years (${years.join(", ")}) and no inflation rate is set, so they cannot be added together. Record an annual inflation rate, or restate the amounts in one base year.`,
+      detail: `Amounts are recorded in ${years.length} different base years (${years.join(", ")}) and no inflation rate is set, so they cannot be added together. Enter an annual inflation rate in the plan details, or restate the amounts in one base year.`,
       publicDetail: `Amounts are recorded in dollars of ${years.length} different years (${years.join(", ")}) with no inflation rate, so they cannot be added together.`,
     });
   }

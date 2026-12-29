@@ -21,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useInlineFormFocus } from "@/components/projects/use-inline-form-focus";
+import { describeRequestFailure } from "@/lib/http/request-failure";
 import { changedFields, type FieldKind } from "@/lib/api/changed-fields";
 import { reviewWindowProblem } from "@/lib/rtp/review-window";
 import { UTC_TIME_ZONE, dateTimeInputOf, workspaceZoneLabel, typedInstant, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
@@ -31,6 +32,9 @@ export type RtpCycleDetailsEditorProps = {
   initialGeographyLabel: string | null;
   initialHorizonStartYear: number | null;
   initialHorizonEndYear: number | null;
+  initialFinancialBasisYear: number | null;
+  /** A fraction, as stored: 0.035 is 3.5%. */
+  initialAnnualInflationRate: number | null;
   initialAdoptionTargetDate: string | null;
   initialPublicReviewOpenAt: string | null;
   initialPublicReviewCloseAt: string | null;
@@ -55,6 +59,11 @@ function numberToInput(value: number | null): string {
   return typeof value === "number" && Number.isFinite(value) ? String(value) : "";
 }
 
+/** The stored rate as a percent. The column keeps five decimals of the fraction. */
+function rateToPercent(rate: number | null): number | null {
+  return rate === null ? null : Number((rate * 100).toFixed(3));
+}
+
 /** The details as the inputs hold them, keyed as the route names them. */
 function detailsOf(props: RtpCycleDetailsEditorProps, timeZone: string) {
   return {
@@ -62,6 +71,8 @@ function detailsOf(props: RtpCycleDetailsEditorProps, timeZone: string) {
     geographyLabel: props.initialGeographyLabel ?? "",
     horizonStartYear: numberToInput(props.initialHorizonStartYear),
     horizonEndYear: numberToInput(props.initialHorizonEndYear),
+    financialBasisYear: numberToInput(props.initialFinancialBasisYear),
+    annualInflationRate: numberToInput(rateToPercent(props.initialAnnualInflationRate)),
     adoptionTargetDate: toDateInput(props.initialAdoptionTargetDate),
     publicReviewOpenAt: dateTimeInputOf(props.initialPublicReviewOpenAt, timeZone),
     publicReviewCloseAt: dateTimeInputOf(props.initialPublicReviewCloseAt, timeZone),
@@ -80,6 +91,8 @@ function storedDetails(props: RtpCycleDetailsEditorProps): Record<Field, string 
     geographyLabel: props.initialGeographyLabel,
     horizonStartYear: props.initialHorizonStartYear,
     horizonEndYear: props.initialHorizonEndYear,
+    financialBasisYear: props.initialFinancialBasisYear,
+    annualInflationRate: props.initialAnnualInflationRate,
     adoptionTargetDate: props.initialAdoptionTargetDate,
     publicReviewOpenAt: props.initialPublicReviewOpenAt,
     publicReviewCloseAt: props.initialPublicReviewCloseAt,
@@ -91,7 +104,7 @@ function storedDetails(props: RtpCycleDetailsEditorProps): Record<Field, string 
 
 /** Each entry is saved together, because the plan holds both halves of a pair or neither. */
 const SAVED_TOGETHER: Field[][] = [
-  ["title"], ["geographyLabel"], ["horizonStartYear", "horizonEndYear"], ["adoptionTargetDate"],
+  ["title"], ["geographyLabel"], ["horizonStartYear", "horizonEndYear"], ["financialBasisYear"], ["annualInflationRate"], ["adoptionTargetDate"],
   ["publicReviewOpenAt", "publicReviewCloseAt"], ["summary"], ["anchorLatitude", "anchorLongitude"],
 ];
 
@@ -100,6 +113,8 @@ const INPUT_IDS: Record<Field, string> = {
   geographyLabel: "rtp-edit-geography",
   horizonStartYear: "rtp-edit-horizon-start",
   horizonEndYear: "rtp-edit-horizon-end",
+  financialBasisYear: "rtp-edit-basis-year",
+  annualInflationRate: "rtp-edit-inflation-rate",
   adoptionTargetDate: "rtp-edit-adoption",
   publicReviewOpenAt: "rtp-edit-review-open",
   publicReviewCloseAt: "rtp-edit-review-close",
@@ -109,23 +124,30 @@ const INPUT_IDS: Record<Field, string> = {
 };
 
 const FIELD_KINDS: Partial<Record<Field, FieldKind>> = {
-  horizonStartYear: "number", horizonEndYear: "number", anchorLatitude: "number", anchorLongitude: "number",
+  horizonStartYear: "number", horizonEndYear: "number", financialBasisYear: "number", annualInflationRate: "number", anchorLatitude: "number", anchorLongitude: "number",
 };
 
 /** An answer that cannot be saved as typed, and the input it belongs to. */
 type Problem = { field: Field; message: string };
 
+/** Three decimals of a percent is all the plan stores. */
+const RATE_PATTERN = /^\d*\.?\d{0,3}$/;
+
 /** The same limits the route holds, said beside the input they are about. */
 function problemWith(field: Field, text: string, details: Details): Problem | null {
   const partner = (other: Field) => details[other].trim();
   if (field === "title" && !text) return { field, message: "A plan needs a title." };
+  if ((field === "horizonStartYear" || field === "horizonEndYear" || field === "financialBasisYear") && text &&
+    (!Number.isInteger(Number(text)) || Number(text) < 1900 || Number(text) > 2200)) {
+    return { field, message: "Enter a year between 1900 and 2200." };
+  }
+  if (field === "annualInflationRate" && text && !(RATE_PATTERN.test(text) && Number(text) <= 100)) {
+    return { field, message: "Enter a percent from 0 to 100, such as 2.5, with up to three decimals." };
+  }
   if (field === "horizonStartYear" || field === "horizonEndYear") {
     const start = partner("horizonStartYear");
     const end = partner("horizonEndYear");
     if (!text && (start || end)) return { field, message: "Enter both horizon years, or leave both blank." };
-    if (text && (!Number.isInteger(Number(text)) || Number(text) < 1900 || Number(text) > 2200)) {
-      return { field, message: "Enter a year between 1900 and 2200." };
-    }
     if (field === "horizonEndYear" && start && end && Number(end) < Number(start)) {
       return { field, message: "The last year cannot come before the first year." };
     }
@@ -237,7 +259,7 @@ function RtpCycleDetailsForm({
           return refuse({ field, message: caught instanceof Error ? caught.message : "Enter a date and time." });
         }
       } else {
-        changes[field] = !text ? null : FIELD_KINDS[field] === "number" ? Number(text) : text;
+        changes[field] = !text ? null : field === "annualInflationRate" ? Number((Number(text) / 100).toFixed(5)) : FIELD_KINDS[field] === "number" ? Number(text) : text;
       }
     }
     const window = changed.includes("publicReviewOpenAt") ? reviewWindowProblem(details.publicReviewOpenAt, details.publicReviewCloseAt) : null;
@@ -259,7 +281,7 @@ function RtpCycleDetailsForm({
 
       onSaved();
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "The plan details were not saved. Try again.");
+      setError(describeRequestFailure(caught, "save the plan details"));
     } finally {
       setIsSaving(false);
     }
@@ -299,6 +321,23 @@ function RtpCycleDetailsForm({
           </label>
           <Input {...control("horizonEndYear")} type="number" />
           {problemAt("horizonEndYear")}
+        </div>
+      </div>
+
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="space-y-1">
+          <label htmlFor={INPUT_IDS.financialBasisYear} className="text-xs font-medium text-foreground">
+            Base year for costs
+          </label>
+          <Input {...control("financialBasisYear")} type="number" />
+          {problemAt("financialBasisYear")}
+        </div>
+        <div className="space-y-1">
+          <label htmlFor={INPUT_IDS.annualInflationRate} className="text-xs font-medium text-foreground">
+            Annual inflation rate (%)
+          </label>
+          <Input {...control("annualInflationRate")} inputMode="decimal" />
+          {problemAt("annualInflationRate")}
         </div>
       </div>
 

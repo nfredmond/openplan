@@ -243,8 +243,8 @@ export function compareRtpPacketWithPlan(input: {
       } else if (savedNumber(source.engagementReadyCommentCount) !== null) {
         unchecked.add("Ready comments");
       }
-      count("Cycle review targets", "cycleLevelCampaignCount", live.campaignCounts?.wholePlan);
-      count("Chapter review targets", "chapterLevelCampaignCount", live.campaignCounts?.oneChapter);
+      count("Planwide campaigns", "cycleLevelCampaignCount", live.campaignCounts?.wholePlan);
+      count("Chapter campaigns", "chapterLevelCampaignCount", live.campaignCounts?.oneChapter);
     }
     // The old approved count included private and staff items, so it cannot prove a public response changed.
     if (has("cycle_overview", "adoption_readiness")) {

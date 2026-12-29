@@ -18,6 +18,7 @@ import {
   isOnlyExtractionProvenance,
   resolveExtractionCandidate,
 } from "@/lib/rtp/extraction/acceptance";
+import { TARGET_BEFORE_BASELINE_MESSAGE, targetBeforeBaseline } from "@/lib/rtp/performance-measure-years";
 
 /**
  * The performance measures of an RTP cycle: a baseline, a target, and the
@@ -54,9 +55,6 @@ import {
  * capita: -3.2%"), and `parseOptionalAmount` — the money parser — maps negative
  * to null, which is right for a cost and wrong here.
  */
-
-/** Postgres unique-violation. `UNIQUE (rtp_cycle_id, measure_key)`. */
-const UNIQUE_VIOLATION = "23505";
 
 /**
  * `NUMERIC(18, 4)` holds fourteen integer digits. Stated as the largest whole
@@ -155,7 +153,6 @@ const measureYearField = (label: string) =>
 const sortOrderField = () =>
   nullableNumberField({ label: "sortOrder", integer: true, min: -100000, max: 100000, allowNull: false });
 
-const measureKeyField = z.string().trim().min(1).max(120);
 const labelField = z.string().trim().min(1).max(200);
 
 /**
@@ -177,7 +174,6 @@ const fromExtractionCandidateIdSchema = z.string().uuid().optional();
 
 const createMeasureSchema = z
   .object({
-    measureKey: measureKeyField,
     label: labelField,
     unit: nullableTextField(60),
     baselineValue: measureValueField("baselineValue"),
@@ -194,7 +190,6 @@ const createMeasureSchema = z
 const updateMeasureSchema = z
   .object({
     measureId: z.string().uuid(),
-    measureKey: measureKeyField.optional(),
     label: labelField.optional(),
     unit: nullableTextField(60),
     baselineValue: measureValueField("baselineValue"),
@@ -304,17 +299,19 @@ async function resolveWriteContext(
   };
 }
 
+type StoredMeasure = { id: string; baseline_year: number | null; target_year: number | null };
+
 /** The measure, verified to live in THIS cycle and THIS workspace. */
 async function loadMeasureInCycle(
   audit: AuditLogger,
   context: WriteContext,
   measureId: string
 ): Promise<
-  { ok: true; measure: { id: string; measure_key: string } } | { ok: false; response: NextResponse }
+  { ok: true; measure: StoredMeasure } | { ok: false; response: NextResponse }
 > {
   const measureResult = await context.supabase
     .from("rtp_performance_measures")
-    .select("id, measure_key")
+    .select("id, baseline_year, target_year")
     .eq("id", measureId)
     .eq("rtp_cycle_id", context.cycleId)
     .eq("workspace_id", context.workspaceId)
@@ -326,25 +323,12 @@ async function loadMeasureInCycle(
     return { ok: false, response: NextResponse.json(failure.body, { status: failure.status }) };
   }
 
-  const measure = measureResult.data as { id: string; measure_key: string } | null;
+  const measure = measureResult.data as StoredMeasure | null;
   if (!measure) {
     return { ok: false, response: NextResponse.json({ error: "Performance measure not found" }, { status: 404 }) };
   }
 
   return { ok: true, measure };
-}
-
-/** The 409 body, in the planner's words rather than Postgres's. */
-function duplicateMeasureKeyResponse(measureKey: string): NextResponse {
-  return NextResponse.json(
-    {
-      error: `This RTP cycle already has a performance measure with the key "${measureKey}".`,
-      details:
-        "A measure key is how a plan addresses one measure across its baseline, its target and its reporting, " +
-        "so two measures cannot share one. Give this measure a different key, or edit the existing measure instead.",
-    },
-    { status: 409 }
-  );
 }
 
 export async function POST(request: NextRequest, context: RouteContext) {
@@ -374,6 +358,10 @@ export async function POST(request: NextRequest, context: RouteContext) {
       );
     }
 
+    if (targetBeforeBaseline(payload.data)) {
+      return NextResponse.json({ error: TARGET_BEFORE_BASELINE_MESSAGE }, { status: 400 });
+    }
+
     const resolved = await resolveWriteContext(audit, routeParams.data.rtpCycleId);
     if (!resolved.ok) return resolved.response;
     const { supabase, userId, workspaceId, cycleId } = resolved.context;
@@ -391,7 +379,8 @@ export async function POST(request: NextRequest, context: RouteContext) {
     const insertPayload = {
       workspace_id: workspaceId,
       rtp_cycle_id: cycleId,
-      measure_key: payload.data.measureKey,
+      // The table wants a key that is unique within the plan. Nobody types or reads it.
+      measure_key: crypto.randomUUID(),
       label: payload.data.label,
       unit: payload.data.unit ?? null,
       // `?? null` and NOT `|| null`: a baseline of 0 is a measurement.
@@ -415,17 +404,13 @@ export async function POST(request: NextRequest, context: RouteContext) {
       .single();
 
     if (error && isWriteFailure(error)) {
-      if (error.code === UNIQUE_VIOLATION) {
-        audit.warn("duplicate_measure_key", { rtpCycleId: cycleId, measureKey: payload.data.measureKey });
-        return duplicateMeasureKeyResponse(payload.data.measureKey);
-      }
       audit.error("insert_failed", { error: error.message, code: error.code ?? null });
       return NextResponse.json({ error: "Failed to create the performance measure" }, { status: 500 });
     }
 
     if (writeMatchedNoRows({ data, error })) {
       // An absent result does not establish that the INSERT committed.
-      audit.warn("insert_unconfirmed", { rtpCycleId: cycleId, measureKey: payload.data.measureKey });
+      audit.warn("insert_unconfirmed", { rtpCycleId: cycleId, measureKey: insertPayload.measure_key });
       return unconfirmedInsertResponse({ subject: "performance measure" });
     }
 
@@ -439,7 +424,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
     audit.info("created", {
       rtpCycleId: cycleId,
-      measureKey: payload.data.measureKey,
+      measureId: (data as { id?: string } | null)?.id ?? null,
       extractionCandidateId: candidate.candidate?.id ?? null,
       durationMs: Date.now() - startedAt,
     });
@@ -484,11 +469,23 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     const found = await loadMeasureInCycle(audit, writeContext, payload.data.measureId);
     if (!found.ok) return found.response;
 
+    // Compared with the saved year when only one is sent. An edit to neither
+    // passes, so a measure saved in this order can still be corrected.
+    const { baselineYear, targetYear } = payload.data;
+    if (
+      (baselineYear !== undefined || targetYear !== undefined) &&
+      targetBeforeBaseline({
+        baselineYear: baselineYear === undefined ? found.measure.baseline_year : baselineYear,
+        targetYear: targetYear === undefined ? found.measure.target_year : targetYear,
+      })
+    ) {
+      return NextResponse.json({ error: TARGET_BEFORE_BASELINE_MESSAGE }, { status: 400 });
+    }
+
     // `!== undefined` throughout, deliberately. `if (payload.data.baselineValue)`
     // would skip a baseline of 0 and leave the old value in place, which is the
     // same collapse the schema exists to prevent, one layer down.
     const updates: Record<string, unknown> = {};
-    if (payload.data.measureKey !== undefined) updates.measure_key = payload.data.measureKey;
     if (payload.data.label !== undefined) updates.label = payload.data.label;
     if (payload.data.unit !== undefined) updates.unit = payload.data.unit;
     if (payload.data.baselineValue !== undefined) updates.baseline_value = payload.data.baselineValue;
@@ -529,11 +526,6 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       .maybeSingle();
 
     if (error && isWriteFailure(error)) {
-      if (error.code === UNIQUE_VIOLATION) {
-        const attemptedKey = payload.data.measureKey ?? found.measure.measure_key;
-        audit.warn("duplicate_measure_key", { rtpCycleId: writeContext.cycleId, measureKey: attemptedKey });
-        return duplicateMeasureKeyResponse(attemptedKey);
-      }
       audit.error("update_failed", { error: error.message, code: error.code ?? null });
       return NextResponse.json({ error: "Failed to update the performance measure" }, { status: 500 });
     }

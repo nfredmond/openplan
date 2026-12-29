@@ -475,7 +475,18 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
   const reviewNow = planReviewNow(cycle, {
     calendar, now: commentPlaceNow, campaigns: campaignsState === "failed" ? null : engagementCampaigns,
   });
-  const workflow = buildRtpCycleWorkflowSummary({ status: cycle.status, readiness, reviewNow });
+  const workflow = buildRtpCycleWorkflowSummary({
+    status: cycle.status,
+    readiness,
+    reviewNow,
+    done: {
+      projects: projectLinksState === "ok" ? projectLinks.length > 0 : undefined,
+      chapters: chaptersState === "ok"
+        ? chapters.some((chapter) => chapter.status !== "not_started" || Boolean(chapter.content_markdown?.trim()))
+        : undefined,
+      engagement: campaignsState === "ok" ? engagementCampaigns.length > 0 : undefined,
+    },
+  });
   const publicReviewSummary = buildRtpPublicReviewSummary({
     status: cycle.status,
     publicReviewOpenAt: cycle.public_review_open_at,
@@ -719,6 +730,8 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
               initialGeographyLabel={cycle.geography_label}
               initialHorizonStartYear={cycle.horizon_start_year}
               initialHorizonEndYear={cycle.horizon_end_year}
+              initialFinancialBasisYear={cycle.financial_basis_year}
+              initialAnnualInflationRate={toOptionalNumber(cycle.annual_inflation_rate)}
               initialAdoptionTargetDate={cycle.adoption_target_date}
               initialPublicReviewOpenAt={cycle.public_review_open_at}
               initialPublicReviewCloseAt={cycle.public_review_close_at}
@@ -1278,14 +1291,14 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
             <StateBlock
               tone="danger"
               title="Engagement campaigns unavailable"
-              description="The campaigns attached to this cycle could not be loaded, so none are listed here or against the chapters above. This is not a finding that no public review target exists. Creating a second one from this page would duplicate it."
+              description="This plan's campaigns could not be loaded, so none are listed. Reload the page before creating one."
             />
           ) : cycleLevelCampaigns.length === 0 ? (
             <EmptyState
-              title="No whole-cycle campaigns yet"
+              title="No planwide campaigns yet"
               description={
                 canWritePlans
-                  ? "Create one above if you want a planwide comment or review target for this RTP update."
+                  ? "Create one above to collect comments on the whole plan."
                   : undefined
               }
             />

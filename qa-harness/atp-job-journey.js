@@ -362,7 +362,7 @@ async function main() {
       const wantedKey = (job.journeyFields.find((entry) => entry.field === 'application.catalogKey') || {}).equals;
       if (startsOn.value !== wantedKey) throw new Error(`The template picker starts on "${startsOn.text || startsOn.value || 'nothing'}", not the program the opportunity was tracked from (${wantedKey}).`);
       const initialized = page.waitForResponse((r) => r.url().includes(`/api/funding-opportunities/${ids.opportunityId}/application`) && r.request().method() === 'POST', { timeout: 60000 });
-      await clickText(page, 'button', 'Initialize application', { exact: true });
+      await clickText(page, 'button', 'Start application', { exact: true });
       const response = await initialized;
       const seeded = await readJson(response);
       if (response.status() !== 201 || !seeded) throw new Error(`Setting the application up returned ${response.status()}.`);
@@ -405,7 +405,7 @@ async function main() {
           await page.click(`${S} button[aria-expanded]`);
           await sleep(1000);
         }
-        await clickText(page, `${S} button`, 'Finalize edited text', { exact: true });
+        await clickText(page, `${S} button`, 'Write final text', { exact: true });
         const box = await page.waitForSelector(`${S} textarea[aria-label^="Final text for "]`, { visible: true, timeout: 20000 });
         await typeInto(box, text);
         const entered = await box.evaluate((el) => el.value);

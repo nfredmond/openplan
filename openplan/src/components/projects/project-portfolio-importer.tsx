@@ -25,7 +25,7 @@ import {
 
 type StoredDocument = { id: string; title: string; original_filename?: string | null };
 export type PortfolioImportSummary = {
-  id: string; sourceTitle: string | null; sourceFilename: string | null; sourceHash: string;
+  id: string; sourceTitle: string | null; sourceFilename: string | null;
   sourceFormat?: "csv" | "xls" | "xlsx" | "ods"; sheetCount?: number;
   rowCount: number; createdCount: number; skippedCount: number; conflictedCount: number;
   invalidCount: number; previouslyCreatedCount: number; importedAt: string;
@@ -497,11 +497,11 @@ export function ProjectPortfolioImporter({
               return (
                 <article key={entry.id} className="rounded-md border p-3 text-sm">
                   <p className="font-semibold">
-                    {entry.sourceTitle || entry.sourceFilename || `Source ${entry.sourceHash.slice(0, 12)}…`}
+                    {entry.sourceTitle || entry.sourceFilename || "Untitled spreadsheet"}
                   </p>
                   <p className="mt-1 text-xs text-muted-foreground">
                     {stamp(entry.importedAt)} · {(entry.sourceFormat ?? "csv").toUpperCase()} · {sheetCount} sheet
-                    {sheetCount === 1 ? "" : "s"} · {entry.rowCount} rows · {entry.sourceHash.slice(0, 12)}…
+                    {sheetCount === 1 ? "" : "s"} · {entry.rowCount} rows
                   </p>
                   <p className="mt-2 text-xs">
                     Created {entry.createdCount}; skipped {entry.skippedCount}; conflicted {entry.conflictedCount}; invalid {entry.invalidCount}; already created {entry.previouslyCreatedCount}.

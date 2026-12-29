@@ -9,6 +9,8 @@ import { changedLinks } from "@/lib/api/link-changes";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { useRefreshedForm } from "@/components/ui/use-refreshed-form";
+import { describeRequestFailure } from "@/lib/http/request-failure";
 import { PROGRAM_STATUS_OPTIONS, PROGRAM_TYPE_OPTIONS } from "@/lib/programs/catalog";
 import {
   dateTimeInputOf,
@@ -100,6 +102,12 @@ type LinkKind = "plan" | "report" | "engagement_campaign";
 
 type Links = Record<LinkKind, string[]>;
 
+const DETAIL_KINDS = { fiscalYearStart: "number", fiscalYearEnd: "number" } as const;
+
+function linksOf(selected: ProgramDetailControlsProps["selectedLinks"]): Links {
+  return { plan: selected.plans, report: selected.reports, engagement_campaign: selected.engagementCampaigns };
+}
+
 export function ProgramDetailControls({
   program,
   projects,
@@ -118,12 +126,17 @@ export function ProgramDetailControls({
   const zoneLabel = workspaceZoneLabel(calendar);
   const [details, setDetails] = useState(() => detailsOf(program, timeZone));
   const [savedDetails, setSavedDetails] = useState(details);
-  const [links, setLinks] = useState<Links>({
-    plan: selectedLinks.plans,
-    report: selectedLinks.reports,
-    engagement_campaign: selectedLinks.engagementCampaigns,
+  useRefreshedForm({
+    stored: detailsOf(program, timeZone), form: details, opened: savedDetails, kinds: DETAIL_KINDS,
+    apply: (form, opened) => { setDetails(form); setSavedDetails(opened); },
   });
+  const [links, setLinks] = useState(() => linksOf(selectedLinks));
   const [savedLinks, setSavedLinks] = useState(links);
+  useRefreshedForm({
+    // Links that could not be read are not the same as no links.
+    stored: linksUnreadable ? savedLinks : linksOf(selectedLinks), form: links, opened: savedLinks,
+    apply: (form, opened) => { setLinks(form); setSavedLinks(opened); },
+  });
   const [isSaving, setIsSaving] = useState(false);
   const [isRefreshing, startRefresh] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -153,7 +166,8 @@ export function ProgramDetailControls({
       // Only what was changed here is sent. Anything another person saved since
       // this page loaded stays, and so does a date's stored time to the second.
       const changes: Record<string, unknown> = changedLinks(savedLinks, links);
-      for (const [field, value] of Object.entries(changedFields(savedDetails, details, { fiscalYearStart: "number", fiscalYearEnd: "number" }))) {
+      const changedDetails = changedFields(savedDetails, details, DETAIL_KINDS);
+      for (const [field, value] of Object.entries(changedDetails)) {
         changes[field] = storedValue(field as keyof Details, value, timeZone);
       }
       if (Object.keys(changes).length === 0) {
@@ -167,17 +181,17 @@ export function ProgramDetailControls({
         body: JSON.stringify(changes),
       });
 
-      const payload = (await response.json()) as { error?: string };
+      const payload = (await response.json().catch(() => ({}))) as { error?: string };
       if (!response.ok) {
-        throw new Error(payload.error || "Failed to update program");
+        throw new Error(payload.error || "The program was not saved. Try again.");
       }
 
-      setSavedDetails(details);
+      setSavedDetails((current) => ({ ...current, ...changedDetails }));
       setSavedLinks(links);
       setMessage("Saved.");
       startRefresh(() => router.refresh());
     } catch (submitError) {
-      setError(submitError instanceof Error ? submitError.message : "Failed to update program");
+      setError(describeRequestFailure(submitError, "save the program"));
     } finally {
       setIsSaving(false);
     }
@@ -359,7 +373,7 @@ export function ProgramDetailControls({
               rows={4}
               value={details.summary}
               onChange={(event) => setDetail("summary", event.target.value)}
-              placeholder="Capture the package intent, cycle posture, and missing evidence plainly."
+              placeholder="What this program is for and what it still needs"
             />
           </div>
 

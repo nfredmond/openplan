@@ -304,7 +304,6 @@ describe("ProjectsPage", () => {
       data: [
         {
           id: "import-1",
-          source_sha256: "a".repeat(64),
           row_count: 4,
           created_count: 2,
           skipped_count: 1,

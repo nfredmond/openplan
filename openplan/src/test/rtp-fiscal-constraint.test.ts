@@ -806,7 +806,7 @@ describe("the public wording of what is missing", () => {
     expect(rtpFinancialElementIsUnpublished(empty)).toBe(true);
     expect(describeRtpFiscalConstraint(empty, { audience: "public" })).toBe(RTP_FINANCIAL_ELEMENT_UNPUBLISHED);
     // Staff still read what to do about it.
-    expect(describeRtpFiscalConstraint(empty)).toMatch(/Add the periods this plan programs money across/);
+    expect(describeRtpFiscalConstraint(empty)).toMatch(/no planning periods.*Add its periods first/);
   });
 
   it("does not call a plan with periods or revenue unpublished", () => {

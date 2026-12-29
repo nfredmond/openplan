@@ -33,6 +33,12 @@ afterEach(() => {
 });
 
 describe("a money box as typed", () => {
+  it("gives a saved amount back with its cents, and a whole amount without them", () => {
+    render(<ProjectFundingProfileEditor projectId="p1" initialFundingNeedAmount={2500000} initialLocalMatchNeedAmount={50000.5} />);
+    expect(screen.getByLabelText("Funding need")).toHaveValue("2500000");
+    expect(screen.getByLabelText("Local match need")).toHaveValue("50000.50");
+  });
+
   it("keeps an invalid proposal amount on screen and reports only complete edits", () => {
     const update = vi.fn();
     render(<MoneyField label="Prior balance" value={50} onChange={update} />);
@@ -139,7 +145,7 @@ describe("a figure read from an adopted plan", () => {
   });
 
   it("refuses unclear grouping in a measure too", () => {
-    save("performance_measure", { label: "Trips", measureKey: "trips", baselineValue: 100 }, { "Baseline(?! year)": "1,00" });
+    save("performance_measure", { label: "Trips", baselineValue: 100 }, { "Baseline(?! year)": "1,00" });
     expect(transport).not.toHaveBeenCalled();
     expect(screen.getByText("Baseline must be a number.")).toBeInTheDocument();
   });

@@ -44,7 +44,6 @@ export function buildProjectTabs(flags: ProjectTabReadFlags): PageTabDefinition<
         "project-status",
         "project-phase",
         "project-plan-type",
-        "project-plan-type-options",
         "project-reporting",
         "project-packet-release-review",
         "project-governance",

@@ -18,12 +18,10 @@ import {
   PROJECT_DELIVERY_PHASES,
   PROJECT_DELIVERY_PHASE_LABELS,
   PROJECT_NAME_MAX_LENGTH,
-  PROJECT_PLAN_TYPE_MAX_LENGTH,
   PROJECT_STATUSES,
   PROJECT_PLAN_TYPE_OPTIONS,
   PROJECT_SUMMARY_MAX_LENGTH,
   PROJECT_STATUS_LABELS,
-  projectPlanTypeFromText,
   projectPlanTypeLabel,
   type ProjectDeliveryPhase,
   type ProjectStatus,
@@ -108,9 +106,6 @@ type DeleteRefusal = {
 type DeletePreflight = DeleteRefusal & { deletable: boolean };
 
 
-/** The plan type as words for its box, which stays empty when none is stored. */
-const planTypeWords = (stored: string) => (stored.trim() ? projectPlanTypeLabel(stored) : "");
-
 export function ProjectIdentityEditor({
   project,
   canWrite,
@@ -131,7 +126,7 @@ export function ProjectIdentityEditor({
   const [name, setName] = useState(project.name);
   const [summary, setSummary] = useState(project.summary ?? "");
   const [status, setStatus] = useState(project.status);
-  const [planTypeText, setPlanTypeText] = useState(planTypeWords(project.planType));
+  const [planType, setPlanType] = useState(project.planType);
   const [deliveryPhase, setDeliveryPhase] = useState(project.deliveryPhase);
   // The project as it stood when the form opened.
   const [opened, setOpened] = useState(project);
@@ -169,7 +164,7 @@ export function ProjectIdentityEditor({
     setName(project.name);
     setSummary(project.summary ?? "");
     setStatus(project.status);
-    setPlanTypeText(planTypeWords(project.planType));
+    setPlanType(project.planType);
     setDeliveryPhase(project.deliveryPhase);
     setError(null);
     setEditing(false);
@@ -187,7 +182,7 @@ export function ProjectIdentityEditor({
         planType: opened.planType,
         deliveryPhase: opened.deliveryPhase,
       },
-      { name, summary: summary.trim() || null, status, planType: projectPlanTypeFromText(planTypeText, opened.planType), deliveryPhase }
+      { name, summary: summary.trim() || null, status, planType, deliveryPhase }
     );
     if (Object.keys(changes).length === 0) {
       setEditing(false);
@@ -484,20 +479,22 @@ export function ProjectIdentityEditor({
             <label className="text-sm font-medium text-foreground" htmlFor="project-plan-type">
               Plan type
             </label>
-            <Input
+            <select
               id="project-plan-type"
-              value={planTypeText}
-              onChange={(event) => setPlanTypeText(event.target.value)}
-              list="project-plan-type-options"
-              maxLength={PROJECT_PLAN_TYPE_MAX_LENGTH}
-            />
-            {/* Suggestions, not a closed list: the column has no CHECK because
-                the kinds of plan an agency runs vary by agency and country. */}
-            <datalist id="project-plan-type-options">
+              className="h-9 w-full rounded-md border border-border bg-background px-3 text-sm"
+              value={planType}
+              onChange={(event) => setPlanType(event.target.value)}
+            >
+              {/* A type from an import or an older form stays, shown as it reads on the project. */}
+              {PROJECT_PLAN_TYPE_OPTIONS.some((option) => option.value === opened.planType) ? null : (
+                <option value={opened.planType}>{projectPlanTypeLabel(opened.planType)}</option>
+              )}
               {PROJECT_PLAN_TYPE_OPTIONS.map((option) => (
-                <option key={option.value} value={option.label} />
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
               ))}
-            </datalist>
+            </select>
           </div>
 
           <div className="flex flex-wrap items-center gap-3 md:col-span-2">

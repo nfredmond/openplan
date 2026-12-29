@@ -65,6 +65,12 @@ Install the database changes before you deploy, in this order. They add tables a
 - Award conditions list selected PDFs by title and say what is missing.
 - The deadline sheet stacks dates and amounts on phones, and the report preview keeps its download button in view.
 - Cost imports show the result beside the selected project, and project forms explain the jurisdiction and study area choices.
+- Saving a funding call's dates no longer overwrites a date a colleague changed. The form names the date and shows the saved one.
+- Two people can edit different details of one award without losing either change. Amounts, match and status are still checked together.
+- The award review step says what the save would refuse and which entry to fix, in plain words. You can remove an entry you added before saving. Terms leave out a covered invoice that is no longer on the award, and say so.
+- The project funding review says "Nothing to fix" only when every item is ready. Otherwise it says some items were not checked.
+- Plan, program and report settings show a colleague's saved change in fields you have not touched and keep what you typed.
+- Amounts show their cents on program, grant and application screens, and dates read like Dec 1, 2026 in invoice, claim and time entry lists.
 
 **Plans**
 
@@ -72,6 +78,10 @@ Install the database changes before you deploy, in this order. They add tables a
 - Plan packets show the next step once and list unchanged sources in one line.
 - Adding a source from a document offers only documents with page text and answers beside each button.
 - A ledger error takes you to the field that needs correcting.
+- Plan details have an inflation rate and a base year for costs, with no value suggested. With a rate above 0%, a plan is compared only when every amount has a base year, and says what to enter.
+- A performance measure no longer asks for a key, and a target year before the baseline year is refused.
+- Cost lines, planning periods, measures and billing clients confirm the save and keep your keyboard place. Escape closes one of these forms only when nothing you typed would be lost.
+- A draft plan lists only the steps it still needs. Plan exports list blank facts once and keep a heading with what follows it.
 
 **Getting around**
 

@@ -615,11 +615,14 @@ export function buildRtpCycleWorkflowSummary({
   status,
   readiness,
   reviewNow,
+  done = {},
 }: {
   status: string | null | undefined;
   readiness: RtpCycleReadinessSummary;
   /** From `planReviewNow`. The stage alone cannot say whether review is open. */
   reviewNow: RtpPublicReviewSummary;
+  /** What a draft already has. A step is listed only when the caller read its fact and found nothing. */
+  done?: { projects?: boolean; chapters?: boolean; engagement?: boolean };
 }): RtpCycleWorkflowSummary {
   if (status === "public_review") return { ...reviewNow, stageLabel: "Public review active" };
   const stage = (label: string, detail: string, tone: RtpCycleWorkflowSummary["tone"], actionItems: string[]) =>
@@ -633,8 +636,11 @@ export function buildRtpCycleWorkflowSummary({
     return stage("Setup still needed", `${readiness.nextSteps.length} of ${readiness.totalCheckCount} plan details still missing.`,
       readiness.tone, readiness.nextSteps);
   }
-  return stage("Ready to start", "The plan area, years and dates are set.", "success",
-    ["Link projects.", "Start the chapters.", "Set up public engagement."]);
+  return stage("Ready to start", "The plan area, years and dates are set.", "success", [
+    done.projects === false ? "Link projects." : "",
+    done.chapters === false ? "Start the chapters." : "",
+    done.engagement === false ? "Set up public engagement." : "",
+  ].filter(Boolean));
 }
 
 function lowercaseFirst(text: string) {

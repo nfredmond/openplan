@@ -1,4 +1,5 @@
 import { GRANT_PROGRAM_CATALOG } from "@/lib/grants/program-catalog";
+import { SAFETY_SEED_NOTE } from "@/lib/grants/safety-seed-origin";
 import { safetySeedFixture, seedId } from "./fixtures/grants/safety-seed";
 import { buildSafetySeedPreview, SS4A_SECTION_KEYS } from "@/lib/grants/ss4a-safety-seed";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -236,8 +237,8 @@ describe("FundingOpportunityApplicationWorkspace", () => {
     } } }));
     fireEvent.click(await screen.findByRole("button", { name: "Budget and cost estimate" }));
     expect(screen.getByTestId("safety-seed-working-draft")).toHaveTextContent("Safety plan draft (no AI)");
-    expect(screen.getByTestId("safety-seed-working-draft")).toHaveTextContent(provenance.caveat);
-    expect(screen.getByRole("button", { name: "Finalize Safety seed unedited" })).toBeEnabled();
+    expect(screen.getByTestId("safety-seed-working-draft")).toHaveTextContent(SAFETY_SEED_NOTE);
+    expect(screen.getByRole("button", { name: "Save safety draft as final" })).toBeEnabled();
     expect(screen.queryByRole("button", { name: /Draft with AI/i })).toBeNull();
   });
 
@@ -283,7 +284,7 @@ describe("FundingOpportunityApplicationWorkspace", () => {
     });
 
     fireEvent.change(screen.getByLabelText("Application template"), { target: { value: "atp" } });
-    fireEvent.click(screen.getByRole("button", { name: /initialize application/i }));
+    fireEvent.click(screen.getByRole("button", { name: /start application/i }));
 
     await waitFor(() =>
       expect(screen.getByTestId("application-section-project-narrative")).toBeInTheDocument()
@@ -329,7 +330,7 @@ describe("FundingOpportunityApplicationWorkspace", () => {
 
     fetchMock.mockImplementation(async (url: string, init?: RequestInit) =>
       init?.method === "POST" ? jsonResponse(201, { sections: [sectionRow()], attachments: [attachmentRow()] }) : jsonResponse(200, applicationPayload()));
-    fireEvent.click(screen.getByRole("button", { name: /initialize application/i }));
+    fireEvent.click(screen.getByRole("button", { name: /start application/i }));
     await waitFor(() => expect(recordedCalls().find((call) => call.method === "POST")?.body).toEqual({ catalogKey: "atp" }));
   });
 
@@ -390,8 +391,8 @@ describe("FundingOpportunityApplicationWorkspace", () => {
     expect(await screen.findByTestId("application-init")).toBeInTheDocument();
     // Proposals seed from the proposal template — no grant catalog picker.
     expect(screen.queryByLabelText("Application template")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /initialize proposal/i })).toBeInTheDocument();
-    expect(screen.getByText(/never AI-drafted/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /start proposal/i })).toBeInTheDocument();
+    expect(screen.getByText(/AI never drafts the fee/)).toBeInTheDocument();
   });
 
   it("discloses a pending schema instead of presenting an empty application", async () => {
@@ -484,7 +485,7 @@ describe("FundingOpportunityApplicationWorkspace", () => {
       return jsonResponse(200, applicationPayload());
     });
 
-    fireEvent.click(screen.getByRole("button", { name: /finalize ai draft unedited/i }));
+    fireEvent.click(screen.getByRole("button", { name: /save ai draft as final/i }));
 
     const refusal = await screen.findByTestId("finalize-refusal");
     expect(refusal).toHaveTextContent(/cannot be finalized unedited/);
@@ -696,7 +697,7 @@ describe("the edited final text of a section", () => {
   };
   const openSection = async (name = "Project description and scope") =>
     fireEvent.click(await screen.findByRole("button", { name }));
-  const toggleBox = () => fireEvent.click(screen.getByRole("button", { name: "Finalize edited text" }));
+  const toggleBox = () => fireEvent.click(screen.getByRole("button", { name: /^(Write final text|Hide text box)$/ }));
   const box = () => screen.getByLabelText("Final text for Project description and scope") as HTMLTextAreaElement;
   const patchCalls = () => recordedCalls().filter((call) => call.method === "PATCH");
 
@@ -746,6 +747,33 @@ describe("the edited final text of a section", () => {
     await waitFor(() => expect(patchCalls()).toHaveLength(1));
     // No draft id: the text never came from the stored draft.
     expect(patchCalls()[0].body).toEqual({ status: "final", finalMarkdown: "APPROVED.", expectedUpdatedAt: "2026-07-27T00:00:00.000Z" });
+  });
+
+  it("goes to Reopen for review and says so once the edited text is saved as final", async () => {
+    await openWorkspace(applicationPayload());
+    await openSection();
+    toggleBox();
+    expect(box()).toHaveFocus();
+    fireEvent.change(box(), { target: { value: "Our final words." } });
+    fetchMock.mockImplementation(async () =>
+      jsonResponse(200, { section: sectionRow({ status: "final", final_markdown: "Our final words." }) })
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Save as final" }));
+    expect(await screen.findByText("Saved as final.")).toHaveAttribute("role", "status");
+    await waitFor(() => expect(screen.getByRole("button", { name: /Reopen for review/ })).toHaveFocus());
+  });
+
+  it("goes to Reopen for review once a draft is finalized unedited", async () => {
+    await openWorkspace(applicationPayload({ latestDraftsBySectionId: { [SECTION_ID]: draft } }));
+    await openSection();
+    fetchMock.mockImplementation(async () =>
+      jsonResponse(200, { section: sectionRow({ status: "final", final_markdown: "AI" }) })
+    );
+    const finalize = screen.getByRole("button", { name: "Save AI draft as final" });
+    finalize.focus();
+    fireEvent.click(finalize);
+    expect(await screen.findByText("Saved as final.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("button", { name: /Reopen for review/ })).toHaveFocus());
   });
 
   it("uses the stored draft over approved text only when asked, and then names that draft", async () => {
@@ -942,9 +970,9 @@ describe("the edited final text of a section", () => {
     fetchMock.mockImplementation(async () => {
       throw new TypeError("Failed to fetch");
     });
-    fireEvent.click(screen.getByRole("button", { name: /finalize ai draft unedited/i }));
+    fireEvent.click(screen.getByRole("button", { name: /save ai draft as final/i }));
     expect(await screen.findByTestId("finalize-refusal")).toHaveTextContent("The save was not confirmed.");
-    expect(screen.getByRole("button", { name: /finalize ai draft unedited/i })).toBeEnabled();
+    expect(screen.getByRole("button", { name: /save ai draft as final/i })).toBeEnabled();
   });
 
   it("keeps text that changed while a save was on its way", async () => {

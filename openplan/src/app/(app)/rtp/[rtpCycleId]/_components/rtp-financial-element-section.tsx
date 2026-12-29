@@ -11,7 +11,7 @@
  * decides what was read and what failed.
  */
 import Link from "next/link";
-import { Coins, ScrollText, Target } from "lucide-react";
+import { Coins, ScrollText } from "lucide-react";
 import { RtpFinancialLedgerEditor } from "@/components/rtp/rtp-financial-ledger-editor";
 import { RtpHorizonBandEditor } from "@/components/rtp/rtp-horizon-band-editor";
 import { RtpPerformanceMeasureEditor } from "@/components/rtp/rtp-performance-measure-editor";
@@ -123,9 +123,14 @@ export function RtpFinancialElementSection({
             </StatusBadge>
             <span className="text-xs text-muted-foreground">
               {constraint.dollarBasis === "year_of_expenditure"
-                ? "Year-of-expenditure dollars"
+                ? `Year-of-expenditure dollars at ${Number(((constraint.inflationRate ?? 0) * 100).toFixed(3))}% a year`
                 : "Constant dollars: no inflation rate recorded"}
             </span>
+            {canWrite ? (
+              <Link href={`/rtp/${rtpCycleId}`} className="module-inline-action w-fit">
+                {constraint.inflationRate === null ? "Set the inflation rate" : "Change the inflation rate"}
+              </Link>
+            ) : null}
           </div>
           <p className="mt-2 text-sm text-muted-foreground">
             {describeRtpFiscalConstraint(constraint)}
@@ -160,34 +165,20 @@ export function RtpFinancialElementSection({
     )}
   </article>
 
-  <article className="module-section-surface">
-    <div className="module-section-header">
-      <div className="module-section-heading">
-        <h2 className="min-w-0 break-words [overflow-wrap:anywhere] module-section-title">Performance measures</h2>
-        <p className="module-section-description">
-          Baselines and targets, with the source each baseline came from.
-        </p>
-      </div>
-      <span className="flex h-11 w-11 items-center justify-center rounded-[0.6rem] border border-border/70 bg-muted/40 text-muted-foreground">
-        <Target className="h-5 w-5" />
-      </span>
-    </div>
-
-    {measuresReadFailed ? (
-      <StateBlock
-        tone="danger"
-        title="Performance measures unavailable"
-        description="This plan's performance measures could not be loaded, so none are listed. This is not a finding that the plan has none."
-      />
-    ) : (
-      <RtpPerformanceMeasureEditor
-        rtpCycleId={rtpCycleId}
-        measures={measures}
-        canWrite={canWrite}
-        transcriptions={measureTranscriptions}
-      />
-    )}
-  </article>
+  {measuresReadFailed ? (
+    <StateBlock
+      tone="danger"
+      title="Performance measures unavailable"
+      description="This plan's performance measures could not be loaded, so none are listed. This is not a finding that the plan has none."
+    />
+  ) : (
+    <RtpPerformanceMeasureEditor
+      rtpCycleId={rtpCycleId}
+      measures={measures}
+      canWrite={canWrite}
+      transcriptions={measureTranscriptions}
+    />
+  )}
 
     </>
   );

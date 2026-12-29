@@ -35,7 +35,7 @@ describe("times in client components", () => {
           workspaceId="11111111-1111-4111-8111-111111111111"
           historyReadFailed={false}
           recentImports={[{
-            id: "import-1", sourceTitle: "Project list", sourceFilename: "projects.csv", sourceHash: "a".repeat(64),
+            id: "import-1", sourceTitle: "Project list", sourceFilename: "projects.csv",
             rowCount: 3, createdCount: 3, skippedCount: 0, conflictedCount: 0, invalidCount: 0, previouslyCreatedCount: 0,
             importedAt: "2026-12-29T08:21:00.000+00:00",
           }]}
@@ -44,7 +44,8 @@ describe("times in client components", () => {
     );
     expect(renderToString(page).replace(/<!-- -->/g, "")).toMatch(/Dec 29, 2026, 12:21\sAM PST/);
     render(page);
-    expect(screen.getByText(/Dec 29, 2026, 12:21\sAM PST/)).toBeInTheDocument();
+    // Nothing follows the row count: a file checksum is not for a planner to read.
+    expect(screen.getByText(/Dec 29, 2026, 12:21\sAM PST/).textContent).toMatch(/ 3 rows$/);
   });
 
   it("says UTC when no workspace zone is known, and places a day on the workspace's calendar", () => {

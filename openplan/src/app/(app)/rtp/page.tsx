@@ -399,8 +399,14 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
         packetNavigationHref,
         grantsFollowThrough,
         readiness,
-        workflow: buildRtpCycleWorkflowSummary({ status: cycle.status, readiness,
+        workflow: buildRtpCycleWorkflowSummary({
+          status: cycle.status,
+          readiness,
           reviewNow: planReviewNow(cycle, { calendar: verifiedCalendar(calendar), now, campaigns: campaignsFailed ? null : campaigns }),
+          done: {
+            projects: projectRtpLinksResult.error ? undefined : cycleLinks.length > 0,
+            engagement: campaignsFailed ? undefined : campaigns.length > 0,
+          },
         }),
         modelingCountyRunId: defaultModelingCountyRunId,
         comparisonBackedProjectCount: cycleLinks.filter(

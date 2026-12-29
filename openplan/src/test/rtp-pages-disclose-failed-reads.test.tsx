@@ -322,6 +322,46 @@ describe("the publish control is reachable for every state of the project list",
   });
 });
 
+describe("a draft plan's next steps", () => {
+  const READY = { ...CYCLE_ROW, public_review_open_at: "2027-01-01T00:00:00.000Z", public_review_close_at: "2027-02-01T00:00:00.000Z" };
+  const LINK = {
+    id: "link-1", project_id: "project-1", rtp_cycle_id: CYCLE_ROW.id, portfolio_role: "constrained", priority_rationale: null, priority_scores: {},
+    created_at: "2026-04-01T00:00:00.000Z",
+    projects: { id: "project-1", name: "Corridor upgrade", status: "active", delivery_phase: "planning", summary: null, rtp_posture_updated_at: null },
+  };
+  const CHAPTER = { id: "chapter-1", chapter_key: "vision", title: "Vision", section_type: "policy", status: "not_started", sort_order: 0, required: true, guidance: null, summary: null, content_markdown: "Safer streets.", updated_at: CYCLE_ROW.updated_at };
+
+  it("lists each step only while it is still to do, and none that could not be checked", async () => {
+    tableResults.rtp_cycles = { data: READY, error: null };
+    await renderDetail();
+    for (const step of ["Link projects.", "Start the chapters.", "Set up public engagement."]) expect(screen.getByText(step)).toBeInTheDocument();
+    cleanup();
+
+    // A chapter with words in it is started, whatever its status says.
+    tableResults.project_rtp_cycle_links = { data: [LINK], error: null };
+    tableResults.rtp_cycle_chapters = { data: [CHAPTER], error: null };
+    await renderDetail();
+    expect(screen.queryByText("Link projects.")).toBeNull();
+    expect(screen.queryByText("Start the chapters.")).toBeNull();
+    expect(screen.getByText("Set up public engagement.")).toBeInTheDocument();
+    cleanup();
+
+    tableResults.project_rtp_cycle_links = { data: null, error: { message: "permission denied" } };
+    await renderDetail();
+    expect(screen.queryByText("Link projects.")).toBeNull();
+  });
+
+  it("asks on the plan list for projects only when none are linked", async () => {
+    tableResults.rtp_cycles = { data: [READY], error: null };
+    await renderRegistry();
+    expect(screen.getByText(/Link projects\./)).toBeInTheDocument();
+    cleanup();
+    tableResults.project_rtp_cycle_links = { data: [LINK], error: null };
+    await renderRegistry();
+    expect(screen.queryByText(/Link projects\./)).toBeNull();
+  });
+});
+
 describe("the plan's pages show times the way the plan list does", () => {
   const PACKET = {
     id: "report-1", title: "Board packet", report_type: "board_packet", rtp_cycle_id: CYCLE_ROW.id,
@@ -1028,7 +1068,7 @@ describe("the RTP cycle detail page separates a failed read from an absence", ()
         const comments = screen.getByText("Public comments and responses").closest("article");
         expect(comments?.querySelector(".module-section-description")).toBeNull();
         expect(document.body).not.toHaveTextContent(/Needs operator|proofing|workbench|chapter posture|rendered packet artifacts|operator review/i);
-        expect(screen.getByText("No whole-cycle campaigns yet")).toBeInTheDocument();
+        expect(screen.getByText("No planwide campaigns yet")).toBeInTheDocument();
         // (c) for the public-review block: the real counts and the real
         // recommendations still render when nothing failed.
         expect(screen.queryByText(/Do not act on a recommendation to create a campaign or a packet/i)).not.toBeInTheDocument();
