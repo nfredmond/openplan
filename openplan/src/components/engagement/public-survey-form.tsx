@@ -2133,7 +2133,6 @@ export function PublicSurveyForm({
   return (
     <form className="public-form-shell" onSubmit={handleSubmit} {...rootLanguage}>
       <h2 className="public-section-title"><Copy of={portalMessageView(translator, "survey.title")} /></h2>
-      <p className="mb-3 text-xs"><PortalRecoveryCopy translator={translator} message="recovery.surveyLocal"/></p>
       {localProblem ? <div role="alert"><p><PortalRecoveryCopy translator={translator} message="recovery.unreadable"/></p><Button type="button" onClick={() => { const raw=localStorage.getItem(localAnswerKey); if(!raw)return; const url=URL.createObjectURL(new Blob([raw],{type:'application/json'})); const link=document.createElement('a');link.href=url;link.download='unreadable-survey-draft.json';link.click();URL.revokeObjectURL(url); }}><PortalRecoveryCopy translator={translator} message="recovery.download"/></Button><Button type="button" onClick={() => { localStorage.removeItem(localAnswerKey);setLocalProblem(null);setLocalReady(true);requestId.current=null;setAnswers({});setRestoredAnswers({});setFormNonce(nonce=>nonce+1); }}><PortalRecoveryCopy translator={translator} message="recovery.new"/></Button></div> : null}
       {hasUntranslatedCopy ? (
         <p
@@ -2302,20 +2301,21 @@ export function PublicSurveyForm({
         <p className="basis-full text-xs text-muted-foreground">
           <Copy
             of={portalMessageView(translator, "survey.draftDeviceOnly", {
+              save: translator.t("survey.saveForLater"),
               days: formatPortalNumber(SURVEY_DRAFT_RETENTION_DAYS, translator.bcp47),
             })}
           />
         </p>
       </div>
 
-      <div className="mt-5 flex items-center justify-between gap-3">
+      <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-xs text-muted-foreground">
           <Copy of={portalMessageView(translator, "portal.reviewNotice")} />
         </p>
         <Button
           type="submit"
           disabled={isSubmitting || pendingUploads > 0 || previewMode}
-          className="min-w-[13rem] justify-center"
+          className="whitespace-normal h-auto min-h-11 justify-center sm:min-w-[13rem]"
         >
           {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
           <Copy of={isSubmitting ? portalMessageView(translator, "survey.submitting") : portalMessageView(translator, "survey.submit")} />

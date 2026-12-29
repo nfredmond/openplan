@@ -88,7 +88,6 @@ export const EN_PORTAL_MESSAGES = {
   "recovery.saveReceipt": "Save receipt",
   "recovery.receipt": "Receipt",
   "recovery.storageUnavailable": "Browser storage is unavailable. You can still send this response, but this computer cannot retain a recovery copy.",
-  "recovery.surveyLocal": "Answers and receipts are saved on this computer when browser storage is available. Use Save for later to retain a server draft. On a shared computer, start a new response after saving your receipt.",
 
   // ---------------------------------------------------------------- language
   "language.pickerLabel": "Language",
@@ -529,7 +528,7 @@ export const EN_PORTAL_MESSAGES = {
   "survey.saveForLater": "Save and finish later",
   "survey.savingDraft": "Saving…",
   "survey.draftDeviceOnly":
-    "Saved answers stay in this browser on this device, and are kept for {days} days. Nobody else can open them.",
+    "“{save}” keeps a draft on this site for {days} days so you can finish in this browser on this device.",
   "survey.draftSaved": "Saved. You can come back to this page on this device until {date}.",
   "survey.draftRestored": "We brought back the answers you saved on {date}.",
   "survey.draftGone": "The answers you saved earlier are no longer available, so this form is starting empty.",
@@ -589,7 +588,6 @@ const ES_PORTAL_MESSAGES: PortalMessageCatalog = {
   "recovery.saveReceipt": "Guardar comprobante",
   "recovery.receipt": "Comprobante",
   "recovery.storageUnavailable": "El almacenamiento del navegador no está disponible. Puede enviar su respuesta, pero esta computadora no puede guardar una copia de recuperación.",
-  "recovery.surveyLocal": "Las respuestas y los comprobantes se guardan en esta computadora cuando el almacenamiento del navegador está disponible. Use Guardar para después para conservar un borrador en el servidor. En una computadora compartida, comience una respuesta nueva después de guardar el comprobante.",
 
   "language.pickerLabel": "Idioma",
   "language.pickerHint": "Elija el idioma de esta página.",
@@ -886,7 +884,7 @@ const ES_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.saveForLater": "Guardar y terminar más tarde",
   "survey.savingDraft": "Guardando…",
   "survey.draftDeviceOnly":
-    "Las respuestas guardadas se quedan en este navegador y en este dispositivo, y se conservan {days} días. Nadie más puede abrirlas.",
+    "«{save}» guarda un borrador en este sitio durante {days} días para que pueda terminar en este navegador y en este dispositivo.",
   "survey.draftSaved": "Guardado. Puede volver a esta página desde este dispositivo hasta el {date}.",
   "survey.draftRestored": "Hemos recuperado las respuestas que guardó el {date}.",
   "survey.draftGone":

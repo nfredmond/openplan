@@ -237,10 +237,18 @@ describe("saving a part-finished survey, from the page a resident is on", () => 
     expect(
       screen.getByRole("button", { name: new RegExp(EN.messages.messages["survey.saveForLater"], "i") })
     ).toBeInTheDocument();
-    // The device limit and the retention are stated up front, because the
-    // credential lives in this browser and nowhere else.
-    expect(screen.getByText(/stay in this browser on this device/i)).toBeInTheDocument();
-    expect(screen.getByText(new RegExp(`${SURVEY_DRAFT_RETENTION_DAYS} days`))).toBeInTheDocument();
+    const note = screen.getByText(new RegExp(`${SURVEY_DRAFT_RETENTION_DAYS} days`));
+    expect(note).toHaveTextContent(EN.messages.messages["survey.saveForLater"]);
+    expect(note).toHaveTextContent(/this browser on this device/i);
+    expect(note).toHaveTextContent(/on this site/i);
+    expect(screen.queryByText(/server draft|nobody else can open/i)).toBeNull();
+  });
+
+  it("stacks the review note and submit button on a phone", async () => {
+    await openSurveyTab();
+    const submit = screen.getByRole("button", { name: EN.messages.messages["survey.submit"] });
+    expect(submit.parentElement).toHaveClass("flex-col", "sm:flex-row");
+    expect(submit.parentElement).toHaveTextContent(EN.messages.messages["portal.reviewNotice"]);
   });
 
   it("posts what has been answered so far and keeps the credential out of the address bar", async () => {
