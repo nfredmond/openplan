@@ -19,13 +19,13 @@ function show(canWrite = true) {
 }
 async function openPage() {
   fireEvent.change(screen.getByLabelText("Source document"), { target: { value: document } });
-  fireEvent.click(screen.getByRole("button", { name: "Load retained versions" }));
-  await waitFor(() => expect(screen.getByLabelText("Retained text version").querySelectorAll("option")).toHaveLength(2));
+  fireEvent.click(screen.getByRole("button", { name: "Find text versions" }));
+  await waitFor(() => expect(screen.getByLabelText("Text version").querySelectorAll("option")).toHaveLength(2));
   // Read at midnight UTC, which is the evening before on the workspace's clock.
   expect(screen.getByRole("option", { name: /^October 17, 2026 at 17:00 \(America\/Los_Angeles\) · 140 pages/ })).toBeInTheDocument();
-  fireEvent.change(screen.getByLabelText("Retained text version"), { target: { value: extraction } });
+  fireEvent.change(screen.getByLabelText("Text version"), { target: { value: extraction } });
   fireEvent.change(screen.getByLabelText("PDF page number"), { target: { value: "112" } });
-  fireEvent.click(screen.getByRole("button", { name: "Open retained page" }));
+  fireEvent.click(screen.getByRole("button", { name: "Open page" }));
   await screen.findByRole("region", { name: "Retained source page" });
 }
 beforeEach(() => {
@@ -42,6 +42,18 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 // Real component and transport bodies, mocked HTTP. Blind: layout, keyboard,
 // actual server authorization/SQL, retained source fidelity and browser custody.
 describe("manual source form", () => {
+  it("leaves unusable documents out and gives a reading failure beside the button", async () => {
+    render(<ManualSourceIntake {...props} documents={[...props.documents, { id: "bad", title: "Queued PDF", unreadableReason: "still queued" }]} />);
+    fireEvent.click(screen.getByText("Manual source entry"));
+    expect(screen.queryByRole("option", {name: "Queued PDF"})).toBeNull();
+    expect(screen.getByText(/Only documents with page text/)).toBeVisible();
+    fireEvent.change(screen.getByLabelText("Source document"), { target: { value: document } });
+    fetchMock.mockResolvedValueOnce(Response.json({ extractions: [], workerConfigured: false, latestJob: {status:"queued"} }));
+    const button = screen.getByRole("button", { name: "Find text versions" });
+    fireEvent.click(button);
+    expect(await screen.findByText(/Page reading is unavailable/)).toBe(button.nextElementSibling);
+  });
+
   it("shows staff labels and keeps extraction codes as option values", () => {
     const { container } = show();
     expect(screen.getByText(/Enter the year only if it appears on this page/)).toBeInTheDocument();
@@ -66,7 +78,7 @@ describe("manual source form", () => {
     show(); await openPage();
     fireEvent.change(screen.getByLabelText("Source record"), { target: { value: "chapter_block" } });
     fireEvent.change(screen.getByLabelText("Verbatim chapter text and source quote"), { target: { value: quote } });
-    fireEvent.click(screen.getByRole("button", { name: "Stage source proposal" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save proposal" }));
     await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
     const posts = fetchMock.mock.calls.filter((call) => call[1]?.method === "POST");
     expect(posts).toHaveLength(1); expect(posts[0][0]).toBe("/api/rtp-cycles/cycle/extraction-candidates");
@@ -78,7 +90,7 @@ describe("manual source form", () => {
     fireEvent.change(screen.getByLabelText("Source record"), { target: { value: "programmed_project" } });
     fireEvent.change(screen.getByLabelText(/Project name as printed/), { target: { value: "Project A" } });
     fireEvent.change(screen.getByLabelText(/Short source quote/), { target: { value: "Project A, cost unknown." } });
-    fireEvent.click(screen.getByRole("button", { name: "Stage source proposal" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save proposal" }));
     await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
     const posts = fetchMock.mock.calls.filter((call) => call[1]?.method === "POST");
     expect(JSON.parse(String(posts[0][1]?.body)).fields.estimatedCost).toBe("");
@@ -90,15 +102,15 @@ describe("manual source form", () => {
     fireEvent.change(screen.getByLabelText("Source record"), { target: { value: "chapter_block" } });
     fireEvent.change(screen.getByLabelText("Verbatim chapter text and source quote"), { target: { value: quote } });
     fetchMock.mockResolvedValue(Response.json({ error: "Synthetic save unavailable" }, { status: 503 }));
-    fireEvent.click(screen.getByRole("button", { name: "Stage source proposal" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save proposal" }));
     await screen.findByText("Synthetic save unavailable");
-    fireEvent.click(screen.getByRole("button", { name: "Stage source proposal" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save proposal" }));
     await waitFor(() => expect(fetchMock.mock.calls.filter((call) => call[1]?.method === "POST")).toHaveLength(2));
     const posts = fetchMock.mock.calls.filter((call) => call[1]?.method === "POST");
     expect(posts[0][1]?.body).toBe(posts[1][1]?.body);
     view.unmount(); show();
     expect(screen.getByLabelText("Verbatim chapter text and source quote")).toHaveValue(quote);
-    expect(screen.getByRole("button", { name: "Stage source proposal" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Save proposal" })).toBeDisabled();
     expect(screen.getByText(/Draft restored in this tab/)).toBeVisible();
   });
   it("MANUAL_UI_VIEWER: disables intake for read-only roles", () => {

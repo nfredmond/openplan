@@ -109,6 +109,7 @@ describe("document reading scope", () => {
     expect(screen.queryByRole("combobox")).toBeNull();
     expect(screen.queryByRole("button", { name: "Read this document" })).toBeNull();
     expect(screen.getByText(/No document in this workspace's library can be transcribed from yet/)).toBeVisible();
+    expect(document.body).not.toHaveTextContent(/OpenPlan will read its pages/);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
