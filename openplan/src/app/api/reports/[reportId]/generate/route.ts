@@ -879,6 +879,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
           cycleLevelCampaignCount,
           chapterLevelCampaignCount,
           engagementPendingCommentCount: engagementCounts.pending,
+          engagementFlaggedCommentCount: engagementCounts.flagged,
           engagementApprovedCommentCount: engagementCounts.approved,
           engagementReadyCommentCount: engagementCounts.ready,
           publicReviewSummary,

@@ -16,6 +16,7 @@ const createClientMock = vi.fn();
 const packetProjectionMock = vi.fn();
 /** Rows only the regional plan comparison reads. */
 let planTables: Db = {};
+let unreadableComments = false;
 vi.mock("@/lib/reports/packet-freshness-loader", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/reports/packet-freshness-loader")>();
   return { ...actual, loadReportPacketFreshness: async (_client: unknown, options: Parameters<typeof actual.loadReportPacketFreshness>[1]) => {
@@ -32,9 +33,9 @@ vi.mock("@/lib/reports/packet-freshness-loader", async (importOriginal) => {
       ...planTables,
     };
     if (db.report_artifacts[0]?.report_id === "report-rtp-1") {
-      Object.assign((db.report_artifacts[0].metadata_json as { sourceContext: object }).sourceContext, chapterPacket(db, rows[0]));
+      Object.assign((db.report_artifacts[0].metadata_json as { sourceContext: object }).sourceContext, chapterPacket(db, rows[0], [], db.engagement_campaigns));
     }
-    const fake = createFakeSupabase(db, artifacts?.error ? { reports: artifacts.error.message } : safety?.error ? { safety_crash_ingests: safety.error.message } : {});
+    const fake = createFakeSupabase(db, artifacts?.error ? { reports: artifacts.error.message } : safety?.error ? { safety_crash_ingests: safety.error.message } : unreadableComments ? { engagement_items: "Comments unavailable" } : {});
     const result = await actual.loadReportPacketFreshness(fake.client, options);
     packetProjectionMock(fake.selects.reports);
     return result;
@@ -229,6 +230,7 @@ describe("ReportsPage", () => {
 
   beforeEach(() => {
     planTables = {};
+    unreadableComments = false;
     vi.clearAllMocks();
     reportCreatorMock.mockReset();
 
@@ -1082,14 +1084,28 @@ describe("ReportsPage", () => {
     expect(screen.getByText(/Evidence chain current/i)).toBeInTheDocument();
   });
 
+  const waiting = "Review 1 waiting public comment before finalizing the packet";
   it.each([
-    ["2026-04-01", "Public review opens", "Link a campaign to this plan"],
-    ["2026-05-15", "Draft plan", "Start public review when you are ready to take comments"],
-    ["2026-06-02", "Public review closed", "Review the packet for release"],
-  ])("uses the current task on %s for the same draft packet without comment sections", async (date, label, task) => {
+    ["2026-04-01", "Public review opens", "Link a campaign to this plan", "setup"],
+    ["2026-05-15", "Draft plan", "Start public review when you are ready to take comments", "setup"],
+    ["2026-06-02", "Public review closed", "Review the packet for release", "setup"],
+    ["2026-05-15", "Draft plan", waiting, "pending"],
+    ["2026-06-02", "Public review closed", waiting, "pending"],
+    ["2026-06-02", "Public review closed", waiting, "flagged"],
+    ["2026-06-02", "Public review closed", waiting, "legacy"],
+    ["2026-06-02", "Public review closed", "Review the packet for release", "cleared"],
+    ["2026-06-02", "Check pending comments", "Check the waiting comments before finalizing the packet", "unreadable"],
+  ])("uses the current task on %s for a draft without comment sections (%s, %s, %s)", async (date, label, task, state) => {
     vi.useFakeTimers({ toFake: ["Date"] });
     try {
       vi.setSystemTime(new Date(date));
+      unreadableComments = state === "unreadable";
+      if (state !== "setup") {
+        planTables = {
+          engagement_campaigns: [{ id: "campaign-1", workspace_id: "workspace-1", rtp_cycle_id: "rtp-1", title: "Review", status: "active", engagement_type: "comment_collection" }],
+          engagement_items: state === "cleared" ? [] : [{ id: "item-1", campaign_id: "campaign-1", status: state === "pending" ? "pending" : "flagged", source_type: "public" }],
+        };
+      }
       const generated = "2026-03-28T20:00:00.000Z";
       const updated = "2026-03-28T19:55:00.000Z";
       reportsOrderMock.mockResolvedValueOnce({ data: [{
@@ -1102,13 +1118,18 @@ describe("ReportsPage", () => {
       reportArtifactsOrderMock.mockResolvedValueOnce({ data: [{ report_id: "report-rtp-1", generated_at: generated, metadata_json: {
         generationWriteback: { schema: "openplan.report-generation-writeback.v1", reportUpdatedAt: generated },
         sourceContext: { reportOrigin: "rtp_cycle_packet", rtpCycleId: "rtp-1", rtpCycleUpdatedAt: updated,
-          publicReviewSummary: { label: "Public review not set up", tone: "warning", detail: "No campaign is linked to this plan.",
-            actionItems: ["Link a campaign to this plan."] } },
+          engagementPendingCommentCount: state === "pending" ? 1 : 0,
+          engagementFlaggedCommentCount: state === "legacy" ? undefined : state === "pending" || state === "setup" ? 0 : 1,
+          publicReviewSummary: state === "setup"
+            ? { label: "Public review not set up", tone: "warning", detail: "No campaign is linked to this plan.", actionItems: ["Link a campaign to this plan."] }
+            : { label: "Public review set up", tone: "info", detail: "The plan has a campaign.", actionItems: state === "legacy" ? [waiting + "."] : [] } },
       } }], error: null });
       await renderPage();
       expect(document.body).toHaveTextContent(label);
-      expect(document.body).toHaveTextContent("Action " + task);
+      expect(screen.getByText(task).closest(".module-record-row")).toHaveTextContent("Next step " + label);
       if (date !== "2026-04-01") expect(document.body).not.toHaveTextContent(/Link a campaign/i);
+      if (task === waiting || unreadableComments) expect(document.body).not.toHaveTextContent(/Review the packet for release|Release review ready|Current \/ ready/);
+      if (state === "cleared") expect(document.body).not.toHaveTextContent(waiting);
     } finally {
       vi.useRealTimers();
     }
@@ -1116,7 +1137,7 @@ describe("ReportsPage", () => {
 
   it("surfaces RTP review-loop posture in the reports registry when a current packet is not yet settled", async () => {
     planTables = {
-      engagement_campaigns: [{ id: "campaign-1", rtp_cycle_id: "rtp-1", title: "Plan review", status: "active", engagement_type: "comment_collection", summary: null, rtp_cycle_chapter_id: null }],
+      engagement_campaigns: [{ id: "campaign-1", workspace_id: "workspace-1", rtp_cycle_id: "rtp-1", title: "Plan review", status: "active", engagement_type: "comment_collection", summary: null, rtp_cycle_chapter_id: null }],
       engagement_items: [{ id: "item-1", campaign_id: "campaign-1", category_id: null, status: "pending", source_type: "public", created_at: "2026-03-28T19:00:00.000Z" }],
     };
     reportsOrderMock.mockResolvedValueOnce({
@@ -1177,7 +1198,8 @@ describe("ReportsPage", () => {
 
     expect(screen.getAllByText("Comments still under review").length).toBeGreaterThan(0);
     expect(screen.getByText(/^Close pending comment review$/i)).toBeInTheDocument();
-    expect(screen.getByText(/1 comment is still waiting for operator review while 2 approved items are already ready for packet handoff\./i)).toBeInTheDocument();
+    expect(screen.getByText(/1 comment awaits staff review\. 0 approved comments are ready for the packet\./i)).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent("2 approved items are already ready");
 
     const reportLink = screen.getAllByText(/Nevada County RTP Packet/i)[0]?.closest("a");
     expect(reportLink).toHaveAttribute("href", "/reports/report-rtp-1#packet-release-review");

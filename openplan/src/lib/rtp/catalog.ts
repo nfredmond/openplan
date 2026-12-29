@@ -668,6 +668,18 @@ function lowercaseFirst(text: string) {
   return text.length > 0 ? `${text.charAt(0).toLowerCase()}${text.slice(1)}` : text;
 }
 
+/** Older packets saved pending counts but recorded flagged comments only in the task. */
+export function hasSavedRtpModeration(sourceContext: unknown): boolean {
+  const source = asRecord(sourceContext);
+  const counts = [source?.engagementPendingCommentCount, source?.engagementFlaggedCommentCount];
+  if (counts.some((n) => typeof n === "number" && Number.isSafeInteger(n) && n > 0)) return true;
+  if (counts.every((n) => n === 0)) return false;
+  const summary = asRecord(source?.publicReviewSummary);
+  if (summary?.label === "Public review active" && summary.tone === "warning") return true;
+  return Array.isArray(summary?.actionItems) && summary.actionItems.some((item) =>
+    typeof item === "string" && /^Review (?:1 waiting public comment|(?:[2-9]|[1-9]\d+) waiting public comments) before finalizing the packet\.$/.test(item));
+}
+
 /** The first action item, for a line that adds its own full stop. */
 function firstActionLabel(summary: RtpPublicReviewSummary, fallback: string) {
   return summary.actionItems[0]?.replace(/\.$/, "") ?? fallback;
@@ -681,6 +693,7 @@ export function buildRtpReleaseReviewSummary(input: {
   packetFreshnessLabel: string;
   publicReviewSummary: RtpPublicReviewSummary | null;
   reviewNow?: RtpPublicReviewSummary | null;
+  savedSource?: unknown;
 }): RtpReleaseReviewSummary {
   const packetWorkStatus = getReportPacketWorkStatus(input.packetFreshnessLabel);
 
@@ -704,6 +717,16 @@ export function buildRtpReleaseReviewSummary(input: {
       // Taken from the work status's own `key`, not from its label, so the two
       // discriminants cannot drift apart the way the label comparisons did.
       state: packetWorkStatus.key === "generate-first" ? "packet-not-generated" : "packet-stale",
+    };
+  }
+
+  if (!input.publicReviewSummary && hasSavedRtpModeration(input.savedSource)) {
+    return {
+      label: "Check pending comments",
+      detail: "Comments were waiting for staff review when the packet was saved. The current count is unavailable.",
+      tone: "warning",
+      nextActionLabel: "Check the waiting comments before finalizing the packet",
+      state: "review-loop-open",
     };
   }
 

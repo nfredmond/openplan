@@ -71,14 +71,19 @@ describe("RtpReportDetail", () => {
     ["draft", "2026-05-15", false, "Start public review when you are ready to take comments"],
     ["draft", "2026-06-02", false, "Review the packet for release"],
     ["draft", "2026-06-02", true, "Review the packet for release"],
-  ] as const)("shows the current %s task on %s with counts read %s", (status, day, counted, task) => {
+    ["draft", "2026-05-15", true, "Review 1 waiting public comment before finalizing the packet", "waiting"],
+    ["draft", "2026-06-02", true, "Review 1 waiting public comment before finalizing the packet", "waiting"],
+    ["draft", "2026-06-02", false, "Check the waiting comments before finalizing the packet", "unreadable"],
+    ["draft", "2026-06-02", true, "Review the packet for release", "cleared"],
+  ] as const)("shows the current %s task on %s with counts read %s (%s)", (status, day, counted, task, moderation?: string) => {
     const plan = { status, public_review_open_at: "2026-05-01T00:00:00Z", public_review_close_at: "2026-06-01T00:00:00Z" };
-    const campaigns = status === "draft" ? [] : [{ status: "draft" }];
+    const campaigns = moderation ? [{ status: "active" }] : status === "draft" ? [] : [{ status: "draft" }];
+    const flagged = moderation === "waiting" ? 1 : 0;
     const reviewNow = planReviewNow(plan, { calendar: null, campaigns, now: new Date(day) });
     const publicReview = !counted ? null : buildRtpPublicReviewSummary({
       status: plan.status, publicReviewOpenAt: plan.public_review_open_at, publicReviewCloseAt: plan.public_review_close_at,
       cycleLevelCampaignCount: campaigns.length, chapterCampaignCount: 0, reviewNow, packets: { examined: true, recordCount: 1, generatedCount: 1 },
-      waitingCommentCount: 0, approvedCommentCount: 0, readyCommentCount: 0,
+      waitingCommentCount: flagged, approvedCommentCount: 0, readyCommentCount: 0,
     });
     render(
       <RtpReportDetail
@@ -90,7 +95,7 @@ describe("RtpReportDetail", () => {
         cycle={{ id: "cycle-1", title: "2027 RTP", status, summary: null, geography_label: null, horizon_start_year: 2027,
           horizon_end_year: 2050, updated_at: "2026-03-28T17:30:00.000Z" }}
         sections={[]}
-        artifacts={[{ id: "artifact-1", artifact_kind: "html", generated_at: "2026-03-28T18:00:00.000Z" }]}
+        artifacts={[{ id: "artifact-1", artifact_kind: "html", generated_at: "2026-03-28T18:00:00.000Z", metadata_json: { sourceContext: { engagementFlaggedCommentCount: moderation ? 1 : 0 } } }]}
         comparisonDigest={null}
         latestHtml={null}
         packetFreshness={CURRENT}
@@ -102,13 +107,13 @@ describe("RtpReportDetail", () => {
           presetDetail: null, fundingSnapshot: null, publicReviewLabel: "Public review not set up", publicReviewDetail: "Link a campaign to this plan.", publicReviewTone: "warning",
         }}
         currentContext={{ enabledSectionKeys: [], cycleUpdatedAt: "2026-03-28T17:30:00.000Z", presetLabel: null, presetStatusLabel: null, presetDetail: null,
-          fundingSnapshot: null, reviewNow, publicReview, campaignCounts: { wholePlan: campaigns.length, oneChapter: 0 }, comments: counted ? { pending: 0, flagged: 0, ready: 0 } : null }}
+          fundingSnapshot: null, reviewNow, publicReview, campaignCounts: { wholePlan: campaigns.length, oneChapter: 0 }, comments: counted ? { pending: 0, flagged, ready: 0 } : null }}
       />
     );
     // The page header and the review card carry the same status.
     if (day === "2026-04-01") expect(reviewNow.label).toMatch(/^Public review opens /);
     if (day === "2026-06-02") expect(document.body).not.toHaveTextContent(/Link a campaign/i);
-    expect(screen.getAllByText(reviewNow.label).length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText(moderation === "unreadable" ? "Check pending comments" : reviewNow.label).length).toBeGreaterThanOrEqual(2);
     expect(document.body.textContent?.match(/Next step: [^.]*\./g)).toEqual(["Next step: " + task + "."]);
     expect(document.body).not.toHaveTextContent(/Comments still under review|Close pending comment review|Public review active|in public review\.|No comments ready/);
   });

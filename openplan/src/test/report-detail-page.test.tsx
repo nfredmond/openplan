@@ -1859,7 +1859,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
         expect(screen.getByText("Review unassessed supporting evidence")).toBeInTheDocument();
         expect(screen.queryByText("Refresh supporting packet before final pursue language")).not.toBeInTheDocument();
         if (state === "gate-failed") {
-          expect(stageGateSelectMock).toHaveBeenCalledWith("id, workspace_id, project_id, gate_id, decision, rationale, decided_at, missing_artifacts", { count: "exact" });
+          expect(stageGateSelectMock).toHaveBeenCalledWith("id, workspace_id, project_id, gate_id, decision, rationale, decided_at, missing_artifacts, run_id, model_run_id, county_run_id", { count: "exact" });
           expect(stageGateEqProjectMock).toHaveBeenCalledWith("project_id", "project-1");
         }
       }
@@ -2341,7 +2341,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
 
     expect(stageGateEqWorkspaceMock).toHaveBeenCalledWith("workspace_id", "workspace-1");
     expect(stageGateEqProjectMock).toHaveBeenCalledWith("project_id", "project-1");
-    expect(stageGateSelectMock).toHaveBeenCalledExactlyOnceWith("id, workspace_id, project_id, gate_id, decision, rationale, decided_at, missing_artifacts", { count: "exact" });
+    expect(stageGateSelectMock).toHaveBeenCalledExactlyOnceWith("id, workspace_id, project_id, gate_id, decision, rationale, decided_at, missing_artifacts, run_id, model_run_id, county_run_id", { count: "exact" });
     expect(stageGateOrderMock).toHaveBeenCalledExactlyOnceWith("decided_at", { ascending: false });
     expect(stageGateIdOrderMock).toHaveBeenCalledExactlyOnceWith("id", { ascending: false });
     expect(stageGateLimitMock).toHaveBeenCalledExactlyOnceWith(200);
@@ -2377,7 +2377,7 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
     ]);
     expect(stageGateSelectMock).toHaveBeenCalledTimes(7);
     expect(stageGateSelectMock.mock.calls).toEqual(Array.from({ length: 7 }, () => [
-      "id, workspace_id, project_id, gate_id, decision, rationale, decided_at, missing_artifacts", { count: "exact" },
+      "id, workspace_id, project_id, gate_id, decision, rationale, decided_at, missing_artifacts, run_id, model_run_id, county_run_id", { count: "exact" },
     ]));
     expect(stageGateEqWorkspaceMock.mock.calls).toEqual(Array.from({ length: 7 }, () => ["workspace_id", "workspace-1"]));
     expect(stageGateEqProjectMock.mock.calls).toEqual(Array.from({ length: 7 }, () => ["project_id", "project-1"]));

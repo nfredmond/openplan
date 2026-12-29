@@ -3841,7 +3841,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
       // the read order: a read that stops at 1,000 rows undercounts the first
       // campaign and drops the second entirely.
       engagementItemsInMock.mockResolvedValueOnce({
-        data: [...comments(FIRST_CAMPAIGN, 1234, "first"), ...comments(SECOND_CAMPAIGN, 3, "second")],
+        data: [...comments(FIRST_CAMPAIGN, 1234, "first"), ...comments(SECOND_CAMPAIGN, 2, "second"), { ...comments(SECOND_CAMPAIGN, 1, "third")[0], status: "flagged" }],
         error: null,
       });
 
@@ -3849,10 +3849,11 @@ describe("POST /api/reports/[reportId]/generate", () => {
 
       expect(response.status).toBe(200);
       const sourceContext = artifactsInsertMock.mock.calls.at(-1)?.[0]?.metadata_json?.sourceContext;
-      // 617 + 2 approved and 617 + 1 pending across the 1,237 comments.
+      // The last campaign contributes one approved, one pending and one flagged comment.
       expect(sourceContext).toMatchObject({
-        engagementApprovedCommentCount: 619,
+        engagementApprovedCommentCount: 618,
         engagementPendingCommentCount: 618,
+        engagementFlaggedCommentCount: 1,
       });
 
       // The projection carries the columns the counts are computed from, the
@@ -4029,7 +4030,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
     // pass of its own — the one falsehood a packet cannot be corrected out of
     // once it has been sent.
     expect(stageGateDecisionsSelectMock).toHaveBeenCalledWith(
-      "id, workspace_id, project_id, gate_id, decision, rationale, decided_at, missing_artifacts",
+      "id, workspace_id, project_id, gate_id, decision, rationale, decided_at, missing_artifacts, run_id, model_run_id, county_run_id",
       { count: "exact" }
     );
     expect(stageGateDecisionsOrderMock).toHaveBeenCalledWith("decided_at", { ascending: false });

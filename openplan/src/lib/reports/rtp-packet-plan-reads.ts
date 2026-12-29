@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { buildPortfolioFundingSnapshot, portfolioReimbursementAsFirstCounted } from "@/lib/projects/funding";
 import { getRtpPacketPresetAlignment, rtpPacketSectionKeys } from "@/lib/reports/catalog";
 import { buildRtpPacketPlanRecord, commentRevision, readPacketRecord, reportFacts, savedSections, type PacketKey, type RtpLivePlan } from "./rtp-packet-plan";
-import { buildRtpCycleReadiness, buildRtpCycleWorkflowSummary, buildRtpPublicReviewSummary, planReviewNow } from "@/lib/rtp/catalog";
+import { buildRtpCycleReadiness, buildRtpCycleWorkflowSummary, buildRtpPublicReviewSummary, hasSavedRtpModeration, planReviewNow } from "@/lib/rtp/catalog";
 import {
   modelingEvidenceMarkup, normalizeRtpLinkedProjects, resolveEnabledSectionKeys,
   type RtpExportCampaign, type RtpExportChapter, type RtpExportLinkedProject, type RtpExportSectionKey,
@@ -79,7 +79,9 @@ export async function loadRtpLivePlans(
       commentTexts.set(target.cycle.id + saved.commentRevision, saved.commentText);
     }
     if (keys) for (const key of resolveEnabledSectionKeys(keys)) wanted.get(target.cycle.id)!.add(key);
-    if (detail) for (const key of ["portfolio_posture", "engagement_posture"] as const) wanted.get(target.cycle.id)!.add(key);
+    if (detail) wanted.get(target.cycle.id)!.add("portfolio_posture");
+    // Check an unresolved moderation task even when the packet did not print comments.
+    if (detail || hasSavedRtpModeration(target.source)) wanted.get(target.cycle.id)!.add("engagement_posture");
     // Only accept a witness from the same cycle. Match the full database timestamp, including microseconds.
     if (saved && target.source?.rtpCycleId === target.cycle.id && !saved.unavailable.includes("chapter_digest")) {
       for (const [id, value] of Object.entries(saved.chapters)) {

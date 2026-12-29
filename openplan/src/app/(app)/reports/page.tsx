@@ -355,13 +355,11 @@ export default async function ReportsPage({
         guidedComparison,
       });
       const reviewNow = packet?.livePlan?.reviewNow;
-      // A saved moderation warning still needs attention until a fresh count clears it.
-      // A saved setup task can expire with the review window.
-      const pendingReview = storedRtpPublicReviewSummary?.label === "Public review active" && storedRtpPublicReviewSummary.tone === "warning";
       const rtpReleaseReviewSummary = storedRtpPublicReviewSummary
         ? buildRtpReleaseReviewSummary({
             packetFreshnessLabel: packetFreshness.label,
-            publicReviewSummary: packet?.livePlan?.publicReview ?? (reviewNow && !pendingReview ? null : storedRtpPublicReviewSummary),
+            publicReviewSummary: packet?.livePlan?.publicReview ?? (reviewNow ? null : storedRtpPublicReviewSummary),
+            savedSource: latestArtifact?.metadata_json?.sourceContext,
             reviewNow,
           })
         : null;
@@ -914,6 +912,7 @@ export default async function ReportsPage({
                 ? { label: "Checked sources match", tone: "neutral" as const, detail: FUNDING_NOT_CHECKED }
                 : report.packetFreshness;
               const releaseReviewSummary = report.rtpReleaseReviewSummary;
+              const reviewInProgress = packetWorkStatus.key === "release-review" && releaseReviewSummary && releaseReviewSummary.state !== "ready";
               const actionLabel = releaseReviewSummary
                 ? releaseReviewSummary.state === "ready"
                   ? "Open release review"
@@ -1055,7 +1054,7 @@ export default async function ReportsPage({
                   {/* Why a packet is or is not current stays on the row: the
                       changed sources and a failed evidence read are the facts
                       that decide whether to rebuild. */}
-                  {report.fundingUnchecked && report.sourceReviewPosture.state === "ready" ? null : (
+                  {(report.fundingUnchecked || reviewInProgress) && report.sourceReviewPosture.state === "ready" ? null : (
                     <p className="flex flex-wrap items-center gap-2">
                       <StatusBadge tone={report.sourceReviewPosture.state === "ready" ? "success" : "warning"}>
                         {report.sourceReviewPosture.label}
@@ -1074,7 +1073,7 @@ export default async function ReportsPage({
                   {report.sourceReviewPosture.state === "ready" ? null : (
                     <p className="text-muted-foreground">{report.sourceReviewPosture.detail}</p>
                   )}
-                  {report.fundingUnchecked ? null : <p className="text-muted-foreground">{packetWorkStatus.label}</p>}
+                  {report.fundingUnchecked || reviewInProgress ? null : <p className="text-muted-foreground">{packetWorkStatus.label}</p>}
                   {report.comparisonSnapshotAggregate?.comparisonSnapshotCount ? (
                     <p className="text-muted-foreground">
                       Grant release review: {report.grantModelingEvidence ? report.grantModelingReadiness?.label ?? "No visible support" : "Saved comparisons attached"}.
