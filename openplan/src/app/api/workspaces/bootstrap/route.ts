@@ -18,6 +18,7 @@ import {
   resolveOwnedWorkspaceLimit,
   type OwnedWorkspaceCreation,
 } from "@/lib/workspaces/owned-workspace-limit";
+import { saveFailedResponse } from "@/lib/http/write-outcome";
 
 const bootstrapSchema = z.object({
   workspaceName: z.string().trim().min(1).max(120),
@@ -154,13 +155,7 @@ export async function POST(request: NextRequest) {
         code: creation.error.code ?? null,
       });
 
-      return NextResponse.json(
-        {
-          error: "Failed to bootstrap workspace",
-          details: creation.error.message ?? "Unknown workspace insert failure",
-        },
-        { status: 500 }
-      );
+      return saveFailedResponse(creation.error, "Failed to bootstrap workspace");
     }
 
     if (!workspace) {

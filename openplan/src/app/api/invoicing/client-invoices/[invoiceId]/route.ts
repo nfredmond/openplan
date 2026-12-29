@@ -578,10 +578,8 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
           ? {
               error: "The line items and totals were saved, but the status change was not",
               details:
-                "The replacement line items and the invoice totals were saved together. The database then matched " +
-                "no rows for the status change. This request passed every check the application makes, so that " +
-                "write was refused below the application, most often by a row-level security policy that grants no " +
-                "permissive write.",
+                "The replacement line items and the invoice totals were saved together, and the status stayed as it was. " +
+                "Your account may not be allowed to make this change. Reload the page before you try again.",
             }
           : noRowsMatchedBody(outcome),
         { status: noRowsMatchedStatus(outcome) }

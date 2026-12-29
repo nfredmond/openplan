@@ -7,6 +7,7 @@ import type { DocumentLibraryEntry, LinkedDocumentLibraryEntry } from "@/lib/doc
 import { formatProjectEstimate, projectEstimateDecimal } from "@/lib/projects/estimated-cost";
 import { uploadKnowledgeBaseFile } from "@/lib/knowledge-base/upload-client";
 import { CODE_DID_NOT_LOAD_NEXT_STEP } from "@/lib/ui/code-did-not-load";
+import { describeRequestFailure } from "@/lib/http/request-failure";
 
 type ProjectCostRecord = {
   id: string;
@@ -108,7 +109,7 @@ export function ProjectEstimatedCostEditor({
       setMessage(estimatedCost ? "Project candidate and estimated cost saved." : "Estimated project cost cleared.");
       router.refresh();
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Could not save the estimate.");
+      setMessage(describeRequestFailure(error, "save the estimate"));
     } finally {
       setSaving(false);
     }

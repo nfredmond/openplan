@@ -767,7 +767,7 @@ describe("PATCH — a line already in the ledger", () => {
 
     expect(patched.status).toBe(500);
     expect(body.error).toBe("The financial assumption was not saved");
-    expect(body.details).toContain("row-level security policy");
+    expect(body.details).toContain("not be allowed to make this change");
   });
 });
 

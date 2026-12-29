@@ -51,6 +51,7 @@ import {
 import { placeOfRecordFromProject, type ProjectPlaceRow } from "@/lib/projects/project-place";
 import { studyAreaBboxesMatch, type StudyAreaBbox } from "@/lib/models/study-area";
 import { shortRunTitle } from "@/lib/whole-words";
+import { saveFailedResponse } from "@/lib/http/write-outcome";
 
 /**
  * This body is a GeoJSON body, and it is sized like one.
@@ -862,10 +863,7 @@ export async function POST(request: NextRequest) {
           details: insertError.details ?? null,
         });
 
-        return NextResponse.json(
-          { error: "Failed to persist run", details: insertError.message },
-          { status: 500 }
-        );
+        return saveFailedResponse(insertError, "Failed to persist run");
       }
 
       const durationMs = Date.now() - startedAt;

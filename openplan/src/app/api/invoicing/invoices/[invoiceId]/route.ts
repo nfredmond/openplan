@@ -11,7 +11,7 @@ import {
   verifyAssistantActionApproval,
 } from "@/lib/assistant/action-approval-server";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
-import { isNoRowsMatchedError, isWriteFailure, noRowsMatchedResponse, writeMatchedNoRows } from "@/lib/http/write-outcome";
+import { isNoRowsMatchedError, isWriteFailure, noRowsMatchedResponse, saveFailureDetails, writeMatchedNoRows } from "@/lib/http/write-outcome";
 import { exactInvoiceAmounts } from "@/lib/grants/award-handoff";
 import { type AwardCeilingReview, checkClaimAgainstAwardCeiling } from "@/lib/invoicing/award-ceiling";
 import { fixedAwardLinkMessage, invoiceAwardLinkIsFixed, isActiveInvoiceStatus, isClaimedInvoiceStatus } from "@/lib/invoicing/invoice-records";
@@ -575,7 +575,10 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       if (error?.code === "23514" && error.hint === "over_award_ceiling") {
         throw new InvoiceUpdateRefusedError("Claims changed while you were saving. Nothing was saved. Try the action again to review the current figures.", 422, "over_award_ceiling");
       }
-      if (error?.code === "23514") throw new InvoiceUpdateRefusedError(error.message, 422);
+      if (error?.code === "23514") {
+        audit.warn("billing_invoice_update_check_refused", { invoiceId: invoice.id, message: error.message });
+        throw new InvoiceUpdateRefusedError(saveFailureDetails(error), 422);
+      }
       if (error?.code === "23505") {
         throw new InvoiceUpdateRefusedError("Another request on that award already uses this number.", 409, "duplicate_invoice_number");
       }

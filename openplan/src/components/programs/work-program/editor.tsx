@@ -16,6 +16,7 @@ import { Field, MoneyField, SelectField } from "./fields";
 import { TechnicalDetails, useSavedTime } from "./display";
 import { WorkProgramSources } from "./sources";
 import { WorkProgramElementEditor } from "./element-editor";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 
 type Props = { programId: string; workspaceId: string; userId: string; agency: string; initial: WorkProgramPreparation; documents: { id: string; title: string }[]; evidenceDocuments?: { id: string; title: string }[]; projects: { id: string; name: string }[]; canWrite: boolean; staff?: { value: string; label: string }[]; contracts?: { value: string; label: string }[] };
 type PendingSave = { expectedRevision: number; requestId: string; draft: WorkProgramDraft };
@@ -60,12 +61,7 @@ export function WorkProgramEditor({ programId, workspaceId, userId, agency, init
     try { sessionStorage.setItem(storageKey, JSON.stringify({ draft, baseRevision, pending: pending.current })); }
     catch { /* Saving to the server remains available when browser storage is full. */ }
   }, [draft, baseRevision, storageKey, ready, canWrite]);
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
+  useLeaveWarning(dirty);
   const update = <K extends keyof WorkProgramDraft>(key: K, value: WorkProgramDraft[K]) => setDraft((current) => ({ ...current, [key]: value }));
   async function refreshSources() {
     const response = await fetch(`/api/programs/${programId}/work-program`, { cache: "no-store" });

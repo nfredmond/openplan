@@ -4,6 +4,7 @@ import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { createClient } from "@/lib/supabase/server";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
+import { saveFailedResponse } from "@/lib/http/write-outcome";
 
 const TIME_ENTRY_SELECT =
   "id, workspace_id, staff_id, engagement_id, deliverable_id, entry_date, hours, notes, billable, work_program_id, labor_category, billed_line_item_id, created_by, created_at, updated_at";
@@ -247,7 +248,7 @@ export async function POST(request: NextRequest) {
         code: error.code ?? null,
         workspaceId: parsed.data.workspaceId,
       });
-      return NextResponse.json({ error: "Failed to create time entry", details: error.message }, { status: 500 });
+      return saveFailedResponse(error, "Failed to create time entry");
     }
 
     audit.info("invoicing_time_entry_created", {

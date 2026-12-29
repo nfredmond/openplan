@@ -9,6 +9,7 @@ import { AssigneePicker } from "@/components/workspaces/assignee-picker";
 import { Input } from "@/components/ui/input";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { formatMoney } from "@/lib/money/format";
+import { describeRequestFailure } from "@/lib/http/request-failure";
 
 type StaffRow = {
   id: string;
@@ -110,7 +111,7 @@ export function StaffAndRatesPanel({
       setStaffOpen(false);
       router.refresh();
     } catch (submitError) {
-      setError(submitError instanceof Error ? submitError.message : "Failed to create staff record");
+      setError(describeRequestFailure(submitError, "save the staff record"));
     } finally {
       setSaving(null);
     }
@@ -143,7 +144,7 @@ export function StaffAndRatesPanel({
       setTableOpen(false);
       router.refresh();
     } catch (submitError) {
-      setError(submitError instanceof Error ? submitError.message : "Failed to create rate table");
+      setError(describeRequestFailure(submitError, "save the rate table"));
     } finally {
       setSaving(null);
     }
@@ -397,7 +398,7 @@ function StaffRowEditor({
       setOpen(false);
       router.refresh();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not save this staff record.");
+      setError(describeRequestFailure(cause, "save the staff record"));
     } finally {
       setBusy(null);
     }
@@ -564,7 +565,7 @@ function RateTableRowEditor({
       setOpen(false);
       router.refresh();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not save this rate table.");
+      setError(describeRequestFailure(cause, "save the rate table"));
     } finally {
       setBusy(false);
     }

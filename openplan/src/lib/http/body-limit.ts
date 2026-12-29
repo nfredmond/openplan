@@ -163,7 +163,7 @@ export type ReadBytesWithLimitResult =
     };
 
 export async function readBytesWithLimit(
-  request: Request,
+  request: Pick<Request, "body" | "arrayBuffer">,
   maxBytes: number,
 ): Promise<ReadBytesWithLimitResult> {
   const buffer = await request.arrayBuffer();
@@ -207,7 +207,7 @@ export async function readBytesWithLimit(
  * so there is nothing to protect against.
  */
 export async function readBytesWithLimitStreaming(
-  request: Request,
+  request: Pick<Request, "body" | "arrayBuffer">,
   maxBytes: number,
 ): Promise<ReadBytesWithLimitResult> {
   const body = request.body;

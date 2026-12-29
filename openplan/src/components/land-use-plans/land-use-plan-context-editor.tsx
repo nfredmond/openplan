@@ -11,6 +11,7 @@ import { acknowledgePlanContextCommand, clearOwnedPlanContextDraft, loadPlanCont
   type PlanContextRecoveryRecord, type StoredPlanContextDraft } from "@/lib/land-use-plans/plan-context-recovery";
 import { PlanAuthorityFields } from "./plan-authority-fields";
 import { PlanStudyAreaFields } from "./plan-study-area-fields";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 
 type Props = PlanContextClientScope & {
   activeVersionId: string; draftRevision: number; workingVersionId: string | null; descriptorId: string; planKindKey: string;
@@ -96,11 +97,7 @@ export function LandUsePlanContextEditor(props: Props) {
     return () => abort.abort();
   }, [actorId, workspaceId, planId, props.draftRevision, busy, current, verifiedRevision, dirty]);
   useEffect(() => { onBlockChange(scopeKey, blocked); }, [onBlockChange, scopeKey, blocked]);
-  useEffect(() => {
-    if (!blocked) return;
-    const leaving = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
-    window.addEventListener("beforeunload", leaving); return () => window.removeEventListener("beforeunload", leaving);
-  }, [blocked]);
+  useLeaveWarning(blocked);
 
   function change(draft: PlanContextDraft) {
     if (active.current || unavailable || !form) return;

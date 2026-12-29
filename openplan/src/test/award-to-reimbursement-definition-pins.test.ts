@@ -254,7 +254,7 @@ describe("the fourth job's other fixed values are the product's", () => {
     expect(migrations).toContain(`ERRCODE = '${RULE.custody.refusals[1].code}'`);
     expect(RULE.custody.refusals.map((pair: Json) => pair.status)).not.toContain(401);
     const patch = code("openplan/src/app/api/invoicing/invoices/[invoiceId]/route.ts");
-    expect(patch).toContain('if (error?.code === "23514") throw new InvoiceUpdateRefusedError(error.message, 422);');
+    expect(patch).toMatch(/if \(error\?\.code === "23514"\) \{[^;]*;\s*throw new InvoiceUpdateRefusedError\(saveFailureDetails\(error\), 422\);/);
     expect(RULE.productRefusals.list[0].statuses).toEqual([422]);
     expect(code("openplan/src/app/api/funding-awards/[awardId]/closeout/route.ts")).toContain('canAccessWorkspaceAction("awards.close", access.membership.role)');
     expect(patch).toContain('{ error: "Owner or admin role required for invoice writes" }, { status: 403 }');

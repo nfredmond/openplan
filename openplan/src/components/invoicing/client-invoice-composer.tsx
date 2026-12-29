@@ -22,6 +22,7 @@ import {
 import { formatMoney } from "@/lib/money/format";
 import { ENGAGEMENT_CURRENCY_DISCLOSURE, formatInvoiceFigure, formatInvoiceMoney } from "@/lib/invoicing/invoice-currency";
 import { invoiceDateOrderProblem } from "@/lib/invoicing/request-dates";
+import { describeReadFailure, describeRequestFailure } from "@/lib/http/request-failure";
 
 export type InvoiceClientOption = { id: string; name: string };
 export type InvoiceEngagementOption = {
@@ -294,7 +295,7 @@ export function ClientInvoiceComposer({
             : "")
       );
     } catch (pullError) {
-      setError(pullError instanceof Error ? pullError.message : "Failed to load unbilled time");
+      setError(describeReadFailure(pullError, "load the unbilled time"));
     } finally {
       setIsPulling(false);
     }
@@ -401,7 +402,7 @@ export function ClientInvoiceComposer({
       setMessage("Client invoice saved as draft.");
       router.refresh();
     } catch (submitError) {
-      setError(submitError instanceof Error ? submitError.message : "Failed to save client invoice");
+      setError(describeRequestFailure(submitError, "save the invoice"));
     } finally {
       setIsSaving(false);
     }

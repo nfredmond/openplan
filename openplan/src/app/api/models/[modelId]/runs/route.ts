@@ -1130,7 +1130,13 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
           const { error: kpiInsertError } = await supabase.from("model_run_kpis").insert(kpiRows);
           if (kpiInsertError) {
-            throw new Error(`Failed to record sketch activity model KPIs: ${kpiInsertError.message}`);
+            audit.error("sketch_abm_kpi_insert_failed", {
+              modelId: access.model.id,
+              modelRunId,
+              message: kpiInsertError.message,
+              code: kpiInsertError.code ?? null,
+            });
+            throw new Error("The results of this run could not be saved. Start the run again.");
           }
 
           // Benchmark fit — screening diagnostic against reference benchmarks
@@ -1340,7 +1346,13 @@ export async function POST(request: NextRequest, context: RouteContext) {
           const iteKpiRows = buildIteTripGenerationKpiRows(modelRunId, result);
           const { error: kpiInsertError } = await supabase.from("model_run_kpis").insert(iteKpiRows);
           if (kpiInsertError) {
-            throw new Error(`Failed to record trip-generation KPIs: ${kpiInsertError.message}`);
+            audit.error("ite_trip_gen_kpi_insert_failed", {
+              modelId: access.model.id,
+              modelRunId,
+              message: kpiInsertError.message,
+              code: kpiInsertError.code ?? null,
+            });
+            throw new Error("The results of this run could not be saved. Start the run again.");
           }
 
           const iteCompletedAt = new Date().toISOString();

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { describeRequestFailure } from "@/lib/http/request-failure";
 
 type TimeEntryRowControlsProps = {
   workspaceId: string;
@@ -84,7 +85,7 @@ export function TimeEntryRowControls({
       setOpen(false);
       router.refresh();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not save this correction.");
+      setError(describeRequestFailure(cause, "save the correction"));
     } finally {
       setBusy(null);
     }
@@ -104,7 +105,7 @@ export function TimeEntryRowControls({
       }
       router.refresh();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not remove this entry.");
+      setError(describeRequestFailure(cause, "remove the time entry"));
     } finally {
       setBusy(null);
     }

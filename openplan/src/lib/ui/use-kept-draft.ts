@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 
 /**
  * Keeps text a person has typed but not saved.
@@ -46,14 +47,5 @@ export function useKeptDraft<T>(key: string, draft: T | null, restore: (kept: un
     }
   }, [key, text]);
 
-  const unsaved = draft !== null;
-  useEffect(() => {
-    if (!unsaved) return;
-    const warn = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
-      event.returnValue = "";
-    };
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [unsaved]);
+  useLeaveWarning(draft !== null);
 }
