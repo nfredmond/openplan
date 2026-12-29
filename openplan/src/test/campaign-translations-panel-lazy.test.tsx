@@ -5,6 +5,9 @@ import type { ComponentProps } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { CampaignTranslationsPanelLazy } from "@/components/engagement/campaign-translations-panel-lazy";
+import { SetupAdvancedGroup } from "@/components/engagement/setup-advanced-group";
+import { buildCampaignTabs } from "@/app/(app)/engagement/[campaignId]/_tabs";
+import { pageTabForAnchor } from "@/lib/ui/page-tabs";
 
 const PANEL = "@/components/engagement/campaign-translations-panel";
 
@@ -77,6 +80,39 @@ describe("CampaignTranslationsPanelLazy", () => {
     openGroup(screen.getByTestId("group"), true);
 
     expect(screen.getByLabelText("Draft")).toHaveValue("Bienvenidos");
+  });
+
+  it("opens its closed group and loads for a link to the panel's own anchor", async () => {
+    // The anchor the Setup tab claims is an id inside the panel, which is not in the page yet.
+    const anchor = "translation-language-choice";
+    const flags = Object.fromEntries(
+      ["categories", "items", "project", "reports", "reportSectionLinks", "rtpCycle", "rtpChapter", "crashCorroboration"].map(
+        (read) => [`${read}Unreadable`, false]
+      )
+    ) as Parameters<typeof buildCampaignTabs>[0];
+    expect(pageTabForAnchor(buildCampaignTabs(flags), anchor)).toBe("setup");
+    expect(readFileSync(path.join(process.cwd(), "src/components/engagement/campaign-translations-panel.tsx"), "utf8")).toContain(
+      `<p id="${anchor}"`
+    );
+
+    window.history.replaceState(null, "", `#${anchor}`);
+    try {
+      render(
+        <SetupAdvancedGroup summary="Translations.">
+          <CampaignTranslationsPanelLazy {...props} />
+        </SetupAdvancedGroup>
+      );
+
+      const group = screen.getByTestId("setup-advanced");
+      expect(group).toHaveAttribute("open");
+      // jsdom does not announce that the group opened; a browser does.
+      fireEvent(group, new Event("toggle"));
+      expect(await screen.findByTestId("translations-panel")).toBeInTheDocument();
+      // The stand-in is gone, so the panel's own element is the only one with the id.
+      expect(document.getElementById(anchor)).toBeNull();
+    } finally {
+      window.history.replaceState(null, "", window.location.pathname);
+    }
   });
 
   it("fetches at once where no closed group holds it", async () => {

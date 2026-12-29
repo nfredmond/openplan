@@ -16,6 +16,10 @@ type PanelProps = ComponentProps<typeof CampaignTranslationsPanel>;
   that group is first opened (or at once where no closed group holds it). Once
   shown it stays mounted, so closing the group or changing tabs keeps what the
   planner typed.
+
+  Until then this stands in under the panel's own anchor, so a link to
+  `#translation-language-choice` still finds something in the closed group,
+  which opens for it and so fetches the panel.
 */
 export function CampaignTranslationsPanelLazy(props: PanelProps) {
   const holder = useRef<HTMLDivElement>(null);
@@ -45,7 +49,7 @@ export function CampaignTranslationsPanelLazy(props: PanelProps) {
   if (Panel) return <Panel {...props} />;
 
   return (
-    <div ref={holder}>
+    <div ref={holder} id="translation-language-choice" className="scroll-mt-24">
       {failed ? (
         <ErrorState
           title="Translations did not load"
