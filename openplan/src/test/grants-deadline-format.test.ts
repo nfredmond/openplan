@@ -29,10 +29,10 @@ describe("formatDeadline", () => {
   it("shows an entered time on the workspace clock with the zone named", () => {
     const fivePmChicago = "2027-03-04T23:00:00.000Z";
     expect(formatDeadline(fivePmChicago, "closes", "America/Chicago")).toBe(
-      "March 4, 2027 at 17:00 (America/Chicago)"
+      "Mar 4, 2027, 5:00 PM CST"
     );
     expect(formatDeadline("2027-03-05T04:30:00+00:00", "opens", "America/Los_Angeles")).toBe(
-      "March 4, 2027 at 20:30 (America/Los_Angeles)"
+      "Mar 4, 2027, 8:30 PM PST"
     );
   });
 
@@ -42,7 +42,7 @@ describe("formatDeadline", () => {
       for (const serverZone of ["Pacific/Kiritimati", "America/Los_Angeles", "UTC"]) {
         process.env.TZ = serverZone;
         expect(formatDeadline("2027-03-04T23:00:00.000Z", "closes", "America/Chicago"), serverZone).toBe(
-          "March 4, 2027 at 17:00 (America/Chicago)"
+          "Mar 4, 2027, 5:00 PM CST"
         );
       }
     } finally {
@@ -52,8 +52,8 @@ describe("formatDeadline", () => {
   });
 
   it("says UTC when the caller has no workspace zone or an unreadable one", () => {
-    expect(formatDeadline("2026-08-31T17:00:00.000Z", "closes")).toBe("August 31, 2026 at 17:00 (UTC)");
-    expect(formatDeadline("2026-08-31T17:00:00.000Z", "closes", "Not/AZone")).toBe("August 31, 2026 at 17:00 (UTC)");
+    expect(formatDeadline("2026-08-31T17:00:00.000Z", "closes")).toBe("Aug 31, 2026, 5:00 PM UTC");
+    expect(formatDeadline("2026-08-31T17:00:00.000Z", "closes", "Not/AZone")).toBe("Aug 31, 2026, 5:00 PM UTC");
   });
 
   it("keeps a date-only sentinel on its own day in every workspace zone", () => {
@@ -68,11 +68,11 @@ describe("formatDeadline", () => {
   it("shows a decision date with its time and zone, and names UTC when that is the clock", () => {
     const sixPmChicago = "2027-01-21T00:00:00.000Z";
     expect(formatDeadline(sixPmChicago, "decision", "America/Chicago")).toBe(
-      "January 20, 2027 at 18:00 (America/Chicago)"
+      "Jan 20, 2027, 6:00 PM CST"
     );
     // Midnight UTC is a real entered time here, never a date-only sentinel.
-    expect(formatDeadline(sixPmChicago, "decision")).toBe("January 21, 2027 at 00:00 (UTC)");
-    expect(formatDeadline("2027-01-20T23:59:59.000Z", "decision")).toBe("January 20, 2027 at 23:59 (UTC)");
+    expect(formatDeadline(sixPmChicago, "decision")).toBe("Jan 21, 2027, 12:00 AM UTC");
+    expect(formatDeadline("2027-01-20T23:59:59.000Z", "decision")).toBe("Jan 20, 2027, 11:59 PM UTC");
     expect(formatDeadline(null, "decision", "America/Chicago")).toBe("Not set");
   });
 

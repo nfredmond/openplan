@@ -677,7 +677,7 @@ export function buildProjectSpineCrosslinkSummary(
       evidence: "Screening and source context only. No validated behavioral forecast or autonomous model decision is implied.",
       nextAction:
         analysisReadiness === "missing"
-          ? "Create the first run in Corridor Analysis (it opens scoped to this project's study area), or attach the model run and scenario comparison this project is allowed to cite."
+          ? "Create the first run in Corridor analysis (it opens scoped to this project's study area), or attach the model run and scenario comparison this project is allowed to cite."
           : analysisReadiness === "attention"
             ? "Bind the recent run to a scenario entry or comparison-backed report before citing the output."
             : "Open the comparison-backed packet and verify caveats before reusing analysis language.",
@@ -691,7 +691,7 @@ export function buildProjectSpineCrosslinkSummary(
         analysisReadiness === "missing"
           ? laneHrefForProject("/explore", input.projectId)
           : laneHrefForProject("/models", input.projectId),
-      actionLabel: analysisReadiness === "missing" ? "Open Corridor Analysis" : "Open models",
+      actionLabel: analysisReadiness === "missing" ? "Open Corridor analysis" : "Open models",
     },
     {
       id: "safety_evidence",

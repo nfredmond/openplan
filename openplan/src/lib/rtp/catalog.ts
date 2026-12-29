@@ -337,8 +337,8 @@ export function formatRtpDate(value: string | null | undefined): string {
 }
 
 /**
- * When public review opens and closes, on the workspace's clock with the zone
- * named once: "May 1, 2026 at 08:00 to June 15, 2026 at 23:59 (America/Denver)".
+ * When public review opens and closes, on the workspace's clock: "May 1, 2026,
+ * 8:00 AM MDT to Jun 15, 2026, 11:59 PM MDT". A note on why both are in UTC is said once.
  * Both ends are instants, so the zone decides which day each one is.
  */
 export function formatRtpReviewWindow(
@@ -352,8 +352,8 @@ export function formatRtpReviewWindow(
   if (!openAt || !closeAt) return "Not set";
   const open = formatTime(openAt, calendar);
   const close = formatTime(closeAt, calendar);
-  const zone = /\s\([^()]*\)$/.exec(close)?.[0];
-  return `${zone && open.endsWith(zone) ? open.slice(0, -zone.length) : open} to ${close}`;
+  const note = /\s\([^()]*\)$/.exec(close)?.[0];
+  return `${note && open.endsWith(note) ? open.slice(0, -note.length) : open} to ${close}`;
 }
 
 export function rtpCycleStatusTone(status: string | null | undefined): "info" | "success" | "warning" | "danger" | "neutral" {

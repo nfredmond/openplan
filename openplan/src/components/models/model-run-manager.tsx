@@ -1499,7 +1499,7 @@ export function ModelRunManager({
                           </p>
                         ) : null}
                         {!failureSummary && (run.error_message || run.source_analysis_run_id) ? (
-                          <p className="module-record-summary">{run.error_message || "Linked to Corridor Analysis."}</p>
+                          <p className="module-record-summary">{run.error_message || "Linked to Corridor analysis."}</p>
                         ) : null}
                         {/*
                           A RUN THAT HAS STOPPED MAKES NO PROMISES ABOUT WHAT
@@ -1543,7 +1543,7 @@ export function ModelRunManager({
                         <div className="mt-3 flex flex-wrap gap-2">
                           <Link href={runLink} className="inline-flex">
                             <Button type="button" variant="outline" size="sm">
-                              Open Corridor Analysis
+                              Open Corridor analysis
                               <ArrowRight className="h-4 w-4" />
                             </Button>
                           </Link>

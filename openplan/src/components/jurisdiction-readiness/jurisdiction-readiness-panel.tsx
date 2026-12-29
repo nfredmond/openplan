@@ -8,6 +8,7 @@ import type {
   JurisdictionReadinessStatus,
 } from "@/lib/jurisdiction-readiness/contracts";
 import type { StatusTone } from "@/lib/ui/status";
+import { formatRecordStamp } from "@/lib/time/workspace-calendar";
 
 const STATUS_TONES: Record<JurisdictionReadinessStatus, StatusTone> = {
   supported: "success",
@@ -22,7 +23,24 @@ type JurisdictionReadinessPanelProps = {
   defaultJobId?: string;
   compact?: boolean;
   unreadableReason?: string;
+  /** What to say when no place is on record, for a reader who can or cannot set one. */
+  noPlaceMessage?: string;
 };
+
+/**
+ * What the page says when nothing has been assessed. The report's own sentences
+ * are part of the saved and hashed files, so they are reworded here only.
+ */
+function plainUnassessed(report: JurisdictionReadinessReport, noPlaceMessage: string) {
+  if (report.status !== "unassessed" || report.sources.length > 0) return null;
+  if (!report.jurisdiction.country) return { reason: noPlaceMessage, limit: null };
+  return {
+    reason: report.jurisdiction.subdivision
+      ? "OpenPlan has not checked its support for this job in this place."
+      : "OpenPlan checks local support by state, and no single state is on record for this place.",
+    limit: "Rules and coverage from other places are not used instead.",
+  };
+}
 
 /** One visible rendering for the same reports returned by the API and evidence bundle. */
 export function JurisdictionReadinessPanel({
@@ -31,6 +49,7 @@ export function JurisdictionReadinessPanel({
   defaultJobId = "project-evidence-handoff",
   compact = false,
   unreadableReason,
+  noPlaceMessage = "This place is not confirmed, so OpenPlan cannot show which local rules it covers.",
 }: JurisdictionReadinessPanelProps) {
   const initialJobId = reports.some((report) => report.job.id === defaultJobId)
     ? defaultJobId
@@ -68,9 +87,12 @@ export function JurisdictionReadinessPanel({
 
   // Compact assessments sit below the project and its named jurisdiction.
   const DetailHeading = compact ? "h4" : "h3";
+  const plain = plainUnassessed(report, noPlaceMessage);
+  const noPlace = plain !== null && plain.limit === null;
+  const limitations = plain?.limit ? [plain.limit] : report.limitations;
   const detail = (
     <>
-      {reports.length > 1 ? (
+      {reports.length > 1 && !noPlace ? (
         <label className="mt-4 block text-sm font-medium text-foreground">
           Planning job
           <select
@@ -87,14 +109,14 @@ export function JurisdictionReadinessPanel({
         </label>
       ) : null}
 
-      <p className="mt-4 text-sm text-foreground">{report.applicability}</p>
-      <p className="mt-2 text-xs text-muted-foreground">{report.job.description}</p>
+      <p className="mt-4 text-sm text-foreground">{plain?.reason ?? report.applicability}</p>
+      {noPlace ? null : <p className="mt-2 text-xs text-muted-foreground">{report.job.description}</p>}
 
-      <div className="mt-4 grid gap-4 lg:grid-cols-2">
+      {noPlace ? null : <div className="mt-4 grid gap-4 lg:grid-cols-2">
         <div>
           <DetailHeading className="min-w-0 break-words [overflow-wrap:anywhere] text-xs font-semibold text-muted-foreground">Limits</DetailHeading>
           <ul className="mt-2 space-y-1.5 text-sm text-muted-foreground">
-            {report.limitations.map((limitation) => (
+            {limitations.map((limitation) => (
               <li key={limitation}>{limitation}</li>
             ))}
           </ul>
@@ -115,7 +137,7 @@ export function JurisdictionReadinessPanel({
             </p>
           )}
         </div>
-      </div>
+      </div>}
 
       {report.authorities.length > 0 ? (
         <div className="mt-4 border-t border-border/70 pt-4">
@@ -137,7 +159,7 @@ export function JurisdictionReadinessPanel({
 
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border/70 pt-4 text-xs text-muted-foreground">
         <div className="min-w-0">
-          <span className="block">Registry {report.registryVersion}</span>
+          <span className="block">Support list reviewed {formatRecordStamp(report.reviewedAt, "UTC")}</span>
         </div>
         {downloadHref ? (
           <a className="inline-flex items-center gap-1.5 font-medium text-foreground hover:underline" href={downloadHref}>
@@ -188,7 +210,7 @@ export function JurisdictionReadinessPanel({
             Local support
           </div>
           <h2 className="min-w-0 break-words [overflow-wrap:anywhere] mt-2 text-base font-semibold text-foreground">Jurisdiction support</h2>
-          <p className="mt-1 text-sm text-muted-foreground">{report.jurisdiction.label}</p>
+          {noPlace ? null : <p className="mt-1 text-sm text-muted-foreground">{report.jurisdiction.label}</p>}
         </div>
         <StatusBadge tone={STATUS_TONES[report.status]}>{report.statusLabel}</StatusBadge>
       </div>

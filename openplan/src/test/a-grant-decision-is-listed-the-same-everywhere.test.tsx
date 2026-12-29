@@ -107,7 +107,7 @@ describe("a grant decision date", () => {
     expect(said).toMatchObject({ myWork: ["Grant decision"], dashboard: ["2026-08-14"], grantsSoon: true, grantsOverdue: false });
     expect(said.reminders).toHaveLength(1);
     expect(said.reminders[0]).toContain("Grant decision, due Aug 14, 2026.");
-    expect(said.grants).toContain("Decision due August 14, 2026 at 23:00");
+    expect(said.grants).toContain("Decision due Aug 14, 2026, 11:00 PM PDT");
     // The application is in, so the closing it met is not named.
     expect(JSON.stringify([said.details, said.railRows, said.reminders, said.emails])).not.toMatch(/clos/i);
   });

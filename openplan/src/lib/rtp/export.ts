@@ -229,7 +229,7 @@ export function normalizeRtpLinkedProjects(
  */
 type RtpExportCalendar = WorkspaceCalendar | null;
 
-/** An instant with its clock and zone named: "May 20, 2027 at 23:59 (America/Los_Angeles)". */
+/** An instant with its clock and zone named: "May 20, 2027, 11:59 PM PDT". */
 function formatRtpExportMoment(value: string | null | undefined, calendar: RtpExportCalendar): string {
   return value ? formatWorkspaceRecordTime(value, calendar) : "Not set";
 }

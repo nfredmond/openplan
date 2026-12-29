@@ -5,6 +5,7 @@ import {
   approvalNeeded,
   formatActionKindLabel,
   loadActivityNames,
+  loadActivityRecords,
   loadAssistantActivityRows,
   recordedApproval,
 } from "@/lib/assistant/activity-summary";
@@ -42,32 +43,40 @@ export async function GET(request: NextRequest) {
     if (calendar.readError) return unavailable();
     const { filters, error: filterError } = activityFilters(Object.fromEntries(search), calendar.timeZone);
     if (!filters) return NextResponse.json({ error: filterError }, { status: 400 });
-    const { data, error } = await loadAssistantActivityRows(supabase, { workspaceId, filters, limit: null });
+    const { data, error } = await loadAssistantActivityRows(supabase, {
+      workspaceId, filters, limit: null, includeRecordNames: true,
+    });
     if (error || !data) return unavailable();
 
     // The table also holds what members save by hand. Say who acted and
     // whether an approval was needed, so a missing one is never implied.
-    const approverName = await loadActivityNames(user.id, workspaceId, data);
+    const [memberName, records] = await Promise.all([
+      loadActivityNames(user.id, workspaceId, data),
+      loadActivityRecords(supabase, workspaceId, data),
+    ]);
+    if (!records.complete) return unavailable();
+    const personLabel = (userId: string | null | undefined) => {
+      const person = memberName(userId);
+      return person.email ?? (person.former ? "Former member" : "Name unavailable");
+    };
     const zone = workspaceZoneLabel(calendar);
     const local = (value: string | null | undefined) => dateTimeInputOf(value, calendar.timeZone).replace("T", " ");
     const lines = [[
-      "Action", "Author", `Started (${zone})`, `Completed (${zone})`, "Outcome", "Approval",
+      "Action", "Record", "Author", `Started (${zone})`, `Completed (${zone})`, "Outcome", "Approval",
       "Approved by", `Approved at (${zone})`, "Started (exact)", "Approver account ID",
     ].map(escapeCsvField).join(",")];
     for (const row of data) {
       const approval = recordedApproval(row);
-      const approver = approval ? approverName(approval.by) : null;
       const author = activityAuthor(row);
       const needed = approvalNeeded(row);
       lines.push([
         formatActionKindLabel(row.action_kind),
-        author === "planner_agent" ? "Planner Agent" : author === "member" ? "Workspace member" : "Not recorded",
+        records.names.get(row.id) ?? "Record name unavailable",
+        author === "planner_agent" ? "Planner Agent" : author === "member" ? personLabel(row.user_id) : "Not recorded",
         local(row.started_at), local(row.completed_at),
         row.outcome === "succeeded" ? "Succeeded" : "Failed",
         needed === null ? "Not recorded" : needed ? "Required" : "Not required",
-        approver
-          ? approver.email ?? (approver.former ? "Former member" : "Name unavailable")
-          : needed === false ? "Not required" : "Not recorded",
+        approval ? personLabel(approval.by) : needed === false ? "Not required" : "Not recorded",
         local(approval?.at), row.started_at, approval?.by,
       ].map(escapeCsvField).join(","));
     }

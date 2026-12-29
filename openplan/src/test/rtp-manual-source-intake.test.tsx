@@ -22,7 +22,7 @@ async function openPage() {
   fireEvent.click(screen.getByRole("button", { name: "Load retained versions" }));
   await waitFor(() => expect(screen.getByLabelText("Retained text version").querySelectorAll("option")).toHaveLength(2));
   // Read at midnight UTC, which is the evening before on the workspace's clock.
-  expect(screen.getByRole("option", { name: /^October 17, 2026 at 17:00 \(America\/Los_Angeles\) · 140 pages/ })).toBeInTheDocument();
+  expect(screen.getByRole("option", { name: /^Oct 17, 2026, 5:00 PM PDT · 140 pages/ })).toBeInTheDocument();
   fireEvent.change(screen.getByLabelText("Retained text version"), { target: { value: extraction } });
   fireEvent.change(screen.getByLabelText("PDF page number"), { target: { value: "112" } });
   fireEvent.click(screen.getByRole("button", { name: "Open retained page" }));

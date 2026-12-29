@@ -141,7 +141,7 @@ describe("handoff editing reconciliation, prepared and unrun",()=>{
     expect(terms.getByText(/^Recorded award ceiling: \$100\.01/)).toBeInTheDocument();
     expect(terms.getByText(/^Uploaded PDF\. Version: Synthetic notice v1\./)).toBeInTheDocument();
     // 03:30 UTC on the 19th is the evening of the 18th in Chicago.
-    expect(screen.getByText("Revision 1, October 18, 2026 at 22:30 (America/Chicago)")).toBeInTheDocument();
+    expect(screen.getByText("Revision 1, Oct 18, 2026, 10:30 PM CDT")).toBeInTheDocument();
     issued.unmount();
     const rescinded=await view("rescinded");
     const after=await current();

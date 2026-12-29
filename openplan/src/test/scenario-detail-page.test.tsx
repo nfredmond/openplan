@@ -484,7 +484,7 @@ describe("ScenarioSetDetailPage", () => {
       await renderPage("comparisons");
       expect.soft(runsSelectMock).toHaveBeenCalledWith(expect.stringMatching(/metrics, corridor_geojson/));
       expect.soft(modelRunsSelectMock).toHaveBeenCalledWith(expect.stringMatching(/result_summary_json, corridor_geojson/));
-      expect(saved()).toHaveTextContent(/Corridor Analysis · Existing conditions run.*Base year 2018/);
+      expect(saved()).toHaveTextContent(/Corridor analysis · Existing conditions run.*Base year 2018/);
       expect(saved()).toHaveTextContent("Protected bike run · No assumptions saved with this analysis run.");
       expect(saved()).not.toHaveTextContent(/another scenario|validation/i);
     });

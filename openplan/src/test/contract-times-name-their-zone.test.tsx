@@ -16,9 +16,9 @@ import { RecordedAt } from "@/components/invoicing/contracts/fields";
 describe("a retained contract timestamp", () => {
   it("reads on the workspace clock with the zone named, and on UTC without one", () => {
     const { rerender } = render(<RecordedAt value="2026-12-25T03:30:00+00:00" timeZone="America/Chicago" />);
-    expect(screen.getByText("December 24, 2026 at 21:30 (America/Chicago)")).toHaveAttribute("datetime", "2026-12-25T03:30:00+00:00");
+    expect(screen.getByText("Dec 24, 2026, 9:30 PM CST")).toHaveAttribute("datetime", "2026-12-25T03:30:00+00:00");
     rerender(<RecordedAt value="2026-12-25T03:30:00+00:00" />);
-    expect(screen.getByText("December 25, 2026 at 03:30 (UTC)")).toBeInTheDocument();
+    expect(screen.getByText("Dec 25, 2026, 3:30 AM UTC")).toBeInTheDocument();
     // A value that cannot be read is shown as stored, not replaced by a guess.
     rerender(<RecordedAt value="not a time" timeZone="America/Chicago" />);
     expect(screen.getByText("not a time")).toBeInTheDocument();

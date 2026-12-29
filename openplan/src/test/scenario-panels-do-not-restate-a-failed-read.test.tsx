@@ -232,7 +232,7 @@ describe("the scenario entry registry, rendered for real, never restates a faile
     setTable("scenario_entries", { data: attachedPair(column), error: null });
     setTable(table, { data: null, error: { message: `permission denied for table ${table}` } });
     await renderDetailPage("alternatives");
-    expect(screen.queryByText(/do not both have Corridor Analysis scores|No comparison|0 of 1 alternative/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/do not both have Corridor analysis scores|No comparison|0 of 1 alternative/)).not.toBeInTheDocument();
     expect(screen.queryByText(/No run attached|Run Not attached|run: Missing/, { selector: "p, span" })).not.toBeInTheDocument();
     expect(screen.getAllByText("The attached runs could not be read. Reload to try again.")).toHaveLength(2);
     expect(screen.getByText("Some attached runs could not be read, so readiness is unknown.")).toBeInTheDocument();
@@ -264,7 +264,7 @@ describe("the scenario entry registry, rendered for real, never restates a faile
     // Launched outside this set: the other tab offers nothing, so neither does this one.
     setTable("model_runs", { data: [modelRun("a", null), modelRun("b", null)], error: null });
     await renderDetailPage("alternatives");
-    expect(screen.getAllByText(/These runs do not both have Corridor Analysis scores to compare\.$/)).toHaveLength(3);
+    expect(screen.getAllByText(/These runs do not both have Corridor analysis scores to compare\.$/)).toHaveLength(3);
     expect(screen.getByText("0 of 1 alternative can be compared.")).toBeInTheDocument();
   });
 
@@ -275,7 +275,7 @@ describe("the scenario entry registry, rendered for real, never restates a faile
     })), error: null });
     setTable("models", { data: [{ id: "m", title: "Model", config_json: { guidedProjectComparison: {} } }], error: null });
     await renderDetailPage("alternatives");
-    expect(screen.getAllByText(/do not both have Corridor Analysis scores to compare\. Use the four-run comparison under Comparisons and reports\.$/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/do not both have Corridor analysis scores to compare\. Use the four-run comparison under Comparisons and reports\.$/).length).toBeGreaterThan(0);
   });
 
   it("lists named assumptions on the entry card and counts the rest without printing them", async () => {
@@ -335,7 +335,7 @@ describe("the scenario entry registry, rendered for real, never restates a faile
     expect(screen.getByText(summary)).not.toHaveClass("line-clamp-3");
     expect(screen.getByText("Recorded (4)").parentElement?.textContent).toBe(assumptions);
     // Opening the evidence is not a write.
-    expect(screen.queryAllByRole("button").map((button) => button.textContent?.trim())).toEqual(["Open Corridor Analysis"]);
+    expect(screen.queryAllByRole("button").map((button) => button.textContent?.trim())).toEqual(["Open Corridor analysis"]);
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Edit scenario set" })).not.toBeInTheDocument();
     cleanup();

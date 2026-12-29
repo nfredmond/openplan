@@ -744,7 +744,7 @@ describe("EngagementCampaignDetailPage", () => {
     await renderPage({ tab: "record" });
     for (const label of [/^Last activity /, /^Updated .*Generated /, /^Updated (?!.*Generated)/]) {
       const stamps = screen.getAllByText(label);
-      for (const stamp of stamps) expect(stamp).toHaveTextContent(/at \d\d:\d\d \(Asia\/Tokyo\)/);
+      for (const stamp of stamps) expect(stamp).toHaveTextContent(/, \d{1,2}:\d\d [AP]M GMT\+9/);
     }
     expect(screen.queryByText(/\d UTC\b/)).toBeNull();
   });
@@ -2400,8 +2400,8 @@ describe("EngagementCampaignDetailPage", () => {
 
     it("names a past participation end date in the workspace's own calendar", async () => {
       for (const [timeZone, named] of [
-        ["America/Los_Angeles", "October 10, 2026 at 19:30 (America/Los_Angeles)"],
-        ["Pacific/Auckland", "October 11, 2026 at 15:30 (Pacific/Auckland)"],
+        ["America/Los_Angeles", "Oct 10, 2026, 7:30 PM PDT"],
+        ["Pacific/Auckland", "Oct 11, 2026, 3:30 PM GMT+13"],
       ] as const) {
         campaignMaybeSingleMock.mockResolvedValueOnce({
           data: campaignRow({

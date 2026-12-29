@@ -58,7 +58,7 @@ describe("FundingOpportunityNarrativeDraftPanel grounding", () => {
     expect(screen.getByTestId("narrative-grounding-line")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Copy markdown" })).toBeInTheDocument();
     // The draft's time was printed on the browser's clock with no zone (walk defect 263's shape).
-    expect(screen.getByText("AI draft · claude-opus-4-8 · July 16, 2026 at 19:00 (America/Chicago)")).toBeInTheDocument();
+    expect(screen.getByText("AI draft · claude-opus-4-8 · Jul 16, 2026, 7:00 PM CDT")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /draft/i })).toBeNull();
     rerender(<FundingOpportunityNarrativeDraftPanel calendar={CHICAGO} canGenerate opportunityId={OPPORTUNITY_ID} initialDraft={draftRow()} />);
     expect(screen.getByRole("button", { name: "Regenerate draft" })).toBeInTheDocument();

@@ -74,15 +74,15 @@ describe("the awarded opportunities list speaks plainly", () => {
   // The stamp once read "12/24/2026, 2:53:53 PM" on the server's own clock, with no zone.
   it("writes the update time on the workspace clock and names the zone", () => {
     renderSection(null);
-    expect(screen.getByText("Updated December 1, 2026 at 12:00 (America/Chicago)")).toBeInTheDocument();
+    expect(screen.getByText("Updated Dec 1, 2026, 12:00 PM CST")).toBeInTheDocument();
   });
 
   it("says when the workspace has no time zone, or its calendar could not be read", () => {
     const unset = renderSection(null, { timeZone: "UTC", source: "utc_fallback" });
-    expect(screen.getByText("Updated December 1, 2026 at 18:00 (UTC, no workspace time zone set)")).toBeInTheDocument();
+    expect(screen.getByText("Updated Dec 1, 2026, 6:00 PM UTC (no workspace time zone set)")).toBeInTheDocument();
     unset.unmount();
     renderSection(null, null);
-    expect(screen.getByText("Updated December 1, 2026 at 18:00 (UTC, workspace calendar unavailable)")).toBeInTheDocument();
+    expect(screen.getByText("Updated Dec 1, 2026, 6:00 PM UTC (workspace calendar unavailable)")).toBeInTheDocument();
   });
 
   // The save needs programs.write, so a role without it is told so in the form's place.

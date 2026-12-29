@@ -49,9 +49,9 @@ describe("discoverable retained award transition reader", () => {
     showHistory();
     await screen.findByText("Reopened (reopen)");
     const rows = within(section()).getAllByRole("listitem");
-    expect(rows[0]).toHaveTextContent("October 20, 2026 at 00:01 (Pacific/Auckland)");
-    expect(rows[1]).toHaveTextContent("October 20, 2026 at 00:02 (Pacific/Auckland)");
-    expect(rows[1]).toHaveTextContent("Previous closure October 20, 2026 at 00:01 (Pacific/Auckland)");
+    expect(rows[0]).toHaveTextContent("Oct 20, 2026, 12:01 AM GMT+13");
+    expect(rows[1]).toHaveTextContent("Oct 20, 2026, 12:02 AM GMT+13");
+    expect(rows[1]).toHaveTextContent("Previous closure Oct 20, 2026, 12:01 AM GMT+13");
     expect(rows[0]).toHaveTextContent(receipt.created_at);
     expect(rows[1]).toHaveTextContent(reopen.created_at);
     expect(rows[1]).toHaveTextContent("Previous closure timestamp: " + receipt.created_at);

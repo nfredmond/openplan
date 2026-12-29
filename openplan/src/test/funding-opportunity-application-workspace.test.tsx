@@ -200,8 +200,8 @@ describe("FundingOpportunityApplicationWorkspace", () => {
       { calendar: { timeZone: "America/Chicago", source: "workspace_setting" } }
     );
     fireEvent.click(await screen.findByRole("button", { name: "Project description and scope" }));
-    expect(screen.getByText("AI draft · July 27, 2026 at 22:30 (America/Chicago). Review before use")).toBeInTheDocument();
-    expect(screen.getByRole("option", { name: "Corridor evidence packet · PDF · July 19, 2026 at 19:00 (America/Chicago)" })).toBeInTheDocument();
+    expect(screen.getByText("AI draft · Jul 27, 2026, 10:30 PM CDT. Review before use")).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Corridor evidence packet · PDF · Jul 19, 2026, 7:00 PM CDT" })).toBeInTheDocument();
   });
 
   it("explains itself once it is opened, not on every card of the list", async () => {

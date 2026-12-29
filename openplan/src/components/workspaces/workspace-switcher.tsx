@@ -101,28 +101,46 @@ export function WorkspaceSwitcher({
     return <span className="block truncate text-sm font-semibold text-foreground">{currentWorkspaceName}</span>;
   }
 
+  /** Closes the menu and puts focus back on the button that opened it. */
+  function close() {
+    setOpen(false);
+    triggerRef.current?.focus();
+  }
+
   async function select(workspaceId: string) {
     if (workspaceId === currentWorkspaceId) {
-      setOpen(false);
+      close();
       return;
     }
     setPendingId(workspaceId);
     setError(null);
     try {
       await postActiveWorkspace(workspaceId);
-      setOpen(false);
+      close();
       // The selection lives in a server cookie; refresh so every server
       // component re-resolves against the new active workspace.
       router.refresh();
     } catch (switchError) {
       setError(switchError instanceof Error ? switchError.message : "Could not switch workspace");
+      triggerRef.current?.focus();
     } finally {
       setPendingId(null);
     }
   }
 
   return (
-    <div className="relative">
+    <div
+      className="relative"
+      onKeyDown={(event) => {
+        if (!open || event.key !== "Escape") return;
+        event.stopPropagation();
+        close();
+      }}
+      // Tabbing out closes the menu. A press that moves focus nowhere has no related target.
+      onBlur={(event) => {
+        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+      }}
+    >
       <button
         type="button"
         onClick={() => setOpen((value) => !value)}
@@ -131,7 +149,7 @@ export function WorkspaceSwitcher({
         aria-expanded={open}
         className="inline-flex min-h-10 min-w-0 max-w-full items-center gap-1.5 rounded-md px-1.5 py-0.5 text-sm font-semibold text-foreground transition hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
-        <span className="min-w-0 max-w-[16rem] truncate">{currentWorkspaceName}</span>
+        <span className="min-w-0 truncate">{currentWorkspaceName}</span>
         <ChevronsUpDown className="h-3.5 w-3.5 flex-shrink-0 text-muted-foreground" />
       </button>
 
@@ -145,13 +163,7 @@ export function WorkspaceSwitcher({
           <ul
             id={listId}
             aria-label="Switch workspace"
-            onKeyDown={(event) => {
-              if (event.key !== "Escape") return;
-              event.stopPropagation();
-              setOpen(false);
-              triggerRef.current?.focus();
-            }}
-            className="absolute left-0 z-20 mt-1 max-h-72 w-64 max-w-[calc(100vw-5rem)] overflow-auto rounded-lg border border-border bg-background/98 py-1 shadow-lg"
+            className="absolute left-0 z-20 mt-1 max-h-72 w-64 max-w-[calc(100vw-5rem)] overflow-auto rounded-lg border border-border bg-background py-1 shadow-lg"
           >
             {workspaces.map((workspace) => {
               const isCurrent = workspace.id === currentWorkspaceId;

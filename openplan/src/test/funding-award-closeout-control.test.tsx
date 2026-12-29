@@ -321,7 +321,7 @@ describe("FundingAwardCloseoutPanel", () => {
       workspaceCalendar={{ timeZone: "America/Denver", source: "workspace_setting" }} />);
     openConfirmStep();
     fireEvent.click(screen.getByRole("button", { name: "Confirm close-out" }));
-    expect(await screen.findByRole("status")).toHaveTextContent("Recorded July 27, 2026 at 18:01 (America/Denver).");
+    expect(await screen.findByRole("status")).toHaveTextContent("Recorded Jul 27, 2026, 6:01 PM MDT.");
     expect(refreshMock).toHaveBeenCalled();
   });
 

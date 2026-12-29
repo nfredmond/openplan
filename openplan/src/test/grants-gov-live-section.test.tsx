@@ -83,11 +83,11 @@ describe("GrantsGovLiveSection", () => {
     fetchMock.mockResolvedValue(loadedPayload());
     const view = render(<GrantsGovLiveSection canTrack trackedTitles={[]} calendar={{ timeZone: "America/Chicago", source: "workspace_setting" }} />);
     fireEvent.click(screen.getByTestId("grants-gov-load"));
-    expect(await screen.findByText(/fetched July 18, 2026 at 14:00 \(America\/Chicago\) \(live\)$/)).toBeTruthy();
+    expect(await screen.findByText(/fetched Jul 18, 2026, 2:00 PM CDT \(live\)$/)).toBeTruthy();
     view.unmount();
     render(<GrantsGovLiveSection canTrack trackedTitles={[]} />);
     fireEvent.click(screen.getByTestId("grants-gov-load"));
-    expect(await screen.findByText(/fetched July 18, 2026 at 19:00 \(UTC, workspace calendar unavailable\) \(live\)$/)).toBeTruthy();
+    expect(await screen.findByText(/fetched Jul 18, 2026, 7:00 PM UTC \(workspace calendar unavailable\) \(live\)$/)).toBeTruthy();
   });
 
   it("shows facet selects only after a load that returned facets, labeled with counts", async () => {

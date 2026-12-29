@@ -602,7 +602,7 @@ describe("buildProjectSpineCrosslinkSummary", () => {
       const analysisRow = noRuns.rows.find((row) => row.id === "analysis_modeling");
       expect(analysisRow?.readiness).toBe("missing");
       expect(analysisRow?.href).toBe("/explore?projectId=project-1");
-      expect(analysisRow?.actionLabel).toBe("Open Corridor Analysis");
+      expect(analysisRow?.actionLabel).toBe("Open Corridor analysis");
 
       // Varied binding again — two projects, two hrefs.
       const otherProject = buildProjectSpineCrosslinkSummary({

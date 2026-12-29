@@ -463,8 +463,8 @@ describe("the RTP branch of the report detail page does not publish a failed rea
       data: { id: "workspace-1", name: "Regional Agency", slug: "regional-agency", time_zone: "America/Denver" }, error: null,
     });
     await renderPage();
-    expect(screen.getByText("Packet generated May 1, 2026 at 06:00 (America/Denver)")).toBeInTheDocument();
-    expect(screen.getByText("Generated May 1, 2026 at 06:00 (America/Denver)")).toBeInTheDocument();
+    expect(screen.getByText("Packet generated May 1, 2026, 6:00 AM MDT")).toBeInTheDocument();
+    expect(screen.getByText("Generated May 1, 2026, 6:00 AM MDT")).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/time zone|\d:\d{2}:\d{2} [AP]M/);
   });
 

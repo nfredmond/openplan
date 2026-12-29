@@ -298,7 +298,7 @@ describe("aerial mission processing jobs are visible", () => {
     expect(text).not.toContain("ortho_preview");
     expect(text).toContain("0 ready · 1 mission");
     expect(text).not.toContain("No missions yet");
-    expect(text).toContain("December 28, 2026 at 18:18 (America/Denver)");
+    expect(text).toContain("Dec 28, 2026, 6:18 PM MST");
   });
 
   it("counts every package even when a mission has more than 1,000", async () => {

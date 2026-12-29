@@ -115,6 +115,10 @@ vi.mock("@/lib/models/behavioral-onramp-kpis", () => ({
 vi.mock("@/lib/time/workspace-calendar", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/time/workspace-calendar")>()), loadWorkspaceCalendar: async () => ({ timeZone: "UTC" }) }));
 
+vi.mock("@/components/invoicing/contracts/contract-management", () => ({
+  ContractManagement: () => <p>Contract workbench</p>,
+}));
+
 import CountyRunDetailPage from "@/app/(app)/county-runs/[countyRunId]/page";
 import LandUsePlanPage from "@/app/(app)/land-use-plans/[planId]/page";
 import MapPackagePage from "@/app/(app)/maps/[packageId]/page";
@@ -256,6 +260,25 @@ describe("a record in the reader's other workspace", () => {
     ]) {
       const { container, unmount } = inShell(page);
       expect(container).toHaveTextContent(/^Switch to open this linkOpen Regional council$/);
+      unmount();
+    }
+  });
+
+  const contractIn = async (workspaceId: string) => {
+    contractRead = { data: { engagement: { id: IN_SECOND, workspace_id: workspaceId } }, error: null };
+    return ContractPage({ params: Promise.resolve({ engagementId: IN_SECOND }) });
+  };
+
+  it("is held behind the switch on the contract page for a member of the contract's workspace", async () => {
+    const { container } = inShell(await contractIn(SECOND_WORKSPACE));
+    expect(container).toHaveTextContent(/^Switch to open this linkOpen Regional council$/);
+  });
+
+  it("opens a contract for a consultant who is not a member of its agency, and one in the current workspace", async () => {
+    for (const workspaceId of [OTHER_WORKSPACE, READER_WORKSPACE]) {
+      const { container, unmount } = inShell(await contractIn(workspaceId));
+      expect(container).toHaveTextContent("Contract workbench");
+      expect(container).not.toHaveTextContent("Switch to open this link");
       unmount();
     }
   });

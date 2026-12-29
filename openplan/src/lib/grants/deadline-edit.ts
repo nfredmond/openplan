@@ -53,7 +53,7 @@ export function enteredOpening(row: Parameters<typeof isTrackedGrantsGovListing>
  * the NOFO.
  *
  * A time a planner entered is shown on the workspace's clock with the zone
- * named: "March 4, 2027 at 17:00 (America/Chicago)". Printed on the server's
+ * named: "Mar 4, 2027, 5:00 PM CST". Printed on the server's
  * own clock with no zone, a 5:00 PM deadline read as 3:00 PM on one machine
  * and 11:00 PM on a UTC host, which is after the real deadline. A caller with
  * no workspace zone gets UTC, said out loud.

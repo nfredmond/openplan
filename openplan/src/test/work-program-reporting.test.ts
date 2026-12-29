@@ -62,7 +62,7 @@ it("shows an equal-total transfer and revised output on screen and in a separate
  for (const output of [view.container.textContent!, JSON.stringify(rows)]) {
   // The source key is how the ledger and both issued files name the entry. Times read on the workspace clock.
   for (const item of [original.id, corrected.id, "Draft · Labor · synthetic-1", "Map review · Labor · synthetic-1", "First draft", "Revised map",
-   "August 31, 2026 at 18:00", "September 1, 2026 at 18:00", "Version 1 · issued August 31, 2026 at 19:00"]) expect(output).toContain(item);
+   "Aug 31, 2026, 6:00 PM PDT", "Sep 1, 2026, 6:00 PM PDT", "Version 1 · issued Aug 31, 2026, 7:00 PM PDT"]) expect(output).toContain(item);
   expect(output).not.toMatch(/40\.00|Private rate evidence|160\.00|2026-09-0\dT|labor ·/);
  }
  expect(view.container.textContent).toContain("The totals are the same.");

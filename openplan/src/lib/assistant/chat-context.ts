@@ -1,3 +1,4 @@
+import { printedMetrics } from "@/lib/analysis/density-figure";
 import { presentRunMetrics } from "@/lib/analysis/run-evidence";
 import { buildMetricDeltas, studyAreaRefusal, compareCrashCoverage } from "@/lib/analysis/compare";
 import { queueDepth } from "@/lib/assistant/workspace-queue";
@@ -367,11 +368,11 @@ function comparisonFacts(a: RunFacts, b: RunFacts) {
   const coverage = compareCrashCoverage(current, baseline);
   // The open run keeps its own figures. Without the baseline's there is nothing to subtract.
   if (area) return {
-    current: Object.fromEntries(Object.entries(presentRunMetrics(current)).filter(([, value]) => typeof value !== "object")),
+    current: Object.fromEntries(Object.entries(printedMetrics(presentRunMetrics(current))).filter(([, value]) => typeof value !== "object")),
     baseline: null, crashesWithheld: false, note: `${area} The baseline's figures are left out. Do not compare these runs.`,
   };
   const rows = buildMetricDeltas(current, baseline);
-  const facts = (metrics: Record<string, unknown>) => Object.fromEntries(Object.entries(presentRunMetrics(metrics)).filter(
+  const facts = (metrics: Record<string, unknown>) => Object.fromEntries(Object.entries(printedMetrics(presentRunMetrics(metrics))).filter(
     ([key, value]) => typeof value !== "object" && !rows.some(row => row.key === key && row.incomparable) &&
       !(coverage.reason && /crash|fatal|injur|safety|overall/i.test(key) && !rows.some(row => row.key === key && row.delta !== null))
   ));
@@ -386,7 +387,7 @@ function comparisonFacts(a: RunFacts, b: RunFacts) {
 }
 
 const baselineMetrics = (pair: ReturnType<typeof comparisonFacts> | null, run: RunFacts, limit: number) =>
-  pair && !pair.baseline ? "" : `, metrics ${compactJson(pair?.baseline ?? run.metrics, limit)}`;
+  pair && !pair.baseline ? "" : `, metrics ${compactJson(pair?.baseline ?? printedMetrics(run.metrics), limit)}`;
 
 export function buildAssistantChatContextLines(
   context: AssistantContext,
@@ -430,7 +431,7 @@ export function buildAssistantChatContextLines(
       if (pair) lines.push(pair.note);
       if (context.currentRun) {
         lines.push(
-          `Current run on surface: "${context.currentRun.title}", metrics ${compactJson(pair?.current ?? context.currentRun.metrics, 700)}`
+          `Current run on surface: "${context.currentRun.title}", metrics ${compactJson(pair?.current ?? printedMetrics(context.currentRun.metrics), 700)}`
         );
       }
       if (context.baselineRun) {
@@ -611,7 +612,7 @@ export function buildAssistantChatContextLines(
       if (pair) lines.push(pair.note);
       // The saved prose quotes the run's own crash figures, so it goes when they do.
       if (!pair?.crashesWithheld && context.run.summary) lines.push(`Run summary: ${context.run.summary}`);
-      lines.push(`Run metrics: ${compactJson(pair?.current ?? context.run.metrics, 900)}`);
+      lines.push(`Run metrics: ${compactJson(pair?.current ?? printedMetrics(context.run.metrics), 900)}`);
       if (context.baselineRun) {
         lines.push(
           `Baseline run: "${context.baselineRun.title}"${baselineMetrics(pair, context.baselineRun, 900)}`

@@ -54,11 +54,14 @@ export function resolveScorePresentation(
       : shown(scores.equityScore);
   const missing = [accessibility, safety, equity].filter((score) => !score.eligible);
   const overall = missing.length > 0
-    ? withheld(`The composite is withheld. ${missing.map((score) => score.withheldReason).join(" ")}`)
+    ? withheld(missing.map((score) => score.withheldReason).join(" "))
     : shown(scores.overallScore);
 
   return { accessibility, safety, equity, overall, banding: "not_validated" };
 }
+
+/** Runs saved earlier: "The composite is withheld because Accessibility is withheld because ...". */
+export const NESTED_OVERALL_REASON = /\bThe composite is withheld because (?=(?:Accessibility|Safety|Equity) is withheld because )/;
 
 export function presentableScoreMetrics(presentation: ScorePresentation) {
   return {
@@ -113,11 +116,6 @@ export function scoreValueForPresentation(
   return eligible && typeof metrics[key] === "number" ? metrics[key] as number : null;
 }
 
-export function readableScoreReason(text: string): string {
-  return text.replace(/The composite is withheld because (?=(?:Accessibility|Safety|Equity) is withheld because )/g,
-    "The composite is withheld. ");
-}
-
 export function scoreWithheldReason(
   metrics: Record<string, unknown> | null | undefined,
   key: HeadlineScoreKey
@@ -126,7 +124,7 @@ export function scoreWithheldReason(
   const presentation = metrics?.scorePresentation as Partial<Record<string, { withheldReason?: unknown }>> | undefined;
   const presentationKey = key.replace("Score", "") as "accessibility" | "safety" | "equity" | "overall";
   const reason = presentation?.[presentationKey]?.withheldReason;
-  if (typeof reason === "string") return readableScoreReason(reason);
+  if (typeof reason === "string") return reason.replace(NESTED_OVERALL_REASON, "");
   if (!metrics || key !== "overallScore") return null;
   // Older runs recorded no reason, but the composite goes with its parts.
   const parts = (["accessibility", "safety", "equity"] as const).filter(

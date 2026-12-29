@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   BarChart3,
   BookOpen,
@@ -108,6 +108,38 @@ export function CartographicRail({ groups, accountControl }: CartographicRailPro
   // The sheet is the shared modal primitive: focus is trapped, Escape closes
   // it, and focus returns to the More button.
   const [sheetOpen, setSheetOpen] = useState(false);
+  const navRef = useRef<HTMLElement>(null);
+
+  // In a window too short for every entry the menu scrolls. Keep the current
+  // page's entry in view, and mark each edge that hides entries for the
+  // stylesheet's cue. Only a new page or height moves the menu, so it stays
+  // where a reader scrolled it.
+  useEffect(() => {
+    const nav = navRef.current;
+    if (!nav) return;
+    let height: number | null = null;
+    const markEdges = () => {
+      nav.toggleAttribute("data-more-above", nav.scrollTop > 1);
+      nav.toggleAttribute("data-more-below", nav.scrollHeight - nav.clientHeight - nav.scrollTop > 1);
+    };
+    const fit = () => {
+      if (nav.clientHeight !== height) {
+        height = nav.clientHeight;
+        // jsdom has no scrollIntoView; a browser always does.
+        nav.querySelector('[aria-current="page"]')?.scrollIntoView?.({ block: "nearest" });
+      }
+      markEdges();
+    };
+    fit();
+    // jsdom has no ResizeObserver either.
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(fit);
+    observer?.observe(nav);
+    nav.addEventListener("scroll", markEdges, { passive: true });
+    return () => {
+      observer?.disconnect();
+      nav.removeEventListener("scroll", markEdges);
+    };
+  }, [pathname]);
 
   /**
    * How many button-height rows the rail draws: every nav item, plus the theme
@@ -138,7 +170,7 @@ export function CartographicRail({ groups, accountControl }: CartographicRailPro
           without scrolling. The tab title and the workspace pill in the header
           say whose app this is.
         */}
-        <nav className="op-cart-rail__nav" aria-label="Workspace navigation">
+        <nav ref={navRef} className="op-cart-rail__nav" aria-label="Workspace navigation">
           {groups.map((group, groupIdx) => (
             <div key={group.title} className="op-cart-rail__group" role="group" aria-label={group.title}>
               {groupIdx > 0 ? <div className="op-cart-rail__sep" /> : null}

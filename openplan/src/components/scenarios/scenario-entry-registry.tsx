@@ -574,7 +574,7 @@ function ScenarioEntryCard({
           <div className="flex flex-wrap gap-2">
             <Link href={analysisHref} className="inline-flex">
               <Button type="button" size="sm" disabled={!entry.attached_run_id}>
-                Open Corridor Analysis
+                Open Corridor analysis
                 <ArrowRight className="h-4 w-4" />
               </Button>
             </Link>
@@ -714,7 +714,7 @@ function ScenarioEntryCard({
             >
               <option value="">No run attached yet</option>
               {runs.length > 0 ? (
-                <optgroup label="Corridor Analysis runs">
+                <optgroup label="Corridor analysis runs">
                   {runs.map((run) => (
                     <option key={run.id} value={`run:${run.id}`}>
                       {run.title}
@@ -734,7 +734,7 @@ function ScenarioEntryCard({
               ) : null}
             </select>
             <p className="text-xs text-muted-foreground">
-              Attach one Corridor Analysis or model run.
+              Attach one Corridor analysis or model run.
               Clear it here if the evidence is stale or the wrong run was linked.
             </p>
           </div>

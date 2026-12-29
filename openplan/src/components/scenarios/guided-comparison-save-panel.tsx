@@ -19,7 +19,7 @@ export function GuidedComparisonSavePanel({
           <p className="text-sm font-semibold tracking-tight">Exact four-run comparison</p>
           <p className="text-sm text-muted-foreground">
             This checks the AequilibraE and ActivitySim baseline and build files, the shared network and each run&apos;s
-            validation decision. The models stay separate. This check excludes the Corridor Analysis run above.
+            validation decision. The models stay separate. This check excludes the Corridor analysis run above.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">

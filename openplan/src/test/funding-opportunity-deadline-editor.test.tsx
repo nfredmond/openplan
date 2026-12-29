@@ -63,10 +63,9 @@ describe("normal-user recorded deadline editor", () => {
     expect(screen.queryByText(/Browser time zone/)).toBeNull();
     // 18:23Z on the 19th is 23:53 in Kolkata, where the browser's clock reads 11:23.
     expect((screen.getByLabelText(closing) as HTMLInputElement).value).toBe("2026-10-19T23:53");
-    // The saved dates read on the same clock as the boxes. Runtimes differ on this zone's alias.
-    const zone = new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Kolkata" }).resolvedOptions().timeZone;
-    expect(screen.getByText("October 19, 2026 at 23:53 (" + zone + ")")).toBeTruthy();
-    expect(screen.getByText("October 20, 2026 at 18:45 (" + zone + ")")).toBeTruthy();
+    // The saved dates read on the same clock as the boxes.
+    expect(screen.getByText("Oct 19, 2026, 11:53 PM GMT+5:30")).toBeTruthy();
+    expect(screen.getByText("Oct 20, 2026, 6:45 PM GMT+5:30")).toBeTruthy();
     fireEvent.change(screen.getByLabelText(closing), { target: { value: "2026-10-21T11:45" } });
     fireEvent.click(screen.getByRole("button", { name: "Save dates" }));
     await screen.findByText("Recorded dates saved.");
@@ -236,7 +235,7 @@ describe("normal-user recorded deadline editor", () => {
     transport.mockImplementationOnce(async () => response({ error: "Synthetic permission read failure" }, 500));
     render(<FundingOpportunityDeadlineEditor {...props} />); await open(false);
     expect((await screen.findByRole("alert")).textContent).toContain("Synthetic permission read failure");
-    expect(screen.getByText(/October 19, 2026 at 23:53/)).toBeTruthy();
+    expect(screen.getByText(/Oct 19, 2026, 11:53 PM/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Save dates" })).toBeDisabled(); expect(patches()).toEqual([]);
   });
 
@@ -289,7 +288,7 @@ describe("normal-user recorded deadline editor", () => {
     render(<FundingOpportunityDeadlineEditor {...props} calendar={{ timeZone: "Invalid/Zone", source: "workspace_setting" }} />);
     fireEvent.click(screen.getByText("Edit recorded dates"));
     expect((await screen.findByRole("alert")).textContent).toContain("workspace time zone could not be read");
-    expect(screen.getByText("October 19, 2026 at 18:23 (UTC)")).toBeTruthy();
+    expect(screen.getByText("Oct 19, 2026, 6:23 PM UTC")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Save dates" })).toBeDisabled(); expect(transport).not.toHaveBeenCalled();
   });
 
@@ -327,7 +326,7 @@ describe("normal-user recorded deadline editor", () => {
     view.rerender(<FundingOpportunityDeadlineEditor {...next} />);
     await act(async () => { finish?.(response({ opportunity: saved() })); });
     expect(refresh).not.toHaveBeenCalled(); expect(screen.queryByLabelText(closing)).toBeNull();
-    await open(); expect(screen.getByText(/October 22, 2026 at 17:30/)).toBeTruthy();
+    await open(); expect(screen.getByText(/Oct 22, 2026, 5:30 PM/)).toBeTruthy();
     patchReply = response({ opportunity: saved(next) });
     fireEvent.change(screen.getByLabelText(decision), { target: { value: "" } });
     fireEvent.click(screen.getByRole("button", { name: "Save dates" }));
@@ -346,8 +345,8 @@ describe("normal-user recorded deadline editor", () => {
     }} activeFocusedOpportunityId={null} projectGrantModelingEvidence={null} calendar={calendar} projectLinkOptions={[]} />);
     await open();
     // The card and the editor's saved line print the date on one clock, and the box edits it there.
-    expect(screen.getByText(/^Closes\s+October 19, 2026 at 23:53 /)).toBeInTheDocument();
-    expect(screen.getByText(/^October 19, 2026 at 23:53 /)).toBeInTheDocument();
+    expect(screen.getByText(/^Closes\s+Oct 19, 2026, 11:53 PM /)).toBeInTheDocument();
+    expect(screen.getByText(/^Oct 19, 2026, 11:53 PM /)).toBeInTheDocument();
     expect((screen.getByLabelText(closing) as HTMLInputElement).value).toBe("2026-10-19T23:53");
     fireEvent.change(screen.getByLabelText(closing), { target: { value: "2026-10-21T11:45" } });
     fireEvent.change(screen.getByLabelText(decision), { target: { value: "" } });

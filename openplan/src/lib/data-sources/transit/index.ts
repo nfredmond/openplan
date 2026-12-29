@@ -24,6 +24,7 @@
  * OpenStreetMap as though nothing had happened.
  */
 
+import { densityFigure } from "@/lib/analysis/density-figure";
 import type { StudyAreaBbox } from "@/lib/models/study-area";
 import { TRANSIT_SOURCE_ADAPTERS } from "./registry";
 import { NOT_MEASURED_METHOD } from "./method";
@@ -159,7 +160,7 @@ export function describeTransitAccess(core: TransitAccessCore): string {
   }
 
   const parts: string[] = [
-    `**Transit Access:** ${core.totalStops?.toLocaleString("en-US") ?? "0"} stops (${core.stopsPerSqMile}/sq mi). ` +
+    `**Transit Access:** ${core.totalStops?.toLocaleString("en-US") ?? "0"} stops (${densityFigure(core.stopsPerSqMile, core.totalStops)}/sq mi). ` +
       `Access tier: ${core.accessTier}.`,
   ];
 
