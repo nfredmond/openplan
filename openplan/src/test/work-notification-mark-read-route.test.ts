@@ -106,6 +106,22 @@ describe("marking a reminder read", () => {
     expect((update as { selected?: boolean }).selected).toBe(true);
   });
 
+  it("reads the same call's other application reminder too, for this person only", async () => {
+    const update = chain({ data: { id: NOTIFICATION, kind: "grant_application_due", subject_id: "grant-1" }, error: null });
+    supabase.from.mockReturnValue({ update: () => update });
+
+    const response = await POST(request({ notificationId: NOTIFICATION }));
+
+    expect(response.status).toBe(200);
+    expect(update.calls).toEqual([
+      ["id", NOTIFICATION],
+      ["recipient_user_id", USER],
+      ["is_read", false],
+      ["kind", "grant_application_due"],
+      ["subject_id", "grant-1"],
+    ]);
+  });
+
   it("answers 404 — not a cheerful 200 — when the write matched nothing", async () => {
     // The viewer case and the someone-else's-reminder case both land here.
     const update = chain({ data: null, error: null });
