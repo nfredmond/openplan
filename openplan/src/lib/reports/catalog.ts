@@ -9,7 +9,7 @@ import {
   getReportPacketWorkStatus,
   type ReportStatusTone,
 } from "@/lib/reports/packet-labels";
-import { amountsLeftOut, fundingGapText, type ProjectFundingSnapshot } from "@/lib/projects/funding";
+import { GAP_LEAVES_OUT, amountsLeftOut, fundingGapText, type ProjectFundingSnapshot } from "@/lib/projects/funding";
 import {
   PROJECT_GEOGRAPHY_SECTION_KEY,
   PROJECT_GEOGRAPHY_SECTION_TITLE,
@@ -1245,7 +1245,7 @@ export function describeFundingSnapshot(
       ? `${formatCurrency(summary.committedFundingAmount)} committed`
       : null,
     isPositiveAmount(summary.unfundedAfterLikelyAmount)
-      ? `${fundingGapText(formatCurrency(summary.unfundedAfterLikelyAmount), summary)} uncovered`
+      ? `${fundingGapText(formatCurrency(summary.unfundedAfterLikelyAmount), summary)} uncovered, ${GAP_LEAVES_OUT}`
       : isPositiveAmount(summary.remainingFundingGap)
         ? `${formatCurrency(summary.remainingFundingGap)} current gap`
         : !summary.hasTargetNeed

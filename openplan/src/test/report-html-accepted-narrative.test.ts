@@ -417,7 +417,7 @@ describe("the funding note in a printed report", () => {
     expect(html(null)).not.toContain("No remaining funding gap");
     expect(html(100)).toContain("No remaining funding gap was recorded in this snapshot.");
     // A pursued call with no amount could still close the gap.
-    expect(html(300, [{ decision_state: "pursue", expected_award_amount: 0 }])).toContain("Uncovered after likely dollars: $200 •");
-    expect(html(300, [{ decision_state: "pursue", expected_award_amount: null }])).toContain("Uncovered after likely dollars: at most $200 (no amount on 1 pursued call) •");
+    expect(html(300, [{ decision_state: "pursue", expected_award_amount: 0 }])).toContain("Uncovered after likely dollars, not counting local match: $200 •");
+    expect(html(300, [{ decision_state: "pursue", expected_award_amount: null }])).toContain("Uncovered after likely dollars, not counting local match: at most $200 (no amount on 1 pursued call) •");
   });
 });

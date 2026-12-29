@@ -370,7 +370,7 @@ describe("getReportPacketFreshness", () => {
     });
 
     expect(describeFundingSnapshot(snapshot)).toMatchObject({
-      headline: "2 awards · $650,000 committed · $50,000 uncovered",
+      headline: "2 awards · $650,000 committed · $50,000 uncovered, not counting local match",
       detail: "Partially funded · Gap remains · Reimbursement in flight · 2 pursued opportunities · 1 closing soon · 1 award risk flag",
     });
   });

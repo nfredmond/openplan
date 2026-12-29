@@ -269,6 +269,13 @@ export function noAmountNote(count: number): string {
 
 const noAmountAside = (count = 0) => (count > 0 ? ` (n${noAmountNote(count).slice(1)})` : "");
 
+/**
+ * What every printed gap leaves out. The gap is the funding need less awards
+ * and pursued calls. Local match has its own need and its own gap
+ * (`remainingMatchGap`), so secured match never closes this one.
+ */
+export const GAP_LEAVES_OUT = "not counting local match";
+
 /** A printed gap: "$5", or "at most $5 (no amount on 1 pursued call)". */
 export function fundingGapText(amount: string, leftOut: FundingAmountsLeftOut): string {
   return leftOut.gapAtMost ? `at most ${amount}${noAmountAside(leftOut.pursuedWithoutAmountCount)}` : amount;
@@ -626,10 +633,10 @@ export function buildProjectFundingProfileScan(input: {
         ? `${noAmountNote(summary.pursuedWithoutAmountCount)}. Add amounts to confirm the gap.`
         : summary.gapAtMost
           ? "Funding calls could not be read. Reload the page to confirm the gap."
-          : `Resolve the remaining ${formatScanCurrency(summary.unfundedAfterLikelyAmount)} funding gap or keep it explicit in RTP/grant packet language.`,
+          : `Resolve the remaining ${formatScanCurrency(summary.unfundedAfterLikelyAmount)} funding gap (${GAP_LEAVES_OUT}) or keep it explicit in RTP/grant packet language.`,
       amount: summary.unfundedAfterLikelyAmount,
       ...(summary.gapAtMost ? { amountLimit: "At most" as const } : {}),
-      amountLabel: "still unfunded",
+      amountLabel: `still unfunded, ${GAP_LEAVES_OUT}`,
     });
   } else {
     lanes.push({

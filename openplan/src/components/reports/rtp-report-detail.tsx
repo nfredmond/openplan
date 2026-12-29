@@ -11,7 +11,7 @@ import { RecordHubHeader } from "@/components/ui/record-hub-header";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { WorkspaceTimeZoneNote } from "@/components/workspaces/workspace-time-zone-note";
 import { EmptyState } from "@/components/ui/state-block";
-import { noAmountNote, portfolioNeedNotSetCount, type PortfolioFundingSnapshot } from "@/lib/projects/funding";
+import { GAP_LEAVES_OUT, noAmountNote, portfolioNeedNotSetCount, type PortfolioFundingSnapshot } from "@/lib/projects/funding";
 import {
   buildRtpReleaseReviewSummary,
   formatRtpCycleStatusLabel,
@@ -76,7 +76,7 @@ function compareFunding(saved: PortfolioFundingSnapshot | null, live: PortfolioF
     ["Funded projects", saved.fundedProjectCount, live.fundedProjectCount],
     ["Likely covered", saved.likelyCoveredProjectCount, live.likelyCoveredProjectCount],
     ["Reimbursement", saved.reimbursementLabel, live.reimbursementLabel],
-    ["Uncovered", gap(saved), gap(live)],
+    [`Uncovered, ${GAP_LEAVES_OUT}`, gap(saved), gap(live)],
     ["Outstanding reimbursement", money(saved.outstandingReimbursementAmount), money(live.outstandingReimbursementAmount)],
     ["Recorded award ceilings", recorded(saved, "ceiling"), recorded(live, "ceiling")],
     ["Recorded match", recorded(saved, "match"), recorded(live, "match")],
@@ -676,7 +676,7 @@ export function RtpReportDetail({
                 <p className="module-metric-value text-sm">{generationContext.fundingSnapshot?.label ?? "Not captured"}</p>
               </div>
               <div className="module-metric-card">
-                <p className="module-metric-label">Funding gap after likely</p>
+                <p className="module-metric-label">Funding gap after likely, {GAP_LEAVES_OUT}</p>
                 <p className="module-metric-value text-sm">{generationContext.fundingSnapshot?.gapAtMost ? "At most " : ""}{formatCurrency(generationContext.fundingSnapshot?.unfundedAfterLikelyAmount)}</p>
                 {generationContext.fundingSnapshot?.gapAtMost ? (
                   <p className="mt-1 text-xs text-muted-foreground">{noAmountNote(generationContext.fundingSnapshot.gapWithoutAmountCount ?? 0)}.</p>

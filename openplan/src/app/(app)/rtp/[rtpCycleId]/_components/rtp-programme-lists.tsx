@@ -33,7 +33,7 @@ import {
   rtpPortfolioRoleTone,
 } from "@/lib/rtp/catalog";
 import { priorityAssessmentLabel, priorityTierTone, type RtpPriorityTier } from "@/lib/rtp/priority-scoring";
-import { fundingGapText, projectFundingStackTone } from "@/lib/projects/funding";
+import { GAP_LEAVES_OUT, fundingGapText, projectFundingStackTone } from "@/lib/projects/funding";
 import { formatMoney } from "@/lib/money/format";
 
 type FundingPipelineStatus = Parameters<typeof projectFundingStackTone>[0];
@@ -294,7 +294,7 @@ export function RtpProgrammeLists({
                               reader who merges them will think the plan is funded.
                             */}
                             <span className="text-label text-muted-foreground">
-                              {entry.funding.comparableFunding ? comparableFundingDisclosure(entry.funding.comparableFunding) : <>Project funding: {formatMoney(entry.funding.committedFundingAmount, { precision: "whole", absent:"Unassessed" })} committed{entry.funding.hasTargetNeed ? <> ·{" "}{fundingGapText(formatMoney(entry.funding.unfundedAfterLikelyAmount, { precision: "whole", absent:"Unassessed" }), entry.funding)} still to raise</> : null}</>}
+                              {entry.funding.comparableFunding ? comparableFundingDisclosure(entry.funding.comparableFunding) : <>Project funding: {formatMoney(entry.funding.committedFundingAmount, { precision: "whole", absent:"Unassessed" })} committed{entry.funding.hasTargetNeed ? <> ·{" "}{fundingGapText(formatMoney(entry.funding.unfundedAfterLikelyAmount, { precision: "whole", absent:"Unassessed" }), entry.funding)} still to raise, {GAP_LEAVES_OUT}</> : null}</>}
                             </span>
                           </>
                         )}

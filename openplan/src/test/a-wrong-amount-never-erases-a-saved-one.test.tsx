@@ -205,6 +205,11 @@ describe("a project's funding need", () => {
   }
   const save = () => fireEvent.click(screen.getByRole("button", { name: "Save funding profile" }));
 
+  it("says the funding need leaves out local match", () => {
+    mount();
+    expect(screen.getByLabelText("Funding need")).toHaveAccessibleDescription("What awards must cover. Leave out local match.");
+  });
+
   it("refuses misplaced commas instead of erasing the saved need", () => {
     mount();
     const need = screen.getByLabelText("Funding need");

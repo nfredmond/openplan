@@ -1,3 +1,4 @@
+import { GAP_LEAVES_OUT } from "@/lib/projects/funding";
 import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { comparableFundingDisclosure } from "@/lib/grants/award-handoff";
 import { inWords } from "@/lib/text/words";
@@ -373,7 +374,7 @@ export function ReportStandardDetail({
           <p className="module-summary-detail">
             {fundingSnapshot
               ? fundingSnapshot.comparableFunding ? comparableFundingDisclosure(fundingSnapshot.comparableFunding) : (fundingSnapshot.unfundedAfterLikelyAmount ?? 0) > 0
-                ? `${fundingSnapshot.gapAtMost ? "At most " : ""}${formatCurrency(fundingSnapshot.unfundedAfterLikelyAmount)} still uncovered after likely dollars.`
+                ? `${fundingSnapshot.gapAtMost ? "At most " : ""}${formatCurrency(fundingSnapshot.unfundedAfterLikelyAmount)} still uncovered after likely dollars, ${GAP_LEAVES_OUT}.`
                 : fundingSnapshot.hasTargetNeed && fundingSnapshot.unfundedAfterLikelyAmount === null
                   ? "Funding gap unknown."
                   : (fundingSnapshot.uninvoicedAwardAmount ?? 0) > 0

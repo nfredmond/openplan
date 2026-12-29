@@ -1,3 +1,4 @@
+import { GAP_LEAVES_OUT } from "@/lib/projects/funding";
 import type { WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { formatCompactDateTime, formatCurrency } from "./_helpers";
 import type { DriftItem } from "./_types";
@@ -83,7 +84,7 @@ export function buildFundingPostureDriftItem(
     liveFundingSnapshot.unfundedAfterLikelyAmount
   ) {
     fundingValueChanges.push(
-      `Uncovered after likely dollars: ${storedFundingSnapshot.gapAtMost ? "at most " : ""}${formatRecordedAmount(storedFundingSnapshot.unfundedAfterLikelyAmount)} -> ${liveFundingSnapshot.gapAtMost ? "at most " : ""}${formatRecordedAmount(liveFundingSnapshot.unfundedAfterLikelyAmount)}.`
+      `Uncovered after likely dollars, ${GAP_LEAVES_OUT}: ${storedFundingSnapshot.gapAtMost ? "at most " : ""}${formatRecordedAmount(storedFundingSnapshot.unfundedAfterLikelyAmount)} -> ${liveFundingSnapshot.gapAtMost ? "at most " : ""}${formatRecordedAmount(liveFundingSnapshot.unfundedAfterLikelyAmount)}.`
     );
   }
   if (

@@ -67,6 +67,7 @@ import {
   type NearbyCrashRow,
 } from "@/lib/engagement/crash-corroboration";
 import {
+  GAP_LEAVES_OUT,
   buildProjectFundingStackSummary,
   fundingGapText,
   likelyFundingText,
@@ -272,7 +273,7 @@ function fundingSummaryClaims(
     `${projectLabel} committed award dollars: ${formatAmount(summary.committedFundingAmount)} across ${counted(summary.awardCount, "award")}`,
     `${projectLabel} pursued (likely) opportunity dollars: ${likelyFundingText(formatAmount(summary.likelyFundingAmount), summary)} across ${counted(summary.pursuedOpportunityCount, "pursued opportunity", "pursued opportunities")}`,
     summary.hasTargetNeed
-      ? `${projectLabel} remaining gap after committed + pursued dollars: ${fundingGapText(formatAmount(summary.unfundedAfterLikelyAmount), summary)}`
+      ? `${projectLabel} remaining gap after committed + pursued dollars, ${GAP_LEAVES_OUT}: ${fundingGapText(formatAmount(summary.unfundedAfterLikelyAmount), summary)}`
       : `${projectLabel} has no funding need set, so its remaining gap is not known`,
     `${projectLabel} reimbursement posture: ${summary.reimbursementLabel}. ${summary.reimbursementReason}`,
   ].filter((claim): claim is string => claim !== null);
