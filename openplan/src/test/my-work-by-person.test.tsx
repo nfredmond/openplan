@@ -40,7 +40,11 @@ import {
  * with a limit instead of paging (25 became 20, and 1,205 became 1,000),
  * dropping the workspace filter, counting a failed source as zero, counting a
  * record with no assignee column as unassigned, and merging departed people
- * into the unassigned line.
+ * into the unassigned line. Likewise the December 28 review fixes: keeping
+ * the "has a date" filter on deliverables, milestones and submittals, sending
+ * a contract task with no linked account to the unassigned line, keeping an
+ * award obligation when milestones are unread, and trusting the database's
+ * day bound for a spend-by date west of Greenwich.
  */
 
 const THROUGH = "2026-08-25"; // 14 days from NOW (2026-08-11)
@@ -331,7 +335,15 @@ describe("team work by person, on the page", () => {
     expect(screen.getByRole("status")).toHaveTextContent("project milestones: permission denied");
     const cells = screen.getAllByRole("cell").filter((cell) => /\d/.test(cell.textContent ?? ""));
     expect(cells.length).toBeGreaterThan(0);
-    for (const cell of cells) expect(cell.textContent).toMatch(/^\d+\+$/);
+    const shown = (cell: HTMLElement) => (cell.querySelector("a, [aria-hidden='true']") ?? cell).textContent;
+    for (const cell of cells) expect(shown(cell)).toMatch(/^\d+\+$/);
+    // An unknown zero is read aloud as words, from text and not from a label a plain span cannot carry.
+    const zeros = cells.filter((cell) => shown(cell) === "0+");
+    expect(zeros.length).toBeGreaterThan(0);
+    for (const zero of zeros) {
+      expect(zero.querySelector("[aria-label]")).toBeNull();
+      expect(within(zero).getByText("0 or more")).toHaveClass("sr-only");
+    }
   });
 
   it("names contract staff with no account on a line of their own", async () => {
@@ -400,6 +412,11 @@ describe("team work by person, on the page", () => {
 
     expect(container.querySelector("#records")).toBeNull();
     expect(container.textContent).not.toMatch(/capacity|hours|workload|available|busy/i);
+    // Reviews and holds are listed in My Work and not counted here, and the page says so.
+    expect(screen.getByText("Only work you can open is counted. Reviews and holds are not.")).toBeInTheDocument();
+    // A plain label wraps between words. Only a long address breaks inside one.
+    expect(screen.getByText("No longer on the team")).toHaveClass("[overflow-wrap:anywhere]");
+    expect(container.querySelector(".break-all")).toBeNull();
     expect(screen.getByRole("link", { name: "By person" })).toHaveAttribute("aria-current", "page");
     expect(screen.getByRole("link", { name: "14 days" })).toHaveAttribute("aria-current", "page");
     expect(screen.getByRole("link", { name: "30 days" })).toHaveAttribute("href", "/my-work/by-person?days=30");

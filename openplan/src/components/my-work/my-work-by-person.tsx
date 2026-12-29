@@ -99,7 +99,15 @@ export function MyWorkByPerson({
       const count = line.items[bucket].length;
       // With a source missing, a zero is not known to be zero either.
       const shown = incomplete ? `${count}+` : String(count);
-      if (count === 0) return incomplete ? <span aria-label="0 or more">{shown}</span> : shown;
+      if (count === 0) {
+        if (!incomplete) return shown;
+        return (
+          <>
+            <span aria-hidden="true">{shown}</span>
+            <span className="sr-only">0 or more</span>
+          </>
+        );
+      }
       return (
         <Link
           href={href(`&who=${line.key}&show=${bucket}#records`)}
@@ -113,7 +121,7 @@ export function MyWorkByPerson({
   });
 
   const columns: DataTableColumn<TeamWorkLine>[] = [
-    { id: "who", header: "Assigned to", cell: (line) => <span className="break-all">{lineLabel(line, viewerId)}</span> },
+    { id: "who", header: "Assigned to", cell: (line) => <span className="[overflow-wrap:anywhere]">{lineLabel(line, viewerId)}</span> },
     ...TEAM_WORK_BUCKETS.map(countColumn),
   ];
 
@@ -163,7 +171,7 @@ export function MyWorkByPerson({
       ) : roster.ok ? (
         <article className="module-section-surface">
           <h2 className="module-section-title">{`Due through ${through}`}</h2>
-          <p className="module-section-description">Only work you can open is counted.</p>
+          <p className="module-section-description">Only work you can open is counted. Reviews and holds are not.</p>
           <DataTable columns={columns} rows={lines} getRowId={(line) => line.key} caption="Open work by person" className="mt-4" />
         </article>
       ) : (
