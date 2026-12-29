@@ -2185,6 +2185,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
     const unlinkedFundingInvoices = ((billingInvoicesResult.data ?? []) as BillingInvoiceRecordLike[]).filter((invoice) => !invoice.funding_award_id);
     const hasComparisonEvidence = hasReadyScenarioComparisonEvidence(scenarioSetLinks);
     const projectFundingProfileScan = buildProjectFundingProfileScan({
+      timeZone: resolveWorkspaceTimeZone(workspaceResult.data).timeZone,
       summary: projectFundingStackSummary,
       hasComparisonEvidence,
       unlinkedInvoiceCount: unlinkedFundingInvoices.length,

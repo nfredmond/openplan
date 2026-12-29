@@ -1,5 +1,5 @@
 import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
-import { isTimestampPast, latestTodayAnywhere } from "@/lib/time/workspace-calendar";
+import { calendarDaysUntil, isTimestampPast, latestTodayAnywhere } from "@/lib/time/workspace-calendar";
 import { reportReviewSuffix } from "@/lib/projects/report-review-scope";
 import type { PacketFreshnessStanding } from "@/lib/reports/packet-freshness-rules";
 import { assessedFundingNumber, sumAssessedFunding, comparableAwardFunding, matchLeftOutText, type ComparableFunding, type ComparableAward } from "@/lib/grants/award-handoff";
@@ -584,13 +584,6 @@ function scanStatusPriority(status: ProjectFundingProfileScanStatus): number {
   return 4;
 }
 
-function daysUntil(value: string | null | undefined, now: Date): number | null {
-  if (!value) return null;
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return null;
-  return Math.ceil((parsed.getTime() - now.getTime()) / (24 * 60 * 60 * 1000));
-}
-
 function formatScanCurrency(value: number): string {
   return formatMoney(value, { precision: "auto" });
 }
@@ -633,6 +626,7 @@ export function buildProjectFundingProfileScan(input: {
   unlinkedInvoiceCount?: number;
   unlinkedInvoiceAmount?: number;
   now?: Date | string;
+  timeZone?: string;
 }): ProjectFundingProfileScan {
   const retained = input.summary;
   if (retained.comparableFunding) return { generatedAt:new Date().toISOString(),status:"unknown",label:"Award coverage unassessed",nextAction:"Check that the awards and the funding need use the same currency and cost basis.",lanes:[{id:"funding_target",label:"Award funding",status:"unknown",statusLabel:"Unassessed",detail:retained.reason,nextAction:"Review current award conditions.",amount:null}] };
@@ -654,7 +648,7 @@ export function buildProjectFundingProfileScan(input: {
     uninvoicedAwardAmount: retained.uninvoicedAwardAmount ?? Number.NaN,
   };
   const now = input.now instanceof Date ? input.now : new Date(input.now ?? Date.now());
-  const obligationDaysUntil = daysUntil(summary.nextObligationAt, now);
+  const obligationDaysUntil = calendarDaysUntil(summary.nextObligationAt, now, input.timeZone);
   const lanes: ProjectFundingProfileScanLane[] = [];
 
   if (!summary.hasTargetNeed) {
@@ -804,7 +798,7 @@ export function buildProjectFundingProfileScan(input: {
       label: "Obligation timing",
       status: "attention",
       statusLabel: "Due soon",
-      detail: `Next obligation date is due in ${obligationDaysUntil} day${obligationDaysUntil === 1 ? "" : "s"}.`,
+      detail: obligationDaysUntil === 0 ? "The next obligation is due today." : `Next obligation date is due in ${obligationDaysUntil} day${obligationDaysUntil === 1 ? "" : "s"}.`,
       nextAction: "Confirm who is handling the obligation and what the funder still needs.",
       amount: null,
     });

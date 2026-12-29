@@ -651,6 +651,17 @@ export async function buildRtpCycleExportInput(input: {
     capturedAt,
   });
 
+  // The calendar the document's dates are read on. Not a refusal when it
+  // fails: the document prints UTC and says the workspace calendar was
+  // unavailable, which is true, instead of a clock with no zone named.
+  const workspaceCalendar = await loadWorkspaceCalendar(supabase, cycle.workspace_id);
+  if (workspaceCalendar.readError) {
+    audit.warn("rtp_export_workspace_calendar_unreadable", { rtpCycleId: cycle.id });
+  }
+  const calendar = workspaceCalendar.readError
+    ? null
+    : { timeZone: workspaceCalendar.timeZone, source: workspaceCalendar.source };
+
   const fundingProfileScans: RtpExportFundingProfileScan[] = linkedProjects.map((link) => {
     const projectId = link.project?.id ?? link.project_id;
     const summary = buildProjectFundingStackSummary(
@@ -659,7 +670,7 @@ export async function buildRtpCycleExportInput(input: {
       fundingOpportunitiesByProjectId.get(projectId) ?? [],
       fundingInvoicesByProjectId.get(projectId) ?? []
     );
-    const scan = buildProjectFundingProfileScan({ summary, hasComparisonEvidence: false });
+    const scan = buildProjectFundingProfileScan({ summary, timeZone: calendar?.timeZone, hasComparisonEvidence: false });
 
     return {
       projectId,
@@ -715,17 +726,6 @@ export async function buildRtpCycleExportInput(input: {
     publicReviewOpenAt: cycle.public_review_open_at,
     publicReviewCloseAt: cycle.public_review_close_at,
   });
-  // The calendar the document's dates are read on. Not a refusal when it
-  // fails: the document prints UTC and says the workspace calendar was
-  // unavailable, which is true, instead of a clock with no zone named.
-  const workspaceCalendar = await loadWorkspaceCalendar(supabase, cycle.workspace_id);
-  if (workspaceCalendar.readError) {
-    audit.warn("rtp_export_workspace_calendar_unreadable", { rtpCycleId: cycle.id });
-  }
-  const calendar = workspaceCalendar.readError
-    ? null
-    : { timeZone: workspaceCalendar.timeZone, source: workspaceCalendar.source };
-
   const reviewNow = planReviewNow(cycle, { calendar, campaigns });
   const workflow = buildRtpCycleWorkflowSummary({ status: cycle.status, readiness, reviewNow });
   const publicReviewSummary = buildRtpPublicReviewSummary({

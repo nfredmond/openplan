@@ -278,6 +278,7 @@ export function ProjectFundingPanel({
       : usage > 0.99 && usage < 1 ? "More than 99%" : `${Math.round(usage * 100)}%`;
   const fundingProfileScan = buildProjectFundingProfileScan({
     summary: fundingStackSummary,
+    timeZone,
     hasComparisonEvidence: Boolean(comparisonBackedFundingReport?.comparisonDigest),
     comparisonStanding: comparisonBackedFundingReport?.packetStanding,
     comparisonGovernanceHold: Boolean(comparisonBackedFundingReport?.evidenceChainDigest?.blockedGateDetail),

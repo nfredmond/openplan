@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildProjectFundingProfileScan,
   awardForNextObligation,
   buildProjectFundingSnapshot,
   buildProjectFundingStackSummary,
@@ -14,6 +15,16 @@ describe("the next obligation date", () => {
     const summary = buildProjectFundingStackSummary(null, awards, [], []);
     return { title: awardForNextObligation(awards, summary.nextObligationAt)?.title ?? null, met: summary.obligationMetCount, on: summary.latestObligationMetOn };
   };
+
+  it("counts workspace dates across midnight and the autumn time change", () => {
+    const detail = (now: string, obligation_due_at: string) => buildProjectFundingProfileScan({
+      summary: buildProjectFundingStackSummary({ funding_need_amount: 100, local_match_need_amount: 0 }, [{ ...open, obligation_due_at }], [], []),
+      now, timeZone: "America/Los_Angeles",
+    }).lanes.find(lane => lane.id === "obligation")?.detail;
+    expect(detail("2026-12-29T16:00:00Z", "2027-01-04T01:00:00Z")).toContain("in 5 days");
+    expect(detail("2026-11-01T07:15:00Z", "2026-11-02T07:45:00Z")).toContain("today");
+    expect(detail("2026-11-02T07:50:00Z", "2026-11-02T07:45:00Z")).toContain("has passed");
+  });
 
   it("skips an award closed before its date, as the deadline sheet does", () => {
     expect(next([closed, open])).toEqual({ title: "B", met: 1, on: null });

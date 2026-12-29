@@ -257,6 +257,7 @@ export function buildReportGenerationReadiness(input: {
    */
   refreshLogNote?: string | null;
   now?: Date | string;
+  timeZone?: string;
 }): ReportGenerationReadiness {
   const fundingSnapshot = input.fundingSnapshot ?? null;
   // A saved snapshot missing a dollar figure is not scanned: the scan would
@@ -267,6 +268,7 @@ export function buildReportGenerationReadiness(input: {
     fundingSnapshot !== null && isCompleteFundingSnapshot(fundingSnapshot)
       ? buildProjectFundingProfileScan({
           summary: fundingSnapshot,
+          timeZone: input.timeZone,
           hasComparisonEvidence: Boolean(
             input.comparisonAggregate && input.comparisonAggregate.comparisonSnapshotCount > 0
           ),
