@@ -166,8 +166,8 @@ function AwardConditionHandoffSession({ userId, awardId, opportunityId, title, i
   const setIssuance = (patch: Partial<AwardTerms["issuanceDisposition"]>) => set("issuanceDisposition", { ...terms.issuanceDisposition, ...patch });
   const [titles, setTitles] = useState<Record<string, string>>({});
   const documentOptions: [string, string][] = [["", "Not entered"]];
-  for (const source of canWrite ? terms.sources : []) {
-    if (source.id) documentOptions.push([source.id, titles[source.id] || (source.id === terms.noticeSourceId ? "Award notice" : `Supporting PDF ${documentOptions.length}`)]);
+  for (const [index, source] of canWrite ? terms.sources.entries() : []) {
+    if (source.id) documentOptions.push([source.id, titles[source.id] || (source.id === terms.noticeSourceId ? "Award notice" : supportingPdfName(terms, index))]);
   }
   // A reader gets the complete current version, rescission included, or is told it cannot be shown.
   const current = history?.history.find((revision) => revision.id === history.award.current_handoff_revision_id);
@@ -224,6 +224,11 @@ function AwardConditionHandoffSession({ userId, awardId, opportunityId, title, i
   </section>;
 }
 
+/** The number a supporting PDF carries in its box and in the document lists. The notice is not counted. */
+function supportingPdfName(terms: AwardTerms, index: number) {
+  return `Supporting PDF ${terms.sources.slice(0, index + 1).filter((source) => source.id !== terms.noticeSourceId).length}`;
+}
+
 function NoticeSources({ terms, change, workspaceId, remember }: { remember: (id: string, title: string) => void; terms: AwardTerms; change: (t: AwardTerms) => void; workspaceId:string }) {
   const refusals = useContext(Refusals);
   const refusalOf = (index: number, label: string, own?: string) => { const found = own ?? refusals[`sources.${index}.id`]; return found === undefined ? undefined : found || `${label} is missing.`; };
@@ -233,7 +238,7 @@ function NoticeSources({ terms, change, workspaceId, remember }: { remember: (id
   return <div className="space-y-3"><h3 className="font-semibold">Award notice</h3><p className="text-sm">Your whole team can open the PDF you select.</p>
     <AwardNoticePicker workspaceId={workspaceId} value={notice.id} refusal={refusalOf(noticeIndex, "Award notice PDF", refusals.noticeSourceId)} onChange={(id,title)=>{remember(id,title);const next={family:'kb_pdf' as const,id,version:'',sourceDate:'',citation:''};change({...terms,noticeSourceId:id,sources:[next,...terms.sources.filter((source)=>source.id!==terms.noticeSourceId)]});}} />
     {(['version','sourceDate','citation'] as const).map((field) => <Field key={field} path={`sources.${noticeIndex}.${field}`} label={`Notice ${SOURCE_LABELS[field]}`} value={notice[field]} change={(v) => update(field,v)} />)}
-    {terms.sources.map((source,index)=>source.id===terms.noticeSourceId?null:<fieldset key={index} className="space-y-2"><legend>Supporting PDF</legend><AwardNoticePicker workspaceId={workspaceId} label="Supporting PDF" refusal={refusalOf(index, "Supporting PDF")} value={source.id} onChange={(id,title)=>{remember(id,title);change({...terms,sources:terms.sources.map((entry)=>entry===source?{family:'kb_pdf',id,version:'',sourceDate:'',citation:''}:entry)});}}/>{(['version','sourceDate','citation'] as const).map((field)=><Field key={field} path={`sources.${index}.${field}`} label={`Supporting PDF ${SOURCE_LABELS[field]}`} value={source[field]} change={(v)=>change({...terms,sources:terms.sources.map((s)=>s===source?{...s,[field]:v}:s)})}/>)}</fieldset>)}
+    {terms.sources.map((source,index)=>{const name=supportingPdfName(terms,index);return source.id===terms.noticeSourceId?null:<fieldset key={index} className="space-y-2"><legend>{name}</legend><AwardNoticePicker workspaceId={workspaceId} label={name} refusal={refusalOf(index, name)} value={source.id} onChange={(id,title)=>{remember(id,title);change({...terms,sources:terms.sources.map((entry)=>entry===source?{family:'kb_pdf',id,version:'',sourceDate:'',citation:''}:entry)});}}/>{(['version','sourceDate','citation'] as const).map((field)=><Field key={field} path={`sources.${index}.${field}`} label={`${name} ${SOURCE_LABELS[field]}`} value={source[field]} change={(v)=>change({...terms,sources:terms.sources.map((s)=>s===source?{...s,[field]:v}:s)})}/>)}</fieldset>;})}
     <Button type="button" variant="outline" onClick={()=>change({...terms,sources:[...terms.sources,{family:'kb_pdf',id:'',version:'',sourceDate:'',citation:''}]})}>Add supporting PDF</Button>
   </div>;
 }
