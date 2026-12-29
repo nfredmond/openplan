@@ -305,7 +305,7 @@ describe("ExploreRunHistoryPanel", () => {
     const onClearComparison = vi.fn();
 
     render(
-      <ExploreRunHistoryPanel
+      <ExploreRunHistoryPanel canDelete
         workspaceId="workspace-1"
         analysisResult={buildAnalysisResult()}
         comparisonRun={buildRun()}
@@ -335,7 +335,7 @@ describe("ExploreRunHistoryPanel", () => {
 
   it("falls back to a generated current title before a run has a saved title", () => {
     render(
-      <ExploreRunHistoryPanel
+      <ExploreRunHistoryPanel canDelete
         workspaceId="workspace-1"
         analysisResult={null}
         comparisonRun={null}

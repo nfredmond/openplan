@@ -71,7 +71,7 @@ afterEach(() => vi.restoreAllMocks());
 
 describe("the campaign QR code", () => {
   it("scans to the saved easy link name, in the chosen language", async () => {
-    render(<EngagementPublicLinkCompact campaign={campaign()} publicSlug="oak-street" />);
+    render(<EngagementPublicLinkCompact canManage campaign={campaign()} publicSlug="oak-street" />);
     await openCode();
     expect(screen.getByText(/Changing the easy link name breaks printed codes/)).toBeInTheDocument();
 
@@ -102,7 +102,7 @@ describe("the campaign QR code", () => {
     const canvases = fakeCanvas();
     const toBlob = vi.spyOn(HTMLCanvasElement.prototype, "toBlob");
     toBlob.mockImplementation((done) => done(new Blob(["png"])));
-    render(<EngagementPublicLinkCompact campaign={campaign()} publicSlug="oak-street" />);
+    render(<EngagementPublicLinkCompact canManage campaign={campaign()} publicSlug="oak-street" />);
     await openCode();
 
     fireEvent.click(screen.getByRole("button", { name: "Download PNG" }));
@@ -131,7 +131,7 @@ describe("the campaign QR code", () => {
   it.each([["draft"], ["closed"], ["archived"]])("offers no code while the campaign is %s", (status) => {
     render(
       <>
-        <EngagementPublicLinkCompact campaign={campaign({ status })} publicSlug="oak-street" />
+        <EngagementPublicLinkCompact canManage campaign={campaign({ status })} publicSlug="oak-street" />
         <EngagementShareControls campaign={campaign({ status, public_slug: "oak-street" })} />
       </>
     );

@@ -40,7 +40,7 @@ const BASELINE = run("baseline", "Baseline", "2026-12-01T18:00:00Z");
 
 function show(modelRuns: Runs, runTotal?: number | null) {
   return render(
-    <ModelRunManager
+    <ModelRunManager canWrite
       modelId="model-1" modelTitle="Corridor model" defaultQueryText="" defaultCorridorText=""
       scenarioEntries={[]} modelRuns={modelRuns} runTotal={runTotal} schemaPending={false}
     />,

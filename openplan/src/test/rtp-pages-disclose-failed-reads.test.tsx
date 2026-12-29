@@ -180,7 +180,7 @@ vi.mock("@/components/rtp/rtp-report-creator", () => ({
   RtpReportCreator: () => <div data-testid="rtp-report-creator" />,
 }));
 vi.mock("@/components/rtp/rtp-public-share-controls", () => ({
-  RtpPublicShareControls: () => <div data-testid="rtp-public-share-controls" />,
+  RtpPublicShareControls: ({ canWrite }: { canWrite: boolean }) => <div data-testid="rtp-public-share-controls" data-can-write={String(canWrite)} />,
 }));
 vi.mock("@/components/rtp/rtp-cycle-creator", () => ({
   RtpCycleCreator: () => <div data-testid="rtp-cycle-creator" />,
@@ -393,13 +393,54 @@ describe("a viewer reads the plan page without buttons that would be refused", (
     as("member");
     await renderDetail(tab);
     expect(screen.getByTestId(control)).toBeInTheDocument();
-    expect(screen.queryByText("You can view this plan but not change it.")).toBeNull();
+    expect(screen.queryByText("Your role has read-only access.")).toBeNull();
 
     cleanup();
     as("viewer");
     await renderDetail(tab);
     expect(screen.queryByTestId(control)).toBeNull();
-    expect(screen.getByText("You can view this plan but not change it.")).toBeInTheDocument();
+    expect(screen.getByText("Your role has read-only access.")).toBeInTheDocument();
+  });
+});
+
+describe("a read-only member reads the cycle without controls that would be refused", () => {
+  const WRITE_CONTROLS = [
+    "rtp-cycle-details-editor",
+    "rtp-cycle-phase-controls",
+    "rtp-report-creator",
+    "rtp-chapter-controls",
+    "rtp-engagement-campaign-creator",
+  ];
+
+  it.each([
+    { role: "viewer", writable: false },
+    { role: "member", writable: true },
+  ])("offers the write controls to a $role: $writable", async ({ role, writable }) => {
+    loadCurrentWorkspaceMembershipMock.mockResolvedValue({
+      membership: { workspace_id: "workspace-1", role },
+      workspace: { id: "workspace-1", name: "Example Agency" },
+    });
+    tableResults.rtp_cycle_chapters = {
+      data: [{ id: "chapter-1", chapter_key: "vision", title: "Vision and goals", section_type: "narrative", status: "in_progress", sort_order: 1, required: true, guidance: null, summary: null, content_markdown: null, updated_at: "2026-12-01T00:00:00Z" }],
+      error: null,
+    };
+
+    const offered = new Set<string>();
+    let notes = 0;
+    for (const tab of RTP_CYCLE_TABS) {
+      await renderDetail(tab);
+      for (const id of WRITE_CONTROLS) if (screen.queryByTestId(id)) offered.add(id);
+      notes += screen.queryAllByText("Your role has read-only access.").length;
+      if (tab === "document") {
+        expect(screen.getByText("Vision and goals")).toBeInTheDocument();
+        expect(screen.getByTestId("rtp-public-share-controls")).toHaveAttribute("data-can-write", String(writable));
+      }
+      cleanup();
+    }
+
+    expect([...offered].sort()).toEqual(writable ? [...WRITE_CONTROLS].sort() : []);
+    // One line, on every tab, for the viewer only.
+    expect(notes).toBe(writable ? 0 : RTP_CYCLE_TABS.length);
   });
 });
 
@@ -991,6 +1032,36 @@ describe("the RTP registry discloses a failed cycle read", () => {
     expect(screen.queryByText("RTP cycle list unavailable")).not.toBeInTheDocument();
     expect(screen.queryByText("Partial registry data unavailable")).not.toBeInTheDocument();
     expect(screen.getByText("No regional plans yet")).toBeInTheDocument();
+  });
+});
+
+describe("a read-only member reads the plan registry without controls that would be refused", () => {
+  it.each([
+    { role: "viewer", writable: false, cycles: [CYCLE_ROW] },
+    { role: "viewer", writable: false, cycles: [] },
+    { role: "member", writable: true, cycles: [CYCLE_ROW] },
+    { role: "member", writable: true, cycles: [] },
+  ])("offers create and packet controls to a $role: $writable ($cycles.length cycles)", async ({ role, writable, cycles }) => {
+    loadCurrentWorkspaceMembershipMock.mockResolvedValue({
+      membership: { workspace_id: "workspace-1", role },
+      workspace: { id: "workspace-1", name: "Example Agency" },
+    });
+    tableResults.rtp_cycles = { data: cycles, error: null };
+
+    await renderRegistry();
+
+    const controls = [
+      ...screen.queryAllByTestId("rtp-cycle-creator"),
+      ...screen.queryAllByTestId("rtp-packet-row-action"),
+      ...screen.queryAllByTestId("rtp-queue-command-board"),
+    ];
+    if (writable) {
+      expect(screen.getAllByTestId("rtp-cycle-creator")).toHaveLength(1);
+      expect(screen.queryByText("Your role has read-only access.")).toBeNull();
+    } else {
+      expect(controls).toHaveLength(0);
+      expect(screen.getAllByText("Your role has read-only access.")).toHaveLength(1);
+    }
   });
 });
 

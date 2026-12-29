@@ -83,7 +83,7 @@ export function GrantsOpportunityRegistryCard({
   engagementEvidence?: ProjectEngagementEvidence | null;
   latestNarrativeDraft?: FundingOpportunityNarrativeDraftRow | null;
   draftUnavailable?: boolean;
-  /** Workspace projects for the link control; null hides it, the details form and the award link (read-only callers). */
+  /** Workspace projects for the link control; null means the caller may not write grants, and hides every control that would. */
   projectLinkOptions?: Array<{ id: string; name: string }> | null;
   /** The workspace's calendar. Dates and times are shown and edited on its clock. */
   calendar?: WorkspaceCalendar | null;
@@ -118,6 +118,7 @@ export function GrantsOpportunityRegistryCard({
     pursuitKind === "grant"
       ? catalogKeyTrackedAs({ title: opportunity.title, agencyName: opportunity.agency_name })
       : null;
+  const canWrite = projectLinkOptions !== null;
   const isFocused =
     activeFocusedOpportunityId === opportunity.id && opportunity.opportunity_status !== "awarded";
 
@@ -313,6 +314,7 @@ export function GrantsOpportunityRegistryCard({
             <FundingOpportunityNarrativeDraftPanel
               opportunityId={opportunity.id}
               initialDraft={latestNarrativeDraft}
+              canGenerate={canWrite}
             />
           )
         ) : null}
@@ -326,6 +328,7 @@ export function GrantsOpportunityRegistryCard({
           // A proposal has no template picker and its set-up refuses a catalog key (review 76).
           trackedCatalogKey={trackedCatalogKey}
           viewerId={viewerId}
+          canWrite={canWrite}
         />
 
         {projectHref || programHref || projectGrantModelingEvidence || projectGrantDualDemandAgreementEvidence ? (
@@ -357,7 +360,7 @@ export function GrantsOpportunityRegistryCard({
                 <ArrowRight className="h-4 w-4" />
               </Link>
             ) : null}
-            {opportunity.project ? (
+            {canWrite && opportunity.project ? (
               <Link
                 href={`/maps?projectId=${opportunity.project.id}&opportunityId=${opportunity.id}&new=1`}
                 className="inline-flex items-center gap-2 text-[color:var(--pine)] transition hover:text-[color:var(--pine-deep)]"
@@ -404,6 +407,7 @@ export function GrantsOpportunityRegistryCard({
           />
         ) : null}
 
+        {canWrite ? (
         <FundingOpportunityDeadlineEditor
           opportunityId={opportunity.id}
           workspaceId={opportunity.workspace_id}
@@ -412,7 +416,9 @@ export function GrantsOpportunityRegistryCard({
           decisionState={opportunity.decision_state}
           calendar={calendar ?? null}
         />
+        ) : null}
 
+        {canWrite ? (
         <details className="mt-4" open={isFocused || undefined}>
           <summary className="cursor-pointer text-sm font-semibold text-foreground">Record a decision and notes</summary>
           <div className="mt-3">
@@ -425,13 +431,14 @@ export function GrantsOpportunityRegistryCard({
             initialDecisionRationale={opportunity.decision_rationale}
             modelingSupport={decisionModelingSupport}
             awardHref={
-              opportunity.awardRecorded || !projectLinkOptions
+              opportunity.awardRecorded
                 ? null
                 : buildRecordAwardHref(opportunity.id, opportunity.project?.id ?? null)
             }
           />
           </div>
         </details>
+        ) : null}
       </div>
     </div>
   );

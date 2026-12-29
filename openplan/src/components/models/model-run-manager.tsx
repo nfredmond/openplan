@@ -180,6 +180,8 @@ export type ModelRunComparisonCandidate = {
 };
 
 type ModelRunManagerProps = {
+  /** models.write. Without it the run history stays readable and nothing can be launched. */
+  canWrite: boolean;
   recoveryUserId?: string | null;
   recoveryPermission?: "allowed" | "denied" | "unavailable";
   modelId: string;
@@ -450,6 +452,7 @@ function TrafficRunMap({ modelId, runs }: { modelId: string; runs: ManagedModelR
 }
 
 export function ModelRunManager({
+  canWrite,
   recoveryUserId = null,
   recoveryPermission = "unavailable",
   modelId,
@@ -848,7 +851,8 @@ export function ModelRunManager({
         </section>
       ) : null}
 
-      <div className="mt-5 grid gap-4 lg:grid-cols-[0.92fr_1.08fr]">
+      <div className={canWrite ? "mt-5 grid gap-4 lg:grid-cols-[0.92fr_1.08fr]" : "mt-5"}>
+        {canWrite ? (
         <div className="rounded-[0.5rem] border border-border/70 bg-background/75 p-5 space-y-4">
           <div>
             <h3 className="text-sm font-semibold text-foreground">Run setup</h3>
@@ -1341,6 +1345,7 @@ export function ModelRunManager({
                   : `${selectedRunMode.label} launch not yet available`}
           </Button>
         </div>
+        ) : null}
 
         <div className="rounded-[0.5rem] border border-border/70 bg-background/75 p-5">
           <div className="flex items-center justify-between gap-3">
@@ -1452,7 +1457,7 @@ export function ModelRunManager({
                             {recoveryUserId && workspaceId && historicalRunNeedsDecision(run.recovery) ? (
                               <HistoricalRunDecision key={`${recoveryUserId}:${workspaceId}:${modelId}:${run.id}`} userId={recoveryUserId} workspaceId={workspaceId} modelId={modelId} runId={run.id} permission={recoveryPermission} onDecided={() => router.refresh()} />
                             ) : null}
-                            {run.recovery?.state === "historical_unassessed" && run.recovery.historicalDecision?.outcome === "closed_for_fresh_run" ? (
+                            {canWrite && run.recovery?.state === "historical_unassessed" && run.recovery.historicalDecision?.outcome === "closed_for_fresh_run" ? (
                               <Button type="button" size="sm" variant="outline" onClick={() => startFreshRunFrom(run)}>Start a new run</Button>
                             ) : null}
                             <OperatorDetail testId="run-recovery-operator-detail">
@@ -1547,13 +1552,14 @@ export function ModelRunManager({
                         </div>
                       ) : null}
                       <ModelRunStagingAndArtifacts
+                        canWrite={canWrite}
                         modelId={modelId}
                         run={run}
                         stages={run.stages}
                         artifacts={run.artifacts}
                         comparisonCandidates={comparisonCandidates}
                       />
-                      <ManagedRunPromotionControl modelId={modelId} run={run} scenarioEntries={scenarioEntries} />
+                      {canWrite ? <ManagedRunPromotionControl modelId={modelId} run={run} scenarioEntries={scenarioEntries} /> : null}
                     </div>
                   </div>
                 );
@@ -1820,12 +1826,14 @@ function StageLogView({ log, isRunning }: { log: string; isRunning: boolean }) {
 }
 
 function ModelRunStagingAndArtifacts({
+  canWrite,
   modelId,
   run,
   stages,
   artifacts,
   comparisonCandidates,
 }: {
+  canWrite: boolean;
   modelId: string;
   run: ManagedModelRun;
   stages: ModelRunStage[];
@@ -2126,6 +2134,7 @@ function ModelRunStagingAndArtifacts({
 
       {(run.status === "succeeded" || isWorkerExecutedRunMode(run.engine_key)) ? (
         <ModelRunEvidencePanel
+          canWrite={canWrite}
           recovery={run.recovery}
           modelId={modelId}
           modelRunId={run.id}
@@ -2144,6 +2153,7 @@ function ModelRunStagingAndArtifacts({
           an ineligible run. */}
       {resolveVmtDeterminationRunEligibility({ status: run.status, engineKey: run.engine_key }).ok ? (
         <ModelRunCeqaVmtScreen
+          canWrite={canWrite}
           modelId={modelId}
           modelRunId={run.id}
           runTitle={run.run_title}

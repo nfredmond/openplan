@@ -124,7 +124,7 @@ describe("D5: Safety creates the report it needs", () => {
       return json(crashBody());
     }));
     render(
-      <SafetyWorkspace
+      <SafetyWorkspace canWriteReports
         workspaceId="ws-1"
         latestIngest={ingest()}
         studyArea={STUDY_AREA}
@@ -160,7 +160,7 @@ describe("D5: Safety creates the report it needs", () => {
     vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) =>
       init?.method === "POST" && url === "/api/reports" ? json({ error: "Workspace access denied" }, 403) : json(crashBody())));
     render(
-      <SafetyWorkspace workspaceId="ws-1" latestIngest={ingest()} studyArea={STUDY_AREA}
+      <SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={ingest()} studyArea={STUDY_AREA}
         openedForProject={{ id: PROJECTS[0].id, name: PROJECTS[0].name }} projects={PROJECTS} projectReports={[]} />,
     );
     const create = await screen.findByRole("button", { name: "Create safety action plan report" });
@@ -173,7 +173,7 @@ describe("D5: Safety creates the report it needs", () => {
 describe("D3: Safety gives no model-run advice", () => {
   it("tells the study-area picker not to show the run-engine hint", () => {
     vi.stubGlobal("fetch", vi.fn(async () => json(crashBody())));
-    render(<SafetyWorkspace workspaceId="ws-1" latestIngest={null} />);
+    render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={null} />);
     expect(pickerProps.length).toBeGreaterThan(0);
     expect(pickerProps.every((props) => props.showRunEngineHint === false)).toBe(true);
   });

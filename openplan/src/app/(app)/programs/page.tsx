@@ -10,6 +10,7 @@ import { FigureRow } from "@/components/ui/figure-row";
 import { PageHeader } from "@/components/ui/page-header";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { EmptyState, StateBlock } from "@/components/ui/state-block";
+import { ReadOnlyAccessNote } from "@/components/workspaces/read-only-access-note";
 import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-membership-required";
 import { likelyFundingOpportunities } from "@/lib/projects/funding";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
@@ -170,10 +171,12 @@ export default async function ProgramsPage({
     );
   }
 
+  // programs.write, as the program and funding opportunity routes check.
+  // The creation forms are hidden from a role the server would refuse.
+  const canWritePrograms = canAccessWorkspaceAction("programs.write", membership.role);
+
   // A failed query must not appear as an empty list of programming cycles
   // or funding opportunities. Record the outcome of each read.
-  // The creation forms are hidden from a role the server would refuse.
-  const canWrite = canAccessWorkspaceAction("programs.write", membership.role);
   const reads = new ReadFailureLog();
 
   const [programsResult, projectsResult, fundingOpportunitiesResult, calendar] = await Promise.all([
@@ -576,7 +579,7 @@ export default async function ProgramsPage({
     ? `The workspace has ${allTypedPrograms.length} programming ${
         allTypedPrograms.length === 1 ? "cycle" : "cycles"
       }, but none match ${activeFilterLabels.join(" + ")}. Clear or change the filters to review the full catalog.`
-    : canWrite
+    : canWritePrograms
       ? "Create an agency work program or an RTIP / STIP package. Keep its cycle, responsible agency and linked work together."
       : undefined;
 
@@ -697,13 +700,15 @@ export default async function ProgramsPage({
         title={navLabel("/programs")}
         description="Prepare agency work programs and track funding cycles, submissions and linked projects."
         actions={
-          canWrite ? (
+          canWritePrograms ? (
             // The id stays on this wrapper, which the page owns, so links to
             // #create-program still land on the button.
             <div id="create-program" className="scroll-mt-24">
               <ProgramCreator projects={projectsData ?? []} calendar={workspaceCalendar} />
             </div>
-          ) : undefined
+          ) : (
+            <ReadOnlyAccessNote />
+          )
         }
       >
         <FigureRow
@@ -943,8 +948,8 @@ export default async function ProgramsPage({
         )}
       </article>
 
-      <div className={canWrite ? "grid gap-6 xl:grid-cols-[0.92fr_1.08fr]" : undefined}>
-        {canWrite ? (
+      <div className={canWritePrograms ? "grid gap-6 xl:grid-cols-[0.92fr_1.08fr]" : undefined}>
+        {canWritePrograms ? (
           <FundingOpportunityCreator
             programs={typedPrograms.map((program) => ({ id: program.id, title: program.title }))}
             projects={(projectsData ?? []).map((project) => ({ id: project.id, name: project.name }))}
@@ -1018,7 +1023,7 @@ export default async function ProgramsPage({
             <div className="mt-5">
               <EmptyState
                 title="No recorded funding opportunities"
-                description={canWrite ? "Log the first one, so open calls and upcoming cycles sit beside your programs." : undefined}
+                description={canWritePrograms ? "Log the first one, so open calls and upcoming cycles sit beside your programs." : undefined}
               />
             </div>
           ) : (

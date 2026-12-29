@@ -132,6 +132,8 @@ type ScenarioEntryRegistryProps = {
   baselineEntryId: string | null;
   linkedReports: ScenarioLinkedReport[];
   unreadable?: ScenarioRegistryReadFailures;
+  /** scenarios.write, as the entry, run launch and report routes check. False shows the entries only. */
+  canWrite: boolean;
 };
 
 function FormError({ error }: { error: string | null }) {
@@ -333,6 +335,7 @@ function ScenarioEntryCard({
   baselineLabel,
   linkedReports,
   unreadable,
+  canWrite,
 }: {
   calendar: WorkspaceCalendar | null;
   scenarioSetId: string;
@@ -349,6 +352,7 @@ function ScenarioEntryCard({
   baselineLabel: string | null;
   linkedReports: ScenarioLinkedReport[];
   unreadable: ScenarioRegistryReadFailures;
+  canWrite: boolean;
 }) {
   const router = useRouter();
   const [entryType, setEntryType] = useState<ScenarioEntryType>(entry.entry_type as ScenarioEntryType);
@@ -499,8 +503,8 @@ function ScenarioEntryCard({
               <h3 className="module-record-title text-[1.05rem]">{entry.label}</h3>
               <p className="module-record-stamp">Updated {formatWorkspaceRecordTime(entry.updated_at, calendar)}</p>
             </div>
-            <p className="module-record-summary line-clamp-3">
-              {entry.summary || "No summary yet. Add one so this entry stays decision-legible later."}
+            <p className={`module-record-summary ${canWrite ? "line-clamp-3" : "whitespace-pre-wrap"}`}>
+              {entry.summary || (canWrite ? "No summary yet. Add one so this entry stays decision-legible later." : "No summary yet.")}
             </p>
           </div>
         </div>
@@ -530,13 +534,14 @@ function ScenarioEntryCard({
           <p className="mt-2 text-sm font-medium">
             {assumptions.length > 0 ? `${assumptions.length} explicit assumptions` : "No structured assumptions yet"}
           </p>
-          <p className="mt-1 text-sm text-muted-foreground">
+          <p className="mt-1 break-words text-sm text-muted-foreground">
             {assumptions.length > 0
               ? assumptions
-                  .slice(0, 3)
-                  .map(([key, value]) => `${key}: ${String(value)}`)
+                  // An editor reads the rest under Manage entry. A read-only member has no form.
+                  .slice(0, canWrite ? 3 : undefined)
+                  .map(([key, value]) => `${key}: ${typeof value === "string" ? value : JSON.stringify(value)}`)
                   .join(" · ")
-              : "Add JSON assumptions so reviewers can see what changed without reading prose."}
+              : canWrite ? "Add JSON assumptions so reviewers can see what changed without reading prose." : null}
           </p>
         </div>
         <div>
@@ -553,10 +558,12 @@ function ScenarioEntryCard({
       <div className="mt-4 grid gap-3 rounded-[0.5rem] border border-border/70 bg-background/60 p-4 lg:grid-cols-3">
         <div className="space-y-3">
           <div>
-            <p className="text-xs font-semibold text-muted-foreground">Operator actions</p>
+            <p className="text-xs font-semibold text-muted-foreground">{canWrite ? "Actions" : "Attached evidence"}</p>
+            {canWrite ? (
             <p className="mt-2 text-sm text-muted-foreground">
               Use the attached evidence in Analysis Studio, launch a new managed run from the linked model, or move directly into a report workflow when the comparison is ready.
             </p>
+            ) : null}
           </div>
           <div className="flex flex-wrap gap-2">
             <Link href={analysisHref} className="inline-flex">
@@ -572,7 +579,7 @@ function ScenarioEntryCard({
                 </Button>
               </Link>
             ) : null}
-            {entry.entry_type === "alternative" && comparisonReadiness?.ready && reportDraft ? (
+            {canWrite && entry.entry_type === "alternative" && comparisonReadiness?.ready && reportDraft ? (
               <ScenarioReportCreateButton
                 projectId={projectId}
                 runIds={[baselineRunId ?? "", entry.attached_run_id ?? ""].filter(Boolean)}
@@ -583,6 +590,7 @@ function ScenarioEntryCard({
           </div>
         </div>
 
+        {canWrite ? (
         <div className="space-y-3">
           <div>
             <p className="text-xs font-semibold text-muted-foreground">Managed execution</p>
@@ -592,6 +600,7 @@ function ScenarioEntryCard({
           </div>
           <ScenarioEntryLaunchButton entry={entry} models={models} unreadable={unreadable} />
         </div>
+        ) : null}
 
         <div className="space-y-2">
           <p className="text-xs font-semibold text-muted-foreground">Report linkage</p>
@@ -616,7 +625,7 @@ function ScenarioEntryCard({
             <>
               <p className="text-sm font-medium">No linked reports yet</p>
               <p className="text-sm text-muted-foreground">
-                {comparisonReadiness?.ready
+                {canWrite && comparisonReadiness?.ready
                   ? "Create an analysis summary report from this ready comparison."
                   : "Reports will appear here after they reference this entry's attached run."}
               </p>
@@ -625,6 +634,7 @@ function ScenarioEntryCard({
         </div>
       </div>
 
+      {canWrite ? (
       <details className="mt-4 rounded-[0.5rem] border border-border/70 bg-background/60 p-4">
         <summary className="cursor-pointer text-sm font-semibold tracking-tight text-foreground">
           Manage entry
@@ -760,6 +770,7 @@ function ScenarioEntryCard({
           </Button>
         </form>
       </details>
+      ) : null}
     </div>
   );
 }
@@ -777,6 +788,7 @@ export function ScenarioEntryRegistry({
   baselineEntryId,
   linkedReports,
   unreadable = {},
+  canWrite,
 }: ScenarioEntryRegistryProps) {
   const baselineEntry =
     entries.find((entry) => entry.id === baselineEntryId) ?? entries.find((entry) => entry.entry_type === "baseline") ?? null;
@@ -808,7 +820,7 @@ export function ScenarioEntryRegistry({
           </div>
         ) : !baselineEntry ? (
           <div className="module-empty-state mt-5 text-sm">
-            No baseline registered yet. Add one before expecting alternative comparisons to become decision-ready.
+            No baseline registered yet.{canWrite ? " Add one before expecting alternative comparisons to become decision-ready." : ""}
           </div>
         ) : (
           <div className="mt-5">
@@ -828,6 +840,7 @@ export function ScenarioEntryRegistry({
               baselineLabel={baselineEntry.label}
               linkedReports={linkedReports}
               unreadable={unreadable}
+              canWrite={canWrite}
             />
           </div>
         )}
@@ -849,7 +862,7 @@ export function ScenarioEntryRegistry({
             is a failed read, not an absence of alternatives.
           </div>
         ) : alternativeEntries.length === 0 ? (
-          <div className="module-empty-state mt-5 text-sm">No alternatives yet. Register one to start comparison tracking.</div>
+          <div className="module-empty-state mt-5 text-sm">No alternatives yet.{canWrite ? " Register one to start comparison tracking." : ""}</div>
         ) : (
           <div className="mt-5 module-record-list">
             {alternativeEntries.map((entry) => (
@@ -870,6 +883,7 @@ export function ScenarioEntryRegistry({
                 baselineLabel={baselineEntry?.label ?? null}
                 linkedReports={linkedReports}
                 unreadable={unreadable}
+                canWrite={canWrite}
               />
             ))}
           </div>

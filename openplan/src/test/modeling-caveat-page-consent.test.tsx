@@ -65,18 +65,22 @@ describe("CountyRunDetailPage — modeling caveat page consent", () => {
     });
     createClientMock.mockResolvedValue({
       auth: { getUser: authGetUserMock },
-      from: vi.fn(() => ({
-        select: vi.fn(() => ({
-          eq: vi.fn(() => ({
-            // The run exists: a missing run is a 404 now (KI-2026-11-14-280),
-            // and this file is about the consent flag, not absence.
-            maybeSingle: vi.fn(async () => ({
-              data: { id: "run", workspace_id: WORKSPACE_ID, run_name: null, geography_type: null, geography_id: null },
-              error: null,
-            })),
-          })),
-        })),
-      })),
+      from: vi.fn((table: string) => {
+        const query = {
+          select: () => query,
+          eq: () => query,
+          // The run exists: a missing run is a 404 now (KI-2026-11-14-280),
+          // and this file is about the consent flag, not absence.
+          maybeSingle: async () => ({
+            data:
+              table === "workspace_members"
+                ? { role: "owner" }
+                : { id: "run", workspace_id: WORKSPACE_ID, run_name: null, geography_type: null, geography_id: null },
+            error: null,
+          }),
+        };
+        return query;
+      }),
     });
     loadCurrentWorkspaceMembershipMock.mockResolvedValue({
       membership: { workspace_id: WORKSPACE_ID, role: "owner" },
