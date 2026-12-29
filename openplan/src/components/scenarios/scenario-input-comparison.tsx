@@ -2,8 +2,8 @@ import { getManagedRunModeDefinition, isWorkerExecutedRunMode } from "@/lib/mode
 import { formatDateTime } from "@/lib/reports/catalog";
 import type { ScenarioComparisonBoardModelRun } from "@/lib/scenarios/comparison-board";
 import { comparePlanningFields, planningFields, planningValue, type PlanningFields } from "@/lib/scenarios/comparison-source-context";
-import { titleizeScenarioValue } from "@/lib/scenarios/catalog";
 import type { SavedRunEvidence } from "@/lib/scenarios/saved-run-evidence-server";
+import { titleize } from "@/lib/ui/value-label";
 
 export type SavedInputRun = ScenarioComparisonBoardModelRun & {
   scenario_entry_id: string | null;
@@ -73,7 +73,7 @@ function SavedRun({ entry, runs, evidence }: { entry: Entry; runs: Map<string, S
 
   return (
     <>
-      <p>{getManagedRunModeDefinition(run.engine_key).engineLabel} · {entry.attachedRun?.title ?? run.run_title} · {titleizeScenarioValue(run.status)}</p>
+      <p>{getManagedRunModeDefinition(run.engine_key).engineLabel} · {entry.attachedRun?.title ?? run.run_title} · {titleize(run.status)}</p>
       {isWorkerExecutedRunMode(run.engine_key) ? (
         <p>{evidence.outcomes
           ? VALIDATION_OUTCOMES[evidence.outcomes.get(run.id) ?? ""] ?? "No confirmed validation result"
