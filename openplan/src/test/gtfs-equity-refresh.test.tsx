@@ -30,6 +30,17 @@ describe("GTFS dependent equity reads", () => {
   view.rerender(<TitleViServiceEquityPanel workspaceId={workspace} today="2026-10-10" feedVersionRevision='{"read":"second","versionIds":["unchanged-version"]}' />);
   await act(async () => { await Promise.resolve(); }); expect(pending).toHaveLength(2);
  });
+ it("retries an unavailable comparison without showing a stale download", async () => {
+  render(<TitleViServiceEquityPanel workspaceId={workspace} today="2026-10-10" />);
+  await waitFor(() => expect(pending).toHaveLength(1));
+  await resolve(0, "Could not identify the feeds", 503);
+  expect(screen.queryByText("Loading service equity…")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Download CSV" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Retry comparison" }));
+  await waitFor(() => expect(pending).toHaveLength(2));
+  await resolve(1, "No Sunday service");
+  expect(screen.getByText("No Sunday service")).toBeInTheDocument();
+ });
  it("does not start a deferred equity read after the panel closes", async () => {
   const view = render(<TitleViServiceEquityPanel workspaceId={workspace} today="2026-10-10" feedVersionRevision="initial" />);
   view.unmount(); await act(async () => { await Promise.resolve(); });

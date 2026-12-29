@@ -47,6 +47,8 @@ type EquityBody = {
   availableServiceDays: string[];
   /** The transit feed version measured. Absent when no feed is ready. */
   feedVersionId?: string | null;
+  feedName?: string;
+  excludedFeeds?: string[];
   tractServiceComputedAt: string | null;
   /** The adopted policy the result was measured under. */
   policy?: TitleViPolicy | null;
@@ -142,7 +144,7 @@ function Comparison({
 }: {
   comparison: ServiceEquityComparison;
   policy: TitleViPolicy;
-  feed: { versionId: string | null; computedAt: string | null };
+  feed: Parameters<typeof buildServiceEquityCsv>[2];
 }) {
   const download = () =>
     downloadText(
@@ -632,16 +634,29 @@ export function TitleViServiceEquityPanel({
         </span>
       </div>
 
+      {equity?.feedName && (
+        <div className="mb-3 text-sm [overflow-wrap:anywhere]">
+          <p><strong>Transit feed</strong> {equity.feedName}</p>
+          {equity.excludedFeeds?.length ? (
+            <p>The comparison uses the most recent import in use. It excludes {equity.excludedFeeds.join(", ")}.</p>
+          ) : null}
+        </div>
+      )}
       {result?.ok && equity?.policy ? (
         <Comparison
           comparison={result.comparison}
           policy={equity.policy}
-          feed={{ versionId: equity.feedVersionId ?? null, computedAt: equity.tractServiceComputedAt }}
+          feed={{ versionId: equity.feedVersionId ?? null, computedAt: equity.tractServiceComputedAt,
+            feedName: equity.feedName, excludedFeeds: equity.excludedFeeds }}
         />
       ) : result && !result.ok ? (
         <p className="rounded-[0.5rem] border border-border/60 bg-muted/30 p-3 text-sm">
           {result.refusal.message}
         </p>
+      ) : error ? (
+        <Button type="button" variant="outline" size="sm" onClick={() => { setError(null); void loadEquity(serviceDay); }}>
+          Retry comparison
+        </Button>
       ) : (
         <p className="text-sm text-muted-foreground">Loading service equity…</p>
       )}

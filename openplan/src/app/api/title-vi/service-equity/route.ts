@@ -5,6 +5,7 @@ import { classifyRouteReadFailure } from "@/lib/http/read-outcome";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
 import { checkWorkspaceMembership } from "@/lib/workspaces/membership";
+import { readEveryPageAsResult } from "@/lib/supabase/paged-read";
 import { filterToCurrentReadyVersion } from "@/lib/gtfs/persist";
 import {
   TITLE_VI_POLICY_COLUMNS,
@@ -110,7 +111,16 @@ function looksLikePendingUniverseColumns(message: string | null | undefined): bo
  * look computed.
  */
 const FEED_VERSION_COLUMNS =
-  "id, feed_id, tract_service_rows, tract_service_computed_at, service_start_date, service_end_date";
+  "id, feed_id, tract_service_rows, tract_service_computed_at, service_start_date, service_end_date, " +
+  "feed:gtfs_feeds!gtfs_feed_versions_feed_same_workspace(agency_name)";
+
+type EquityVersion = {
+  id: string;
+  feed_id: string;
+  feed: { agency_name: string | null } | null;
+  tract_service_computed_at: string | null;
+  tract_service_rows: number | null;
+};
 
 /**
  * PostgREST caps a response at `max_rows` (1,000) however large a `.limit()` is
@@ -197,21 +207,16 @@ export async function GET(request: NextRequest) {
     }
     const policyRow = policyResult.data as unknown as TitleViPolicyRow | null;
 
-    // The one expression of "the feed this workspace analyses with" — both
-    // halves, for the reasons filterToCurrentReadyVersion documents.
-    // The query is widened to a loose shape BEFORE `filterToCurrentReadyVersion`
-    // sees it. Handing it the fully-inferred PostgREST builder for a projection
-    // this wide makes tsc report TS2589 (instantiation depth) — a recurring cost
-    // of this repo's deliberately untyped Supabase clients, not a defect in the
-    // query. The projection string is still asserted by this route's test.
-    const versionQuery = supabase
-      .from("gtfs_feed_versions")
-      .select(FEED_VERSION_COLUMNS)
-      .eq("workspace_id", workspaceId) as unknown as Parameters<
-      typeof filterToCurrentReadyVersion
-    >[0] & { limit: (count: number) => PromiseLike<{ data: unknown; error: { message: string } | null }> };
-
-    const versionResult = await filterToCurrentReadyVersion(versionQuery).limit(1);
+    // Use the most recently imported current schedule. Keep its name and
+    // every exclusion with the result, even if adoption changes before export.
+    const versionResult = await readEveryPageAsResult<EquityVersion>((from, to) => {
+      const versions = supabase.from("gtfs_feed_versions").select(FEED_VERSION_COLUMNS)
+        .eq("workspace_id", workspaceId);
+      return filterToCurrentReadyVersion(versions)
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: true })
+        .range(from, to) as unknown as PromiseLike<{ data: EquityVersion[] | null; error: { message: string } | null }>;
+    }, "Could not read all current transit feeds. Try again.");
 
     const versionFailure = classifyRouteReadFailure("transit feed version", versionResult, {
       pendingError: "Transit feed schema is not available yet",
@@ -222,11 +227,10 @@ export async function GET(request: NextRequest) {
       return NextResponse.json(versionFailure.body, { status: versionFailure.status });
     }
 
-    const versionRows = (versionResult.data ?? []) as unknown as Array<{
-      id: string;
-      tract_service_computed_at: string | null;
-      tract_service_rows: number | null;
-    }>;
+    const versionRows = versionResult.data ?? [];
+    if (versionRows.some(row => !row.feed) || new Set(versionRows.map(row => row.feed_id)).size !== versionRows.length) {
+      return NextResponse.json({ error: "Could not identify all current transit feeds. Try again." }, { status: 503 });
+    }
     const version = versionRows[0];
 
     if (!version) {
@@ -244,6 +248,15 @@ export async function GET(request: NextRequest) {
       });
     }
 
+    const names = versionRows.map(row => row.feed?.agency_name?.trim() || "Unnamed feed");
+    const seen = new Set<string>(), repeated = new Set<string>();
+    for (const name of names) {
+      if (seen.has(name)) repeated.add(name);
+      seen.add(name);
+    }
+    const [feedName, ...excludedFeeds] = names.map((name, index) =>
+      repeated.has(name) || name === "Unnamed feed" ? `${name} (${versionRows[index].feed_id})` : name
+    );
     const service = createServiceRoleClient();
 
     const tractService = await readAllPages<Record<string, unknown>>((from, to) =>
@@ -355,6 +368,8 @@ export async function GET(request: NextRequest) {
       serviceDay,
       availableServiceDays: SERVICE_DAYS,
       feedVersionId: version.id,
+      feedName,
+      excludedFeeds,
       tractServiceComputedAt: version.tract_service_computed_at,
       // The policy this result was measured under, so a download cites that
       // one even if another adoption is recorded while the page is open.

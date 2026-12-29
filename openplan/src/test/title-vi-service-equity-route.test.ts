@@ -118,6 +118,7 @@ function defaultTables(): Record<string, unknown> {
       {
         id: VERSION_ID,
         feed_id: "feed-1",
+        feed: { agency_name: "River Bus" },
         tract_service_rows: 4,
         tract_service_computed_at: "2026-08-01T00:00:00Z",
         service_start_date: "2026-01-01",
@@ -139,10 +140,33 @@ function defaultTables(): Record<string, unknown> {
   };
 }
 
-function install(tables: Record<string, unknown>, overrides: Record<string, QueryResponse> = {}) {
+/**
+ * Answers a list read the way the server does: only the rows an `.in()` asked
+ * for, only the slice a `.range()` asked for, and never more rows than the
+ * server's own cap, with no error when it cuts the answer short.
+ */
+function listAnswer(query: RecordedQuery, rows: Array<Record<string, unknown>>, serverCap: number): QueryResponse {
+  const inFilter = query.ops.find((op) => op.verb === "in");
+  const range = query.ops.find((op) => op.verb === "range");
+  const matching = inFilter
+    ? rows.filter((row) => (inFilter.args[1] as unknown[]).includes(row[String(inFilter.args[0])]))
+    : rows;
+  const from = range ? Number(range.args[0]) : 0;
+  const asked = range ? Number(range.args[1]) - from + 1 : Number.POSITIVE_INFINITY;
+  return { data: matching.slice(from, from + Math.min(asked, serverCap)), error: null };
+}
+
+function install(
+  tables: Record<string, unknown>,
+  overrides: Record<string, QueryResponse | ((query: RecordedQuery) => QueryResponse | null)> = {},
+  serverCap = 1000
+) {
   respond = (query) => {
-    if (overrides[query.table]) return overrides[query.table];
-    return { data: tables[query.table] ?? null, error: null };
+    const override = overrides[query.table];
+    const forced = typeof override === "function" ? override(query) : override;
+    if (forced) return forced;
+    const rows = tables[query.table] ?? null;
+    return Array.isArray(rows) ? listAnswer(query, rows, serverCap) : { data: rows, error: null };
   };
   recorder = createRecordingSupabase((query) => respond(query));
   serviceRecorder = createRecordingSupabase((query) => respond(query));
@@ -160,6 +184,47 @@ async function get(search = `workspaceId=${WORKSPACE_ID}&serviceDay=monday`) {
 beforeEach(() => {
   currentUser = { id: USER_ID };
   install(defaultTables());
+});
+
+describe("the source of the comparison", () => {
+  it("names the feed used and all others for a viewer, including later pages", async () => {
+    const tables = defaultTables();
+    const versions = tables.gtfs_feed_versions as Record<string, unknown>[];
+    const rows = [...versions, ...Array.from({ length: 1001 }, (_, i) => ({
+      ...versions[0], id: "version-" + i, feed_id: "other-" + i, feed: { agency_name: "Transit " + i },
+    }))];
+    install({ ...tables, gtfs_feed_versions: rows, workspace_members: { role: "viewer" } }, {}, 400);
+    const { body } = await get();
+    expect(body.feedName).toBe("River Bus");
+    expect(body.excludedFeeds).toHaveLength(1001);
+    expect(body.excludedFeeds).toContain("Transit 1000");
+    expect(body.feedVersionId).toBe(VERSION_ID);
+    for (const query of recorder.queriesFor("gtfs_feed_versions")) {
+      expect(query.projection).toContain("feed:gtfs_feeds!gtfs_feed_versions_feed_same_workspace(agency_name)");
+      expect(query.ops.filter(op => op.verb === "order").map(op => op.args[0])).toEqual(["created_at", "id"]);
+      expect(equalityFilters(query)).toEqual({ workspace_id: WORKSPACE_ID, status: "ready", is_current: true });
+    }
+  });
+
+  it("distinguishes two feeds with the same name and refuses missing source records", async () => {
+    const tables = defaultTables();
+    const first = (tables.gtfs_feed_versions as Record<string, unknown>[])[0];
+    install({ ...tables, gtfs_feed_versions: [first, { ...first, id: "v2", feed_id: "feed-2" }] });
+    expect((await get()).body).toMatchObject({ feedName: "River Bus (feed-1)", excludedFeeds: ["River Bus (feed-2)"] });
+    install({ ...tables, gtfs_feed_versions: [{ ...first, feed: null }] });
+    expect((await get()).status).toBe(503);
+    expect(serviceRecorder.queries).toHaveLength(0);
+  });
+
+  it("withholds the comparison when a later feed page fails", async () => {
+    const original = respond;
+    respond = query => query.table === "gtfs_feed_versions" && query.ops.some(op => op.verb === "range" && Number(op.args[0]) > 0)
+      ? { data: null, error: { message: "connection reset" } } : original(query);
+    const { status, body } = await get();
+    expect(status).toBeGreaterThanOrEqual(500);
+    expect(body.result).toBeUndefined();
+    expect(serviceRecorder.queries).toHaveLength(0);
+  });
 });
 
 describe("the tenant boundary is the .eq() chain, because nothing else is there", () => {
