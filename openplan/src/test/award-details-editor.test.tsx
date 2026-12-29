@@ -127,11 +127,11 @@ describe("AwardDetailsEditor", () => {
   });
 
   it("shows what the save could not settle beside the result", async () => {
-    fetchMock.mockResolvedValueOnce(answer(200, { award: {}, warning: "A claim was added while you saved." }));
+    fetchMock.mockResolvedValueOnce(answer(200, { award: {}, warning: "Claims on this award changed while you saved." }));
     openEditor();
     type("Award amount", "110000");
     save();
-    expect(await screen.findByRole("alert")).toHaveTextContent("A claim was added while you saved.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Claims on this award changed while you saved.");
     expect(screen.getByRole("status")).toHaveTextContent("Award saved.");
   });
 

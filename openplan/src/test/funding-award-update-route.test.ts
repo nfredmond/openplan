@@ -400,7 +400,7 @@ describe("PATCH /api/funding-awards/[awardId]", () => {
         const response = await patchFundingAward(patchRequest({ awardedAmount: 80 }), context());
         expect(response.status).toBe(200);
         expect((await response.json()).warning).toBe(
-          "A claim was added while you saved. $90.00 is now claimed on this award, more than its new amount of $80.00."
+          "Claims on this award changed while you saved. $90.00 is now claimed, more than its new amount of $80.00."
         );
       });
 

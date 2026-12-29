@@ -661,7 +661,7 @@ async function claimsAfterSaveWarning({
   }
   if (compareMoney(awardedAmount, claimedAmount) >= 0 || confirmedClaimedAmount === claimedAmount) return null;
   audit.warn("funding_award_claim_landed_during_save", { awardId: award.id, awardedAmount, claimedAmount });
-  return `A claim was added while you saved. ${formatMoney(claimedAmount, { precision: "cents" })} is now claimed on this award, more than its new amount of ${formatMoney(awardedAmount, { precision: "cents" })}.`;
+  return `Claims on this award changed while you saved. ${formatMoney(claimedAmount, { precision: "cents" })} is now claimed, more than its new amount of ${formatMoney(awardedAmount, { precision: "cents" })}.`;
 }
 
 /** This award's own obligation milestone. Milestones set by award conditions are entered by hand. */
