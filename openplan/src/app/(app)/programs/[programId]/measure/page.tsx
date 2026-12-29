@@ -5,6 +5,7 @@ import { offerRecordWorkspaceSwitch } from "@/components/workspaces/linked-recor
 import { notFound, redirect } from "next/navigation";
 import { BasisValueEditor } from "@/components/measures/basis-value-editor";
 import { ClaimComposer } from "@/components/measures/claim-composer";
+import { moneyCents } from "@/lib/money/optional-amount";
 import { ClaimDecisionControls } from "@/components/measures/claim-decision-controls";
 import { MeasureFundPanel, type MeasurePanelPeriod } from "@/components/measures/measure-fund-panel";
 import { MeasureFundSetup } from "@/components/measures/measure-fund-setup";
@@ -37,7 +38,7 @@ import {
   type MeasureRecipientBasisValueRecord,
 } from "@/lib/measures/fund";
 import { categoriesForPeriod, manualCategoriesByPeriod, readPeriodRule } from "@/lib/measures/claim-period";
-import { readFundAllocations, readFundRecipients, readFundRules, readMeasureLinks, readMeasureRows } from "@/lib/measures/fund-reads";
+import { readRetentionPayments, readFundAllocations, readFundRecipients, readFundRules, readMeasureLinks, readMeasureRows } from "@/lib/measures/fund-reads";
 import { buildMeasureReceiptLedger, toMeasureFundPeriodRead } from "@/lib/measures/receipts";
 import { measurePurposeResolver } from "@/lib/measures/statement-purposes";
 import { undistributedMoney } from "@/lib/measures/undistributed";
@@ -246,7 +247,8 @@ export default async function MeasureFundPage({ params }: PageProps) {
   const claimsById = new Map((claimsResult.data ?? []).map((claim) => [claim.id, claim]));
   const claimIds = [...claimsById.keys()];
   const periodsById = new Map(periods.map((period) => [period.id, period]));
-  const [basisValuesResult, claimDocumentsResult, attachableDocumentsResult] = await Promise.all([
+  const [payments, basisValuesResult, claimDocumentsResult, attachableDocumentsResult] = await Promise.all([
+    readRetentionPayments(supabase, claimsResult.data ?? [], "workspace"),
     readMeasureLinks<MeasureRecipientBasisValueRecord>(supabase, "measure_recipient_basis_values", MEASURE_RECIPIENT_BASIS_VALUE_COLUMNS,
       recipients.map((recipient) => recipient.id)),
     readMeasureLinks(supabase, "measure_claim_documents", MEASURE_CLAIM_DOCUMENT_COLUMNS, claimIds),
@@ -257,6 +259,7 @@ export default async function MeasureFundPage({ params }: PageProps) {
       .order("created_at", { ascending: false })
       .limit(100),
   ]);
+  reads.check("retention payments", payments);
   reads.check("the apportionment figures", basisValuesResult);
   reads.check("the claims' backup documents", claimDocumentsResult);
   reads.check("the workspace's documents", attachableDocumentsResult);
@@ -265,9 +268,19 @@ export default async function MeasureFundPage({ params }: PageProps) {
   const allocationRows = allocationsResult.data ?? [];
   const claimLedgerResult = buildMeasureClaimLedger({
     claimRead: toMeasureClaimRead(claimsResult),
+    payments: payments.data,
+    paymentPeriods: periodsResult.data,
     allocations: allocationRows,
     periods,
   });
+  const references = new Map<string, bigint>();
+  if (claimLedgerResult.ok) {
+    for (const line of claimLedgerResult.ledger.lines) {
+      for (const p of line.payments ?? []) {
+        if (p.current && p.reference) references.set(p.reference, (references.get(p.reference) ?? BigInt(0)) + moneyCents(p.amount));
+      }
+    }
+  }
   const moeSummary = buildMeasureMoeSummary({ records: moeResult.data ?? [] });
 
   const ruleRows = rulesResult.data ?? [];
@@ -595,6 +608,8 @@ export default async function MeasureFundPage({ params }: PageProps) {
               return (
                 <ClaimDecisionControls
                   key={line.claimId}
+                  retention={line.isPaid && line.retentionWithheld > 0
+                    ? { payments: line.payments, references, userId: user.id } : undefined}
                   measureId={fund.id}
                   currencyCode={currencyCode}
                   canDecide={canDecide && !claimDocumentsResult.error && !attachableDocumentsResult.error}

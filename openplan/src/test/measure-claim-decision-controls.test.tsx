@@ -2,6 +2,7 @@ import { declineConfirmation, confirmDestructiveAction } from "./helpers/confirm
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ClaimDecisionControls, type ClaimDecisionClaim } from "@/components/measures/claim-decision-controls";
+import type { PaymentHistory } from "@/lib/measures/retention";
 import type { WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 const mocks = vi.hoisted(() => ({ refresh: vi.fn() }));
@@ -29,7 +30,67 @@ function patchBody(request: { mock: { calls: Parameters<typeof globalThis.fetch>
 }
 
 beforeEach(() => { mocks.refresh.mockReset(); });
-afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers(); });
+afterEach(() => { cleanup(); localStorage.clear(); vi.restoreAllMocks(); vi.useRealTimers(); });
+
+describe("retention payment focus", () => {
+  const paid = { ...saved, status: "paid", paidOn: "2026-12-01" };
+  const payment = { id: "p1", claim_id: saved.id, day: "2026-12-02", amount: "4.00", corrects: null, withdrawn: false, current: true, year: "FY26" };
+  const view = (payments: PaymentHistory) => <ClaimDecisionControls measureId={fund} claim={paid} currencyCode="USD"
+    canDecide canWrite attachableDocuments={[]} retention={{ payments, userId: "u", references: new Map() }} />;
+  const button = (name: string) => screen.getByRole("button", { name });
+
+  it.each([
+    ["Record retention payment", "Payment date"],
+    ["Correct payment", "Payment date"],
+    ["Withdraw payment", "Reason"],
+  ])("moves %s to its first field and Cancel back again", (name, field) => {
+    render(view([payment]));
+    button(name).focus();
+    fireEvent.click(button(name));
+    expect(screen.getByLabelText(field)).toHaveFocus();
+    fireEvent.click(button("Cancel"));
+    expect(button(name)).toHaveFocus();
+  });
+
+  it("names the act, keeps the confirmation when the new history arrives, and offers the next payment", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ id: "p2" }));
+    const page = render(view([payment]));
+    fireEvent.click(button("Withdraw payment"));
+    fireEvent.change(screen.getByLabelText("Reason"), { target: { value: "Entered twice" } });
+    fireEvent.click(button("Withdraw payment"));
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).not.toHaveTextContent(/published|Confirm payment/);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Withdraw payment" }));
+    expect(await screen.findByText("Payment withdrawn.")).toBeVisible();
+    expect(screen.getByRole("article")).toHaveFocus();
+    page.rerender(view([{ ...payment, current: false }, { ...payment, id: "p2", corrects: "p1", withdrawn: true, current: false }]));
+    expect(screen.getByText("Payment withdrawn.")).toBeVisible();
+    expect(screen.getByRole("article")).toHaveFocus();
+    fireEvent.click(button("Record retention payment"));
+    expect(screen.queryByText("Payment withdrawn.")).toBeNull();
+  });
+
+  it("offers payments again when a retried save was already in the history", async () => {
+    localStorage.setItem(`measure-retention:u:${fund}:${saved.id}`, JSON.stringify({
+      requestId: "r", expectedUpdatedAt: saved.updatedAt, expectedCount: 0, day: payment.day, amount: payment.amount }));
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ id: "p1" }));
+    render(view([payment]));
+    fireEvent.click(button("Retry"));
+    expect(await screen.findByText("Payment saved.")).toBeVisible();
+    expect(await screen.findByRole("button", { name: "Record retention payment" })).toBeEnabled();
+  });
+
+  it("leaves the keyboard beside Retry when no answer came back", async () => {
+    vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error());
+    render(view([payment]));
+    fireEvent.click(button("Withdraw payment"));
+    fireEvent.change(screen.getByLabelText("Reason"), { target: { value: "Entered twice" } });
+    fireEvent.click(button("Withdraw payment"));
+    fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Withdraw payment" }));
+    await screen.findByRole("button", { name: "Retry" });
+    expect(screen.getByRole("region", { name: "Retention payments" })).toHaveFocus();
+  });
+});
 
 // Real controls and useMeasureSubmit reach fetch. These tests do not establish
 // database permissions, native browser key defaults, hit targets or layout.

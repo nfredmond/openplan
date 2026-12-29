@@ -35,7 +35,7 @@ function query(table: string, fields: string, counted: boolean) {
   const order: string[] = [];
   const rows = () => records[table].filter((row) => Object.entries(filters).every(([key, value]) =>
     Array.isArray(value) ? value.includes(row[key]) : row[key] === value
-  )).map((row) => Object.fromEntries(columns.map((key) => [key, row[key]])));
+  )).map((row) => Object.fromEntries(columns.map((key) => [key.replace("::text", ""), row[key.replace("::text", "")]])));
   const error = table === failure ? { message: "Temporary read failure" } : null;
   const builder = {
     eq(key: string, value: string) { filters[key] = value; return builder; },
@@ -87,7 +87,7 @@ beforeEach(() => {
       updated_at: "2025-10-15T11:00:00.000123+00:00", claim_reference: "ST-302", description: "Corrects ST-301 for Pine Street repairs.",
       status: "submitted", submitted_on: "2025-10-15", fiscal_year_label: "FY26", amount: "312.08", retention_amount: 0, retention_percent: 0,
     }],
-    measure_claim_documents: [], kb_documents: [],
+    measure_retention_payments: [], measure_claim_documents: [], kb_documents: [],
   };
 });
 
@@ -100,6 +100,86 @@ function quarter(number: number) {
 }
 
 describe("filing and allocating under the same period rule", () => {
+  function retainedClaim() {
+    Object.assign(records.measure_claims[0], { status: "paid", paid_on: "2025-10-17", amount: "1000", retention_percent: "10" });
+  }
+
+  it("shows corrections to viewers without offering a write", async () => {
+    retainedClaim();
+    role = "viewer";
+    const first = { id: "old", claim_id: "claim-1", day: "2025-10-18", amount: "42", reference: "Ref 2", withdrawn: false };
+    records.measure_retention_payments = [first, { ...first, id: "new", corrects: "old", amount: "40", reason: "Bank adjustment" }];
+    await showFund();
+    expect(document.body).toHaveTextContent("$40.00 paid since");
+    expect(document.body).toHaveTextContent("$60.00 still held");
+    expect(document.body).toHaveTextContent("Bank adjustment");
+    expect(document.body).toHaveTextContent("Superseded");
+    expect(screen.queryByRole("button", { name: /Record retention payment|Correct payment|Withdraw payment/ })).toBeNull();
+  });
+
+  it("allows the same reference on two claims and names the existing total", async () => {
+    retainedClaim();
+    records.measure_claims.push({ ...records.measure_claims[0], id: "claim-2", claim_reference: "ST-303" });
+    records.measure_retention_payments = ["claim-1", "claim-2"].map((claim_id, i) =>
+      ({ id: "p" + i, claim_id, day: "2025-11-30", amount: i ? "0.10" : "0.20", reference: "X", withdrawn: false }));
+    await showFund();
+    fireEvent.click(screen.getAllByRole("button", { name: "Correct payment" })[0]);
+    expect(screen.getByLabelText("Payment reference")).toHaveValue("X");
+    expect(document.body).toHaveTextContent("Already recorded under this reference · $0.30");
+    expect(screen.getByRole("button", { name: "Save correction" })).toBeEnabled();
+  });
+
+  it("keeps the claim readable without guessing a balance when payment history fails", async () => {
+    retainedClaim();
+    failure = "measure_retention_payments";
+    await showFund();
+    expect(document.body).toHaveTextContent("Retention payments could not be loaded");
+    expect(document.body).toHaveTextContent("$900.00 net");
+    expect(document.body).not.toHaveTextContent("No later payment recorded");
+    expect(screen.queryByRole("button", { name: "Record retention payment" })).toBeNull();
+  });
+
+  it("does not ask for payments when no paid claim held anything back", async () => {
+    Object.assign(records.measure_claims[0], { status: "paid", paid_on: "2025-10-17" });
+    failure = "measure_retention_payments";
+    await showFund();
+    expect(document.body).toHaveTextContent("$312.08 claimed");
+    expect(document.body).not.toHaveTextContent(/retention payments/i);
+    expect(reads.some(read => read.table === "measure_retention_payments")).toBe(false);
+  });
+
+  it("keeps the history and its corrections when payments exceed the hold", async () => {
+    retainedClaim();
+    records.measure_retention_payments = [{ id: "p", claim_id: "claim-1", day: "2025-10-18", amount: "100.01", withdrawn: false }];
+    await showFund();
+    expect(document.body).toHaveTextContent("$100.00 withheld · $100.01 paid since");
+    expect(document.body).toHaveTextContent("Payments are more than the amount withheld");
+    expect(document.body).not.toHaveTextContent("could not be loaded");
+    expect(screen.getByRole("button", { name: "Correct payment" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Withdraw payment" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Record retention payment" })).toBeNull();
+  });
+
+  it("keeps typed amounts and retries an uncertain save with the same request", async () => {
+    retainedClaim();
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValueOnce(new Error()).mockResolvedValueOnce(
+      { ok: false, status: 409, json: async () => ({ error: "Reload the claim" }) }));
+    await showFund();
+    fireEvent.click(screen.getByRole("button", { name: "Record retention payment" }));
+    fireEvent.change(screen.getByLabelText("Payment date"), { target: { value: "2025-10-18" } });
+    const amount = screen.getByLabelText("Amount (USD)", { selector: "input[name=amount]" });
+    fireEvent.change(amount, { target: { value: "$40.01" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save payment" }));
+    fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Save payment" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
+    expect(await screen.findByText(/Reload the claim/)).toBeInTheDocument();
+    expect(amount).toHaveValue("$40.01");
+    const [first, retry] = vi.mocked(fetch).mock.calls;
+    expect(first[0]).toBe("/api/measures/fund/claims/claim-1/retention");
+    expect(JSON.parse(first[1]?.body as string)).toMatchObject({ amount: "40.01", expectedCount: 0, expectedUpdatedAt: records.measure_claims[0].updated_at });
+    expect(retry[1]?.body).toBe(first[1]?.body);
+  });
+
   it("still says on a later visit what a period could not distribute", async () => {
     const before = "2025-10-10T09:00:00+00:00";
     records.measure_recipients = [["recipient", "Agency"], ["other", "Birch"]].map(([id, name]) => ({

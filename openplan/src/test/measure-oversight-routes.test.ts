@@ -75,6 +75,7 @@ type Scenario = {
   fund: Record<string, unknown> | null;
   /** Every period the FUND has. The route is expected to ask for one year. */
   periods: Array<Record<string, unknown>>;
+  payments?: Array<Record<string, unknown>>;
   claims: Array<Record<string, unknown>>;
   allocations: Array<Record<string, unknown>>;
   /** What the ordinance took out of each period, across every year the fund has. */
@@ -121,6 +122,8 @@ function rowsFor(table: string): unknown {
       return scenario.takes;
     case "measure_period_reserve":
       return scenario.reserves;
+    case "measure_retention_payments":
+      return scenario.payments ?? [];
     case "measure_claims":
       return scenario.claims;
     case "measure_moe_records":
@@ -550,6 +553,27 @@ describe("the annual statement route", () => {
     return [...table.querySelectorAll("tbody tr td .value")].map((node) => node.textContent ?? "");
   }
 
+  it("labels a later fiscal year without changing original net or allocation", async () => {
+    amendYear();
+    scenario.claims = [{ ...retainedYearClaims()[0], amount: "1000.00" }];
+    scenario.periods.push({ ...scenario.periods[1], id: "next", period_start: "2026-07-01", period_end: "2026-09-30", fiscal_year_label: "FY 2027" });
+    scenario.payments = [{ id: "later", claim_id: "paid", day: "2026-07-01", amount: "40.00", corrects: null, withdrawn: false, reference: "PRIVATE" }];
+    const response = await getStatement(statementGet("?fiscalYearLabel=FY%202026"), measureContext());
+    const html = (await response.text()).replaceAll("\u00a0", " ");
+    expect(figureAmount(html, "What the fund paid out")).toBe(900);
+    expect(html).toContain("USD 100.00 is recorded as held back");
+    expect(html).toContain("USD 40.00 paid since. USD 60.00 still held");
+    expect(html).toContain("July 1, 2026 · FY 2027 · USD 40.00");
+    expect(html).not.toContain("PRIVATE");
+    expect(capturedSelects).toContainEqual({ table: "measure_retention_payments", columns: "id, claim_id, day, amount::text, corrects, withdrawn" });
+    scenario.errors.measure_retention_payments = { message: "schema cache" };
+    expect((await getStatement(statementGet("?fiscalYearLabel=FY%202026"), measureContext())).ok).toBe(false);
+    expect(mockAudit.error).toHaveBeenCalledWith("retention_payments_read_failed", expect.objectContaining({ measureId: MEASURE_ID }));
+    // Without anything held back there is no payment to miss.
+    scenario.claims = [{ ...scenario.claims[0], retention_percent: "0" }];
+    expect((await getStatement(statementGet("?fiscalYearLabel=FY%202026"), measureContext())).ok).toBe(true);
+  });
+
   it("reconciles annual paid retention and unpaid decisions without importing another year", async () => {
     amendYear();
     scenario.claims = retainedYearClaims();
@@ -570,12 +594,14 @@ describe("the annual statement route", () => {
     expect(waiting).toContain("3 not counted");
     const amounts = (text: string) => [...text.matchAll(/[0-9][0-9,]*\.[0-9]{2}/g)]
       .map((match) => Number(match[0].replaceAll(",", "")));
-    const reconciled = [...amounts(paid), ...amounts(waiting)].reduce((sum, amount) => sum + amount, 0);
+    // The current balance repeats the original hold when there is no later payment.
+    expect(amounts(paid)).toEqual([90.13, 10.02, 10.02]);
+    const reconciled = [...amounts(paid).slice(0, 2), ...amounts(waiting)].reduce((sum, amount) => sum + amount, 0);
     expect(Number(reconciled.toFixed(2))).toBe(amounts(asked)[0]);
     expect(figureAmount(html, "What cities and districts asked for")).toBe(160.30);
     expect(figureAmount(html, "What the fund paid out")).toBe(90.13);
     expect(html).toContain("EUR 10.02 is recorded as held back on paid claims");
-    expect(html).toContain("do not establish whether those amounts have been released or when payment is due");
+    expect(html).toContain("Claim payments exclude later retention payments. The records do not establish when payment is due");
     expect(html).not.toMatch(/PRIVATE-ANNUAL-RETENTION|Nothing outstanding|EUR 170.30|USD/);
     const reads = capturedSelects.filter((read) => read.table === "measure_claims");
     expect(reads.length).toBeGreaterThan(1);

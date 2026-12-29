@@ -5,6 +5,7 @@ import {
   type MeasureClaimLedgerResult,
   type MeasureMoeSummary,
 } from "@/lib/measures/claims";
+import { retentionBalance } from "./retention";
 import { isNarrativeRule, type MeasureAllocationRule } from "@/lib/measures/allocation";
 import { roundCurrencyAmount } from "@/lib/invoicing/invoice-records";
 import type {
@@ -181,8 +182,7 @@ export const MEASURE_OVERSIGHT_COPY = {
     "amount actually spent has not been recorded, this page says so rather than guessing.",
 
   recipientPaymentNote:
-    "Held amounts are shown as recorded on the claims. These records do not establish whether those " +
-    "amounts have been released or when payment is due.",
+    "Claim payments exclude later retention payments. The records do not establish when payment is due.",
 
   notDeterminedLabel: "Not enough recorded to say",
 } as const;
@@ -204,7 +204,7 @@ export const MEASURE_OVERSIGHT_COPY = {
  * "code"` stays because a resident reading a fund report should not have to
  * infer which country's dollar a "$" means.
  */
-export function formatOversightMoney(value: number, currencyCode: string): string {
+export function formatOversightMoney(value: number | string, currencyCode: string): string {
   return formatMoney(value, { precision: "cents", currency: currencyCode, currencyDisplay: "code" });
 }
 
@@ -399,10 +399,10 @@ export function claimCoverageSentence(
         `${ledger.withdrawnCount} withdrawn.`
     );
   }
-  if (what === "paid" && ledger.retentionHeld > 0) {
+  if (what === "paid" && ledger.retentionWithheld > 0) {
     parts.push(
-      `${formatOversightMoney(ledger.retentionHeld, currencyCode)} is recorded as held back on paid ` +
-        "claims and is not part of this figure. These records do not establish whether it has been released."
+      `${formatOversightMoney(ledger.retentionWithheld, currencyCode)} is recorded as held back on paid ` +
+        "claims and is not part of this figure. " + retentionNote(ledger.retentionPaid, ledger.retentionHeld, currencyCode)
     );
   }
   if (ledger.allocationsWithUnknownPeriodCount > 0) {
@@ -422,6 +422,26 @@ export function claimCoverageSentence(
  * The one piece of arithmetic: claims rolled up per recipient
  * ------------------------------------------------------------------ */
 
+function retentionNote(paid: number | null, held: number | null, currency: string) {
+  if (paid === null) return "Retention payments could not be loaded.";
+  if (held === null) return `${formatOversightMoney(paid, currency)} paid since, more than was held back on a claim.`;
+  return (paid ? `${formatOversightMoney(paid, currency)} paid since.` : "No later payment recorded.") +
+    ` ${formatOversightMoney(held, currency)} still held according to these records.`;
+}
+
+function paymentNotes(lines: MeasureClaimLedger["lines"], currency: string, original: number) {
+  const balance = retentionBalance(lines);
+  const withheld = formatOversightMoney(balance?.withheld ?? original, currency);
+  const note = `${withheld} recorded as held back on ${lines.length} paid ${plural(lines.length, "claim", "claims")}.`;
+  if (!balance) return [note, "Retention payments could not be loaded."];
+  const current = lines.flatMap(line => line.payments?.filter(p => p.current) ?? []);
+  return [
+    note, retentionNote(balance.paid, balance.held, currency),
+    ...current.sort((a, b) => a.day.localeCompare(b.day)).map(p =>
+      `${formatOversightDate(p.day)} · ${p.year} · ${formatOversightMoney(p.amount, currency)}`),
+  ];
+}
+
 export type MeasureRecipientOutcome = {
   recipientId: string;
   /** Σ gross over claims that were filed and not taken back. */
@@ -430,7 +450,7 @@ export type MeasureRecipientOutcome = {
   /** Σ net over claims recorded as paid. */
   paidNet: number;
   paidCount: number;
-  /** Retention recorded on paid claims, without evidence of a later release. */
+  /** Original retention on paid claims. */
   paidRetention: number;
   paidRetentionCount: number;
   approvedUnpaidNet: number;
@@ -1485,6 +1505,13 @@ export function buildMeasureOversightModel(input: MeasureOversightInput): Measur
     recipients = { ok: false, sentence: claimsUnavailable };
   } else {
     const ledger = input.claimResult.ledger;
+    const retained = new Map<string, MeasureClaimLedger["lines"]>();
+    for (const line of ledger.lines) {
+      if (!line.recipientId || !line.isPaid || !line.retentionWithheld) continue;
+      const claims = retained.get(line.recipientId) ?? [];
+      claims.push(line);
+      retained.set(line.recipientId, claims);
+    }
     ledgerHasStaffEntered = ledger.hasManualAllocation;
 
     askedFor = {
@@ -1525,8 +1552,7 @@ export function buildMeasureOversightModel(input: MeasureOversightInput): Measur
           askedForText: formatOversightMoney(outcome.askedForGross, currencyCode),
           paidText: formatOversightMoney(outcome.paidNet, currencyCode),
           paidNotes: outcome.paidRetentionCount > 0
-            ? [`${formatOversightMoney(outcome.paidRetention, currencyCode)} recorded as held back on ` +
-                `${outcome.paidRetentionCount} paid ${plural(outcome.paidRetentionCount, "claim", "claims")}.`]
+            ? paymentNotes(retained.get(outcome.recipientId) ?? [], currencyCode, outcome.paidRetention)
             : [],
           waitingNotes: [
             ...(outcome.approvedUnpaidCount > 0

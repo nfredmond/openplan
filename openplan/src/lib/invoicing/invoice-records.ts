@@ -1,4 +1,5 @@
 import { isRescindedAward, type ComparableAward, type ManagedInvoice } from "@/lib/grants/award-handoff";
+import { decimalUnitsAtScale, parseExactDecimal } from "@/lib/money/optional-amount";
 import type { WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { isInvoiceOverdue } from "@/lib/work/deadlines";
 
@@ -216,8 +217,16 @@ export function parseCurrencyAmount(value: number | string | null | undefined): 
   return 0;
 }
 
+/**
+ * Worked in decimal digits and rounded half up, as `reimbursement_request_net` does. Binary
+ * multiplication puts 10% of 1,280.15 a hair under 128.015, a cent less than the database holds.
+ */
 export function computeRetentionAmount(amount: number, retentionPercent: number): number {
-  return roundCurrency(Math.max(0, amount) * Math.max(0, retentionPercent) / 100);
+  const gross = parseExactDecimal(amount);
+  const percent = parseExactDecimal(retentionPercent);
+  if (!gross || !percent || gross.units <= BigInt(0) || percent.units <= BigInt(0)) return 0;
+  const exact = { units: gross.units * percent.units, scale: gross.scale + percent.scale + BigInt(2), negative: false };
+  return Number(decimalUnitsAtScale(exact, 2, true)) / 100;
 }
 
 /**
