@@ -19,6 +19,7 @@ import { recentOverallScores, runsPerMonth } from "@/lib/dashboard/insights";
 import {
   awardDrawdown,
   awardDrawdownTotals,
+  awardedFigure,
   commentsReceivedOverTime,
   COMMENT_WINDOW_WEEKS,
 } from "@/lib/dashboard/chart-series";
@@ -44,7 +45,6 @@ import {
 import { resolveWorkspaceCommandHref } from "@/lib/operations/grants-links";
 import { hasAnthropicAccess } from "@/lib/integrations/anthropic-access";
 import { withWorkspaceIntegrationContext } from "@/lib/integrations/workspace-keys";
-import { formatMoney } from "@/lib/money/format";
 import { isReadOnlyWorkspaceRole } from "@/lib/auth/role-matrix";
 import { cappedSourceLabels, loadMyWork, MY_WORK_SOURCES_BY_ID } from "@/lib/my-work/query";
 import { MY_WORK_DATED_BLOCKS, type MyWorkResult } from "@/lib/my-work/types";
@@ -284,10 +284,8 @@ export default async function DashboardPage({
     {
       key: "awarded",
       label: "Awarded",
-      value: drawdown ? formatMoney(drawdown.authorised, { precision: "whole" }) : null,
-      qualifier: drawdown
-        ? [`${drawdown.percent}% drawn`, drawdown.disclosure].filter(Boolean).join(". ")
-        : null,
+      value: drawdown ? awardedFigure(drawdown).value : null,
+      qualifier: drawdown ? awardedFigure(drawdown).qualifier : null,
       href: "/grants",
     },
     {

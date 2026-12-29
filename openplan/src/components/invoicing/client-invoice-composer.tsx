@@ -11,6 +11,7 @@ import { ActionFeedback } from "@/components/ui/action-feedback";
 import {
   computeLineItemAmount,
   summarizeClientInvoiceTotals,
+  type EngagementNteNotCompared,
   type EngagementNteWarning,
 } from "@/lib/invoicing/receivables";
 import {
@@ -394,6 +395,7 @@ export function ClientInvoiceComposer({
         timeLine?: number;
         nteWarning?: EngagementNteWarning;
         ntePositionSource?: { state: "complete" | "pending" | "unavailable" };
+        nteNotCompared?: EngagementNteNotCompared;
       };
       if (!response.ok) {
         const stale = payload.timeLine === undefined ? null : activeLines[payload.timeLine];
@@ -403,6 +405,8 @@ export function ClientInvoiceComposer({
 
       if (payload.ntePositionSource && payload.ntePositionSource.state !== "complete") {
         setNteNotice(`Client invoice saved. Engagement invoice summary ${payload.ntePositionSource.state === "pending" ? "pending schema upgrade" : "source unavailable"}. Prior and projected gross billing are unknown; no ceiling comparison is available.`);
+      } else if (payload.nteNotCompared) {
+        setNteNotice(`Client invoice saved. Invoices on this engagement state more than one currency (${payload.nteNotCompared.currencies.join(", ")}), so this one was not compared with the not-to-exceed.`);
       } else if (payload.nteWarning) {
         setNteNotice(
           `This invoice takes the engagement to ${formatInvoiceFigure(payload.nteWarning.projectedBilledToDate)} projected gross billing against its ${formatInvoiceFigure(payload.nteWarning.notToExceed)} not-to-exceed, ${formatInvoiceFigure(payload.nteWarning.overBy)} over. ${ENGAGEMENT_CURRENCY_DISCLOSURE} Recorded as a warning; nothing was blocked.`

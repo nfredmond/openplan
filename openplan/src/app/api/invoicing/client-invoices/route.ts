@@ -6,9 +6,11 @@ import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import {
   computeLineItemAmount,
   summarizeClientInvoiceTotals,
+  type EngagementNteNotCompared,
   type EngagementNteWarning,
 } from "@/lib/invoicing/receivables";
 import { engagementSummaryFor, loadEngagementBilledSummaries } from "@/lib/invoicing/engagement-summary-queries";
+import { currencyMix } from "@/lib/money/currency-mix";
 import { optionalRequestDate } from "@/lib/invoicing/request-date-schema";
 import { invoiceDateOrderProblem } from "@/lib/invoicing/request-dates";
 import { compareMoney, subtractMoney, sumMoney, type ExactMoneyAmount } from "@/lib/money/optional-amount";
@@ -330,6 +332,7 @@ export async function POST(request: NextRequest) {
     let priorBilledToDate: ExactMoneyAmount | null = null;
     let notToExceed: ExactMoneyAmount | null = null;
     let ntePositionSource: { state: "complete" | "pending" | "unavailable" } | undefined;
+    let nteNotCompared: EngagementNteNotCompared | undefined;
 
     if (engagement) {
       const positionRead = await loadEngagementBilledSummaries(supabase, {
@@ -337,9 +340,18 @@ export async function POST(request: NextRequest) {
       });
       ntePositionSource = { state: positionRead.state };
       const summary = engagementSummaryFor(positionRead, engagement);
+      // This invoice joins the sum only if it states no other currency than the invoices already counted.
+      const projected = currencyMix([...(summary.currencies?.stated ?? []), parsed.data.currencyCode]);
       if (positionRead.state === "complete") {
-        priorBilledToDate = summary.billedToDate;
-        notToExceed = summary.notToExceed;
+        if (projected.addable) {
+          priorBilledToDate = summary.billedToDate;
+          notToExceed = summary.notToExceed;
+        } else if (summary.notToExceed !== null) {
+          nteNotCompared = { currencies: projected.stated };
+          audit.warn("nte_not_compared_mixed_currency", {
+            workspaceId: parsed.data.workspaceId, engagementId: engagement.id, currencies: projected.stated,
+          });
+        }
         if (summary.unavailable) {
           audit.warn("nte_position_unavailable", {
             workspaceId: parsed.data.workspaceId,
@@ -544,7 +556,7 @@ export async function POST(request: NextRequest) {
     });
 
     return NextResponse.json(
-      { invoice, lineItems: lineRows, ...(ntePositionSource ? { ntePositionSource } : {}), ...(nteWarning ? { nteWarning } : {}) },
+      { invoice, lineItems: lineRows, ...(ntePositionSource ? { ntePositionSource } : {}), ...(nteWarning ? { nteWarning } : {}), ...(nteNotCompared ? { nteNotCompared } : {}) },
       { status: 201 }
     );
   } catch (error) {
