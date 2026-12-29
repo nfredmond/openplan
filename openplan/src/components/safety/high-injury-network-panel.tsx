@@ -37,6 +37,8 @@ import { REPORT_TITLE_MAX_LENGTH } from "@/lib/reports/text-limits";
 import { withPlanningContext } from "@/lib/projects/planning-context";
 import { ReadOnlyAccessNote } from "@/components/workspaces/read-only-access-note";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
+import { counted } from "@/lib/text/words";
+import { useFocusReturn } from "@/lib/ui/use-focus-return";
 
 const focusLabels = {
   speed_management: "Speed management",
@@ -107,8 +109,8 @@ type Props = {
   saveRequest?: (reportId: string, body: unknown) => Promise<{ ok: boolean; error?: string }>;
   /** Injected for tests; defaults to `fetch`. */
   createReportRequest?: (body: unknown) => Promise<{ ok: boolean; reportId?: string; error?: string }>;
-  /** Ask again for the roads still missing. The list stays on screen meanwhile. */
-  onLookUpMoreRoads?: () => void;
+  /** Ask again for the roads still missing. The list stays on screen meanwhile. Null when no list came back. */
+  onLookUpMoreRoads?: () => Promise<{ crashesNotLookedUp?: number } | null>;
   lookingUpRoads?: boolean;
 };
 
@@ -234,6 +236,8 @@ export function HighInjuryNetworkPanel({
   // The page does not reread its reports after a save, so the plan just saved
   // stands in for the report's stored plan until it does.
   const [lastSaved, setLastSaved] = useState<{ reportId: string; plan: ReportSafetyActionPlan } | null>(null);
+  const [lookUpResult, setLookUpResult] = useState<string | null>(null);
+  const [lookUpArea, returnFocus] = useFocusReturn<HTMLElement>();
   const { confirm, confirmDialog } = useConfirmDialog();
   const segments = useMemo(() => (network?.status === "computed" ? network.segments : []), [network]);
   // Only listed rows count. A plan saved against half-mile squares keeps its
@@ -293,6 +297,21 @@ export function HighInjuryNetworkPanel({
         : [...current, countermeasureId];
       return { ...previous, [segmentId]: next };
     });
+  };
+
+  const lookUpMoreRoads = async () => {
+    if (!onLookUpMoreRoads) return;
+    const before = network.crashesNotLookedUp ?? 0;
+    setLookUpResult(null);
+    const after = await onLookUpMoreRoads();
+    const found = before - (after?.crashesNotLookedUp ?? 0);
+    setLookUpResult(
+      !after ? "The roads could not be looked up. Your list is unchanged. Try again."
+        : found > 0 ? `Roads looked up for ${counted(found, "more crash", "more crashes")}.`
+          : "Nothing more was found. Try again later.",
+    );
+    // The button goes away once nothing is left to look up.
+    returnFocus("look-up", "look-up-result");
   };
 
   const createReport = async () => {
@@ -503,17 +522,23 @@ export function HighInjuryNetworkPanel({
           {network.roadSources.length > 0 ? `. Road lines: ${network.roadSources.join("; ")}` : ""}
         </dd>
         <dt className="font-medium text-foreground">Coverage</dt>
-        <dd>
+        <dd ref={lookUpArea}>
           {describeHighInjuryNetworkCoverage(network, "")}
           {network.crashesNotLookedUp && !network.lookUpBlocked && onLookUpMoreRoads ? (
             <button
               type="button"
-              onClick={onLookUpMoreRoads}
+              data-focus-key="look-up"
+              onClick={() => void lookUpMoreRoads()}
               disabled={lookingUpRoads}
               className="mt-1 block rounded-md border px-2 py-1 font-semibold text-foreground"
             >
               {lookingUpRoads ? "Looking up roads…" : "Look up more roads"}
             </button>
+          ) : null}
+          {network.crashesNotLookedUp || lookUpResult ? (
+            <p role="status" tabIndex={-1} data-focus-key="look-up-result" className="mt-1 font-medium text-foreground empty:hidden">
+              {lookUpResult}
+            </p>
           ) : null}
         </dd>
       </dl>

@@ -11,7 +11,7 @@
  * here proves the lines are visible or where they sit on a real screen. The
  * route half of the retry is `safety-ksi-ranking-part-route.test.ts`.
  */
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SafetyWorkspace } from "@/components/safety/safety-workspace";
 import type { SafetyIngestSummary } from "@/lib/safety/client-types";
@@ -281,6 +281,33 @@ describe("roads that are still missing can be looked up from the page", () => {
     expect(screen.queryByRole("button", { name: /Look.*up.*roads/ })).toBeNull();
     expect(pick()).toBeChecked();
     expect(fetchMock.mock.calls[1][0]).toBe(fetchMock.mock.calls[0][0]);
+    // The button is gone, so focus goes to the result that took its place.
+    const result = screen.getByText("Roads looked up for 3 more crashes.");
+    expect(result).toHaveFocus();
+    expect(screen.getByTestId("safety-hin-facts")).toContainElement(result);
+  });
+
+  it.each([
+    ["the request failed", () => json({}, 500), "The roads could not be looked up. Your list is unchanged. Try again."],
+    ["the list could not be read", () => json(crashBody({ highInjuryNetwork: { status: "unavailable", reason: "road_read_failed", basis: "ksi" } })),
+      "The roads could not be looked up. Your list is unchanged. Try again."],
+    ["nothing more was found", () => json(crashBody({ highInjuryNetwork: network(3, "First Street") })), "Nothing more was found. Try again later."],
+    ["some are still waiting", () => json(crashBody({ highInjuryNetwork: network(2, "First Street") })), "Roads looked up for 1 more crash."],
+  ])("says beside the button when %s, and keeps the list, its picks and the focus", async (_case, answer, sentence) => {
+    vi.stubGlobal("fetch", vi.fn()
+      .mockResolvedValueOnce(json(crashBody({ highInjuryNetwork: network(3, "First Street") })))
+      .mockImplementationOnce(async () => answer()));
+    render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={ingest()} studyArea={STUDY_AREA} />);
+    const button = await screen.findByRole("button", { name: "Look up more roads" });
+    fireEvent.click(screen.getByTestId("safety-hin-treatments").querySelector("input")!);
+    button.focus();
+    fireEvent.click(button);
+
+    expect(await within(screen.getByTestId("safety-hin-facts")).findByText(sentence)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Look up more roads" })).toHaveFocus();
+    expect(screen.getByTestId("safety-hin-treatments").querySelector("input")).toBeChecked();
+    // Not the first-load error at the top of the page, which asks for a reload.
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it.each([
