@@ -125,6 +125,12 @@ function awardLine(): string {
 describe("the Funding tab says Not recorded for money nobody entered", () => {
   it("distinguishes an unassessed gap from a missing need", () => {
     renderPanel({ need: 200000, managed: true });
+    const heading = screen.getByText("Funding needs and awards");
+    expect(heading.nextElementSibling).toHaveTextContent("Award limits do not authorize spending");
+    expect(screen.getAllByText(/Award limits do not authorize spending/)).toHaveLength(1);
+    expect(screen.queryByText(/^Recorded award ceilings:/)).toBeNull();
+    expect(screen.getByText("Award limit $200,000.00. Match $50,000.00.")).toBeInTheDocument();
+    expect(screen.queryByText(/Review the retained terms/)).toBeNull();
     expect(cardValue("Funding need")).toBe("$200,000.00");
     expect(cardValue("Still unfunded")).toBe("Not assessed");
   });

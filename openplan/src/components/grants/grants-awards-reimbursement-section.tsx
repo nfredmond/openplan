@@ -2,7 +2,7 @@ import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { isInvoiceOverdue } from "@/lib/work/deadlines";
 import { awardsLeftOutText, comparableAwardFunding, comparableFundingTotals, isRescindedAward, matchLeftOutText, statedMatchTotal } from "@/lib/grants/award-handoff";
-import { AwardFundingFacts } from "@/components/grants/award-funding-facts";
+import { AwardFundingNote } from "@/components/grants/award-funding-facts";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { InvoiceTriageLinkCopy } from "@/components/invoicing/invoice-triage-link-copy";
@@ -171,13 +171,10 @@ export function GrantsAwardsReimbursementSection({
   const profileNotice = interimDefaultNotice(reimbursementProfile);
   return (
     <article id="grants-awards-reimbursement" className="module-section-surface">
-      {comparable ? <AwardFundingFacts snapshot={comparable} /> : null}
       <div className="module-section-header">
         <div className="module-section-heading">
           <h2 className="module-section-title">Awards and reimbursement status</h2>
-          <p className="module-section-description">
-            Every project&apos;s awards, and what has been claimed and paid on them.
-          </p>
+          {awards.length > 0 ? <AwardFundingNote /> : null}
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <Link href="/grants/deadlines" className="openplan-inline-label min-h-11">Deadline sheet</Link>
@@ -189,13 +186,6 @@ export function GrantsAwardsReimbursementSection({
         </div>
       </div>
 
-      {!managed && awards.length > 0 ? (
-        <p className="mt-3 text-sm text-muted-foreground">
-          The dollar amounts come from the awards. A ceiling does not establish spending authority or cash on hand.
-          Check currency, cost year and award terms before comparing funding gaps.
-        </p>
-      ) : null}
-
       <div className="module-summary-grid cols-6 mt-5">
         <div className="module-summary-card">
           <p className="module-summary-label">Award records</p>
@@ -204,7 +194,7 @@ export function GrantsAwardsReimbursementSection({
         <div className="module-summary-card">
           <p className="module-summary-label">Committed dollars</p>
           <p className="module-summary-value text-base leading-tight">{comparable ? formatCurrencyTotals(comparableFundingTotals(comparable, "ceiling")) : formatCurrency(committedAwardAmount)}</p>
-          {comparable?.leftOut?.map((item) => <p key={item.reason} className="module-summary-detail">{awardsLeftOutText(item)}</p>)}
+          {comparable?.reasons.map((reason) => <p key={reason} className="module-summary-detail">{reason}</p>)}
         </div>
         <div className="module-summary-card">
           <p className="module-summary-label">Match tracked</p>
@@ -361,11 +351,11 @@ export function GrantsAwardsReimbursementSection({
                       <p className="module-record-summary">{presentation.reimbursementReason}</p>
                     </div>
 
-                    {terms ? <AwardFundingFacts snapshot={terms} /> : null}
                     <div className="module-record-meta">
                       {item.awards.map((award) => <Link key={award.id} className="module-record-chip underline" href={`/grants/award-conditions?awardId=${award.id}`}>Conditions: {award.title}</Link>)}
                       <span className="module-record-chip">Recorded award ceilings {terms ? formatCurrencyTotals(comparableFundingTotals(terms, "ceiling")) : formatCurrency(item.summary.committedFundingAmount)}</span>
                       <span className="module-record-chip">Match {terms ? formatCurrencyTotals(comparableFundingTotals(terms, "match")) : formatCurrency(statedMatchTotal(item.awards, item.summary.committedMatchAmount))}</span>
+                      {terms?.reasons.map((reason) => <span key={reason} className="module-record-chip">{reason}</span>)}
                       {!terms && matchLeftOutText(item.awards) ? <span className="module-record-chip">{matchLeftOutText(item.awards)}</span> : null}
                       <span className="module-record-chip">Requested {terms ? requestTotalsText(item.linkedInvoices, "requested", item.awards) : formatCurrency(item.summary.requestedReimbursementAmount)}</span>
                       <span className="module-record-chip">Paid {terms ? requestTotalsText(item.linkedInvoices, "paid", item.awards) : formatCurrency(item.summary.paidReimbursementAmount)}</span>

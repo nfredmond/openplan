@@ -1,8 +1,8 @@
 import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 import type { PacketFreshnessStanding } from "@/lib/reports/packet-freshness-rules";
 import type { ReportPacketFreshness } from "@/lib/reports/catalog";
-import { AwardFundingFacts } from "@/components/grants/award-funding-facts";
-import { awardsLeftOutText, comparableFundingTotals, isRescindedAward, matchLeftOutText, statedMatchTotal } from "@/lib/grants/award-handoff";
+import { AwardFundingFacts, AwardFundingNote } from "@/components/grants/award-funding-facts";
+import { comparableFundingTotals, isRescindedAward, matchLeftOutText, statedMatchTotal } from "@/lib/grants/award-handoff";
 import { formatCurrency, formatCurrencyTotals, REQUEST_AMOUNT_NOT_KNOWN, requestAmount, requestRetention } from "@/lib/grants/award-currency";
 import { formatMoney } from "@/lib/money/format";
 import { ManagedAwardLedgerFacts } from "@/components/grants/managed-award-ledger-facts";
@@ -324,7 +324,6 @@ export function ProjectFundingPanel({
 
   return (
     <article id="project-funding-opportunities" className="module-section-surface">
-      {fundingStackSummary.comparableFunding ? <AwardFundingFacts snapshot={fundingStackSummary.comparableFunding} /> : null}
       <div className="module-section-header">
         <div className="flex items-center gap-3">
           <span className="flex h-11 w-11 items-center justify-center rounded-[0.5rem] bg-amber-500/10 text-amber-700 dark:text-amber-300">
@@ -332,9 +331,9 @@ export function ProjectFundingPanel({
           </span>
           <div className="module-section-heading">
             <h2 className="module-section-title">Funding needs and awards</h2>
-            <p className="module-section-description">
+            {comparableFunding ? <AwardFundingNote /> : <p className="module-section-description">
               {emptyFunding ? "No funding needs, awards or opportunities recorded." : "What the project needs, what is committed and what you are pursuing."}
-            </p>
+            </p>}
           </div>
         </div>
       </div>
@@ -360,7 +359,7 @@ export function ProjectFundingPanel({
             <div className="module-summary-card">
               <p className="module-summary-label">Committed awards</p>
               <p className="module-summary-value text-base leading-tight">{comparableFunding ? formatCurrencyTotals(comparableFundingTotals(comparableFunding, "ceiling")) : fmtCurrency(committedFundingAmount)}</p>
-              {comparableFunding?.leftOut?.map((item) => <p key={item.reason} className="module-summary-detail">{awardsLeftOutText(item)}</p>)}
+              {comparableFunding?.reasons.map((reason) => <p key={reason} className="module-summary-detail">{reason}</p>)}
             </div>
             <div className="module-summary-card">
               <p className="module-summary-label">Likely pursued</p>
@@ -567,7 +566,7 @@ export function ProjectFundingPanel({
 
                       {rescinded ? <p className="mt-1.5 text-label text-muted-foreground">
                         Ceiling before it was rescinded: {formatMoney(award.awarded_amount, { precision: "cents", currency: award.currency_code })}. Not counted in the totals.
-                      </p> : award.latest_handoff_revision_id ? <AwardFundingFacts awards={[award]}/> : <p className="mt-1.5 text-label text-muted-foreground">
+                      </p> : award.latest_handoff_revision_id ? <AwardFundingFacts award={award}/> : <p className="mt-1.5 text-label text-muted-foreground">
                         Awarded {fmtCurrency(award.awarded_amount)} · Match {awardMatchText(award.match_amount, award.match_posture)} · {awardInvoiceTotalsWithheldReason ? "Reimbursed and outstanding withheld" : `Reimbursed ${fmtCurrency(awardInvoiceSummary?.paidNetAmount ?? 0)} · Outstanding ${fmtCurrency(awardInvoiceSummary?.outstandingNetAmount ?? 0)}`}
                         {award.obligation_due_at ? ` · Obligation deadline ${fmtDateTime(award.obligation_due_at, timeZone)}` : ""}
                         {award.opportunity?.title ? ` · ${award.opportunity.title}` : ""}
