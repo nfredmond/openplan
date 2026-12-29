@@ -51,7 +51,7 @@ beforeEach(() => {
 
 describe("project decision package custody UI", () => {
   it("shows and copies full bundle and receipt hashes on the exact approved chain", async () => {
-    const { container } = render(<ProjectDecisionPackagePanel projectId={PROJECT_ID} timeZone="America/Los_Angeles" />);
+    const { container } = render(<ProjectDecisionPackagePanel projectId={PROJECT_ID} timeZone="America/Los_Angeles" canSubmit />);
 
     expect(await screen.findByText(RECEIPT_HASH)).toBeVisible();
     // Frozen at 18:00 UTC, which is 11 a.m. on the workspace's clock.
@@ -92,7 +92,7 @@ describe("project decision package custody UI", () => {
       }),
     }));
 
-    render(<ProjectDecisionPackagePanel projectId={PROJECT_ID} timeZone="America/Los_Angeles" />);
+    render(<ProjectDecisionPackagePanel projectId={PROJECT_ID} timeZone="America/Los_Angeles" canSubmit />);
 
     const menu = await screen.findByRole("combobox", { name: "Assigned approver" });
     expect(Array.from(menu.querySelectorAll("option")).map((option) => option.textContent)).toEqual([
@@ -100,5 +100,33 @@ describe("project decision package custody UI", () => {
       "director@example.gov · Owner",
       "manager@example.gov · Admin",
     ]);
+  });
+
+  it.each([true, false])("offers submission only to a role the submit route accepts (canSubmit %s)", async (canSubmit) => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        currentUserId: "creator-1",
+        canApprove: false,
+        bundles: [{
+          id: "bundle-1",
+          bundle_sha256: BUNDLE_HASH,
+          generated_by: "creator-1",
+          generated_at: "2026-08-27T18:00:00Z",
+          readinessError: null,
+          freshnessError: null,
+          staleForCurrentUse: false,
+        }],
+        submissions: [],
+        decisions: [],
+        approvers: [{ user_id: "approver-1", role: "admin", label: "Ada" }],
+      }),
+    }));
+
+    render(<ProjectDecisionPackagePanel projectId={PROJECT_ID} timeZone="America/Los_Angeles" canSubmit={canSubmit} />);
+
+    expect(await screen.findByText(BUNDLE_HASH)).toBeVisible();
+    expect(screen.queryAllByRole("button", { name: /Submit exact bundle/ })).toHaveLength(canSubmit ? 1 : 0);
+    expect(screen.queryAllByRole("combobox")).toHaveLength(canSubmit ? 1 : 0);
   });
 });

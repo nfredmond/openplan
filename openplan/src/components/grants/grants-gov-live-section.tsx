@@ -39,7 +39,14 @@ interface FacetLists {
   eligibilities: GrantsGovFacetOption[];
 }
 
-export function GrantsGovLiveSection({ trackedTitles }: { trackedTitles: string[] }) {
+export function GrantsGovLiveSection({
+  trackedTitles,
+  canTrack,
+}: {
+  trackedTitles: string[];
+  /** May write grants (programs.write). */
+  canTrack: boolean;
+}) {
   const router = useRouter();
   const [loadState, setLoadState] = useState<LoadState>({ phase: "idle" });
   const [keywordInput, setKeywordInput] = useState("");
@@ -317,7 +324,7 @@ export function GrantsGovLiveSection({ trackedTitles }: { trackedTitles: string[
                           <Check className="h-4 w-4" />
                           Tracked
                         </span>
-                      ) : (
+                      ) : canTrack ? (
                         <Button
                           type="button"
                           variant="outline"
@@ -332,7 +339,7 @@ export function GrantsGovLiveSection({ trackedTitles }: { trackedTitles: string[
                           )}
                           Track as opportunity
                         </Button>
-                      )}
+                      ) : null}
                     </div>
                   </div>
                 );

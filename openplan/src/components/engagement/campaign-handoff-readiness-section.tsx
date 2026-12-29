@@ -53,7 +53,10 @@ export function CampaignHandoffReadinessSection({
   linkedReportCount,
   packetAttentionCount,
   recommendedReport,
+  canCreateReport,
 }: {
+  /** reports.write, as the report create route checks. */
+  canCreateReport: boolean;
   handoffReadiness: ReturnType<typeof getEngagementHandoffReadiness>;
   publicReviewCopyGuard: ReturnType<typeof getEngagementPublicReviewCopyGuard>;
   counts: ReturnType<typeof summarizeEngagementItems>;
@@ -359,7 +362,7 @@ export function CampaignHandoffReadinessSection({
               the packet can be created the moment the read succeeds, and every
               other route to reporting is untouched.
             */}
-            {projectCoverageUnreadable ? (
+            {!canCreateReport ? null : projectCoverageUnreadable ? (
               <p role="status">Packet creation is unavailable until this campaign&apos;s covered projects can be verified. Refresh and try again.</p>
             ) : itemsUnreadable ? (
               <p className="max-w-md text-sm text-muted-foreground">

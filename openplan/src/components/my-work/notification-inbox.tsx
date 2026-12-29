@@ -6,6 +6,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import type { WorkNotificationInbox } from "@/lib/notifications/work";
+import { REMINDER_KIND_LABELS } from "@/lib/notifications/reminder-kinds";
 import type { CronFreshness } from "@/lib/notifications/cron-heartbeat";
 import { workspaceCalendarNotice } from "@/lib/time/workspace-calendar";
 import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
@@ -43,34 +44,6 @@ export type NotificationInboxProps = {
    */
   sweepFreshness: CronFreshness;
   advanceDays?: number;
-};
-
-/**
- * Plain-language names for the reminder kinds (20260811000007's CHECK, widened
- * by 20260812000010 and 20260812000013).
- *
- * "Award obligation" and "Award lapse" are deliberately different words for the
- * two award deadlines: one is the date the money must be committed, the other
- * the date an unspent balance goes back to the funder. A shared label would
- * merge the two on the one surface where a planner glances rather than reads.
- *
- * "Claim waiting" is deliberately NOT "Claim due". Every other label here names
- * a deadline; that one names a claim against a local measure fund that nobody
- * has decided, and OpenPlan holds no date by which a decision was owed. A badge
- * reading "due" beside it would put a deadline on the surface a planner glances
- * at, which is the one place the reminder's own careful wording never reaches.
- */
-const KIND_LABELS: Record<string, string> = {
-  deliverable_due: "Deliverable",
-  milestone_due: "Milestone",
-  submittal_due: "Submittal",
-  invoice_due: "Invoice",
-  grant_decision_due: "Grant decision",
-  grant_application_due: "Application closing",
-  grant_deadline_changed: "Recorded deadline change",
-  award_obligation_due: "Award obligation",
-  award_expenditure_due: "Award lapse",
-  measure_claim_review_due: "Claim waiting",
 };
 
 export function WorkNotificationInboxPanel({ inbox, sweepFreshness, advanceDays = 7 }: NotificationInboxProps) {
@@ -247,7 +220,7 @@ export function WorkNotificationInboxPanel({ inbox, sweepFreshness, advanceDays 
             <div className="module-record-main">
               <div className="module-record-head">
                 <span className="module-record-title">{row.title}</span>
-                <StatusBadge tone="info">{KIND_LABELS[row.kind] ?? "Reminder"}</StatusBadge>
+                <StatusBadge tone="info">{REMINDER_KIND_LABELS[row.kind] ?? "Reminder"}</StatusBadge>
                 <span className="module-record-stamp">
                   {row.kind === "grant_deadline_changed"
                     ? `Recorded ${formatWorkDeadlineDate(row.createdAt, row.calendar?.timeZone) ?? "date unavailable"}`

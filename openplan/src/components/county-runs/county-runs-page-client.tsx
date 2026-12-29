@@ -21,6 +21,7 @@ import { StudyAreaPicker } from "@/components/models/study-area-picker";
 import { PLACE_KIND_LABELS, type PlaceBoundaryResponse } from "@/lib/api/place-geographies";
 import { StateBlock } from "@/components/ui/state-block";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { ReadOnlyAccessNote } from "@/components/workspaces/read-only-access-note";
 
 export type CountyRunsInitialStudyArea = {
   corridorText: string;
@@ -31,11 +32,14 @@ export type CountyRunsInitialStudyArea = {
 export function CountyRunsPageClient({
   children,
   workspaceId,
+  canWrite,
   initialStudyArea,
   countyOnrampWorkerConfigured = null,
 }: {
   children?: ReactNode;
   workspaceId: string;
+  /** Read-only members see the runs and cannot launch one. */
+  canWrite: boolean;
   initialStudyArea?: CountyRunsInitialStudyArea;
   /**
    * Whether this deployment has a county onramp worker configured to receive
@@ -224,6 +228,7 @@ export function CountyRunsPageClient({
         compact
       />
 
+      {canWrite ? (
       <Card className="mb-4 mt-4">
         <CardHeader>
           <CardTitle><h2 className="min-w-0 [overflow-wrap:anywhere]">County onboarding</h2></CardTitle>
@@ -333,6 +338,9 @@ export function CountyRunsPageClient({
           </form>
         </CardContent>
       </Card>
+      ) : (
+        <div className="mb-4 mt-4"><ReadOnlyAccessNote /></div>
+      )}
 
       {error ? (
         <StateBlock

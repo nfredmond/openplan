@@ -143,7 +143,7 @@ describe("Knowledge Base search is reachable from the Knowledge Base page", () =
 
   it("a planner types a query, the real route runs kb_search_chunks, and the passage renders", async () => {
     rpcResponse = { data: [rpcRow()], error: null };
-    render(<KnowledgeBaseWorkspace workspaceId={WORKSPACE_ID} initialDocuments={[doc()]} />);
+    render(<KnowledgeBaseWorkspace canWrite workspaceId={WORKSPACE_ID} initialDocuments={[doc()]} />);
 
     typeAndSearch("complete streets policy");
 
@@ -180,7 +180,7 @@ describe("Knowledge Base search is reachable from the Knowledge Base page", () =
     const { KB_OCR_PROVENANCE_NOTICE } = await import("@/lib/knowledge-base/ocr-availability");
 
     rpcResponse = { data: [rpcRow({ extraction_source: "ocr" })], error: null };
-    const view = render(<KnowledgeBaseWorkspace workspaceId={WORKSPACE_ID} initialDocuments={[doc()]} />);
+    const view = render(<KnowledgeBaseWorkspace canWrite workspaceId={WORKSPACE_ID} initialDocuments={[doc()]} />);
     typeAndSearch("complete streets policy");
     await waitFor(() =>
       expect(screen.getByText(new RegExp(KB_OCR_PROVENANCE_NOTICE.slice(0, 24)))).toBeInTheDocument()
@@ -189,7 +189,7 @@ describe("Knowledge Base search is reachable from the Knowledge Base page", () =
 
     // The label tracks the source: a text-layer hit shows no OCR notice.
     rpcResponse = { data: [rpcRow({ extraction_source: "text_layer" })], error: null };
-    render(<KnowledgeBaseWorkspace workspaceId={WORKSPACE_ID} initialDocuments={[doc()]} />);
+    render(<KnowledgeBaseWorkspace canWrite workspaceId={WORKSPACE_ID} initialDocuments={[doc()]} />);
     typeAndSearch("complete streets policy");
     await waitFor(() =>
       expect(
@@ -202,7 +202,7 @@ describe("Knowledge Base search is reachable from the Knowledge Base page", () =
   it("scopes the search to the selected project, and says so", async () => {
     rpcResponse = { data: [rpcRow()], error: null };
     render(
-      <KnowledgeBaseWorkspace
+      <KnowledgeBaseWorkspace canWrite
         workspaceId={WORKSPACE_ID}
         initialDocuments={[doc()]}
         projects={PROJECTS}
@@ -223,7 +223,7 @@ describe("Knowledge Base search is reachable from the Knowledge Base page", () =
 
   it("a FAILED read is never rendered as 'nothing matched'", async () => {
     rpcResponse = { data: null, error: { message: "permission denied for function" } };
-    render(<KnowledgeBaseWorkspace workspaceId={WORKSPACE_ID} initialDocuments={[doc()]} />);
+    render(<KnowledgeBaseWorkspace canWrite workspaceId={WORKSPACE_ID} initialDocuments={[doc()]} />);
 
     typeAndSearch("complete streets");
 
@@ -238,7 +238,7 @@ describe("Knowledge Base search is reachable from the Knowledge Base page", () =
   it("a SUCCESSFUL search with no hits says so, and discloses what was not indexed", async () => {
     rpcResponse = { data: [], error: null };
     render(
-      <KnowledgeBaseWorkspace
+      <KnowledgeBaseWorkspace canWrite
         workspaceId={WORKSPACE_ID}
         initialDocuments={[
           doc(),
@@ -259,7 +259,7 @@ describe("Knowledge Base search is reachable from the Knowledge Base page", () =
   it("cannot make a claim about a corpus it never read: an unreadable list is not counted", async () => {
     rpcResponse = { data: [], error: null };
     render(
-      <KnowledgeBaseWorkspace
+      <KnowledgeBaseWorkspace canWrite
         workspaceId={WORKSPACE_ID}
         initialDocuments={[]}
         readFailures={{ documents: true, projects: false }}
@@ -285,7 +285,7 @@ describe("Knowledge Base search is reachable from the Knowledge Base page", () =
   it("discloses what was NOT searched even when passages did match", async () => {
     rpcResponse = { data: [rpcRow()], error: null };
     render(
-      <KnowledgeBaseWorkspace
+      <KnowledgeBaseWorkspace canWrite
         workspaceId={WORKSPACE_ID}
         initialDocuments={[
           doc(),
@@ -307,7 +307,7 @@ describe("Knowledge Base search is reachable from the Knowledge Base page", () =
   it("a hit list does not imply a corpus it could not read", async () => {
     rpcResponse = { data: [rpcRow()], error: null };
     render(
-      <KnowledgeBaseWorkspace
+      <KnowledgeBaseWorkspace canWrite
         workspaceId={WORKSPACE_ID}
         initialDocuments={[]}
         readFailures={{ documents: true, projects: false }}
@@ -329,7 +329,7 @@ describe("Knowledge Base search is reachable from the Knowledge Base page", () =
    */
   it("discloses an unreadable project list instead of silently dropping the scope selector", async () => {
     render(
-      <KnowledgeBaseWorkspace
+      <KnowledgeBaseWorkspace canWrite
         workspaceId={WORKSPACE_ID}
         initialDocuments={[doc()]}
         projects={[]}
@@ -347,7 +347,7 @@ describe("Knowledge Base search is reachable from the Knowledge Base page", () =
 
   it("says nothing about an unreadable project list when the list read fine", async () => {
     render(
-      <KnowledgeBaseWorkspace
+      <KnowledgeBaseWorkspace canWrite
         workspaceId={WORKSPACE_ID}
         initialDocuments={[doc()]}
         projects={[]}
@@ -362,7 +362,7 @@ describe("Knowledge Base search is reachable from the Knowledge Base page", () =
     projectResponse = { data: null, error: null };
     rpcResponse = { data: [], error: null };
     render(
-      <KnowledgeBaseWorkspace
+      <KnowledgeBaseWorkspace canWrite
         workspaceId={WORKSPACE_ID}
         initialDocuments={[doc()]}
         projects={PROJECTS}

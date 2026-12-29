@@ -58,7 +58,7 @@ describe("a Grants save names what it saved", () => {
         awardConversionOpportunity={opportunity}
         activeFocusedOpportunityId="opportunity-1"
         awardCommandCallout={null}
-        canLinkProject
+        canWriteGrants
         workspaceCalendar={null}
       />
     );

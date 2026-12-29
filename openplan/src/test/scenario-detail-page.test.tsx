@@ -116,7 +116,12 @@ const worksheetMock = vi.fn();
 const outcomesMock = vi.fn();
 const buildScenarioComparisonBoardMock = vi.fn();
 
+const memberRoleMock = vi.fn();
+
 const fromMock = vi.fn((table: string) => {
+  if (table === "workspace_members") {
+    return { select: () => ({ eq: () => ({ eq: () => ({ maybeSingle: memberRoleMock }) }) }) };
+  }
   if (table === "scenario_sets") {
     return { select: scenarioSetSelectMock };
   }
@@ -220,6 +225,7 @@ async function renderPage(tab?: ScenarioTabKey) {
 describe("ScenarioSetDetailPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    memberRoleMock.mockResolvedValue({ data: { role: "member" }, error: null });
 
     authGetUserMock.mockResolvedValue({
       data: {
@@ -440,6 +446,12 @@ describe("ScenarioSetDetailPage", () => {
       setEntries(entry("baseline", { solverKey: "same" }, {}), entry("alternative", { solverKey: "same" }, {}));
       await renderPage("comparisons");
       expect(panel()).toHaveTextContent(/No differences in recorded assumptions\.\s*1 other field is not listed here\. It matches\./);
+      expect(saved()).toHaveTextContent("Attach a run under Alternatives.");
+      cleanup();
+      memberRoleMock.mockResolvedValue({ data: { role: "viewer" }, error: null });
+      await renderPage("comparisons");
+      expect(saved()).toHaveTextContent("No run attached.");
+      expect(panel()).not.toHaveTextContent(/Add |Attach a run/);
     });
 
     it("shows what a trip run used apart from the scenario saved at launch", async () => {

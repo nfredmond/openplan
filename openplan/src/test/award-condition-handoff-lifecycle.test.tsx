@@ -35,7 +35,7 @@ describe("handoff editing reconciliation, prepared and unrun",()=>{
       if(body.operation==="apply"){applied.push(String(init.body));return reply({error:"Sources/outcomes changed. Review again."},false);}
       previews.push(body.terms);return reply(ready(body.terms));
     });vi.stubGlobal("fetch",fetchMock);
-    render(<AwardConditionHandoff awardId={awardId} opportunityId={opportunityId} title="Synthetic award" initiallyOpen/>);
+    render(<AwardConditionHandoff canWrite awardId={awardId} opportunityId={opportunityId} title="Synthetic award" initiallyOpen/>);
     await screen.findByText(/Current terms/, {exact:false});
     fireEvent.click(screen.getByLabelText(/I checked the actual notice/));
     fireEvent.click(screen.getByRole("button",{name:"Save handoff or recover exact receipt"}));
@@ -59,7 +59,7 @@ describe("handoff editing reconciliation, prepared and unrun",()=>{
       if(body.operation==="preview"){previews.push(body.terms);return reply(ready(body.terms));}
       current=true;return reply({receipt:{revisionId:r1,sequence:1}});
     }));
-    render(<AwardConditionHandoff awardId={awardId} opportunityId={opportunityId} title="Synthetic award" initiallyOpen/>);
+    render(<AwardConditionHandoff canWrite awardId={awardId} opportunityId={opportunityId} title="Synthetic award" initiallyOpen/>);
     await waitFor(()=>expect(screen.getByRole("button",{name:"Review handoff"})).toBeEnabled());preparePreview();
     await screen.findByRole("button",{name:"Save handoff or recover exact receipt"});
     fireEvent.click(screen.getByLabelText(/I checked the actual notice/));fireEvent.click(screen.getByRole("button",{name:"Save handoff or recover exact receipt"}));
@@ -74,13 +74,24 @@ describe("handoff editing reconciliation, prepared and unrun",()=>{
     const retained=ready(awardTermsFixture());sessionStorage.setItem(`award-handoff-pending:${awardId}`,JSON.stringify(retained));
     let resolveRead!:(value:ReturnType<typeof reply>)=>void;
     const fetchMock=vi.fn(()=>new Promise<ReturnType<typeof reply>>((resolve)=>{resolveRead=resolve;}));vi.stubGlobal("fetch",fetchMock);
-    const view=render(<AwardConditionHandoff awardId={awardId} opportunityId={opportunityId} title="Synthetic award"/>);
-    view.rerender(<AwardConditionHandoff awardId={awardId} opportunityId={opportunityId} title="Synthetic award" initiallyOpen/>);
+    const view=render(<AwardConditionHandoff canWrite awardId={awardId} opportunityId={opportunityId} title="Synthetic award"/>);
+    view.rerender(<AwardConditionHandoff canWrite awardId={awardId} opportunityId={opportunityId} title="Synthetic award" initiallyOpen/>);
     await waitFor(()=>expect(fetchMock).toHaveBeenCalledTimes(1));
     await act(async()=>resolveRead(reply(history(r2,o2))));
     expect(sessionStorage.getItem(`award-handoff-pending:${awardId}`)).toBe(JSON.stringify(retained));
     expect(screen.getByRole("button",{name:"Save handoff or recover exact receipt"})).toBeInTheDocument();
     expect(screen.getByLabelText("Recorded award ceiling, actual amount")).toBeDisabled();
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads the current terms and actual work to a read-only member with nothing to fill in or save",async()=>{
+    // A review left in this tab before the role changed is not offered either.
+    sessionStorage.setItem(`award-handoff-pending:${awardId}`,JSON.stringify(ready(awardTermsFixture())));
+    vi.stubGlobal("fetch",vi.fn(async()=>reply(history(r1,o1))));
+    render(<AwardConditionHandoff canWrite={false} awardId={awardId} opportunityId={opportunityId} title="Synthetic award" initiallyOpen/>);
+    expect(await screen.findByRole("heading",{name:"Current terms"})).toBeInTheDocument();
+    expect(screen.getByText(/^Actual work: .*Synthetic actual receipt$/)).toBeInTheDocument();
+    expect(screen.getAllByRole("button").map((button)=>button.textContent)).toEqual(["Award conditions: Synthetic award"]);
+    for(const role of ["textbox","combobox","checkbox"])expect(screen.queryAllByRole(role),role).toHaveLength(0);
   });
 });

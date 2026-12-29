@@ -48,13 +48,18 @@ function RecordedFields({ title, fields: { listed, other } }: { title: string; f
   );
 }
 
-function SavedRun({ entry, runs, evidence }: { entry: Entry; runs: Map<string, SavedInputRun>; evidence: SavedRunEvidence }) {
+function SavedRun({ entry, runs, evidence, canWrite }: {
+  entry: Entry;
+  runs: Map<string, SavedInputRun>;
+  evidence: SavedRunEvidence;
+  canWrite: boolean;
+}) {
   const run = runs.get(entry.attached_model_run_id ?? entry.attached_run_id ?? "");
   if (!run) {
     if (entry.attached_model_run_id || (entry.attached_run_id && !entry.attachedRun)) return <p>Attached run unavailable.</p>;
     return entry.attachedRun
       ? <p>{entry.attachedRun.title} · No assumptions saved with this analysis run.</p>
-      : <p>No run attached. Attach a run under Alternatives.</p>;
+      : <p>No run attached.{canWrite ? " Attach a run under Alternatives." : ""}</p>;
   }
 
   const version = planningValue(run.config_version);
@@ -93,13 +98,14 @@ function SavedRun({ entry, runs, evidence }: { entry: Entry; runs: Map<string, S
   );
 }
 
-export function ScenarioInputComparison({ baseline, alternatives, runs, evidence, unreadable }: {
+export function ScenarioInputComparison({ baseline, alternatives, runs, evidence, unreadable, canWrite }: {
   baseline: Entry | null;
   alternatives: Entry[];
   /** Model runs by their own id, and by the analysis run they produced. */
   runs: Map<string, SavedInputRun>;
   evidence: SavedRunEvidence;
   unreadable: boolean;
+  canWrite: boolean;
 }) {
   const original = planningFields(baseline?.assumptions_json);
   return (
@@ -109,7 +115,9 @@ export function ScenarioInputComparison({ baseline, alternatives, runs, evidence
         <a className="underline" href="#scenario-sources">Assumptions and data sources</a>
       </div>
       {!baseline || !alternatives.length ? (
-        <p className="module-empty-state">Add a baseline and an alternative under Alternatives to compare assumptions.</p>
+        <p className="module-empty-state">
+          {canWrite ? "Add a baseline and an alternative under Alternatives to compare assumptions." : "No baseline and alternative to compare yet."}
+        </p>
       ) : (
         <>
           {alternatives.map((entry) => {
@@ -139,13 +147,13 @@ export function ScenarioInputComparison({ baseline, alternatives, runs, evidence
                 ) : notListedDiffer ? null : (
                   <p>{original.listed.size || current.listed.size || notListed
                     ? "No differences in recorded assumptions."
-                    : "No assumptions recorded. Add them under Alternatives."}</p>
+                    : `No assumptions recorded.${canWrite ? " Add them under Alternatives." : ""}`}</p>
                 )}
                 {notListed ? (
                   <p>
                     {notListed} other {notListed === 1 ? "field is" : "fields are"} not listed here.{" "}
                     {notListedDiffer
-                      ? `${notListedDiffer} ${notListedDiffer === 1 ? "differs" : "differ"}. See Manage entry under Alternatives.`
+                      ? `${notListedDiffer} ${notListedDiffer === 1 ? "differs" : "differ"}. See Alternatives.`
                       : notListed === 1 ? "It matches." : "They match."}
                   </p>
                 ) : null}
@@ -161,7 +169,7 @@ export function ScenarioInputComparison({ baseline, alternatives, runs, evidence
                   {[baseline, ...alternatives].map((entry) => (
                     <div key={entry.id} className="min-w-0 space-y-2">
                       <h5 className="font-semibold">{entry.label}</h5>
-                      <SavedRun entry={entry} runs={runs} evidence={evidence} />
+                      <SavedRun entry={entry} runs={runs} evidence={evidence} canWrite={canWrite} />
                     </div>
                   ))}
                 </div>

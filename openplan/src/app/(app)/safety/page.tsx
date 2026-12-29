@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { readReportSafetyActionPlan } from "@/lib/reports/safety-action-plan";
 import { redirect } from "next/navigation";
+import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import { createClient } from "@/lib/supabase/server";
 import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
 import {
@@ -416,6 +417,7 @@ export default async function SafetyPage({
 
       <SafetyWorkspace
         workspaceId={workspaceId}
+        canWriteReports={canAccessWorkspaceAction("reports.write", membership.role)}
         latestIngest={latestIngest}
         lastGoodIngest={lastGoodIngest}
         calendar={{ timeZone: calendar.timeZone, source: calendar.source }}

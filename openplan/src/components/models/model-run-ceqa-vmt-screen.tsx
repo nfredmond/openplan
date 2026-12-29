@@ -35,6 +35,8 @@ import { resolveVmtDeterminationRunEligibility } from "@/lib/planner-pack/vmt-de
  * planner a round trip for a panel most of them will not open.
  */
 type ModelRunCeqaVmtScreenProps = {
+  /** models.write, as the save route checks. */
+  canWrite: boolean;
   modelId: string;
   modelRunId: string;
   runTitle: string;
@@ -76,6 +78,7 @@ function formatSavedAt(createdAt: string | null): string {
 }
 
 export function ModelRunCeqaVmtScreen({
+  canWrite,
   modelId,
   modelRunId,
   runTitle,
@@ -315,7 +318,7 @@ export function ModelRunCeqaVmtScreen({
               frameworkResolution={screenState.framework}
               frameworkUnavailableReason={screenState.frameworkUnavailableReason}
               claimTier={screenState.claimTier}
-              onSaveDetermination={handleSaveDetermination}
+              onSaveDetermination={canWrite ? handleSaveDetermination : undefined}
               savePending={savePending}
               saveError={saveError}
               saveNotice={saveNotice}

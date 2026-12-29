@@ -29,7 +29,7 @@ vi.mock("@/components/aerial/mission-aoi-editor", () => ({
 }));
 
 const loadCurrentWorkspaceMembershipMock = vi.fn(async (..._args: unknown[]) => ({
-  membership: { workspace_id: "ws-1" },
+  membership: { workspace_id: "ws-1", role: "member" },
 }));
 vi.mock("@/lib/workspaces/current", () => ({
   loadCurrentWorkspaceMembership: (...args: unknown[]) =>
@@ -125,6 +125,14 @@ describe("mission AOI edit page seeds the editor from project geometry", () => {
   it("asks the mission row for project_id — the column the whole seed path hangs on", async () => {
     await renderPage();
     expect(selectByTable["aerial_missions"]?.[0]).toContain("project_id");
+  });
+
+  it("gives a read-only member the mission name and no editor", async () => {
+    loadCurrentWorkspaceMembershipMock.mockResolvedValueOnce({ membership: { workspace_id: "ws-1", role: "viewer" } });
+    const view = await renderPage();
+    expect(capturedEditorProps).toHaveLength(0);
+    expect(view.getByText("Mission area: Bridge approach flight")).toBeInTheDocument();
+    expect(view.getByText("Your role has read-only access.")).toBeInTheDocument();
   });
 
   it("threads the project boundary and each corridor into the editor, labeled from the data", async () => {

@@ -221,7 +221,11 @@ function Section({
   );
 }
 
-export function ScenarioSpinePanel({ scenarioSetId }: { scenarioSetId: string }) {
+export function ScenarioSpinePanel({ scenarioSetId, canWrite }: {
+  scenarioSetId: string;
+  /** scenarios.write, as the record routes check. */
+  canWrite: boolean;
+}) {
   const [spine, setSpine] = useState<SpineResponse | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -305,7 +309,7 @@ export function ScenarioSpinePanel({ scenarioSetId }: { scenarioSetId: string })
     },
   };
   const sectionProps = (kind: FormKind) => ({
-    canWrite: Boolean(spine && !spine.schemaPending),
+    canWrite: canWrite && Boolean(spine && !spine.schemaPending),
     open: openForm === kind,
     onToggle: () => {
       setOpenForm(openForm === kind ? null : kind);

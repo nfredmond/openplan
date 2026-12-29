@@ -88,6 +88,7 @@ const REPORTS: HighInjuryNetworkReportTarget[] = [
 
 function renderPanel(overrides: Partial<Parameters<typeof HighInjuryNetworkPanel>[0]> = {}) {
   const props: Parameters<typeof HighInjuryNetworkPanel>[0] = {
+    canWriteReports: true,
     network: network(),
     sourceLabel: "Statewide crash file",
     showOnMap: true,
@@ -103,6 +104,31 @@ function renderPanel(overrides: Partial<Parameters<typeof HighInjuryNetworkPanel
 }
 
 afterEach(() => cleanup());
+
+describe("a read-only member", () => {
+  it("reads the ranking and the downloads, and is offered nothing to save", () => {
+    renderPanel();
+    expect(screen.getByTestId("safety-hin-save")).toBeInTheDocument();
+    cleanup();
+
+    renderPanel({ canWriteReports: false });
+    expect(screen.getAllByTestId("safety-hin-row")).toHaveLength(2);
+    expect(screen.getByRole("button", { name: "Network table (CSV)" })).toBeEnabled();
+    expect(screen.queryByTestId("safety-hin-save")).toBeNull();
+    expect(screen.queryByRole("link", { name: /Choose or create/ })).toBeNull();
+    expect(screen.getAllByText("Your role has read-only access.")).toHaveLength(1);
+    const treatments = within(screen.getAllByTestId("safety-hin-treatments")[0]).getAllByRole("checkbox", { hidden: true });
+    expect(treatments.filter((box) => !(box as HTMLInputElement).disabled)).toEqual([]);
+  });
+
+  it("is not offered a new report either", () => {
+    renderPanel({ canWriteReports: false, reports: [], projectId: "project-1" });
+    expect(screen.queryByTestId("safety-hin-create-report")).toBeNull();
+    cleanup();
+    renderPanel({ reports: [], projectId: "project-1" });
+    expect(screen.getByTestId("safety-hin-create-report")).toBeInTheDocument();
+  });
+});
 
 describe("the ranked table", () => {
   it("opens a compatible report instead of the first unrelated report", () => {

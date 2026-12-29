@@ -17,7 +17,7 @@ const MODEL_ID = "11111111-1111-4111-8111-111111111111";
 
 function renderManager() {
   return render(
-    <ModelRunManager
+    <ModelRunManager canWrite
       modelId={MODEL_ID}
       modelTitle="Davis screening"
       defaultQueryText="Screening run"
@@ -66,7 +66,7 @@ describe("ModelRunManager per-run calibration toggle", () => {
 
   it("opens a guided method record on its own engine and saved baseline", () => {
     render(
-      <ModelRunManager
+      <ModelRunManager canWrite
         modelId={MODEL_ID}
         modelTitle="Davis build comparison"
         defaultQueryText="Compare baseline and build"
@@ -155,7 +155,7 @@ describe("ModelRunManager per-run calibration toggle", () => {
     };
 
     render(
-      <ModelRunManager
+      <ModelRunManager canWrite
         modelId={MODEL_ID}
         modelTitle="Davis screening"
         defaultQueryText="Screening run"
