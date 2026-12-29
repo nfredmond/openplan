@@ -1,4 +1,4 @@
-import { awardTermsSchema, type AwardTerms } from "@/lib/grants/award-handoff";
+import { awardTermsSchema, dispositionLabels, type AwardTerms } from "@/lib/grants/award-handoff";
 import { formatMoney } from "@/lib/money/format";
 
 export type InvoiceAwardTerms = {
@@ -55,16 +55,6 @@ export function readInvoiceAwardTerms(value: unknown, workspaceId: string, selec
   }
   return { award: award as InvoiceAwardTerms["award"], history, effectiveTerms };
 }
-
-export const dispositionLabels = {
-  new: "Add a new requirement",
-  carry: "Carry the prior requirement forward",
-  reschedule: "Change the scheduled date",
-  replace: "Replace the prior requirement",
-  reopen: "Reopen the prior requirement",
-  withdraw: "Withdraw the prior requirement",
-  adopt_legacy: "Bring an existing obligation into the award conditions",
-};
 
 /**
  * One version of the terms as text. `names` gives a saved version, requirement,
