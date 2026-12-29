@@ -75,6 +75,15 @@ describe("server calculated closeout and settlement",()=>{
   expect((await f.save()).status).toBe(200);
   expect(f.writes()).toHaveLength(1);expect(f.writes()[0][1].p_command).toEqual(f.bill);
  });
+ it("returns a conflict when a correction wins the lock after the preview read",async()=>{
+  const f=billing(),message="The billing total changed. Check the new total.";
+  mocks.rpc.mockResolvedValueOnce({data:f.state,error:null}).mockResolvedValueOnce({data:null,error:{code:"PT409",message}});
+  const response=await f.save();
+  expect(response.status).toBe(409);
+  expect(await response.json()).toEqual({error:message});
+  expect(f.writes()).toHaveLength(1);
+  expect(f.writes()[0][1].p_command).toEqual(f.bill);
+ });
  it.each<[string,(f:ReturnType<typeof billing>)=>void,string?]>([
   ["an entry was corrected, even at the same amount",f=>{f.state.actuals.push(f.entry(f.expense,"expense",2));}],
   ["an entry was excluded",f=>{f.state.actuals[1].command.status="excluded" as never;}],

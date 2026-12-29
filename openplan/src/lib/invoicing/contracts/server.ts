@@ -93,7 +93,7 @@ export async function saveContractCommand(request: NextRequest, engagementId: st
  const result = await access.service!.rpc("record_contract_command", { p_engagement_id: engagementId, p_actor_id: access.user!.id, p_command: normalized });
  if (result.error) audit.warn("contract_command_refused", { engagementId, kind: command.data.kind, code: result.error.code });
  else audit.info("contract_command_saved", { engagementId, kind: command.data.kind, requestId: command.data.requestId });
- // An entry can still change between the check above and the database's own lock.
+ // Keep a warning for self-hosted sites that have not installed the billing check yet.
  if (!result.error && command.data.kind === "bill" && command.data.reviewed && result.data.gross !== command.data.reviewed.total) audit.warn("contract_bill_differs", { engagementId, invoiceId: result.data.invoiceId, confirmed: command.data.reviewed.total, billed: result.data.gross });
  return result.error ? reportingError(result.error) : NextResponse.json(result.data, { headers: { "Cache-Control": "private, no-store" } });
 }

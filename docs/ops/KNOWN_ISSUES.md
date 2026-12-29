@@ -1,6 +1,6 @@
 # OpenPlan known issues
 
-What is open or accepted, one row each: 114 open and 189 accepted. **Open** means a change to OpenPlan
+What is open or accepted, one row each: 114 open and 188 accepted. **Open** means a change to OpenPlan
 would fix it. **Accepted** means it stays, for the reason in the last column.
 Closed rows, each row's dated history and its full earlier wording are in
 [KNOWN_ISSUES_CLOSED.md](KNOWN_ISSUES_CLOSED.md). Work is scheduled only in
@@ -192,7 +192,6 @@ Rows are grouped by the module a user meets them in.
 | KI-2026-12-29-058 | Low | Open | A draft invoice billed from a contract with no due date cannot be given one later. It has to be voided and prepared again. The Billing tab now asks for the date first. | Let the database accept a first due date while the invoice is a draft. Needs a migration. |
 | KI-2026-12-29-059 | Low | Open | When a client invoice PDF is refused because its payments could not be read, the browser shows a failed download without the reason. | Ask for the file from the page, and show the reason beside the button. |
 | KI-2026-12-29-063 | Low | Open | The step-by-step form for a new reimbursement request still accepts typing while it saves, and clears it afterwards. | Lock the boxes until the save is answered, as the other invoicing forms do. |
-| KL-2026-12-29-016 | Limit | Accepted | A contract entry corrected in the moment between the total check and the save is billed at the newer amount. The draft is saved and the page says both amounts. | Refusing it needs a change inside the database's billing function. |
 
 ## Travel modeling, scenarios and model validation
 

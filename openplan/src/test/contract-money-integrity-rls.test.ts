@@ -44,12 +44,13 @@ const reached = (output: string) => expect(output).toContain("CONTRACT_MONEY_ASS
 const baseline = `PERFORM public.record_contract_command(engagement,owner_id,c); PERFORM public.record_contract_command(engagement,owner_id,jsonb_build_object('kind','approve','requestId',gen_random_uuid(),'baselineId',baseline,'expectedVersion',1,'approvalEvidence','Synthetic written authorization, no real authority'));`;
 
 // One approved, billable, split labor source with an effective billing rate.
-const billable = `${baseline}
+const preparedBill = `${baseline}
  c:=jsonb_build_object('kind','actual','requestId',gen_random_uuid(),'entryId',entry,'expectedVersion',0,'sourceKey','synthetic-time','sourceReference','Synthetic timesheet','entryDate','2026-09-01','category','labor','status','draft','description','Synthetic effort','staffId',staff,'hours','1.01','amount',NULL,'valuationBasis','unvalued','rateId',NULL,'billable',true,'allocations',jsonb_build_array(jsonb_build_object('taskId',task,'deliverableId',deliverable,'share',3333),jsonb_build_object('taskId',task2,'deliverableId',deliverable,'share',6667)),'correctionNote','','openingBasis','','reconciliationNote','');
  PERFORM public.record_contract_command(engagement,member_id,c);
  PERFORM public.record_contract_command(engagement,owner_id,c||jsonb_build_object('requestId',gen_random_uuid(),'expectedVersion',1,'status','approved','amount','12.47','valuationBasis','recorded','correctionNote','Synthetic reviewed valuation'));
  PERFORM public.record_contract_command(engagement,owner_id,jsonb_build_object('kind','rate','requestId',gen_random_uuid(),'rateId',billing_rate,'staffId',staff,'basis','billing','startsOn','2026-01-01','endsOn','2026-12-31','hourlyRate','100.00','sourceReference','Synthetic billing schedule'));
- c:=jsonb_build_object('kind','bill','requestId',gen_random_uuid(),'invoiceNumber','SYNTH-VOIDED','invoiceDate','2026-09-01','retentionPercent','0.00','entryIds',jsonb_build_array(entry));
+ c:=jsonb_build_object('kind','bill','requestId',gen_random_uuid(),'invoiceNumber','SYNTH-VOIDED','invoiceDate','2026-09-01','retentionPercent','0.00','entryIds',jsonb_build_array(entry));`;
+const billable = `${preparedBill}
  result:=public.record_contract_command(engagement,owner_id,c); invoice:=(result->>'invoiceId')::uuid;`;
 // The invoice route voids a draft first, then releases the time stamped to its lines.
 const voidDraft = `UPDATE public.client_invoices SET status='void' WHERE id=invoice;
@@ -59,6 +60,26 @@ const rebill = `${billable}${voidDraft}
  EXCEPTION WHEN SQLSTATE 'PT409' THEN RAISE EXCEPTION 'Voided draft source stranded: %',SQLERRM; END;
  IF (SELECT count(*) FROM public.contract_billing_sources WHERE entry_id=entry)<>2 OR NOT EXISTS(SELECT 1 FROM public.contract_billing_sources WHERE entry_id=entry AND invoice_id=invoice) THEN RAISE EXCEPTION 'Voided billing history lost'; END IF;
  IF (SELECT status FROM public.client_invoices WHERE id=(result->>'invoiceId')::uuid)<>'draft' OR result->>'gross'<>'101.00' THEN RAISE EXCEPTION 'Replacement invoice wrong'; END IF;`;
+
+// Confirm the approval at version 2. The database must compare the version, even
+// when the correction between preview and save leaves hours and gross unchanged.
+const confirmed = `${preparedBill}
+ c:=c||jsonb_build_object('reviewed',jsonb_build_object('baselineId',baseline,'total','101.00',
+   'versionIds',jsonb_build_array((SELECT id FROM public.contract_actual_versions WHERE entry_id=entry AND version=2))));`;
+const corrected = `PERFORM public.record_contract_command(engagement,owner_id,
+ (SELECT command FROM public.contract_actual_versions WHERE entry_id=entry AND version=2)
+ ||jsonb_build_object('requestId',gen_random_uuid(),'expectedVersion',2,'description','Updated work','correctionNote','Clarify the description'));`;
+function staleBill(change: string) {
+  return `${confirmed}
+   ${change}
+   BEGIN PERFORM public.record_contract_command(engagement,owner_id,c);
+     RAISE EXCEPTION 'Billed an unconfirmed change';
+   EXCEPTION WHEN SQLSTATE 'PT409' THEN NULL; END;
+   IF EXISTS(SELECT FROM public.client_invoices WHERE engagement_id=engagement)
+     OR EXISTS(SELECT FROM public.contract_billing_sources WHERE entry_id=entry)
+     OR EXISTS(SELECT FROM public.contract_commands WHERE engagement_id=engagement AND request_id=(c->>'requestId')::uuid)
+   THEN RAISE EXCEPTION 'Refused bill left a partial write'; END IF;`;
+}
 
 const receivedSetup = `${baseline}
  PERFORM public.record_contract_command(engagement,owner_id,jsonb_build_object('kind','access','requestId',gen_random_uuid(),'expectedVersion',0,'email',member_id||'@example.test','role','pm','active',true,'evidence','Synthetic PM designation'));
@@ -72,6 +93,26 @@ const unreviewedRefused = `${receivedSetup}
  IF (SELECT x.state FROM public.contract_received_invoices x WHERE x.invoice_id=entry ORDER BY x.version DESC LIMIT 1)<>'submitted' THEN RAISE EXCEPTION 'Refused approval changed the invoice'; END IF;`;
 
 (LIVE_RLS ? describe : describe.skip)("contract money-integrity corrections", () => {
+  it.each([
+    ["a corrected entry with unchanged gross", corrected],
+    ["a different baseline", "c:=jsonb_set(c,'{reviewed,baselineId}',to_jsonb(gen_random_uuid()));"],
+    ["a missing version", "c:=jsonb_set(c,'{reviewed,versionIds}','[]');"],
+    ["a different total", "c:=jsonb_set(c,'{reviewed,total}',to_jsonb('100.99'::text));"],
+  ])("refuses %s under the billing lock and leaves no draft", (_, change) => reached(exercise(staleBill(change))));
+
+  it("returns the original invoice for a matching retry without billing twice", () => reached(exercise(`${confirmed}
+   result:=public.record_contract_command(engagement,owner_id,c);
+   again:=public.record_contract_command(engagement,owner_id,c);
+   IF result IS DISTINCT FROM again OR result->>'gross' IS DISTINCT FROM '101.00'
+     OR (SELECT count(*) FROM public.client_invoices WHERE engagement_id=engagement)<>1
+   THEN RAISE EXCEPTION 'Retry did not return the original bill'; END IF;`)));
+
+  it("detects the previous writer accepting a corrected entry and tolerates a wording change", () => {
+    const checked = functionText("20261229050000_confirm_contract_billing.sql", "CREATE OR REPLACE FUNCTION public.bill_contract_actuals(");
+    expect(() => exercise(staleBill(corrected), newBill)).toThrow(/Billed an unconfirmed change/);
+    reached(exercise(staleBill(corrected), harmless(checked, "An entry changed since you opened this.", "An entry changed.")));
+  });
+
   it("bills a source again after its draft invoice is voided, and keeps the voided billing as history", () => reached(exercise(rebill)));
 
   it("still refuses a second live billing of the same source, through the command and directly", () => reached(exercise(`${billable}

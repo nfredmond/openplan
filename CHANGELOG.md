@@ -1,15 +1,15 @@
 # Changelog
 
-What changed in OpenPlan, written for whoever operates a deployment rather than
-for whoever wrote the code. Each entry says what is new, and — where it matters
-— what you have to do about it.
+**Before upgrading**, check whether `20261229000800_private_comment_codes.sql`
+is pending. If it is, follow the [December 29 upgrade sequence](#named-roads-faster-crash-maps-and-clearer-comparisons-december-29-2026)
+before running the command below. Stop every old app instance or deploy the
+compatible comment readers first. An older instance left running during this
+change can no longer read comments or prepare plan packets.
 
-**Upgrading, in short:** pull the new code, run
-`npm exec -- supabase migration up` for the configured local stack, or explicitly
-select your remote database with `--linked`, **before** the app deploys, then
-deploy. That order matters; see the note under 0.2.0. **If you are upgrading from
-0.2.0 or earlier, read the security note under 0.3.0 first** — that fix lives
-entirely in the migrations, so it takes effect as soon as they run.
+For other upgrades, pull the new code and run
+`npm exec -- supabase migration up` for the configured local stack before
+deploying the app. Select a remote database explicitly with `--linked`.
+For versions through 0.2.0, read the security note under 0.3.0 first.
 
 OpenPlan uses [semantic versioning](https://semver.org). While the major version
 is `0`, the database schema is still changing in ways that need care on upgrade —
@@ -22,14 +22,14 @@ stable enough to promise smooth upgrades indefinitely.
 
 ### Named roads, faster crash maps and clearer comparisons (December 29, 2026)
 
-Install the 15 database changes in this order. They change no saved record. Run `20261229030000` and `20261229030100` when no crash retrieval is running.
+Install the 16 database changes in this order. They change no saved record. Run `20261229030000` and `20261229030100` when no crash retrieval is running.
 
-**This release must be running before `20261229000800_private_comment_codes.sql` is installed.** Choose one way:
+**Stop older builds or install both comment readers before applying `20261229000800_private_comment_codes.sql`.**
 
 - **Stop OpenPlan**, install everything, then start this release. Use this way with the upgrade command above, which installs every waiting change at once.
 - **Keep it running:** install the changes before `20261229000800`, deploy this release, check it, then install the rest in order.
 
-To check, open `/api/health` on every running copy. `deployment.commit` must be this release's commit, or one that contains `e04474aa4`. If it says `unknown`, set `OPENPLAN_COMMIT_SHA` when you start OpenPlan.
+To check, open `/api/health` on every running copy. `deployment.commit` must be this release's commit or a build with [both reader changes](docs/ops/hosted-install-windows/20261229-private-comment-codes/README.md), such as `6ff88ab38`. If it says `unknown`, set `OPENPLAN_COMMIT_SHA` when you start OpenPlan.
 
 An older build still running after that change shows errors until this release replaces it. v0.72.0 cannot open comment review or history, add a staff comment, export a campaign, or show or export a plan's comments and responses. A build with `15dbb46ca` but not `e04474aa4` opens those, but fails on comment counts on a plan, chapter drafts, plan packets and plan exports.
 
@@ -48,6 +48,7 @@ An older build still running after that change shows errors until this release r
 - `20261229030000_nearby_crashes_by_place.sql`
 - `20261229030100_tract_crash_counts_by_place.sql`
 - `20261229040000_application_closing_reminders.sql`
+- `20261229050000_confirm_contract_billing.sql`
 
 Before you install, run the check in `docs/ops/hosted-install-windows/20261229-same-workspace-links`. It lists saved links between workspaces that the new rules would refuse.
 
@@ -148,7 +149,7 @@ Before you install, run the check in `docs/ops/hosted-install-windows/20261229-s
 - Saving a proposal's questions deadline no longer erases a newer date a colleague saved. The form shows the saved date and keeps what you typed.
 - An unsaved grant date stays in the form when the page refreshes.
 - Invoice PDFs inside a project ZIP leave out payments, balances and contract totals, whoever makes the file. A saved project bundle with an invoice may say its sources changed. Its download is unchanged.
-- Preparing a draft invoice from a contract stops when an entry, rate or baseline changed since you opened the page. It shows the new total and keeps your choices.
+- OpenPlan checks the contract baseline, selected entries and total again as it saves a draft invoice. If a correction changed them, it keeps your choices and asks you to review the new total.
 - Contract, staff, rate, time and invoice forms no longer lose what you type while a save is on its way. Changing a settlement amount while it saves becomes a correction, not a second payment.
 - Supporting document lists on contracts include every original document, and a project's contract list no longer stops early.
 - The daily reminder run reaches every due record and everyone on a large team. A run that stopped early is not counted as finished.
