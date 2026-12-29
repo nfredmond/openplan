@@ -344,6 +344,29 @@ describe("workspace layers reach Corridor Analysis", () => {
     expect(screen.getByText(/1 coverage note/i)).toBeTruthy();
   });
 
+  it("keeps the layer list but shows the switches off without a map", async () => {
+    vi.stubEnv("NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN", "");
+    vi.stubEnv("NEXT_PUBLIC_MAPBOX_TOKEN", "");
+    vi.stubEnv("NEXT_PUBLIC_OPENPLAN_MAP_STYLE_URL", "");
+    try {
+      vi.resetModules();
+      installFetch();
+      const { CartographicProvider } = await import("@/components/cartographic/cartographic-context");
+      const { ExploreWorkbench } = await import("@/app/(app)/explore/_components/explore-workbench");
+      render(<CartographicProvider>
+        <ExploreWorkbench projectPlace={null} openedForProject={null} projectAreaNotice={null} />
+      </CartographicProvider>);
+      const box = await screen.findByRole("checkbox", { name: /parcels/i });
+      expect(box).toBeDisabled();
+      expect(box).not.toBeChecked();
+      expect(screen.getByText("Unavailable")).toBeInTheDocument();
+      expect(screen.queryByText("Visible")).toBeNull();
+      expect(screen.getByRole("button", { name: /Corridor fill/ })).toBeDisabled();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("lists the layer with a checkbox a planner can switch off", async () => {
     await renderWorkbench();
 

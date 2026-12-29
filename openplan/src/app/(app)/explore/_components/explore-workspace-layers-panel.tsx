@@ -92,7 +92,7 @@ export function ExploreWorkspaceLayersPanel({
             {workspaceLayers.map((listing) => {
               const layer = listing.layer;
               const version = layer.currentVersion;
-              const checked = workspaceLayerVisibility[layer.id] === true;
+              const checked = catalog.mapReady && workspaceLayerVisibility[layer.id] === true;
               return (
                 <li key={layer.id}>
                   {/*

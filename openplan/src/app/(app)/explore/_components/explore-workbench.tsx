@@ -1066,6 +1066,7 @@ export function ExploreWorkbench({
 
             <ExploreLayerVisibilityControls
               mapReady={mapReady}
+              mapUnavailable={Boolean(mapUnavailableReason)}
               showPolygonFill={showPolygonFill}
               onTogglePolygonFill={() => setShowPolygonFill((v) => !v)}
               showTracts={showTracts}
