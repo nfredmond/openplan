@@ -192,6 +192,7 @@ vi.mock("@/components/rtp/rtp-registry-packet-row-action", () => ({
 import RtpCycleDetailPage from "@/app/(app)/rtp/[rtpCycleId]/page";
 import RtpCycleDocumentPage from "@/app/(app)/rtp/[rtpCycleId]/document/page";
 import RtpRegistryPage from "@/app/(app)/rtp/page";
+import { PUBLIC_COMMENT_CAMPAIGN_COLUMNS } from "@/lib/engagement/public-comment-link";
 
 /**
  * The cycle page is a record hub with URL tabs, and a closed tab is not
@@ -314,6 +315,91 @@ describe("the publish control is reachable for every state of the project list",
     await renderDetail("document");
 
     expect(screen.getByTestId("rtp-public-share-controls")).toBeInTheDocument();
+  });
+});
+
+describe("the plan's pages show times the way the plan list does", () => {
+  const PACKET = {
+    id: "report-1", title: "Board packet", report_type: "board_packet", rtp_cycle_id: CYCLE_ROW.id,
+    status: "generated", generated_at: "2026-04-14T07:00:00.000Z", latest_artifact_kind: "html",
+    updated_at: "2026-04-14T07:00:00.000Z",
+  };
+  const LIST_TIME = "April 14, 2026 at 07:00 (UTC)";
+
+  beforeEach(() => {
+    tableResults.workspaces = { data: { time_zone: null, home_country_code: "US" }, error: null };
+    tableResults.reports = { data: [PACKET], error: null };
+  });
+
+  it("gives one packet the same time on the list and on the plan, and says once why it is in UTC", async () => {
+    tableResults.rtp_cycles = { data: [CYCLE_ROW], error: null };
+    await renderRegistry();
+    expect(screen.getByText(new RegExp(LIST_TIME.replace(/[()]/g, "\\$&")))).toBeInTheDocument();
+    cleanup();
+
+    tableResults.rtp_cycles = { data: CYCLE_ROW, error: null };
+    await renderDetail();
+    expect(screen.getByText(`Report updated ${LIST_TIME}`)).toBeInTheDocument();
+    expect(document.body.textContent?.match(/time zone is set/g)).toHaveLength(1);
+    expect(screen.getByRole("link", { name: "Set the time zone" })).toBeInTheDocument();
+    cleanup();
+
+    await renderDocument();
+    expect(screen.getByText("Last changed April 14, 2026 at 06:30 (UTC)")).toBeInTheDocument();
+    expect(document.body.textContent?.match(/time zone is set/g)).toHaveLength(1);
+  });
+
+  it("uses the workspace's zone, and then says nothing about it", async () => {
+    tableResults.workspaces = { data: { time_zone: "America/Chicago" }, error: null };
+    await renderDetail();
+    expect(screen.getByText("Report updated April 14, 2026 at 02:00 (America/Chicago)")).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/time zone/i);
+  });
+
+  it("does not call an unreadable time zone an unset one", async () => {
+    tableResults.workspaces = { data: null, error: { message: "permission denied" } };
+    await renderDetail();
+    expect(screen.getByText("The workspace time zone could not be read. Times are in UTC.")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Set the time zone" })).toBeNull();
+  });
+});
+
+describe("a viewer reads the plan page without buttons that would be refused", () => {
+  const CONTROLS = [
+    ["overview", "rtp-cycle-details-editor"],
+    ["overview", "rtp-cycle-phase-controls"],
+    ["overview", "rtp-report-creator"],
+    ["document", "rtp-chapter-controls"],
+    ["comments", "rtp-engagement-campaign-creator"],
+  ] as const;
+
+  it.each(CONTROLS)("on the %s tab, %s shows for a member and not for a viewer", async (tab, control) => {
+    tableResults.rtp_cycle_chapters = {
+      data: [
+        {
+          id: "chapter-1", chapter_key: "vision", title: "Vision", section_type: "policy", status: "not_started",
+          sort_order: 1, required: true, guidance: null, summary: null, content_markdown: null,
+          updated_at: "2026-04-14T06:30:00.000Z",
+        },
+      ],
+      error: null,
+    };
+    const as = (role: string) =>
+      loadCurrentWorkspaceMembershipMock.mockResolvedValue({
+        membership: { workspace_id: "workspace-1", role },
+        workspace: { id: "workspace-1", name: "Example Agency" },
+      });
+
+    as("member");
+    await renderDetail(tab);
+    expect(screen.getByTestId(control)).toBeInTheDocument();
+    expect(screen.queryByText("You can view this plan but not change it.")).toBeNull();
+
+    cleanup();
+    as("viewer");
+    await renderDetail(tab);
+    expect(screen.queryByTestId(control)).toBeNull();
+    expect(screen.getByText("You can view this plan but not change it.")).toBeInTheDocument();
   });
 });
 
@@ -1169,6 +1255,118 @@ describe("cycle detail Projects withholds unavailable funding without hiding the
   });
 });
 
+/*
+  The public plan page tells residents "Public review is open". When no campaign
+  of the plan is taking comments, that page now says there is no online comment
+  page, and staff are told here, on every tab, so they can fix it.
+*/
+describe("staff are told when an open review has nowhere to comment", () => {
+  const NOTICE = "Residents have nowhere to comment online";
+  const DAY = 24 * 60 * 60 * 1000;
+  const openReview = {
+    ...CYCLE_ROW,
+    status: "public_review",
+    public_review_open_at: new Date(Date.now() - 30 * DAY).toISOString(),
+    public_review_close_at: new Date(Date.now() + 30 * DAY).toISOString(),
+  };
+  const liveCampaign = {
+    id: "campaign-1",
+    title: "Plan review",
+    summary: null,
+    status: "active",
+    engagement_type: "comment_collection",
+    rtp_cycle_chapter_id: null,
+    updated_at: "2026-04-14T06:30:00.000Z",
+    projects: null,
+    workspace_id: CYCLE_ROW.workspace_id,
+    rtp_cycle_id: CYCLE_ROW.id,
+    share_token: "livecampaigntoken1",
+    allow_public_submissions: true,
+    submissions_closed_at: null,
+    participation_starts_at: null,
+    participation_ends_at: null,
+  };
+
+  it("says so, with a way to the Comments tab, when no campaign takes comments", async () => {
+    tableResults.rtp_cycles = { data: openReview, error: null };
+    tableResults.engagement_campaigns = { data: [{ ...liveCampaign, status: "closed" }], error: null };
+
+    await renderDetail();
+
+    expect(screen.getByText(NOTICE)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open Comments" })).toHaveAttribute(
+      "href",
+      `/rtp/${CYCLE_ROW.id}?tab=comments`
+    );
+  });
+
+  it("says nothing when a campaign is taking comments", async () => {
+    tableResults.rtp_cycles = { data: openReview, error: null };
+    tableResults.engagement_campaigns = { data: [liveCampaign], error: null };
+
+    await renderDetail();
+
+    expect(screen.queryByText(NOTICE)).not.toBeInTheDocument();
+  });
+
+  it("says nothing when the campaigns could not be read, because that is not none", async () => {
+    tableResults.rtp_cycles = { data: openReview, error: null };
+    tableResults.engagement_campaigns = { data: null, error: { message: "permission denied" } };
+
+    await renderDetail();
+
+    expect(screen.queryByText(NOTICE)).not.toBeInTheDocument();
+  });
+
+  /*
+    The page reads campaigns twice: once for its own lists and once to ask where
+    residents can comment. When only the second read failed the warning went
+    away and nothing said the check had not run.
+  */
+  it("says the check did not run when only the read behind it failed", async () => {
+    tableResults.rtp_cycles = { data: openReview, error: null };
+    tableResults.engagement_campaigns = { data: [{ ...liveCampaign, status: "closed" }], error: null };
+    const answer = fromMock.getMockImplementation()!;
+    fromMock.mockImplementation((table: string) => {
+      const query = answer(table);
+      if (table !== "engagement_campaigns") return query;
+      const select = query.select as (...args: unknown[]) => unknown;
+      query.select = vi.fn((...args: unknown[]) =>
+        args[0] === PUBLIC_COMMENT_CAMPAIGN_COLUMNS
+          ? makeQuery({ data: null, error: { message: "statement timeout" } })
+          : select(...args)
+      );
+      return query;
+    });
+
+    try {
+      await renderDetail();
+    } finally {
+      fromMock.mockImplementation(answer);
+    }
+
+    expect(screen.queryByText(NOTICE)).not.toBeInTheDocument();
+    expect(screen.getByText("Partial cycle data unavailable")).toBeInTheDocument();
+    expect(
+      screen.getByText(/where residents can comment on this plan: statement timeout/)
+    ).toBeInTheDocument();
+    // Only that read failed, so it is the only one named.
+    expect(screen.queryByText(/the engagement campaigns for this cycle: /)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["has no review dates", { public_review_open_at: null, public_review_close_at: null }],
+    ["has closed its review", { public_review_close_at: new Date(Date.now() - DAY).toISOString() }],
+    ["is adopted", { status: "adopted" }],
+  ])("says nothing when the plan %s", async (_name, fields) => {
+    tableResults.rtp_cycles = { data: { ...openReview, ...fields }, error: null };
+
+    await renderDetail();
+
+    expect(screen.queryByText(NOTICE)).not.toBeInTheDocument();
+  });
+});
+
 describe("a planner adds projects from the plan's own page", () => {
   const WORKSPACE_PROJECTS = Array.from({ length: 12 }, (_, index) => ({
     id: `project-${index + 1}`,
@@ -1308,7 +1506,7 @@ describe("the public review window reads on the workspace clock", () => {
 
   it("in the adoption record's review window check", async () => {
     await renderDetail("comments");
-    expect(screen.getByText(`Review window recorded as ${window}.`)).toBeInTheDocument();
+    expect(screen.getByText(`Review window recorded: ${window}.`)).toBeInTheDocument();
   });
 
   it("on the plan document page", async () => {
@@ -1319,8 +1517,7 @@ describe("the public review window reads on the workspace clock", () => {
   it("says UTC when the workspace calendar could not be read", async () => {
     tableResults.workspaces = { data: null, error: { message: "permission denied for table workspaces" } };
     await renderDocument();
-    expect(
-      screen.getByText("July 1, 2027 at 16:00 to August 1, 2027 at 00:00 (UTC, workspace calendar unavailable)")
-    ).toBeInTheDocument();
+    expect(screen.getByText("July 1, 2027 at 16:00 to August 1, 2027 at 00:00 (UTC)")).toBeInTheDocument();
+    expect(screen.getByText("The workspace time zone could not be read. Times are in UTC.")).toBeInTheDocument();
   });
 });

@@ -59,7 +59,7 @@ function place(overrides: Partial<PlaceBoundaryResponse>): PlaceBoundaryResponse
 
 /** Open the flow and reach the plan-area step, where the front door lives. */
 function openToArea() {
-  render(<RtpCycleCreator />);
+  render(<RtpCycleCreator calendar={{ timeZone: "America/New_York", source: "workspace_setting" }} />);
   fireEvent.click(screen.getByTestId("rtp-cycle-creator-open"));
   fireEvent.change(screen.getByLabelText("Plan name"), { target: { value: "2050 RTP" } });
   fireEvent.click(screen.getByRole("button", { name: /^Next/ }));

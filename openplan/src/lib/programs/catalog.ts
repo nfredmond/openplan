@@ -1,3 +1,4 @@
+import { formatMoney } from "@/lib/money/format";
 import { isDeadlinePast } from "@/lib/work/deadlines";
 
 export const PROGRAM_TYPE_OPTIONS = [
@@ -50,6 +51,23 @@ export const FUNDING_AWARD_MATCH_POSTURE_OPTIONS = [
   { value: "unfunded", label: "Unfunded" },
   { value: "not_required", label: "Not required" },
 ] as const;
+
+/**
+ * `funding_awards.match_amount` is NOT NULL DEFAULT 0, so a typed zero cannot
+ * be told from a match nobody entered unless the status says none is required.
+ * A surface prints `fundingAwardMatchZeroOrBlankText` for such a match instead
+ * of claiming either.
+ */
+export function isFundingAwardMatchZeroOrBlank(
+  amount: number | string | null | undefined,
+  posture: string | null | undefined
+): boolean {
+  return Number(amount ?? 0) === 0 && posture !== "not_required";
+}
+
+export function fundingAwardMatchZeroOrBlankText(currency?: string | null): string {
+  return `${formatMoney(0, { precision: "cents", currency })} or not entered`;
+}
 
 /**
  * The spending statuses a planner may set directly, on a create form or an edit.
@@ -387,17 +405,12 @@ export function fundingAwardRiskFlagTone(
   return "neutral";
 }
 
-export function formatProgramDateTime(value: string | null | undefined): string {
-  if (!value) return "Unknown";
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString("en-US");
-}
-
 export function formatFiscalWindow(
   fiscalYearStart: number | null | undefined,
   fiscalYearEnd: number | null | undefined
 ): string {
   if (typeof fiscalYearStart === "number" && typeof fiscalYearEnd === "number") {
+    if (fiscalYearStart === fiscalYearEnd) return `FY ${fiscalYearStart}`;
     return `FY ${fiscalYearStart}-${String(fiscalYearEnd).slice(-2)}`;
   }
 
@@ -614,10 +627,12 @@ export function buildProgramWorkflowSummary({
 
   return {
     label: programStatus === "assembling" ? "Assembling package" : "Needs package setup",
-    reason: readiness.reason,
+    // A count, not the first missing item: every page that shows this also lists
+    // the items, so naming one here printed it twice.
+    reason: `${readiness.missingCheckCount} of ${readiness.totalCheckCount} items still missing.`,
     tone: readiness.readyCheckCount >= 4 ? "warning" : "neutral",
-    packageLabel: "Transparent gaps remain",
-    packageDetail: "This module shows what is missing instead of implying a complete programming packet.",
+    packageLabel: "Items still missing",
+    packageDetail: "What this program has on file and what it still needs.",
     packageTone: readiness.readyCheckCount >= 4 ? "warning" : "neutral",
     actionItems,
     reviewNotes,

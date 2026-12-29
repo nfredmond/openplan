@@ -62,6 +62,8 @@ import {
 import {
   buildRtpFiscalConstraint,
   describeRtpFiscalConstraint,
+  RTP_FINANCIAL_ELEMENT_UNPUBLISHED,
+  rtpFinancialElementIsUnpublished,
   rtpFiscalVerdictLabel,
   type RtpFiscalConstraintSummary,
 } from "@/lib/rtp/fiscal-constraint";
@@ -82,6 +84,12 @@ import {
   type PublicCommentLink,
   type PublicCommentLinkSupabaseLike,
 } from "@/lib/engagement/public-comment-link";
+import {
+  isSettledPlanStatus,
+  publicPlanInvitesComments,
+  publicReviewWindowState,
+  type PublicReviewWindowState,
+} from "@/lib/rtp/public-review-window";
 
 /**
  * The columns the gate needs. `workspace_id` scopes the project-link read; the
@@ -274,14 +282,10 @@ const PLAN_KIND = "Regional Transportation Plan";
  * Page export field". The window logic is therefore proven through the rendered
  * page — which is where it has to be right anyway.
  *
- * IF A SECOND SURFACE NEEDS THIS (the comment-intake lane is the obvious one),
- * MOVE IT TO `src/lib/rtp/` RATHER THAN COPYING IT. A shared capability living
- * inside one of its callers gets reimplemented wrongly by the next one, and
- * "would my comment count?" is not a question two surfaces may answer
- * differently.
+ * The decision itself (open, not yet open, closed, not scheduled) lives in
+ * `src/lib/rtp/public-review-window.ts`, because the staff plan page asks the
+ * same question. Only the sentences are here.
  */
-type PublicReviewWindowState = "open" | "not_yet_open" | "closed" | "not_scheduled";
-
 interface PublicReviewWindowDisclosure {
   state: PublicReviewWindowState;
   headline: string;
@@ -319,22 +323,12 @@ function describePublicReviewWindow({
   closeAt: string | null;
   now: Date;
 }): PublicReviewWindowDisclosure {
-  const opensAt = openAt ? new Date(openAt) : null;
-  const closesAt = closeAt ? new Date(closeAt) : null;
-  const opens = opensAt && !Number.isNaN(opensAt.getTime()) ? opensAt : null;
-  const closes = closesAt && !Number.isNaN(closesAt.getTime()) ? closesAt : null;
   const opensLabel = formatInstant(openAt);
   const closesLabel = formatInstant(closeAt);
 
-  const state: PublicReviewWindowState = !opens && !closes
-    ? "not_scheduled"
-    : opens && now < opens
-      ? "not_yet_open"
-      : closes && now > closes
-        ? "closed"
-        : "open";
+  const state = publicReviewWindowState({ openAt, closeAt, now });
 
-  const settled = status === "adopted" || status === "archived";
+  const settled = isSettledPlanStatus(status);
   const conflict =
     settled && state === "open"
       ? "The agency has recorded this plan as adopted or archived, but the review dates on record say the comment period is still open. These two facts disagree. Contact the agency before relying on either."
@@ -775,7 +769,12 @@ export default async function PublicRtpDocumentPage({
     disclosed like every other one: no link here does not mean there is none.
   */
   const commentLinksRead =
-    !planStatus.settled && reviewWindow.state === "open"
+    publicPlanInvitesComments({
+      status: cycle.status,
+      openAt: cycle.public_review_open_at,
+      closeAt: cycle.public_review_close_at,
+      now,
+    })
       ? await loadPublicCommentLinks(supabase as unknown as PublicCommentLinkSupabaseLike, {
           cycleId: cycle.id,
           workspaceId: cycle.workspace_id,
@@ -921,6 +920,13 @@ export default async function PublicRtpDocumentPage({
               <p className={`mt-3 ${PROSE} text-muted-foreground`}>
                 The comment page could not be loaded. Try again shortly.
               </p>
+            ) : commentLinksRead ? (
+              // Review is open and nothing is taking comments right now. That
+              // is all that was checked: a comment page may exist and be
+              // view-only or not open yet, so this does not say there is none.
+              <p className={`mt-3 ${PROSE} text-foreground`}>
+                This plan is not taking comments online right now. To comment, contact the agency that published it.
+              </p>
             ) : null}
             <p className="mt-3 text-[0.95rem] text-muted-foreground">
               The whole draft is readable below whether or not the comment period is open.
@@ -954,6 +960,10 @@ export default async function PublicRtpDocumentPage({
               <p>This is not a finding that the plan has no revenue, no costs, or no funding periods.</p>
             </Notice>
           </div>
+        ) : rtpFinancialElementIsUnpublished(fiscal) ? (
+          // No periods and no projects. One plain line, not a verdict box about
+          // a comparison nobody has set up, and never the planner's instructions.
+          <p className={`mt-4 ${PROSE} text-muted-foreground`}>{RTP_FINANCIAL_ELEMENT_UNPUBLISHED}</p>
         ) : (
           <>
             <div className="mt-3 rounded-lg border border-border bg-background/60 p-4">
@@ -964,17 +974,21 @@ export default async function PublicRtpDocumentPage({
                 The engine's own sentence, not a re-worded one. It carries the
                 dollar basis with the number — constant dollars presented as
                 year-of-expenditure is the misstatement 23 CFR 450.324(f)(11)(iv)
-                is about — and on `not_determined` it names every reason.
+                is about — and on `not_determined` it names every reason, in the
+                engine's words for a resident: what is missing, never what a
+                planner should do about it.
               */}
-              <p className={`mt-2 ${PROSE} text-muted-foreground`}>{describeRtpFiscalConstraint(fiscal)}</p>
+              <p className={`mt-2 ${PROSE} text-muted-foreground`}>
+                {describeRtpFiscalConstraint(fiscal, { audience: "public" })}
+              </p>
               <p className={`mt-3 text-[0.95rem] leading-[1.6] text-muted-foreground`}>
                 {fiscal.constrainedProjectCount === 1
-                  ? "1 project is in the fiscally constrained programme"
-                  : `${fiscal.constrainedProjectCount} projects are in the fiscally constrained programme`}
+                  ? "1 project is in the fiscally constrained program"
+                  : `${fiscal.constrainedProjectCount} projects are in the fiscally constrained program`}
                 {fiscal.illustrativeProjectCount > 0
                   ? `, and ${fiscal.illustrativeProjectCount} ${
                       fiscal.illustrativeProjectCount === 1 ? "is" : "are"
-                    } on the illustrative list (projects the agency would build if more funding became available, which are outside the constrained programme by regulation)`
+                    } on the illustrative list (projects the agency would build if more funding became available, which are outside the constrained program by regulation)`
                   : ""}
                 .
               </p>
@@ -1011,7 +1025,7 @@ export default async function PublicRtpDocumentPage({
                           {rtpFiscalVerdictLabel(band.verdict)}
                           {band.blockers.map((blocker) => (
                             <span key={blocker.code} className="block">
-                              {blocker.detail}
+                              {blocker.publicDetail}
                             </span>
                           ))}
                         </td>

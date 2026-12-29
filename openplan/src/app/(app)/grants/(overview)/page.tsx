@@ -2,9 +2,10 @@ import { loadReportPacketFreshness, packetEvidenceUnavailable } from "@/lib/repo
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import { redirect } from "next/navigation";
 import { GrantsFundingNeedEditorSection } from "@/components/grants/grants-funding-need-editor-section";
+import { FundingOpportunityCreator } from "@/components/programs/funding-opportunity-creator";
 import { GrantsOpportunityCreatorSection } from "@/components/grants/grants-opportunity-creator-section";
 import { GrantsOpportunityRegistrySection } from "@/components/grants/grants-opportunity-registry-section";
-import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { loadWorkspaceCalendar, todayIn, verifiedCalendar } from "@/lib/time/workspace-calendar";
 import { GrantsAwardsReimbursementSection } from "@/components/grants/grants-awards-reimbursement-section";
 import { GrantsModelingTriageSection } from "@/components/grants/grants-modeling-triage-section";
 import { GrantsReimbursementTriageSection } from "@/components/grants/grants-reimbursement-triage-section";
@@ -253,9 +254,7 @@ export default async function GrantsPage({
     loadWorkspaceCalendar(supabase, membership.workspace_id),
   ]);
 
-  const workspaceCalendar = !calendar.readError && (!calendar.setting || calendar.source === "workspace_setting")
-    ? { timeZone: calendar.timeZone, source: calendar.source }
-    : null;
+  const workspaceCalendar = verifiedCalendar(calendar);
 
   // Pursuit-column tolerance: a deployment that predates migration
   // 20260727000015 rejects the extended select. Fall back to the legacy
@@ -380,18 +379,10 @@ export default async function GrantsPage({
     );
 
 
-  const opportunities = ((opportunitiesData ?? []) as FundingOpportunityRow[])
-    .map((opportunity) => ({
-      ...opportunity,
-      program: normalizeJoinedRecord(opportunity.programs),
-      project: normalizeJoinedRecord(opportunity.projects),
-    }))
-    .sort((left, right) =>
-      compareFundingOpportunitiesForGrantsQueue(left, right, projectGrantModelingEvidenceByProjectId, unavailableModelingProjects)
-    );
-
+  const obligationToday = todayIn(calendar.timeZone);
   const fundingAwards = ((fundingAwardsData ?? []) as FundingAwardRow[]).map((award) => ({
     ...award,
+    obligationToday,
     opportunity: normalizeJoinedRecord(award.funding_opportunities),
     program: normalizeJoinedRecord(award.programs),
     project: normalizeJoinedRecord(award.projects),
@@ -402,6 +393,17 @@ export default async function GrantsPage({
   const fundingAwardOpportunityIds = new Set(
     fundingAwards.map((award) => award.funding_opportunity_id).filter((value): value is string => Boolean(value))
   );
+  const opportunities = ((opportunitiesData ?? []) as FundingOpportunityRow[])
+    .map((opportunity) => ({
+      ...opportunity,
+      awardRecorded: fundingAwardOpportunityIds.has(opportunity.id),
+      program: normalizeJoinedRecord(opportunity.programs),
+      project: normalizeJoinedRecord(opportunity.projects),
+    }))
+    .sort((left, right) =>
+      compareFundingOpportunitiesForGrantsQueue(left, right, projectGrantModelingEvidenceByProjectId, unavailableModelingProjects)
+    );
+
   const projectFundingProfileByProjectId = new Map(projectFundingProfiles.map((profile) => [profile.project_id, profile]));
   const projectBcaScreeningRows = (projectBcaScreeningsData ?? []) as Array<
     ProjectBcaScreeningRowLike & { inputs_json: unknown }
@@ -682,10 +684,10 @@ export default async function GrantsPage({
   ).length;
 
   const filteredOpportunities = opportunities.filter((opportunity) => {
-    if (selectedStatus !== "all" && opportunity.opportunity_status !== selectedStatus) {
+    if (selectedStatus !== "all" && (opportunity.awardRecorded ? "awarded" : opportunity.opportunity_status) !== selectedStatus) {
       return false;
     }
-    if (selectedDecision !== "all" && opportunity.decision_state !== selectedDecision) {
+    if (selectedDecision !== "all" && (opportunity.awardRecorded ? "awarded" : opportunity.decision_state) !== selectedDecision) {
       return false;
     }
     if (selectedKind !== "all" && resolveOpportunityPursuitKind(opportunity) !== selectedKind) {
@@ -695,9 +697,9 @@ export default async function GrantsPage({
   });
 
   const trackedCount = opportunities.length;
-  const openCount = opportunities.filter((opportunity) => opportunity.opportunity_status === "open").length;
-  const pursueCount = opportunities.filter((opportunity) => opportunity.decision_state === "pursue").length;
-  const monitorCount = opportunities.filter((opportunity) => opportunity.decision_state === "monitor").length;
+  const openCount = opportunities.filter((opportunity) => !opportunity.awardRecorded && opportunity.opportunity_status === "open").length;
+  const pursueCount = opportunities.filter((opportunity) => !opportunity.awardRecorded && opportunity.decision_state === "pursue").length;
+  const monitorCount = opportunities.filter((opportunity) => !opportunity.awardRecorded && opportunity.decision_state === "monitor").length;
   const closingSoonCount = opportunities.filter((opportunity) => isOpportunityClosingSoon(opportunity)).length;
   const awardedOpportunities = opportunities.filter((opportunity) =>
     isAwardedFundingOpportunity({
@@ -828,6 +830,9 @@ export default async function GrantsPage({
 
       <PageTabPanel tabKey="opportunities" active={activeTab === "opportunities"} className="grid gap-6">
           <GrantsOpportunityRegistrySection
+            creator={canWritePrograms ? (
+              <FundingOpportunityCreator compact programs={programOptions} projects={projectOptions} calendar={workspaceCalendar} />
+            ) : null}
             filteredOpportunities={filteredOpportunities}
             opportunitiesCount={opportunities.length}
             selectedStatus={selectedStatus}
@@ -843,8 +848,7 @@ export default async function GrantsPage({
             focusedOpportunityNarrativeDraft={focusedOpportunityNarrativeDraft}
             focusedDraftUnavailable={focusedDraftUnavailable}
             projectLinkOptions={canWritePrograms ? projectOptions : null}
-            calendar={calendar}
-            recordedAwardOpportunityIds={fundingAwardOpportunityIds}
+            calendar={workspaceCalendar}
             decisionCommandCallout={
               leadDecisionCommand ? (
                 <GrantsQueueCallout kind="decision" command={leadDecisionCommand} />
@@ -885,7 +889,7 @@ export default async function GrantsPage({
                 activeFocusedProjectId={activeFocusedProjectId}
                 programOptions={programOptions}
                 projectOptions={projectOptions}
-                calendar={calendar}
+                calendar={workspaceCalendar}
               />
             ) : (
               // Links from the dashboard, the assistant and a plan still land here.
@@ -913,9 +917,9 @@ export default async function GrantsPage({
 
       <PageTabPanel tabKey="awards" active={activeTab === "awards"} className="grid gap-6">
           <GrantsAwardConversionSection
+            workspaceCalendar={workspaceCalendar}
             canRecordClosure={canAccessWorkspaceAction("awards.close", membership.role)}
             canLinkProject={canWritePrograms}
-            calendar={calendar}
             awardedOpportunitiesMissingRecords={awardedOpportunitiesMissingRecords}
             awardConversionOpportunity={awardConversionOpportunity}
             activeFocusedOpportunityId={activeFocusedOpportunityId}

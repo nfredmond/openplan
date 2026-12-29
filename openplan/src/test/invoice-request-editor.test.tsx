@@ -47,7 +47,7 @@ describe("correcting a saved reimbursement request", () => {
     expect(screen.getByLabelText("Period start")).toHaveValue("2026-10-01");
     expect(saveButton()).toBeDisabled();
 
-    type("Gross amount", "1050.00");
+    type("Gross amount", "$1,050.00");
     expect(screen.getByText("Retention $52.50 · Net $997.50")).toBeInTheDocument();
     answer({ warnings: [{ message: "Check the obligation date." }] });
     fireEvent.click(saveButton());
@@ -110,15 +110,27 @@ describe("correcting a saved reimbursement request", () => {
 
   it.each([
     ["Gross amount", "0", "Enter a gross amount above zero."],
-    ["Gross amount", "1,050", "Enter the gross amount as a plain number, such as 1050.00, and retention from 0 to 100."],
+    ["Gross amount", "1,05", "Give the gross amount in dollars and cents, such as $1,250.50."],
     ["Request number", " ", "Enter the request number."],
-    ["Period end", "2026-09-01", "The period cannot end before it starts."],
+    ["Period end", "2026-09-01", "The billing period cannot end before it starts."],
+    ["Due date", "2026-11-01", "The due date cannot be before the invoice date."],
   ])("asks for a correction when %s is %j", (label, value, problem) => {
     show();
     openForm();
     type(label, value);
     expect(screen.getByText(problem)).toBeInTheDocument();
     expect(saveButton()).toBeDisabled();
+  });
+
+  it("still saves the other fields of a request already due before it was dated", async () => {
+    show({ due_date: "2026-11-01" });
+    openForm();
+    type("Notes", "Revised");
+    expect(saveButton()).toBeEnabled();
+    answer({});
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(refreshMock).toHaveBeenCalledTimes(1));
+    expect(sent()).toMatchObject({ edit: { notes: "Revised" } });
   });
 
   it("shows the currency of a request bound to award terms", () => {

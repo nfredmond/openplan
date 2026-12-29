@@ -1,5 +1,6 @@
 "use client";
 
+import { readTypedDecimal } from "@/lib/money/typed-amount";
 import { useState } from "react";
 import type { PeriodClaimCategories } from "@/lib/measures/claim-period";
 import { Button } from "@/components/ui/button";
@@ -39,8 +40,9 @@ export function ClaimComposer({
   const selection = periods.find((period) => period.id === periodId)?.categories;
   const categories = selection?.ok ? selection.categories : [];
   const currentCategory = categories.some((category) => category.id === categoryId) ? categoryId : "";
+  const entered = readTypedDecimal(amount, "claim amount");
   const canFile = canWrite && !state.busy && activeRecipients.some((recipient) => recipient.id === recipientId)
-    && Boolean(currentCategory && amount);
+    && Boolean(currentCategory && entered.ok && entered.value);
   const guidance = !selection
     ? "Choose the period when the spending occurred to see its categories."
     : !selection.ok
@@ -50,7 +52,7 @@ export function ClaimComposer({
         : "These categories come from allocations staff entered for this period. Check the recipient's funding before filing.";
 
   async function fileClaim(status: "draft" | "submitted") {
-    if (!canFile) return;
+    if (!canFile || !entered.ok) return;
     const created = await submit({
       url: `/api/measures/${measureId}/claims`,
       method: "POST",
@@ -59,7 +61,7 @@ export function ClaimComposer({
         recipientId,
         periodId,
         categoryId,
-        amount,
+        amount: entered.value,
         retentionPercent: retentionPercent || undefined,
         claimReference: claimReference || undefined,
         description: description || undefined,
@@ -150,12 +152,13 @@ export function ClaimComposer({
           </select>
         </MeasureField>
 
+        {!entered.ok && <p role="alert">{entered.message}</p>}
         <MeasureField label={`Amount (${currencyCode})`} htmlFor="claim-amount">
           <Input
             id="claim-amount"
-            type="number"
-            min="0"
-            step="0.01"
+            type="text"
+            inputMode="decimal"
+            aria-invalid={!entered.ok}
             value={amount}
             onChange={(event) => setAmount(event.target.value)}
           />

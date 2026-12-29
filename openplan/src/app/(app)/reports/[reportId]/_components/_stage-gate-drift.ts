@@ -45,7 +45,7 @@ export function buildStageGateDriftItem(
         ? "count changed"
         : "unchanged",
     detail: gatesChanged
-      ? `Blocked ${snapshotBlockedGateId ?? "none"} -> ${currentBlockedGateId ?? "none"}. Next ${snapshotNextGateId ?? "complete"} -> ${currentNextGateId ?? "complete"}.`
+      ? `On hold: ${snapshot.blockedGate?.name ?? "none"} -> ${current.blockedGate?.name ?? "none"}. Next: ${snapshot.nextGate?.name ?? "all passed"} -> ${current.nextGate?.name ?? "all passed"}.`
       : countsChanged
         // This count describes decisions without a recorded verdict.
         ? `Snapshot ${snapshot.passCount} pass / ${snapshot.holdCount} hold / ${snapshot.notStartedCount} with no decision recorded. Live ${current.passCount} pass / ${current.holdCount} hold / ${current.notStartedCount} with no decision recorded.`

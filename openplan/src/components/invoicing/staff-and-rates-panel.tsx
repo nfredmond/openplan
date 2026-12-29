@@ -1,5 +1,6 @@
 "use client";
 
+import { typedAmountOrThrow } from "@/lib/money/typed-amount";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
@@ -35,6 +36,16 @@ type StaffAndRatesPanelProps = {
 };
 
 type RateEntryDraft = { key: number; laborCategory: string; hourlyRate: string };
+
+function rateEntries(drafts: RateEntryDraft[]) {
+  return drafts.flatMap((draft) => {
+    const laborCategory = draft.laborCategory.trim();
+    const hourlyRate = typedAmountOrThrow(draft.hourlyRate, "hourly rate");
+    if (!laborCategory && hourlyRate === null) return [];
+    if (!laborCategory || hourlyRate === null) throw new Error("Enter both the labor category and hourly rate.");
+    return [{ laborCategory, hourlyRate }];
+  });
+}
 
 /**
  * Compact management of the two lookup sets behind time billing: the staff
@@ -109,12 +120,9 @@ export function StaffAndRatesPanel({
     event.preventDefault();
     setError(null);
 
-    const entries = entryDrafts
-      .filter((draft) => draft.laborCategory.trim() && draft.hourlyRate !== "")
-      .map((draft) => ({ laborCategory: draft.laborCategory.trim(), hourlyRate: Number(draft.hourlyRate) }));
-
     setSaving("table");
     try {
+      const entries = rateEntries(entryDrafts);
       const response = await fetch("/api/invoicing/rate-tables", {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -277,9 +285,8 @@ export function StaffAndRatesPanel({
                 />
                 <Input
                   aria-label={`Hourly rate ${index + 1}`}
-                  type="number"
-                  min="0"
-                  step="0.01"
+                  type="text"
+                  inputMode="decimal"
                   value={draft.hourlyRate}
                   onChange={(event) =>
                     setEntryDrafts((current) =>
@@ -550,9 +557,7 @@ function RateTableRowEditor({
           workspaceId,
           name: name.trim(),
           engagementId: engagementId === "" ? null : engagementId,
-          entries: drafts
-            .filter((draft) => draft.laborCategory.trim() !== "" && draft.hourlyRate !== "")
-            .map((draft) => ({ laborCategory: draft.laborCategory.trim(), hourlyRate: Number(draft.hourlyRate) })),
+          entries: rateEntries(drafts),
         },
         "Could not save this rate table."
       );
@@ -627,9 +632,8 @@ function RateTableRowEditor({
               />
               <Input
                 aria-label={`Hourly rate ${index + 1} in ${table.name}`}
-                type="number"
-                min="0"
-                step="0.01"
+                type="text"
+                inputMode="decimal"
                 value={draft.hourlyRate}
                 onChange={(event) =>
                   setDrafts((current) =>

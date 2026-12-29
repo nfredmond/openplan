@@ -87,7 +87,7 @@ function renderPanel(params: { workspaceId: string; awardId: string; awardTitle:
   const awards = [award({ id: params.awardId, title: params.awardTitle })];
 
   return render(
-    <ProjectFundingPanel timeZone="UTC"
+    <ProjectFundingPanel calendar={null} timeZone="UTC"
       projectId={PROJECT_ID}
       workspaceId={params.workspaceId}
       canWriteAwards

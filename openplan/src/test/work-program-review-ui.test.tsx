@@ -15,7 +15,7 @@ afterEach(()=>{cleanup();vi.unstubAllGlobals();});
 describe('exact version review form',()=>{
  it('requires a new public disclosure acknowledgement after selecting another revision or history version',async()=>{
   render(<WorkProgramWorkflow {...props()} />);
-  await screen.findByText(/Review status: draft/);
+  await screen.findByText(/Review status: Draft/);
   fireEvent.change(screen.getByRole('combobox',{name:'Review file audience'}),{target:{value:'public'}});
   const consent=screen.getByRole('checkbox');fireEvent.click(consent);
   expect(screen.getByTestId('disclosure')).toHaveTextContent('true');
@@ -26,7 +26,7 @@ describe('exact version review form',()=>{
   await waitFor(()=>expect(screen.getByTestId('disclosure')).toHaveTextContent('false'));
  });
  it('recovers unfinished notes against their original revision when a newer one appears',async()=>{
-  const view=render(<WorkProgramWorkflow {...props()} />);await screen.findByText(/Review status: draft/);
+  const view=render(<WorkProgramWorkflow {...props()} />);await screen.findByText(/Review status: Draft/);
   fireEvent.change(screen.getByRole('combobox',{name:'Review action'}),{target:{value:'comment'}});
   fireEvent.change(screen.getByLabelText('Review note or requested changes'),{target:{value:'Comment about revision one'}});
   await waitFor(()=>expect(sessionStorage.getItem('owp-review:user:program:draft')).toContain(one.id));
@@ -40,7 +40,7 @@ describe('exact version review form',()=>{
    if(init?.method==='POST'){postBodies.push(String(init.body));if(postBodies.length===1)throw new Error('Synthetic lost response');return {ok:true,json:async()=>({event:{id:'event'}})};}
    return {ok:true,json:async()=>response()};
   }));
-  render(<WorkProgramWorkflow {...props()} />);await screen.findByText(/Review status: draft/);
+  render(<WorkProgramWorkflow {...props()} />);await screen.findByText(/Review status: Draft/);
   fireEvent.change(screen.getByRole('combobox',{name:'Review action'}),{target:{value:'comment'}});
   fireEvent.change(screen.getByLabelText('Review note or requested changes'),{target:{value:'Exact retry'}});
   fireEvent.click(screen.getByRole('button',{name:'Save selected action'}));
@@ -54,7 +54,7 @@ describe('exact version review form',()=>{
    if(init?.method==='POST'){sent=JSON.parse(String(init.body));return {ok:true,json:async()=>({event:{id:'event'}})};}
    return {ok:true,json:async()=>response()};
   }));
-  render(<WorkProgramWorkflow {...props()} />);await screen.findByText(/Review status: draft/);
+  render(<WorkProgramWorkflow {...props()} />);await screen.findByText(/Review status: Draft/);
   fireEvent.change(screen.getByRole('combobox',{name:'Review action'}),{target:{value:'adoption'}});
   fireEvent.change(screen.getByLabelText('Actual deciding authority'),{target:{value:'Prior authority'}});
   fireEvent.change(screen.getByLabelText('Applicable scope, conditions and unresolved requirements'),{target:{value:'Prior scope'}});
@@ -77,7 +77,7 @@ describe('exact version review form',()=>{
 
  it('lets the planner remove unavailable selections from a recovered form',async()=>{
   sessionStorage.setItem('owp-review:user:program:draft',JSON.stringify({revisionId:one.id,revisionHash:one.content_sha256,form:{kind:'submit',note:'Saved review request',visibility:'internal',reviewerIds:[two.id],documentIds:[one.id]}}));
-  render(<WorkProgramWorkflow {...props()} />);await screen.findByText(/Review status: draft/);
+  render(<WorkProgramWorkflow {...props()} />);await screen.findByText(/Review status: Draft/);
   const reviewer=screen.getByRole('checkbox',{name:/Unavailable reviewer/});
   const document=screen.getByRole('checkbox',{name:/Unavailable document/});
   expect(reviewer).toBeChecked();expect(document).toBeChecked();

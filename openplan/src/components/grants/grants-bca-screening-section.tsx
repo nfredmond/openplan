@@ -1,17 +1,17 @@
+"use client";
+
 import Link from "next/link";
 import { Calculator } from "lucide-react";
 import { StatusBadge } from "@/components/ui/status-badge";
-import {
-  BcaScreeningBody,
-  type BcaScreeningProjectOption,
-} from "@/components/grants/bca-screening-body";
+import { loadOnUse } from "@/components/ui/load-on-use";
+import type { BcaScreeningBodyProps } from "@/components/grants/bca-screening-body";
 
-export type GrantsBcaScreeningSectionProps = {
-  projects: BcaScreeningProjectOption[];
-  canSave: boolean;
-};
+/** Fetched when the Funding gaps tab opens: the calculator is large and the other two tabs do not use it. */
+const BcaScreeningBody = loadOnUse<BcaScreeningBodyProps>("The screening calculator", () =>
+  import("@/components/grants/bca-screening-body").then((module) => module.BcaScreeningBody)
+);
 
-export function GrantsBcaScreeningSection({ projects, canSave }: GrantsBcaScreeningSectionProps) {
+export function GrantsBcaScreeningSection({ projects, canSave }: BcaScreeningBodyProps) {
   return (
     <article
       id="grants-benefit-cost"

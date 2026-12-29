@@ -32,7 +32,7 @@ afterEach(() => {
 
 describe("FundingOpportunityCreator pursuit-kind selector", () => {
   it("defaults to a grant application and submits pursuitKind grant with no solicitation field", async () => {
-    render(<FundingOpportunityCreator programs={[]} projects={[]} />);
+    render(<FundingOpportunityCreator programs={[]} projects={[]} calendar={null} />);
     fireEvent.click(screen.getByTestId("funding-opportunity-creator-open"));
 
     const kindSelect = screen.getByLabelText("Opportunity type") as HTMLSelectElement;
@@ -55,7 +55,7 @@ describe("FundingOpportunityCreator pursuit-kind selector", () => {
   });
 
   it("reveals the solicitation number for a proposal and submits both", async () => {
-    render(<FundingOpportunityCreator programs={[]} projects={[]} />);
+    render(<FundingOpportunityCreator programs={[]} projects={[]} calendar={null} />);
     fireEvent.click(screen.getByTestId("funding-opportunity-creator-open"));
 
     fireEvent.change(screen.getByLabelText("Opportunity type"), { target: { value: "proposal" } });
@@ -83,7 +83,7 @@ describe("FundingOpportunityCreator pursuit-kind selector", () => {
     // pick proposal, type the number, go BACK, switch to grant. The value is
     // still in flow state, and only the payload's pursuit-kind guard stops it
     // being written against a grant — which has no solicitation to answer.
-    render(<FundingOpportunityCreator programs={[]} projects={[]} />);
+    render(<FundingOpportunityCreator programs={[]} projects={[]} calendar={null} />);
     fireEvent.click(screen.getByTestId("funding-opportunity-creator-open"));
 
     fireEvent.change(screen.getByLabelText("Opportunity type"), {
@@ -118,7 +118,8 @@ describe("FundingOpportunityCreator pursuit-kind selector", () => {
   // and then shown, as 7 p.m. Central.
   it.each([
     ["the workspace's clock", { timeZone: "America/Chicago", source: "workspace_setting" } as const, "America/Chicago", "2027-03-04T23:00:00.000Z"],
-    ["UTC, said out loud, without a workspace zone", null, "UTC, no workspace time zone set", "2027-03-04T17:00:00.000Z"],
+    ["UTC, said out loud, without a workspace zone", { timeZone: "UTC", source: "utc_fallback" } as const, "UTC, no workspace time zone set", "2027-03-04T17:00:00.000Z"],
+    ["UTC, said out loud, when the calendar could not be read", null, "UTC, workspace calendar unavailable", "2027-03-04T17:00:00.000Z"],
   ])("reads the dates on %s and names it beside each field", async (_name, calendar, zone, closesAt) => {
     render(<FundingOpportunityCreator programs={[]} projects={[]} calendar={calendar} />);
     fireEvent.click(screen.getByTestId("funding-opportunity-creator-open"));
@@ -138,7 +139,7 @@ describe("FundingOpportunityCreator pursuit-kind selector", () => {
   });
 
   it("trims the solicitation number rather than storing the spaces", async () => {
-    render(<FundingOpportunityCreator programs={[]} projects={[]} />);
+    render(<FundingOpportunityCreator programs={[]} projects={[]} calendar={null} />);
     fireEvent.click(screen.getByTestId("funding-opportunity-creator-open"));
 
     fireEvent.change(screen.getByLabelText("Opportunity type"), {

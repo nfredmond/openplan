@@ -41,3 +41,49 @@ export function portalSearchString(searchParams: PortalSearchParams | undefined)
   }
   return params.toString();
 }
+
+/**
+ * WHICH PART OF THE PAGE BEHIND THE MAP A LINK OPENS.
+ *
+ * The map's one link is labelled for what it leads to: "Take the survey" or
+ * "What the team did". The page behind it used to open on the comment form
+ * whatever the label said, so a resident who pressed "Take the survey" met the
+ * comment form again and had to find the survey behind a second tab. The label
+ * and the address now come from one decision, and the page reads it back here.
+ */
+export const PORTAL_VIEW_QUERY_PARAM = "view";
+
+export type PortalContextView = "survey" | "closeloop";
+
+/** The id the page's tabs carry, so the link can land on them. */
+export const PORTAL_SECTIONS_ANCHOR = "portal-sections";
+
+/** The part of the page a URL asks for, or `null` for the page's own default. */
+export function portalRequestedView(
+  searchParams: PortalSearchParams | undefined
+): PortalContextView | null {
+  const raw = portalRequestedLocale(searchParams, PORTAL_VIEW_QUERY_PARAM);
+  return raw === "survey" || raw === "closeloop" ? raw : null;
+}
+
+/**
+ * The query string without the part-of-the-page choice, for links that leave
+ * the page: the way back to the map should not carry it.
+ */
+export function portalSearchStringWithoutView(searchParams: PortalSearchParams | undefined): string {
+  return portalSearchString({ ...searchParams, [PORTAL_VIEW_QUERY_PARAM]: undefined });
+}
+
+/**
+ * A link to the page behind the map that opens on the part it names. Everything
+ * else on the address is kept, and a choice already on it is replaced.
+ */
+export function portalHrefForView(href: string, view: PortalContextView | null): string {
+  if (!view) return href;
+  const [withoutHash] = href.split("#");
+  const queryAt = withoutHash.indexOf("?");
+  const path = queryAt === -1 ? withoutHash : withoutHash.slice(0, queryAt);
+  const params = new URLSearchParams(queryAt === -1 ? "" : withoutHash.slice(queryAt + 1));
+  params.set(PORTAL_VIEW_QUERY_PARAM, view);
+  return `${path}?${params.toString()}#${PORTAL_SECTIONS_ANCHOR}`;
+}

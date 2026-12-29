@@ -23,7 +23,8 @@ export async function GET(request:NextRequest,context:{params:Promise<{campaignI
   return NextResponse.json({history:history.rows},{headers:{'Cache-Control':'private, no-store'}});
  }
  const page=z.coerce.number().int().min(0).safeParse(new URL(request.url).searchParams.get('page')??0);if(!page.success)return NextResponse.json({error:'Invalid page'},{status:400});
- const result=await loadSurveyReviewPage(createServiceRoleClient(),campaignId,page.data);
+ const view=z.enum(['waiting']).nullable().safeParse(new URL(request.url).searchParams.get('status'));if(!view.success)return NextResponse.json({error:'Invalid status'},{status:400});
+ const result=await loadSurveyReviewPage(createServiceRoleClient(),campaignId,page.data,{waitingOnly:view.data==='waiting'});
  return NextResponse.json(result,{status:result.error?503:200,headers:{'Cache-Control':'private, no-store'}});
 }
 export async function PATCH(request:NextRequest,context:{params:Promise<{campaignId:string}>}) {

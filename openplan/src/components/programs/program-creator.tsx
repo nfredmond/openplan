@@ -17,7 +17,7 @@ import {
   PROGRAM_STATUS_OPTIONS,
   PROGRAM_TYPE_OPTIONS,
 } from "@/lib/programs/catalog";
-import { UTC_TIME_ZONE, timeZoneInputLabel, typedInstant, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { UTC_TIME_ZONE, typedInstant, workspaceZoneLabel, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 type ProjectOption = {
   id: string;
@@ -56,9 +56,9 @@ type ProgramValues = {
  *
  * WHAT DID NOT CHANGE. Same POST to `/api/programs`, same keys, same
  * `"" → undefined` on the optional text, same `Number()` on the fiscal years,
- * and a blank OR an unparseable date still becomes absent rather than an
- * invalid string. The two dates are read on the workspace's clock, which the
- * labels name, not the browser's.
+ * and a blank date still becomes absent. The two dates are read on the
+ * workspace's clock, which the labels name, not the browser's, and a date that
+ * cannot be read is refused.
  *
  * `cycleName` AND `fundingClassification` ARE STILL SENT RAW, like the scenario
  * creator's blanks — the inline form never guarded them and a layout conversion
@@ -75,12 +75,12 @@ export function ProgramCreator({
   calendar,
 }: {
   projects: ProjectOption[];
-  /** The workspace's calendar. The two dates are entered on its clock, or on UTC without one. */
-  calendar?: WorkspaceCalendar | null;
+  /** Dates are entered on the workspace calendar. Null when it could not be read; the dates are then UTC. */
+  calendar: WorkspaceCalendar | null;
 }) {
   const router = useRouter();
   const timeZone = calendar?.timeZone ?? UTC_TIME_ZONE;
-  const zoneLabel = timeZoneInputLabel(calendar);
+  const zoneLabel = workspaceZoneLabel(calendar);
 
   const steps = useMemo<GuidedFlowStep<ProgramValues>[]>(
     () => [
@@ -92,12 +92,14 @@ export function ProgramCreator({
           {
             name: "title",
             label: "a name",
+            maxLength: 160,
             required: true,
             requiredMessage: "Give the program a name before you create it.",
           },
           {
             name: "cycleName",
             label: "a cycle",
+            maxLength: 160,
             required: true,
             requiredMessage: "Say which funding cycle this program belongs to.",
           },
@@ -189,9 +191,9 @@ export function ProgramCreator({
         title: "Program responsibility",
         hint: "All optional.",
         fields: [
-          { name: "sponsorAgency", label: "a sponsor" },
-          { name: "ownerLabel", label: "an owner" },
-          { name: "cadenceLabel", label: "a cadence" },
+          { name: "sponsorAgency", label: "a sponsor", maxLength: 160 },
+          { name: "ownerLabel", label: "an owner", maxLength: 160 },
+          { name: "cadenceLabel", label: "a cadence", maxLength: 160 },
         ],
         render: (flow) => (
           <>
@@ -218,7 +220,7 @@ export function ProgramCreator({
           { name: "fiscalYearEnd", label: "a last year" },
           { name: "nominationDueAt", label: "a nomination deadline" },
           { name: "adoptionTargetAt", label: "an adoption target" },
-          { name: "summary", label: "a summary" },
+          { name: "summary", label: "a summary", maxLength: 4000 },
         ],
         check: (values) => {
           const start = values.fiscalYearStart.trim();
@@ -314,7 +316,7 @@ export function ProgramCreator({
           cadenceLabel: values.cadenceLabel || undefined,
           fiscalYearStart: values.fiscalYearStart ? Number(values.fiscalYearStart) : undefined,
           fiscalYearEnd: values.fiscalYearEnd ? Number(values.fiscalYearEnd) : undefined,
-          nominationDueAt: typedInstant(values.nominationDueAt, timeZone, "when nominations are due") ?? undefined,
+          nominationDueAt: typedInstant(values.nominationDueAt, timeZone, "the nomination deadline") ?? undefined,
           adoptionTargetAt: typedInstant(values.adoptionTargetAt, timeZone, "the adoption target") ?? undefined,
           summary: values.summary || undefined,
         }),

@@ -34,6 +34,11 @@ function fakeClient(tables: Record<string, Row[]>, failures: Record<string, stri
       const chain = {
         select: (columns: string) => { query.columns = columns; return chain; },
         eq: (column: string, value: unknown) => { query.filters.push([column, value]); return chain; },
+        maybeSingle: async () => {
+          if (table !== "workspaces" || query.columns !== "time_zone, home_country_code" ||
+              query.filters[0]?.[0] !== "id" || query.filters[0]?.[1] !== WORKSPACE_ID) throw new Error("Wrong calendar");
+          return { data: tables.workspaces?.[0] ?? null, error: null };
+        },
         not: (column: string, operator: string, value: unknown) => {
           if (operator !== "is" || value !== null) throw new Error("fake only applies not-is-null");
           query.notNull.push(column); return chain;
@@ -91,6 +96,17 @@ beforeEach(() => {
 });
 
 describe("GET /api/projects/export/geojson", () => {
+  it("dates the layer filename on the same workspace day as the project list", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2026-12-25T00:27:00Z"));
+      const { response } = await download({ workspaces: [{ time_zone: "America/Chicago" }] });
+      expect(response.headers.get("content-disposition")).toContain("projects-2026-12-24.geojson");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("writes one point per site and one polygon per area, and counts the project with neither", async () => {
     const { response } = await download({
       projects: [

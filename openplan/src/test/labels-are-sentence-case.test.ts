@@ -105,6 +105,7 @@ const SENTENCE_CASE_FILES = [
   "src/components/geographies/census-tract-coverage-control.tsx",
   "src/components/grants/bca-screening-body.tsx",
   "src/components/grants/funding-award-closeout-control.tsx",
+  "src/components/grants/funding-opportunity-application-body.tsx",
   "src/components/grants/funding-opportunity-application-workspace.tsx",
   "src/components/grants/funding-opportunity-narrative-draft-panel.tsx",
   "src/components/grants/grants-funding-need-editor-section.tsx",

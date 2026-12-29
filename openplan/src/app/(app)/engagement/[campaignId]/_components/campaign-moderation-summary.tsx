@@ -24,6 +24,7 @@ export function CampaignModerationSummary({
   itemsUnreadable,
   reportsUnreadable,
   counts,
+  surveyWaitingCount,
   handoffReadiness,
   reportCount,
   updatedAt,
@@ -33,6 +34,8 @@ export function CampaignModerationSummary({
   itemsUnreadable: boolean;
   reportsUnreadable: boolean;
   counts: ReturnType<typeof summarizeEngagementItems>;
+  /** Survey responses waiting for a decision. Null when they could not be counted. */
+  surveyWaitingCount: number | null;
   handoffReadiness: ReturnType<typeof getEngagementHandoffReadiness>;
   reportCount: number;
   updatedAt: string;
@@ -54,12 +57,16 @@ export function CampaignModerationSummary({
         <div className="module-summary-card">
           <p className="module-summary-label">Review queue</p>
           <p className="module-summary-value">
-            {itemsUnreadable ? "Unavailable" : counts.moderationQueue.actionableCount}
+            {itemsUnreadable ? "Unavailable" : counts.moderationQueue.actionableCount + (surveyWaitingCount ?? 0)}
           </p>
           <p className="module-summary-detail">
             {itemsUnreadable
               ? "The comments could not be read, so the queue depth is unknown rather than empty."
-              : `${counts.statusCounts.pending} pending, ${counts.statusCounts.flagged} flagged for operator review.`}
+              : surveyWaitingCount === null
+                ? `Comments only: ${counts.statusCounts.pending} pending, ${counts.statusCounts.flagged} flagged. Survey responses could not be counted.`
+                : surveyWaitingCount > 0
+                  ? `Comments: ${counts.statusCounts.pending} pending, ${counts.statusCounts.flagged} flagged. Survey responses: ${surveyWaitingCount} waiting.`
+                  : `${counts.statusCounts.pending} pending, ${counts.statusCounts.flagged} flagged for operator review.`}
           </p>
         </div>
         <div className="module-summary-card">
@@ -94,6 +101,9 @@ export function CampaignModerationSummary({
             <>
               <div className="module-operator-item">Pending: {counts.moderationQueue.pendingCount}</div>
               <div className="module-operator-item">Flagged: {counts.moderationQueue.flaggedCount}</div>
+              {surveyWaitingCount ? (
+                <div className="module-operator-item">Survey responses waiting: {surveyWaitingCount}</div>
+              ) : null}
               <div className="module-operator-item">Triaged: {counts.moderationQueue.triagedCount} ({fmtPercent(counts.moderationQueue.triagedShare)})</div>
               <div className="module-operator-item">Recent activity: {counts.recentActivity.count} items in the last 7 days</div>
               <div className="module-operator-item">Moderation notes present on {counts.moderationQueue.itemsWithNotesCount} items</div>

@@ -40,6 +40,6 @@ describe("the reimbursement composer's amount refusal", () => {
   });
 
   it("keeps the plain-number message for text that is not a number", () => {
-    expect(tryAmount("about five hundred")).toBe("Give the gross amount as a plain number, with no commas or currency sign.");
+    expect(tryAmount("about five hundred")).toBe("Give the gross amount in dollars and cents, such as $1,250.50.");
   });
 });

@@ -23,6 +23,14 @@ const questions: SurveyQuestionAggregation[] = [
 ];
 
 describe("EngagementSurveyResults", () => {
+  it("says how many more responses wait for review, and nothing when none do", () => {
+    const { rerender } = render(<EngagementSurveyResults approvedResponseCount={12} waitingForReviewCount={1} questions={[]} />);
+    expect(screen.getByText(/12 approved responses\..* 1 more is waiting for review\./)).toBeInTheDocument();
+
+    rerender(<EngagementSurveyResults approvedResponseCount={12} questions={[]} />);
+    expect(screen.queryByText(/waiting for review/)).toBeNull();
+  });
+
   it("renders per-question aggregates and says whose answers these are", () => {
     render(<EngagementSurveyResults approvedResponseCount={12} questions={questions} />);
     expect(screen.getByText("Top priority?")).toBeTruthy();

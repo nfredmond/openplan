@@ -41,6 +41,10 @@ function rtpCycle(id: string, column: string, value: string | null, status = "dr
   };
 }
 
+function program(id: string, dates: { nomination_due_at?: string; adoption_target_at?: string }, status = "draft") {
+  return { id, workspace_id: WS_A, title: `Program ${id}`, status, nomination_due_at: null, adoption_target_at: null, ...dates };
+}
+
 function workspaceDatesFixture() {
   const db: Db = {
     rtp_cycles: [
@@ -59,6 +63,15 @@ function workspaceDatesFixture() {
       { id: "closed-comments", workspace_id: WS_A, title: "Old survey", status: "closed", participation_ends_at: "2026-10-08T23:00:00Z" },
     ],
   };
+  db.programs = [
+    program("nominations-soon", { nomination_due_at: "2026-10-31T23:00:00Z" }, "assembling"),
+    // Submitted: nominations are over, and the adoption target still stands.
+    program("submitted", { nomination_due_at: "2026-10-20T23:00:00Z", adoption_target_at: "2026-11-10T23:00:00Z" }, "submitted"),
+    program("archived", { nomination_due_at: "2026-10-20T23:00:00Z", adoption_target_at: "2026-10-21T23:00:00Z" }, "archived"),
+    program("adopted", { adoption_target_at: "2026-10-08T23:00:00Z" }, "adopted"),
+    program("late-adoption", { adoption_target_at: "2026-10-08T23:00:00Z" }, "programmed"),
+    { ...program("other-workspace", { nomination_due_at: "2026-10-31T23:00:00Z" }), workspace_id: WS_B },
+  ];
   const fake = createFakeSupabase(db);
   const read = () =>
     loadWorkspaceDates(fake.client as unknown as WorkspaceDatesSupabaseLike, WS_A, BOUNDARY, UNTIL, NOW, "UTC");
@@ -72,6 +85,7 @@ describe("dashboard workspace dates", () => {
 
     expect(result.missed.map((item) => item.key).sort()).toEqual([
       "comment-period:missed-comments",
+      "program-adoption:late-adoption",
       "rtp-adoption:missed-adoption",
     ]);
     expect(result.missed.find((item) => item.key === "rtp-adoption:missed-adoption")).toMatchObject({
@@ -89,10 +103,11 @@ describe("dashboard workspace dates", () => {
     const fake = createFakeSupabase({}, {
       rtp_cycles: 'relation "public.rtp_cycles" does not exist',
       engagement_campaigns: "permission denied",
+      programs: "permission denied",
     });
     const result = await loadWorkspaceDates(fake.client as unknown as WorkspaceDatesSupabaseLike, WS_A, BOUNDARY, UNTIL, NOW, "UTC");
     expect(result.pending).toEqual(["RTP public review dates", "RTP adoption targets"]);
-    expect(result.failed).toEqual(["comment periods"]);
+    expect(result.failed).toEqual(["program nomination deadlines", "program adoption targets", "comment periods"]);
     expect(result.capped).toEqual([]);
   });
 
@@ -129,12 +144,23 @@ describe("dashboard workspace dates", () => {
     const result = await read();
 
     expect(result.items.map((item) => item.key).sort()).toEqual([
+      "program-adoption:submitted",
+      "program-nominations:nominations-soon",
       "rtp-adoption:today-adoption",
       "rtp-review:future-review",
       "rtp-review:yesterday-review",
     ]);
     expect(result.items.find((item) => item.key === "rtp-adoption:today-adoption")).toMatchObject({
       dueOn: "2026-10-11",
+      overdue: false,
+    });
+    expect(result.items.find((item) => item.key === "program-nominations:nominations-soon")).toEqual({
+      key: "program-nominations:nominations-soon",
+      kind: "nominations",
+      title: "Program nominations-soon",
+      dueOn: "2026-10-31",
+      href: "/programs/nominations-soon",
+      projectName: null,
       overdue: false,
     });
     expect(result.items.find((item) => item.key === "rtp-review:future-review")?.overdue).toBe(false);

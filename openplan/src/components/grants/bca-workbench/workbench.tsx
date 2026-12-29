@@ -1,4 +1,5 @@
 "use client";
+import { MoneyFieldErrors } from "@/components/ui/money-field";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
@@ -116,6 +117,8 @@ export function BcaWorkbench({
   const [basis, setBasis] = useState<BcaDraftBasis>(() => latestSaved.status === "found"
     ? { kind: "saved", id: latestSaved.id, savedAt: latestSaved.createdAt } : { kind: "blank" });
   const [recovered, setRecovered] = useState(false);
+  const [moneyErrors, setMoneyErrors] = useState(0);
+  const invalidMoney = moneyErrors > 0;
   const [tab, setTab] = useState<(typeof tabs)[number]>(tabs[0]);
   const [notice, setNotice] = useState("");
   const [pending, setPending] = useState<Pending | null>(null);
@@ -212,7 +215,7 @@ export function BcaWorkbench({
     }
   }
   async function save() {
-    if (!canSave || busy || storageProblem) return;
+    if (invalidMoney || !canSave || busy || storageProblem) return;
     if (!pending && blankUnchosen) {
       setNotice("Open the saved version or start a blank analysis before saving.");
       return;
@@ -276,7 +279,7 @@ export function BcaWorkbench({
     }
   }
   async function exportPackage() {
-    if (!parsed.success) return;
+    if (invalidMoney || !parsed.success) return;
     setBusy(true);
     try {
       const response = await fetch(
@@ -339,20 +342,21 @@ export function BcaWorkbench({
       <div className="flex flex-wrap gap-2">
         <button
           className={buttonClass}
-          disabled={busy || !!storageProblem || !canSave || (!pending && (blankUnchosen || !parsed.success || placeReview.status !== "matched-at-read"))}
+          disabled={invalidMoney || busy || !!storageProblem || !canSave || (!pending && (blankUnchosen || !parsed.success || placeReview.status !== "matched-at-read"))}
           onClick={save}
         >
           {pending ? "Retry retained save" : "Save a version"}
         </button>
         <button
           className={buttonClass}
-          disabled={busy || !parsed.success}
+          disabled={invalidMoney || busy || !parsed.success}
           onClick={exportPackage}
         >
           Download analysis package
         </button>
         <button
           className={buttonClass}
+          disabled={invalidMoney}
           onClick={() =>
             download(
               JSON.stringify(doc, null, 2),
@@ -365,14 +369,14 @@ export function BcaWorkbench({
         </button>
         <button
           className={buttonClass}
-          disabled={!!pending || busy}
+          disabled={invalidMoney || !!pending || busy}
           onClick={() => file.current?.click()}
         >
           Import analysis JSON
         </button>
         <button
           className={buttonClass}
-          disabled={!!pending || busy}
+          disabled={invalidMoney || !!pending || busy}
           onClick={async () => {
             if (
               await confirm({headline: "Example analysis", prompt: "Replace this draft with a synthetic example?",consequence:"Download your current analysis first if needed. Saved project versions remain available.",confirmLabel:"Load the example"})
@@ -388,7 +392,7 @@ export function BcaWorkbench({
         </button>
         <button
           className={buttonClass}
-          disabled={!!pending || busy}
+          disabled={invalidMoney || !!pending || busy}
           onClick={() => void startBlank()}
         >
           Start a blank analysis
@@ -433,7 +437,7 @@ export function BcaWorkbench({
           : "Your workspace role permits reading and local analysis, but not saving project records."}
       </p>
       {loaded && <OpenAnalysisLine basis={basis} recovered={recovered} latest={latest}
-        blankUnchosen={blankUnchosen} disabled={!!pending || busy} onOpenLatest={() => void openLatest()} />}
+        blankUnchosen={blankUnchosen} disabled={invalidMoney || !!pending || busy} onOpenLatest={() => void openLatest()} />}
       {notice && (
         <p
           role="status"
@@ -478,6 +482,7 @@ export function BcaWorkbench({
           </button>
         </p>
       )}
+      {invalidMoney && <p role="status">Correct the dollar amounts before continuing.</p>}
       <nav
         className="flex flex-wrap gap-2 border-b pb-3"
         aria-label="BCA workflow"
@@ -485,6 +490,7 @@ export function BcaWorkbench({
         {tabs.map((name) => (
           <button
             className={`${buttonClass} ${tab === name ? "bg-card font-semibold" : ""}`}
+            disabled={invalidMoney && tab !== name}
             aria-pressed={tab === name}
             key={name}
             onClick={() => {
@@ -871,7 +877,7 @@ export function BcaWorkbench({
           </>
         )}
         {tab === "Benefits and costs" && (
-          <>
+          <MoneyFieldErrors.Provider value={setMoneyErrors}>
             <h2 className="text-xl font-semibold">
               Incremental quantities and costs
             </h2>
@@ -939,7 +945,7 @@ export function BcaWorkbench({
               value={doc.exclusions}
               onChange={(v) => set("exclusions", v)}
             />
-          </>
+          </MoneyFieldErrors.Provider>
         )}
         {tab === "Results and review" && (
           <>

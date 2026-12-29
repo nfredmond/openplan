@@ -3,10 +3,11 @@
 import { useId, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, ReceiptText } from "lucide-react";
+import type { useInlineFormFocus } from "@/components/projects/use-inline-form-focus";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ActionFeedback } from "@/components/ui/action-feedback";
-import { decimalUnitsAtScale, parseExactDecimal } from "@/lib/money/optional-amount";
+import { readTypedAmount } from "@/lib/money/typed-amount";
 import type { ProjectSpendEntryRow } from "@/lib/projects/budget-queries";
 
 /**
@@ -23,6 +24,7 @@ export function ProjectSpendEntryForm({
   deliverableOptions,
   entry,
   onClose,
+  focus,
 }: {
   projectId: string;
   deliverableOptions: Array<{ id: string; title: string }>;
@@ -30,6 +32,8 @@ export function ProjectSpendEntryForm({
   entry?: ProjectSpendEntryRow;
   /** Called when a correction is saved or cancelled. */
   onClose?: () => void;
+  /** Keyboard focus for a correction, which opens in place of its Edit button. */
+  focus?: Pick<ReturnType<typeof useInlineFormFocus>, "formRef" | "onKeyDown">;
 }) {
   const router = useRouter();
   const fieldId = useId();
@@ -56,12 +60,12 @@ export function ProjectSpendEntryForm({
     setMessage(null);
 
     // Fractions of a cent would be rounded by the ledger, so they are refused here.
-    const exactAmount = parseExactDecimal(amount);
-    if (!exactAmount || exactAmount.negative || decimalUnitsAtScale(exactAmount, 2, false) === null) {
-      setError("Enter the amount as a number, such as 1250.00.");
+    const entered = readTypedAmount(amount, "amount");
+    if (!entered.ok || entered.value === null) {
+      setError(entered.ok ? "Enter the amount as a number, such as 1250.00." : entered.message);
       return;
     }
-    const parsedAmount = Number(amount);
+    const parsedAmount = entered.value;
     if (!description.trim()) {
       setError("Enter a description.");
       return;
@@ -124,6 +128,8 @@ export function ProjectSpendEntryForm({
 
   const form = (
     <form
+      ref={focus?.formRef}
+      onKeyDown={isSubmitting ? undefined : focus?.onKeyDown}
       className={entry ? "mt-3 space-y-3 rounded-[0.5rem] border border-border/70 bg-background/80 p-3" : "mt-4 space-y-3"}
       onSubmit={handleSubmit}
     >

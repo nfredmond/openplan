@@ -71,6 +71,18 @@ describe("dashboard layout contracts", () => {
     expect(ruleBody(condensed, ".op-cart-hdr__spacer")).toMatch(/display:\s*none/);
   });
 
+  it("keeps the narrow-window account actions full-size and side by side", () => {
+    // Password and Sign out were 26px tall and stacked with nothing between.
+    const action = ruleBody(cartographic, ":is(.op-cart-mobile-account, .op-cart-navsheet__ft) .op-cart-account__signout");
+    expect(Number(/min-height:\s*(\d+)px/.exec(action)?.[1])).toBeGreaterThanOrEqual(40);
+    expect(cartographic).not.toMatch(/\.op-cart-mobile-account \.op-cart-account__(actions|signout)\s*\{/);
+    // The room for them on a tablet comes from the Planner Agent button's label.
+    const tablet = balancedBlock(cartographic, "@media (min-width: 721px) and (max-width: 1023px)");
+    expect(ruleBody(tablet, ".op-cart-shell")).toMatch(/--op-cart-launch-seat:\s*76px/);
+    expect(ruleBody(tablet, ".op-cart-shell .op-cart-copilot-launch > span")).toMatch(/display:\s*none/);
+    expect(cartographic.match(/padding: 0 var\(--op-cart-launch-seat, 196px\) 0 24px/g)).toHaveLength(2);
+  });
+
   it("puts Needs you and Coming up side by side on wide screens, top-aligned", () => {
     // October 10, 2026 (docs/reviews/2026-10-10-ui-overhaul/PLAN.md, section 3):
     // the two lists that answer "what do I owe" lead the page together.

@@ -353,8 +353,8 @@ export default async function PublicRtpWhyPage({ params }: { params: Promise<{ s
           <p className={`mt-3 ${PROSE} text-foreground/90`}>{portfolio.narrative}</p>
           <p className={`mt-3 ${PROSE} text-muted-foreground`}>
             {priorityFrameworkDisclosure.isUncited
-              ? priorityFrameworkDisclosure.detail
-              : `${priorityFrameworkDisclosure.headline}. ${priorityFrameworkDisclosure.detail}`}
+              ? priorityFrameworkDisclosure.publicDetail
+              : `${priorityFrameworkDisclosure.headline}. ${priorityFrameworkDisclosure.publicDetail}`}
           </p>
         </section>
       ) : null}

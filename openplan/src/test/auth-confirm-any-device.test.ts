@@ -3,6 +3,7 @@ import { NextRequest } from "next/server";
 
 const verifyOtpMock = vi.fn();
 const exchangeCodeForSessionMock = vi.fn();
+const getUserMock = vi.fn();
 
 vi.mock("@/lib/observability/audit", () => ({
   createApiAuditLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }),
@@ -10,7 +11,7 @@ vi.mock("@/lib/observability/audit", () => ({
 
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
-    auth: { verifyOtp: verifyOtpMock, exchangeCodeForSession: exchangeCodeForSessionMock },
+    auth: { verifyOtp: verifyOtpMock, exchangeCodeForSession: exchangeCodeForSessionMock, getUser: getUserMock },
   }),
 }));
 
@@ -46,6 +47,35 @@ describe("/auth/confirm", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     verifyOtpMock.mockResolvedValue({ error: null });
+    getUserMock.mockResolvedValue({ data: { user: null } });
+  });
+
+  it("tells a person who is already signed in so, and shows the way on", async () => {
+    const open = async (type: string) =>
+      new DOMParser().parseFromString(
+        await (await openLink(get("/auth/confirm", { token_hash: "h", type }))).text(),
+        "text/html",
+      );
+    const wayOn = (page: Document) =>
+      [...page.querySelectorAll("main a")].map((link) => link.getAttribute("href"));
+
+    expect(wayOn(await open("signup"))).toEqual([]);
+    getUserMock.mockResolvedValue({ data: { user: { id: "u1", email: "planner@example.gov" } } });
+    const confirm = await open("signup");
+    expect(confirm.querySelector("main")!.textContent).toContain("You are already signed in.");
+    expect(wayOn(confirm)).toEqual(["/dashboard"]);
+    const reset = await open("recovery");
+    expect(wayOn(reset)).toEqual(["/reset-password", "/dashboard"]);
+    // The session may be another account's, so the link's own button comes first.
+    for (const page of [confirm, reset]) {
+      expect(page.querySelector("main form + p")!.textContent).toContain("You are already signed in.");
+    }
+    // A new link opened in a signed-in browser must still work.
+    expect(confirm.querySelectorAll("button")).toHaveLength(1);
+    expect(verifyOtpMock).not.toHaveBeenCalled();
+
+    getUserMock.mockRejectedValue(new Error("offline"));
+    expect((await open("signup")).querySelectorAll("button")).toHaveLength(1);
   });
 
   it("redeems nothing when the link is opened, however often", async () => {
@@ -85,6 +115,8 @@ describe("/auth/confirm", () => {
       expect(html).not.toContain("alert(1)");
       expect(html).not.toContain("<b>hi");
       expect(html).not.toMatch(/\.(submit|requestSubmit|click)\(/);
+      // Following a link must not hand on this address, token included.
+      for (const link of page.querySelectorAll("a")) expect(link.getAttribute("rel")).toBe("noreferrer");
     }
   });
 
@@ -165,6 +197,20 @@ describe("/auth/confirm", () => {
       const response = await pressButton(press({ token_hash: "h", type: "signup", next: hostile }));
       expect(landing(response).href).toBe(`${ORIGIN}/dashboard`);
     }
+  });
+
+  it("opens the new password page for a reset link whose next is the bare site address", async () => {
+    // The provider puts the site address in the email when it refuses the one the page asked for.
+    for (const next of [ORIGIN, `${ORIGIN}/`, ""]) {
+      const query: Record<string, string> = { token_hash: "h", type: "recovery" };
+      if (next) query.next = next;
+      expect(landing(await pressButton(press(query))).href).toBe(`${ORIGIN}/reset-password`);
+    }
+  });
+
+  it("opens the dashboard for a confirmation link whose next is the bare site address", async () => {
+    const response = await pressButton(press({ token_hash: "h", type: "signup", next: `${ORIGIN}/` }));
+    expect(landing(response).href).toBe(`${ORIGIN}/dashboard`);
   });
 
   it("does not call the provider for a missing token or an unknown type", async () => {

@@ -9,6 +9,7 @@ import { signedStorageRedirect } from "@/lib/http/signed-redirect";
 import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import { loadReportAccess } from "@/lib/reports/api";
 import { resolveTenantScopedStorageTarget } from "@/lib/files/tenant-scoped-storage";
+import { calendarDayOf, loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
 /**
  * Download a generated report artifact.
@@ -52,10 +53,10 @@ type ArtifactRow = {
   metadata_json: Record<string, unknown> | null;
 };
 
-/** A filename a planner can recognise in a downloads folder, not a UUID. */
+/** A filename a planner can recognise in a downloads folder, not a UUID. The day is the workspace's. */
 function downloadFilename(
   title: string | null,
-  generatedAt: string | null,
+  day: string | null,
   extension: string
 ): string {
   const slug = (title ?? "openplan-report")
@@ -63,8 +64,7 @@ function downloadFilename(
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
     .slice(0, 60);
-  const datePart = typeof generatedAt === "string" ? generatedAt.slice(0, 10) : "";
-  return [slug || "openplan-report", datePart].filter(Boolean).join("-") + `.${extension}`;
+  return [slug || "openplan-report", day].filter(Boolean).join("-") + `.${extension}`;
 }
 
 export async function GET(request: NextRequest, context: RouteContext): Promise<NextResponse> {
@@ -133,6 +133,9 @@ export async function GET(request: NextRequest, context: RouteContext): Promise<
   }
 
   const storagePath = typeof artifact.storage_path === "string" ? artifact.storage_path.trim() : "";
+  // A failed calendar read answers UTC and never blocks the download.
+  const { timeZone } = await loadWorkspaceCalendar(supabase, report.workspace_id);
+  const generatedDay = calendarDayOf(artifact.generated_at, timeZone);
 
   if (storagePath) {
     // `report_artifacts` INSERT is member-writable (its RLS checks only
@@ -165,14 +168,14 @@ export async function GET(request: NextRequest, context: RouteContext): Promise<
       if (createHash("sha256").update(bytes).digest("hex") !== expectedHash) return NextResponse.json({ error: "Retained Safety artifact checksum differs. No substituted file is accepted." }, { status: 422 });
       return new NextResponse(bytes, { headers: {
         "Content-Type": extension === "pdf" ? "application/pdf" : "text/html; charset=utf-8",
-        "Content-Disposition": `attachment; filename="${downloadFilename(report.title, artifact.generated_at, extension)}"`,
+        "Content-Disposition": `attachment; filename="${downloadFilename(report.title, generatedDay, extension)}"`,
         "Cache-Control": "private, no-store", "Content-Security-Policy": "sandbox", "X-Content-Type-Options": "nosniff",
       } });
     }
     const { data, error } = await service.storage
       .from(ref.bucket)
       .createSignedUrl(ref.objectPath, REPORT_ARTIFACT_SIGNED_URL_TTL_SECONDS, {
-        download: downloadFilename(report.title, artifact.generated_at, extension),
+        download: downloadFilename(report.title, generatedDay, extension),
       });
 
     if (error || !data?.signedUrl) {
@@ -205,7 +208,7 @@ export async function GET(request: NextRequest, context: RouteContext): Promise<
       status: 200,
       headers: {
         "content-type": "text/html; charset=utf-8",
-        "content-disposition": `attachment; filename="${downloadFilename(report.title, artifact.generated_at, "html")}"`,
+        "content-disposition": `attachment; filename="${downloadFilename(report.title, generatedDay, "html")}"`,
         "x-content-type-options": "nosniff",
         "content-security-policy": "sandbox",
         "cache-control": "no-store",

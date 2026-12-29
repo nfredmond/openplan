@@ -1,5 +1,6 @@
 "use client";
 
+import { readTypedAmount } from "@/lib/money/typed-amount";
 import { useId, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
@@ -9,13 +10,6 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { formatMoney } from "@/lib/money/format";
 import { compareMoney, moneyCents, moneyFromCents, type ExactMoneyAmount } from "@/lib/money/optional-amount";
-
-/** Dollars and whole cents, with or without a dollar sign and thousands commas. Null when it cannot be read exactly. */
-function readBudgetAmount(text: string): number | null {
-  const plain = text.trim().replace(/^\$\s*/, "");
-  if (!/^(?:\d{1,12}|\d{1,3}(?:,\d{3}){1,3})(?:\.\d{1,2})?$/.test(plain)) return null;
-  return Number(plain.replaceAll(",", ""));
-}
 
 function budgetText(amount: ExactMoneyAmount | null): string {
   return amount === null ? "" : String(moneyFromCents(moneyCents(amount)));
@@ -95,13 +89,13 @@ export function ProjectBudgetEditor({
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const parsed = readBudgetAmount(amount);
-    if (parsed === null) {
+    const parsed = readTypedAmount(amount, "budget");
+    if (!parsed.ok || parsed.value === null || parsed.value >= 1e12) {
       setMessage(null);
       setError("Enter the budget as dollars and whole cents, such as 560,000.00.");
       return;
     }
-    void save(parsed);
+    void save(parsed.value);
   }
 
   const labelClass = "text-label font-semibold text-muted-foreground";

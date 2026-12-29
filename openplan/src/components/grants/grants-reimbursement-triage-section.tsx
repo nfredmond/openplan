@@ -13,8 +13,8 @@ import {
 } from "@/lib/invoicing/invoice-records";
 import { buildInvoiceTriageHref } from "@/lib/invoicing/triage-links";
 import type { BillingInvoiceRow, FundingAwardRow } from "@/lib/grants/page-helpers";
+import { formatCurrency } from "@/lib/grants/award-currency";
 import {
-  formatCurrency,
   formatInvoiceQueueReason,
   isInvoiceOverdue,
   titleize,

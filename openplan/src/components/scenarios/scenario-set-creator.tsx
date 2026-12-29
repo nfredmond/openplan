@@ -76,10 +76,11 @@ export function ScenarioSetCreator({
           {
             name: "title",
             label: "a name",
+            maxLength: 160,
             required: true,
             requiredMessage: "Give the scenario set a name before you create it.",
           },
-          { name: "planningQuestion", label: "the question" },
+          { name: "planningQuestion", label: "the question", maxLength: 4000 },
         ],
         render: (flow) => (
           <>
@@ -112,7 +113,7 @@ export function ScenarioSetCreator({
             required: true,
             requiredMessage: "Choose the project this scenario set belongs to.",
           },
-          { name: "summary", label: "a summary" },
+          { name: "summary", label: "a summary", maxLength: 2000 },
         ],
         render: (flow) => (
           <>

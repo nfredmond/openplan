@@ -426,10 +426,10 @@ describe("reassigning an existing project record", () => {
   it("sends the member the planner chose — a different member and lane produce a different body", async () => {
     await renderProjectRecordSurfaces();
 
-    await chooseAssignee(recordRow("Environmental clearance"), "bob@example.gov (admin)");
+    await chooseAssignee(recordRow("Environmental clearance"), "bob@example.gov (Admin)");
     await waitFor(() => expect(patchCalls()).toHaveLength(1));
 
-    await chooseAssignee(recordRow("Invoice backup packet"), "alice@example.gov (member)");
+    await chooseAssignee(recordRow("Invoice backup packet"), "alice@example.gov (Member)");
     await waitFor(() => expect(patchCalls()).toHaveLength(2));
 
     const [milestone, submittal] = patchCalls();
@@ -460,7 +460,7 @@ describe("reassigning an existing project record", () => {
     expect((select as HTMLSelectElement).value).toBe(DEPARTED);
     expect(within(select as HTMLElement).getByText(DEPARTED_ASSIGNEE_SENTENCE)).toBeInTheDocument();
 
-    await chooseAssignee(row, "alice@example.gov (member)");
+    await chooseAssignee(row, "alice@example.gov (Member)");
 
     await waitFor(() => expect(patchCalls()).toHaveLength(1));
     expect(patchCalls()[0]).toEqual({
@@ -486,7 +486,7 @@ describe("reassigning an existing project record", () => {
   it("never re-asserts a status, so reassigning cannot roll back a colleague's transition", async () => {
     await renderProjectRecordSurfaces();
 
-    await chooseAssignee(recordRow("Environmental clearance"), "bob@example.gov (admin)");
+    await chooseAssignee(recordRow("Environmental clearance"), "bob@example.gov (Admin)");
 
     await waitFor(() => expect(patchCalls()).toHaveLength(1));
     // The route made `status` optional precisely so this call is possible.
@@ -545,7 +545,7 @@ describe("reassigning an existing project record", () => {
     });
 
     const row = recordRow("Environmental clearance");
-    await chooseAssignee(row, "bob@example.gov (admin)");
+    await chooseAssignee(row, "bob@example.gov (Admin)");
 
     await waitFor(() =>
       expect(

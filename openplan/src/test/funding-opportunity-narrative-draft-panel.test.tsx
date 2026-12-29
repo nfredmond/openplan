@@ -149,7 +149,7 @@ describe("FundingOpportunityNarrativeDraftPanel grounding", () => {
 
     // Rendered prose has no citation tokens.
     expect(
-      screen.getByText(/The project has a documented funding need\. Uncited filler sentence\./)
+      await screen.findByText(/The project has a documented funding need\. Uncited filler sentence\./)
     ).toBeInTheDocument();
     expect(document.querySelector(".chapter-markdown")?.textContent).not.toContain("[fact:");
 

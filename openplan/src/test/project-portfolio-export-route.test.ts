@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { reviewPortfolioWorkbook } from "@/lib/projects/portfolio-import";
 
+const filenameMock = vi.fn().mockReturnValue("openplan-openplan-qa-projects-2026-08-26.xlsx");
 const createClientMock = vi.fn();
 const loadCurrentWorkspaceMembershipMock = vi.fn();
 const buildPortfolioRoundTripWorkbookMock = vi.fn();
@@ -15,7 +16,7 @@ vi.mock("@/lib/observability/audit", () => ({ createApiAuditLogger: () => audit 
 vi.mock("@/lib/projects/portfolio-export", () => ({
   PORTFOLIO_ROUND_TRIP_CONTENT_TYPE: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   buildPortfolioRoundTripWorkbook: (...args: unknown[]) => buildPortfolioRoundTripWorkbookMock(...args),
-  portfolioRoundTripFilename: () => "openplan-openplan-qa-projects-2026-08-26.xlsx",
+  portfolioRoundTripFilename: (...args: unknown[]) => filenameMock(...args),
 }));
 
 import { GET } from "@/app/api/projects/export/workbook/route";
@@ -65,6 +66,11 @@ function fakeClient(result: ReadResult) {
         const chain = {
           select: (columns: string) => { query.columns = columns; return chain; },
           eq: (column: string, value: unknown) => { query.filters.push([column, value]); return chain; },
+          maybeSingle: async () => ({
+            data: table === "workspaces" && query.columns === "time_zone, home_country_code" &&
+              query.filters[0]?.[0] === "id" && query.filters[0]?.[1] === WORKSPACE_ID
+              ? { time_zone: "America/Chicago" } : null, error: null,
+          }),
           gt: (column: string, value: string) => { query.cursors.push([column, value]); return chain; },
           order: (column: string, settings: { ascending: boolean }) => {
             query.orders.push([column, settings.ascending]); return chain;
@@ -105,6 +111,7 @@ describe("GET /api/projects/export/workbook", () => {
     expect(response.headers.get("content-type")).toBe("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
     expect(response.headers.get("content-disposition")).toContain("openplan-openplan-qa-projects-2026-08-26.xlsx");
     expect(response.headers.get("cache-control")).toBe("private, no-store");
+    expect(filenameMock).toHaveBeenCalledWith("OpenPlan QA", expect.any(Date), "America/Chicago");
     expect(fake.queries, "every legacy read must preserve projection scope ID cursor and limit").toEqual(
       [null, "project-2"].map((cursor) => ({ table: "projects", columns: COLUMNS,
         filters: [["workspace_id", WORKSPACE_ID]], cursors: cursor === null ? [] : [["id", cursor]],

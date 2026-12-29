@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState, useRef } from "react";
+import { useCallback, useEffect, useState, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, Loader2, ShieldAlert, Trash2, Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -12,6 +12,7 @@ export type BulkItem = {
   campaign_id: string;
   category_id: string | null;
   title: string | null;
+  body?: string | null;
   status: string;
   source_type: string;
   updated_at: string;
@@ -21,6 +22,78 @@ type CategoryOption = {
   id: string;
   label: string;
 };
+
+/** Where a comment's text is cut when it stands in for the comment's name. */
+const NAME_CHARS = 80;
+
+/** What a reviewer recognizes a comment by: its title, else what the resident wrote. */
+function commentText(item: BulkItem): string {
+  return item.title?.trim() || item.body?.trim() || "No comment text";
+}
+
+function commentName(item: BulkItem): string {
+  const text = commentText(item).replace(/\s+/g, " ");
+  return text.length > NAME_CHARS ? `${text.slice(0, NAME_CHARS).trimEnd()}…` : text;
+}
+
+function BulkRow({
+  item,
+  topic,
+  selected,
+  onToggle,
+}: {
+  item: BulkItem;
+  topic: string;
+  selected: boolean;
+  onToggle: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const headline = commentText(item);
+  const body = item.title?.trim() ? item.body?.trim() ?? "" : "";
+  const headlineRef = useRef<HTMLSpanElement>(null);
+  const bodyRef = useRef<HTMLParagraphElement>(null);
+  /** Whether the two-line preview hides some text, which depends on how wide the row is. */
+  const [cut, setCut] = useState(false);
+  useEffect(() => {
+    // Open text is never cut, so the last closed answer stands until it closes.
+    if (open || typeof ResizeObserver === "undefined") return;
+    const shown = [headlineRef.current, bodyRef.current].filter((element) => element !== null);
+    const observer = new ResizeObserver(() => setCut(shown.some((element) => element.scrollHeight > element.clientHeight)));
+    for (const element of shown) observer.observe(element);
+    return () => observer.disconnect();
+  }, [open, headline, body]);
+  const textClass = `min-w-0 break-words ${open ? "whitespace-pre-wrap" : "line-clamp-2"}`;
+
+  return (
+    <li className={`border-b border-border/40 px-3 py-2 text-sm transition last:border-b-0 hover:bg-accent/30 ${selected ? "bg-primary/5" : ""}`}>
+      <label className="flex cursor-pointer items-start gap-3">
+        <input type="checkbox" checked={selected} onChange={onToggle} className="mt-1 h-3.5 w-3.5 shrink-0 rounded border-border" />
+        <span ref={headlineRef} dir="auto" className={`flex-1 ${textClass}`}>{headline}</span>
+        <StatusBadge tone={engagementStatusTone(item.status)} className="shrink-0">
+          {titleizeEngagementValue(item.status)}
+        </StatusBadge>
+      </label>
+      {/* Outside the label, so reading a comment never selects it. */}
+      <div className="pl-7">
+        {body ? <p ref={bodyRef} dir="auto" className={`text-muted-foreground ${textClass}`}>{body}</p> : null}
+        <div className="flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground">
+          <span>{topic}</span>
+          {cut ? (
+            <button
+              type="button"
+              aria-expanded={open}
+              aria-label={`${open ? "Show less of" : "Read all of"} ${commentName(item)}`}
+              onClick={() => setOpen(!open)}
+              className="py-1 font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {open ? "Show less" : "Read all"}
+            </button>
+          ) : null}
+        </div>
+      </div>
+    </li>
+  );
+}
 
 export function EngagementBulkModeration({
   campaignId,
@@ -38,6 +111,7 @@ export function EngagementBulkModeration({
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<string | null>(null);
+  const [failures, setFailures] = useState<{ id: string; name: string; message: string }[]>([]);
 
   const pendingItems = items.filter((i) => i.status === "pending");
   const flaggedItems = items.filter((i) => i.status === "flagged");
@@ -74,13 +148,16 @@ export function EngagementBulkModeration({
     }
     setError(null);
     setResult(null);
+    setFailures([]);
     setIsProcessing(true);
 
     let successCount = 0;
-    let failCount = 0;
+    const failed: { id: string; name: string; message: string }[] = [];
 
     // Process in serial to avoid overwhelming the API
     for (const itemId of selectedIds) {
+      const item = items.find((candidate) => candidate.id === itemId);
+      const fail = (message: string) => failed.push({ id: itemId, name: item ? commentName(item) : "A comment", message });
       try {
         const response = await fetch(`/api/engagement/campaigns/${campaignId}/items/${itemId}`, {
           method: "PATCH",
@@ -91,20 +168,23 @@ export function EngagementBulkModeration({
         if (response.ok) {
           successCount++;
         } else {
-          failCount++;
+          const payload = (await response.json().catch(() => null)) as { error?: string } | null;
+          fail(payload?.error || "This change was not saved. Try again.");
         }
       } catch {
-        failCount++;
+        fail("The server did not answer. Check this comment before trying again.");
       }
     }
 
     setIsProcessing(false);
-    setResult(`Updated ${successCount} item${successCount === 1 ? "" : "s"} to ${titleizeEngagementValue(newStatus)}.${failCount > 0 ? ` ${failCount} failed.` : ""}`);
+    setResult(`Updated ${successCount} item${successCount === 1 ? "" : "s"} to ${titleizeEngagementValue(newStatus)}.${failed.length > 0 ? ` ${failed.length} failed.` : ""}`);
+    setFailures(failed);
     setSelectedIds(new Set());
     router.refresh();
   }
 
-  if (pendingItems.length === 0 && flaggedItems.length === 0) {
+  const waiting = pendingItems.length + flaggedItems.length > 0;
+  if (!waiting && !result) {
     return null;
   }
 
@@ -114,106 +194,104 @@ export function EngagementBulkModeration({
         <div className="module-section-heading">
           <p className="module-section-label">Bulk moderation</p>
           <h2 className="module-section-title">Bulk comment review</h2>
-          <p className="module-section-description">
-            Select items and apply status changes in bulk. Showing {pendingItems.length} pending and {flaggedItems.length} flagged items.
-          </p>
+          {waiting ? (
+            <p className="module-section-description">
+              Select items and apply status changes in bulk. Showing {pendingItems.length} pending and {flaggedItems.length} flagged items.
+            </p>
+          ) : null}
         </div>
         <span className="flex h-11 w-11 items-center justify-center rounded-[0.5rem] bg-amber-500/12 text-amber-700 dark:text-amber-300">
           <Zap className="h-5 w-5" />
         </span>
       </div>
 
-      <label className="mt-4 block text-sm">Review reason for selected contributions
-        <textarea className="mt-1 block w-full rounded border p-2" value={reason} onChange={(event) => setReason(event.target.value)} maxLength={2000} />
-      </label>
-      <div className="mt-4 flex flex-wrap gap-2">
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() => selectAll([...pendingItems, ...flaggedItems])}
-        >
-          Select all actionable ({pendingItems.length + flaggedItems.length})
-        </Button>
-        <Button type="button" variant="outline" size="sm" onClick={() => selectAll(pendingItems)}>
-          Select pending ({pendingItems.length})
-        </Button>
-        <Button type="button" variant="outline" size="sm" onClick={() => selectAll(flaggedItems)}>
-          Select flagged ({flaggedItems.length})
-        </Button>
-        {selectedIds.size > 0 && (
-          <Button type="button" variant="ghost" size="sm" onClick={clearSelection}>
-            Clear selection ({selectedIds.size})
-          </Button>
-        )}
-      </div>
-
-      <div className="mt-4 max-h-64 overflow-y-auto rounded-xl border border-border/70">
-        {[...pendingItems, ...flaggedItems].map((item) => (
-          <label
-            key={item.id}
-            className={`flex cursor-pointer items-center gap-3 border-b border-border/40 px-3 py-2 text-sm transition last:border-b-0 hover:bg-accent/30 ${
-              selectedIds.has(item.id) ? "bg-primary/5" : ""
-            }`}
-          >
-            <input
-              type="checkbox"
-              checked={selectedIds.has(item.id)}
-              onChange={() => toggleItem(item.id)}
-              className="h-3.5 w-3.5 rounded border-border"
-            />
-            <StatusBadge tone={engagementStatusTone(item.status)} className="shrink-0">
-              {titleizeEngagementValue(item.status)}
-            </StatusBadge>
-            <span className="truncate">
-              {item.title || "Untitled"}
-            </span>
-            <span className="ml-auto shrink-0 text-xs text-muted-foreground">
-              {item.category_id ? categories.find((c) => c.id === item.category_id)?.label ?? "Categorized" : "Uncategorized"}
-            </span>
+      {waiting ? (
+        <>
+          <label className="mt-4 block text-sm">Review reason for selected contributions
+            <textarea className="mt-1 block w-full rounded border p-2" value={reason} onChange={(event) => setReason(event.target.value)} maxLength={2000} />
           </label>
-        ))}
-      </div>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => selectAll([...pendingItems, ...flaggedItems])}
+            >
+              Select all actionable ({pendingItems.length + flaggedItems.length})
+            </Button>
+            <Button type="button" variant="outline" size="sm" onClick={() => selectAll(pendingItems)}>
+              Select pending ({pendingItems.length})
+            </Button>
+            <Button type="button" variant="outline" size="sm" onClick={() => selectAll(flaggedItems)}>
+              Select flagged ({flaggedItems.length})
+            </Button>
+            {selectedIds.size > 0 && (
+              <Button type="button" variant="ghost" size="sm" onClick={clearSelection}>
+                Clear selection ({selectedIds.size})
+              </Button>
+            )}
+          </div>
 
-      {selectedIds.size > 0 && (
-        <div className="mt-4 flex flex-wrap gap-2">
-          <Button
-            type="button"
-            size="sm"
-            disabled={isProcessing}
-            onClick={() => void bulkUpdateStatus("approved")}
-          >
-            {isProcessing ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
-            Approve {selectedIds.size} selected
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="secondary"
-            disabled={isProcessing}
-            onClick={() => void bulkUpdateStatus("flagged")}
-          >
-            <ShieldAlert className="h-4 w-4" />
-            Flag {selectedIds.size} selected
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={isProcessing}
-            onClick={() => void bulkUpdateStatus("rejected")}
-          >
-            <Trash2 className="h-4 w-4" />
-            Reject {selectedIds.size} selected
-          </Button>
-        </div>
-      )}
+          <ul className="mt-4 max-h-96 overflow-y-auto rounded-xl border border-border/70">
+            {[...pendingItems, ...flaggedItems].map((item) => (
+              <BulkRow
+                key={item.id}
+                item={item}
+                topic={item.category_id ? categories.find((c) => c.id === item.category_id)?.label ?? "Categorized" : "Uncategorized"}
+                selected={selectedIds.has(item.id)}
+                onToggle={() => toggleItem(item.id)}
+              />
+            ))}
+          </ul>
 
-      {error && (
-        <p role="alert" className="mt-3 text-sm text-destructive">{error}</p>
-      )}
+          {selectedIds.size > 0 && (
+            <div className="mt-4 flex flex-wrap gap-2">
+              <Button
+                type="button"
+                size="sm"
+                disabled={isProcessing}
+                onClick={() => void bulkUpdateStatus("approved")}
+              >
+                {isProcessing ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
+                Approve {selectedIds.size} selected
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                disabled={isProcessing}
+                onClick={() => void bulkUpdateStatus("flagged")}
+              >
+                <ShieldAlert className="h-4 w-4" />
+                Flag {selectedIds.size} selected
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={isProcessing}
+                onClick={() => void bulkUpdateStatus("rejected")}
+              >
+                <Trash2 className="h-4 w-4" />
+                Reject {selectedIds.size} selected
+              </Button>
+            </div>
+          )}
+
+          {error && (
+            <p role="alert" className="mt-3 text-sm text-destructive">{error}</p>
+          )}
+        </>
+      ) : null}
       {result && (
         <p role="status" className="mt-3 text-sm text-[color:var(--pine)]">{result}</p>
+      )}
+      {failures.length > 0 && (
+        <ul aria-label="Comments that were not updated" className="mt-2 space-y-1 text-sm text-destructive">
+          {failures.map((failure) => (
+            <li key={failure.id} className="break-words">{failure.name}: {failure.message}</li>
+          ))}
+        </ul>
       )}
     </article>
   );

@@ -4,6 +4,7 @@ import {
   buildOpportunityFactList,
   type OpportunityEvidenceBundle,
 } from "@/lib/grants/narrative-evidence";
+import { buildProjectFundingStackSummary } from "@/lib/projects/funding";
 import {
   withPursuitColumns,
   type OpportunityPursuitContext,
@@ -70,6 +71,17 @@ function claims(factList: ReturnType<typeof buildOpportunityFactList>): string[]
 }
 
 describe("buildOpportunityFactList — proposal pursuits", () => {
+  it("does not state a remaining gap for a project with no funding need set", () => {
+    const facts = (need: number | null) =>
+      claims(buildOpportunityFactList(bundle({
+        fundingSummary: buildProjectFundingStackSummary(need === null ? null : { funding_need_amount: need }, [], [], []),
+      })));
+
+    expect(facts(null)).toContain("Corridor study has no funding need set, so its remaining gap is not known");
+    expect(facts(null).some((claim) => claim.includes("remaining gap after"))).toBe(false);
+    expect(facts(300000)).toContain("Corridor study remaining gap after committed + pursued dollars: $300,000");
+  });
+
   it("includes the solicitation anchors for a proposal", () => {
     const facts = claims(buildOpportunityFactList(bundle()));
 

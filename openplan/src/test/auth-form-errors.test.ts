@@ -4,6 +4,7 @@ import {
   isResetSessionGone,
   passwordUpdateFailureMessage,
   SIGN_IN_FAILURE_COPY,
+  SIGN_UP_FAILED,
   signUpFailureMessage,
 } from "@/lib/auth/auth-form-errors";
 
@@ -57,7 +58,8 @@ describe("auth form error copy", () => {
   it("gives sign-up one reply for a registered address and for an unknown failure", () => {
     const registered = signUpFailureMessage({ message: "User already registered", code: "user_already_exists" });
     expect(registered).toBe(signUpFailureMessage({ message: "Database error saving new user", status: 500 }));
-    expect(registered).toMatch(/sign in or reset your password/);
+    // The page adds the links to sign in and to reset the password after this.
+    expect(registered).toBe(SIGN_UP_FAILED);
     expect(signUpFailureMessage({ code: "signup_disabled" })).toBe("New accounts are turned off on this site.");
     expect(signUpFailureMessage({ code: "email_address_invalid" })).toBe("Check the email address and try again.");
     expect(signUpFailureMessage({ status: 429, code: "over_email_send_rate_limit" })).toMatch(/Too many tries/);

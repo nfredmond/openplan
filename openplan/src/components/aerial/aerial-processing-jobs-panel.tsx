@@ -65,7 +65,7 @@ function formatTimestamp(value: string | null | undefined): string {
 function ProgressMeter({ percent }: { percent: number }) {
   return (
     <div
-      className="h-1.5 w-full overflow-hidden rounded-full bg-muted"
+      className="h-1.5 w-full overflow-hidden rounded-full bg-placeholder"
       role="progressbar"
       aria-valuenow={percent}
       aria-valuemin={0}

@@ -218,6 +218,18 @@ describe("GET /api/search", () => {
     expect(payload.unsearched).toEqual([]);
   });
 
+  it("counts a typed name with a hyphen as starting a word", async () => {
+    tables.projects.push(row("route", "Safety on SR-49", "2026-01-01T00:00:00Z"));
+    tables.projects.push(row("inside", "OSR-49 storage lot", "2026-06-01T00:00:00Z"));
+
+    const payload = (await (await search(request("sr-49"))).json()) as Payload;
+
+    expect(payload.results.map((result) => result.title)).toEqual([
+      "Safety on SR-49",
+      "OSR-49 storage lot",
+    ]);
+  });
+
   it("still finds the exact name when more names match than it reads at once", async () => {
     tables.projects.push(row("exact", "Main Street", "2026-01-01T00:00:00Z"));
     for (let phase = 0; phase < RECORD_SEARCH_CANDIDATE_LIMIT + 5; phase += 1) {

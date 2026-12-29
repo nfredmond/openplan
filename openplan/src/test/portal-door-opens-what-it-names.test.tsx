@@ -1,0 +1,224 @@
+/**
+ * THE MAP'S ONE LINK OPENS WHAT ITS LABEL NAMES.
+ *
+ * A resident pressed "Take the survey" and met the comment form again: the link
+ * said survey and pointed at the plain page behind the map, which always opened
+ * on "Add a comment". The survey was behind a second tab. The label and the
+ * address now come from one decision in the map shell, and the page behind it
+ * reads the choice back.
+ *
+ * The round-trip test below takes the address the shell really renders, parses
+ * it the way the route does, and hands the result to the real page component.
+ * A test that typed "?view=survey" on both sides would stay green if the two
+ * ends stopped agreeing on the word.
+ *
+ * WHAT THIS CANNOT PROVE: jsdom does not scroll, so the "#portal-sections" part
+ * of the address is only checked to name an element that exists.
+ */
+import type { ComponentProps } from "react";
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { resolvePortalLocale } from "@/lib/engagement/portal-i18n/locales";
+import { buildPortalMessageBundle } from "@/lib/engagement/portal-i18n/messages";
+import { resolvePortalMapFraming } from "@/lib/engagement/public-portal-data";
+import {
+  emptyPortalTranslationIndex,
+  resolveOperatorText,
+} from "@/lib/engagement/portal-i18n/operator-text";
+import {
+  PORTAL_SECTIONS_ANCHOR,
+  portalHrefForView,
+  portalRequestedView,
+  portalSearchStringWithoutView,
+  type PortalSearchParams,
+} from "@/lib/engagement/portal-search-params";
+
+vi.mock("mapbox-gl", async () => {
+  const { createMapboxGlModuleFake } = await import("@/test/helpers/mapbox-gl-fake");
+  return createMapboxGlModuleFake();
+});
+vi.mock("mapbox-gl/dist/mapbox-gl.css", () => ({}));
+
+const EN_LOCALE = resolvePortalLocale({ requested: "en", acceptLanguage: null });
+const EN_MESSAGES = buildPortalMessageBundle(EN_LOCALE);
+const EN_INDEX = emptyPortalTranslationIndex("en");
+const words = EN_MESSAGES.messages;
+
+function text(entity: "campaign" | "survey_question" | "close_loop_entry", id: string, field: string, value: string) {
+  return resolveOperatorText(EN_INDEX, { entity, id, field } as Parameters<typeof resolveOperatorText>[1], value);
+}
+
+let PublicMapShell: typeof import("@/components/engagement/public-map-shell").PublicMapShell;
+let PublicEngagementPortal: typeof import("@/components/engagement/public-engagement-portal").PublicEngagementPortal;
+
+beforeAll(async () => {
+  vi.stubEnv("NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN", "pk.test-token-for-the-participant-map");
+  vi.resetModules();
+  PublicMapShell = (await import("@/components/engagement/public-map-shell")).PublicMapShell;
+  PublicEngagementPortal = (await import("@/components/engagement/public-engagement-portal"))
+    .PublicEngagementPortal;
+});
+afterAll(() => {
+  vi.unstubAllEnvs();
+});
+afterEach(() => {
+  cleanup();
+  window.localStorage.clear();
+});
+
+type ShellProps = ComponentProps<typeof PublicMapShell>;
+type PortalProps = ComponentProps<typeof PublicEngagementPortal>;
+
+function renderShell(detailsContents: ShellProps["detailsContents"], detailsHref = "/engage/share-token-12345/about") {
+  render(
+    <PublicMapShell
+      shareToken="share-token-12345"
+      acceptingSubmissions
+      categories={[]}
+      items={[]}
+      readFailures={{ comments: false, categories: false, closeLoop: false, project: false }}
+      mapFraming={resolvePortalMapFraming({})}
+      messages={EN_MESSAGES}
+      campaignTitle={text("campaign", "campaign-1", "title", "Downtown listening campaign")}
+      campaignDescription={null}
+      detailsHref={detailsHref}
+      detailsContents={detailsContents}
+      mapAvailable
+    />
+  );
+  return screen.getByTestId("portal-details-link");
+}
+
+const SURVEY_QUESTION: NonNullable<PortalProps["surveyQuestions"]>[number] = {
+  id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+  questionType: "free_text",
+  prompt: "What would make this street safer?",
+  promptText: text("survey_question", "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "prompt", "What would make this street safer?"),
+  helpText: null,
+  helpTextText: null,
+  required: false,
+  config: {},
+  mapFramingNote: null,
+  options: [],
+};
+
+const TEAM_RESPONSE: NonNullable<PortalProps["closeLoopEntries"]>[number] = {
+  id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+  themeTitle: "Crossings",
+  youSaid: "Crossing Main Street takes too long.",
+  weDid: "The signal now gives walkers a head start.",
+  categoryLabel: null,
+  themeTitleText: text("close_loop_entry", "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", "theme_title", "Crossings"),
+  youSaidText: text("close_loop_entry", "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", "you_said", "Crossing Main Street takes too long."),
+  weDidText: text("close_loop_entry", "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", "we_did", "The signal now gives walkers a head start."),
+  categoryLabelText: null,
+};
+
+function renderPortal(overrides: Partial<PortalProps> = {}) {
+  const props: PortalProps = {
+    mapFraming: resolvePortalMapFraming({}),
+    shareToken: "share-token-12345",
+    acceptingSubmissions: true,
+    engagementType: "map_feedback",
+    categories: [],
+    approvedItems: [],
+    locale: EN_LOCALE,
+    messages: EN_MESSAGES,
+    ...overrides,
+  };
+  return render(<PublicEngagementPortal {...props} />);
+}
+
+const tab = (label: string) => screen.queryByRole("button", { name: new RegExp(`^${label}`) });
+
+/** The query of a rendered link, the way a Next route receives it. */
+function searchParamsOf(href: string): PortalSearchParams {
+  return Object.fromEntries(new URL(href, "https://example.test").searchParams.entries());
+}
+
+describe("the link on the map", () => {
+  it("asks for the survey when it says Take the survey, and keeps the language", () => {
+    const door = renderShell({ survey: true, comments: true, closeLoop: true }, "/engage/share-token-12345/about?lang=es");
+    expect(door).toHaveTextContent(words["portal.openDetailsSurvey"]);
+    expect(door).toHaveAttribute("href", `/engage/share-token-12345/about?lang=es&view=survey#${PORTAL_SECTIONS_ANCHOR}`);
+  });
+
+  it("asks for the team's response when it says What the team did", () => {
+    const door = renderShell({ survey: false, comments: true, closeLoop: true });
+    expect(door).toHaveTextContent(words["portal.openDetailsHint"]);
+    expect(door).toHaveAttribute("href", `/engage/share-token-12345/about?view=closeloop#${PORTAL_SECTIONS_ANCHOR}`);
+  });
+
+  it("asks for nothing in particular when it says About this project", () => {
+    const door = renderShell({ survey: false, comments: true, closeLoop: false });
+    expect(door).toHaveTextContent(words["portal.openDetails"]);
+    expect(door).toHaveAttribute("href", "/engage/share-token-12345/about");
+  });
+});
+
+describe("the page behind the link", () => {
+  it("opens on the survey for a resident who pressed Take the survey", () => {
+    const door = renderShell({ survey: true, comments: true, closeLoop: false });
+    const href = door.getAttribute("href") ?? "";
+    cleanup();
+
+    const { container } = renderPortal({
+      surveyQuestions: [SURVEY_QUESTION],
+      initialView: portalRequestedView(searchParamsOf(href)),
+    });
+
+    expect(tab(words["portal.tab.survey"])).toHaveAttribute("aria-pressed", "true");
+    expect(tab(words["portal.tab.submit"])).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByText("What would make this street safer?")).toBeInTheDocument();
+    // The address lands on the tabs, so they must carry the id it names.
+    expect(container.querySelector(`#${href.split("#")[1]}`)).toContainElement(tab(words["portal.tab.survey"]));
+  });
+
+  it("opens on what the team did for a resident who pressed that", () => {
+    const door = renderShell({ survey: false, comments: true, closeLoop: true });
+    const href = door.getAttribute("href") ?? "";
+    cleanup();
+
+    renderPortal({
+      closeLoopEntries: [TEAM_RESPONSE],
+      initialView: portalRequestedView(searchParamsOf(href)),
+    });
+
+    expect(tab(words["portal.tab.closeLoop"])).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText("The signal now gives walkers a head start.")).toBeInTheDocument();
+  });
+
+  it("still opens on the comment form when nothing was asked for", () => {
+    renderPortal({ surveyQuestions: [SURVEY_QUESTION] });
+    expect(tab(words["portal.tab.submit"])).toHaveAttribute("aria-pressed", "true");
+    expect(tab(words["portal.tab.survey"])).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("falls back to its usual start when the address asks for a survey the campaign does not have", () => {
+    renderPortal({ initialView: "survey" });
+    expect(tab(words["portal.tab.survey"])).toBeNull();
+    expect(tab(words["portal.tab.submit"])).toHaveAttribute("aria-pressed", "true");
+  });
+});
+
+describe("reading and writing the choice on an address", () => {
+  it("reads only the two parts a link can name", () => {
+    expect(portalRequestedView({ view: "survey" })).toBe("survey");
+    expect(portalRequestedView({ view: ["closeloop", "survey"] })).toBe("closeloop");
+    expect(portalRequestedView({ view: "submit" })).toBeNull();
+    expect(portalRequestedView({ lang: "es" })).toBeNull();
+    expect(portalRequestedView(undefined)).toBeNull();
+  });
+
+  it("replaces a choice already on the address instead of repeating it", () => {
+    expect(portalHrefForView("/engage/x/about?view=closeloop&lang=es", "survey")).toBe(
+      `/engage/x/about?view=survey&lang=es#${PORTAL_SECTIONS_ANCHOR}`
+    );
+    expect(portalHrefForView("/engage/x/about?lang=es", null)).toBe("/engage/x/about?lang=es");
+  });
+
+  it("leaves the choice off the way back to the map", () => {
+    expect(portalSearchStringWithoutView({ lang: "es", view: "survey" })).toBe("lang=es");
+    expect(portalSearchStringWithoutView({ view: "survey" })).toBe("");
+  });
+});

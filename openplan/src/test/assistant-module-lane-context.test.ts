@@ -203,7 +203,7 @@ describe("module lane loaders", () => {
     const opportunityQuery = findQuery(supabase, "funding_opportunities");
     expect(opportunityQuery.select).toBe(MODULE_LANE_FUNDING_OPPORTUNITY_COLUMNS);
     expect(opportunityQuery.select?.split(", ")).toEqual([
-      "id", "title", "opportunity_status", "decision_state", "closes_at", "decision_due_at", "updated_at", "has_source_backed_issuance",
+      "id", "title", "opportunity_status", "decision_state", "closes_at", "decision_due_at", "updated_at", "has_source_backed_issuance", "funding_awards(id)",
     ]);
     expect(opportunityQuery.count).toBe("exact");
     expect(opportunityQuery.filters).toContainEqual(["workspace_id", "ws-grants-1"]);

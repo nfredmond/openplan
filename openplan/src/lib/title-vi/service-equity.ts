@@ -20,6 +20,8 @@
  * a place that may be well served.
  */
 
+import { WORKSPACE_SETUP_PAGE_LABEL } from "@/lib/geographies/census-tract-scope";
+
 import type { TitleViPolicy } from "./policy";
 
 /* -------------------------------------------------------------------------- */
@@ -409,8 +411,8 @@ export function compareServiceEquity(input: ServiceEquityInput): ServiceEquityRe
         message:
           "No census tracts are loaded for the area this feed covers, so service cannot be compared " +
           "between tracts. This is not a finding that the area has no census tracts. None have been " +
-          "fetched. Load tract coverage for the county from the Workspace geography panel on the " +
-          "dashboard, then run this again.",
+          "fetched. Load tract coverage for the county from the Workspace geography panel in " +
+          `${WORKSPACE_SETUP_PAGE_LABEL}, then run this again.`,
       },
     };
   }

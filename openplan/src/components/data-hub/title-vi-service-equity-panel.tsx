@@ -430,7 +430,9 @@ export function TitleViServiceEquityPanel({
           </p>
         )}
 
-        {policy?.gaps.length ? (
+        {/* With no policy, the only gap is the sentence above. Listing it
+            again said the same thing twice. */}
+        {policy?.policy && policy.gaps.length ? (
           <ul className="mt-2 list-disc space-y-1 pl-5 text-xs text-muted-foreground">
             {policy.gaps.map((gap) => (
               <li key={gap}>{gap}</li>

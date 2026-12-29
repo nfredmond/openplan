@@ -8,6 +8,7 @@ import { PortalOperatorText } from "@/components/engagement/portal-operator-text
 import { PortalAccessibilityNotice } from "@/components/engagement/portal-accessibility-notice";
 import type { PublicPortalBundle } from "@/lib/engagement/public-portal-data";
 import { createPortalTranslator } from "@/lib/engagement/portal-i18n/translator";
+import type { PortalContextView } from "@/lib/engagement/portal-search-params";
 
 /**
  * EVERYTHING THE MAP IS NOT — one real link away from it.
@@ -38,6 +39,7 @@ export function PortalContextPage({
   backHref,
   languagePickerPathname,
   languagePickerSearch,
+  initialView = null,
   previewMode = false,
 }: {
   bundle: PublicPortalBundle;
@@ -46,6 +48,8 @@ export function PortalContextPage({
   /** Where the `?lang=` links point. Route-relative, so it cannot be derived here. */
   languagePickerPathname: string;
   languagePickerSearch: string;
+  /** The part the link asked for: the survey, or what the team did. */
+  initialView?: PortalContextView | null;
   /** Preview only: every submission control is inert and writes nothing. */
   previewMode?: boolean;
 }) {
@@ -124,7 +128,7 @@ export function PortalContextPage({
         </p>
       </header>
 
-      <PublicEngagementPortal {...portalProps} previewMode={previewMode} />
+      <PublicEngagementPortal {...portalProps} initialView={initialView} previewMode={previewMode} />
 
       {/*
         AFTER the portal, not before it: a resident who can use the page should

@@ -152,7 +152,7 @@ describe("CommandPalette", () => {
 
     // The registry listed "rtip" and "stip", and keywords match from the start
     // of a word, so the plain "tip" found nothing.
-    for (const typed of ["tip", "ftip", "stip", "transportation improvement"]) {
+    for (const typed of ["tip", "ftip", "stip", "fstip", "mtip", "transportation improvement"]) {
       type(typed);
       expect(labels().some((label) => label.startsWith("Programming cycles")), typed).toBe(true);
     }
@@ -361,6 +361,23 @@ describe("CommandPalette", () => {
     // Pages found only by a keyword or their group come after every name.
     expect(place("Floodplain memo")).toBeLessThan(place("Programming cycles"));
     expect(place("Floodplain memo")).toBeLessThan(place("Documents"));
+  });
+
+  it("leads with the page a short name means, not a record that only contains those letters", async () => {
+    render(<CommandPalette open onOpenChange={() => {}} />);
+    const labels = () => screen.queryAllByRole("option").map((option) => option.textContent ?? "");
+    const TRAIL = { kind: "project", title: "Multipurpose trail", href: "/projects/t" };
+
+    autoAnswer = { results: [TRAIL], unsearched: [] };
+    type("tip");
+    await waitFor(() => expect(labels()).toEqual(["Programming cyclesPlans & programming", "Multipurpose trailProject"]));
+
+    // A record that uses the short name as a word still leads the page.
+    autoAnswer = { results: [{ kind: "program", title: "2027 TIP", href: "/programs/x" }, TRAIL], unsearched: [] };
+    type("TIP");
+    await waitFor(() =>
+      expect(labels()).toEqual(["2027 TIPProgramming cycle", "Programming cyclesPlans & programming", "Multipurpose trailProject"])
+    );
   });
 
   it("opens a page named exactly what was typed at once, and keeps it first when names arrive", async () => {
