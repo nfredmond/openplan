@@ -193,8 +193,9 @@ describe("RtpReportDetail", () => {
     expect(screen.getByText("Approved and sorted by topic.")).toBeInTheDocument();
   });
 
-  it.each([true, false, "ceiling"] as const)("keeps grant actions available with changed review counts: %s", (variant) => {
-    const changed = variant === true;
+  it.each([true, false, "ceiling", "possible"] as const)("keeps grant actions available with changed review counts: %s", (variant) => {
+    const possible = variant === "possible";
+    const changed = variant === true || possible;
     // Awards with managed terms carry a recorded ceiling and no assessed dollars.
     const ceiling = (amount: string) => variant === "ceiling" ? {
       unfundedAfterLikelyAmount: null, outstandingReimbursementAmount: null,
@@ -264,7 +265,8 @@ describe("RtpReportDetail", () => {
           presetStatusLabel: null,
           presetDetail: null,
           fundingSnapshot: buildFundingSnapshot({ gapProjectCount: 1, label: "Partially funded", reason: "A gap remains.",
-            ...(changed ? { unfundedAfterLikelyAmount: 3975000 } : {}), ...ceiling("100.00") }),
+            ...(changed ? { unfundedAfterLikelyAmount: 3975000 } : {}),
+            ...(possible ? { gapAtMost: true, possibleGapProjectCount: 1, gapWithoutAmountCount: 1, pursuedWithoutAmountCount: 3 } : {}), ...ceiling("100.00") }),
           publicReviewLabel: changed ? "Approved comments ready" : "Public review active",
           publicReviewDetail: "2 approved comments are ready for packet handoff and the current RTP packet is in place for review closure.",
           publicReviewTone: "success",
@@ -312,12 +314,19 @@ describe("RtpReportDetail", () => {
       expect(screen.getByText(/Next step: Refresh packet\./i)).toBeInTheDocument();
       // Changed amounts read as money, and a changed award ceiling is a change.
       expect(document.body).toHaveTextContent(changed
-        ? "Uncovered: $3,975,000 to $2,500,000."
+        ? `Uncovered: ${possible ? "at most " : ""}$3,975,000 to $2,500,000.`
         : "Recorded award ceilings: 100.00 USD to 250.00 USD.");
     } else {
       expect(screen.getAllByText("Packet current").length).toBeGreaterThan(0);
       expect(screen.getAllByText("Comments still under review").length).toBeGreaterThan(0);
       expect(screen.getByText(/Next step: Close pending comment review\./i)).toBeInTheDocument();
+    }
+    const gapCard = screen.getByText("Funding gap after likely").parentElement!;
+    if (possible) {
+      expect(gapCard).toHaveTextContent("At most $3,975,000No amount on 1 pursued call.");
+      expect(document.body).toHaveTextContent("Generated as Partially funded with at most 1 gap project. The current source is Partially funded with 1 gap project.");
+    } else {
+      expect(gapCard).not.toHaveTextContent(/at most|no amount/i);
     }
     expect(screen.getByText("Grant actions")).toBeInTheDocument();
     expect(screen.getAllByText("Public review active").length).toBeGreaterThan(0);

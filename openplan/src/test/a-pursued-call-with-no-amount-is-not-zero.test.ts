@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { buildFundingPostureDriftItem } from "@/app/(app)/reports/[reportId]/_components/_funding-drift";
+import { asPortfolioFundingSnapshot } from "@/app/(app)/reports/[reportId]/_components/_helpers";
 import { resolveRtpFundingFollowThrough } from "@/lib/operations/grants-links";
-import { parseStoredRtpFundingReview } from "@/lib/operations/workspace-summary";
+import { buildWorkspaceOperationsSummaryFromSourceRows, parseStoredRtpFundingReview } from "@/lib/operations/workspace-summary";
 import {
   buildPortfolioFundingSnapshot,
   buildProjectFundingProfileScan,
@@ -52,6 +54,7 @@ describe("a pursued call with no amount is not $0", () => {
   it("does not read calls that failed to load as no calls", () => {
     const summary = buildProjectFundingStackSummary(need, [award], [], [], { opportunitiesUnread: true });
     expect(summary).toMatchObject({ likelyFundingAmount: Number.NaN, gapAtMost: true, pipelineLabel: "Possible gap" });
+    expect(buildProjectFundingProfileScan({ summary }).lanes[0].detail).toBe("$200,000 committed, likely amount unknown, against a $500,000 target.");
   });
 
   it("asks for the missing amount in the funding review", () => {
@@ -60,9 +63,13 @@ describe("a pursued call with no amount is not $0", () => {
     expect(lane([100_000, null])).toMatchObject({
       detail: "$200,000 committed and at least $100,000 likely against a $500,000 target.",
       nextAction: "No amount on 1 pursued call. Add amounts to confirm the gap.",
-      amountLabel: "still unfunded at most",
+      amountLimit: "At most",
+      amountLabel: "still unfunded",
     });
-    expect(lane([null])?.detail).toBe("$200,000 committed and no likely amount recorded against a $500,000 target.");
+    expect(lane([null])?.detail).toBe("$200,000 committed, likely amount not recorded, against a $500,000 target.");
+    expect(lane([300_000, null])).toMatchObject({ amountLimit: "At least", amountLabel: "committed and likely" });
+    expect(lane([100_000])).toMatchObject({ detail: "$200,000 committed and $100,000 likely against a $500,000 target.", amountLabel: "still unfunded" });
+    expect(lane([100_000])).not.toHaveProperty("amountLimit");
   });
 
   it("carries the limit into a saved report and back out", () => {
@@ -89,7 +96,10 @@ describe("a plan's linked projects", () => {
       label: "Funding gaps across linked projects",
     });
     expect(portfolio.reason).toContain("No amount on 1 pursued call, so gaps could be fewer or smaller.");
-    expect(resolveRtpFundingFollowThrough({ ...portfolio })?.title).toBe("Linked RTP projects may still have funding gaps.");
+    expect(resolveRtpFundingFollowThrough({ ...portfolio })?.title).toBe("Linked RTP projects still have funding gaps.");
+    // A report saved with the plan keeps which gaps are certain.
+    const saved = asPortfolioFundingSnapshot(JSON.parse(JSON.stringify(portfolio)));
+    expect(saved).toMatchObject({ gapAtMost: true, possibleGapProjectCount: 1, gapWithoutAmountCount: 1 });
     expect(parseStoredRtpFundingReview({ sourceContext: { rtpFundingSnapshot: portfolio } })?.detail).toMatch(/^At most 2 linked/);
   });
 
@@ -99,11 +109,58 @@ describe("a plan's linked projects", () => {
     expect(portfolio.totalPotentialFundingAmount).toBe(700_000);
     const alone = buildPortfolioFundingSnapshot({ projects: [project([null])] });
     expect(alone.label).toBe("Possible funding gaps across linked projects");
+    expect(resolveRtpFundingFollowThrough(alone)?.title).toBe("Linked RTP projects may still have funding gaps.");
+  });
+
+  it("counts only the calls that could move a gap", () => {
+    const portfolio = buildPortfolioFundingSnapshot({
+      projects: [project([null, null], [{ awarded_amount: 500_000 }]), project([null])],
+    });
+    expect(portfolio).toMatchObject({ pursuedWithoutAmountCount: 3, gapWithoutAmountCount: 1 });
+    expect(portfolio.reason).toBe("1 funded, 0 likely covered, and 1 still carrying a gap. No amount on 1 pursued call, so gaps could be fewer or smaller.");
   });
 
   it("changes nothing when a missing amount cannot move a gap", () => {
     const portfolio = buildPortfolioFundingSnapshot({ projects: [project([null], [{ awarded_amount: 500_000 }]), project([100_000])] });
     expect(portfolio).not.toHaveProperty("gapAtMost");
     expect(portfolio.reason).toBe("1 funded, 0 likely covered, and 1 still carrying a gap.");
+  });
+});
+
+describe("other places that print a gap", () => {
+  it("limits the uncovered amount on each side of a report's change row", () => {
+    const snapshot = (amounts: Array<number | null>) =>
+      buildProjectFundingSnapshot({ profile: need, awards: [award], opportunities: amounts.map(call) });
+    const detail = (before: Array<number | null>, after: Array<number | null>) =>
+      buildFundingPostureDriftItem(snapshot(before), snapshot(after), null)?.detail;
+    expect(detail([null], [100_000])).toContain("Uncovered after likely dollars: at most $300,000 -> $200,000.");
+    expect(detail([100_000], [50_000, null])).toContain("Uncovered after likely dollars: $200,000 -> at most $250,000.");
+  });
+
+  const queue = (amountsByProject: Array<Array<number | null>>) => {
+    const summary = buildWorkspaceOperationsSummaryFromSourceRows({
+      projects: amountsByProject.map((_, index) => ({ id: `p${index}`, name: `Project ${index}`, status: "active", delivery_phase: "delivery", updated_at: null })),
+      plans: [], programs: [], reports: [],
+      fundingOpportunities: amountsByProject.flatMap((amounts, index) => amounts.map((amount, item) => ({
+        id: `call-${index}-${item}`, title: "Call", opportunity_status: "open", has_source_backed_issuance: false, decision_state: "pursue",
+        expected_award_amount: amount, closes_at: null, decision_due_at: null, program_id: null, project_id: `p${index}`, updated_at: null,
+      }))),
+      projectFundingProfiles: amountsByProject.map((_, index) => ({ project_id: `p${index}`, funding_need_amount: 500_000, local_match_need_amount: 0 })),
+    });
+    return { summary, item: summary.fullCommandQueue.find((entry) => entry.key === "close-project-funding-gaps") };
+  };
+
+  it("says the queue's gap count and largest gap are the most they can be", () => {
+    const { summary, item } = queue([[null], [100_000]]);
+    expect(summary).toMatchObject({ possibleGapProjectCount: 1, counts: { projectFundingGapProjects: 2 } });
+    expect(item?.detail).toBe("At most 2 project funding stacks still show an uncovered gap after current pursued dollars. Project 0 still carries at most $500,000 (no amount on 1 pursued call) uncovered.");
+    expect(item?.badges).toEqual([{ label: "Gap projects", value: "At most 2" }, { label: "Largest gap", value: "At most $500,000" }]);
+  });
+
+  it("leaves the queue as it was when every call has an amount", () => {
+    const { summary, item } = queue([[100_000]]);
+    expect(summary.possibleGapProjectCount).toBe(0);
+    expect(item?.detail).toBe("1 project funding stack still shows an uncovered gap after current pursued dollars. Project 0 still carries $400,000 uncovered.");
+    expect(item?.badges).toEqual([{ label: "Gap projects", value: 1 }, { label: "Largest gap", value: "$400,000" }]);
   });
 });

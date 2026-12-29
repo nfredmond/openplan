@@ -4,7 +4,8 @@ Reconciled November 2, 2026 against `main` at `de7c950`. Each section was checke
 against the code paths it cites. This document describes what is built. The
 [V1 contract](product/V1_PRODUCT_CONTRACT.md) defines the destination, the
 [roadmap](ROADMAP.md) holds the queue, and [known issues](ops/KNOWN_ISSUES.md)
-holds open defects. The September 6 description, including its proposed
+holds open defects and accepted limits, with closed rows and history in
+[its closed file](ops/KNOWN_ISSUES_CLOSED.md). The September 6 description, including its proposed
 designs, remains in Git history (`git show de7c950:docs/ARCHITECTURE.md`); the
 proposals now live in the milestone and review documents listed under
 [Planned structure](#planned-structure).
@@ -289,12 +290,13 @@ them here. The code-side facts are these:
 | Place search needs Mapbox; several maps lack browser checks | KI-2026-10-12-026 |
 | Land-use plan geography can change after context is saved; creation assumes TIGERweb | KI-2026-10-12-025 |
 | State and district injury crash sources cover California, Oregon, Iowa, Ohio and DC. Fatal crash records alone cannot establish serious injury totals elsewhere. | KI-2026-11-02-001 |
-| No error tracking or cron failure alerts on the hosted site | KI-2026-10-12-033 |
+| No alert for a scheduled job that has never succeeded on the hosted site | KI-2026-10-12-033 |
 | Per-account workspace, storage and AI cost limits are partial | KI-2026-10-12-014 |
 | Local model artifact downloads refuse on non-Linux hosts | KI-2026-10-12-031 |
-| No guard limits which routes use the service-role client | No row yet |
+| The guard on service-role client use does not see callers of wrapper helpers | KI-2026-11-02-052 |
 
-Rows are in [known issues](ops/KNOWN_ISSUES.md).
+Rows are in [known issues](ops/KNOWN_ISSUES.md). Their earlier wording and history are in
+[the closed file](ops/KNOWN_ISSUES_CLOSED.md).
 
 ## Planned structure
 

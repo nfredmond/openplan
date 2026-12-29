@@ -71,7 +71,7 @@ describe("implementation report retains verified history", () => {
   it.each(["adopted", "superseded", "repealed"])("reads the %s edition and exact saved statuses", async state => {
     version().state = state; await show();
     for (const text of ["SYNTHETIC adopted title", "SYNTHETIC adopted authority · SYNTHETIC adopted geography", "SYNTHETIC saved action", "Retained implementation detail", "SYNTHETIC retained summary", "SYNTHETIC responsible team", "2026-09-29T12:34:56+00:00", "2026-01-01 through 2026-09-30", syntheticPlanContext().place.label]) expect(screen.getByText(text)).toBeVisible();
-    expect(screen.getByText(/Status: completed/)).toHaveTextContent("due 2026-12-01");
+    expect(screen.getByText(/Status: Completed/)).toHaveTextContent("due 2026-12-01");
     expect(screen.queryByText(/SYNTHETIC later/)).toBeNull();
     expect(screen.queryByText("OLD frozen action")).toBeNull();
     expect(screen.getByRole("link", { name: "Download source JSON" })).toHaveAttribute("href", `/api/reports/${reportId}/provenance`);

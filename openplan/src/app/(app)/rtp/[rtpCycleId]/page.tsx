@@ -34,7 +34,7 @@ import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-m
 import { engagementStatusTone, titleizeEngagementValue } from "@/lib/engagement/catalog";
 import { renderChapterMarkdownToHtml } from "@/lib/markdown/render";
 import { summarizeEngagementItems } from "@/lib/engagement/summary";
-import { amountsLeftOut, buildProjectFundingStackSummary, noAmountNote } from "@/lib/projects/funding";
+import { amountsLeftOut, buildProjectFundingStackSummary, countPossibleGaps, noAmountNote } from "@/lib/projects/funding";
 import {
   buildRtpAdoptionRecordProofSummary,
   buildRtpCycleReadiness,
@@ -547,11 +547,8 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
   const unfundedProjectCount = projectLinksWithFunding.filter(
     (link) => link.fundingStack.pipelineStatus === "unfunded" || link.fundingStack.pipelineStatus === "partially_covered"
   ).length;
-  const missingAmountCount = projectLinksWithFunding.reduce(
-    (sum, link) => sum + link.fundingStack.pursuedWithoutAmountCount,
-    0
-  );
-  const gapCountAtMost = projectLinksWithFunding.some((link) => link.fundingStack.gapAtMost);
+  const possibleGaps = countPossibleGaps(projectLinksWithFunding.map((link) => link.fundingStack));
+  const gapCountAtMost = possibleGaps.possibleGapProjectCount > 0;
   const needNotSetProjectCount = projectLinksWithFunding.filter(
     (link) => !link.fundingStack.comparableFunding && !link.fundingStack.hasTargetNeed
   ).length;
@@ -902,7 +899,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
                     <div className="module-metric-card">
                       <p className="module-metric-label">Still unfunded</p>
                       <p className="module-metric-value text-sm">{gapCountAtMost ? "At most " : ""}{unfundedProjectCount}</p>
-                      <p className="mt-1 text-xs text-muted-foreground">{gapCountAtMost ? `${noAmountNote(missingAmountCount)}.` : "A real gap remains even after committed and likely funding."}</p>
+                      <p className="mt-1 text-xs text-muted-foreground">{gapCountAtMost ? `${noAmountNote(possibleGaps.gapWithoutAmountCount)}.` : "A real gap remains even after committed and likely funding."}</p>
                     </div>
                     <div className="module-metric-card">
                       <p className="module-metric-label">Paid reimbursements</p>

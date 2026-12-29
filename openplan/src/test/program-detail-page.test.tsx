@@ -555,7 +555,7 @@ describe("ProgramDetailPage", () => {
   });
 
   it.each([
-    ["no pursued call has an amount", [null, null], "Not set", "No amount on 2 pursued calls."],
+    ["no pursued call has an amount", [null, null], "Not recorded", "No amount on 2 pursued calls."],
     ["some pursued calls have an amount", [250000, null], "$250,000", "No amount on 1 pursued call."],
     ["every pursued call has an amount", [250000, 0], "$250,000", "For pursued calls with no award yet."],
   ])("does not call a missing amount $0 when %s", async (_name, amounts, value, note) => {

@@ -102,9 +102,7 @@ describe("/api/workspaces/current", () => {
     const response = await getCurrentWorkspace(makeRequest());
 
     expect(response.status).toBe(500);
-    expect(await response.json()).toMatchObject({
-      error: "Failed to fetch workspace membership",
-      details: "membership lookup failed",
-    });
+    // The database's own words go to the audit log, not to the reader.
+    expect(await response.json()).toEqual({ error: "Failed to fetch workspace membership" });
   });
 });

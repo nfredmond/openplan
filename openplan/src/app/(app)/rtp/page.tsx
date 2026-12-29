@@ -4,7 +4,7 @@ import { OperatorDetail } from "@/components/ui/read-failure-notice";
 import { ReadOnlyAccessNote } from "@/components/workspaces/read-only-access-note";
 import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-membership-required";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
-import { buildProjectFundingStackSummary } from "@/lib/projects/funding";
+import { buildProjectFundingStackSummary, countPossibleGaps } from "@/lib/projects/funding";
 import { resolveRtpFundingFollowThrough } from "@/lib/operations/grants-links";
 import {
   getReportNavigationHref,
@@ -367,7 +367,11 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
           fundingInvoicesByProjectId.get(link.project_id) ?? []
         )
       );
-      const gapCountAtMost = cycleFundingSummaries.some((summary) => summary.gapAtMost);
+      const unfundedProjectCount = cycleFundingSummaries.filter(
+        (summary) => summary.pipelineStatus === "unfunded" || summary.pipelineStatus === "partially_covered"
+      ).length;
+      const { possibleGapProjectCount } = countPossibleGaps(cycleFundingSummaries);
+      const gapCountAtMost = possibleGapProjectCount > 0;
       const grantsFollowThrough = resolveRtpFundingFollowThrough({
         unfundedAfterLikelyAmount: cycleFundingSummaries.reduce(
           (sum, summary) => sum + summary.unfundedAfterLikelyAmount,
@@ -384,7 +388,9 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
         likelyCoveredProjectCount: cycleFundingSummaries.filter(
           (summary) => summary.status !== "funded" && summary.pipelineStatus === "likely_covered"
         ).length,
+        gapProjectCount: unfundedProjectCount,
         gapAtMost: gapCountAtMost,
+        possibleGapProjectCount,
       });
 
       return {
@@ -397,9 +403,7 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
         likelyCoveredProjectCount: cycleFundingSummaries.filter(
           (summary) => summary.status !== "funded" && summary.pipelineStatus === "likely_covered"
         ).length,
-        unfundedProjectCount: cycleFundingSummaries.filter(
-          (summary) => summary.pipelineStatus === "unfunded" || summary.pipelineStatus === "partially_covered"
-        ).length,
+        unfundedProjectCount,
         gapCountAtMost,
         paidReimbursementAmount: cycleFundingSummaries.reduce(
           (sum, summary) => sum + summary.paidReimbursementAmount,
