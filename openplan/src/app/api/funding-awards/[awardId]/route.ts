@@ -180,6 +180,8 @@ const patchFundingAwardSchema = z
      * stay distinguishable from `null` (there is none).
      */
     expenditureDeadlineAt: z.string().datetime().nullable().optional(),
+    /** `updated_at` of the award the person was looking at. Every field edit needs it. */
+    expectedUpdatedAt: z.string().datetime({ offset: true }).optional(),
     /** The date the award was obligated, authorized or allocated (20261117000200). */
     obligatedOn: z.string().date().nullable().optional(),
     expectedCurrentRevisionId:z.string().uuid().optional(),
@@ -232,6 +234,14 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     if (!parsedParams.success) {
       audit.warn("validation_failed", { issues: parsedParams.error.issues });
       return NextResponse.json({ error: "Invalid award identifier" }, { status: 400 });
+    }
+
+    if (readAssistantExecutionSource(request) !== "manual") {
+      audit.warn("planner_agent_execution_refused", { awardId: parsedParams.data.awardId });
+      return NextResponse.json(
+        { error: "Changing an award is not a registered Planner Agent action. Change it on the project." },
+        { status: 403 }
+      );
     }
 
     const payloadBody = await readJsonOrNullWithLimit(request, BODY_LIMITS.normalJson);
@@ -358,7 +368,6 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     if (award.latest_handoff_revision_id) {
       if (payload.recordClosedOnImport) return NextResponse.json({error:"Managed award closure requires version-bound paid coverage. Original imported closure remains historical."},{status:422});
       if (payload.spendingStatus === FUNDING_AWARD_CLOSED_SPENDING_STATUS || payload.reopen) {
-        if(readAssistantExecutionSource(request)!=="manual") return NextResponse.json({error:"Managed award closeout/reopen has no approved agent action."},{status:403});
         if(FIELD_EDIT_KEYS.some((key)=>payload[key]!==undefined)) return NextResponse.json({error:"Closeout/reopen is a separate operation from field edits."},{status:422});
         return managedCloseout({actorId:user.id,awardId:award.id,expectedRevisionId:payload.expectedCurrentRevisionId,event:payload.reopen?"reopen":"earned_coverage",note:payload.reopen?.reason ?? payload.closeoutNote ?? null,reopenSpendingStatus:payload.reopen?.spendingStatus});
       }
@@ -500,33 +509,32 @@ function patchAffectsFundingPosture(patch: Record<string, unknown>): boolean {
   );
 }
 
+const AWARD_CHANGED_ERROR = "This award changed after the page loaded, so nothing was saved.";
+const AWARD_CHANGED_DETAILS = "Reload the page and check the award before trying again.";
+
+function awardChangedResponse() {
+  return NextResponse.json({ error: AWARD_CHANGED_ERROR, details: AWARD_CHANGED_DETAILS }, { status: 409 });
+}
+
+/** Writes only over the version this request read, so an edit or a closure that landed since is never overwritten. */
 async function applyFundingAwardPatch({
   supabase,
   audit,
   award,
   patch,
-  auditEvent,
   auditContext,
-  onlyWhileOpen,
-}: {
-  supabase: HandlerInput["supabase"];
-  audit: HandlerInput["audit"];
-  award: CloseableFundingAward;
+}: Pick<HandlerInput, "supabase" | "audit" | "award"> & {
   patch: Record<string, unknown>;
-  auditEvent: string;
   auditContext: Record<string, unknown>;
-  /** Refuse the write if the award was closed after this request read it. */
-  onlyWhileOpen: boolean;
 }): Promise<{ outcome: "failed"; response: NextResponse } | { outcome: "saved"; award: unknown }> {
-  const update = supabase
+  const updateResult = await supabase
     .from("funding_awards")
     .update(patch)
     .eq("id", award.id)
     .eq("workspace_id", award.workspace_id)
-    .select(PATCH_RESPONSE_COLUMNS);
-  const updateResult = await (
-    onlyWhileOpen ? update.neq("spending_status", FUNDING_AWARD_CLOSED_SPENDING_STATUS) : update
-  ).maybeSingle();
+    .eq("updated_at", award.updated_at)
+    .select(PATCH_RESPONSE_COLUMNS)
+    .maybeSingle();
 
   if (isWriteFailure(updateResult.error)) {
     audit.error("funding_award_update_failed", {
@@ -540,36 +548,54 @@ async function applyFundingAwardPatch({
     };
   }
 
-  // This route read the row through the caller's own client and passed the
-  // membership and role checks before writing, so zero matched rows is not "no
-  // such award" — it is the database refusing a write the application believed
-  // was allowed, which write-outcome.ts answers as a disclosed 500.
   if (writeMatchedNoRows(updateResult)) {
+    const current = await supabase.from("funding_awards").select("updated_at").eq("id", award.id).maybeSingle();
+    if (current.error || current.data?.updated_at !== award.updated_at) {
+      audit.warn("funding_award_changed_before_save", { awardId: award.id, message: current.error?.message ?? null });
+      return { outcome: "failed", response: awardChangedResponse() };
+    }
+    // The version still stands, so this is the database refusing a write the
+    // application believed was allowed, which write-outcome.ts answers as a
+    // disclosed 500.
     audit.error("funding_award_update_matched_no_rows", {
       awardId: award.id,
       workspaceId: award.workspace_id,
     });
-    if (onlyWhileOpen) {
-      return {
-        outcome: "failed",
-        response: NextResponse.json(
-          {
-            error: "The award was not changed.",
-            details: "It may have just been closed. Reload the page and check it before trying again.",
-          },
-          { status: 409 }
-        ),
-      };
-    }
     return {
       outcome: "failed",
       response: noRowsMatchedResponse({ subject: "funding award", targetWasVerified: true }),
     };
   }
 
-  audit.info(auditEvent, auditContext);
+  audit.info("funding_award_updated", auditContext);
 
   return { outcome: "saved", award: updateResult.data };
+}
+
+/** Gross claims on the award, drafts and rejected requests left out. Null when they could not all be read. */
+async function readClaimedGross({
+  supabase,
+  audit,
+  award,
+}: Pick<HandlerInput, "supabase" | "audit" | "award">): Promise<number | null> {
+  const { data, error, count } = await supabase
+    .from("billing_invoice_records")
+    .select(DRAWDOWN_INVOICE_COLUMNS, { count: "exact" })
+    .eq("workspace_id", award.workspace_id)
+    .eq("funding_award_id", award.id);
+  const invoices = (data ?? null) as unknown as DrawdownInvoiceLike[] | null;
+  const built =
+    error || !invoices || count !== invoices.length
+      ? null
+      : buildAwardDrawdownLedger({ award, invoiceRead: { ok: true, invoices } });
+  if (built?.ok) return built.ledger.claimedGrossToDate;
+
+  audit.error("funding_award_claims_read_failed", {
+    awardId: award.id,
+    message: error?.message ?? "incomplete invoice read",
+    code: error?.code ?? null,
+  });
+  return null;
 }
 
 /**
@@ -587,23 +613,8 @@ async function refuseUnconfirmedAmountBelowClaims({
   awardedAmount: number;
   confirmedClaimedAmount: number | undefined;
 }): Promise<NextResponse | null> {
-  const { data, error, count } = await supabase
-    .from("billing_invoice_records")
-    .select(DRAWDOWN_INVOICE_COLUMNS, { count: "exact" })
-    .eq("workspace_id", award.workspace_id)
-    .eq("funding_award_id", award.id);
-  const invoices = (data ?? null) as unknown as DrawdownInvoiceLike[] | null;
-  const built =
-    error || !invoices || count !== invoices.length
-      ? null
-      : buildAwardDrawdownLedger({ award, invoiceRead: { ok: true, invoices } });
-
-  if (!built?.ok) {
-    audit.error("funding_award_claims_read_failed", {
-      awardId: award.id,
-      message: error?.message ?? "incomplete invoice read",
-      code: error?.code ?? null,
-    });
+  const claimedAmount = await readClaimedGross({ supabase, audit, award });
+  if (claimedAmount === null) {
     return NextResponse.json(
       {
         error: "The award was not changed.",
@@ -613,7 +624,6 @@ async function refuseUnconfirmedAmountBelowClaims({
     );
   }
 
-  const claimedAmount = built.ledger.claimedGrossToDate;
   if (compareMoney(awardedAmount, claimedAmount) >= 0 || confirmedClaimedAmount === claimedAmount) return null;
 
   audit.warn("funding_award_amount_below_claims_unconfirmed", {
@@ -634,11 +644,45 @@ async function refuseUnconfirmedAmountBelowClaims({
 }
 
 /**
+ * A claim can land between the check above and the save: the two are separate
+ * requests to the database. Nobody confirmed that figure, so say it. Null when
+ * the claims are within the new amount or are the ones the person confirmed.
+ */
+async function claimsAfterSaveWarning({
+  supabase,
+  audit,
+  award,
+  awardedAmount,
+  confirmedClaimedAmount,
+}: Parameters<typeof refuseUnconfirmedAmountBelowClaims>[0]): Promise<string | null> {
+  const claimedAmount = await readClaimedGross({ supabase, audit, award });
+  if (claimedAmount === null) {
+    return "Its claims could not be checked again after the save. Reload the page and compare them with the new amount.";
+  }
+  if (compareMoney(awardedAmount, claimedAmount) >= 0 || confirmedClaimedAmount === claimedAmount) return null;
+  audit.warn("funding_award_claim_landed_during_save", { awardId: award.id, awardedAmount, claimedAmount });
+  return `A claim was added while you saved. ${formatMoney(claimedAmount, { precision: "cents" })} is now claimed on this award, more than its new amount of ${formatMoney(awardedAmount, { precision: "cents" })}.`;
+}
+
+/** This award's own obligation milestone. Milestones set by award conditions are entered by hand. */
+async function readObligationMilestone(supabase: HandlerInput["supabase"], award: CloseableFundingAward) {
+  const { data, error } = await supabase
+    .from("project_milestones")
+    .select("status, target_date, actual_date")
+    .eq("funding_award_id", award.id)
+    .eq("project_id", award.project_id)
+    .eq("milestone_type", "obligation")
+    .is("handoff_origin_revision_id", null)
+    .maybeSingle();
+  return { milestone: data as { status: string; target_date: string | null; actual_date: string | null } | null, error };
+}
+
+/**
  * Creating an award files an obligation milestone on the same day. Move it with
  * the award's date, but only while it is unfinished and still on the old day: a
  * milestone somebody re-dated is theirs. An open award given its first date, or
  * a date after it was cleared, gets the milestone creation would have filed.
- * False when it could not be checked.
+ * False when the unfinished milestone does not show the award's day afterwards.
  */
 async function moveObligationMilestone({
   supabase,
@@ -672,68 +716,101 @@ async function moveObligationMilestone({
     audit.warn("funding_award_obligation_milestone_not_moved", { awardId: award.id, message: error.message });
     return false;
   }
-  if (previousDay || isClosed || data.length > 0) return true;
+  if (data.length > 0) return true;
 
-  const { error: insertError } = await supabase.from("project_milestones").insert(
-    obligationMilestoneRow({
-      projectId: award.project_id,
-      awardId: award.id,
-      awardTitle: payload.title ?? award.title,
-      targetDate,
-      obligatedOn: payload.obligatedOn === undefined ? (award.obligated_on ?? null) : payload.obligatedOn,
-      userId: user.id,
-    })
-  );
-  // The award already has its one obligation milestone, finished or dated by hand. Leave it.
-  if (insertError?.code === "23505") return true;
-  if (insertError) {
-    audit.warn("funding_award_obligation_milestone_failed", {
-      awardId: award.id,
-      projectId: award.project_id,
-      message: insertError.message,
-      code: insertError.code ?? null,
-    });
+  if (!previousDay && !isClosed) {
+    const { error: insertError } = await supabase.from("project_milestones").insert(
+      obligationMilestoneRow({
+        projectId: award.project_id,
+        awardId: award.id,
+        awardTitle: payload.title ?? award.title,
+        targetDate,
+        obligatedOn: payload.obligatedOn === undefined ? (award.obligated_on ?? null) : payload.obligatedOn,
+        userId: user.id,
+      })
+    );
+    if (!insertError) {
+      audit.info("funding_award_obligation_milestone_created", {
+        awardId: award.id,
+        projectId: award.project_id,
+        targetDate,
+      });
+      return true;
+    }
+    // 23505: the award already has its one obligation milestone, finished or dated by hand.
+    if (insertError.code !== "23505") {
+      audit.warn("funding_award_obligation_milestone_failed", {
+        awardId: award.id,
+        projectId: award.project_id,
+        message: insertError.message,
+        code: insertError.code ?? null,
+      });
+      return false;
+    }
+  }
+
+  const { milestone, error: readError } = await readObligationMilestone(supabase, award);
+  if (readError) {
+    audit.warn("funding_award_obligation_milestone_unread", { awardId: award.id, message: readError.message });
     return false;
   }
-  audit.info("funding_award_obligation_milestone_created", {
-    awardId: award.id,
-    projectId: award.project_id,
-    targetDate,
-  });
-  return true;
+  return !milestone || milestone.status === "complete" || milestone.target_date === targetDate;
 }
 
 /**
- * Keeps the award's own obligation milestone with a date that is being changed
- * or cleared. A milestone completed on the old date takes the new one, or
- * reopens when the date is cleared. Left alone, it would go on saying the
- * obligation was met. Milestones set by award conditions are entered by hand.
+ * Keeps the award's own obligation milestone with an obligated date that was
+ * changed or cleared. A milestone completed on the old date takes the new one,
+ * or reopens when the date is cleared. Left alone, it would go on saying the
+ * obligation was met. False when a completed milestone still shows another date.
  */
 async function followObligatedDate({
   supabase,
+  audit,
   award,
+  user,
   obligatedOn,
-}: {
-  supabase: HandlerInput["supabase"];
-  award: CloseableFundingAward;
-  obligatedOn: string | null;
-}): Promise<{ error: { message: string; code?: string } | null; milestoneIds: string[] }> {
-  if (!award.obligated_on || award.obligated_on === obligatedOn) return { error: null, milestoneIds: [] };
-  const { data, error } = await supabase
-    .from("project_milestones")
-    .update({
-      ...(obligatedOn ? {} : { status: "scheduled" }),
-      actual_date: obligatedOn,
-      updated_at: new Date().toISOString(),
-    })
-    .eq("funding_award_id", award.id)
-    .eq("project_id", award.project_id)
-    .eq("milestone_type", "obligation")
-    .eq("status", "complete")
-    .eq("actual_date", award.obligated_on)
-    .is("handoff_origin_revision_id", null)
-    .select("id");
-  return { error, milestoneIds: (data ?? []).map((row) => String(row.id)) };
+}: Pick<HandlerInput, "supabase" | "audit" | "award" | "user"> & { obligatedOn: string | null }): Promise<boolean> {
+  if (award.obligated_on && award.obligated_on !== obligatedOn) {
+    const { data, error } = await supabase
+      .from("project_milestones")
+      .update({
+        ...(obligatedOn ? {} : { status: "scheduled" }),
+        actual_date: obligatedOn,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("funding_award_id", award.id)
+      .eq("project_id", award.project_id)
+      .eq("milestone_type", "obligation")
+      .eq("status", "complete")
+      .eq("actual_date", award.obligated_on)
+      .is("handoff_origin_revision_id", null)
+      .select("id");
+    if (error) {
+      audit.error("funding_award_obligation_milestone_update_failed", {
+        awardId: award.id,
+        message: error.message,
+        code: error.code ?? null,
+      });
+      return false;
+    }
+    if (data.length > 0) {
+      audit.info("funding_award_obligation_milestone_updated", {
+        awardId: award.id,
+        projectId: award.project_id,
+        userId: user.id,
+        milestoneIds: data.map((row) => String(row.id)),
+        obligatedOn,
+      });
+      return true;
+    }
+  }
+
+  const { milestone, error: readError } = await readObligationMilestone(supabase, award);
+  if (readError) {
+    audit.warn("funding_award_obligation_milestone_unread", { awardId: award.id, message: readError.message });
+    return false;
+  }
+  return milestone?.status !== "complete" || milestone.actual_date === obligatedOn;
 }
 
 async function handleFieldEdit({
@@ -774,6 +851,13 @@ async function handleFieldEdit({
     );
   }
 
+  // Checked before the claims and the milestone, and again by the write itself.
+  // A page loaded before versions were sent has none, and is out of date too.
+  if (payload.expectedUpdatedAt !== award.updated_at) {
+    audit.warn("funding_award_stale_edit_refused", { awardId: award.id, fields: Object.keys(patch) });
+    return awardChangedResponse();
+  }
+
   // A later date saved before this rule stays, so the rest of the award can still be edited.
   if (payload.obligatedOn && payload.obligatedOn !== award.obligated_on) {
     const refusal = await checkObligationDate(supabase, award.workspace_id, payload.obligatedOn);
@@ -791,38 +875,11 @@ async function handleFieldEdit({
     if (refusal) return refusal;
   }
 
-  // Before the award, so a failure here leaves the old date on both records.
-  if (payload.obligatedOn !== undefined) {
-    const followed = await followObligatedDate({ supabase, award, obligatedOn: payload.obligatedOn });
-    if (followed.error) {
-      audit.error("funding_award_obligation_milestone_update_failed", {
-        awardId: award.id,
-        message: followed.error.message,
-        code: followed.error.code ?? null,
-      });
-      return NextResponse.json(
-        { error: "The obligation milestone could not be updated, so nothing was saved. Try again." },
-        { status: 500 }
-      );
-    }
-    if (followed.milestoneIds.length > 0) {
-      audit.info("funding_award_obligation_milestone_updated", {
-        awardId: award.id,
-        projectId: award.project_id,
-        userId: user.id,
-        milestoneIds: followed.milestoneIds,
-        obligatedOn: payload.obligatedOn,
-      });
-    }
-  }
-
   const result = await applyFundingAwardPatch({
     supabase,
     audit,
     award,
     patch,
-    onlyWhileOpen: editsLockedTerms,
-    auditEvent: "funding_award_updated",
     auditContext: {
       awardId: award.id,
       projectId: award.project_id,
@@ -838,21 +895,39 @@ async function handleFieldEdit({
 
   if (result.outcome === "failed") return result.response;
 
+  const warnings: string[] = [];
+  if (payload.awardedAmount !== undefined) {
+    const warning = await claimsAfterSaveWarning({
+      supabase,
+      audit,
+      award,
+      awardedAmount: payload.awardedAmount,
+      confirmedClaimedAmount: payload.confirmedClaimedAmount,
+    });
+    if (warning) warnings.push(warning);
+  }
+
+  // After the award, so a refused save never moves the milestone. The saved
+  // award stands whatever happens here, and the answer says what did not follow.
+  const obligatedDateFollowed =
+    payload.obligatedOn === undefined ||
+    (await followObligatedDate({ supabase, audit, award, user, obligatedOn: payload.obligatedOn }));
+  const dueDateFollowed =
+    payload.obligationDueAt === undefined ||
+    (await moveObligationMilestone({ supabase, audit, award, isClosed, user, payload }));
+  if (!obligatedDateFollowed || !dueDateFollowed) {
+    warnings.push("The obligation milestone in the project schedule may show a different date. Check it there.");
+  }
+
   if (patchAffectsFundingPosture(patch)) {
     await rebuildFundingAwardProjectPosture({ supabase, award, audit });
   }
-
-  const milestoneMoved =
-    payload.obligationDueAt === undefined ||
-    (await moveObligationMilestone({ supabase, audit, award, isClosed, user, payload }));
 
   return NextResponse.json(
     {
       awardId: award.id,
       award: result.award,
-      ...(milestoneMoved
-        ? {}
-        : { warning: "The project's obligation milestone may not match the award." }),
+      ...(warnings.length > 0 ? { warning: warnings.join(" ") } : {}),
     },
     { status: 200 }
   );

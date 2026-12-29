@@ -568,8 +568,9 @@ export function ProjectFundingPanel({
                         awardId={award.id}
                         expenditureDeadlineAt={award.expenditure_deadline_at}
                         canWrite={canWriteAwards}
+                        updatedAt={award.updated_at}
                       />}
-                      <AwardObligatedOnControl timeZone={timeZone} awardId={award.id} obligatedOn={award.obligated_on} canWrite={canWriteAwards} />
+                      <AwardObligatedOnControl timeZone={timeZone} awardId={award.id} updatedAt={award.updated_at} obligatedOn={award.obligated_on} canWrite={canWriteAwards} />
                       {canWriteAwards ? <AwardDetailsEditor award={award} calendar={calendar} /> : null}
 
                       {/*
