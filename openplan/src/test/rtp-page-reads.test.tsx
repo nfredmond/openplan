@@ -132,11 +132,11 @@ describe("the plan list and its packet comparison use the same rows", () => {
   it("does not tell a draft plan with a campaign to set one up", async () => {
     await renderList();
     expect(screen.getByText("Ready to start")).toBeInTheDocument();
-    expect(screen.queryByText(/Set up public engagement/)).toBeNull();
+    expect(screen.queryByText(/Start public review when you are ready/)).toBeNull();
     cleanup();
 
     db.engagement_campaigns = [campaign("reviewed")];
     await renderList();
-    expect(screen.getByText(/Set up public engagement/)).toBeInTheDocument();
+    expect(screen.getByText(/Start public review when you are ready/)).toBeInTheDocument();
   });
 });

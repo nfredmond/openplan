@@ -142,6 +142,8 @@ export type RtpCycleWorkflowSummary = {
 };
 
 export type RtpPublicReviewSummary = {
+  /** Present only on a current assessment of an expired review. */
+  closed?: boolean;
   label: string;
   detail: string;
   tone: "success" | "warning" | "neutral" | "info";
@@ -289,6 +291,11 @@ export function titleizeRtpValue(value: string | null | undefined): string {
 
 export function formatRtpCycleStatusLabel(value: string | null | undefined): string {
   return RTP_CYCLE_STATUS_OPTIONS.find((option) => option.value === value)?.label ?? titleizeRtpValue(value);
+}
+
+/** A saved stage alone cannot tell staff whether comments are open. */
+export function recordedPlanStage(value: string | null | undefined): string {
+  return value === "public_review" ? "Recorded stage: Public review" : formatRtpCycleStatusLabel(value);
 }
 
 /** Order both printed and spreadsheet lists by year, with unassigned projects last. */
@@ -574,7 +581,7 @@ export function planReviewNow(plan: {
   const summary = (label: string, detail: string, tone: RtpPublicReviewSummary["tone"], task?: string | null) =>
     ({ label, detail, tone, actionItems: task ? [task] : [] });
   const ends = formatWorkspaceTime(closeAt, calendar);
-  if (window === "closed") return summary("Public review closed", `Review ended ${ends}.`, "neutral");
+  if (window === "closed") return { ...summary("Public review closed", `Review ended ${ends}.`, "neutral"), closed: true };
   // A finished plan has no review task, and nothing recorded shows that its review was held.
   if (isSettledPlanStatus(status)) {
     return summary(window === "not_scheduled" ? "No review dates recorded" : "Review dates have not passed", `This plan is ${status}.`, "neutral");
@@ -592,17 +599,25 @@ export function planReviewNow(plan: {
   if (window === "not_scheduled") return summary("Review dates not set", campaign, "warning", "Set the opening and closing dates for public review.");
 
   const early = window === "not_yet_open";
-  const opensLater = campaigns?.some((item) => item.status === "active" && !item.submissions_closed_at &&
+  const overlaps = (item: PublicPortalCampaignLike) => {
+    const start = item.participation_starts_at ? Date.parse(item.participation_starts_at) : -Infinity;
+    const end = item.participation_ends_at ? Date.parse(item.participation_ends_at) : Infinity;
+    return start < end && (!closeAt || start < Date.parse(closeAt)) && (!openAt || end > Date.parse(openAt));
+  };
+  const datesConflict = (early && accepting) || !campaigns?.some(overlaps);
+  const opensLater = campaigns?.some((item) => overlaps(item) && item.status === "active" && !item.submissions_closed_at &&
     participationDateClosure(item, { now })?.reason === "not_started");
   const task = !campaigns ? null
     : !campaigns.length ? "Link a campaign to this plan."
+    : datesConflict ? "Check the campaign dates against the plan’s review dates."
     : accepting ? "Collect and approve comments."
     : drafts ? `Set ${which} to Active${early ? " when review opens" : ""}.`
     : opensLater ? `Collect comments when ${which} opens.`
     : early ? "Open a campaign for comments when review opens."
     : "Open a campaign for comments or change the review dates.";
   if (early) return summary(`Public review opens ${formatWorkspaceTime(openAt, calendar)}`, campaign, "info", task);
-  if (status === "draft") return summary("Draft plan", "Public review has not started.", "info", "Start public review when you are ready to take comments.");
+  if (status === "draft") return summary("Draft plan", "Public review has not started.", "info",
+    datesConflict && campaigns?.length ? task : "Start public review when you are ready to take comments.");
   if (!campaigns) return summary("Review dates are open", campaign, "warning");
   const label = accepting ? "Public review open"
     : !campaigns.length ? "No campaign linked" : allDraft ? "Campaign in draft" : "No campaign taking comments";
@@ -625,6 +640,7 @@ export function buildRtpCycleWorkflowSummary({
   if (status === "public_review") return { ...reviewNow, stageLabel: "Public review active" };
   const stage = (label: string, detail: string, tone: RtpCycleWorkflowSummary["tone"], actionItems: string[]) =>
     ({ label, stageLabel: label, detail, tone, actionItems });
+  if (status === "archived") return stage("Archived", "This plan is archived.", "neutral", []);
   if (status === "adopted") {
     return stage("Adopted", "This plan is adopted.", "success",
       ["Check that the project list is current.", "Keep the adoption documents with the plan."]);
@@ -634,11 +650,15 @@ export function buildRtpCycleWorkflowSummary({
     return stage("Setup still needed", `${readiness.nextSteps.length} of ${readiness.totalCheckCount} plan details still missing.`,
       readiness.tone, readiness.nextSteps);
   }
-  return stage("Ready to start", "The plan area, years and dates are set.", "success", [
+  const actions = [
     done.projects === false ? "Link projects." : "",
     done.chapters === false ? "Start the chapters." : "",
-    done.engagement === false ? "Set up public engagement." : "",
-  ].filter(Boolean));
+    done.engagement === false ? reviewNow.actionItems[0] : "",
+  ].filter(Boolean);
+  if (reviewNow.closed) {
+    return { ...reviewNow, actionItems: actions, stageLabel: "Ready to start" };
+  }
+  return stage("Ready to start", "The plan area, years and dates are set.", "success", actions);
 }
 
 function lowercaseFirst(text: string) {

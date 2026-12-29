@@ -38,7 +38,7 @@ describe("planReviewNow", () => {
   it.each<[Campaigns, string, string | undefined]>([
     [[{ status: "draft" }], "The campaign is still a draft.", "Set the campaign to Active when review opens."],
     [[{ status: "closed" }], "No campaign is taking comments.", "Open a campaign for comments when review opens."],
-    [[live], "At least one campaign is taking comments.", "Collect and approve comments."],
+    [[live], "At least one campaign is taking comments.", "Check the campaign dates against the plan’s review dates."],
     [[], "No campaign is linked to this plan.", "Link a campaign to this plan."],
     [null, "Campaign status unavailable.", undefined],
   ])("names the opening date until it comes", (campaigns, detail, task) => {
@@ -61,6 +61,33 @@ describe("planReviewNow", () => {
     expect(review([live], during, { public_review_open_at: null, public_review_close_at: null })).toMatchObject({
       label: "Review dates not set", actionItems: ["Set the opening and closing dates for public review."],
     });
+  });
+
+  it("uses the same campaign task for a complete draft and never requests setup after review", () => {
+    const readiness = { ready: true } as Parameters<typeof buildRtpCycleWorkflowSummary>[0]["readiness"];
+    for (const status of ["draft", "public_review", "archived", "adopted"]) {
+      for (const when of [before, during, after]) {
+        const reviewNow = review([], when, { status });
+        const workflow = buildRtpCycleWorkflowSummary({ status, readiness, reviewNow, done: { engagement: false } });
+        if (status === "draft" || status === "public_review") expect(workflow.actionItems).toEqual(reviewNow.actionItems);
+        if (when === after && status === "draft") expect(workflow.label).toBe("Public review closed");
+        if (when === after || status === "adopted" || status === "archived") {
+          expect(workflow.actionItems.join(" ")).not.toMatch(/engagement|campaign|start public review/i);
+        }
+      }
+    }
+  });
+
+  it("never sends staff to collect comments outside the plan dates", () => {
+    const late = { ...live, participation_starts_at: "2027-04-02T00:00:00Z" };
+    const ended = { ...live, participation_ends_at: plan.public_review_open_at };
+    for (const campaign of [late, ended]) {
+      for (const when of [before, during]) {
+        expect(review([campaign], when).actionItems).toEqual(["Check the campaign dates against the plan’s review dates."]);
+      }
+    }
+    expect(review([late, live], during).actionItems).toEqual(["Collect and approve comments."]);
+    expect(review([late], after).actionItems).toEqual([]);
   });
 
   it("keeps the stage label saved packets are compared by, whatever the dates say", () => {

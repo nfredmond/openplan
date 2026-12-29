@@ -43,7 +43,7 @@ import {
   buildRtpCycleWorkflowSummary,
   buildRtpPublicReviewSummary,
   formatRtpChapterStatusLabel,
-  formatRtpCycleStatusLabel,
+  recordedPlanStage,
   RTP_CHAPTER_TEMPLATES,
   rtpChapterStatusTone,
   rtpCycleStatusTone,
@@ -655,7 +655,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
         title={cycle.title}
         status={
           <>
-            <StatusBadge tone={rtpCycleStatusTone(cycle.status)}>{formatRtpCycleStatusLabel(cycle.status)}</StatusBadge>
+            <StatusBadge tone={rtpCycleStatusTone(cycle.status)}>{recordedPlanStage(cycle.status)}</StatusBadge>
             <StatusBadge tone={readiness.tone}>{readiness.label}</StatusBadge>
           </>
         }
@@ -1155,7 +1155,6 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
           <div className="space-y-4">
             <div className="flex flex-wrap gap-2">
               <StatusBadge className="max-w-full whitespace-normal" tone={reviewNow.tone}>{reviewNow.label}</StatusBadge>
-              <StatusBadge tone={rtpCycleStatusTone(cycle.status)}>{formatRtpCycleStatusLabel(cycle.status)}</StatusBadge>
             </div>
 
             <p className="text-sm text-muted-foreground">{reviewNow.detail}</p>

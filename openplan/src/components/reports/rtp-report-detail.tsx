@@ -13,6 +13,7 @@ import { EmptyState } from "@/components/ui/state-block";
 import { fundingWords, GAP_LEAVES_OUT, noAmountNote, portfolioGapNotKnown, portfolioNeedNotSetCount, type PortfolioFundingSnapshot } from "@/lib/projects/funding";
 import {
   buildRtpReleaseReviewSummary,
+  recordedPlanStage,
   formatRtpCycleStatusLabel,
   rtpCycleStatusTone,
   type RtpPublicReviewSummary,
@@ -199,7 +200,7 @@ export function RtpReportDetail({
 
       <div className="space-y-3">
         <div className="flex flex-wrap gap-2">
-          {cycle ? <StatusBadge tone={rtpCycleStatusTone(cycle.status)}>{formatRtpCycleStatusLabel(cycle.status)}</StatusBadge> : null}
+          {cycle ? <StatusBadge tone={rtpCycleStatusTone(cycle.status)}>{recordedPlanStage(cycle.status)}</StatusBadge> : null}
           {report.latest_artifact_kind ? <StatusBadge tone="neutral">{report.latest_artifact_kind.toUpperCase()}</StatusBadge> : null}
           <StatusBadge tone={releaseReviewSummary.tone}>{releaseReviewSummary.label}</StatusBadge>
         </div>
