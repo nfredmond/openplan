@@ -712,9 +712,12 @@ describe("the map-reading rules in the shell stylesheet", () => {
     readFileSync(path.join(process.cwd(), "src/app/cartographic.css"), "utf8")
   );
 
-  it("keeps two touch targets below the header and outside the return control", () => {
+  it("keeps every touch target below the header and outside the return control", () => {
     const mobile = css.match(/@media \(max-width: 1100px\)\s*\{([\s\S]*?)\n\}/)?.[1] ?? "";
-    expect(mobile).toMatch(/\.op-cart-legend__hd\s*\{[^}]*min-height: 44px/);
+    // Read the map, both headings, the layer rows, the notes and the details' buttons.
+    expect(mobile).toMatch(
+      /\.op-cart-mapdock :is\(button, summary, \.op-cart-layer-item\),\s*\.op-cart-inspector \.op-cart-btn\s*\{[^}]*min-height: 44px/
+    );
     expect(mobile).toMatch(/\.op-cart-layers,\s*\.op-cart-legend\s*\{[^}]*min-height: 46px/);
     // Server HTML has both desktop panels until the media query subscription starts.
     expect(mobile).toMatch(/\.op-cart-mapread:has\(\[aria-pressed="false"\]\) ~ aside:not\(:has\(\.op-cart-layers__notes\)\)[^{]*\{[^}]*display: none/);
@@ -723,6 +726,34 @@ describe("the map-reading rules in the shell stylesheet", () => {
     expect(css).toMatch(/\.op-cart-mapread\s*\{[^}]*flex: 0 0 auto/);
     expect(css).toMatch(/\.op-cart-layers\s*\{[^}]*flex-shrink: 100/);
     expect(css).toMatch(/\.op-cart-legend\s*\{[^}]*flex-shrink: 1;/);
+  });
+
+  it("keeps the selection details clear of the map controls while a narrow map is read", () => {
+    const block = (query: string) =>
+      [...css.matchAll(/@media ([^{]+?)\s*\{([\s\S]*?)\n\}/g)]
+        .filter((match) => match[1] === query)
+        .map((match) => match[2])
+        .join("\n");
+    const clearOfDock = /right: calc\(272px \+ var\(--cp-reserved, 0px\)\)/;
+    const tablet = block("(min-width: 721px) and (max-width: 1100px)").match(
+      /body\[data-map-reading="true"\][^{]*\.op-cart-inspector\s*\{([^}]*)\}/
+    )?.[1] ?? "";
+    expect(tablet).toMatch(clearOfDock);
+    expect(tablet).toMatch(/left: calc\(var\(--op-cart-rail-width\) \+ 16px\)/);
+    // From 1,024px the page sits beside the map, so its controls stay in use without the mode.
+    expect(block("(min-width: 1024px)").match(
+      /body\[data-surface-beside-map="true"\] \.op-cart-inspector\s*\{([^}]*)\}/
+    )?.[1]).toMatch(clearOfDock);
+
+    const phone = block("(max-width: 720px)");
+    const details = phone.match(/body\[data-map-reading="true"\] \.op-cart-inspector:not\(\.is-hidden\)\s*\{([^}]*)\}/)?.[1] ?? "";
+    expect(details).toMatch(/left: 16px/);
+    expect(details).toMatch(/right: 16px/);
+    expect(details).toMatch(/bottom: calc\(var\(--op-cart-safe-bottom\) \+ 16px\)/);
+    expect(details).toMatch(/max-height: var\(--op-cart-inspector-room\)/);
+    expect(phone).toMatch(
+      /:has\(\.op-cart-inspector:not\(\.is-hidden\)\) \.op-cart-mapdock\s*\{\s*bottom: calc\(var\(--op-cart-safe-bottom\) \+ var\(--op-cart-inspector-room\) \+ 26px\)/
+    );
   });
 
   it("bounds scrolling notes to the strip above the page until it moves away", () => {
