@@ -9,7 +9,6 @@ const authGetUserMock = vi.fn();
 const missionMaybeSingleMock = vi.fn();
 const membershipMaybeSingleMock = vi.fn();
 const activeJobMaybeSingleMock = vi.fn();
-const imageryCountMock = vi.fn();
 const imageryListMock = vi.fn();
 const storageSignedUrlsMock = vi.fn();
 const storageFromMock = vi.fn(() => ({ createSignedUrls: storageSignedUrlsMock }));
@@ -58,12 +57,7 @@ const fromMock = vi.fn((table: string) => {
 
   if (table === "aerial_imagery") {
     return {
-      // Two shapes: the GET capability handler counts (head:true), the v1.1
-      // dispatch lists rows ordered by filename.
-      select: (_columns: string, options?: { head?: boolean }) => {
-        if (options?.head) {
-          return { eq: imageryCountMock };
-        }
+      select: () => {
         const range = async (from: number, to: number) => {
           const { data, error } = await imageryListMock();
           return { data: data && data.slice(from, to + 1), error };
@@ -199,7 +193,6 @@ describe("POST /api/aerial/missions/[missionId]/process", () => {
     });
     membershipMaybeSingleMock.mockResolvedValue({ data: { role: "editor" }, error: null });
     activeJobMaybeSingleMock.mockResolvedValue({ data: null, error: null });
-    imageryCountMock.mockResolvedValue({ count: 0, error: null });
     imageryListMock.mockResolvedValue({ data: [], error: null });
     storageSignedUrlsMock.mockResolvedValue({ data: [], error: null });
     jobInsertSingleMock.mockResolvedValue({
@@ -783,7 +776,9 @@ describe("POST /api/aerial/missions/[missionId]/process", () => {
       expect(jobInsertMock).not.toHaveBeenCalled();
       expect(storageSignedUrlsMock).not.toHaveBeenCalled();
 
-      expect((await postProcessMission(request({ leaveOutUnreadable: true }), routeContext())).status).toBe(202);
+      const accepted = await postProcessMission(request({ leaveOutUnreadable: true }), routeContext());
+      expect(accepted.status).toBe(202);
+      expect(await accepted.json()).toMatchObject({ photosSent: 1, photosLeftOut: 1 });
       const { imagery } = JSON.parse(String(fetchMock.mock.calls[0][1].body));
       expect(imagery.photos.map((photo: { filename: string }) => photo.filename)).toEqual(["DJI_0001.JPG"]);
       expect(jobInsertMock).toHaveBeenCalledWith(
@@ -915,10 +910,14 @@ describe("GET /api/aerial/missions/[missionId]/process (dispatch capability)", (
       error: null,
     });
     membershipMaybeSingleMock.mockResolvedValue({ data: { role: "viewer" }, error: null });
-    imageryCountMock.mockResolvedValue({ count: 3, error: null });
+    const [first, second] = storedImageryRows();
+    imageryListMock.mockResolvedValue({
+      data: [first, second, { ...second, original_filename: "DJI_0002.DNG" }],
+      error: null,
+    });
   });
 
-  it("reports the worker contract and the stored-photo count", async () => {
+  it("reports the worker contract, the photos a dispatch would send and every stored photo", async () => {
     process.env.OPENPLAN_AERIAL_PROCESSING_WORKER_URL = "https://worker.example.com";
     process.env.OPENPLAN_AERIAL_PROCESSING_WORKER_TOKEN = "worker-secret";
     process.env.OPENPLAN_AERIAL_PROCESSING_WORKER_CONTRACT = "v1.1";
@@ -929,7 +928,7 @@ describe("GET /api/aerial/missions/[missionId]/process (dispatch capability)", (
     expect(await response.json()).toEqual({
       workerConfigured: true,
       workerContract: "v1.1",
-      storedImagery: { status: "counted", count: 3 },
+      storedImagery: { status: "counted", count: 2, total: 3 },
     });
   });
 
@@ -943,8 +942,8 @@ describe("GET /api/aerial/missions/[missionId]/process (dispatch capability)", (
   });
 
   it("reports a failed stored-photo count as unavailable, never as zero", async () => {
-    imageryCountMock.mockResolvedValue({
-      count: null,
+    imageryListMock.mockResolvedValue({
+      data: null,
       error: { message: 'relation "aerial_imagery" does not exist' },
     });
 

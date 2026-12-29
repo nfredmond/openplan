@@ -51,7 +51,8 @@ function describePresetOption(preset: string): string {
 }
 
 type StoredImageryCapability =
-  | { status: "counted"; count: number }
+  // `count` is what a dispatch would send; `total` also counts stored files it cannot.
+  | { status: "counted"; count: number; total: number }
   | { status: "unavailable"; reason: string };
 
 type DispatchCapability = {
@@ -169,7 +170,7 @@ export function AerialProcessingRequestForm({ missionId }: { missionId: string }
     capability !== null && capability !== "unreadable" && capability.workerContract === "v1.1"
       ? capability.storedImagery
       : null;
-  const usingStoredPhotos = stored?.status === "counted" && stored.count > 0;
+  const usingStoredPhotos = stored?.status === "counted" && stored.total > 0;
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -227,7 +228,13 @@ export function AerialProcessingRequestForm({ missionId }: { missionId: string }
       }
 
       const payload = (await response.json().catch(() => null)) as
-        | { requestId?: string; jobReference?: string; imageryType?: string }
+        | {
+            requestId?: string;
+            jobReference?: string;
+            imageryType?: string;
+            photosSent?: number;
+            photosLeftOut?: number;
+          }
         | null;
 
       setImageryZipUrl("");
@@ -238,9 +245,11 @@ export function AerialProcessingRequestForm({ missionId }: { missionId: string }
       setLeaveOut(false);
       setMessage(
         `The worker accepted ${
-          payload?.imageryType === "photo_manifest"
-            ? "this mission's stored photos"
-            : "the request"
+          payload?.imageryType !== "photo_manifest"
+            ? "the request"
+            : payload.photosSent && payload.photosLeftOut
+              ? `${payload.photosSent} of ${payload.photosSent + payload.photosLeftOut} stored photos`
+              : "this mission's stored photos"
         }${payload?.jobReference ? ` as job ${payload.jobReference}` : ""}. It appears below and advances only when the worker calls back.`
       );
       router.refresh();
@@ -260,10 +269,13 @@ export function AerialProcessingRequestForm({ missionId }: { missionId: string }
       {usingStoredPhotos ? (
         <p className="text-sm text-muted-foreground" data-testid="aerial-stored-photos-source">
           <span className="font-medium text-foreground">
-            {stored.count} stored photo{stored.count === 1 ? "" : "s"} on this mission
+            {stored.count === stored.total ? "" : `${stored.count} of `}
+            {stored.total} stored photo{stored.total === 1 ? "" : "s"} on this mission
           </span>{" "}
-          will be dispatched. The server mints signed, time-limited links for them at request
-          time. No ZIP link is needed.
+          {stored.count === stored.total ? "will be dispatched." : "can be processed."}{" "}
+          {stored.count === 0
+            ? "Upload JPEG or TIFF copies first."
+            : "The server mints signed, time-limited links for them at request time. No ZIP link is needed."}
         </p>
       ) : (
         <div className="space-y-1.5">
@@ -283,7 +295,7 @@ export function AerialProcessingRequestForm({ missionId }: { missionId: string }
           <p className="text-label text-muted-foreground">
             A link the worker itself can fetch: https, or plain http only for a worker on the
             same machine. The link is passed through to the worker as-is.
-            {stored?.status === "counted" && stored.count === 0
+            {stored?.status === "counted"
               ? " This mission has no stored photos yet. Upload them in the imagery panel to dispatch them directly instead of zipping them yourself."
               : null}
             {stored?.status === "unavailable" ? ` ${stored.reason}` : null}

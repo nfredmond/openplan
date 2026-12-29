@@ -135,10 +135,26 @@ type StoredImageryRow = {
   checksum_sha256: string | null;
 };
 
+/** Every page: a large flight holds more photos than one read returns. */
+function readStoredPhotos(supabase: Awaited<ReturnType<typeof createClient>>, missionId: string) {
+  return readEveryPageAsResult<StoredImageryRow>(
+    (from, to) =>
+      supabase
+        .from("aerial_imagery")
+        .select("id, storage_bucket, storage_path, original_filename, byte_size, checksum_sha256")
+        .eq("mission_id", missionId)
+        .order("original_filename", { ascending: true })
+        .order("id", { ascending: true })
+        .range(from, to),
+    "The stored photos did not finish loading."
+  );
+}
+
 /**
  * GET — what a dispatch from this deployment would do, so the request form can
  * say it truthfully instead of guessing. Answers which contract the configured
- * worker speaks and how many photos are stored on this mission.
+ * worker speaks, how many photos are stored on this mission (`total`) and how
+ * many of them a dispatch would send (`count`).
  *
  * The stored-photo count degrades HONESTLY: a count that could not be read
  * (e.g. the aerial_imagery migration has not run here yet) is reported as
@@ -204,13 +220,10 @@ export async function GET(request: NextRequest, context: RouteContext) {
     const workerContract = typeof contract === "string" ? contract : null;
 
     let storedImagery:
-      | { status: "counted"; count: number }
+      | { status: "counted"; count: number; total: number }
       | { status: "unavailable"; reason: string };
 
-    const { count, error: imageryCountError } = await supabase
-      .from("aerial_imagery")
-      .select("id", { count: "exact", head: true })
-      .eq("mission_id", mission.id);
+    const { data: photos, error: imageryCountError } = await readStoredPhotos(supabase, mission.id);
 
     if (imageryCountError) {
       audit.warn("stored_imagery_count_unavailable", {
@@ -223,7 +236,8 @@ export async function GET(request: NextRequest, context: RouteContext) {
           "The stored-photo count could not be read on this deployment, so the form cannot say whether this mission has stored imagery.",
       };
     } else {
-      storedImagery = { status: "counted", count: count ?? 0 };
+      const names = (photos ?? []).map((photo) => photo.original_filename);
+      storedImagery = { status: "counted", count: names.filter(isProcessablePhotoName).length, total: names.length };
     }
 
     audit.info("aerial_processing_capability_read", {
@@ -382,19 +396,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
     };
 
     if (contract === "v1.1") {
-      // Every page: a large flight holds more photos than one read returns, and
-      // a job built from the first page would leave the rest out unsaid.
-      const { data: storedRows, error: storedError } = await readEveryPageAsResult<StoredImageryRow>(
-        (from, to) =>
-          supabase
-            .from("aerial_imagery")
-            .select("id, storage_bucket, storage_path, original_filename, byte_size, checksum_sha256")
-            .eq("mission_id", mission.id)
-            .order("original_filename", { ascending: true })
-            .order("id", { ascending: true })
-            .range(from, to),
-        "The stored photos did not finish loading."
-      );
+      const { data: storedRows, error: storedError } = await readStoredPhotos(supabase, mission.id);
 
       if (storedError) {
         // A failed read is not an empty mission. Refuse rather than silently
@@ -762,6 +764,9 @@ export async function POST(request: NextRequest, context: RouteContext) {
         jobReference: accepted.jobReference,
         status: "accepted",
         imageryType: imageryInput.type,
+        ...(imageryInput.type === "photo_manifest"
+          ? { photosSent: imageryInput.photos.length, photosLeftOut }
+          : {}),
       },
       { status: 202 }
     );
