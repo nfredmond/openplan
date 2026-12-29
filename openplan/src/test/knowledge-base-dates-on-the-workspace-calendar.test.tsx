@@ -61,7 +61,7 @@ function doc(over: Partial<KbDocumentRow>): KbDocumentRow {
 
 function stamps(timeZone: string, documents: KbDocumentRow[]): string[] {
   const { container, unmount } = render(
-    <KnowledgeBaseWorkspace workspaceId="ws-1" initialDocuments={documents} timeZone={timeZone} />
+    <KnowledgeBaseWorkspace canWrite workspaceId="ws-1" initialDocuments={documents} timeZone={timeZone} />
   );
   const found = [...container.querySelectorAll(".module-record-stamp")].map((node) => node.textContent ?? "");
   unmount();

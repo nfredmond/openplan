@@ -103,7 +103,7 @@ function fatalOnlyGridNetwork(): HighInjuryNetwork {
 
 function renderPanel(network: HighInjuryNetwork, sourceLabel: string) {
   render(
-    <HighInjuryNetworkPanel
+    <HighInjuryNetworkPanel canWriteReports
       network={network}
       sourceLabel={sourceLabel}
       showOnMap

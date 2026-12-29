@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Check, CheckCircle2, Copy, Download, Loader2, Send } from "lucide-react";
 import { workspaceRoleLabel } from "@/lib/auth/role-matrix";
+import { formatRecordStamp } from "@/lib/time/workspace-calendar";
 import { PROJECT_EVIDENCE_BUNDLE_CREATED_EVENT } from "./project-evidence-bundle-panel";
 
 type Bundle = {
@@ -79,7 +80,12 @@ function HashValue({ label, value }: { label: string; value: string }) {
   );
 }
 
-export function ProjectDecisionPackagePanel({ projectId }: { projectId: string }) {
+export function ProjectDecisionPackagePanel({ projectId, timeZone, canSubmit }: {
+  projectId: string;
+  timeZone: string;
+  /** programs.write, as the submit route checks. False hides the approver picker and submit button. */
+  canSubmit: boolean;
+}) {
   const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -191,7 +197,7 @@ export function ProjectDecisionPackagePanel({ projectId }: { projectId: string }
         return (
           <div key={bundle.id} data-bundle-sha={bundle.bundle_sha256} className="mt-4 rounded-[0.45rem] border border-border bg-background p-3 text-sm">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span>Bundle frozen {new Date(bundle.generated_at).toLocaleString("en-US")}</span>
+              <span>Bundle frozen {formatRecordStamp(bundle.generated_at, timeZone)}</span>
               <a href={`/api/projects/${projectId}/evidence-bundles/${bundle.id}/download`} className="inline-flex items-center gap-1 underline decoration-dotted underline-offset-2">
                 <Download className="h-4 w-4" /> Download
               </a>
@@ -199,7 +205,7 @@ export function ProjectDecisionPackagePanel({ projectId }: { projectId: string }
             <HashValue label="Bundle fingerprint" value={bundle.bundle_sha256} />
             {bundle.staleForCurrentUse ? <p className="mt-2 text-amber-700 dark:text-amber-200">Kept as history. This bundle is out of date for current use; freeze a new one. {bundle.freshnessError}</p> : null}
             {bundle.readinessError ? <p className="mt-2 text-amber-700 dark:text-amber-200">Not approvable: {bundle.readinessError}</p> : null}
-            {!bundle.readinessError && !bundle.staleForCurrentUse && bundleSubmissions.length === 0 && returnedToReplace?.bundle_id !== bundle.id ? (
+            {canSubmit && !bundle.readinessError && !bundle.staleForCurrentUse && bundleSubmissions.length === 0 && returnedToReplace?.bundle_id !== bundle.id ? (
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 <label>
                   <span className="sr-only">Assigned approver</span>

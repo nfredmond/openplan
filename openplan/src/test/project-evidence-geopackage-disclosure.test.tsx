@@ -40,7 +40,7 @@ async function openActualInventory() {
   const inventory = await loadProjectEvidenceCandidateInventory(client, PROJECT);
   expect(inventory.readFailed).toBe(false);
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => inventory }));
-  render(<ProjectEvidenceBundlePanel projectId={PROJECT.id} canGenerate />);
+  render(<ProjectEvidenceBundlePanel projectId={PROJECT.id} canGenerate timeZone="UTC" />);
   fireEvent.click(await screen.findByRole("button", { name: "Prepare evidence bundle" }));
   return within(await screen.findByRole("dialog", { name: "Project evidence review" }));
 }

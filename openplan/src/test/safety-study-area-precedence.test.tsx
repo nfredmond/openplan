@@ -286,6 +286,25 @@ function crashQueryBbox(fetchMock: ReturnType<typeof vi.fn>) {
   };
 }
 
+const findWorkspace = (node: ReactNode): ReactElement<ComponentProps<typeof SafetyWorkspace>> | undefined => {
+  for (const child of Children.toArray(node)) {
+    if (!isValidElement<{ children?: ReactNode }>(child)) continue;
+    if (child.type === SafetyWorkspace) return child as ReactElement<ComponentProps<typeof SafetyWorkspace>>;
+    const found = findWorkspace(child.props.children);
+    if (found) return found;
+  }
+  return undefined;
+};
+
+describe("Safety report saving follows the member's role", () => {
+  it.each([["member", true], ["viewer", false]] as const)("passes a %s the right to save reports: %s", async (role, offered) => {
+    loadCurrentWorkspaceMembershipMock.mockResolvedValue({ membership: { workspace_id: WORKSPACE_ID, role } });
+    mountSupabase();
+    const page = await SafetyPage({ searchParams: Promise.resolve({}) });
+    expect(findWorkspace(page)?.props.canWriteReports).toBe(offered);
+  });
+});
+
 describe("Safety opens on the right study area", () => {
   let fetchMock: ReturnType<typeof vi.fn>;
 
@@ -320,15 +339,6 @@ describe("Safety opens on the right study area", () => {
     const page = await SafetyPage({ searchParams: Promise.resolve({ projectId: PROJECT_ID }) });
     // Loader contract only. The panel suite exercises the resulting link; this
     // assertion does not claim a browser or database query executed.
-    const findWorkspace = (node: ReactNode): ReactElement<ComponentProps<typeof SafetyWorkspace>> | undefined => {
-      for (const child of Children.toArray(node)) {
-        if (!isValidElement<{ children?: ReactNode }>(child)) continue;
-        if (child.type === SafetyWorkspace) return child as ReactElement<ComponentProps<typeof SafetyWorkspace>>;
-        const found = findWorkspace(child.props.children);
-        if (found) return found;
-      }
-      return undefined;
-    };
     expect(reportProjections).toEqual(["id, title, report_type, land_use_plan_id, metadata_json"]);
     expect(reportFilters).toEqual([["workspace_id", WORKSPACE_ID], ["project_id", PROJECT_ID]]);
     expect(findWorkspace(page)?.props.projectReports?.map(({ id, supportsSafetyComparison }) => ({ id, supportsSafetyComparison }))).toEqual([

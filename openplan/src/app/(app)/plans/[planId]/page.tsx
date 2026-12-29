@@ -19,13 +19,16 @@ import { EmptyState, StateBlock } from "@/components/ui/state-block";
 import { titleizeEngagementValue, engagementStatusTone } from "@/lib/engagement/catalog";
 import { resolvePageTab } from "@/lib/ui/page-tabs";
 import { buildPlanTabs } from "./_tabs";
+import { formatWorkspaceRecordTime, loadWorkspaceCalendar, verifiedCalendar } from "@/lib/time/workspace-calendar";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
+import { canAccessWorkspaceAction, isReadOnlyWorkspaceRole } from "@/lib/auth/role-matrix";
+import { readRecordWorkspaceRole } from "@/lib/workspaces/membership";
+import { ReadOnlyAccessNote } from "@/components/workspaces/read-only-access-note";
 import { createClient } from "@/lib/supabase/server";
 import {
   buildPlanArtifactCoverage,
   buildPlanReadiness,
   buildPlanWorkflowSummary,
-  formatPlanDateTime,
   formatPlanLinkTypeLabel,
   formatPlanStatusLabel,
   formatPlanTypeLabel,
@@ -38,10 +41,11 @@ import {
   modelStatusTone,
 } from "@/lib/models/catalog";
 import { formatReportStatusLabel, formatReportTypeLabel, reportStatusTone } from "@/lib/reports/catalog";
-import { scenarioStatusTone, titleizeScenarioValue } from "@/lib/scenarios/catalog";
+import { scenarioStatusTone } from "@/lib/scenarios/catalog";
 import { CAMPAIGN_ITEM_STATUS_COLUMNS, readEveryCampaignItem } from "@/lib/engagement/campaign-item-reads";
 import { isUuid } from "@/lib/uuid";
 import { loadPlanRowForRequest } from "./_components/plan-row-for-request";
+import { titleize } from "@/lib/ui/value-label";
 
 type LinkedArtifactBase = {
   id: string;
@@ -223,10 +227,12 @@ export default async function PlanDetailPage({
   }
 
   const plan = planResult.data;
+  if (!plan) notFound();
 
-  if (!plan) {
-    notFound();
-  }
+  const calendarRead = loadWorkspaceCalendar(supabase, plan.workspace_id);
+  // plans.write, as the plan update route checks.
+  const workspaceRole = await readRecordWorkspaceRole(supabase, user.id, plan.workspace_id, reads);
+  const canEdit = canAccessWorkspaceAction("plans.write", workspaceRole);
 
   const [
     projectsResult,
@@ -274,6 +280,7 @@ export default async function PlanDetailPage({
             .order("updated_at", { ascending: false })
         : Promise.resolve({ data: [], error: null }),
     ]);
+  const workspaceCalendar = verifiedCalendar(await calendarRead);
 
   reads.check("selectable projects", projectsResult);
   const primaryProjectUnreadable = reads.check("this plan's primary project", projectResult);
@@ -720,7 +727,7 @@ export default async function PlanDetailPage({
       supportingModels: supportingModelsUnreadable,
       supportingModelLinks: supportingModelLinksUnreadable,
     },
-  });
+  }).filter((tab) => tab.key !== "edit" || canEdit);
   const activeTab = resolvePageTab(planTabs, resolvedSearchParams.tab, "overview");
 
   return (
@@ -741,6 +748,7 @@ export default async function PlanDetailPage({
           "Keep policy intent, linked scenarios, engagement, and report outputs together in one clear record."
         }
       />
+      {isReadOnlyWorkspaceRole(workspaceRole) ? <ReadOnlyAccessNote /> : null}
 
       {reads.any ? (
         <StateBlock
@@ -948,11 +956,11 @@ export default async function PlanDetailPage({
               </div>
               <div className="rounded-[0.5rem] border border-border/70 bg-background/70 p-4">
                 <p className="text-label font-semibold text-muted-foreground">Created</p>
-                <p className="mt-2 text-sm">{formatPlanDateTime(plan.created_at)}</p>
+                <p className="mt-2 text-sm">{formatWorkspaceRecordTime(plan.created_at, workspaceCalendar)}</p>
               </div>
               <div className="rounded-[0.5rem] border border-border/70 bg-background/70 p-4">
                 <p className="text-label font-semibold text-muted-foreground">Updated</p>
-                <p className="mt-2 text-sm">{formatPlanDateTime(plan.updated_at)}</p>
+                <p className="mt-2 text-sm">{formatWorkspaceRecordTime(plan.updated_at, workspaceCalendar)}</p>
               </div>
               <div className="rounded-[0.5rem] border border-border/70 bg-background/70 p-4 md:col-span-2">
                 <p className="text-label font-semibold text-muted-foreground">Record posture</p>
@@ -1029,7 +1037,7 @@ export default async function PlanDetailPage({
                   <Link key={scenario.id} href={`/scenarios/${scenario.id}`} className="block rounded-[0.5rem] border border-border/70 bg-background/70 p-4">
                     <div className="flex flex-wrap gap-2">
                       {scenario.status ? (
-                        <StatusBadge tone={scenarioStatusTone(scenario.status)}>{titleizeScenarioValue(scenario.status)}</StatusBadge>
+                        <StatusBadge tone={scenarioStatusTone(scenario.status)}>{titleize(scenario.status)}</StatusBadge>
                       ) : null}
                       <span className="module-record-chip"><span>Via</span><strong>{linkBasisLabel(scenario.linkBasis)}</strong></span>
                     </div>
@@ -1051,7 +1059,7 @@ export default async function PlanDetailPage({
                           ? "Visible through both the primary project and an explicit plan link."
                           : "Stored as an explicit plan link on this record."}
                     </p>
-                    <p className="mt-2 text-sm text-muted-foreground">Updated {formatPlanDateTime(scenario.updated_at)}</p>
+                    <p className="mt-2 text-sm text-muted-foreground">Updated {formatWorkspaceRecordTime(scenario.updated_at, workspaceCalendar)}</p>
                   </Link>
                 ))}
               </div>
@@ -1098,7 +1106,7 @@ export default async function PlanDetailPage({
                           ? "Visible through both the primary project and an explicit plan link."
                           : "Stored as an explicit plan link on this record."}
                     </p>
-                    <p className="mt-2 text-sm text-muted-foreground">Updated {formatPlanDateTime(campaign.updated_at)}</p>
+                    <p className="mt-2 text-sm text-muted-foreground">Updated {formatWorkspaceRecordTime(campaign.updated_at, workspaceCalendar)}</p>
                   </Link>
                 ))}
               </div>
@@ -1135,7 +1143,7 @@ export default async function PlanDetailPage({
                         : `${pluralize(report.linkedRunCount, "linked run")} · ${pluralize(report.enabledSectionCount, "enabled section")} · ${pluralize(report.artifactCount, "artifact")}`}
                       {report.latest_artifact_kind ? ` · ${report.latest_artifact_kind.toUpperCase()}` : ""}
                       {" · "}
-                      {report.generated_at ? `Generated ${formatPlanDateTime(report.generated_at)}` : "Not generated yet"}
+                      {report.generated_at ? `Generated ${formatWorkspaceRecordTime(report.generated_at, workspaceCalendar)}` : "Not generated yet"}
                       {" · via "}
                       {linkBasisLabel(report.linkBasis)}
                     </p>
@@ -1146,7 +1154,7 @@ export default async function PlanDetailPage({
                           ? "Visible through both the primary project and an explicit plan link."
                           : "Stored as an explicit plan link on this record."}
                     </p>
-                    <p className="mt-2 text-sm text-muted-foreground">Updated {formatPlanDateTime(report.updated_at)}</p>
+                    <p className="mt-2 text-sm text-muted-foreground">Updated {formatWorkspaceRecordTime(report.updated_at, workspaceCalendar)}</p>
                   </Link>
                 ))}
               </div>
@@ -1213,7 +1221,7 @@ export default async function PlanDetailPage({
                         <div className="space-y-1.5">
                           <div className="flex flex-wrap items-start justify-between gap-3">
                             <h3 className="min-w-0 break-words [overflow-wrap:anywhere] module-record-title text-[1.02rem] transition group-hover:text-primary">{model.title ?? "Untitled model"}</h3>
-                            <p className="module-record-stamp">Updated {formatPlanDateTime(model.updated_at)}</p>
+                            <p className="module-record-stamp">Updated {formatWorkspaceRecordTime(model.updated_at, workspaceCalendar)}</p>
                           </div>
                           <p className="module-record-summary line-clamp-2">
                             {model.summary || "No model summary captured yet. Open the model record to review assumptions, provenance, and outputs."}
@@ -1294,7 +1302,7 @@ export default async function PlanDetailPage({
                     {formatPlanLinkTypeLabel(link.link_type)}
                   </p>
                   <p className="mt-2 text-sm font-medium">{link.label || link.linked_id}</p>
-                  <p className="mt-2 text-xs text-muted-foreground">Updated {formatPlanDateTime(link.updated_at)}</p>
+                  <p className="mt-2 text-xs text-muted-foreground">Updated {formatWorkspaceRecordTime(link.updated_at, workspaceCalendar)}</p>
                 </div>
               ))}
               </div>
@@ -1304,12 +1312,14 @@ export default async function PlanDetailPage({
         </div>
       </PageTabPanel>
 
-      <PageTabPanel tabKey="edit" active={activeTab === "edit"}>
-        <PlanDetailControls
-          plan={plan}
-          projects={(projectsResult.data ?? []).map((project) => ({ id: project.id, name: project.name }))}
-        />
-      </PageTabPanel>
+      {canEdit ? (
+        <PageTabPanel tabKey="edit" active={activeTab === "edit"}>
+          <PlanDetailControls
+            plan={plan}
+            projects={(projectsResult.data ?? []).map((project) => ({ id: project.id, name: project.name }))}
+          />
+        </PageTabPanel>
+      ) : null}
     </section>
   );
 }

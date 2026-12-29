@@ -18,6 +18,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { useConfirmDialog } from "@/components/ui/confirm-dialog";
+import type { KeptSectionText, useKeptSectionText } from "@/components/grants/use-kept-section-text";
 import { NarrativeGroundingSummaryLine } from "@/components/grants/narrative-grounding-line";
 import { renderChapterMarkdownToHtml } from "@/lib/markdown/render";
 import { stripFactCitationTokens } from "@/lib/grants/narrative-grounding";
@@ -121,6 +123,9 @@ const ATTACHMENT_STATUS_TONES: Record<
   not_applicable: "neutral",
 };
 
+/** For a save whose reply never arrived. It may or may not have reached the server. */
+const SAVE_NOT_CONFIRMED_MESSAGE = "The save was not confirmed. Check your connection and try again.";
+
 const NEVER_AI_NOTE =
   "Drafted by you, never by AI. Budget figures, cost estimates, fee schedules, and certifications come from your own estimates, records, and signatories.";
 
@@ -181,6 +186,10 @@ export type FundingOpportunityApplicationBodyProps = {
   linkedProjectId?: string | null;
   /** The catalog program the opportunity was tracked from, if known. The template picker starts on it. */
   trackedCatalogKey?: string | null;
+  /** May write grants (programs.write). A read-only member reads the saved text and checklist. */
+  canWrite: boolean;
+  /** Typed section text, held by the wrapper so a closed workspace keeps it. */
+  keptText: ReturnType<typeof useKeptSectionText>;
 };
 
 export function FundingOpportunityApplicationBody({
@@ -188,7 +197,10 @@ export function FundingOpportunityApplicationBody({
   pursuitKind = "grant",
   linkedProjectId = null,
   trackedCatalogKey = null,
+  keptText,
+  canWrite,
 }: FundingOpportunityApplicationBodyProps) {
+  const { confirm, confirmDialog } = useConfirmDialog();
   const [hasLoaded, setHasLoaded] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -434,7 +446,15 @@ export function FundingOpportunityApplicationBody({
     }
   }
 
-  async function handleDeleteSection(sectionId: string) {
+  async function handleDeleteSection(section: ApplicationSectionRow) {
+    const sectionId = section.id;
+    const confirmed = await confirm({
+      headline: "Section removal",
+      prompt: `Remove “${section.title}” from this application?`,
+      consequence: "Its text is removed with it. This cannot be undone.",
+      confirmLabel: "Remove this section",
+    });
+    if (!confirmed) return;
     setActionError(null);
     try {
       const response = await fetch(
@@ -447,7 +467,8 @@ export function FundingOpportunityApplicationBody({
           typeof payload.error === "string" ? payload.error : "Failed to remove section"
         );
       }
-      setSections((current) => current.filter((section) => section.id !== sectionId));
+      setSections((current) => current.filter((row) => row.id !== sectionId));
+      keptText.discard(sectionId);
     } catch (error) {
       setActionError(error instanceof Error ? error.message : "Failed to remove section");
     }
@@ -565,6 +586,14 @@ export function FundingOpportunityApplicationBody({
   }
 
   const isEmptyApplication = hasLoaded && sections.length === 0 && attachments.length === 0;
+  // Text kept for a section that is gone, for example one a teammate removed.
+  // It still makes the browser ask before leaving, so it needs a place on screen.
+  const removedSectionText =
+    hasLoaded && !schemaPendingMessage
+      ? Object.entries(keptText.drafts).filter(
+          ([sectionId]) => !sections.some((section) => section.id === sectionId)
+        )
+      : [];
   // ATP is a California program: only an application seeded from its template shows the packet.
   const showAtpPacket = pursuitKind === "grant" && isAtpApplication(sections);
 
@@ -594,7 +623,28 @@ export function FundingOpportunityApplicationBody({
 
       {actionError ? <p className="text-destructive">{actionError}</p> : null}
 
-      {isEmptyApplication && !schemaPendingMessage ? (
+      {removedSectionText.map(([sectionId, draft]) => (
+        <div key={sectionId} className="space-y-2" data-testid="removed-section-text">
+          <p className="font-medium text-foreground">Unsaved text for a removed section</p>
+          <Textarea aria-label="Unsaved text for a removed section" readOnly rows={4} value={draft.text} />
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-xs text-muted-foreground">Copy what you need, then discard it.</p>
+            <Button type="button" variant="ghost" size="sm" onClick={() => keptText.discard(sectionId)}>
+              Discard unsaved text
+            </Button>
+          </div>
+        </div>
+      ))}
+
+      {isEmptyApplication && !schemaPendingMessage && !canWrite ? (
+        <p className="text-muted-foreground">
+          {pursuitKind === "proposal"
+            ? "No proposal response is set up yet."
+            : "No application is set up for this opportunity yet."}
+        </p>
+      ) : null}
+
+      {isEmptyApplication && !schemaPendingMessage && canWrite ? (
         <div className="space-y-3" data-testid="application-init">
           {pursuitKind === "proposal" ? (
             <p className="text-muted-foreground">
@@ -645,7 +695,7 @@ export function FundingOpportunityApplicationBody({
           ) : null}
 
           {showAtpPacket ? <AtpScoringPacketPanel key={linkedProjectId ?? "unlinked"} opportunityId={opportunityId} /> : null}
-          {isSs4aApplication ? (
+          {canWrite && isSs4aApplication ? (
             <SafetyPlanSeedPanel opportunityId={opportunityId} onApplied={loadApplication} />
           ) : null}
 
@@ -655,7 +705,7 @@ export function FundingOpportunityApplicationBody({
             </p>
             {sections.length === 0 ? (
               <p className="text-muted-foreground">
-                No sections yet. Add the first one below.
+                {canWrite ? "No sections yet. Add the first one below." : "No sections yet."}
               </p>
             ) : null}
             {sections.map((section, index) => (
@@ -671,14 +721,20 @@ export function FundingOpportunityApplicationBody({
                 }
                 onMove={(direction) => void handleMoveSection(section.id, direction)}
                 onPatch={(body) => patchSection(section.id, body)}
-                onDelete={() => void handleDeleteSection(section.id)}
+                onDelete={() => void handleDeleteSection(section)}
+                keptText={keptText.drafts[section.id] ?? null}
+                keptOnDevice={keptText.onDevice}
+                onKeepText={(draft) => keptText.keep(section.id, draft)}
+                onDiscardText={(ifText) => keptText.discard(section.id, ifText)}
                 onDraftStored={(draft) =>
                   setLatestDrafts((current) => ({ ...current, [section.id]: draft }))
                 }
                 opportunityId={opportunityId}
+                canWrite={canWrite}
               />
             ))}
 
+            {canWrite ? (
             <div className="rounded-xl border border-dashed border-border/70 px-3 py-3">
               <p className="font-semibold text-foreground">Custom section</p>
               <div className="mt-2 space-y-2">
@@ -716,13 +772,14 @@ export function FundingOpportunityApplicationBody({
                 </Button>
               </div>
             </div>
+            ) : null}
           </div>
 
           <div className="space-y-2" data-testid="application-attachments">
             <p className="text-label font-semibold text-foreground/70">
               Attachment checklist
             </p>
-            {attachSourcesDegraded ? (
+            {canWrite && attachSourcesDegraded ? (
               <p className="text-muted-foreground">
                 Some attachment sources could not be loaded. The pickers below may be missing
                 documents or report artifacts that do exist.
@@ -730,7 +787,7 @@ export function FundingOpportunityApplicationBody({
             ) : null}
             {attachments.length === 0 ? (
               <p className="text-muted-foreground">
-                No checklist items yet. Add what the current call requires.
+                {canWrite ? "No checklist items yet. Add what the current call requires." : "No checklist items yet."}
               </p>
             ) : null}
             {attachments.map((attachment) => (
@@ -741,9 +798,11 @@ export function FundingOpportunityApplicationBody({
                 kbOptions={kbOptions}
                 artifactOptions={artifactOptions}
                 onPatch={(body) => void patchAttachment(attachment.id, body)}
+                canWrite={canWrite}
               />
             ))}
 
+            {canWrite ? (
             <div className="rounded-xl border border-border/70 bg-background/70 px-3 py-3" data-testid="application-export">
               <p className="font-semibold text-foreground">
                 {pursuitKind === "proposal" ? "Proposal packet export" : "Application packet export"}
@@ -842,7 +901,9 @@ export function FundingOpportunityApplicationBody({
                 </div>
               ) : null}
             </div>
+            ) : null}
 
+            {canWrite ? (
             <div className="rounded-xl border border-dashed border-border/70 px-3 py-3">
               <p className="font-semibold text-foreground">New checklist item</p>
               <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -873,9 +934,11 @@ export function FundingOpportunityApplicationBody({
                 </Button>
               </div>
             </div>
+            ) : null}
           </div>
         </>
       ) : null}
+      {confirmDialog}
     </div>
   );
 }
@@ -890,8 +953,13 @@ function SectionRowView({
   onMove,
   onPatch,
   onDelete,
+  keptText,
+  keptOnDevice,
+  onKeepText,
+  onDiscardText,
   onDraftStored,
   opportunityId,
+  canWrite,
 }: {
   section: ApplicationSectionRow;
   index: number;
@@ -904,8 +972,15 @@ function SectionRowView({
     body: Record<string, unknown>
   ) => Promise<{ ok: boolean; status: number; payload: Record<string, unknown> }>;
   onDelete: () => void;
+  /** Text typed for this section and not saved yet. */
+  keptText: KeptSectionText | null;
+  keptOnDevice: boolean;
+  onKeepText: (draft: KeptSectionText) => void;
+  /** With `ifText`, discards only when the kept text still equals it. */
+  onDiscardText: (ifText?: string) => void;
   onDraftStored: (draft: ApplicationSectionDraftView) => void;
   opportunityId: string;
+  canWrite: boolean;
 }) {
   const unverified = section.status === "final" ? countUnverifiedItems(section.final_markdown) : null;
   return (
@@ -932,10 +1007,13 @@ function SectionRowView({
           {unverified && unverified.verify + unverified.placeholders > 0 ? (
             <StatusBadge tone="warning">{unverifiedItemsLabel(unverified)}</StatusBadge>
           ) : null}
+          {keptText ? <StatusBadge tone="warning">Unsaved text</StatusBadge> : null}
           {section.source === "custom" ? <StatusBadge tone="neutral">Custom</StatusBadge> : null}
           {!section.ai_drafting_enabled ? (
             <StatusBadge tone="warning">Never AI-drafted</StatusBadge>
           ) : null}
+          {canWrite ? (
+            <>
           <Button
             type="button"
             variant="ghost"
@@ -956,6 +1034,8 @@ function SectionRowView({
           >
             <ArrowDown className="h-4 w-4" />
           </Button>
+            </>
+          ) : null}
         </div>
       </div>
       {isExpanded ? (
@@ -964,8 +1044,13 @@ function SectionRowView({
           latestDraft={latestDraft}
           onPatch={onPatch}
           onDelete={onDelete}
+          keptText={keptText}
+          keptOnDevice={keptOnDevice}
+          onKeepText={onKeepText}
+          onDiscardText={onDiscardText}
           onDraftStored={onDraftStored}
           opportunityId={opportunityId}
+          canWrite={canWrite}
         />
       ) : null}
     </div>
@@ -977,8 +1062,13 @@ function SectionDetailView({
   latestDraft,
   onPatch,
   onDelete,
+  keptText,
+  keptOnDevice,
+  onKeepText,
+  onDiscardText,
   onDraftStored,
   opportunityId,
+  canWrite,
 }: {
   section: ApplicationSectionRow;
   latestDraft: ApplicationSectionDraftView | null;
@@ -986,8 +1076,15 @@ function SectionDetailView({
     body: Record<string, unknown>
   ) => Promise<{ ok: boolean; status: number; payload: Record<string, unknown> }>;
   onDelete: () => void;
+  /** Text typed for this section and not saved yet. */
+  keptText: KeptSectionText | null;
+  keptOnDevice: boolean;
+  onKeepText: (draft: KeptSectionText) => void;
+  /** With `ifText`, discards only when the kept text still equals it. */
+  onDiscardText: (ifText?: string) => void;
   onDraftStored: (draft: ApplicationSectionDraftView) => void;
   opportunityId: string;
+  canWrite: boolean;
 }) {
   const [isGenerating, setIsGenerating] = useState(false);
   const [isAiOffline, setIsAiOffline] = useState(false);
@@ -998,8 +1095,23 @@ function SectionDetailView({
   const [finalizeFlagged, setFinalizeFlagged] = useState<FlaggedSentencePayload[]>([]);
   const [isFinalizing, setIsFinalizing] = useState(false);
 
-  const [showEditedFinal, setShowEditedFinal] = useState(false);
-  const [editedFinalText, setEditedFinalText] = useState("");
+  // The box opens on its own when unsaved text is waiting in it.
+  const [showEditedFinal, setShowEditedFinal] = useState(keptText !== null);
+  // Approved text comes before the stored draft: a reopened section starts
+  // from the words that were approved. Typed text comes before both.
+  const savedFinalText = section.final_markdown ?? null;
+  const editedFinalText = keptText?.text ?? savedFinalText ?? latestDraft?.draft_markdown ?? "";
+  const editedFromDraftId = keptText
+    ? keptText.fromDraftId
+    : savedFinalText === null
+      ? (latestDraft?.id ?? null)
+      : null;
+  const savedTextChanged = keptText !== null && keptText.basis !== savedFinalText;
+  const canUseLatestDraft =
+    keptText === null &&
+    savedFinalText !== null &&
+    latestDraft !== null &&
+    latestDraft.id !== section.finalized_from_draft_id;
 
   const [isEditingSection, setIsEditingSection] = useState(false);
   const [editTitle, setEditTitle] = useState(section.title);
@@ -1068,11 +1180,15 @@ function SectionDetailView({
   async function handleStatusMove(status: ApplicationSectionStatus) {
     setFinalizeError(null);
     setFinalizeFlagged([]);
-    const result = await onPatch({ status });
-    if (!result.ok) {
-      setFinalizeError(
-        typeof result.payload.error === "string" ? result.payload.error : "Failed to update status"
-      );
+    try {
+      const result = await onPatch({ status });
+      if (!result.ok) {
+        setFinalizeError(
+          typeof result.payload.error === "string" ? result.payload.error : "Failed to update status"
+        );
+      }
+    } catch {
+      setFinalizeError(SAVE_NOT_CONFIRMED_MESSAGE);
     }
   }
 
@@ -1081,18 +1197,24 @@ function SectionDetailView({
     setIsFinalizing(true);
     setFinalizeError(null);
     setFinalizeFlagged([]);
-    const result = await onPatch({ status: "final", finalizedFromDraftId: latestDraft.id });
-    if (!result.ok) {
-      setFinalizeError(
-        typeof result.payload.error === "string"
-          ? result.payload.error
-          : "This draft cannot be finalized unedited"
-      );
-      if (Array.isArray(result.payload.flaggedSentences)) {
-        setFinalizeFlagged(result.payload.flaggedSentences as FlaggedSentencePayload[]);
+    try {
+      const result = await onPatch({ status: "final", finalizedFromDraftId: latestDraft.id });
+      if (!result.ok) {
+        setFinalizeError(
+          typeof result.payload.error === "string"
+            ? result.payload.error
+            : "This draft cannot be finalized unedited"
+        );
+        if (Array.isArray(result.payload.flaggedSentences)) {
+          setFinalizeFlagged(result.payload.flaggedSentences as FlaggedSentencePayload[]);
+        }
       }
+    } catch {
+      // A dropped connection or an error page with no readable reply.
+      setFinalizeError(SAVE_NOT_CONFIRMED_MESSAGE);
+    } finally {
+      setIsFinalizing(false);
     }
-    setIsFinalizing(false);
   }
 
   async function handleFinalizeEdited() {
@@ -1100,19 +1222,30 @@ function SectionDetailView({
     setIsFinalizing(true);
     setFinalizeError(null);
     setFinalizeFlagged([]);
-    const result = await onPatch({
-      status: "final",
-      finalMarkdown: editedFinalText,
-      ...(latestDraft ? { finalizedFromDraftId: latestDraft.id } : {}),
-    });
-    if (!result.ok) {
-      setFinalizeError(
-        typeof result.payload.error === "string" ? result.payload.error : "Failed to finalize"
-      );
-    } else {
-      setShowEditedFinal(false);
+    const sentText = editedFinalText;
+    try {
+      const result = await onPatch({
+        status: "final",
+        finalMarkdown: sentText,
+        // Text that started from the approved words keeps the provenance the
+        // server already holds; only text that started from a draft names it.
+        ...(editedFromDraftId ? { finalizedFromDraftId: editedFromDraftId } : {}),
+      });
+      if (!result.ok) {
+        setFinalizeError(
+          typeof result.payload.error === "string" ? result.payload.error : "Failed to finalize"
+        );
+      } else {
+        // Only the text that was sent is saved. Anything typed since stays kept.
+        onDiscardText(sentText);
+        setShowEditedFinal(false);
+      }
+    } catch {
+      // A dropped connection or an error page with no readable reply. The typed text stays.
+      setFinalizeError(SAVE_NOT_CONFIRMED_MESSAGE);
+    } finally {
+      setIsFinalizing(false);
     }
-    setIsFinalizing(false);
   }
 
   async function handleSaveSectionEdit() {
@@ -1174,11 +1307,15 @@ function SectionDetailView({
             </div>
           ) : (
             <p className="text-muted-foreground">
-              {safetySeed ? "Optional AI drafting is separate from the code-built seed. " : "No working draft yet. "}Facts are rebuilt fresh from workspace evidence on every
-              generation, and every draft is validated sentence by sentence.
+              {safetySeed ? "Optional AI drafting is separate from the code-built seed. " : "No working draft yet. "}
+              {canWrite
+                ? "Facts are rebuilt fresh from workspace evidence on every generation, and every draft is validated sentence by sentence."
+                : null}
             </p>
           )}
 
+          {canWrite ? (
+            <>
           <Textarea
             aria-label={`Revision instructions for ${section.title}`}
             rows={2}
@@ -1209,6 +1346,8 @@ function SectionDetailView({
               {latestDraft && !safetySeed ? "Revise draft" : "Draft with AI"}
             </Button>
           </div>
+            </>
+          ) : null}
 
           {isAiOffline ? (
             <div className="flex items-start gap-2 rounded-xl border border-[color:var(--copper)]/40 bg-[color:var(--copper)]/10 px-3 py-2.5 text-[color:var(--copper)]">
@@ -1223,6 +1362,7 @@ function SectionDetailView({
         </div>
       ) : null}
 
+      {canWrite ? (
       <div className="space-y-2">
         <div className="flex flex-wrap items-center gap-2">
           {section.status !== "final" && section.status !== "operator_review" ? (
@@ -1271,10 +1411,8 @@ function SectionDetailView({
               type="button"
               variant="outline"
               size="sm"
-              onClick={() => {
-                setShowEditedFinal((current) => !current);
-                setEditedFinalText(latestDraft?.draft_markdown ?? section.final_markdown ?? "");
-              }}
+              aria-expanded={showEditedFinal}
+              onClick={() => setShowEditedFinal((current) => !current)}
             >
               Finalize edited text
             </Button>
@@ -1308,22 +1446,70 @@ function SectionDetailView({
           </div>
         ) : null}
 
-        {showEditedFinal ? (
+        {section.status === "final" && keptText ? (
+          <div className="flex flex-wrap items-center gap-2" role="status">
+            <p className="text-xs text-muted-foreground">Unsaved text is waiting. Reopen for review to keep working on it.</p>
+            <Button type="button" variant="ghost" size="sm" onClick={() => onDiscardText()}>
+              Discard unsaved text
+            </Button>
+          </div>
+        ) : null}
+
+        {showEditedFinal && section.status !== "final" ? (
           <div className="space-y-2">
             <Textarea
               aria-label={`Final text for ${section.title}`}
               rows={6}
               value={editedFinalText}
-              onChange={(event) => setEditedFinalText(event.target.value)}
+              // The text being saved is the text that was sent. Typing waits for the reply.
+              readOnly={isFinalizing}
+              onChange={(event) =>
+                onKeepText({
+                  text: event.target.value,
+                  basis: keptText ? keptText.basis : savedFinalText,
+                  fromDraftId: editedFromDraftId,
+                })
+              }
             />
-            <Button
-              type="button"
-              size="sm"
-              disabled={isFinalizing || !editedFinalText.trim()}
-              onClick={() => void handleFinalizeEdited()}
-            >
-              Save as final
-            </Button>
+            {keptText ? (
+              <p className="text-xs text-muted-foreground" role="status">
+                {keptOnDevice ? "Unsaved text kept in this tab." : "Unsaved text. It will be lost if you leave this page."}
+                {savedTextChanged ? " The saved text changed after you typed this. Check it above before you save." : null}
+              </p>
+            ) : null}
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                disabled={isFinalizing || !editedFinalText.trim()}
+                onClick={() => void handleFinalizeEdited()}
+              >
+                {isFinalizing ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                Save as final
+              </Button>
+              {canUseLatestDraft && latestDraft ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={isFinalizing}
+                  onClick={() =>
+                    onKeepText({
+                      text: latestDraft.draft_markdown,
+                      basis: savedFinalText,
+                      fromDraftId: latestDraft.id,
+                    })
+                  }
+                >
+                  Use the latest draft
+                </Button>
+              ) : null}
+              {keptText ? (
+                <Button type="button" variant="ghost" size="sm" disabled={isFinalizing} onClick={() => onDiscardText()}>
+                  Discard unsaved text
+                </Button>
+              ) : null}
+            </div>
             <p className="text-xs text-muted-foreground">
               Edited text is your reviewed work product. You, not a stored validation verdict, are
               the authority for it.
@@ -1331,7 +1517,20 @@ function SectionDetailView({
           </div>
         ) : null}
       </div>
+      ) : null}
 
+      {!canWrite && keptText ? (
+        // Typed while this person could still save. Shown so it is not lost with the access.
+        <div className="space-y-2">
+          <p role="status">Unsaved text. Your access is now read-only, so it cannot be saved.</p>
+          <Textarea aria-label={`Unsaved text for ${section.title}`} rows={6} value={keptText.text} readOnly />
+          <Button type="button" variant="ghost" size="sm" onClick={() => onDiscardText()}>
+            Discard unsaved text
+          </Button>
+        </div>
+      ) : null}
+
+      {canWrite ? (
       <div className="flex flex-wrap items-center gap-2 border-t border-border/60 pt-2">
         <Button type="button" variant="ghost" size="sm" onClick={() => setIsEditingSection((current) => !current)}>
           Edit section
@@ -1349,6 +1548,7 @@ function SectionDetailView({
           </Button>
         ) : null}
       </div>
+      ) : null}
 
       {isEditingSection ? (
         <div className="space-y-2">
@@ -1384,6 +1584,7 @@ function AttachmentRowView({
   kbOptions,
   artifactOptions,
   onPatch,
+  canWrite,
 }: {
   attachment: ApplicationAttachmentRow;
   /** "Required", "Required if applicable" or "Optional". */
@@ -1391,6 +1592,7 @@ function AttachmentRowView({
   kbOptions: KnowledgeBaseAttachOption[];
   artifactOptions: ReportArtifactAttachOption[];
   onPatch: (body: Record<string, unknown>) => void;
+  canWrite: boolean;
 }) {
   const [selectedKbId, setSelectedKbId] = useState("");
   const [selectedArtifactId, setSelectedArtifactId] = useState("");
@@ -1415,6 +1617,8 @@ function AttachmentRowView({
 
       {attachment.guidance ? <p className="mt-1 text-muted-foreground">{attachment.guidance}</p> : null}
 
+      {canWrite ? (
+        <>
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <select
           aria-label={`Status for ${attachment.title}`}
@@ -1505,6 +1709,10 @@ function AttachmentRowView({
           Attach report artifact
         </Button>
       </div>
+        </>
+      ) : attachment.note ? (
+        <p className="mt-2">{attachment.note}</p>
+      ) : null}
 
       {attachment.kb_document_id || attachment.report_artifact_id ? (
         <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
@@ -1515,6 +1723,7 @@ function AttachmentRowView({
                 {kbOptions.find((option) => option.id === attachment.kb_document_id)?.title ??
                   attachment.kb_document_id}
               </span>
+              {canWrite ? (
               <Button
                 type="button"
                 variant="ghost"
@@ -1523,6 +1732,7 @@ function AttachmentRowView({
               >
                 Detach document
               </Button>
+              ) : null}
             </>
           ) : null}
           {attachment.report_artifact_id ? (
@@ -1532,6 +1742,7 @@ function AttachmentRowView({
                 {artifactOptions.find((option) => option.id === attachment.report_artifact_id)
                   ?.reportTitle ?? attachment.report_artifact_id}
               </span>
+              {canWrite ? (
               <Button
                 type="button"
                 variant="ghost"
@@ -1540,6 +1751,7 @@ function AttachmentRowView({
               >
                 Detach artifact
               </Button>
+              ) : null}
             </>
           ) : null}
         </div>

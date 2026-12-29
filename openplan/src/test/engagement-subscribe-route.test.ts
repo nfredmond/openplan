@@ -71,10 +71,15 @@ function unsubscribe(method: "GET" | "POST", token = "stop-token") {
   return unsubscribeRoute[method](new NextRequest(url, { method }));
 }
 
+/** What the visitor reads: the page parsed as a browser parses it, quotes and all. */
+async function pageText(response: Response): Promise<string> {
+  return new DOMParser().parseFromString(await response.text(), "text/html").body.textContent ?? "";
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   writeError = null;
-  campaignRead.mockResolvedValue({ data: { id: "c1", title: "Downtown <b>plan</b>" }, error: null });
+  campaignRead.mockResolvedValue({ data: { id: "c1", title: `Downtown <b>"plan"</b>` }, error: null });
   subscription = {
     id: "s1",
     campaign_id: "c1",
@@ -116,14 +121,14 @@ describe("opening an emailed link", () => {
 
   it("names the campaign as text, never as markup", async () => {
     const html = await (await confirm("GET")).text();
-    expect(html).toContain("Downtown &lt;b&gt;plan&lt;/b&gt;");
+    expect(html).toContain("Downtown &lt;b&gt;&quot;plan&quot;&lt;/b&gt;");
   });
 });
 
 describe("pressing the button", () => {
   it("confirms the subscription and names the campaign", async () => {
     const html = await (await confirm("POST")).text();
-    expect(html).toContain("You're subscribed");
+    expect(html).toContain("You&#39;re subscribed");
     expect(html).not.toContain("<form");
     expect(subscription).toMatchObject({ confirmed: true, unsubscribed_at: null });
     expect(subscription.confirmed_at).toEqual(expect.any(String));
@@ -131,7 +136,7 @@ describe("pressing the button", () => {
 
   it("stops the updates", async () => {
     subscription.confirmed = true;
-    expect(await (await unsubscribe("POST")).text()).toContain("You're unsubscribed");
+    expect(await pageText(await unsubscribe("POST"))).toContain("You're unsubscribed");
     expect(subscription).toMatchObject({ confirmed: false, unsubscribed_at: expect.any(String) });
   });
 
@@ -149,7 +154,7 @@ describe("pressing the button", () => {
     const confirmed = await confirm("POST");
     expect(confirmed.status).toBe(500);
     const html = await confirmed.text();
-    expect(html).toContain("We couldn't confirm you just now");
+    expect(html).toContain("We couldn&#39;t confirm you just now");
     expect(html).not.toMatch(/no longer valid/i);
 
     const stopped = await unsubscribe("POST");
@@ -182,7 +187,7 @@ describe.each(["GET", "POST"] as const)("a confirmation link that cannot be used
 
     expect(response.status).toBe(status);
     expect(html).not.toMatch(/expired/i);
-    expect(html).toContain("We couldn't confirm you just now");
+    expect(html).toContain("We couldn&#39;t confirm you just now");
     // Nothing to press, and nothing written, on a campaign we could not read.
     expect(html).not.toContain("<form");
     expect(subscription.confirmed).toBe(false);

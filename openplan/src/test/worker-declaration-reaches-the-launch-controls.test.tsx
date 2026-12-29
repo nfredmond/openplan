@@ -128,7 +128,7 @@ describe("what a planner is told, given the declaration the model page reads", (
   /** Mounts the control exactly as the page does — declaration included. */
   function renderAsThePageDoes(modelRuns: ManagedRun[] = []) {
     render(
-      <ModelRunManager
+      <ModelRunManager canWrite
         modelId={MODEL_ID}
         modelTitle="Regional screening model"
         defaultQueryText="Screening run"

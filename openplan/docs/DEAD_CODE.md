@@ -157,6 +157,9 @@ Knip reads tests as entry points, so it cannot report a module that only a test
 imports. A search from pages, routes and scripts found these. Each replacement
 was read before the old code went.
 
+`src/test/app-code-is-reachable-from-the-app.test.ts` now runs that search and fails
+on a new one.
+
 | Removed | What does the job now |
 |---|---|
 | `lib/dashboard/run-figures.ts`, with `lanePressure`, `medianOverallScore`, `reportsGenerated` and `formatTimeToFirstResult` | The dashboard page, rebuilt in `c024532fe`. A failed or cut-off runs read still says so. |

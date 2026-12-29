@@ -550,7 +550,7 @@ describe("buildGrantDecisionModelingSupport", () => {
     expect(support.recommendedNextActionTitle).toBe("Advance to pursue now");
     expect(support.recommendedDecisionState).toBe("pursue");
     expect(support.recommendedNextActionSummary).toContain(
-      "Mobility Grant Packet appears decision-ready, so operators can advance this opportunity to pursue now while the packet is current."
+      "Mobility Grant Packet appears decision-ready, so staff can advance this opportunity to pursue now while the packet is current."
     );
     expect(support.recommendedNextActionSummary).toContain(GRANT_MODELING_PLANNING_CAVEAT);
   });

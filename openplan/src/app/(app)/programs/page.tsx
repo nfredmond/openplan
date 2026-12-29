@@ -10,7 +10,9 @@ import { FigureRow } from "@/components/ui/figure-row";
 import { PageHeader } from "@/components/ui/page-header";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { EmptyState, StateBlock } from "@/components/ui/state-block";
+import { ReadOnlyAccessNote } from "@/components/workspaces/read-only-access-note";
 import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-membership-required";
+import { likelyFundingOpportunities } from "@/lib/projects/funding";
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import { createClient } from "@/lib/supabase/server";
 import { formatDeadline } from "@/lib/grants/deadline-edit";
@@ -18,16 +20,13 @@ import { formatWorkspaceRecordTime, loadWorkspaceCalendar, verifiedCalendar } fr
 import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
 import {
-  formatFundingOpportunityDecisionLabel,
+  fundingOpportunityBadges,
   buildProgramReadiness,
   buildProgramWorkflowSummary,
-  formatFundingOpportunityStatusLabel,
   formatFiscalWindow,
   formatProgramFundingClassificationLabel,
   formatProgramStatusLabel,
   formatProgramTypeLabel,
-  fundingOpportunityDecisionTone,
-  fundingOpportunityStatusTone,
   programStatusTone,
   summarizePursuedDollars,
 } from "@/lib/programs/catalog";
@@ -172,10 +171,12 @@ export default async function ProgramsPage({
     );
   }
 
+  // programs.write, as the program and funding opportunity routes check.
+  // The creation forms are hidden from a role the server would refuse.
+  const canWritePrograms = canAccessWorkspaceAction("programs.write", membership.role);
+
   // A failed query must not appear as an empty list of programming cycles
   // or funding opportunities. Record the outcome of each read.
-  // The creation forms are hidden from a role the server would refuse.
-  const canWrite = canAccessWorkspaceAction("programs.write", membership.role);
   const reads = new ReadFailureLog();
 
   const [programsResult, projectsResult, fundingOpportunitiesResult, calendar] = await Promise.all([
@@ -578,7 +579,7 @@ export default async function ProgramsPage({
     ? `The workspace has ${allTypedPrograms.length} programming ${
         allTypedPrograms.length === 1 ? "cycle" : "cycles"
       }, but none match ${activeFilterLabels.join(" + ")}. Clear or change the filters to review the full catalog.`
-    : canWrite
+    : canWritePrograms
       ? "Create an agency work program or an RTIP / STIP package. Keep its cycle, responsible agency and linked work together."
       : undefined;
 
@@ -652,8 +653,7 @@ export default async function ProgramsPage({
             ? "The linked program has no reports yet. Open the program to create or attach the first one."
             : "Link this opportunity to a program so you can see, in one place, which reports are ready and what is still outstanding.",
         badges: [
-          { label: formatFundingOpportunityStatusLabel(opportunity.opportunity_status) },
-          { label: formatFundingOpportunityDecisionLabel(opportunity.decision_state) },
+          ...fundingOpportunityBadges(opportunity).map(({ label }) => ({ label })),
           ...(packetSummary
             ? [
                 { label: "Program reports", value: packetSummary.linkedReportCount },
@@ -667,7 +667,22 @@ export default async function ProgramsPage({
     });
   const openOpportunityCount = fundingOpportunities.filter((opportunity) => opportunity.opportunity_status === "open").length;
   const upcomingOpportunityCount = fundingOpportunities.filter((opportunity) => opportunity.opportunity_status === "upcoming").length;
-  const pursuedDollars = summarizePursuedDollars(fundingOpportunities);
+  // A pursued call with a recorded award is committed money, not likely money, the
+  // same as on the project page. Only awards naming a pursued call can change the total.
+  const pursuedCallIds = likelyFundingOpportunities(fundingOpportunities, []).map((opportunity) => opportunity.id);
+  const awardLinksResult =
+    pursuedCallIds.length > 0 && !fundingOpportunitiesUnreadable
+      ? await supabase
+          .from("funding_awards")
+          .select("funding_opportunity_id", { count: "exact" })
+          .eq("workspace_id", membership.workspace_id)
+          .in("funding_opportunity_id", pursuedCallIds)
+      : { data: [], error: null, count: 0 };
+  // A failed or cut-short read cannot say which calls have an award.
+  const awardLinksUnreadable =
+    reads.check("awards recorded for funding calls", awardLinksResult) ||
+    awardLinksResult.count !== (awardLinksResult.data ?? []).length;
+  const pursuedDollars = summarizePursuedDollars(fundingOpportunities, awardLinksResult.data ?? []);
 
   return (
     <section className="module-page">
@@ -685,13 +700,15 @@ export default async function ProgramsPage({
         title={navLabel("/programs")}
         description="Prepare agency work programs and track funding cycles, submissions and linked projects."
         actions={
-          canWrite ? (
+          canWritePrograms ? (
             // The id stays on this wrapper, which the page owns, so links to
             // #create-program still land on the button.
             <div id="create-program" className="scroll-mt-24">
               <ProgramCreator projects={projectsData ?? []} calendar={workspaceCalendar} />
             </div>
-          ) : undefined
+          ) : (
+            <ReadOnlyAccessNote />
+          )
         }
       >
         <FigureRow
@@ -931,8 +948,8 @@ export default async function ProgramsPage({
         )}
       </article>
 
-      <div className={canWrite ? "grid gap-6 xl:grid-cols-[0.92fr_1.08fr]" : undefined}>
-        {canWrite ? (
+      <div className={canWritePrograms ? "grid gap-6 xl:grid-cols-[0.92fr_1.08fr]" : undefined}>
+        {canWritePrograms ? (
           <FundingOpportunityCreator
             programs={typedPrograms.map((program) => ({ id: program.id, title: program.title }))}
             projects={(projectsData ?? []).map((project) => ({ id: project.id, name: project.name }))}
@@ -973,12 +990,14 @@ export default async function ProgramsPage({
                 {
                   // A failed read used to print $0 here, which reads as a finding.
                   label: "Likely dollars",
-                  value: fundingOpportunitiesUnreadable
+                  value: fundingOpportunitiesUnreadable || awardLinksUnreadable
                     ? "—"
                     : formatMoney(pursuedDollars.amount, { precision: "whole", absent: "Not set" }),
                   note: fundingOpportunitiesUnreadable
                     ? "Unavailable while funding calls cannot be read."
-                    : `${pursuedDollars.note} ${ROUNDED_MONEY_NOTE}`,
+                    : awardLinksUnreadable
+                      ? "Unavailable while awards cannot be read."
+                      : `${pursuedDollars.note} ${ROUNDED_MONEY_NOTE}`,
                 },
                 {
                   label: "Missing a report",
@@ -1004,7 +1023,7 @@ export default async function ProgramsPage({
             <div className="mt-5">
               <EmptyState
                 title="No recorded funding opportunities"
-                description={canWrite ? "Log the first one, so open calls and upcoming cycles sit beside your programs." : undefined}
+                description={canWritePrograms ? "Log the first one, so open calls and upcoming cycles sit beside your programs." : undefined}
               />
             </div>
           ) : (
@@ -1023,12 +1042,9 @@ export default async function ProgramsPage({
                   <div className="module-record-head">
                     <div className="module-record-main">
                       <div className="module-record-kicker">
-                        <StatusBadge tone={fundingOpportunityStatusTone(opportunity.opportunity_status)}>
-                          {formatFundingOpportunityStatusLabel(opportunity.opportunity_status)}
-                        </StatusBadge>
-                        <StatusBadge tone={fundingOpportunityDecisionTone(opportunity.decision_state)}>
-                          {formatFundingOpportunityDecisionLabel(opportunity.decision_state)}
-                        </StatusBadge>
+                        {fundingOpportunityBadges(opportunity).map((badge) => (
+                          <StatusBadge key={badge.label} tone={badge.tone}>{badge.label}</StatusBadge>
+                        ))}
                         {opportunity.program ? (
                           <StatusBadge tone="info">{opportunity.program.title}</StatusBadge>
                         ) : (
