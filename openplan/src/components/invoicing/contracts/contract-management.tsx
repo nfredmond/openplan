@@ -63,10 +63,10 @@ export function ContractManagement({userId,initial,timeZone}:{userId:string;init
    if(result.outcome==="refused"){
     let {body}=result;
     if(retry)await reload().catch(()=>{});
-    else if(result.conflict&&command.kind==="settlement"&&command.expectedVersion>0){
-     // Keep the open form mounted. It compares the typed correction to the latest saved event.
+    else if(result.conflict&&command.kind==="settlement"){
+     // Keep the open form mounted. It compares what was typed to the latest saved event of the same transaction.
      const fresh=await reload().catch(()=>null);
-     if(fresh?.closeout?.settlements.some(v=>v.content.eventId===command.content.eventId&&v.version>command.expectedVersion))return false;
+     if(fresh?.closeout?.settlements.some(v=>v.content.eventId===command.content.eventId&&v.version>command.expectedVersion&&(command.expectedVersion>0||v.content.sourceKey===command.content.sourceKey)))return false;
     }
     // The form keeps what was chosen, and its total is worked out from the entries just read.
     else if(result.conflict&&command.kind==="bill"&&!await reload().catch(()=>null))body={error:`${body.error} The current entries could not be read, so reload the page first.`};

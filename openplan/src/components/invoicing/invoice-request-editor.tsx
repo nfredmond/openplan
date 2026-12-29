@@ -246,13 +246,13 @@ export function InvoiceRequestEditor({
     return (
       <form
         aria-label={`Edit ${opened.invoice_number}`}
-        className="w-full space-y-3 border border-border/60 bg-background/70 px-4 py-4"
+        className="w-full border border-border/60 bg-background/70 px-4 py-4"
         onSubmit={(event) => {
           event.preventDefault();
           if (problem || !Object.keys(changes).length) return;
           void save({ edit: changes, editedFrom: opened.updated_at }, "Changes saved.");
         }}
-      >
+      ><fieldset disabled={isSaving} className="min-w-0 space-y-3">
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Request number" ref={firstField} maxLength={120} required {...set("invoiceNumber")} />
           <Field label="Consultant" maxLength={160} {...set("consultantName")} />
@@ -277,15 +277,15 @@ export function InvoiceRequestEditor({
         <p aria-live="polite" className="text-sm text-foreground">{preview}</p>
         {problem ? <p role="status" className="text-xs text-muted-foreground">{problem}</p> : null}
         <div className="flex flex-wrap gap-2">
-          <Button type="submit" size="sm" disabled={isSaving || problem !== null || !Object.keys(changes).length}>
+          <Button type="submit" size="sm" disabled={problem !== null || !Object.keys(changes).length}>
             {isSaving ? "Saving…" : "Save changes"}
           </Button>
-          <Button type="button" variant="ghost" size="sm" disabled={isSaving} onClick={() => start(() => setEditing(null))}>
+          <Button type="button" variant="ghost" size="sm" onClick={() => start(() => setEditing(null))}>
             Cancel
           </Button>
         </div>
         {outcome}
-      </form>
+      </fieldset></form>
     );
   }
 
@@ -329,25 +329,24 @@ export function InvoiceRequestEditor({
         </div>
       ) : (
         <form
-          className="flex flex-wrap items-end gap-2"
           onSubmit={(event) => {
             event.preventDefault();
             void save({ supportingDocsStatus: docsStatus }, "Document status saved.");
           }}
-        >
+        ><fieldset disabled={isSaving} className="flex min-w-0 flex-wrap items-end gap-2">
           <label className="flex flex-col gap-1 text-xs font-semibold text-muted-foreground" htmlFor={fieldId("docs")}>
             Supporting documents
             <select id={fieldId("docs")} ref={docsField} className="module-select" value={docsStatus} onChange={(event) => setDocsStatus(event.target.value)}>
               {SUPPORTING_DOCS_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
             </select>
           </label>
-          <Button type="submit" size="sm" disabled={isSaving || docsStatus === request.supporting_docs_status}>
+          <Button type="submit" size="sm" disabled={docsStatus === request.supporting_docs_status}>
             {isSaving ? "Saving…" : "Save"}
           </Button>
-          <Button type="button" variant="ghost" size="sm" disabled={isSaving} onClick={() => start(() => setDocsStatus(null))}>
+          <Button type="button" variant="ghost" size="sm" onClick={() => start(() => setDocsStatus(null))}>
             Cancel
           </Button>
-        </form>
+        </fieldset></form>
       )}
       {outcome}
       {confirmDialog}

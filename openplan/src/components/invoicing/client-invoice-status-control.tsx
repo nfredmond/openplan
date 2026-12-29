@@ -158,7 +158,7 @@ export function ClientInvoiceStatusControl({
 
       {canWrite && dating !== null && dating === nextStep ? (
         <form
-          className="flex w-full flex-wrap items-end gap-2"
+          className="w-full"
           onSubmit={(event) => {
             event.preventDefault();
             if (!workspaceCalendar) return setError(CALENDAR_UNAVAILABLE);
@@ -172,7 +172,7 @@ export function ClientInvoiceStatusControl({
             if (dating==="sent" && !dueDate && !noDue && !due) return setError("Enter a due date or choose No due date.");
             void transitionTo(dating, day, asksInvoiceDay && invoiceDay ? invoiceDay : undefined);
           }}
-        >
+        ><fieldset disabled={savingStatus !== null} className="flex min-w-0 flex-wrap items-end gap-2">
           {asksInvoiceDay ? (
             <label className="flex flex-col gap-1 text-xs font-semibold text-muted-foreground">
               Invoice date
@@ -210,18 +210,18 @@ export function ClientInvoiceStatusControl({
               onChange={(event) => setEnteredDay(event.target.value)}
             />
           </label>
-          <Button type="submit" size="sm" disabled={savingStatus !== null || !workspaceCalendar}>
+          <Button type="submit" size="sm" disabled={!workspaceCalendar}>
             {dating === "sent"
               ? savingStatus === "sent" ? "Marking sent…" : "Mark sent"
               : savingStatus === "paid" ? "Marking paid…" : "Mark paid"}
           </Button>
-          <Button type="button" variant="ghost" size="sm" disabled={savingStatus !== null} onClick={() => setDating(null)}>
+          <Button type="button" variant="ghost" size="sm" onClick={() => setDating(null)}>
             Cancel
           </Button>
           <p id={calendarNoteId} className="w-full text-xs text-muted-foreground">
             Dates use {timeZoneInputLabel(workspaceCalendar)}.
           </p>
-        </form>
+        </fieldset></form>
       ) : null}
 
       {canWrite && nextStep && !workspaceCalendar ? (
