@@ -11,6 +11,8 @@ import { Button } from "@/components/ui/button";
 import type { ContractCommand,ContractState } from "@/lib/invoicing/contracts/schema";
 import { currentActuals,reconcileContract,contractMetrics,type Rollup } from "@/lib/invoicing/contracts/reconciliation";
 import { ContractImportForm } from "./import-form";
+import { buildEngagementBilledSummary } from "@/lib/invoicing/receivables";
+import { currencyMix } from "@/lib/money/currency-mix";
 import { BaselineForm } from "./baseline-form";
 import { ActualForm } from "./actual-form";
 import { ManagementForm } from "./management-forms";
@@ -107,7 +109,9 @@ export function ContractManagement({userId,initial,timeZone}:{userId:string;init
  {tab==="Acceptance"&&admin&&<AcceptanceManagement state={state} send={send} busy={blocked} timeZone={timeZone}/>}
  {tab==="Closeout"&&admin&&<CloseoutManagement state={state} send={send} busy={busy} timeZone={timeZone}/>}
  {tab==="Position"&&<section className="space-y-6"><h2 className="text-xl font-semibold">Contract position</h2>{error&&<p role="alert">Totals are not shown. {error}</p>}{position&&!error&&<>
+ <ContractLimit state={state}/>
  <p>{position.baseline?`Approved baseline: version ${position.baseline.version}, ${position.baseline.content.title}, in ${position.baseline.content.currency}.`:"No baseline is approved yet."} Totals cover approved entries only.</p>
+ <ContractLimit state={state}/>
  <p>{position.baseline?.content.billingDirection?billingDirections[position.billingDirection]:`${position.baseline?"The baseline does not say":"No approved baseline says"} who bills whom. These totals count invoices sent to the client. If a supplier bills you, set this in a new baseline.`} The Settlement tab lists each invoice.</p>
  {position.pendingReceived&&<p role="alert">A received invoice still needs approval, so the billed and remaining fee are not known yet.</p>}
  {billedUnknown&&<p role="alert">{billedUnknown}</p>}
@@ -134,4 +138,15 @@ export function ContractManagement({userId,initial,timeZone}:{userId:string;init
  {tab==="Billing"&&admin&&<ManagementForm kind="bill" state={state} send={send} busy={blocked}/>}
  {tab==="Snapshots"&&admin&&<section className="space-y-5"><ManagementForm kind="snapshot" state={state} send={send} busy={blocked}/>{state.snapshots.map(r=><div key={r.id} className="space-y-3 rounded border p-4"><h2 className="font-semibold [overflow-wrap:anywhere]">{r.title}</h2><p><RecordedAt value={r.created_at} timeZone={timeZone}/></p>{(["pdf","xlsx"] as const).map(format=><div className="flex flex-wrap gap-3" key={format}><Button variant="outline" disabled={busy} onClick={()=>void report(r.id,format,true)}>Prepare {format.toUpperCase()}</Button><Button variant="outline" disabled={busy} onClick={()=>void report(r.id,format,false)}>Refresh {format.toUpperCase()} status</Button>{downloads[`${r.id}:${format}`]?.status==="stored"&&<a className="underline" href={`/api/knowledge-base/documents/${downloads[`${r.id}:${format}`].id}/download`}>Download {format.toUpperCase()}</a>}</div>)}</div>)}</section>}
  </div></LastSavedDraft.Provider></EntryOwner.Provider>;
+}
+
+function ContractLimit({state}:{state:ContractState}) {
+ if(state.engagement.not_to_exceed_amount==null)return null;
+ const invoices=state.invoices.filter(i=>i.status!=="void");
+ const {currency,addable}=currencyMix(invoices.map(i=>i.currency_code));
+ const summary=buildEngagementBilledSummary(state.engagement,invoices.map(i=>({...i,engagement_id:state.engagement.id})));
+ if(summary.notToExceed===null)return <p>Check the contract limit.</p>;
+ const limit=contractMoney(String(summary.notToExceed),currency);
+ if(!addable||!currency||summary.remaining===null)return <p>Not-to-exceed: {limit}. Check invoice currencies and amounts before comparing billing.</p>;
+ return <p role={summary.isOverNte?"alert":undefined}>Not-to-exceed: {limit}. {summary.isOverNte&&`Billing is ${contractMoney(String(summary.remaining).replace(/^-/,""),currency)} over the limit.`}</p>;
 }
