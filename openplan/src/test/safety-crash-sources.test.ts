@@ -201,6 +201,12 @@ describe("crash source registry", () => {
     }
   });
 
+  it("stores every registered source, which is why Safety offers a viewer no retrieval", () => {
+    // A source that is only read live would be open to a viewer. Registering
+    // one means giving a viewer the retrieval button where that source answers.
+    expect(CRASH_SOURCE_ADAPTERS.filter((adapter) => !adapter.persistable)).toEqual([]);
+  });
+
   it("only registers observed sources — no estimate tier is reachable", () => {
     for (const adapter of CRASH_SOURCE_ADAPTERS) {
       expect(adapter.id).not.toMatch(/estimate/i);

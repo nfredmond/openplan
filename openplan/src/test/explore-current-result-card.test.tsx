@@ -60,6 +60,7 @@ function buildProps(overrides: Partial<Props> = {}): Props {
     ],
     sourceReviewCount: 0,
     comparisonMetricChangeCount: 0,
+    comparisonNoChangeLabel: "No measured differences",
     comparisonViewDifferenceCount: 0,
     onExportMetrics: vi.fn(),
     onExportGeojson: vi.fn(),

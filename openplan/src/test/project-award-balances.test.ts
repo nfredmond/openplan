@@ -97,7 +97,7 @@ describe("award ceilings remain independent in project totals", () => {
     expect(result.retentionHeld).toBe(1000);
     expect(result.uninvoicedAwardAmount).toBe(0);
     expect(result.reimbursementStatus).toBe("partially_paid");
-    expect(getReimbursementActionLabel(result.reimbursementStatus)).not.toContain("Close");
+    expect(getReimbursementActionLabel(result.reimbursementStatus, true)).not.toContain("Close");
     expect(closeout(result)?.status).toBe("blocked");
     const draft = summary([{ ...settled, amount: 1000 }, { ...excess, funding_award_id: "bridge", status: "draft", amount: 0 }], [awards[0]]);
     expect(closeout(draft)?.status).not.toBe("ready");

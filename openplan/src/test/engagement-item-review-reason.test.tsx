@@ -70,6 +70,22 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
+describe("a read-only reader", () => {
+  it("reads the response without the review form or a control the server refuses", () => {
+    render(<EngagementItemRegistry canWrite={false} items={[{ ...item, submitted_by: "Resident", latitude: 39.1, longitude: -121.2 }]} categories={[]} counts={counts} />);
+    expect(screen.getAllByText(item.body).length).toBeGreaterThan(0);
+    expect(screen.getByText("Submitter Resident")).toBeInTheDocument();
+    expect(screen.getByText("Location 39.1, -121.2")).toBeInTheDocument();
+    for (const name of ["Approve", "Flag", "Return to pending", "Save item", "Show the original and earlier copies"]) {
+      expect(screen.queryByRole("button", { name }), name).toBeNull();
+    }
+    expect(screen.queryByLabelText("Review reason")).toBeNull();
+    expect(screen.queryByLabelText("Body")).toBeNull();
+    // The list still opens and filters.
+    expect(screen.getByRole("button", { name: /Crossing/ })).toBeEnabled();
+  });
+});
+
 describe("record details", () => {
   const history = {
     definition: { id: "version-1", campaign: { instructions: "Mark a crossing." }, categories: [] },

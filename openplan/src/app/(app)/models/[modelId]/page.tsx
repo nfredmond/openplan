@@ -491,7 +491,7 @@ export default async function ModelDetailPage({
       title: "Scenario links",
       unavailable: linkedScenariosUnreadable ? unreadableCopy(scenarioLinkIds.length, "scenario set") : null,
       count: linkedScenariosUnreadable ? scenarioLinkIds.length : linkedScenariosResult.data?.length ?? 0,
-      emptyCopy: "Use the Links tab to attach additional scenario variants or parallel scenario sets.",
+      emptyCopy: "No other scenario sets linked.",
       records: ((linkedScenariosResult.data ?? []) as Array<{
         id: string;
         title: string | null;
@@ -511,7 +511,7 @@ export default async function ModelDetailPage({
       title: "Plan links",
       unavailable: linkedPlansUnreadable ? unreadableCopy(planLinkIds.length, "plan") : null,
       count: linkedPlansUnreadable ? planLinkIds.length : linkedPlansResult.data?.length ?? 0,
-      emptyCopy: "Attach plans when the model supports a specific planning package or corridor strategy.",
+      emptyCopy: "No plans linked.",
       records: ((linkedPlansResult.data ?? []) as Array<{
         id: string;
         title: string | null;
@@ -531,7 +531,7 @@ export default async function ModelDetailPage({
       title: "Report links",
       unavailable: linkedReportsUnreadable ? unreadableCopy(reportLinkIds.length, "report") : null,
       count: linkedReportsUnreadable ? reportLinkIds.length : linkedReportsResult.data?.length ?? 0,
-      emptyCopy: "Attach reports when outputs have been cited or published downstream.",
+      emptyCopy: "No reports linked.",
       records: ((linkedReportsResult.data ?? []) as Array<{
         id: string;
         title: string | null;
@@ -552,7 +552,7 @@ export default async function ModelDetailPage({
       title: "Dataset links",
       unavailable: linkedDatasetsUnreadable ? unreadableCopy(datasetLinkIds.length, "dataset") : null,
       count: linkedDatasetsUnreadable ? datasetLinkIds.length : linkedDatasetsResult.data?.length ?? 0,
-      emptyCopy: "Attach datasets to make the model input basis traceable from Data hub forward.",
+      emptyCopy: "No datasets linked.",
       records: ((linkedDatasetsResult.data ?? []) as Array<{
         id: string;
         name: string | null;
@@ -573,7 +573,7 @@ export default async function ModelDetailPage({
       title: "Recorded runs",
       unavailable: linkedRunsUnreadable ? unreadableCopy(runLinkIds.length, "recorded run") : null,
       count: linkedRunsUnreadable ? runLinkIds.length : linkedRunsResult.data?.length ?? 0,
-      emptyCopy: "Attach run records when execution evidence exists and should remain auditable.",
+      emptyCopy: "No runs linked.",
       records: ((linkedRunsResult.data ?? []) as Array<{
         id: string;
         title: string | null;
@@ -591,7 +591,7 @@ export default async function ModelDetailPage({
       title: "Related projects",
       unavailable: linkedProjectsUnreadable ? unreadableCopy(projectLinkIds.length, "project") : null,
       count: linkedProjectsUnreadable ? projectLinkIds.length : linkedProjectsResult.data?.length ?? 0,
-      emptyCopy: "Attach adjacent projects when the model informs work outside the primary anchor.",
+      emptyCopy: "No other projects linked.",
       records: ((linkedProjectsResult.data ?? []) as Array<{
         id: string;
         name: string | null;
@@ -877,10 +877,7 @@ export default async function ModelDetailPage({
               <StatusBadge tone={readiness.ready ? "success" : "warning"}>{readiness.label}</StatusBadge>
             </>
           }
-          description={
-            model.summary ||
-            "No summary yet. Use this record to document the model setup, linked inputs, and downstream outputs."
-          }
+          description={model.summary || "No summary yet."}
         />
 
         {isReadOnlyWorkspaceRole(workspaceRole) ? <ReadOnlyAccessNote /> : null}
@@ -980,30 +977,22 @@ export default async function ModelDetailPage({
               <div className="module-summary-card">
                 <p className="module-summary-label">Linked plans</p>
                 <p className="module-summary-value">{linkSetUnreadable ? "—" : linkageCounts.plans}</p>
-                <p className="module-summary-detail">
-                  {linkSetUnreadable ? "Link set unreadable." : "Plans that already reference this model."}
-                </p>
+                {linkSetUnreadable ? <p className="module-summary-detail">Link set unreadable.</p> : null}
               </div>
               <div className="module-summary-card">
                 <p className="module-summary-label">Datasets</p>
                 <p className="module-summary-value">{linkSetUnreadable ? "—" : linkageCounts.datasets}</p>
-                <p className="module-summary-detail">
-                  {linkSetUnreadable ? "Link set unreadable." : "Linked Data hub records."}
-                </p>
+                {linkSetUnreadable ? <p className="module-summary-detail">Link set unreadable.</p> : null}
               </div>
               <div className="module-summary-card">
                 <p className="module-summary-label">Runs</p>
                 <p className="module-summary-value">{linkSetUnreadable ? "—" : linkageCounts.runs}</p>
-                <p className="module-summary-detail">
-                  {linkSetUnreadable ? "Link set unreadable." : "Recorded run references tied to this model."}
-                </p>
+                {linkSetUnreadable ? <p className="module-summary-detail">Link set unreadable.</p> : null}
               </div>
               <div className="module-summary-card">
                 <p className="module-summary-label">Reports</p>
                 <p className="module-summary-value">{linkSetUnreadable ? "—" : linkageCounts.reports}</p>
-                <p className="module-summary-detail">
-                  {linkSetUnreadable ? "Link set unreadable." : "Reports that reference this model."}
-                </p>
+                {linkSetUnreadable ? <p className="module-summary-detail">Link set unreadable.</p> : null}
               </div>
             </div>
 
@@ -1059,9 +1048,6 @@ export default async function ModelDetailPage({
               <div className="module-section-header">
                 <div className="module-section-heading">
                   <h2 className="module-section-title">Primary planning context</h2>
-                  <p className="module-section-description">
-                    These anchors define what decision frame the model record belongs to before any explicit cross-links are added.
-                  </p>
                 </div>
               </div>
 
@@ -1076,7 +1062,7 @@ export default async function ModelDetailPage({
                             {primaryProjectResult.data.name}
                           </Link>
                           <p className="module-record-summary">
-                            {primaryProjectResult.data.summary || "Project anchor is present for this model record."}
+                            {primaryProjectResult.data.summary || "No project summary yet."}
                           </p>
                         </>
                       ) : (
@@ -1152,14 +1138,9 @@ export default async function ModelDetailPage({
                           </OperatorDetail>
                         </>
                       ) : networkBasisVersion ? (
-                        <>
-                          <Link href="/models#network-packages" className="module-record-title hover:text-primary">
-                            {networkBasisPackage?.name ?? "Untitled package"} · {networkBasisVersion.version_name}
-                          </Link>
-                          <p className="module-record-summary">
-                            Ingested network bundle this model&apos;s runs are read against.
-                          </p>
-                        </>
+                        <Link href="/models#network-packages" className="module-record-title hover:text-primary">
+                          {networkBasisPackage?.name ?? "Untitled package"} · {networkBasisVersion.version_name}
+                        </Link>
                       ) : networkPackageVersionId ? (
                         <p className="module-record-summary">
                           A network package version is linked but could not be loaded. It may have been deleted or

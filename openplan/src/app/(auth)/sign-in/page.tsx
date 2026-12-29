@@ -5,7 +5,13 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { safeNextPath } from "@/lib/auth/callback-destination";
-import { classifySignInError, SIGN_IN_FAILURE_COPY, type SignInFailure } from "@/lib/auth/auth-form-errors";
+import {
+  classifySignInError,
+  INVALID_EMAIL,
+  isInvalidEmail,
+  SIGN_IN_FAILURE_COPY,
+  type SignInFailure,
+} from "@/lib/auth/auth-form-errors";
 import { authLinkErrorMessage } from "@/lib/auth/link-errors";
 import { invitationPath } from "@/lib/workspaces/invitation-path";
 import { Button } from "@/components/ui/button";
@@ -42,7 +48,9 @@ function SignInForm() {
   const [password, setPassword] = useState("");
   const [failure, setFailure] = useState<SignInFailure | null>(null);
   const [loading, setLoading] = useState(false);
-  const [resendState, setResendState] = useState<"idle" | "sending" | "sent" | "needs-email" | "failed">("idle");
+  const [resendState, setResendState] = useState<"idle" | "sending" | "sent" | "needs-email" | "invalid-email" | "failed">(
+    "idle"
+  );
 
   // A failed link does not end a session the browser already has: pressing the
   // button on a used link fails for someone who is signed in. Only a visit that
@@ -83,7 +91,7 @@ function SignInForm() {
         emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(safeNextPath(redirectTarget))}`,
       },
     });
-    setResendState(resendError ? "failed" : "sent");
+    setResendState(!resendError ? "sent" : isInvalidEmail(resendError) ? "invalid-email" : "failed");
   }
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -172,6 +180,9 @@ function SignInForm() {
     <>
       {resendState === "needs-email" ? (
         <p className="mt-2 font-semibold">Type your email in the form below first.</p>
+      ) : null}
+      {resendState === "invalid-email" ? (
+        <p className="mt-2 font-semibold">{INVALID_EMAIL}</p>
       ) : null}
       {resendState === "sent" ? (
         <p className="mt-2 font-semibold" role="status">

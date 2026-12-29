@@ -105,7 +105,7 @@ function AwardConditionHandoffSession({ awardId, opportunityId, title, initially
   const current = history?.history.find((revision) => revision.id === history.award.current_handoff_revision_id);
   const currentTerms = current ? awardTermsSchema.safeParse(current.terms) : null;
   return <section className="module-section-surface space-y-4">
-    <Button variant="outline" onClick={() => { setOpen(!open); if (!open) void load(); }}>{canWrite ? "Record award conditions" : "Award conditions"}: {title}</Button>
+    <Button variant="outline" className="h-auto min-h-10 max-w-full whitespace-normal text-start [overflow-wrap:anywhere]" onClick={() => { setOpen(!open); if (!open) void load(); }}>{canWrite ? "Record award conditions" : "Award conditions"}: {title}</Button>
     {open ? <>
       <p className="text-sm">{history?.sourceLimits || "Load the current award history before reviewing terms."}</p>
       {history ? <p className="text-sm">Issuance {history.award.has_source_backed_issuance ? "source-backed" : "unestablished"}. Current terms {history.award.current_handoff_revision_id || "not recorded"}. Latest retained version {history.award.latest_handoff_revision_id || "not recorded"}.</p> : null}

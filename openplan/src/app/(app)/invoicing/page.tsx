@@ -5,7 +5,7 @@ import { navLabel } from "@/components/nav/nav-registry";
 import { PageHeader } from "@/components/ui/page-header";
 import { StateBlock } from "@/components/ui/state-block";
 import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-membership-required";
-import { canAccessWorkspaceAction, workspaceRoleLabel } from "@/lib/auth/role-matrix";
+import { canAccessWorkspaceAction, isReadOnlyWorkspaceRole, workspaceRoleLabel } from "@/lib/auth/role-matrix";
 import { createClient } from "@/lib/supabase/server";
 import {
   CURRENT_WORKSPACE_MEMBERSHIP_SELECT,
@@ -221,7 +221,7 @@ export default async function InvoicingPage({
       </nav>
 
       {direction === "receivables" ? (
-        <ReceivablesLane workspaceId={workspaceId} canWriteInvoices={canWriteInvoices} />
+        <ReceivablesLane workspaceId={workspaceId} canWriteInvoices={canWriteInvoices} canOpenContracts={!isReadOnlyWorkspaceRole(membership.role)} />
       ) : (
         <ReimbursementLane workspaceId={workspaceId} canWriteInvoices={canWriteInvoices} resolvedParams={resolvedParams} />
       )}

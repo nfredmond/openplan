@@ -5,6 +5,7 @@ import { DataTable, type DataTableColumn } from "@/components/ui/data-table";
 import { MetaItem, MetaList } from "@/components/ui/meta-item";
 import { EmptyState } from "@/components/ui/state-block";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { counted } from "@/lib/text/words";
 
 export type ModelLinkedRecord = {
   id: string;
@@ -83,7 +84,7 @@ export function ModelLinkedRecordsBoard({
   linkSetUnavailable?: boolean;
 }) {
   // A section that could not be read is a reason to draw the board, not to skip
-  // it: collapsing to "No explicit links yet" is precisely the sentence that
+  // it: collapsing to "No links yet" is precisely the sentence that
   // must not be said when the answer is unknown.
   const hasAnythingToShow = sections.some((section) => section.count > 0 || section.unavailable);
 
@@ -92,13 +93,10 @@ export function ModelLinkedRecordsBoard({
       <div className="module-section-header">
         <div className="module-section-heading">
           <h2 className="module-section-title">Linked sources and outputs</h2>
-          <p className="module-section-description">
-            Review the linked evidence chain without wading through repetitive empty-state blocks.
-          </p>
         </div>
         <span className="inline-flex items-center gap-2 rounded-full border border-border/70 bg-background/80 px-3 py-1 text-xs font-semibold text-muted-foreground">
           <FolderKanban className="h-3.5 w-3.5" />
-          {linkSetUnavailable ? "links unreadable" : `${totalLinkCount} explicit links`}
+          {linkSetUnavailable ? "links unreadable" : counted(totalLinkCount, "link")}
         </span>
       </div>
 
@@ -112,8 +110,8 @@ export function ModelLinkedRecordsBoard({
       ) : !hasAnythingToShow ? (
         <div className="mt-5">
           <EmptyState
-            title="No explicit links yet"
-            description="Use the Links tab in the control panel to attach supporting scenarios, plans, datasets, reports, recorded runs, or related projects."
+            title="No links yet"
+            description="Linked scenarios, plans, datasets, reports, runs and projects appear here."
           />
         </div>
       ) : (
