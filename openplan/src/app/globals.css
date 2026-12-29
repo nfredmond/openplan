@@ -661,9 +661,11 @@
     wide child (a fixed-width chart, a long unbroken token, a table) widened its
     whole column past the phone screen and everything in that column was cut off
     at the right edge. In the base layer, so `min-w-*` utilities still win.
+    A page tab's panel is `display: contents`, so its children are the grid's.
   */
   .grid > *,
-  .module-page > * {
+  .module-page > *,
+  .module-page > .contents > * {
     min-width: 0;
   }
 

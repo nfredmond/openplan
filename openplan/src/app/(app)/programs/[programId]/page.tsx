@@ -351,21 +351,39 @@ export default async function ProgramDetailPage({
     explicitCampaignsResult,
     explicitProjectsResult,
   ] = await Promise.all([
-      supabase
-        .from("plans")
-        .select("id, title, status, geography_label, horizon_year, project_id, updated_at")
-        .eq("workspace_id", program.workspace_id)
-        .order("updated_at", { ascending: false }),
-      supabase
-        .from("reports")
-        .select("id, title, status, latest_artifact_kind, generated_at, updated_at, metadata_json")
-        .eq("workspace_id", program.workspace_id)
-        .order("updated_at", { ascending: false }),
-      supabase
-        .from("engagement_campaigns")
-        .select("id, title")
-        .eq("workspace_id", program.workspace_id)
-        .order("updated_at", { ascending: false }),
+      readEveryPageAsResult<{ id: string; title: string }>(
+        (from, to) =>
+          supabase
+            .from("plans")
+            .select("id, title")
+            .eq("workspace_id", program.workspace_id)
+            .order("updated_at", { ascending: false })
+            .order("id", { ascending: true })
+            .range(from, to),
+        "The plan choices stopped before their last page."
+      ),
+      readEveryPageAsResult<{ id: string; title: string }>(
+        (from, to) =>
+          supabase
+            .from("reports")
+            .select("id, title")
+            .eq("workspace_id", program.workspace_id)
+            .order("updated_at", { ascending: false })
+            .order("id", { ascending: true })
+            .range(from, to),
+        "The report choices stopped before their last page."
+      ),
+      readEveryPageAsResult<{ id: string; title: string }>(
+        (from, to) =>
+          supabase
+            .from("engagement_campaigns")
+            .select("id, title")
+            .eq("workspace_id", program.workspace_id)
+            .order("updated_at", { ascending: false })
+            .order("id", { ascending: true })
+            .range(from, to),
+        "The campaign choices stopped before their last page."
+      ),
       readLinkedRecords(planLinkIds, (ids) =>
         supabase
           .from("plans")
@@ -1282,9 +1300,9 @@ export default async function ProgramDetailPage({
             program={program}
             projects={projectsResult.data ?? []}
             projectsUnreadable={selectableProjectsUnreadable}
-            plans={(allPlansResult.data ?? []) as Array<{ id: string; title: string }>}
-            reports={(allReportsResult.data ?? []) as Array<{ id: string; title: string }>}
-            engagementCampaigns={(allCampaignsResult.data ?? []) as Array<{ id: string; title: string }>}
+            plans={allPlansResult.data ?? []}
+            reports={allReportsResult.data ?? []}
+            engagementCampaigns={allCampaignsResult.data ?? []}
             selectedLinks={{
               plans: planLinkIds,
               reports: reportLinkIds,
@@ -1292,6 +1310,7 @@ export default async function ProgramDetailPage({
               relatedProjects: projectLinkIds,
             }}
             linksUnreadable={linksUnreadable}
+            calendar={{ timeZone: calendar.timeZone, source: calendar.source }}
           />
         </PageTabPanel>
       ) : null}
