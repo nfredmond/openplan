@@ -309,6 +309,48 @@ export async function loadSurveyDefinition(
 }
 
 /**
+ * What the questions behind a saved draft say, asked or not. An archived
+ * question keeps its row, so a resident can still read what they answered.
+ */
+export async function loadSurveyWording(
+  supabase: QueryClient,
+  campaignId: string,
+  questionIds: string[]
+): Promise<{
+  wording: { id: string; questionType: SurveyQuestionType; prompt: string; config: unknown; options: { id: string; label: string }[] }[];
+  error: { message: string } | null;
+}> {
+  const read = <T,>(table: string, columns: string, key: string) =>
+    readEveryPageByIds<T>(
+      questionIds,
+      (ids, from, toInclusive) =>
+        supabase
+          .from(table)
+          .select(columns, { count: "exact" })
+          .eq("campaign_id", campaignId)
+          .in(key, ids)
+          .order("id", { ascending: true })
+          .range(from, toInclusive) as PromiseLike<PagedReadPage<T>>,
+      INCOMPLETE_SURVEY_READ,
+      { exactCount: true }
+    );
+  const [questions, options] = await Promise.all([
+    read<Pick<SurveyQuestionRow, "id" | "question_type" | "prompt" | "config_json">>("engagement_survey_questions", "id, question_type, prompt, config_json", "id"),
+    read<Pick<SurveyOptionRow, "id" | "question_id" | "label">>("engagement_survey_question_options", "id, question_id, label", "question_id"),
+  ]);
+  return {
+    wording: (questions.data ?? []).map((question) => ({
+      id: question.id,
+      questionType: question.question_type,
+      prompt: question.prompt,
+      config: question.config_json,
+      options: (options.data ?? []).filter((option) => option.question_id === question.id).map(({ id, label }) => ({ id, label })),
+    })),
+    error: questions.error ?? options.error ?? null,
+  };
+}
+
+/**
  * The ACTIVE survey as the condition validator needs to see it: display order,
  * with each question's live option ids.
  *

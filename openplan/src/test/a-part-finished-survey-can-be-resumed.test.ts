@@ -366,7 +366,28 @@ describe("coming back to a part-finished survey", () => {
     const resuming = standardClient({ draft: { answers_json: { version: 1, answers: [saved] } } });
     createServiceRoleClientMock.mockReturnValue(resuming.supabase);
     const response = await resumeDraft(draftRequest("POST", { resumeToken: "a".repeat(43) }, "draft/resume"), CONTEXT);
-    expect(((await response.json()) as { answers: unknown }).answers).toEqual([saved]);
+    const body = (await response.json()) as { answers: unknown };
+    expect(body.answers).toEqual([saved]);
+  });
+
+  it("names every question behind a saved answer, archived or not, in this campaign only", async () => {
+    const draft = { answers_json: { version: 1, answers: [{ questionId: Q_MODE, answer: { option_id: OPTIONS[0].id } }] } };
+    const resume = (client: { supabase: SupabaseClient }) => {
+      createServiceRoleClientMock.mockReturnValue(client.supabase);
+      return resumeDraft(draftRequest("POST", { resumeToken: "a".repeat(43) }, "draft/resume"), CONTEXT);
+    };
+    const { supabase, ops } = standardClient({ draft });
+    const body = (await (await resume({ supabase })).json()) as { wording: unknown[] };
+    expect(body.wording).toContainEqual({ id: Q_MODE, questionType: "single_choice", prompt: "How do you travel?", config: {}, options: [{ id: OPTIONS[0].id, label: "Bus" }] });
+    for (const table of ["engagement_survey_questions", "engagement_survey_question_options"]) {
+      const read = ops.find((op) => op.table === table);
+      expect(read?.filters).toEqual([["campaign_id", CAMPAIGN.id]]);
+    }
+
+    // Without the words, the answer would come back as one nobody can place.
+    const { supabase: working } = standardClient({ draft });
+    const failing = { from: (table: string) => (table === "engagement_survey_questions" ? makeClient(() => ({ data: null, error: { message: "down" } })).supabase.from(table) : working.from(table)) } as unknown as SupabaseClient;
+    expect((await resume({ supabase: failing })).status).toBe(500);
   });
 
   it("asks the database for the columns it hands back to the participant", async () => {

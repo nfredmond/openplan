@@ -110,7 +110,7 @@ describe("the participant map without a usable token", () => {
     const locale = resolvePortalLocale({ requested, acceptLanguage: null });
     const messages = buildPortalMessageBundle(locale);
     render(
-      <PublicEngagementPortal
+      <PublicEngagementPortal campaignTitle={{ text: "Main Street" }}
         shareToken="share-token-12345"
         acceptingSubmissions={false}
         engagementType="map_feedback"
@@ -140,7 +140,7 @@ describe("the participant map without a usable token", () => {
     const { buildPortalMessageBundle } = await import("@/lib/engagement/portal-i18n/messages");
     const { resolvePortalMapFraming } = await import("@/lib/engagement/public-portal-data");
     const locale = resolvePortalLocale({ requested: "en", acceptLanguage: null });
-    render(<PublicEngagementPortal shareToken="share-token-12345" acceptingSubmissions
+    render(<PublicEngagementPortal campaignTitle={{ text: "Main Street" }} shareToken="share-token-12345" acceptingSubmissions
       engagementType="map_feedback" categories={[]} approvedItems={[]} locale={locale}
       messages={buildPortalMessageBundle(locale)} mapFraming={resolvePortalMapFraming({})} />);
     const notice = screen.getByTestId("geometry-picker-map-unavailable");

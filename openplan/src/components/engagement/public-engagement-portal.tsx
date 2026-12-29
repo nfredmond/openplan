@@ -265,6 +265,7 @@ function PortalTabButton({
 
 export function PublicEngagementPortal({
   shareToken,
+  campaignTitle,
   configurationVersionId,
   acceptingSubmissions,
   categories,
@@ -284,6 +285,8 @@ export function PublicEngagementPortal({
   previewMode = false,
 }: {
   shareToken: string;
+  /** Names the campaign on the receipts these forms give. */
+  campaignTitle: Pick<PortalText, "text">;
   configurationVersionId?: string | null;
   acceptingSubmissions: boolean;
   categories: CategoryOption[];
@@ -883,6 +886,7 @@ export function PublicEngagementPortal({
                 */}
                 <PortalSubmissionForm
                   className="pt-0"
+                  campaignTitle={campaignTitle.text}
                   configurationVersionId={configurationVersionId}
                   shareToken={shareToken}
                   acceptingSubmissions={acceptingSubmissions}
@@ -919,6 +923,8 @@ export function PublicEngagementPortal({
               ) : acceptingSubmissions ? (
                 <PublicSurveyForm
                   pageHasLanguageNotice
+                  campaignTitle={campaignTitle.text}
+                  timeZone={timeZone}
                   configurationVersionId={configurationVersionId}
                   shareToken={shareToken}
                   questions={surveyQuestions}

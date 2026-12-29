@@ -394,6 +394,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
         success: true,
         message: "Thank you for your response. It will be reviewed by the project team.",
         sessionId: inserted.sessionId,
+        receivedAt: metadata.received_at,
         reviewStatus: status,
       },
       { status: 201 }

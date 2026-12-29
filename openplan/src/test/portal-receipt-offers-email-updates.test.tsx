@@ -11,7 +11,7 @@ const fetchMock = vi.fn();
 
 function renderRail(overrides: Partial<ComponentProps<typeof PublicMapSidebar>> = {}) {
   render(
-    <PublicMapSidebar
+    <PublicMapSidebar campaignTitle="Main Street"
       shareToken="receipt-updates"
       acceptingSubmissions
       categories={[]}

@@ -4,7 +4,7 @@ import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } fro
 import { CheckCircle2, Loader2, MapPin, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { PortalRecoveryCopy, PortalPriorReceipt, type PriorReceipt, type RecoveryMessage } from "./portal-recovery-copy";
+import { PortalRecoveryCopy, PortalPriorReceipt, receiptText, SaveReceipt, type PriorReceipt, type RecoveryMessage } from "./portal-recovery-copy";
 import { Textarea } from "@/components/ui/textarea";
 import { PublicSubscribeForm } from "./public-subscribe-form";
 import { cn } from "@/lib/utils";
@@ -147,6 +147,7 @@ type StepId = "where" | "what" | "extras" | "you" | "send";
  */
 export function PortalSubmissionForm({
   shareToken,
+  campaignTitle,
   configurationVersionId,
   acceptingSubmissions,
   categories,
@@ -163,6 +164,8 @@ export function PortalSubmissionForm({
   className,
 }: {
   shareToken: string;
+  /** Names the campaign on the receipt a resident keeps. */
+  campaignTitle: string;
   configurationVersionId?: string | null;
   acceptingSubmissions: boolean;
   categories: PortalFormCategory[];
@@ -669,13 +672,15 @@ export function PortalSubmissionForm({
               <span className="break-all font-mono">{receipt.submissionId.slice(0, 8)}</span>
               {receipt.receivedAt ? <> · {formatPortalDateTime(receipt.receivedAt, bcp47, timeZone)}</> : null}
             </p>
-            <a
-              download={`engagement-receipt-${receipt.submissionId}.json`}
-              href={`data:application/json;charset=utf-8,${encodeURIComponent(JSON.stringify({ body: composeBody(), title, ...receipt, campaign: shareToken }, null, 2))}`}
-              className="font-medium text-foreground underline"
-            >
-              <PortalRecoveryCopy translator={translator} message="recovery.saveReceipt" />
-            </a>
+            <SaveReceipt
+              translator={translator}
+              id={receipt.submissionId}
+              text={receiptText(
+                { campaign: campaignTitle, id: receipt.submissionId, receivedAt: receipt.receivedAt, timeZone },
+                translator,
+                [receipt.title ?? title.trim(), receipt.body ?? composeBody()]
+              )}
+            />
           </div>
         ) : null}
         {draftWarning === "recovery.storageUnavailable" || previewMode ? null : (
@@ -704,7 +709,7 @@ export function PortalSubmissionForm({
     );
   }
 
-  if (priorReceipt) return <PortalPriorReceipt translator={translator} receipt={priorReceipt} focus={focusReceipt} onContinue={() => {
+  if (priorReceipt) return <PortalPriorReceipt translator={translator} receipt={priorReceipt} campaign={campaignTitle} timeZone={timeZone} focus={focusReceipt} onContinue={() => {
     setFocusReceipt(false);
     const next = crypto.randomUUID();
     try { const photo = localStorage.getItem(`openplan-engagement-photo:${shareToken}:${requestId}`); if(photo)localStorage.setItem(`openplan-engagement-photo:${shareToken}:${next}`,photo); } catch { /* The selected file can still be uploaded. */ }

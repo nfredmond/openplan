@@ -128,7 +128,7 @@ export function PortalContextPage({
         </p>
       </header>
 
-      <PublicEngagementPortal {...portalProps} initialView={initialView} previewMode={previewMode} />
+      <PublicEngagementPortal {...portalProps} campaignTitle={campaignText.title} initialView={initialView} previewMode={previewMode} />
 
       {/*
         AFTER the portal, not before it: a resident who can use the page should

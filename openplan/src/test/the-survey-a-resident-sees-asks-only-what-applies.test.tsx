@@ -1,4 +1,5 @@
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+const { refresh } = vi.hoisted(() => ({ refresh: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PublicEngagementPortal } from "@/components/engagement/public-engagement-portal";
@@ -11,7 +12,7 @@ import {
   resolveOptionalOperatorText,
   type PortalTranslationIndex,
 } from "@/lib/engagement/portal-i18n/operator-text";
-import type { PortalSurveyQuestion } from "@/components/engagement/public-survey-form";
+import { PublicSurveyForm, type PortalSurveyQuestion } from "@/components/engagement/public-survey-form";
 import { SURVEY_DRAFT_RETENTION_DAYS } from "@/lib/engagement/survey";
 
 /**
@@ -120,6 +121,7 @@ type PortalProps = Parameters<typeof PublicEngagementPortal>[0];
 
 async function openSurveyTab(overrides: Partial<PortalProps> = {}, locale = EN) {
   const props: PortalProps = {
+    campaignTitle: { text: "Main Street" },
     mapFraming: UNFRAMED_MAP,
     shareToken: "share-token-123",
     acceptingSubmissions: true,
@@ -641,7 +643,7 @@ describe("a survey kept and sent as the resident gave it", () => {
       const receipt = await screen.findByRole("link", { name: "Save receipt" });
       expect(sent(send.mock.calls[0]).answers).toEqual([{ questionId: Q_WISH, answer: { text: "Trees" } }]);
       const answers = { [Q_WISH]: { text: "Trees" } };
-      expect(decodeURIComponent(receipt.getAttribute("href")!.split(",").slice(1).join(","))).toBe("Receipt\n\nWhat should we add?\nTrees");
+      expect(decodeURIComponent(receipt.getAttribute("href")!.split(",").slice(1).join(","))).toBe("Main Street\nReceipt session-1\n\nWhat should we add?\nTrees");
       await waitFor(() => expect(localCopy()).toMatchObject({ receiptId: "session-1", answers }));
       for (const tab of screen.getAllByRole("button", { pressed: false })) expect(tab).toBeEnabled();
     });
@@ -659,16 +661,14 @@ describe("a survey kept and sent as the resident gave it", () => {
   });
 
   it("keeps a receipt as it was sent after the survey changes", async () => {
-    const answers = { [Q_WISH]: { text: "Trees" }, "ffffffff-ffff-4fff-8fff-ffffffffffff": { text: "Asked no more" } };
+    const answers = { [Q_WISH]: { text: "Trees" }, [Q_MODE]: { option_id: OPT_BUS } };
     const saved = JSON.stringify({ version: 1, configurationVersionId: "version-a", answers, submittedBy: "", receiptId: "session-1" });
     window.localStorage.setItem(LOCAL_KEY, saved);
     await open([wish("What should we remove?")], "version-b");
     const receipt = await screen.findByRole("link", { name: "Save receipt" });
     const words = decodeURIComponent(receipt.getAttribute("href")!.split(",").slice(1).join(","));
-    expect(words).toContain("Trees");
-    expect(words).toContain("Asked no more");
-    expect(words).not.toContain("What should we remove?");
-    expect(words).not.toContain(Q_WISH);
+    // Its questions were never kept, so each goes by its reference and not by today's wording.
+    expect(words).toBe(`Main Street\nReceipt session-1\n\n${Q_WISH}\nTrees\n\n${Q_MODE}\n${OPT_BUS}`);
     expect(window.localStorage.getItem(LOCAL_KEY)).toBe(saved);
   });
 
@@ -798,7 +798,136 @@ describe("a survey kept and sent as the resident gave it", () => {
         vi.stubGlobal("fetch", send);
         await open(noBus());
         await expectHeld(send);
-        expect(screen.queryByText(/brought back the answers/)).toBeNull();
+        expect(screen.queryByText(/answers you saved on/)).toBeNull();
+      });
+
+      it("does not say answers are back when the only one lost its choice, and still shows it", async () => {
+        const view = await open([CONDITIONAL_SURVEY[0]], "version-a");
+        fireEvent.click(screen.getByRole("radio", { name: /Bus/ }));
+        await waitFor(() => expect(localCopy().answers).toHaveProperty(Q_MODE));
+        view.unmount();
+        await open([noBus()[0]], "version-b");
+        await screen.findByText(gone);
+        expect(screen.getByRole("status")).toHaveTextContent(EN.messages.messages["recovery.changed"]);
+        expect(screen.getByText(/How do you usually travel here\?\s+Bus/)).toBeInTheDocument();
+      });
+    });
+
+    describe("when a question they answered is gone", () => {
+      const list = () => screen.queryByRole("region", { name: "Not part of this survey anymore" });
+
+      it("keeps the answer to read and copy across reloads, never sends it, and drops it once sent", async () => {
+        const send = receive();
+        let view = await comeBackToB([CONDITIONAL_SURVEY[0]]);
+        for (const visit of ["first", "after a reload"]) {
+          await waitFor(() => expect(list(), visit).toHaveTextContent("What should we add?Trees"));
+          expect(screen.getAllByRole("status")[0]).toHaveTextContent(changed);
+          await waitFor(() => expect(localCopy().aside).toHaveLength(1));
+          view.unmount();
+          view = await open([CONDITIONAL_SURVEY[0]], "version-b");
+        }
+        const writeText = vi.fn(async (_text: string) => {});
+        vi.stubGlobal("navigator", Object.assign(Object.create(navigator), { clipboard: { writeText } }));
+        await waitFor(() => expect(list()).not.toBeNull());
+        press("Copy");
+        expect(await screen.findByText("Copied")).toBeInTheDocument();
+        expect(writeText).toHaveBeenCalledWith("What should we add?\nTrees");
+        press("Submit survey");
+        await screen.findByRole("link", { name: "Save receipt" });
+        expect(sent(send.mock.calls[0]).answers).toEqual([{ questionId: Q_MODE, answer: { option_id: OPT_BUS } }]);
+        expect(window.localStorage.getItem(LOCAL_KEY)).not.toContain("Trees");
+      });
+
+      it("selects the words when the page may not copy them", async () => {
+        await comeBackToB([CONDITIONAL_SURVEY[0]]);
+        await waitFor(() => expect(list()).not.toBeNull());
+        vi.stubGlobal("navigator", Object.assign(Object.create(navigator), { clipboard: undefined }));
+        press("Copy");
+        await waitFor(() => expect(screen.getByRole("list", { name: "Not part of this survey anymore" })).toHaveFocus());
+        expect(String(window.getSelection())).toContain("Trees");
+        expect(screen.queryByText("Copied")).toBeNull();
+      });
+
+      it("puts the answer back when the question returns", async () => {
+        const view = await comeBackToB([CONDITIONAL_SURVEY[0]]);
+        await waitFor(() => expect(localCopy().aside).toHaveLength(1));
+        view.unmount();
+        await open(undefined, "version-c");
+        await waitFor(() => expect(wishBox()).toHaveValue("Trees"));
+        expect(list()).toBeNull();
+        expect(screen.queryByRole("button", { name: "Keep this answer" })).toBeNull();
+      });
+
+      it("puts the answer back when the choice it depends on is made again, and lets it be cleared", async () => {
+        const BIKE = "99999999-9999-4999-8999-999999999999";
+        const followUp = CONDITIONAL_SURVEY[1].prompt;
+        // The bus choice was replaced, and the follow-up now belongs to the new one.
+        const replaced: SourceQuestion[] = [
+          { ...CONDITIONAL_SURVEY[0], options: [{ id: BIKE, label: "Bike", value: null }] },
+          { ...CONDITIONAL_SURVEY[1], config: { visible_when: { question_id: Q_MODE, operator: "equals", value: BIKE } } },
+        ];
+        let view = await open(CONDITIONAL_SURVEY, "version-a");
+        fireEvent.click(screen.getByRole("radio", { name: /Bus/ }));
+        fireEvent.change(wishBox(followUp), { target: { value: "More buses" } });
+        await waitFor(() => expect(localCopy().answers).toHaveProperty(Q_BUS_WHY));
+        view.unmount();
+        view = await open(replaced, "version-b");
+        await waitFor(() => expect(list()).toHaveTextContent(`${followUp}More buses`));
+        fireEvent.click(screen.getByRole("radio", { name: /Bike/ }));
+        expect(wishBox(followUp)).toHaveValue("More buses");
+        expect(list()).toBeNull();
+        fireEvent.change(wishBox(followUp), { target: { value: "" } });
+        await waitFor(() => expect(localCopy().answers).not.toHaveProperty(Q_BUS_WHY));
+        view.unmount();
+        await open(replaced, "version-b");
+        await waitFor(() => expect(screen.getByRole("radio", { name: /Bike/ })).toBeChecked());
+        expect(wishBox(followUp)).toHaveValue("");
+        expect(list()).toBeNull();
+      });
+
+      it("fetches the survey again when a save finds it changed, keeping the answer to copy", async () => {
+        vi.stubGlobal("fetch", vi.fn(async () => reply({ error: "This survey has changed; please reload and try again.", questionId: Q_WISH }, 409)));
+        const before = await questionsFor("en", [CONDITIONAL_SURVEY[0], wish()]);
+        const form = (surveyQuestions: PortalSurveyQuestion[], configurationVersionId: string) => (
+          <PublicSurveyForm shareToken="share-token-123" campaignTitle="Main Street" messages={EN.messages} questions={surveyQuestions} configurationVersionId={configurationVersionId} />
+        );
+        const view = render(form(before, "version-a"));
+        type("Trees");
+        await waitFor(() => expect(localCopy()?.answers).toHaveProperty(Q_WISH));
+        press("Save and finish later");
+        await waitFor(() => expect(refresh).toHaveBeenCalled());
+        view.rerender(form(await questionsFor("en", [CONDITIONAL_SURVEY[0]]), "version-b"));
+        await waitFor(() => expect(list()).toHaveTextContent("What should we add?Trees"));
+        expect(screen.queryByText(/please reload/)).toBeNull();
+      });
+
+      it("clears it with a new draft", async () => {
+        await comeBackToB([CONDITIONAL_SURVEY[0]]);
+        await waitFor(() => expect(list()).not.toBeNull());
+        press("Start a new draft");
+        await waitFor(() => expect(list()).toBeNull());
+        expect(window.localStorage.getItem(LOCAL_KEY) ?? "").not.toContain("Trees");
+      });
+
+      it("names the question behind an answer only the site kept, before sending anything", async () => {
+        window.localStorage.setItem(TOKEN_KEY, token);
+        let siteWorks = false;
+        const send = vi.fn(async (url: string, _init: RequestInit) => {
+          if (!url.endsWith("/resume")) return reply({ success: true, sessionId: "session-1" }, 201);
+          return siteWorks
+            ? reply({ answers: [{ questionId: Q_WISH, answer: { text: "Trees" } }], wording: [{ id: Q_WISH, questionType: "free_text", prompt: "What should we add?", config: {}, options: [] }] })
+            : reply({ error: "Later." }, 503);
+        });
+        vi.stubGlobal("fetch", send);
+        await open([CONDITIONAL_SURVEY[0]]);
+        await screen.findByText(EN.messages.messages["survey.draftCheckFailed"]);
+        fireEvent.click(screen.getByRole("radio", { name: /Bus/ }));
+        siteWorks = true;
+        press("Submit survey");
+        await waitFor(() => expect(list()).toHaveTextContent("What should we add?Trees"));
+        expect(send.mock.calls.filter(([url]) => url.endsWith("/submit"))).toEqual([]);
+        press("Submit survey");
+        await screen.findByRole("link", { name: "Save receipt" });
       });
     });
 

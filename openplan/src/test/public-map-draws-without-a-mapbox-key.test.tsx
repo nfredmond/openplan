@@ -270,7 +270,7 @@ describe("the map with no Mapbox key", () => {
     const quiet = vi.spyOn(console, "error").mockImplementation(() => undefined);
     failNextFakeMapConstruction("Failed to initialize WebGL");
     const { PublicSurveyForm } = await import("@/components/engagement/public-survey-form");
-    render(<PublicSurveyForm shareToken="share-token-12345" messages={EN_MESSAGES} questions={[{
+    render(<PublicSurveyForm campaignTitle="Main Street" shareToken="share-token-12345" messages={EN_MESSAGES} questions={[{
       id: "q-map", questionType: "map_point", prompt: "Where?", promptText: text("Where?"), helpText: null, helpTextText: null,
       required: false, config: { geometry_types: ["Point"] }, mapFramingNote: "This map opens on the whole country.", options: [],
     }]} />);
@@ -292,7 +292,7 @@ describe("the map with no Mapbox key", () => {
     }));
     const { PortalSubmissionForm } = await import("@/components/engagement/portal-submission-form");
     const { createPortalTranslator } = await import("@/lib/engagement/portal-i18n/translator");
-    render(<PortalSubmissionForm shareToken="share-token-12345" acceptingSubmissions categories={[]} demographicsEnabled={false}
+    render(<PortalSubmissionForm campaignTitle="Main Street" shareToken="share-token-12345" acceptingSubmissions categories={[]} demographicsEnabled={false}
       translator={createPortalTranslator(EN_MESSAGES)} place={{ source: "inline", mapFraming: resolvePortalMapFraming({}), contextLayers: null }} />);
     expect(screen.getByTestId("portal-map-framing")).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByTestId("portal-map-framing")).toBeNull());

@@ -41,6 +41,7 @@ export type SidebarCategory = PortalFormCategory;
  */
 export function PublicMapSidebar({
   shareToken,
+  campaignTitle,
   configurationVersionId,
   acceptingSubmissions,
   categories,
@@ -59,6 +60,7 @@ export function PublicMapSidebar({
   className,
 }: {
   shareToken: string;
+  campaignTitle: string;
   configurationVersionId?: string | null;
   acceptingSubmissions: boolean;
   categories: SidebarCategory[];
@@ -81,7 +83,7 @@ export function PublicMapSidebar({
 }) {
   return (
     <PortalSubmissionForm
-      shareToken={shareToken} configurationVersionId={configurationVersionId}
+      shareToken={shareToken} campaignTitle={campaignTitle} configurationVersionId={configurationVersionId}
       acceptingSubmissions={acceptingSubmissions}
       categories={categories}
       demographicsEnabled={demographicsEnabled}

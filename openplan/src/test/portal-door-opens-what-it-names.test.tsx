@@ -117,6 +117,7 @@ const TEAM_RESPONSE: NonNullable<PortalProps["closeLoopEntries"]>[number] = {
 
 function renderPortal(overrides: Partial<PortalProps> = {}) {
   const props: PortalProps = {
+    campaignTitle: { text: "Main Street" },
     mapFraming: resolvePortalMapFraming({}),
     shareToken: "share-token-12345",
     acceptingSubmissions: true,
