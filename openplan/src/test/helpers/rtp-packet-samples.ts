@@ -27,7 +27,7 @@ export function samplePackets(): RtpExportHtmlInput[] {
   const list = <T,>(length: number, make: (index: number) => T) => Array.from({ length }, (_, index) => make(index));
   const rate = (rating: () => number | undefined) => Object.fromEntries(RTP_PRIORITY_CRITERIA.map(({ key }) => [key, rating() ?? 0]));
 
-  return list(200, (index) => {
+  const plans = list(200, (index): RtpExportHtmlInput => {
     const calendar = any({ timeZone: "America/New_York", source: "workspace_setting" } as const, { timeZone: "UTC", source: "utc_fallback" } as const, null);
     const basisYear = any(2026, null);
     const inflation = any(0.03, null);
@@ -114,4 +114,28 @@ export function samplePackets(): RtpExportHtmlInput[] {
       },
     };
   });
+  return [...plans, pricedAfterSpending()];
+}
+
+/** A project in one period and revenue in the next, each priced in a later year than its money is spent. */
+function pricedAfterSpending(): RtpExportHtmlInput {
+  const horizonBands = [2027, 2036].map((year, n) => ({ id: `band-${n}`, label: `Period ${n}`, startYear: year, endYear: year + 8,
+    escalationTargetYear: year, costEstimateBasis: "itemized" as const, sortOrder: n }));
+  const financialLines = [{ id: "late-revenue", horizonBandId: "band-1", entryKind: "revenue" as const, sourceName: "Line", amount: 9e7, amountBasisYear: 2040 }];
+  const project = { id: "project", name: "Project", status: "active", delivery_phase: null, summary: null };
+  const link = { id: "link", project_id: project.id, portfolio_role: "constrained", priority_rationale: null, priority_scores: null,
+    horizon_band_id: "band-0", estimated_cost: 1000, cost_basis_year: 2030, projects: project, project };
+  return {
+    cycle: { id: "plan", workspace_id: "workspace", title: "Plan", status: "draft", geography_label: null, horizon_start_year: 2027, horizon_end_year: 2044,
+      adoption_target_date: null, public_review_open_at: null, public_review_close_at: null, summary: null, updated_at: AT },
+    chapters: [], linkedProjects: [link], campaigns: [], priorityCriteria: resolveRtpPriorityCriteria(null),
+    options: {
+      sectionKeys: [], horizonBands, financialLines,
+      fiscalConstraint: buildRtpFiscalConstraint({
+        cycleHorizonStartYear: 2027, cycleHorizonEndYear: 2044, cycleFinancialBasisYear: 2026, annualInflationRate: 0.03, bands: horizonBands, lines: financialLines,
+        projects: [{ linkId: link.id, projectId: project.id, projectName: project.name, portfolioRole: link.portfolio_role,
+          horizonBandId: link.horizon_band_id, estimatedCost: link.estimated_cost, costBasisYear: link.cost_basis_year }],
+      }),
+    },
+  };
 }
