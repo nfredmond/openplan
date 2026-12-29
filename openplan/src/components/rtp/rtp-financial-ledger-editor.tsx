@@ -224,7 +224,8 @@ function subtotalAmounts(lines: readonly RtpFinancialLedgerLine[]): AmountSubtot
  * nothing was left out of it.
  */
 function formatSubtotal(subtotal: AmountSubtotal, lineCount: number): string {
-  if (lineCount > 0 && subtotal.unreadableLineCount === lineCount) return "Not computed";
+  if (lineCount === 0) return "Not recorded";
+  if (subtotal.unreadableLineCount === lineCount) return "Not computed";
   return formatCurrency(subtotal.total);
 }
 

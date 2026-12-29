@@ -208,6 +208,12 @@ it("lets the period totals and Add a line wrap together in a narrow card", () =>
   expect(row).toHaveClass("flex-wrap", "[overflow-wrap:anywhere]");
 });
 
+it("shows an empty side of a period as missing and a zero line as zero", () => {
+  render(<RtpFinancialLedgerEditor rtpCycleId={ID} bands={BANDS} lines={[{ ...LINE, amount: "0" }]} canWrite />);
+  expect(screen.getByText("Revenue as entered").parentElement).toHaveTextContent("$0");
+  expect(screen.getByText("Costs as entered").parentElement).toHaveTextContent("Not recorded");
+});
+
 it("names the price year to use only when the plan has one", () => {
   const view = render(moneyLine);
   press("Add a line");
