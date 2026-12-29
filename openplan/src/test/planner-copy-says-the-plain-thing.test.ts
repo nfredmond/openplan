@@ -225,7 +225,7 @@ const BASELINE: Readonly<Record<string, number>> = {
   lane: 0,
   legible: 1,
   migration: 0,
-  mode: 9,
+  mode: 7,
   "moderation queue": 1,
   // 15 on 2026-12-28: the application screen says a Safety seed "requires staff review".
   operator: 15,
@@ -233,7 +233,7 @@ const BASELINE: Readonly<Record<string, number>> = {
   packet: 48,
   payload: 2,
   populate: 0,
-  posture: 7,
+  posture: 6,
   preset: 5,
   provenance: 6,
   readiness: 24,
@@ -250,7 +250,7 @@ const BASELINE: Readonly<Record<string, number>> = {
   spine: 2,
   "study area": 19,
   submission: 3,
-  surface: 3,
+  surface: 2,
   trace: 0,
   upstream: 0,
   // The cross-workspace package notice uses the real membership object three

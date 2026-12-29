@@ -262,7 +262,7 @@ describe("GET /api/analysis/context", () => {
       error: null,
     });
     expect((await ask()).project.studyArea).toMatchObject({ kind: "city", ref: "1234567", label: "Example City", geometry });
-    expect(projectSelectMock.mock.calls.some(([columns]) => String(columns).includes("place_geometry_geojson"))).toBe(true);
+    expect(projectSelectMock.mock.calls.some((call: unknown[]) => String(call[0]).includes("place_geometry_geojson"))).toBe(true);
   });
 
   it("does not hide an unexpected Operations failure as a missing schema", async () => {

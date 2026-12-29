@@ -317,7 +317,7 @@ export const CRASH_FILTER_DEFAULTS: CrashFilterSelection = {
  *    than ticking none.
  * 3. A facet in `CRASH_FILTER_DEFAULTS` opens with its values on, so a planner
  *    who switches the last one off has asked for none of them. Reading that as
- *    "all" put back the property-damage crashes the default leaves out.
+ *    no filter put back the property-damage records the default leaves out.
  */
 export function narrowedChoice(
   facet: CrashFacetDefinition,
