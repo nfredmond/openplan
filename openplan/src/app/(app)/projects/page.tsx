@@ -350,11 +350,13 @@ export default async function ProjectsPage({
   const reportArtifactsData = packetLoad.entries.flatMap((entry) => entry.latestArtifact
     ? [{ ...entry.latestArtifact, report_id: entry.reportId }] : []);
 
+  const missionsByProject = Map.groupBy(aerialMissions, (mission) => mission.project_id);
+  const packagesByProject = Map.groupBy(aerialPackages, (item) => item.project_id);
   const aerialPostureByProjectId = new Map<string, AerialProjectPosture>();
   for (const projectId of projectIds) {
-    const missions = aerialMissions.filter((m) => m.project_id === projectId);
-    if (missions.length === 0) continue;
-    const packages = aerialPackages.filter((p) => p.project_id === projectId);
+    const missions = missionsByProject.get(projectId);
+    if (!missions) continue;
+    const packages = packagesByProject.get(projectId) ?? [];
     aerialPostureByProjectId.set(projectId, buildAerialProjectPosture(missions, packages));
   }
 

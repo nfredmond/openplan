@@ -530,6 +530,25 @@ describe("ProjectsPage", () => {
     expect(screen.getByTestId("workspace-membership-required")).toBeInTheDocument();
     expect(projectsEqMock).not.toHaveBeenCalled();
   });
+  it("indexes each aerial row once across the portfolio", async () => {
+    const missionKey = vi.fn(() => "project-1");
+    const packageKey = vi.fn(() => "project-1");
+    aerialMissionsInMock.mockResolvedValue({ data: [
+      { id: "m", get project_id() { return missionKey(); }, status: "complete" },
+      { id: "m2", project_id: "project-2", status: "active" },
+    ], error: null });
+    aerialPackagesInMock.mockResolvedValue({ data: [
+      { mission_id: "m", get project_id() { return packageKey(); }, status: "ready", verification_readiness: "ready" },
+    ], error: null });
+    await renderPage();
+    expect(missionKey).toHaveBeenCalledTimes(1);
+    expect(packageKey).toHaveBeenCalledTimes(1);
+    expect(projectRow("Downtown Mobility Plan")).toHaveTextContent("1 mission");
+    expect(projectRow("Downtown Mobility Plan")).toHaveTextContent("Ready");
+    expect(projectRow("Uptown Access Study")).not.toHaveTextContent("Verification");
+    expect(projectRow("Eastside Funding Strategy")).not.toHaveTextContent("Aerial");
+  });
+
   it("counts the same projects as the queue even when current reports need sign-off or comparison review", async () => {
     packets.allCurrent = true;
     await renderPage();
