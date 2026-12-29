@@ -10,7 +10,7 @@ import { SurveyReviewQueue } from "@/components/engagement/survey-review-queue";
 
 const CALENDAR = { timeZone: "America/Chicago", source: "stored" } as unknown as React.ComponentProps<typeof SurveyReviewQueue>["calendar"];
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
-type Row = { id: string; status: string; created_at: string; updated_at: string; configuration_version_id: string | null };
+type Row = { id: string; status: string; created_at: string; updated_at: string; configuration_version_id: string | null; submitted_by?: string };
 const session = (n: number, status = "pending"): Row => ({
   id: uuid(n), status, created_at: `2026-10-${10 + n}T21:00:00+00:00`, updated_at: `2026-10-${10 + n}T21:00:00.123456+00:00`, configuration_version_id: uuid(900),
 });
@@ -75,6 +75,14 @@ describe("survey response review", () => {
     expect(text).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-/);
     expect(text).not.toMatch(/\d{4}-\d{2}-\d{2}T/);
     expect(text).not.toMatch(/[{}]/);
+  });
+
+  it("shows staff the name a resident gave, which the form says the project team receives", async () => {
+    rows = [{ ...session(1), submitted_by: "Pat" }, session(3)];
+    show();
+    await screen.findByRole("heading", { name: "Survey responses: 2 waiting for review" });
+    expect(cards()[0]).toHaveTextContent("Name given: Pat");
+    expect(cards()[1]).not.toHaveTextContent("Name given");
   });
 
   it("shows every response on request, and says when nothing waits", async () => {

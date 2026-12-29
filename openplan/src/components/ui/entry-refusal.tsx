@@ -29,7 +29,8 @@ function labelOf(box: Box): string {
  * Says what became of a save where the reader is looking. A refusal goes by the box it is about, or by the
  * button that was pressed, and takes focus. `say` puts good news by the button. Spread `pressed` on the
  * element that holds the forms. When there is no place left to say it, `refuse` answers false and `say`
- * calls `atTop`, so the caller can say it at the top.
+ * calls `atTop`, so the caller can say it at the top. Good news goes away when the next entry is started,
+ * or stopped by the browser, so "Saved." never sits beside something unsaved.
  */
 export function useEntryRefusal() {
   const last = useRef<{ pressed: HTMLElement; root: HTMLElement } | null>(null);
@@ -59,8 +60,11 @@ export function useEntryRefusal() {
       box?.removeAttribute("aria-describedby");
     };
   }, [shown]);
+  const nextEntry = () => setShown(now => (now?.atTop ? null : now));
   return {
     pressed: {
+      onInputCapture: nextEntry,
+      onInvalidCapture: nextEntry,
       onClickCapture(event: MouseEvent<HTMLElement>) {
         const button = (event.target as HTMLElement).closest("button");
         // A question asked in a dialog is not the save itself. Its clicks reach here through React, not the page.
