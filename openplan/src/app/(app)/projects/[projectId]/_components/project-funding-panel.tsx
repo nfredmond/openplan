@@ -43,7 +43,7 @@ import {
 import {
   fmtCurrency,
   fmtDateTime,
-  titleize,
+  recordCodeLabel,
   toneForInvoiceStatus,
 } from "./_helpers";
 import type {
@@ -621,8 +621,8 @@ export function ProjectFundingPanel({
                             {awardInvoices.map((invoice) => (
                               <div key={invoice.id} className="rounded-[0.5rem] border border-border/60 bg-muted/20 px-3 py-3">
                                 <div className="flex flex-wrap items-center gap-2">
-                                  <StatusBadge tone={toneForInvoiceStatus(invoice.status)}>{titleize(invoice.status)}</StatusBadge>
-                                  <StatusBadge tone="info">{titleize(invoice.billing_basis)}</StatusBadge>
+                                  <StatusBadge tone={toneForInvoiceStatus(invoice.status)}>{recordCodeLabel(invoice.status)}</StatusBadge>
+                                  <StatusBadge tone="info">{recordCodeLabel(invoice.billing_basis)}</StatusBadge>
                                   <StatusBadge tone="neutral">{fmtCurrency(invoice.net_amount)}</StatusBadge>
                                 </div>
                                 <div className="mt-2 flex flex-wrap items-start justify-between gap-3">

@@ -1158,7 +1158,7 @@ export default async function ProjectDetailPage({
     recentRuns,
     citedModelRuns,
     citedCountyRuns,
-    recentGateDecisions,
+    recentGateDecisions, gates: stageGateSummary?.gates,
   });
 
   // Null, not 0, when the read failed: a count is an assertion about the

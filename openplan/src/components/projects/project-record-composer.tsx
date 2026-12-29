@@ -233,7 +233,7 @@ export function ProjectRecordComposer({
       render: (flow) => (
         <>
           <GuidedFlowRow flow={flow} name="milestoneTitle" label="Name">
-            <Input {...flow.text("milestoneTitle")} placeholder="LAPM authorization checklist packet ready" />
+            <Input {...flow.text("milestoneTitle")} placeholder="Authorization to proceed received" />
           </GuidedFlowRow>
           <GuidedFlowRow flow={flow} name="milestoneSummary" label="Milestone description">
             <Textarea
@@ -414,7 +414,7 @@ export function ProjectRecordComposer({
               <Input {...flow.text("submittalAgency")} placeholder="Agency or office" />
             </GuidedFlowRow>
             <GuidedFlowRow flow={flow} name="submittalReferenceNumber" label="Agency reference number">
-              <Input {...flow.text("submittalReferenceNumber")} placeholder="INV-7 / EX-10-A" />
+              <Input {...flow.text("submittalReferenceNumber")} placeholder="INV-7" />
             </GuidedFlowRow>
           </div>
         </>
