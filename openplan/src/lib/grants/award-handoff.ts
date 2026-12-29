@@ -11,7 +11,6 @@ export function serializeHandoffApply(review: { reviewed: Record<string, unknown
 
 export const AWARD_HANDOFF_MIGRATION = "20261018000003_award_condition_handoff";
 export const HANDOFF_AWARD_SELECT = "id, workspace_id, project_id, funding_opportunity_id, title, awarded_amount, match_amount, currency_code, latest_handoff_revision_id, current_handoff_revision_id, has_source_backed_issuance, spending_status";
-export const HANDOFF_INVOICE_FIELDS = "award_handoff_revision_id, currency_code, handoff_applicable_revision_id";
 const text = z.string().trim().min(1).max(12000);
 const id = z.string().uuid();
 export const exactAmountSchema = z.union([z.number(), z.string()]).superRefine((value, ctx) => {

@@ -204,10 +204,6 @@ export function formatProgramStatusLabel(value: string | null | undefined): stri
   return PROGRAM_STATUS_OPTIONS.find((option) => option.value === value)?.label ?? titleize(value);
 }
 
-export function formatProgramLinkTypeLabel(value: string | null | undefined): string {
-  return PROGRAM_LINK_TYPE_OPTIONS.find((option) => option.value === value)?.label ?? titleize(value);
-}
-
 export function formatProgramFundingClassificationLabel(value: string | null | undefined): string {
   return (
     PROGRAM_FUNDING_CLASSIFICATION_OPTIONS.find((option) => option.value === value)?.label ?? titleize(value)

@@ -129,7 +129,3 @@ const PALETTE_IDS = new Set<string>(PALETTES.map((palette) => palette.id));
 export function normalizePalette(value: string | null | undefined): PaletteId {
   return value && PALETTE_IDS.has(value) ? (value as PaletteId) : DEFAULT_PALETTE;
 }
-
-export function paletteById(id: PaletteId): PaletteDefinition {
-  return PALETTES.find((palette) => palette.id === id) ?? PALETTES[0];
-}
