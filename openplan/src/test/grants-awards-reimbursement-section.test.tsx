@@ -22,6 +22,13 @@ vi.mock("@/components/invoicing/invoice-record-composer", () => ({
 
 afterEach(cleanup);
 
+it("keeps the calculation beside Uninvoiced behind a disclosure", () => {
+  render(<GrantsAwardsReimbursementSection {...props()} />);
+  const rules = screen.getByText("How this is calculated").closest("details");
+  expect(rules?.open).toBe(false);
+  expect(rules?.textContent).toContain("Released balances");
+});
+
 const project = { id: "project-1", name: "Pine Ridge synthetic reimbursement" };
 function award(overrides: Partial<FundingAwardRow> = {}): FundingAwardRow {
   return {
@@ -127,6 +134,13 @@ describe("Grants reimbursement closure presentation", () => {
     // Once over the whole section and once in the project's own row.
     expect(document.body.textContent?.match(/1 award left out of match/g)).toHaveLength(2);
     expect(card("Match tracked")).not.toHaveTextContent("left out of match");
+  });
+
+  it.each([[false], [true]])("says to check a closed award that passed its recorded obligation date, beside an obligated one: %s", (mixed) => {
+    const past = award({ obligation_due_at: "2026-11-01T17:00:00Z" });
+    render(<GrantsAwardsReimbursementSection {...props(stack([past, ...(mixed ? [award({ id: "met", spending_status: "active", closure_basis: null, closed_at: null, obligated_on: "2026-10-01" })] : [])]))} />);
+    expect(screen.getByText(/Check closed awards\. The closure record does not show when funds were obligated\./)).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent("Next obligation date not recorded");
   });
 
   it("does not print $0.00 when no award states its match", () => {

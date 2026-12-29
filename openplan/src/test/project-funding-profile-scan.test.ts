@@ -199,7 +199,7 @@ describe("project funding profile scan", () => {
     const scan = buildProjectFundingProfileScan({
       summary: buildProjectFundingStackSummary(
         { funding_need_amount: 500_000, local_match_need_amount: facts.local },
-        [{ awarded_amount: 500_000, match_amount: 100_000, risk_flag: "none", obligation_due_at: "2026-09-01T00:00:00.000Z", spending_status: facts.spending }],
+        [{ awarded_amount: 500_000, match_amount: 100_000, risk_flag: "none", obligation_due_at: "2026-09-01T00:00:00.000Z", spending_status: facts.spending, obligated_on: facts.spending === "fully_spent" ? "2026-04-01" : null }],
         [],
         [{ status: "paid", amount: facts.paid, retention_percent: 0, retention_amount: 0, due_date: null }]
       ),

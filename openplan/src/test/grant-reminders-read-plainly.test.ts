@@ -24,11 +24,12 @@ const row = (id: string, body: string, extra: Record<string, unknown> = {}) => (
 
 async function inbox(
   rows: Array<Record<string, unknown>>,
-  options: { roster?: WorkspaceRosterResult; grants?: Array<Record<string, unknown>>; errors?: Record<string, { message: string }>; limit?: number } = {}
+  options: { changes?: Array<Record<string, unknown>>; roster?: WorkspaceRosterResult; grants?: Array<Record<string, unknown>>; errors?: Record<string, { message: string }>; limit?: number } = {}
 ) {
   const db = new FakeWorkDb({
     tables: {
       work_notifications: rows,
+      funding_opportunity_deadline_changes: options.changes ?? [],
       workspaces: [{ id: WS, time_zone: "America/Chicago" }],
       funding_opportunities: options.grants ?? [{ id: "grant", created_at: "2026-12-24T20:00:00Z" }],
     },
@@ -41,6 +42,30 @@ async function inbox(
 }
 
 describe("a recorded grant deadline change", () => {
+  it("keeps only the latest change per field, even after that notice was read or the date changed back", async () => {
+    const at = "2027-01-05T20:00:00.000000Z";
+    const rows = ["old", "decision", "new"].map(id => row(id, notice("not recorded", at, "Actor unknown.", id === "decision" ? "Pursue-or-skip decision" : "Application closing")));
+    const changes = rows.map((r, i) => ({
+      id: r.deadline_change_id, opportunity_id: "grant", changed_at: `2026-12-2${i}T12:00:00Z`,
+      deadline_field: i === 1 ? "decision_due_at" : "closes_at",
+    }));
+    expect((await inbox(rows, { changes })).titles.sort()).toEqual(["decision", "new"]);
+    expect((await inbox(rows.slice(0, 2), { changes })).titles).toEqual(["decision"]);
+  });
+
+  it.each([["open", "skip"], ["open", "denied"], ["archived", "monitor"], ["awarded", "monitor"], ["open", "awarded"]])(
+    "retires notices for a %s grant marked %s", async (opportunity_status, decision_state) => {
+      const grants = [{ id: "grant", opportunity_status, decision_state }];
+      expect((await inbox([row("edit", notice("not recorded", "2027-01-05T20:00:00Z", "Actor unknown."))], { grants })).titles).toEqual([]);
+    }
+  );
+
+  it("keeps the notice if the deadline journal cannot be reached", async () => {
+    const errors = { get funding_opportunity_deadline_changes(): never { throw new Error("connection reset"); } };
+    const edit = row("edit", notice("not recorded", "2027-01-05T20:00:00Z", "Actor unknown."));
+    expect((await inbox([edit], { errors })).titles).toEqual(["edit"]);
+  });
+
   it("matches the wording the database writes", () => {
     const sql = blankComments(readMigration("20261018000001_grant_deadline_changes.sql"));
     for (const part of ["' deadline recorded in OpenPlan. Previous: '", "'. New: '", "'not recorded'", "'not recorded (cleared)'", "'Recorded actor: '", "'. This records an OpenPlan edit;"]) {

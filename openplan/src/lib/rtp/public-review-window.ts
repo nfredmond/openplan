@@ -45,7 +45,7 @@ export function publicReviewWindowState({
 
 /**
  * True when the public plan page says review is open and offers a place to
- * comment: a plan that is not adopted or archived, inside its review dates.
+ * comment: a plan in public review, inside its review dates.
  */
 export function publicPlanInvitesComments(input: {
   status: string | null | undefined;
@@ -53,5 +53,5 @@ export function publicPlanInvitesComments(input: {
   closeAt: string | null | undefined;
   now: Date;
 }): boolean {
-  return !isSettledPlanStatus(input.status) && publicReviewWindowState(input) === "open";
+  return input.status === "public_review" && publicReviewWindowState(input) === "open";
 }

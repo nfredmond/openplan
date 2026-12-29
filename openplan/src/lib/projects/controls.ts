@@ -37,7 +37,7 @@ export type ProjectMilestoneRecordLike = {
   phase_code?: string | null;
   milestone_type?: string | null;
   /** The award's current terms no longer hold it, or the funder rescinded the award: on record, never counted. */
-  withdrawn?: boolean | "rescinded";
+  withdrawn?: boolean | "rescinded" | "closed";
 };
 
 export type ProjectSubmittalRecordLike = {

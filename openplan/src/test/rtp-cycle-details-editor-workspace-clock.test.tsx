@@ -134,21 +134,49 @@ describe("an answer the plan details form cannot save", () => {
 });
 
 describe("the inflation rate in the plan details form", () => {
-  function openForm(rate: number | null) {
+  function openForm(rate: number | null, financialOnly = false) {
     const fetchMock = vi.fn(async (_url: string, _init: RequestInit) => ({ ok: true, json: async () => ({}) }));
     vi.stubGlobal("fetch", fetchMock);
     render(
       <RtpCycleDetailsEditor
         rtpCycleId="rtp-1" initialTitle="Plan" initialGeographyLabel={null} initialHorizonStartYear={null} initialHorizonEndYear={null}
-        initialFinancialBasisYear={null} initialAnnualInflationRate={rate} initialAdoptionTargetDate={null}
+        financialOnly={financialOnly} initialFinancialBasisYear={null} initialAnnualInflationRate={rate} initialAdoptionTargetDate={null}
         initialPublicReviewOpenAt={null} initialPublicReviewCloseAt={null} initialSummary={null} initialAnchorLatitude={null} initialAnchorLongitude={null} calendar={null}
       />
     );
-    fireEvent.click(screen.getByRole("button", { name: "Edit plan details" }));
+    fireEvent.click(screen.getByRole("button", { name: financialOnly ? "Edit base year and inflation" : "Edit plan details" }));
     return fetchMock;
   }
   const rateBox = () => screen.getByLabelText("Annual inflation rate (%)");
   const save = () => fireEvent.click(screen.getByRole("button", { name: "Save details" }));
+
+  it("saves only financial settings from the ledger", async () => {
+    const request = openForm(0.02, true);
+    expect(screen.queryByLabelText("Plan title")).toBeNull();
+    fireEvent.change(rateBox(), { target: { value: "2.125" } });
+    fireEvent.change(screen.getByLabelText("Base year for costs"), { target: { value: "2025" } });
+    save();
+    await waitFor(() => expect(request).toHaveBeenCalledOnce());
+    expect(JSON.parse(String(request.mock.calls[0][1].body))).toEqual({
+      financialBasisYear: 2025, annualInflationRate: 0.02125, replaces: { financialBasisYear: null, annualInflationRate: 0.02 },
+    });
+  });
+
+  it("marks and focuses its own year box while the Overview form is open too", () => {
+    const request = openForm(0.02);
+    openForm(0.02, true);
+    const inputs = screen.getAllByLabelText("Base year for costs");
+    expect(inputs).toHaveLength(2);
+    const [overview, financial] = inputs;
+    expect(new Set([...document.querySelectorAll("[id]")].map((element) => element.id)).size).toBe(document.querySelectorAll("[id]").length);
+    fireEvent.change(financial, { target: { value: "1500" } });
+    fireEvent.click(screen.getAllByRole("button", { name: "Save details" })[1]);
+    expect(financial).toHaveFocus();
+    expect(financial).toBeInvalid();
+    expect(financial).toHaveAccessibleDescription("Enter a year between 1900 and 2200.");
+    expect(overview).not.toBeInvalid();
+    expect(request).not.toHaveBeenCalled();
+  });
 
   it("suggests no rate, and saves a typed percent as the fraction the plan stores", async () => {
     const fetchMock = openForm(null);

@@ -208,6 +208,35 @@ it("lets the period totals and Add a line wrap together in a narrow card", () =>
   expect(row).toHaveClass("flex-wrap", "[overflow-wrap:anywhere]");
 });
 
+it("shows an empty side of a period as missing and a zero line as zero", () => {
+  render(<RtpFinancialLedgerEditor rtpCycleId={ID} bands={BANDS} lines={[{ ...LINE, amount: "0" }]} canWrite />);
+  expect(screen.getByText("Revenue as entered").parentElement).toHaveTextContent("$0");
+  expect(screen.getByText("Costs as entered").parentElement).toHaveTextContent("Not recorded");
+});
+
+it("names the price year to use only when the plan has one", () => {
+  const view = render(moneyLine);
+  press("Add a line");
+  const year = () => screen.getByLabelText(/^Base year of this amount/);
+  expect(year()).not.toHaveAttribute("placeholder", "Leave blank to use the plan's base year");
+  view.rerender(<RtpFinancialLedgerEditor rtpCycleId={ID} bands={BANDS} lines={[LINE]} canWrite planBasisYear={2025} />);
+  expect(year().getAttribute("placeholder")).toContain("2025");
+});
+
+it("marks the base year and keeps the line on an invalid year", () => {
+  render(moneyLine);
+  press("Add a line");
+  type("Source or cost name", "Local tax");
+  type("Amount (US dollars)", "12.34");
+  const year = screen.getByLabelText(/^Base year of this amount/);
+  fireEvent.change(year, { target: { value: "1200" } });
+  press("Add line");
+  expect(year).toHaveFocus();
+  expect(year).toHaveAttribute("aria-invalid", "true");
+  expect(year).toHaveAccessibleDescription(/1900.*2200/);
+  expect(screen.getByDisplayValue("Local tax")).toBeInTheDocument();
+});
+
 it("marks a bad amount beside the field and returns focus on add and edit", () => {
   for (const adding of [true, false]) {
     const view = render(moneyLine);

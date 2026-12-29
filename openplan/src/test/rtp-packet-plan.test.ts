@@ -213,6 +213,27 @@ describe("the packet and the rendered facts agree", () => {
     await compareHtml(true);
   });
 
+  it("counts only sorted public comments on the packet page and in the file", async () => {
+    Object.assign(db.rtp_cycles[0], { status: "public_review", public_review_open_at: EARLIER, public_review_close_at: LATER });
+    const entry = { campaign_id: "campaign-1", category_id: "access", status: "approved", updated_at: EARLIER };
+    db.engagement_items = [
+      { ...entry, id: "note", source_type: "internal", body: "Staff only" },
+      { ...entry, id: "private", source_type: "public", metadata_json: { private_note: true }, body: "Do not print" },
+    ];
+    const review = async () => (await loadReportPacketFreshness(createFakeSupabase(db).client, { workspaceId: FRESH_WS, reportIds: [REPORT] })).entries[0].livePlan;
+    await makePacket(["engagement_posture", "comment_response"]);
+    expect((await review())?.publicReview?.label).toBe("Public review active");
+    expect(html).toContain("0 approved and sorted by topic");
+    expect(html).toContain("Staff or private notes excluded: 2");
+    db.engagement_items.push({ ...entry, id: "letter", source_type: "email", body: "Fix the crossing" });
+    await makePacket(["engagement_posture", "comment_response"]);
+    expect(html).toContain("1 approved and sorted by topic");
+    expect(html).toContain("Fix the crossing");
+    expect(html).not.toMatch(/Staff only|Do not print/);
+    expect((await review())?.comments).toMatchObject({ approved: 1, ready: 1, held: 2 });
+    await compareHtml(false);
+  });
+
   it("compares published responses and the public text", async () => {
     db.engagement_items = [
       { id: "a", campaign_id: "campaign-1", status: "approved", source_type: "public", updated_at: EARLIER, body: "Crossing" },
@@ -575,6 +596,11 @@ describe("a packet made before plan records were kept", () => {
     expect(await funding()).toContain("Reimbursement status: Reimbursement paid to Review reimbursement exceptions.");
     source.rtpFundingSnapshot = { ...saved, reimbursementLabel: "Review reimbursement exceptions", reimbursementReason: "Another printed reason." };
     expect(await funding()).toContain("The reason for the reimbursement status changed.");
+    // Two saved labels that read the same today: one status, another reason.
+    Object.assign(db.funding_awards[0], { spending_status: "fully_spent" });
+    Object.assign(db.billing_invoice_records[0], { retention_percent: 0, retention_amount: 0, net_amount: 100 });
+    source.rtpFundingSnapshot = { ...saved, reimbursementLabel: "Reimbursement comparability requires award-version review" };
+    expect(await funding()).toBe("The reason for the reimbursement status changed.");
   });
 
   it("does not call reimbursement changed when only the rule for its status changed", async () => {

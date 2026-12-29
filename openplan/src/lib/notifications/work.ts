@@ -784,7 +784,7 @@ function awardObligationReminder(row: Record<string, unknown>, now: Date, timeZo
   const dueDay = calendarDayOf(asString(row.obligation_due_at), timeZone);
   if (!dueDay) return null;
   const standing = awardObligationStanding(row, now);
-  if (standing.state === "closed_before_deadline") return null;
+  if (!standing) return null;
   const review = standing.state === "review" ? standing.sentence : null;
   // A closed award past its date is a past-due record listed for review,
   // not counted with the overdue deadlines (see `digestBody`).

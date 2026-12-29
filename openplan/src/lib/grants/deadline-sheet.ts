@@ -1,12 +1,12 @@
 import { csvCellForValue, escapeCsvField } from "@/lib/export/csv";
 import { parseExactDecimal, sumMoney, type ExactMoneyAmount } from "@/lib/money/optional-amount";
+import { listedAwardObligation } from "@/lib/projects/award-obligation";
 import { awardSpendByDue } from "@/lib/my-work/sources";
 import {
   formatFundingAwardRiskFlagLabel,
   formatFundingAwardSpendingStatusLabel,
   FUNDING_AWARD_CLOSED_SPENDING_STATUS,
   fundingAwardMatchZeroOrBlankText,
-  fundingAwardObligationStanding,
   isFundingAwardMatchZeroOrBlank,
 } from "@/lib/programs/catalog";
 import { calendarDayOf, monthsAfter, todayIn, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
@@ -174,8 +174,8 @@ function placeAward(award: DeadlineSheetAward, now: Date, calendar: WorkspaceCal
   let obligate: DeadlineSheetRow | null = null;
   const obligateBy = calendarDayOf(award.obligationDueAt, timeZone);
   if (!award.obligatedOn && obligateBy) {
-    const standing = fundingAwardObligationStanding(award, now);
-    if (standing.state !== "closed_before_deadline") {
+    const standing = listedAwardObligation(award, now);
+    if (standing) {
       obligate = { award, day: obligateBy, overdue: standing.pastDue, needsReview: standing.state === "review" };
     }
   }
