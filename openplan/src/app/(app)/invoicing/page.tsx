@@ -9,7 +9,7 @@ import { canAccessWorkspaceAction, isReadOnlyWorkspaceRole, workspaceRoleLabel }
 import { getRenderUser } from "@/lib/workspaces/render";
 import {
   CURRENT_WORKSPACE_MEMBERSHIP_SELECT,
-  loadCurrentWorkspaceMembership,
+  selectActiveWorkspace,
   resolveWorkspaceMembershipSelection,
   type WorkspaceMembershipRow,
   unwrapWorkspaceRecord,
@@ -96,12 +96,12 @@ export default async function InvoicingPage({
   // "Choose a workspace" screen even though the header already named their
   // current workspace; the register now opens on that one and names it.
   // An explicit ?workspaceId still wins, and an invalid one still stops.
-  const membershipCount = (membershipsResult.data ?? []).length;
+  const memberships = (membershipsResult.data ?? []) as WorkspaceMembershipRow[];
   const currentWorkspaceId =
-    requestedWorkspaceId || membershipCount < 2
+    requestedWorkspaceId || memberships.length < 2
       ? null
-      : (await loadCurrentWorkspaceMembership(supabase, user.id)).membership?.workspace_id ?? null;
-  const selection = resolveWorkspaceMembershipSelection(membershipsResult.data as WorkspaceMembershipRow[] | null, {
+      : (await selectActiveWorkspace(memberships)).membership?.workspace_id ?? null;
+  const selection = resolveWorkspaceMembershipSelection(memberships, {
     requestedWorkspaceId: requestedWorkspaceId ?? currentWorkspaceId,
     requireExplicitSelectionForMultiWorkspace: true,
   });
