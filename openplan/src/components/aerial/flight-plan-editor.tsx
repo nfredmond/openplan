@@ -2,8 +2,8 @@
 
 import { formatMilesFirst } from "@/lib/text/lengths";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import mapboxgl from "mapbox-gl";
-import { MapUnavailableNotice } from "@/components/ui/map-unavailable-notice";
+import type mapboxgl from "mapbox-gl";
+import { MapRetryButton, MapUnavailableNotice } from "@/components/ui/map-unavailable-notice";
 import { keepMapSizedToContainer } from "@/lib/mapbox/keep-map-sized";
 import "mapbox-gl/dist/mapbox-gl.css";
 import "maplibre-gl/dist/maplibre-gl.css";
@@ -337,7 +337,7 @@ export function FlightPlanEditor({
     if (!hasAoi || !container || mapRef.current || MAP_ENGINE.kind === "none") return;
     const ring = (aoiGeojson as AoiPolygon).coordinates[0];
     const bounds = ringBounds(ring);
-    return startMap(MAP_ENGINE, mapboxgl, (gl) => {
+    return startMap(MAP_ENGINE, (gl) => {
       const map = new gl.Map({
         container,
         style: styleForEngine(MAP_ENGINE, "mapbox://styles/mapbox/dark-v11") as string,
@@ -412,7 +412,7 @@ export function FlightPlanEditor({
         mapRef.current = null;
       };
     }, () => setMapCannotStart(true));
-  }, [hasAoi, aoiGeojson, editingArea, created]);
+  }, [hasAoi, aoiGeojson, editingArea, created, mapCannotStart]);
 
   // The load handler above may run before the first grid exists; keep the
   // latest lines in a ref so either side (map ready / lines changed) can draw.
@@ -961,7 +961,9 @@ export function FlightPlanEditor({
           cause={mapCannotStart ? "cannot_start" : "not_set_up"}
           unusableToken={MAP_ENGINE.kind === "none" && MAP_ENGINE.unusableToken}
           stillWorks={repeat ? "Check the boundary on the mission map before flying." : "Generation, statistics, saving and exports still work."}
-        />
+        >
+          {mapCannotStart ? <MapRetryButton onRetry={() => setMapCannotStart(false)} /> : null}
+        </MapUnavailableNotice>
       )}
 
       {stats ? (

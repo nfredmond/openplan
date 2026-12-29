@@ -29,7 +29,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import mapboxgl from "mapbox-gl";
+import type mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { Map as MapIcon } from "lucide-react";
@@ -38,7 +38,7 @@ import { keepMapSizedToContainer } from "@/lib/mapbox/keep-map-sized";
 import { deploymentMapEngine, startMap, styleForEngine } from "@/lib/maps/map-engine";
 import { extractArtifactGeoref } from "@/lib/aerial/artifact-custody";
 import { isAoiPolygonGeoJson } from "@/lib/aerial/aoi-polygon";
-import { MapUnavailableNotice } from "@/components/ui/map-unavailable-notice";
+import { MapRetryButton, MapUnavailableNotice } from "@/components/ui/map-unavailable-notice";
 import { OperatorDetail } from "@/components/ui/read-failure-notice";
 import { useAerialOrthoLayers } from "@/components/cartographic/aerial-ortho-layer-context";
 
@@ -279,7 +279,7 @@ export function AerialMissionMap({
     const style = styleForEngine(MAP_ENGINE, MAPBOX_SATELLITE_STYLE);
     if (!style) return;
 
-    return startMap(MAP_ENGINE, mapboxgl, (gl) => {
+    return startMap(MAP_ENGINE, (gl) => {
       const map = new gl.Map({
         container,
         style,
@@ -386,9 +386,9 @@ export function AerialMissionMap({
         styleLoadedRef.current = false;
       };
     }, () => setMapStartupFailed(true));
-    // Rebuild only when whether-there-is-anything-to-draw flips; new photo data
+    // Rebuild on retry or a change in whether anything can be drawn. New photo data
     // rides in through the source-update effect below without a teardown.
-  }, [hasSomethingToDraw]);
+  }, [hasSomethingToDraw, mapStartupFailed]);
 
   // Carry later-arriving photo points into the live map. Before `load` there is
   // no source, and the load handler draws from the ref instead.
@@ -482,6 +482,7 @@ export function AerialMissionMap({
             The map needs WebGL. The mission&apos;s imagery is still available from the imagery panel
             and the processing jobs list.
           </p>
+          <MapRetryButton onRetry={() => setMapStartupFailed(false)} />
         </div>
       ) : (
         <div

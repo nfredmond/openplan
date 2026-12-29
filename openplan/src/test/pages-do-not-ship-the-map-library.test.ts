@@ -20,8 +20,6 @@ import { resolveImport, SRC, staticImports } from "./helpers/static-imports";
 
 /** Pages whose first screen is a map. Take one off when its map stops importing the library. */
 const MAP_FIRST_PAGES = [
-  "app/(app)/aerial/missions/[missionId]/edit/page.tsx",
-  "app/(app)/aerial/missions/[missionId]/page.tsx",
   "app/(app)/explore/page.tsx",
   "app/(app)/safety/page.tsx",
 ];

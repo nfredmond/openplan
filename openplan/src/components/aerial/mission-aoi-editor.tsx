@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import mapboxgl from "mapbox-gl";
+import type mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
 import "maplibre-gl/dist/maplibre-gl.css";
-import { MapUnavailableNotice } from "@/components/ui/map-unavailable-notice";
+import { MapRetryButton, MapUnavailableNotice } from "@/components/ui/map-unavailable-notice";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { StateBlock } from "@/components/ui/state-block";
@@ -221,7 +221,7 @@ export function MissionAoiEditor({
     // bbox); a mission without one opens neutral rather than on a guess.
     const center = initialPolygon ? polygonCenter(initialPolygon.coordinates[0] ?? []) : null;
 
-    return startMap(MAP_ENGINE, mapboxgl, (gl) => {
+    return startMap(MAP_ENGINE, (gl) => {
       const map = new gl.Map({
         container,
         style: styleForEngine(MAP_ENGINE, "mapbox://styles/mapbox/dark-v11") as string,
@@ -313,7 +313,7 @@ export function MissionAoiEditor({
     }, () => setCannotStart(true));
     // Handlers read state via refs, so a single registration is safe.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [cannotStart]);
 
   // Waits for the style rather than bailing: a vertex added while tiles still
   // streamed used to stay off the preview until the next change. Before `load`
@@ -438,7 +438,9 @@ export function MissionAoiEditor({
         title="Mission area editor unavailable"
         cause={cannotStart ? "cannot_start" : "not_set_up"}
         unusableToken={MAP_ENGINE.kind === "none" && MAP_ENGINE.unusableToken}
-      />
+      >
+        {cannotStart ? <MapRetryButton onRetry={() => setCannotStart(false)} /> : null}
+      </MapUnavailableNotice>
     );
   }
 

@@ -227,11 +227,20 @@ describe("aerial mission map", () => {
     expect(map.layer("aerial-mission-ortho-preview-layer")?.spec.layout).toEqual({ visibility: "none" });
   });
 
+  it("can retry the map without fetching the imagery again", async () => {
+    stubImagery();
+    failNextFakeMapConstruction("WebGL");
+    await renderMission();
+    fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
+    loadMap(await waitForMap());
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
   it("keeps the Mapbox satellite style when a key is set", async () => {
     useMapboxKey();
     stubImagery();
     await renderMission();
-    expectMapbox(lastFakeMap(), "mapbox://styles/mapbox/satellite-streets-v12");
+    expectMapbox(await waitForMap(), "mapbox://styles/mapbox/satellite-streets-v12");
     expect(screen.queryByTestId("aerial-mission-map-no-satellite")).toBeNull();
   });
 
@@ -279,13 +288,17 @@ describe("mission area editor", () => {
   it("keeps the Mapbox style when a key is set", async () => {
     useMapboxKey();
     await renderEditor();
-    expectMapbox(lastFakeMap(), MAPBOX_DARK);
+    expectMapbox(await waitForMap(), MAPBOX_DARK);
   });
 
   it("says the browser could not start it when MapLibre fails", async () => {
     failNextFakeMapConstruction("Failed to initialize WebGL");
     await renderEditor();
     expect(await screen.findByText("This browser could not start the map.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    const map = await waitForMap();
+    loadMap(map);
+    expect(map.sourceIds()).toContain("aoi-preview");
   });
 });
 
@@ -314,7 +327,16 @@ describe("flight plan editor", () => {
   it("keeps the Mapbox style when a key is set", async () => {
     useMapboxKey();
     await renderEditor();
-    expectMapbox(lastFakeMap(), MAPBOX_DARK);
+    expectMapbox(await waitForMap(), MAPBOX_DARK);
+  });
+
+  it("retries just the preview after a startup failure", async () => {
+    failNextFakeMapConstruction("WebGL");
+    await renderEditor();
+    fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
+    const map = await waitForMap();
+    loadMap(map);
+    expect(map.sourceIds()).toContain("flight-plan-aoi");
   });
 
   it("says generation still works when there is no map", async () => {

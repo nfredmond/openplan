@@ -123,6 +123,7 @@ describe("the mission area editor", () => {
   it("draws a saved area when the map loads, not only after an edit", async () => {
     const { MissionAoiEditor } = await import("@/components/aerial/mission-aoi-editor");
     render(<MissionAoiEditor missionId="mission-1" initialPolygon={SQUARE} />);
+    await mapLibraryLoaded();
     const map = lastFakeMap();
     // The order a real map uses: the style settles (`styledata`) before the
     // first full render (`load`), so a paint waiting on the style runs while
@@ -139,6 +140,7 @@ describe("the mission area editor", () => {
   it("draws a corner added while tiles stream", async () => {
     const { MissionAoiEditor } = await import("@/components/aerial/mission-aoi-editor");
     render(<MissionAoiEditor missionId="mission-1" initialPolygon={null} />);
+    await mapLibraryLoaded();
     const map = lastFakeMap();
     act(() => {
       map.loadStyle();
