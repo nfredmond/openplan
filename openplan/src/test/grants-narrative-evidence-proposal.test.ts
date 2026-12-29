@@ -80,6 +80,12 @@ describe("buildOpportunityFactList — proposal pursuits", () => {
     expect(facts(null)).toContain("Corridor study has no funding need set, so its remaining gap is not known");
     expect(facts(null).some((claim) => claim.includes("remaining gap after"))).toBe(false);
     expect(facts(300000)).toContain("Corridor study remaining gap after committed + pursued dollars: $300,000");
+
+    const unpriced = claims(buildOpportunityFactList(bundle({
+      fundingSummary: buildProjectFundingStackSummary({ funding_need_amount: 300000 }, [], [{ decision_state: "pursue", expected_award_amount: null }]),
+    })));
+    expect(unpriced).toContain("Corridor study pursued (likely) opportunity dollars: not recorded (no amount on 1 pursued call) across 1 pursued opportunity");
+    expect(unpriced).toContain("Corridor study remaining gap after committed + pursued dollars: at most $300,000 (no amount on 1 pursued call)");
   });
 
   it("includes the solicitation anchors for a proposal", () => {

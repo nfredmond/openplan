@@ -11,7 +11,7 @@ import { RecordHubHeader } from "@/components/ui/record-hub-header";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { WorkspaceTimeZoneNote } from "@/components/workspaces/workspace-time-zone-note";
 import { EmptyState } from "@/components/ui/state-block";
-import { portfolioNeedNotSetCount, type PortfolioFundingSnapshot } from "@/lib/projects/funding";
+import { noAmountNote, portfolioNeedNotSetCount, type PortfolioFundingSnapshot } from "@/lib/projects/funding";
 import {
   buildRtpReleaseReviewSummary,
   formatRtpCycleStatusLabel,
@@ -65,6 +65,10 @@ function compareFunding(saved: PortfolioFundingSnapshot | null, live: PortfolioF
   const money = (value: number | null | undefined) =>
     typeof value === "number" && Number.isFinite(value) ? formatMoney(value, { precision: "auto" }) : null;
   // Awards with managed terms carry their ceiling here and no assessed dollars above.
+  const gap = (snapshot: PortfolioFundingSnapshot) => {
+    const amount = money(snapshot.unfundedAfterLikelyAmount);
+    return amount && snapshot.gapAtMost ? `at most ${amount}` : amount;
+  };
   const recorded = (snapshot: PortfolioFundingSnapshot, field: "ceiling" | "match") =>
     snapshot.comparableFunding ? comparableFundingText(snapshot.comparableFunding, field) : "none";
   const fields = [
@@ -72,7 +76,7 @@ function compareFunding(saved: PortfolioFundingSnapshot | null, live: PortfolioF
     ["Funded projects", saved.fundedProjectCount, live.fundedProjectCount],
     ["Likely covered", saved.likelyCoveredProjectCount, live.likelyCoveredProjectCount],
     ["Reimbursement", saved.reimbursementLabel, live.reimbursementLabel],
-    ["Uncovered", money(saved.unfundedAfterLikelyAmount), money(live.unfundedAfterLikelyAmount)],
+    ["Uncovered", gap(saved), gap(live)],
     ["Outstanding reimbursement", money(saved.outstandingReimbursementAmount), money(live.outstandingReimbursementAmount)],
     ["Recorded award ceilings", recorded(saved, "ceiling"), recorded(live, "ceiling")],
     ["Recorded match", recorded(saved, "match"), recorded(live, "match")],
@@ -86,7 +90,7 @@ function compareFunding(saved: PortfolioFundingSnapshot | null, live: PortfolioF
     return { label, status: "unchanged" as const, detail: `Still ${live.label}. ${live.reimbursementLabel}.` };
   }
   const describe = (snapshot: PortfolioFundingSnapshot) =>
-    `${snapshot.label} with ${snapshot.gapProjectCount} gap project${snapshot.gapProjectCount === 1 ? "" : "s"}`;
+    `${snapshot.label} with ${snapshot.gapAtMost ? "at most " : ""}${snapshot.gapProjectCount} gap project${snapshot.gapProjectCount === 1 ? "" : "s"}`;
   return {
     label, status: countsChanged ? "count_changed" as const : "updated" as const,
     detail: describe(saved) === describe(live)
@@ -673,7 +677,10 @@ export function RtpReportDetail({
               </div>
               <div className="module-metric-card">
                 <p className="module-metric-label">Funding gap after likely</p>
-                <p className="module-metric-value text-sm">{formatCurrency(generationContext.fundingSnapshot?.unfundedAfterLikelyAmount)}</p>
+                <p className="module-metric-value text-sm">{generationContext.fundingSnapshot?.gapAtMost ? "At most " : ""}{formatCurrency(generationContext.fundingSnapshot?.unfundedAfterLikelyAmount)}</p>
+                {generationContext.fundingSnapshot?.gapAtMost ? (
+                  <p className="mt-1 text-xs text-muted-foreground">{noAmountNote(generationContext.fundingSnapshot.pursuedWithoutAmountCount ?? 0)}.</p>
+                ) : null}
                 {generationContext.fundingSnapshot && portfolioNeedNotSetCount(generationContext.fundingSnapshot) > 0 ? (
                   <p className="mt-1 text-xs text-muted-foreground">
                     Not counting {portfolioNeedNotSetCount(generationContext.fundingSnapshot)} with no funding need set

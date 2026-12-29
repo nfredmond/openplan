@@ -1,3 +1,4 @@
+import type { User } from "@supabase/supabase-js";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
@@ -73,12 +74,16 @@ async function readHomeMapView(supabase: Awaited<ReturnType<typeof createClient>
   return deriveHomeMapView(parseWorkspaceHomeGeography(data));
 }
 
-export async function CartographicShell({ children }: { children: React.ReactNode }) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
+export async function CartographicShell({
+  children,
+  supabase,
+  user,
+}: {
+  children: React.ReactNode;
+  /** The layout's client and the user it already checked. */
+  supabase: Awaited<ReturnType<typeof createClient>>;
+  user: User | null;
+}) {
   const { membership, workspace, options: workspaceOptions } = user
     ? await loadWorkspaceContext(supabase, user.id)
     : { membership: undefined, workspace: null, options: [] };

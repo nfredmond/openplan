@@ -4,7 +4,7 @@ import { createApiAuditLogger } from "@/lib/observability/audit";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 import { requireNetworkPackageWriteAccess } from "@/lib/network-packages/access";
 import { isUuid } from "@/lib/uuid";
-import { linkedRecordRefusal } from "@/lib/http/write-outcome";
+import { linkedRecordRefusal, saveFailedResponse } from "@/lib/http/write-outcome";
 
 // GET /api/network-packages/[packageId]/versions/[versionId]/connectors
 export async function GET(
@@ -16,6 +16,11 @@ export async function GET(
   if (!isUuid(packageId)) return NextResponse.json({ error: "Network package not found" }, { status: 404 });
   if (!isUuid(versionId)) return NextResponse.json({ error: "Network package version not found" }, { status: 404 });
   const supabase = await createClient();
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const { data, error } = await supabase
     .from("network_connectors")
@@ -29,7 +34,7 @@ export async function GET(
       message: error.message,
       code: error.code ?? null,
     });
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ error: "Failed to load connectors" }, { status: 500 });
   }
   return NextResponse.json(data ?? []);
 }
@@ -96,7 +101,7 @@ export async function POST(
       message: error.message,
       code: error.code ?? null,
     });
-    return linkedRecordRefusal(error) ?? NextResponse.json({ error: error.message }, { status: 500 });
+    return linkedRecordRefusal(error) ?? saveFailedResponse(error, "Failed to create the connector");
   }
   return NextResponse.json(data, { status: 201 });
 }

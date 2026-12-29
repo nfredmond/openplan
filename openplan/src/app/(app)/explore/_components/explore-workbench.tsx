@@ -8,8 +8,7 @@ import { SetupPendingNotice } from "@/components/ui/setup-pending-notice";
 import { MapUnavailableNotice } from "@/components/ui/map-unavailable-notice";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { withPresentedHeadlineScores } from "@/lib/analysis/score-presentation";
-import { presentRunSummary } from "@/lib/analysis/run-summary-presentation";
+import { presentRunResult } from "@/lib/analysis/run-summary-presentation";
 import { PageRunsToTheEdge } from "@/components/cartographic/page-runs-to-the-edge";
 import { Input } from "@/components/ui/input";
 import {
@@ -44,6 +43,8 @@ import { ExploreLayerVisibilityControls } from "./explore-layer-visibility-contr
 import { ExploreWorkspaceLayersPanel } from "./explore-workspace-layers-panel";
 import { exploreWorkspaceGisAnchorLayerId } from "./explore-workspace-gis-anchor";
 import { useExploreWorkspaceGisHover } from "./explore-workspace-gis-hover";
+import { MapViewFiles } from "@/components/cartographic/map-view-files";
+import { mapViewCamera } from "@/lib/cartographic/map-view";
 import { useWorkspaceGisMapBinding } from "@/components/cartographic/use-workspace-gis-map-binding";
 import { useAerialOrthoMapBinding } from "@/components/cartographic/use-aerial-ortho-map-binding";
 import { ExploreResultsBoard } from "./explore-results-board";
@@ -425,15 +426,7 @@ export function ExploreWorkbench({
       const payload = (await response.json()) as AnalysisResult;
       setAnalysisResult({
         ...payload,
-        metrics: withPresentedHeadlineScores(
-          payload.metrics as AnalysisResult["metrics"] & Record<string, unknown>,
-        ) as AnalysisResult["metrics"],
-        summary: presentRunSummary(payload.summary, payload.metrics as Record<string, unknown>).text,
-        aiInterpretation:
-          payload.aiInterpretation &&
-          !presentRunSummary(payload.aiInterpretation, payload.metrics as Record<string, unknown>).withheld
-            ? payload.aiInterpretation
-            : undefined,
+        ...presentRunResult(payload),
         projectId: projectForRun || null,
         title: buildRunTitle(queryForRun),
         createdAt: new Date().toISOString(),
@@ -1071,6 +1064,9 @@ export function ExploreWorkbench({
               that one set is OpenPlan's records and the other is their own
               uploads is an implementation detail of where the rows live.
             */}
+            {mapReady && workspaceId && (
+              <MapViewFiles key={workspaceId} workspaceId={workspaceId} module="explore" camera={mapViewCamera(mapRef)} />
+            )}
             <ExploreWorkspaceLayersPanel onEmphasize={setEmphasisLayerId} />
 
             <ExploreHoverInspector

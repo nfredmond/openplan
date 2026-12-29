@@ -2,7 +2,7 @@ import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/wo
 import type { createClient } from "@/lib/supabase/server";
 import { assertCompleteFundingRead, readComparableFunding } from "@/lib/grants/award-handoff";
 import type { ReportNarrativeDraftRow } from "@/components/reports/report-narrative-draft-panel";
-import type { PortfolioFundingSnapshot } from "@/lib/projects/funding";
+import { amountsLeftOut, type PortfolioFundingSnapshot } from "@/lib/projects/funding";
 import { sectionSupportsAiNarrative } from "@/lib/reports/catalog";
 import type { ReportScenarioSetLink } from "@/lib/reports/scenario-provenance";
 import type {
@@ -15,6 +15,7 @@ import type {
   EngagementCampaignSnapshot,
   LinkedRunRow,
   ProjectRecordSnapshotEntry,
+  ReportArtifact,
   ReportRow,
   RunAuditEntry,
   ScenarioSpineRow,
@@ -253,6 +254,10 @@ export function asPortfolioFundingSnapshot(
       asNullableNumber(record.totalPotentialFundingAmount),
     unfundedAfterLikelyAmount:
       asNullableNumber(record.unfundedAfterLikelyAmount),
+    ...amountsLeftOut({
+      pursuedWithoutAmountCount: asNullableNumber(record.pursuedWithoutAmountCount) ?? 0,
+      gapAtMost: record.gapAtMost === true,
+    }),
     paidReimbursementAmount:
       asNullableNumber(record.paidReimbursementAmount),
     outstandingReimbursementAmount:
@@ -589,4 +594,36 @@ export async function loadReportDetailRow(
   }
 
   return primary;
+}
+
+/**
+ * A report's files, newest first. Only the newest carries its contents: the
+ * page previews that one, and each earlier file's contents can be megabytes.
+ * Contents that cannot be read fail the whole read, so the page never shows a
+ * file list beside an empty preview.
+ */
+export async function loadReportArtifacts(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  reportId: string
+): Promise<{ data: ReportArtifact[] | null; error: { message: string } | null }> {
+  const list = await supabase
+    .from("report_artifacts")
+    .select("id, artifact_kind, generated_at, storage_path")
+    .eq("report_id", reportId)
+    .order("generated_at", { ascending: false });
+  if (list.error) return { data: null, error: list.error };
+  const newest = list.data?.[0];
+  if (!newest) return { data: [], error: null };
+
+  const contents = await supabase.from("report_artifacts").select("metadata_json").eq("id", newest.id).maybeSingle();
+  if (contents.error || !contents.data) {
+    return { data: null, error: contents.error ?? { message: "The newest file's contents could not be read." } };
+  }
+  const newestContents = contents.data.metadata_json as ReportArtifact["metadata_json"];
+  return {
+    data: list.data.map(({ id, artifact_kind, generated_at, storage_path }, index) => ({
+      id, artifact_kind, generated_at, storage_path, metadata_json: index === 0 ? newestContents : null,
+    })),
+    error: null,
+  };
 }

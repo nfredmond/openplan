@@ -261,6 +261,7 @@ export type PortfolioWorkbookIssue = {
   code:
     | PortfolioImportIssue["code"]
     | "batch_name_match"
+    | "project_id_match"
     | "formula_confirmation_required"
     | "formula_error"
     | "formula_missing_value"
@@ -493,8 +494,10 @@ export async function reviewPortfolioWorkbook(input: {
     throw new PortfolioImportError("invalid_mapping", "Each row decision must identify one distinct worksheet row.");
   }
   const reviews = new Map((input.rowReviews ?? []).map((review) => [`${review.worksheetIndex}:${review.rowNumber}`, review]));
+  const existingById = new Map<string, string>();
   const existingByName = new Map<string, string[]>();
   for (const project of input.existingProjects ?? []) {
+    existingById.set(project.id.toLowerCase(), project.id);
     const normalized = normalizePortfolioProjectName(project.name);
     existingByName.set(normalized, [...(existingByName.get(normalized) ?? []), project.id]);
   }
@@ -608,6 +611,11 @@ export async function reviewPortfolioWorkbook(input: {
         ? [...(existingByName.get(normalizePortfolioProjectName(name)) ?? [])].sort()
         : [];
       if (matchingProjectIds.length > 0) warnings.push(workbookIssue("name_match", "A project with this normalized name already exists. This import will never update it."));
+      const existingId = sourceId && existingById.get(sourceId.toLowerCase());
+      if (existingId) {
+        if (!matchingProjectIds.includes(existingId)) matchingProjectIds.push(existingId);
+        warnings.push(workbookIssue("project_id_match", "This project ID already exists in this workspace. Importing it creates a second copy."));
+      }
       const fingerprint = sha256(JSON.stringify(sourceRow.cells.map(canonicalCell)));
       const previouslyCreatedProjectId = priorByIdentity.get(
         `${inspection.sourceHash}:${configuration.worksheetIndex}:${sourceRow.rowNumber}:${fingerprint}`
@@ -686,7 +694,7 @@ export async function reviewPortfolioWorkbook(input: {
   for (const row of rows) {
     const needsNameConfirmation = row.matchingProjectIds.length > 0 || row.matchingBatchRows.length > 0;
     if (row.decision === "create" && needsNameConfirmation && !row.confirmNameMatch) {
-      row.warnings.push(workbookIssue("name_match_confirmation_required", "Confirm this row individually before creating another project with the same normalized name."));
+      row.warnings.push(workbookIssue("name_match_confirmation_required", "Confirm that you want to create a separate project."));
     }
     if (row.decision === "create" && row.formulaFields.length > 0 && !row.confirmFormula) {
       row.warnings.push(workbookIssue("formula_confirmation_required", "Confirm this row individually because mapped fields use cached formula values."));

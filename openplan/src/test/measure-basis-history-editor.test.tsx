@@ -40,7 +40,7 @@ function choosePeriod(id: string) {
 
 function enterFigure(basis = "population", figure = "17") {
   for (const [label, value] of [
-    ["Recipient", "city"], ["Basis", basis], ["Vintage", "Stated edition"],
+    ["Recipient", "city"], ["Basis", basis], ["Edition", "Stated edition"],
     ["Figure", figure], ["Where it came from", "Checked source"],
   ]) fireEvent.change(screen.getByLabelText(label), { target: { value } });
 }
@@ -61,13 +61,13 @@ describe("historical apportionment figure entry", () => {
     expect(screen.getByRole("button", { name: "Record the figure" })).toBeEnabled();
     choosePeriod("q1");
     expect(selector).toHaveFocus();
-    for (const label of ["Recipient", "Basis", "Vintage", "Where it came from"]) {
+    for (const label of ["Recipient", "Basis", "Edition", "Where it came from"]) {
       expect(screen.getByLabelText(label)).toHaveValue("");
     }
     expect(screen.getByLabelText("Figure")).toHaveValue(null);
     expect(screen.getByRole("button", { name: "Record the figure" })).toBeDisabled();
     choosePeriod("q2");
-    expect(screen.getByLabelText("Vintage")).toHaveValue("");
+    expect(screen.getByLabelText("Edition")).toHaveValue("");
     expect(fetch).not.toHaveBeenCalled();
   });
 
@@ -76,7 +76,7 @@ describe("historical apportionment figure entry", () => {
     enterFigure();
     fireEvent.change(screen.getByLabelText("Basis"), { target: { value: "lane_miles" } });
     expect(screen.getByLabelText("Recipient")).toHaveValue("city");
-    expect(screen.getByLabelText("Vintage")).toHaveValue("");
+    expect(screen.getByLabelText("Edition")).toHaveValue("");
     expect(screen.getByLabelText("Figure")).toHaveValue(null);
     expect(screen.getByLabelText("Where it came from")).toHaveValue("");
     expect(screen.getByRole("button", { name: "Record the figure" })).toBeDisabled();
@@ -114,7 +114,7 @@ describe("historical apportionment figure entry", () => {
     expect(figureRow("Certified zero road inventory").getByText("0")).toBeInTheDocument();
     expect(figureRow("Certified population source").queryByText("In force")).toBeNull();
     expect(figureRow("Previous population source").queryByText("In force")).toBeNull();
-    const gap = screen.getByText(/has no figure for vintage/);
+    const gap = screen.getByText(/has no figure for edition/);
     expect(gap).toHaveTextContent("2025 roads for Synthetic District");
     expect(gap).not.toHaveTextContent("Synthetic City");
     expect(gap).not.toHaveTextContent("Inactive Agency");
@@ -125,20 +125,20 @@ describe("historical apportionment figure entry", () => {
     show({ periods: [{ ...periods[0], basisDefinitions: [{ ...laneMiles, vintageInForce: null }] }] });
     expect(screen.getByText(/Which edition governs/)).toHaveTextContent("not recorded");
     expect(screen.queryByText("In force")).toBeNull();
-    expect(screen.queryByText(/has no figure for vintage/)).toBeNull();
-    expect(screen.getByLabelText("Vintage")).toHaveValue("");
+    expect(screen.queryByText(/has no figure for edition/)).toBeNull();
+    expect(screen.getByLabelText("Edition")).toHaveValue("");
   });
 
   it("preserves manual basis entry when no definitions are recorded", () => {
     show({ periods: [{ id: "manual", periodLabel: "Manual period", fiscalYearLabel: "FY26", basisDefinitions: [] }] });
     expect(screen.getByLabelText("Basis").tagName).toBe("INPUT");
     expect(screen.queryByText("In force")).toBeNull();
-    expect(screen.queryByText(/has no figure for vintage/)).toBeNull();
+    expect(screen.queryByText(/has no figure for edition/)).toBeNull();
     enterFigure("documented_basis");
     expect(screen.getByRole("button", { name: "Record the figure" })).toBeEnabled();
     fireEvent.change(screen.getByLabelText("Basis"), { target: { value: "corrected_basis" } });
     expect(screen.getByLabelText("Figure")).toHaveValue(null);
-    expect(screen.getByLabelText("Vintage")).toHaveValue("");
+    expect(screen.getByLabelText("Edition")).toHaveValue("");
     expect(screen.getByLabelText("Where it came from")).toHaveValue("");
   });
 

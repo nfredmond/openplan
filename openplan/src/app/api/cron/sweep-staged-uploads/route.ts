@@ -1,3 +1,4 @@
+import { recordCronHeartbeat } from "@/lib/notifications/cron-heartbeat";
 import { NextRequest, NextResponse } from "next/server";
 import { createServiceRoleClient } from "@/lib/supabase/server";
 import { createApiAuditLogger } from "@/lib/observability/audit";
@@ -34,6 +35,11 @@ export async function GET(request: NextRequest) {
       audit.error("cron_sweep_staged_uploads_failed", result);
       return NextResponse.json(result, { status: 500 });
     }
+    const heartbeat = await recordCronHeartbeat(
+      createServiceRoleClient() as unknown as Parameters<typeof recordCronHeartbeat>[0],
+      "sweep-staged-uploads"
+    );
+    if (heartbeat.error) audit.warn("cron_heartbeat_failed", { message: heartbeat.error });
     audit.info("cron_sweep_staged_uploads_completed", result);
     return NextResponse.json(result, { status: 200 });
   } catch (error) {

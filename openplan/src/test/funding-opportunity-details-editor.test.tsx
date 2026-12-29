@@ -18,6 +18,9 @@ const details: OpportunityDetails = {
   ownerLabel: null,
   cadenceLabel: "Annual",
   summary: "Planning grant.",
+  solicitationNumber: null,
+  submissionFormatNote: null,
+  questionsDueAt: null,
 };
 const transport = vi.fn();
 
@@ -35,7 +38,7 @@ function savedRow(overrides: Record<string, unknown> = {}) {
 function editor(props: Partial<Parameters<typeof FundingOpportunityDetailsEditor>[0]> = {}) {
   return (
     <FundingOpportunityDetailsEditor
-      opportunityId={OPPORTUNITY_ID} workspaceId={WORKSPACE_ID} details={details} fromCatalog={false} {...props}
+      opportunityId={OPPORTUNITY_ID} workspaceId={WORKSPACE_ID} details={details} fromCatalog={false} isProposal={false} calendar={null} {...props}
     />
   );
 }
@@ -46,6 +49,76 @@ beforeEach(() => {
   vi.stubGlobal("fetch", transport);
 });
 afterEach(() => vi.unstubAllGlobals());
+
+const CHICAGO = { timeZone: "America/Chicago", source: "workspace_setting" } as const;
+const rfp: OpportunityDetails = {
+  ...details,
+  title: "On-call planning RFP",
+  solicitationNumber: "RFP-2026-014",
+  submissionFormatNote: "Portal upload, 20-page limit.",
+  questionsDueAt: "2027-03-04T23:00:00.000Z",
+};
+
+describe("what the solicitation set", () => {
+  it("is not offered on a grant", () => {
+    render(editor({ details: rfp }));
+    fireEvent.click(screen.getByText("Edit details"));
+    expect(screen.queryByLabelText("Solicitation number")).toBeNull();
+    expect(screen.queryByLabelText("Format rules")).toBeNull();
+    expect(screen.queryByLabelText(/^Questions due/)).toBeNull();
+  });
+
+  it("is shown and corrected on the workspace's clock, sending only what changed", async () => {
+    transport.mockResolvedValue(reply(savedRow({
+      solicitation_number: "RFP-2026-015", submission_format_note: rfp.submissionFormatNote, questions_due_at: "2027-03-05T21:30:00+00:00",
+    })));
+    render(editor({ details: rfp, isProposal: true, calendar: CHICAGO }));
+    fireEvent.click(screen.getByText("Edit details"));
+    expect(screen.getByLabelText("Format rules")).toHaveValue("Portal upload, 20-page limit.");
+    const due = screen.getByLabelText("Questions due (America/Chicago)");
+    expect(due).toHaveValue("2027-03-04T17:00");
+    fireEvent.change(due, { target: { value: "2027-03-05T15:30" } });
+    fireEvent.change(screen.getByLabelText("Solicitation number"), { target: { value: " RFP-2026-015 " } });
+    fireEvent.click(screen.getByRole("button", { name: "Save details" }));
+
+    await screen.findByText("Details saved.");
+    expect(JSON.parse(transport.mock.calls[0][1].body)).toEqual({
+      solicitationNumber: "RFP-2026-015",
+      questionsDueAt: "2027-03-05T21:30:00.000Z",
+    });
+    fireEvent.click(screen.getByText("Edit details"));
+    expect(screen.getByLabelText("Questions due (America/Chicago)")).toHaveValue("2027-03-05T15:30");
+    expect(screen.getByLabelText("Solicitation number")).toHaveValue("RFP-2026-015");
+  });
+
+  it("is cleared by emptying the field, and kept after a save that did not touch it", async () => {
+    transport.mockResolvedValue(reply(savedRow()));
+    render(editor({ details: rfp, isProposal: true, calendar: CHICAGO }));
+    fireEvent.click(screen.getByText("Edit details"));
+    fireEvent.change(screen.getByLabelText("Agency"), { target: { value: "City of Fresno" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save details" }));
+    await screen.findByText("Details saved.");
+    fireEvent.click(screen.getByText("Edit details"));
+    expect(screen.getByLabelText("Questions due (America/Chicago)")).toHaveValue("2027-03-04T17:00");
+
+    fireEvent.change(screen.getByLabelText("Questions due (America/Chicago)"), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save details" }));
+    await waitFor(() => expect(transport).toHaveBeenCalledTimes(2));
+    expect(JSON.parse(transport.mock.calls[1][1].body)).toEqual({ questionsDueAt: null });
+    await screen.findByText("Details saved.");
+  });
+
+  it("refuses a time the clocks skip and keeps what was typed", () => {
+    render(editor({ details: rfp, isProposal: true, calendar: CHICAGO }));
+    fireEvent.click(screen.getByText("Edit details"));
+    const due = screen.getByLabelText("Questions due (America/Chicago)");
+    fireEvent.change(due, { target: { value: "2027-03-14T02:30" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save details" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("The clocks skip that time in America/Chicago.");
+    expect(due).toHaveValue("2027-03-14T02:30");
+    expect(transport).not.toHaveBeenCalled();
+  });
+});
 
 describe("funding opportunity details editor", () => {
   it("sends only the changed fields and reopens on the saved values", async () => {

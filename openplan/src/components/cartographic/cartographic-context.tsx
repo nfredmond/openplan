@@ -62,6 +62,7 @@ const DEFAULT_LAYERS: Readonly<Record<LayerKey, boolean>> = Object.freeze({
 export type CartographicMapControls = {
   zoomIn: () => void;
   zoomOut: () => void;
+  view?: import("@/lib/cartographic/map-view").ViewCamera;
 };
 
 /**
@@ -168,9 +169,16 @@ type CartographicContextValue = {
   registerLayerStatus: (key: LayerKey, status: MapLayerStatus) => void;
   /** The workspace's uploaded layers, as the backdrop last listed them. */
   workspaceLayers: WorkspaceGisLayerListing[];
+  visibilityWorkspaceId: string | null;
+  /**
+   * An opened view file chose these layers and versions. Shape reads then
+   * refuse a later version. Without one, a map draws whatever is current.
+   */
+  workspaceViewOpen: boolean;
   registerWorkspaceLayers: (
     listings: WorkspaceGisLayerListing[],
     workspaceId: string | null,
+    visibleIds?: Set<string>,
   ) => void;
   /**
    * Set when the layer catalog could not be READ, as opposed to being empty.
@@ -270,6 +278,7 @@ export function CartographicProvider({ children }: { children: React.ReactNode }
     {},
   );
   const [visibilityWorkspaceId, setVisibilityWorkspaceId] = useState<string | null>(null);
+  const [workspaceViewOpen, setWorkspaceViewOpen] = useState(false);
   const [workspaceCatalogError, setWorkspaceCatalogError] = useState<string | null>(null);
   const [mapReading, setMapReadingState] = useState(false);
   const [mapFocus, setMapFocus] = useState<FitInstruction | null>(null);
@@ -338,9 +347,10 @@ export function CartographicProvider({ children }: { children: React.ReactNode }
    * about something the planner can no longer see.
    */
   const registerWorkspaceLayers = useCallback(
-    (listings: WorkspaceGisLayerListing[], workspaceId: string | null) => {
+    (listings: WorkspaceGisLayerListing[], workspaceId: string | null, visibleIds?: Set<string>) => {
       setWorkspaceLayers(listings);
       setVisibilityWorkspaceId(workspaceId);
+      setWorkspaceViewOpen(visibleIds !== undefined);
       // A successful read is what clears a previous failure — the two states are
       // set from the same place so they cannot drift into "failed, and here are
       // your layers".
@@ -349,7 +359,7 @@ export function CartographicProvider({ children }: { children: React.ReactNode }
       setWorkspaceLayerVisibility(() => {
         const next: WorkspaceLayerVisibility = {};
         for (const listing of listings) {
-          const remembered = stored[listing.layer.id];
+          const remembered = visibleIds?.has(listing.layer.id) ?? stored[listing.layer.id];
           next[listing.layer.id] =
             typeof remembered === "boolean" ? remembered : listing.layer.defaultVisible;
         }
@@ -426,6 +436,8 @@ export function CartographicProvider({ children }: { children: React.ReactNode }
       layerStatus,
       registerLayerStatus,
       workspaceLayers,
+      visibilityWorkspaceId,
+      workspaceViewOpen,
       registerWorkspaceLayers,
       workspaceCatalogError,
       registerWorkspaceCatalogError,
@@ -453,6 +465,8 @@ export function CartographicProvider({ children }: { children: React.ReactNode }
       layerStatus,
       registerLayerStatus,
       workspaceLayers,
+      visibilityWorkspaceId,
+      workspaceViewOpen,
       registerWorkspaceLayers,
       workspaceCatalogError,
       registerWorkspaceCatalogError,
@@ -530,6 +544,8 @@ export function useWorkspaceMapLayers() {
   if (!ctx) {
     return {
       workspaceLayers: EMPTY_WORKSPACE_LAYERS,
+      visibilityWorkspaceId: null,
+      workspaceViewOpen: false,
       registerWorkspaceLayers: NOOP as CartographicContextValue["registerWorkspaceLayers"],
       workspaceCatalogError: null,
       registerWorkspaceCatalogError: NOOP as (message: string | null) => void,
@@ -542,6 +558,8 @@ export function useWorkspaceMapLayers() {
   }
   return {
     workspaceLayers: ctx.workspaceLayers,
+    visibilityWorkspaceId: ctx.visibilityWorkspaceId,
+    workspaceViewOpen: ctx.workspaceViewOpen,
     registerWorkspaceLayers: ctx.registerWorkspaceLayers,
     workspaceCatalogError: ctx.workspaceCatalogError,
     registerWorkspaceCatalogError: ctx.registerWorkspaceCatalogError,

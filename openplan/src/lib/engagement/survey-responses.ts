@@ -3,6 +3,14 @@ import { loadPublishedCloseLoopEntries } from "./close-loop";
 import { ENGAGEMENT_ITEM_ACTIONABLE_STATUSES } from "./catalog";
 import { hasPrivateEngagementMetadata } from "./comment-matrix";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import {
+  comparableQuestions,
+  compareSurveyQuestions,
+  comparisonQuestionIds,
+  type SurveyComparison,
+  type SurveyComparisonResponse,
+  type SurveyComparisonVersion,
+} from "./survey-comparison";
 import { readEveryPage } from "@/lib/supabase/paged-read";
 import { isWriteFailure, writeMatchedNoRows } from "@/lib/http/write-outcome";
 import {
@@ -524,27 +532,6 @@ export async function loadSurveyResponseSessions(
   });
 }
 
-/**
- * How many survey responses wait for a staff decision: pending and flagged.
- *
- * The campaign page counted waiting comments only, so "Review queue 0" stood
- * above survey responses nobody had reviewed, and the place survey results
- * would be was blank with no reason given. Each count is a complete read or an
- * error, never a part count.
- */
-export async function countSurveyResponsesAwaitingReview(
-  supabase: QueryClient,
-  campaignId: string
-): Promise<{ pending: number; flagged: number; error: { message: string } | null }> {
-  const [pending, flagged] = await Promise.all([
-    loadSurveyResponseSessions(supabase, campaignId, { status: "pending" }),
-    loadSurveyResponseSessions(supabase, campaignId, { status: "flagged" }),
-  ]);
-  const error = pending.error ?? flagged.error;
-  if (error) return { pending: 0, flagged: 0, error };
-  return { pending: pending.rows.length, flagged: flagged.rows.length, error: null };
-}
-
 /** Approved answers for a campaign (SENSITIVE, campaign_id-scoped, inner-joined
  * to approved sessions so only moderated-in responses feed aggregation). */
 export async function loadApprovedSurveyAnswers(
@@ -1026,7 +1013,7 @@ export async function insertSurveyResponse(
   return { ok: true, sessionId: session.id };
 }
 
-type SavedSurveyQuestion = SurveyQuestionRow & { options?: SurveyOptionRow[] };
+export type SavedSurveyQuestion = SurveyQuestionRow & { options?: SurveyOptionRow[] };
 
 /** JSON with object keys in one order, so equal settings always compare equal. */
 function stableJson(value: unknown): string {
@@ -1079,13 +1066,17 @@ export async function aggregateCampaignSurvey(
 ): Promise<{
   approvedResponseCount: number;
   questions: SurveyQuestionAggregation[];
+  /** Saved versions with approved answers and two questions to compare, newest first. */
+  comparable: SurveyComparisonVersion[];
   error: { message: string } | null;
 }> {
-  const answers = await loadApprovedSurveyAnswers(supabase, campaignId);
-  const approvedSessions = await loadSurveyResponseSessions(supabase, campaignId, { status: "approved" });
-  const versions = await readEveryPage((from, to) => supabase.from("engagement_configuration_versions")
-    .select("id, created_at, definition_json").eq("campaign_id", campaignId).order("id").range(from, to));
-  if (!versions.complete) return { approvedResponseCount: approvedSessions.rows.length, questions: [], error: versions.error ?? { message: "Historical definitions unavailable" } };
+  const [answers, approvedSessions, versions] = await Promise.all([
+    loadApprovedSurveyAnswers(supabase, campaignId),
+    loadSurveyResponseSessions(supabase, campaignId, { status: "approved" }),
+    readEveryPage((from, to) => supabase.from("engagement_configuration_versions")
+      .select("id, created_at, definition_json").eq("campaign_id", campaignId).order("id").range(from, to)),
+  ]);
+  if (!versions.complete) return { approvedResponseCount: approvedSessions.rows.length, questions: [], comparable: [], error: versions.error ?? { message: "Historical definitions unavailable" } };
   type Version = { id: string; created_at?: string | null; definition_json: { questions: SavedSurveyQuestion[] } };
   const versionById = new Map((versions.rows as Version[]).map(version => [version.id, version]));
   /** True when `a` was saved after `b`. The id settles a tie so the choice is repeatable. */
@@ -1135,7 +1126,39 @@ export async function aggregateCampaignSurvey(
   });
   // Survey order when it is known; otherwise the order answers arrived in.
   aggregated.sort((a, b) => a.place.index - b.place.index || a.place.rank - b.place.rank || a.arrival - b.arrival);
-  return { approvedResponseCount: approvedSessions.rows.length, questions: aggregated.map(entry => entry.card), error: answers.error ?? approvedSessions.error ?? null };
+  const answered = new Set(answers.rows.map((answer) => answer.engagement_survey_response_sessions?.configuration_version_id));
+  const comparable = [...versionById.values()]
+    .filter((version) => answered.has(version.id) && comparableQuestions(version.definition_json).length > 1)
+    .sort((a, b) => (savedAfter(a, b) ? -1 : 1))
+    .map(({ id, created_at, definition_json }) => ({ id, created_at, questions: definition_json.questions }));
+  return { approvedResponseCount: approvedSessions.rows.length, comparable, questions: aggregated.map(entry => entry.card), error: answers.error ?? approvedSessions.error ?? null };
+}
+
+/**
+ * Two questions of one saved version, compared across its approved responses.
+ * Each response is read once with its own answers, so a decision made during
+ * the read cannot split it. Only the counted table leaves this function. The
+ * caller must already have proved the reader may read this campaign's responses.
+ */
+export async function loadSurveyComparison(
+  supabase: QueryClient,
+  campaignId: string,
+  { version, row, column }: { version: SurveyComparisonVersion; row: SavedSurveyQuestion; column: SavedSurveyQuestion }
+): Promise<{ comparison: SurveyComparison | null; error: { message: string } | null }> {
+  const { rows, error } = await pageSurveyRows<{ engagement_survey_answers: SurveyComparisonResponse["answers"] }>((from, to) =>
+    supabase
+      .from("engagement_survey_response_sessions")
+      .select("id, engagement_survey_answers(question_id, answer_json)")
+      .eq("campaign_id", campaignId)
+      .eq("configuration_version_id", version.id)
+      .eq("status", "approved")
+      .in("engagement_survey_answers.question_id", comparisonQuestionIds(version, [row, column]))
+      .order("id", { ascending: true })
+      .range(from, to)
+  );
+  if (error) return { comparison: null, error };
+  const responses = rows.map((session) => ({ answers: session.engagement_survey_answers }));
+  return { comparison: compareSurveyQuestions(version, row, column, responses), error: null };
 }
 
 /** Idempotent public survey writes commit the session and all answers in one transaction. */
@@ -1155,6 +1178,22 @@ export async function loadSurveyRequestReceipt(supabase: QueryClient, campaignId
 const SURVEY_REVIEW_PAGE_SIZE = 20;
 
 /**
+ * How many of a campaign's survey responses still need a reviewer: the same
+ * waiting statuses as comments. A failed read answers with its error and no
+ * count, because an unread queue is not an empty one. The caller must already
+ * have proved the reader may see the campaign.
+ */
+export async function countWaitingSurveyResponses(
+  supabase: QueryClient,
+  campaignId: string
+): Promise<{ count: number | null; error: { message: string } | null }> {
+  const { count, error } = await supabase.from("engagement_survey_response_sessions").select("id", { count: "exact", head: true })
+    .eq("campaign_id", campaignId).in("status", [...ENGAGEMENT_ITEM_ACTIONABLE_STATUSES]);
+  if (error || typeof count !== "number") return { count: null, error: { message: error?.message ?? "Response count unavailable" } };
+  return { count, error: null };
+}
+
+/**
  * One page of received survey responses, oldest first. Staff caller must
  * establish engagement.write before passing the privileged client.
  *
@@ -1167,17 +1206,18 @@ const SURVEY_REVIEW_PAGE_SIZE = 20;
  * from the survey definition it was saved under.
  */
 export async function loadSurveyReviewPage(supabase: QueryClient, campaignId: string, page: number, options: { waitingOnly?: boolean } = {}) {
-  const waitingStatuses = [...ENGAGEMENT_ITEM_ACTIONABLE_STATUSES];
-  const waiting = await supabase.from("engagement_survey_response_sessions").select("id", { count: "exact", head: true }).eq("campaign_id", campaignId).in("status", waitingStatuses);
-  const received = await supabase.from("engagement_survey_response_sessions").select("id", { count: "exact", head: true }).eq("campaign_id", campaignId);
-  if (waiting.error || received.error || waiting.count === null || received.count === null) return { error: waiting.error?.message ?? received.error?.message ?? "Response count unavailable" };
+  const [waiting, received] = await Promise.all([
+    countWaitingSurveyResponses(supabase, campaignId),
+    supabase.from("engagement_survey_response_sessions").select("id", { count: "exact", head: true }).eq("campaign_id", campaignId),
+  ]);
+  if (waiting.count === null || received.error || received.count === null) return { error: waiting.error?.message ?? received.error?.message ?? "Response count unavailable" };
 
   const listed = options.waitingOnly ? waiting.count : received.count;
   const pageCount = Math.max(1, Math.ceil(listed / SURVEY_REVIEW_PAGE_SIZE));
   const shownPage = Math.min(page, pageCount - 1);
   const from = shownPage * SURVEY_REVIEW_PAGE_SIZE;
   let query = supabase.from("engagement_survey_response_sessions").select("id, status, submitted_by, moderation_notes, configuration_version_id, created_at, updated_at").eq("campaign_id", campaignId);
-  if (options.waitingOnly) query = query.in("status", waitingStatuses);
+  if (options.waitingOnly) query = query.in("status", [...ENGAGEMENT_ITEM_ACTIONABLE_STATUSES]);
   const sessions = await query.order("created_at", { ascending: true }).order("id").range(from, from + SURVEY_REVIEW_PAGE_SIZE - 1);
   if (sessions.error || !sessions.data) return { error: sessions.error?.message ?? "Response list unavailable" };
 

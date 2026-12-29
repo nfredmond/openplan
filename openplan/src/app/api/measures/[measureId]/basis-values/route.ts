@@ -146,10 +146,10 @@ export async function POST(request: NextRequest, context: { params: Promise<{ me
       if (error.code === POSTGRES_UNIQUE_VIOLATION) {
         return NextResponse.json(
           {
-            error: "This recipient already has that figure for that vintage",
+            error: "This recipient already has that figure for that edition",
             details:
               "A figure with a named source and a stater is a record rather than a field. To correct it, " +
-              "delete the existing entry and add the right one, or record a new vintage.",
+              "delete the existing entry and add the right one, or record a new edition.",
           },
           { status: 409 }
         );

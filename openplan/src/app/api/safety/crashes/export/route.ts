@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { studyAreaBboxesMatch } from "@/lib/models/study-area";
+import { compareCrashPeriods, periodDates } from "@/lib/safety/crash-periods";
 import { createClient } from "@/lib/supabase/server";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import {
@@ -80,7 +82,7 @@ const querySchema = z.object({
   maxLat: z.coerce.number().min(-90).max(90),
   yearFrom: z.coerce.number().int().min(1900).max(2100).optional(),
   yearTo: z.coerce.number().int().min(1900).max(2100).optional(),
-  format: z.enum(["csv", "geojson", "history"]).default("csv"),
+  format: z.enum(["csv", "geojson", "history", "periods"]).default("csv"),
   /**
    * The planner's own label for the area, echoed into the file header so the
    * download is self-describing. Bounded and escaped like every other cell —
@@ -159,6 +161,11 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "Invalid crash export parameters" }, { status: 400 });
     }
     const query = parsed.data;
+    const dates = query.format === "periods"
+      ? periodDates.safeParse(Object.fromEntries(request.nextUrl.searchParams)) : null;
+    if (dates && (!dates.success || query.yearFrom !== undefined || query.yearTo !== undefined || !query.ingestId)) {
+      return NextResponse.json({ error: "Choose one saved area and two ordered periods without overlap." }, { status: 400 });
+    }
     if (query.minLon >= query.maxLon || query.minLat >= query.maxLat) {
       return NextResponse.json({ error: "Invalid bounding box" }, { status: 400 });
     }
@@ -215,7 +222,7 @@ export async function GET(request: NextRequest) {
       acquisition = acquisitionRow ? readSafetyCrashEvidenceIngest(acquisitionRow) : null;
       projectIngestIds = acquisition ? [acquisition.id] : [];
       if (projectIngestIds.length === 0) {
-        if (query.format === "history") return refuseHistory("No crashes have been retrieved here, so there is no table.");
+        if (query.format === "history" || query.format === "periods") return refuseHistory("No crashes have been retrieved here, so there is no table.");
         // A project with no acquisitions exports an HONEST EMPTY FILE. Falling
         // through with no project predicate — which is what dropping the empty
         // list to null would do — would hand the planner the whole workspace's
@@ -226,6 +233,14 @@ export async function GET(request: NextRequest) {
           maxLon: query.maxLon,
           maxLat: query.maxLat,
         });
+      }
+      if (dates) {
+        if (!acquisition || acquisition.id !== query.ingestId || acquisition.projectId !== (query.projectId ?? null) ||
+            !acquisition.scopeBounds || !studyAreaBboxesMatch(acquisition.scopeBounds, query) ||
+            !acquisition.sourceId || typeof acquisitionRow?.truncated !== "boolean") {
+          return refuseHistory("Choose a saved crash retrieval with a recorded source and area.");
+        }
+        Object.assign(query, acquisition.scopeBounds);
       }
       const retained = await supabase.from("safety_crashes")
         .select("id", { count: "exact", head: true })
@@ -252,7 +267,8 @@ export async function GET(request: NextRequest) {
         .gte("latitude", query.minLat)
         .lte("latitude", query.maxLat);
       if (projectIngestIds) q = q.in("ingest_id", projectIngestIds);
-      return applyCrashFiltersToQuery(q, selection) as unknown as T;
+      // Check which years have records before the common filters remove any.
+      return (dates ? q : applyCrashFiltersToQuery(q, selection)) as unknown as T;
     };
 
     // How many exist, before paging. This is the number the header compares
@@ -263,7 +279,7 @@ export async function GET(request: NextRequest) {
     );
     const matchedCount = countResult.error ? null : countResult.count ?? null;
     const historyCoverage = { truncated: acquisition.truncated, matchedCount, limit: EXPORT_MAX_ROWS };
-    if (query.format === "history") {
+    if (query.format === "history" || dates) {
       const refusal = crashHistoryRefusal({ ...historyCoverage, readCount: null, unusableCount: 0 });
       if (refusal) return refuseHistory(refusal);
     }
@@ -296,7 +312,8 @@ export async function GET(request: NextRequest) {
         const properties = toStoredCrashProperties(row);
         const longitude = Number(row.longitude);
         const latitude = Number(row.latitude);
-        if (!properties || !Number.isFinite(longitude) || !Number.isFinite(latitude)) {
+        if (!properties || !Number.isFinite(longitude) || !Number.isFinite(latitude) ||
+            (dates && (row.longitude == null || row.latitude == null))) {
           undrawableCount += 1;
           continue;
         }
@@ -320,17 +337,25 @@ export async function GET(request: NextRequest) {
       offset += rows.length;
     }
 
-    if (query.format === "history") {
+    if (query.format === "history" || dates) {
       const refusal = crashHistoryRefusal({ ...historyCoverage, readCount: features.length, unusableCount: undrawableCount });
       if (refusal) return refuseHistory(refusal);
+    }
+
+    if (query.format === "periods") {
+      if (!dates?.success || !hasCompleteCrashCustody(acquisition, features.length) ||
+          new Set(features.map(feature => feature.properties.id)).size !== features.length ||
+          features.some(({ properties }) => !properties.id || properties.sourceId !== acquisition.sourceId)) {
+        return refuseHistory("The records do not match the saved crash retrieval. Retrieve crashes again.");
+      }
     }
 
     const sourceIds = Array.from(new Set(features.map((feature) => feature.properties.sourceId)));
     const adapters = sourceIds.map((id) => getCrashSourceById(id)).filter((adapter) => adapter !== null);
 
     const caveats: string[] = [SAFETY_CRASH_DATA_CAVEAT];
-    // That sentence is about the map. The history table states its own shortfall.
-    if (query.format !== "history") caveats.push(SAFETY_GEOCODING_CAVEAT);
+    // That sentence is about the map. The two tables state their own shortfall.
+    if (query.format !== "history" && !dates) caveats.push(SAFETY_GEOCODING_CAVEAT);
     if (features.some((feature) => feature.properties.severity === "unknown")) {
       caveats.push(SAFETY_UNCLASSIFIED_SEVERITY_CAVEAT);
     }
@@ -373,6 +398,12 @@ export async function GET(request: NextRequest) {
       caveats,
       generatedAt,
     };
+
+    if (query.format === "periods") {
+      const result = compareCrashPeriods(dates!.data!, acquisition, input);
+      audit.info("safety_crash_periods_compared", { workspaceId: query.workspaceId, ingestId: acquisition.id });
+      return NextResponse.json(result, { headers: { "Cache-Control": "no-store" } });
+    }
 
     const format: CrashExportFormat = query.format;
     const body = format === "history"

@@ -246,7 +246,7 @@ describe("the obligation milestone on the Delivery tab once its award is obligat
     const summary = buildProjectControlsSummary(milestones, [], [], null, NOW);
     render(
       <ProjectDeliveryBoard
-        project={{ id: P1, workspace_id: WS_A, name: "Corridor" } as never}
+        project={{ id: P1, workspace_id: WS_A, name: "Corridor", delivery_phase: "delivery" } as never}
         projectControlsSummary={summary}
         invoiceSummary={summary.invoiceSummary}
         recommendedReport={null}

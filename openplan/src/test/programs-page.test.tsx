@@ -339,7 +339,7 @@ describe("ProgramsPage", () => {
     await renderPage();
     const total = screen.getByText("Likely dollars").parentElement;
     expect(total).toHaveTextContent("Not set");
-    expect(total).toHaveTextContent("0 of 2 pursued calls with no award yet have an amount.");
+    expect(total).toHaveTextContent("No amount on 2 pursued calls.");
   });
 
   // A cycle's own page left out a pursued call with an award notice on file.

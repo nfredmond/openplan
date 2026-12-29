@@ -1,12 +1,4 @@
 import type { Run } from "@/components/runs/RunHistory";
-import { describeRequestFailure, isNetworkFailure } from "@/lib/http/request-failure";
-
-/** A read saves nothing, so a lost connection needs no warning about saved changes. */
-export function describeReadFailure(error: unknown, action: string): string {
-  return isNetworkFailure(error)
-    ? `Could not ${action}. Check your connection and try again.`
-    : describeRequestFailure(error, action);
-}
 
 /** One saved run with its map data and written results. Null when this workspace has no such run. */
 export async function fetchStoredRun(workspaceId: string, runId: string): Promise<Run | null> {

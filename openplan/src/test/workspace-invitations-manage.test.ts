@@ -5,6 +5,7 @@ import { NextRequest } from "next/server";
 
 const getUserMock = vi.fn();
 const membershipMaybeSingleMock = vi.fn();
+const pendingPage = vi.fn();
 const invitationsSelectMock = vi.fn();
 const revokeMaybeSingleMock = vi.fn();
 const invitationColumnsMock = vi.fn();
@@ -38,7 +39,21 @@ vi.mock("@/lib/supabase/server", () => ({
       return {
         select: (columns: string) => {
           invitationColumnsMock(columns);
-          return { eq: () => ({ order: () => ({ limit: invitationsSelectMock }) }) };
+          return { eq: (column: string, scope: string) => ({
+            or: () => ({ order: () => ({ order: () => ({ limit: invitationsSelectMock }) }) }),
+            eq: (field: string, status: string) => ({
+              gt: (expires: string, at: string) => ({
+                order: (order: string) => ({ order: (tie: string) => ({
+                  range: (from: number, to: number) => {
+                    expect([column, scope, field, status, expires, order, tie]).toEqual([
+                      "workspace_id", WORKSPACE_ID, "status", "pending", "expires_at", "created_at", "id",
+                    ]);
+                    return pendingPage(from, to, at);
+                  },
+                }) }),
+              }),
+            }),
+          }) };
         },
       };
     },
@@ -80,6 +95,7 @@ describe("workspace invitation management", () => {
     vi.clearAllMocks();
     getUserMock.mockResolvedValue({ data: { user: { id: "user-1" } } });
     membershipMaybeSingleMock.mockResolvedValue({ data: { role: "owner" }, error: null });
+    pendingPage.mockResolvedValue({ data: [], error: null });
     invitationsSelectMock.mockResolvedValue({ data: [], error: null });
     revokeMaybeSingleMock.mockResolvedValue({ data: { id: INVITATION_ID }, error: null });
   });
@@ -118,9 +134,34 @@ describe("workspace invitation management", () => {
     expect(body.memberCount).toBe(2);
   });
 
+  it("keeps older live links once, beyond 100 closed and 1,000 pending invitations", async () => {
+    const live = Array.from({ length: 1002 }, (_, id) => ({ id, status: "pending", email: id + "@example.org" }));
+    pendingPage.mockImplementation(async (from, to) => ({
+      data: live.slice(from, to + 1), count: live.length, error: null,
+    }));
+    invitationsSelectMock.mockResolvedValue({
+      data: Array.from({ length: 100 }, (_, i) => ({ id: 2000 + i, status: "revoked" })), error: null,
+    });
+    const review = () => GET(listRequest(`?workspaceId=${WORKSPACE_ID}&pendingOnly=1`));
+    const res = await review();
+    expect(res.headers.get("cache-control")).toContain("no-store");
+    const body = await res.json();
+    expect(body.invitations).toEqual(live);
+    expect(pendingPage.mock.calls.every(call => call[2] === body.reviewedAt)).toBe(true);
+    expect(invitationColumnsMock.mock.calls[0][0]).toBe("id, email, role, status, expires_at, created_at");
+    expect((await (await GET(listRequest())).json()).invitations).toHaveLength(1102);
+    pendingPage.mockResolvedValueOnce({ data: [live[0]], error: null })
+      .mockResolvedValueOnce({ data: null, error: { message: "offline" } });
+    expect((await review()).status).toBe(500);
+    membershipMaybeSingleMock.mockResolvedValue({ data: { role: "viewer" }, error: null });
+    expect((await review()).status).toBe(403);
+    membershipMaybeSingleMock.mockResolvedValue({ data: null, error: null });
+    expect((await review()).status).toBe(404);
+  });
+
   it("reads when each invitation was answered, so the team panel can say what happened", async () => {
     await GET(listRequest());
-    const columns = String(invitationColumnsMock.mock.calls[0]?.[0]).split(", ");
+    const columns = String(invitationColumnsMock.mock.calls[1]?.[0]).split(", ");
     expect(columns).toEqual(
       expect.arrayContaining(["status", "expires_at", "accepted_at", "declined_at", "revoked_at"])
     );

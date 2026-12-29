@@ -114,9 +114,8 @@ function sourceGroupBlock({ source, outcome, entries }: SourceGroup, timeZone: s
         </p>
       ) : outcome.failed ? (
         <p className="module-empty-state text-sm">
-          This project&apos;s {source.readLabel} could not be read, so this group is unavailable
-          rather than empty. This is not a finding that no files exist. Reload; if it persists, an
-          operator can act on the database&apos;s message below.
+          This project&apos;s {source.readLabel} could not be read, so this group is unavailable, not
+          empty. Reload the page to try again.
         </p>
       ) : (
         <div className="module-record-list">{entries.map((entry) => entryRow(entry, timeZone))}</div>
@@ -160,16 +159,10 @@ export function ProjectDocumentsPanel({ library, projectId, canGenerateEvidenceB
         </Link>
       </div>
 
-      <div className="mt-5">
-        <ProjectEvidenceBundlePanel projectId={projectId} canGenerate={canGenerateEvidenceBundle} timeZone={timeZone} />
-        <ProjectDecisionPackagePanel projectId={projectId} canSubmit={canGenerateEvidenceBundle} timeZone={timeZone} />
-      </div>
-
       {groups.length === 0 ? (
         <div className="module-empty-state mt-5 text-sm">
-          No files are attached to this project yet. Reports, grant application exports, invoices,
-          aerial deliverables, and model outputs will appear here as their modules produce them,
-          or attach plans, letters, and studies directly in the Knowledge Base.
+          No files are attached to this project yet. Attach plans, letters and studies in the document
+          library. Reports, invoices and other files made in OpenPlan appear here on their own.
         </div>
       ) : (
         <div className="mt-5 space-y-6">
@@ -184,6 +177,11 @@ export function ProjectDocumentsPanel({ library, projectId, canGenerateEvidenceB
           ) : null}
         </div>
       )}
+
+      <div className="mt-5">
+        <ProjectEvidenceBundlePanel projectId={projectId} canGenerate={canGenerateEvidenceBundle} timeZone={timeZone} />
+        <ProjectDecisionPackagePanel projectId={projectId} canSubmit={canGenerateEvidenceBundle} timeZone={timeZone} />
+      </div>
     </article>
   );
 }

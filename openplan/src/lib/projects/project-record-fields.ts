@@ -68,10 +68,10 @@ export const PROJECT_STATUS_LABELS: Record<ProjectStatus, string> = {
  * agency and country), so this is not the whole vocabulary.
  */
 export const PROJECT_PLAN_TYPE_OPTIONS = [
-  { value: "corridor_plan", label: "Corridor Plan" },
-  { value: "active_transportation_plan", label: "Active Transportation Plan" },
-  { value: "safety_plan", label: "Safety Plan" },
-  { value: "regional_plan", label: "Regional / Program Plan" },
+  { value: "corridor_plan", label: "Corridor plan" },
+  { value: "active_transportation_plan", label: "Active transportation plan" },
+  { value: "safety_plan", label: "Safety plan" },
+  { value: "regional_plan", label: "Regional / program plan" },
 ] as const;
 
 /**
@@ -95,11 +95,12 @@ const RECORD_CODE_LABELS: Readonly<Record<string, string>> = {
   ps_e: "PS&E",
   row_utilities: "ROW / Utilities",
   advertise_award: "Advertise / Award",
+  revise_and_resubmit: "Returned for revision",
 };
 
 /**
  * A stored code on a project record (a status, phase or type) as a planner
- * reads it, in sentence case: "revise_and_resubmit" as "Revise and resubmit",
+ * reads it, in sentence case: "internal_review" as "Internal review",
  * "ps_e" as "PS&E". These are the labels the record forms offer.
  */
 export function recordCodeLabel(value: string | null | undefined): string {

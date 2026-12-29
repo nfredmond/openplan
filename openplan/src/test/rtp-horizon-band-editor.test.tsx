@@ -152,7 +152,7 @@ describe("RtpHorizonBandEditor", () => {
     render(<RtpHorizonBandEditor rtpCycleId={RTP_CYCLE_ID} bands={[]} canWrite />);
 
     expect(screen.getByText(/No planning periods/i)).toBeInTheDocument();
-    expect(screen.getByText(/fiscal constraint check will decline to give an answer/i)).toBeInTheDocument();
+    expect(screen.getByText(/no way to compare costs with revenue/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /add the first period/i })).toBeInTheDocument();
   });
 

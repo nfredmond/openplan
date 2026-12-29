@@ -149,6 +149,7 @@ describe("both exports name no member by email", () => {
     const { html, getUserById } = await ss4aPacket();
     const text = visibleText(html);
     expect(text.match(EMAIL)?.[0] ?? null).toBeNull();
+    expect(text).toContain("12 unfilled placeholders remain in 6 sections");
     for (const label of ["Workspace owner", "Workspace admin", "Workspace member"]) expect(html).toContain(`<td><span class="nowrap">${label}</span></td>`);
     expect(getUserById).not.toHaveBeenCalled();
   });
@@ -221,7 +222,7 @@ describe.runIf(PDF_TOOLS)("both exports as PDFs, read back with pdftotext", () =
     const pages = await pdfPages("ss4a-no-email", (await ss4aPacket()).html);
     expect(pages.join(" ").match(EMAIL)?.[0] ?? null).toBeNull();
     expect(pages.join(" ").toLowerCase()).toContain("workspace owner");
-    expect(pages[0]).toMatch(/DRAFT: (\d+ unverified items?, )?6 unfilled placeholders remain in 6 sections/);
+    expect(pages[0]).toMatch(/DRAFT: (\d+ unverified items?, )?12 unfilled placeholders remain in 6 sections/);
   }, 120_000);
 
   it("the Safety action plan report PDF holds no email address", async () => {

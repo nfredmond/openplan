@@ -174,6 +174,29 @@ describe("a worker-backed run's demographics come from the workspace's own key",
     expect(table.rows["06057000200"]).toEqual([2100, 830]);
   });
 
+  it("asks the ACS for a Connecticut planning region and keys the rows by the worker's 2020 tract", async () => {
+    workspaceIntegrationKeyMock.mockReturnValue(WORKSPACE_KEY);
+    // TIGERweb's 2020 layer answers Hartford with the old county (read 2026-12-28).
+    // The ACS files the same tract as 09110502100.
+    routeFetch({
+      tiger: { features: [{ attributes: { GEOID: "090035021001" } }] },
+      tractAcs: [
+        TRACT_ACS_RESPONSE[0],
+        ["1800", "700", "1750", "500", "1800", "300", "700", "200", "90", "09", "110", "502100"],
+      ],
+    });
+    const { uploads, uploader } = fakeUploader();
+
+    await prepareZoneAttributeHandoff({ runId: RUN_ID, corridorGeojson: CORRIDOR, zoneGeography: "tract", uploader });
+
+    const acsUrls = fetchJsonWithRetryMock.mock.calls.map(([url]) => String(url)).filter((url) => url.includes("api.census.gov"));
+    expect(acsUrls).toHaveLength(1);
+    expect(acsUrls[0]).toContain("state:09%20county:110");
+    const demographics = parseUpload(uploads).tables.demographics;
+    if (demographics.status !== "supplied") throw new Error("unreachable");
+    expect(demographics.table.rows).toEqual({ "09003502100": [1800, 700] });
+  });
+
   it("never writes the Census key into the payload the worker can read", async () => {
     workspaceIntegrationKeyMock.mockReturnValue(WORKSPACE_KEY);
     routeFetch({ tiger: TIGER_RESPONSE, tractAcs: TRACT_ACS_RESPONSE });

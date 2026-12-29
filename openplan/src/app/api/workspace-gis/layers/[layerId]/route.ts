@@ -83,10 +83,15 @@ export async function GET(request: NextRequest, context: RouteContext) {
     }
     if (!layer) return NextResponse.json({ error: "Map layer not found" }, { status: 404 });
 
-    const [{ versions }, { references }] = await Promise.all([
+    const [{ versions, error: versionError }, { references }] = await Promise.all([
       listWorkspaceGisVersions(supabase, layer.id),
       listWorkspaceGisLayerReferences(supabase, layer.id),
     ]);
+
+    if (versionError) {
+      audit.error("workspace_gis_versions_read_failed", { message: versionError });
+      return NextResponse.json({ error: "Could not check map layer versions" }, { status: 500 });
+    }
 
     return NextResponse.json(
       {
@@ -95,7 +100,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
         references,
         notes: layer.currentVersion ? describeWorkspaceLayerVersion(layer.currentVersion) : [],
       },
-      { status: 200 }
+      { headers: { "Cache-Control": "private, no-store" } }
     );
   } catch (error) {
     audit.error("workspace_gis_layer_read_unhandled_error", { error });

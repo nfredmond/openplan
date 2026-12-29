@@ -75,7 +75,9 @@ export async function GET(request: NextRequest) {
       notes: layer.currentVersion ? describeWorkspaceLayerVersion(layer.currentVersion) : [],
     }));
 
-    return NextResponse.json({ layers: listings }, { status: 200 });
+    return NextResponse.json({ workspaceId: membership.workspace_id, layers: listings }, {
+      headers: { "Cache-Control": "private, no-store" },
+    });
   } catch (error) {
     audit.error("workspace_gis_layers_unhandled_error", { error });
     return NextResponse.json(

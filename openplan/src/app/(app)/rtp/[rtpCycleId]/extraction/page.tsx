@@ -31,6 +31,7 @@
  *    own words — the three things they can actually check.
  */
 import Link from "next/link";
+import { offerRecordWorkspaceSwitch } from "@/components/workspaces/linked-record-workspace";
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft, BookOpenCheck, ScrollText } from "lucide-react";
 
@@ -234,9 +235,7 @@ export default async function RtpExtractionReviewPage({ params, searchParams }: 
     title: string;
     financial_basis_year: number | null;
   } | null;
-  if (!cycle) {
-    notFound();
-  }
+  if (!cycle) return offerRecordWorkspaceSwitch("rtp_cycles", rtpCycleId, user.id, membership.workspace_id);
 
   const canWrite = canAccessWorkspaceAction("plans.write", membership.role);
   const reads = new ReadFailureLog();

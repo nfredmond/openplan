@@ -43,7 +43,7 @@ describe("the regional plan overview", () => {
       publicReviewOpenAt: cycle.public_review_open_at,
       publicReviewCloseAt: cycle.public_review_close_at,
     });
-    const { container } = render(
+    const overview = (gapCountAtMost: boolean) => (
       <RtpCycleOverviewSummary
         chaptersState="ok"
         chapterCount={7}
@@ -55,6 +55,7 @@ describe("the regional plan overview", () => {
         fundedProjectCount={0}
         likelyCoveredProjectCount={0}
         unfundedProjectCount={2}
+        gapCountAtMost={gapCountAtMost}
         needNotSetProjectCount={7}
         scenarioComparisonState="ok"
         scenarioComparisonIndicatorCount={0}
@@ -64,7 +65,9 @@ describe("the regional plan overview", () => {
         calendar={{ timeZone: "UTC", source: "workspace_setting" }}
       />
     );
-
+    const { container, rerender } = render(overview(true));
+    expect(container).toHaveTextContent("0 more likely covered, at most 2 with a gap, 7 with no funding need set.");
+    rerender(overview(false));
     expect(container).toHaveTextContent("0 more likely covered, 2 with a gap, 7 with no funding need set.");
     expect(container.textContent).not.toMatch(INTERNAL_WORDS);
   });

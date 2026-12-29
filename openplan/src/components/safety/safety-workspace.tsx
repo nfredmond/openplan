@@ -50,10 +50,13 @@ import { SafetyCrashMap, safetyWorkspaceGisAnchorLayerId } from "./safety-crash-
 import { SafetyWorkspaceLayersPanel } from "./safety-workspace-layers-panel";
 import { SafetyLayerDeepLink } from "./safety-layer-deep-link";
 import { SafetyMapFillsSurface } from "./safety-map-fills-surface";
+import { MapViewFiles } from "@/components/cartographic/map-view-files";
+import { mapViewCamera } from "@/lib/cartographic/map-view";
 import { useWorkspaceGisMapBinding } from "@/components/cartographic/use-workspace-gis-map-binding";
 import { useAerialOrthoMapBinding } from "@/components/cartographic/use-aerial-ortho-map-binding";
 import type { FitInstruction } from "@/lib/cartographic/geometry-bbox";
 import { useTheme } from "@/components/theme-provider";
+import { CrashPeriodReview } from "./crash-period-review";
 import { CrashExportButton } from "./crash-export-button";
 import { SeriousInjuryCaveat } from "./serious-injury-caveat";
 import {
@@ -1689,6 +1692,9 @@ export function SafetyWorkspace({
               hidden={panelTab !== "layers"}
               className="flex flex-col gap-3"
             >
+              {crashMapReady && workspaceId && (
+                <MapViewFiles key={workspaceId} workspaceId={workspaceId} module="safety" camera={mapViewCamera(crashMapRef)} />
+              )}
               <SafetyWorkspaceLayersPanel />
             </div>
 
@@ -2116,6 +2122,10 @@ export function SafetyWorkspace({
               </p>
             ) : null}
             </>}
+            {ingest.status === "ready" && !liveRead && bbox && response && !response.custodyWarning && (
+              <CrashPeriodReview key={ingest.id} workspaceId={workspaceId} projectId={projectId || null}
+                ingestId={ingest.id} bbox={bbox} filters={filters} />
+            )}
             {response ? (
               <HighInjuryNetworkPanel
                 canWriteReports={canWriteReports}

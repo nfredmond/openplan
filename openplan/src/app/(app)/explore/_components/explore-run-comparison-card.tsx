@@ -4,7 +4,7 @@ import type { Run } from "@/components/runs/RunHistory";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { deltaTone, formatDelta } from "@/lib/analysis/compare";
+import { type CrashCoverageComparison, deltaTone, formatDelta } from "@/lib/analysis/compare";
 import { toneFromDelta } from "@/lib/ui/status";
 import { formatRunTimestamp } from "./_helpers";
 import type { AnalysisResult } from "./_types";
@@ -17,6 +17,7 @@ import type {
 type ExploreRunComparisonCardProps = {
   analysisResult: AnalysisResult;
   comparisonRun: Run;
+  crashCoverage: CrashCoverageComparison;
   comparisonMetricChangeCount: number;
   comparisonViewDifferenceCount: number;
   comparisonNarrativeLead: ComparisonNarrativeLead;
@@ -44,6 +45,7 @@ type ExploreRunComparisonCardProps = {
 export function ExploreRunComparisonCard({
   analysisResult,
   comparisonRun,
+  crashCoverage,
   comparisonMetricChangeCount,
   comparisonViewDifferenceCount,
   comparisonNarrativeLead,
@@ -67,19 +69,20 @@ export function ExploreRunComparisonCard({
   onExportComparisonCsv,
   onExportComparisonJson,
 }: ExploreRunComparisonCardProps) {
+  const partial = [...comparisonHeadlineDeltas, ...comparisonSupportingDeltas].some(row => row.incomparable);
   return (
     <Card className="analysis-explore-surface analysis-explore-surface-comparison">
       <CardHeader className="gap-3 border-b border-border px-6 py-5">
         <div className="flex flex-wrap items-center gap-2">
           <StatusBadge tone="warning">Pinned baseline</StatusBadge>
           <StatusBadge tone={comparisonMetricChangeCount > 0 ? "info" : "neutral"}>
-            {comparisonMetricChangeCount > 0 ? `${comparisonMetricChangeCount} metric shifts` : "No material metric shift"}
+            {comparisonMetricChangeCount > 0 ? `${comparisonMetricChangeCount} metric shifts` : "No measured differences"}
           </StatusBadge>
           <StatusBadge tone={comparisonViewDifferenceCount > 0 ? "warning" : "success"}>
             {comparisonViewDifferenceCount > 0 ? `${comparisonViewDifferenceCount} view differences` : "Map view aligned"}
           </StatusBadge>
           <StatusBadge tone={comparisonNarrativeLead.tone}>
-            {comparisonViewDifferenceCount > 0
+            {partial || comparisonViewDifferenceCount > 0
               ? "Evidence caution"
               : comparisonMetricChangeCount > 0
                 ? "Like-for-like read"
@@ -156,6 +159,10 @@ export function ExploreRunComparisonCard({
                       <p className="analysis-run-pair-field-value">{currentRunOverallScore}</p>
                     </div>
                     <div className="analysis-run-pair-field">
+                      <p className="analysis-run-pair-field-label">Crash coverage</p>
+                      <p className="analysis-run-pair-field-value">{crashCoverage.current}</p>
+                    </div>
+                    <div className="analysis-run-pair-field">
                       <p className="analysis-run-pair-field-label">Suggested action</p>
                       <p className="analysis-run-pair-field-value">Export current results</p>
                     </div>
@@ -193,6 +200,10 @@ export function ExploreRunComparisonCard({
                     <div className="analysis-run-pair-field">
                       <p className="analysis-run-pair-field-label">Overall score</p>
                       <p className="analysis-run-pair-field-value">{baselineRunOverallScore}</p>
+                    </div>
+                    <div className="analysis-run-pair-field">
+                      <p className="analysis-run-pair-field-label">Crash coverage</p>
+                      <p className="analysis-run-pair-field-value">{crashCoverage.baseline}</p>
                     </div>
                     <div className="analysis-run-pair-field">
                       <p className="analysis-run-pair-field-label">Suggested action</p>
@@ -259,10 +270,10 @@ export function ExploreRunComparisonCard({
               </div>
               <div className="analysis-comparison-narrative-badges">
                 <StatusBadge tone={comparisonMetricChangeCount > 0 ? "info" : "neutral"}>
-                  {comparisonMetricChangeCount > 0 ? `${comparisonMetricChangeCount} score or count shifts` : "Headline metrics flat"}
+                  {comparisonMetricChangeCount > 0 ? `${comparisonMetricChangeCount} score or count shifts` : "No measured differences"}
                 </StatusBadge>
                 <StatusBadge tone={comparisonViewDifferenceCount > 0 ? "warning" : "success"}>
-                  {comparisonViewDifferenceCount > 0 ? `${comparisonViewDifferenceCount} evidence differences` : "Evidence posture aligned"}
+                  {comparisonViewDifferenceCount > 0 ? `${comparisonViewDifferenceCount} evidence differences` : "Map views aligned"}
                 </StatusBadge>
               </div>
             </div>
@@ -273,14 +284,14 @@ export function ExploreRunComparisonCard({
                   <h3 className="analysis-comparison-section-label">Key metric differences</h3>
                 </div>
                 <StatusBadge tone={comparisonChangedDeltas.length > 0 ? "info" : "neutral"}>
-                  {comparisonChangedDeltas.length > 0 ? `${comparisonChangedDeltas.length} metrics moved` : "No metric movement"}
+                  {comparisonChangedDeltas.length > 0 ? `${comparisonChangedDeltas.length} metrics moved` : "No measured differences"}
                 </StatusBadge>
               </div>
 
               <div className="analysis-comparison-headline-grid">
                 {comparisonHeadlineDeltas.map((delta) => {
                   const normalizedDelta = delta.delta ?? 0;
-                  const directionTone = delta.delta === null ? "flat" : deltaTone(normalizedDelta);
+                  const directionTone = deltaTone(delta.delta);
                   const statusTone = delta.delta === null ? "neutral" : toneFromDelta(normalizedDelta);
 
                   return (
@@ -317,6 +328,8 @@ export function ExploreRunComparisonCard({
                         <StatusBadge tone={delta.incomparable ? "warning" : statusTone}>
                           {delta.incomparable
                             ? "Not comparable"
+                            : directionTone === "na"
+                              ? "No comparison"
                             : directionTone === "flat"
                               ? "No change"
                               : directionTone === "up"
@@ -324,8 +337,8 @@ export function ExploreRunComparisonCard({
                                 : "Down"}
                         </StatusBadge>
                       </div>
-                      <p className="analysis-comparison-headline-detail">Current: {delta.current ?? "N/A"}</p>
-                      <p className="analysis-comparison-headline-detail">Baseline: {delta.baseline ?? "N/A"}</p>
+                      <p className="analysis-comparison-headline-detail">Current: {delta.currentLabel}</p>
+                      <p className="analysis-comparison-headline-detail">Baseline: {delta.baselineLabel}</p>
                       {delta.incomparableReason ? (
                         <p className="analysis-comparison-headline-detail">{delta.incomparableReason}</p>
                       ) : null}
@@ -349,7 +362,7 @@ export function ExploreRunComparisonCard({
               <div className="analysis-comparison-support-list">
                 {comparisonSupportingDeltas.map((delta) => {
                   const normalizedDelta = delta.delta ?? 0;
-                  const directionTone = delta.delta === null ? "flat" : deltaTone(normalizedDelta);
+                  const directionTone = deltaTone(delta.delta);
                   const statusTone = delta.delta === null ? "neutral" : toneFromDelta(normalizedDelta);
 
                   return (
@@ -357,7 +370,7 @@ export function ExploreRunComparisonCard({
                       <div>
                         <p className="analysis-comparison-support-label">{delta.label}</p>
                         <p className="analysis-comparison-support-copy">
-                          Current {delta.current ?? "N/A"} · Baseline {delta.baseline ?? "N/A"}
+                          Current {delta.currentLabel} · Baseline {delta.baselineLabel}
                         </p>
                         {delta.incomparableReason ? (
                           <p className="analysis-comparison-support-copy">{delta.incomparableReason}</p>
@@ -373,6 +386,8 @@ export function ExploreRunComparisonCard({
                         <StatusBadge tone={delta.incomparable ? "warning" : statusTone}>
                           {delta.incomparable
                             ? "Not comparable"
+                            : directionTone === "na"
+                              ? "No comparison"
                             : directionTone === "flat"
                               ? "No change"
                               : directionTone === "up"

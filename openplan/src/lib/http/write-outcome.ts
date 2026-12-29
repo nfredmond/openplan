@@ -42,9 +42,8 @@ import { NextResponse } from "next/server";
  *     caller's own client and already passed the membership and role checks,
  *     and the write still matched nothing. The application believed the write
  *     was allowed and the database disagreed. That is a server-side defect,
- *     usually a missing permissive policy, and it is a 500 — but a 500 that
- *     SAYS SO, so the next person reads a sentence about policy instead of
- *     guessing at "Failed to update".
+ *     usually a missing permissive policy, and it is a 500. The reply says so
+ *     in a planner's words; the route's audit line names the zero-row write.
  *
  * INSERT responses are different: an empty response does not prove creation.
  * PostgREST singular-response errors can roll back the request, and an INSERT
@@ -136,10 +135,8 @@ export function noRowsMatchedBody(options: NoRowsMatchedOptions): {
     return {
       error: `The ${options.subject} was not saved`,
       details:
-        `The database matched no rows for this ${options.subject}, so nothing was saved. ` +
-        "This request passed every check the application makes, so the write was refused " +
-        "below the application (most often a row-level security policy that grants no " +
-        "permissive write) or the row was deleted while this request was in flight.",
+        "Nothing was saved. The record may have been removed, or your account may not be allowed to make this change. " +
+        "Reload the page before you try again.",
     };
   }
 
@@ -197,4 +194,50 @@ export const LINKED_RECORD_NOT_FOUND = "Linked record not found in this workspac
 export function linkedRecordRefusal(error: { message?: string | null } | null | undefined, kept = ""): NextResponse | null {
   if (error?.message !== LINKED_RECORD_NOT_FOUND) return null;
   return NextResponse.json({ error: `${kept}A linked record was not found in this workspace.` }, { status: 404 });
+}
+
+/**
+ * What the ledger's custody triggers say when they refuse a change, and what a
+ * planner is told instead. Matched on the trigger's own words as well as its
+ * code: 42501 is also what a broken grant raises, and that is not a conflict.
+ */
+const CUSTODY_REFUSALS = [
+  { code: "42501", message: "Mapped actuals require a recorded correction", error: "This entry is already part of a contract or work program. Correct it there." },
+  { code: "42501", message: "Contract source requires a traceable correction", error: "This entry is already part of a contract or work program. Correct it there." },
+  { code: "23514", message: "Reopen the contract before changing its financial source", error: "This entry belongs to a closed contract. Reopen the contract to change it." },
+  { code: "PT409", message: "This accounting period is closed.", error: "This entry is in a closed accounting period. Reopen the period to change it." },
+] as const;
+
+export function custodyRefusal(error: PostgrestLikeError): NextResponse | null {
+  const refusal = CUSTODY_REFUSALS.find((known) => error?.code === known.code && error.message?.startsWith(known.message));
+  return refusal ? NextResponse.json({ error: refusal.error }, { status: 409 }) : null;
+}
+
+/**
+ * Why a save failed, for a planner. The database's own text names tables,
+ * constraints and policies, so it goes to the audit log and never to a reply.
+ * The one exception is a sentence OpenPlan's own trigger raised with 23514.
+ *
+ * "Nothing was saved" only when Postgres itself refused the statement. A lost
+ * connection, or a reply that could not be read back, proves nothing.
+ */
+export function saveFailureDetails(error: PostgrestLikeError): string {
+  const code = error?.code ?? "";
+  if (!/^(?!08)[0-9A-Z]{5}$/.test(code)) {
+    return "OpenPlan could not confirm whether this was saved. Check for it before you try again.";
+  }
+  if (code === "23514" && error?.message && !/\b(constraint|relation)\b/i.test(error.message)) return error.message;
+  if (code === "23505") return "Nothing was saved. A record with the same details already exists.";
+  if (code === "23503") return "Nothing was saved. Something this points to was removed. Reload the page and choose again.";
+  if (code === "42501") return "Nothing was saved. Your account may not be allowed to make this change. Ask a workspace owner or admin.";
+  if (code.startsWith("22") || code.startsWith("23")) {
+    return "Nothing was saved. One of the answers is not allowed. Check each one, then try again.";
+  }
+  // A timeout, a lock or a busy database can pass. Any other refusal comes back the same.
+  return /^(40|53|55P03|57)/.test(code) ? "Nothing was saved. Try again." : "Nothing was saved.";
+}
+
+/** The reply for a failed save. Log the database error before calling this. */
+export function saveFailedResponse(error: PostgrestLikeError, message: string): NextResponse {
+  return custodyRefusal(error) ?? NextResponse.json({ error: message, details: saveFailureDetails(error) }, { status: 500 });
 }

@@ -135,11 +135,11 @@ describe("explore map layer helpers", () => {
     expect(formatSourceToken("  census__acs---tracts  ")).toBe("Census Acs Tracts");
 
     expect(formatCurrency(1250000)).toBe("$1,250,000");
-    expect(formatCurrency(null)).toBe("N/A");
-    expect(formatCurrency(Number.NaN)).toBe("N/A");
+    expect(formatCurrency(null)).toBe("Not measured");
+    expect(formatCurrency(Number.NaN)).toBe("Not measured");
 
     expect(formatPercent(12.5)).toBe("12.5%");
-    expect(formatPercent(undefined)).toBe("N/A");
+    expect(formatPercent(undefined)).toBe("Not measured");
 
     expect(coerceNumber(42)).toBe(42);
     expect(coerceNumber(" 7.5 ")).toBe(7.5);

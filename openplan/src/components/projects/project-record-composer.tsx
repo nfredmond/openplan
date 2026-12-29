@@ -21,6 +21,7 @@ import {
   useGuidedFlow,
   type GuidedFlowStep,
 } from "@/components/ui/guided-flow";
+import type { AwardChoice } from "@/components/projects/record-edit-control";
 import { AssigneePicker } from "@/components/workspaces/assignee-picker";
 import { browserToday, todayIn, typedInstant, UTC_TIME_ZONE, workspaceZoneLabel, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 
@@ -91,6 +92,8 @@ type ProjectRecordComposerProps = {
    * surface but is deliberately not what either project tab passes.
    */
   recordTypes?: readonly ProjectRecordComposerType[];
+  /** The project's awards, for a submittal to name one. With none, the form does not ask. */
+  awards?: AwardChoice[];
 };
 
 const selectClassName = "module-select";
@@ -163,6 +166,7 @@ export function ProjectRecordComposer({
   workspaceId,
   calendar,
   recordTypes = PROJECT_RECORD_COMPOSER_TYPES,
+  awards = [],
 }: ProjectRecordComposerProps) {
   const router = useRouter();
   const timeZone = calendar?.timeZone ?? UTC_TIME_ZONE;
@@ -371,6 +375,7 @@ export function ProjectRecordComposer({
     submittalAgency: string;
     submittalAssignee: string | null;
     submittalReferenceNumber: string;
+    submittalAward: string;
     submittalDueDate: string;
     submittalSubmittedAt: string;
     submittalNotes: string;
@@ -391,6 +396,7 @@ export function ProjectRecordComposer({
         { name: "submittalType", label: "a kind" },
         { name: "submittalAgency", label: "the reviewing agency", maxLength: 160 },
         { name: "submittalReferenceNumber", label: "a reference number", maxLength: 160 },
+        ...(awards.length > 0 ? [{ name: "submittalAward" as const, label: "an award" }] : []),
       ],
       render: (flow) => (
         <>
@@ -417,6 +423,18 @@ export function ProjectRecordComposer({
               <Input {...flow.text("submittalReferenceNumber")} placeholder="INV-7" />
             </GuidedFlowRow>
           </div>
+          {awards.length > 0 ? (
+            <GuidedFlowRow flow={flow} name="submittalAward" label="Award">
+              <select className={selectClassName} {...flow.text("submittalAward")}>
+                <option value="">No award</option>
+                {awards.map((award) => (
+                  <option key={award.id} value={award.id}>
+                    {award.title}
+                  </option>
+                ))}
+              </select>
+            </GuidedFlowRow>
+          ) : null}
         </>
       ),
     },
@@ -441,7 +459,7 @@ export function ProjectRecordComposer({
                 <option value="internal_review">Internal review</option>
                 <option value="submitted">Submitted</option>
                 <option value="accepted">Accepted</option>
-                <option value="revise_and_resubmit">Revise and resubmit</option>
+                <option value="revise_and_resubmit">Returned for revision</option>
               </select>
             </GuidedFlowRow>
             <GuidedFlowRow
@@ -490,6 +508,8 @@ export function ProjectRecordComposer({
       submittalAgency: "",
       submittalAssignee: null,
       submittalReferenceNumber: "",
+      // One award is the likely answer. With several, the planner chooses.
+      submittalAward: awards.length === 1 ? awards[0].id : "",
       submittalDueDate: "",
       submittalSubmittedAt: "",
       submittalNotes: "",
@@ -504,6 +524,7 @@ export function ProjectRecordComposer({
         agencyLabel: values.submittalAgency,
         assigneeUserId: values.submittalAssignee ?? undefined,
         referenceNumber: values.submittalReferenceNumber,
+        fundingAwardId: values.submittalAward || undefined,
         dueDate: values.submittalDueDate,
         submittedAt: typedInstant(values.submittalSubmittedAt, timeZone, "the submittal") ?? undefined,
         reviewCycle: Number.parseInt(values.submittalReviewCycle, 10) || 1,

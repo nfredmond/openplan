@@ -1,5 +1,5 @@
 import { ChartShareBar } from "@/components/ui/chart-share-bar";
-import { DEMOGRAPHIC_DIMENSIONS } from "@/lib/engagement/demographics";
+import { DEMOGRAPHIC_DIMENSIONS, SMALL_GROUP_MINIMUM } from "@/lib/engagement/demographics";
 import type {
   DemographicsSummary,
   SelfReportedDemographicsSource,
@@ -57,7 +57,7 @@ export function DemographicsPanel({ source }: { source: SelfReportedDemographics
       <p className="text-xs text-muted-foreground">
         {summary.respondentsWithDemographics} respondent{summary.respondentsWithDemographics === 1 ? "" : "s"} shared
         optional demographics.
-        {summary.hasSuppressed ? " Small groups (fewer than 5) are collapsed into “Small groups (suppressed).”" : ""}
+        {summary.hasSuppressed ? ` Small groups (fewer than ${SMALL_GROUP_MINIMUM}) are collapsed into “Small groups (suppressed).”` : ""}
       </p>
 
       <div className="grid gap-6 sm:grid-cols-2">

@@ -302,7 +302,7 @@ describe("POST /api/county-runs/[countyRunId]/scaffold", () => {
     expect(response.status).toBe(500);
     const payload = await response.json();
     expect(payload.error).toBe("The county run was not saved");
-    expect(payload.details).toContain("row-level security policy");
+    expect(payload.details).toContain("not be allowed to make this change");
     expect(mockAudit.error).toHaveBeenCalledWith(
       "county_run_update_matched_no_rows",
       expect.objectContaining({

@@ -103,8 +103,23 @@ export function resolveCensusScoreInputCoverage(metrics: MetricsLike): CensusSco
   if (typeof tractCount === "number" && Number.isFinite(tractCount)) {
     return tractCount > 0 ? MEASURED : NOT_MEASURED;
   }
+  // Null is how a run says its tracts were not read.
+  if (tractCount === null) return NOT_MEASURED;
 
   return UNKNOWN;
+}
+
+/**
+ * Why the run has no census figures, in the words it saved. Null when it has
+ * them, or did not record either way.
+ */
+export function censusNotMeasuredReason(metrics: MetricsLike): string | null {
+  if (resolveCensusScoreInputCoverage(metrics).measured !== false) return null;
+  const snapshots = (metrics as { sourceSnapshots?: { census?: { clipStatus?: unknown; note?: unknown } } }).sourceSnapshots;
+  const { clipStatus, note } = snapshots?.census ?? {};
+  return clipStatus === "empty" && typeof note === "string" && note.trim()
+    ? note.trim()
+    : "No census figures were read for this run.";
 }
 
 /**

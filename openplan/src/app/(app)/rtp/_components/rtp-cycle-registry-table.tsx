@@ -288,7 +288,7 @@ export function RtpCycleRegistryTable({
                   <dt>Funding</dt>
                   <dd>
                     {cycle.fundedProjectCount} funded, {cycle.likelyCoveredProjectCount} likely,{" "}
-                    {cycle.unfundedProjectCount} with a gap
+                    {cycle.gapCountAtMost ? "at most " : ""}{cycle.unfundedProjectCount} with a gap
                   </dd>
                 </div>
                 <div>

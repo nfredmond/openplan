@@ -5,6 +5,8 @@ import { ArrowLeft, ArrowRight, Check, Loader2, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
+import { describeRequestFailure } from "@/lib/http/request-failure";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 import { cn } from "@/lib/utils";
 
 /**
@@ -339,6 +341,8 @@ export function useGuidedFlow<V extends GuidedFlowValues>(
     [values, baseline]
   );
 
+  useLeaveWarning(isOpen && (isDirty || alwaysConfirmClose || isSubmitting));
+
   const start = React.useCallback(
     (seed?: Partial<V>) => {
       const next = seed ? { ...initialValues, ...seed } : initialValues;
@@ -450,9 +454,7 @@ export function useGuidedFlow<V extends GuidedFlowValues>(
         setIsOpen(false);
         setShown([]);
       } catch (error) {
-        setSubmitError(
-          error instanceof Error && error.message ? error.message : "That did not save. Try again."
-        );
+        setSubmitError(describeRequestFailure(error, "save this"));
       } finally {
         setIsSubmitting(false);
       }

@@ -9,11 +9,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  */
 
 let user: { id: string; email: string } | null;
+const { getUser, redirect } = vi.hoisted(() => ({ getUser: vi.fn(), redirect: vi.fn() }));
 
-vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
+vi.mock("next/navigation", () => ({ redirect }));
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
-    auth: { getUser: async () => ({ data: { user } }) },
+    auth: { getUser },
     from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null }) }) }) }),
   }),
 }));
@@ -44,7 +45,13 @@ vi.mock("@/components/cartographic/cartographic-header", () => ({
   CartographicHeader: ({ accountControl }: { accountControl: ReactNode }) => <div data-testid="header">{accountControl}</div>,
 }));
 
-import { CartographicShell } from "@/components/cartographic/cartographic-shell";
+import AppLayout from "@/app/(app)/layout";
+
+/** The frame of a signed-in page: the layout, then the shell it hands its client and user to. */
+async function renderFrame() {
+  const frame = await AppLayout({ children: null });
+  render(await frame.type(frame.props));
+}
 
 const places = () => [
   screen.getByTestId("phone-sheet"),
@@ -55,19 +62,29 @@ const places = () => [
 describe("the account actions", () => {
   beforeEach(() => {
     user = { id: "u1", email: "planner@example.gov" };
+    getUser.mockReset().mockImplementation(async () => ({ data: { user } }));
+    redirect.mockReset();
+  });
+
+  it("asks the sign-in service who the user is once for the frame of a page", async () => {
+    await renderFrame();
+    expect(getUser).toHaveBeenCalledTimes(1);
+    expect(redirect).not.toHaveBeenCalled();
+    expect(screen.getByRole("region", { name: "Account" })).toHaveTextContent("planner@example.gov");
   });
 
   it("offers a change of password beside Sign out at every window size", async () => {
-    render(await CartographicShell({ children: null }));
+    await renderFrame();
     for (const place of places()) {
       expect(within(place).getByRole("link", { name: "Change password" })).toHaveAttribute("href", "/reset-password");
       expect(within(place).getByRole("button", { name: "Sign out" })).toBeInTheDocument();
     }
   });
 
-  it("offers only Sign in to a visitor", async () => {
+  it("sends a visitor to sign in, and offers only Sign in", async () => {
     user = null;
-    render(await CartographicShell({ children: null }));
+    await renderFrame();
+    expect(redirect).toHaveBeenCalledWith("/sign-in");
     for (const place of places()) {
       expect(within(place).getByRole("link", { name: "Sign in" })).toBeInTheDocument();
       expect(within(place).queryByRole("link", { name: "Change password" })).not.toBeInTheDocument();

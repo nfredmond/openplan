@@ -216,6 +216,89 @@ describe("DataHubPage", () => {
   const figure = (label: string) =>
     within(screen.getByLabelText("Data figures")).getByText(label).closest("div") as HTMLElement;
 
+  it("filters a viewer's full list by the workspace calendar and keeps Ready beside the failed log", async () => {
+    loadCurrentWorkspaceMembershipMock.mockResolvedValue({
+      membership: { workspace_id: WORKSPACE_ID, role: "viewer" }, workspace: { id: WORKSPACE_ID, name: "Planning" },
+    });
+    const monthly = { ...DATASET, refresh_cadence: "monthly", last_refreshed_at: "2024-02-01T05:15:00Z" };
+    tableResults = {
+      workspaces: { data: { time_zone: "America/Chicago" }, error: null },
+      data_datasets: { data: [
+        ...many(1001, i => ({ ...DATASET, id: String(i), name: "Manual" })),
+        { ...monthly, status: "archived", id: "old", name: "Archived file" },
+        { ...monthly, last_refreshed_at: null, id: "unknown", name: "Unknown basis" },
+        { ...monthly, id: "d", name: "Travel times" },
+      ], error: null },
+      projects: { data: [{ id: "p", name: "Main Street" }], error: null },
+      data_dataset_project_links: { data: [{ dataset_id: "d", project_id: "p", relationship_type: "evidence" }], error: null },
+      data_refresh_jobs: { data: ["failed", "succeeded"].map((status, i) => ({
+        id: String(i), job_name: "Feed", job_type: "refresh", dataset_id: "d", status, refresh_mode: "manual", created_at: `2024-0${2 - i}-10T00:00:00Z`,
+      })), error: null },
+    };
+    render(await DataHubPage({ searchParams: Promise.resolve({ checks: "due" }) }));
+    expect(document.querySelectorAll("#datasets .module-record-row")).toHaveLength(1);
+    expect(screen.getByRole("link", { name: /Due to check.*1/ })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: /Main Street/ })).toHaveAttribute("href", "/projects/p");
+    const row = within(screen.getByText("Travel times").closest(".module-record-row") as HTMLElement);
+    expect(row.getByText("Ready")).toBeInTheDocument();
+    expect(row.getByText(/Due to check.*February 29, 2024/)).toBeInTheDocument();
+    expect(row.getByText(/Latest.*Recorded as failed/)).toBeInTheDocument();
+    expect(within(document.getElementById("datasets")!).queryByText(/^(Manual|Unknown basis|Archived file)$/)).toBeNull();
+    expect(composerProps).toBeNull();
+    for (const table of ["data_datasets", "projects", "data_refresh_jobs", "data_dataset_project_links"]) {
+      const reads = recordedSelects.filter(r => r.table === table);
+      expect(reads.length).toBeGreaterThan(0);
+      for (const read of reads) expect(read.filters).toContainEqual([table.endsWith("links") ? "data_datasets.workspace_id" : "workspace_id", WORKSPACE_ID]);
+    }
+    expect(recordedSelects.find(r => r.table === "data_datasets")?.columns).toContain("refresh_cadence, last_refreshed_at");
+  });
+
+  it("takes a dataset off the due list once a succeeded refresh is logged, and only then", async () => {
+    const now = new Date().toISOString();
+    const job = { id: "j", job_name: "Feed", job_type: "refresh", dataset_id: "d", refresh_mode: "manual", completed_at: null, created_at: now };
+    const show = async (jobs: unknown) => {
+      cleanup();
+      tableResults = {
+        workspaces: { data: { time_zone: "America/Chicago" }, error: null },
+        data_datasets: { data: [{ ...DATASET, id: "d", name: "Roads", refresh_cadence: "monthly", last_refreshed_at: "2024-02-01T05:15:00Z" }], error: null },
+        data_refresh_jobs: jobs as { data: unknown[] | null; error: null },
+      };
+      await renderPage();
+    };
+    await show({ data: [{ ...job, status: "failed" }, { ...job, id: "k", status: "succeeded", dataset_id: "other" }], error: null });
+    expect(screen.getByRole("link", { name: "Due to check (1)" })).toBeInTheDocument();
+    await show({ data: [{ ...job, status: "succeeded" }], error: null });
+    expect(screen.getByRole("link", { name: "Due to check (0)" })).toBeInTheDocument();
+    expect(screen.getByText(/^Next check/)).toBeInTheDocument();
+    await show({ data: null, error: { message: "timeout" } });
+    expect(screen.getByText("Check date unknown")).toBeInTheDocument();
+    expect(screen.getByText(/1 with no known check date\. Reload to try again\./)).toBeInTheDocument();
+  });
+
+  it("reports unreadable jobs and unmatched projects without borrowing another workspace's project", async () => {
+    tableResults = {
+      data_datasets: { data: [{ ...DATASET, id: "d", name: "Roads" }], error: null },
+      data_dataset_project_links: { data: [{ dataset_id: "d", project_id: "outside" }], error: null },
+      data_refresh_jobs: { data: null, error: { message: "timeout" } },
+    };
+    await renderPage();
+    expect(screen.getByText(/Project impact unknown/)).toBeInTheDocument();
+    expect(screen.getByText(/Latest job unknown/)).toBeInTheDocument();
+    expect(screen.getByText("No scheduled check")).toBeInTheDocument();
+    expect(document.querySelector('a[href="/projects/outside"]')).toBeNull();
+  });
+
+  it("keeps undated checks unknown and explains an empty filter", async () => {
+    tableResults = { data_datasets: { data: [{ ...DATASET, id: "d", name: "Roads", refresh_cadence: "monthly" }], error: null } };
+    await renderPage();
+    expect(screen.getByText("Check date unknown")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Due to check/ })).toHaveAttribute("href", "/data-hub?checks=due#datasets");
+    cleanup();
+    render(await DataHubPage({ searchParams: Promise.resolve({ checks: "due" }) }));
+    expect(screen.getByText(/No known check dates are due/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /All datasets/ })).toHaveAttribute("href", "/data-hub#datasets");
+  });
+
   it("counts and offers every connector, dataset and refresh, not only the newest", async () => {
     tableResults = {
       data_connectors: {
@@ -277,6 +360,7 @@ describe("DataHubPage", () => {
 
     expect(screen.getByText(/could not read source connections and project links/i)).toBeInTheDocument();
     expect(screen.queryByText("No linked project")).toBeNull();
+    expect(screen.getByText(/Project impact unknown/)).toBeInTheDocument();
     expect(screen.queryByText("Manual dataset")).toBeNull();
     expect(screen.getByText("Connector unavailable")).toBeInTheDocument();
   });

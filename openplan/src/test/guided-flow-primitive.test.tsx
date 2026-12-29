@@ -42,6 +42,8 @@ function harness({
   onSubmit = vi.fn(async () => {}),
   mode = "sections" as "sections" | "sequence",
   breakTheContract = false,
+  alwaysConfirmClose = false,
+  initialComment = "",
 }) {
   function Harness() {
     const steps = React.useMemo<GuidedFlowStep<Values>[]>(
@@ -86,9 +88,10 @@ function harness({
       title: "Leave a comment",
       mode,
       submitLabel: "Send it",
-      initialValues: { comment: "", nickname: "" },
+      initialValues: { comment: initialComment, nickname: "" },
       steps,
       onSubmit,
+      alwaysConfirmClose,
     });
 
     return (
@@ -267,6 +270,66 @@ describe("guided flow — one write per press", () => {
     fireEvent.change(screen.getByLabelText("Your name"), { target: { value: " Ten chars. " } });
     fireEvent.click(screen.getByRole("button", { name: "Send it" }));
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+  });
+});
+
+describe("guided flow: a failure the server did not write", () => {
+  it.each([
+    ["a lost connection", new TypeError("Failed to fetch"), /did not receive a response/],
+    ["an error page", new SyntaxError("Unexpected token '<'"), /did not receive a response/],
+    ["a signed-out reply", new Error("Unauthorized"), /You are signed out/],
+  ])("says %s in plain words and keeps the answers", async (_name, failure, expected) => {
+    harness({ onSubmit: vi.fn(async () => { throw failure; }) });
+    openFlow();
+    fireEvent.change(screen.getByLabelText("Your comment"), { target: { value: "Once" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send it" }));
+    await waitFor(() => expect(screen.getByTestId("guided-flow-test-flow-error")).toHaveTextContent(expected));
+    expect(screen.getByTestId("guided-flow-test-flow-error")).not.toHaveTextContent(failure.message);
+    expect(screen.getByLabelText("Your comment")).toHaveValue("Once");
+  });
+});
+
+describe("guided flow: a reload asks before it drops typed work", () => {
+  const leaving = () => !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+
+  it("asks only while an answer is typed and unsaved", async () => {
+    harness({});
+    openFlow();
+    expect(leaving()).toBe(false);
+    fireEvent.change(screen.getByLabelText("Your comment"), { target: { value: "Typed" } });
+    expect(leaving()).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Send it" }));
+    expect(leaving()).toBe(true);
+    await waitFor(() => expect(screen.getByTestId("guided-flow-test-flow")).not.toHaveAttribute("open"));
+    expect(leaving()).toBe(false);
+  });
+
+  it("asks for work the flow's own answers do not hold", () => {
+    harness({ alwaysConfirmClose: true });
+    expect(leaving()).toBe(false);
+    openFlow();
+    expect(leaving()).toBe(true);
+  });
+
+  it("asks while an unchanged form is still saving", async () => {
+    let finish = () => {};
+    harness({ initialComment: "Filled in for you", onSubmit: vi.fn(() => new Promise<void>((resolve) => { finish = resolve; })) });
+    openFlow();
+    expect(leaving()).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Send it" }));
+    await waitFor(() => expect(leaving()).toBe(true));
+    finish();
+    await waitFor(() => expect(leaving()).toBe(false));
+  });
+
+  it("stops asking once the planner throws the answers away", async () => {
+    harness({});
+    openFlow();
+    fireEvent.change(screen.getByLabelText("Your comment"), { target: { value: "Typed" } });
+    fireEvent.click(screen.getByRole("button", { name: "Close without saving" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Throw it away" }));
+    await waitFor(() => expect(screen.getByTestId("guided-flow-test-flow")).not.toHaveAttribute("open"));
+    expect(leaving()).toBe(false);
   });
 });
 

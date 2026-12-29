@@ -765,7 +765,7 @@ describe("DELETE /api/projects/[projectId]/rtp-links — a delete that changed n
 
     expect(response.status).toBe(500);
     expect(body.error).toBe("The RTP link was not saved");
-    expect(body.details).toContain("matched no rows");
+    expect(body.details).toContain("Nothing was saved.");
     // The claim the planner was previously given for a row that never moved.
     expect(body.ok).toBeUndefined();
 
@@ -789,7 +789,7 @@ describe("DELETE /api/projects/[projectId]/rtp-links — a delete that changed n
 
     expect(body.error).toBe("The RTP link was not saved");
     expect(body.error).not.toBe("Failed to remove RTP link");
-    expect(body.details).toContain("matched no rows");
+    expect(body.details).toContain("Nothing was saved.");
     expect(mockAudit.info).not.toHaveBeenCalledWith("deleted", expect.anything());
   });
 

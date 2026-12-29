@@ -247,12 +247,11 @@ describe("crash disclosure reaches the existing Explore seam", () => {
     unavailableReason: null,
   };
 
-  it("omits the snapshot source when nothing was observed, so nothing renders 'Live'", () => {
+  it("omits the snapshot source when nothing was observed, so nothing renders 'Live' or 'Estimated'", () => {
     const snapshot = buildCrashSourceSnapshot(unobserved, "2026-07-23T00:00:00.000Z");
 
-    // A source token here would satisfy `crashProvenanceKnown` AND fail
-    // `isEstimatedSource`, which is precisely how a run with no crash data ends
-    // up advertised as live crash coverage.
+    // A source token here would read as measured, which is how a run with no
+    // crash data ends up advertised as live crash coverage.
     expect(snapshot.source).toBeUndefined();
     expect(snapshot.state).toBe("out-of-coverage");
     expect(String(snapshot.note)).toContain("No crash source covers this study area");
@@ -263,9 +262,9 @@ describe("crash disclosure reaches the existing Explore seam", () => {
       dataQuality: { censusAvailable: true, crashDataAvailable: false },
     };
 
-    expect(resolveEstimatedDomains(metrics).crashes).toBe(true);
+    expect(resolveEstimatedDomains(metrics).crashes).toBe(false);
     const crashItem = buildSourceTransparency(metrics).find((item) => item.key === "crashes");
-    expect(crashItem?.status).not.toBe("Live");
+    expect(crashItem).toMatchObject({ status: "Unavailable", detail: snapshot.note });
   });
 
   it("carries the adapter id and its severity limits when a source did answer", () => {

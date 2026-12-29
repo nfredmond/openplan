@@ -84,6 +84,7 @@ type RateTableRow = {
   id: string;
   name: string;
   engagement_id: string | null;
+  effective_date: string | null;
   invoicing_rate_entries: Array<{ labor_category: string; hourly_rate: number | string }> | null;
 };
 
@@ -160,7 +161,7 @@ export async function ReceivablesLane({
         .order("updated_at", { ascending: false }),
       supabase
         .from("invoicing_rate_tables")
-        .select("id, name, engagement_id, invoicing_rate_entries(labor_category, hourly_rate)")
+        .select("id, name, engagement_id, effective_date, invoicing_rate_entries(labor_category, hourly_rate)")
         .eq("workspace_id", workspaceId)
         .order("updated_at", { ascending: false }),
       supabase
@@ -238,7 +239,9 @@ export async function ReceivablesLane({
   }));
   const rateTableOptions = rateTables.map((table) => ({
     id: table.id,
+    name: table.name,
     engagementId: table.engagement_id,
+    effectiveDate: table.effective_date,
     engagementTitle: table.engagement_id ? engagementTitleById.get(table.engagement_id) ?? null : null,
     entries: (table.invoicing_rate_entries ?? []).map((entry) => ({
       laborCategory: entry.labor_category,
@@ -482,7 +485,7 @@ export async function ReceivablesLane({
         engagements={engagementOptions}
         projects={projects}
         deliverables={deliverableOptions}
-        rateTables={rateTableOptions}
+        rateTables={timeAndRatesUnavailable ? null : rateTableOptions}
         staff={staffOptions.map((member) => ({ id: member.id, name: member.name }))}
       />
 
@@ -522,13 +525,7 @@ export async function ReceivablesLane({
                 userId: member.user_id,
                 active: member.active,
               }))}
-              rateTables={rateTableOptions.map((table) => ({
-                id: table.id,
-                name: rateTables.find((raw) => raw.id === table.id)?.name ?? "Rate table",
-                engagementId: table.engagementId,
-                engagementTitle: table.engagementTitle,
-                entries: table.entries,
-              }))}
+              rateTables={rateTableOptions}
               engagements={engagements.map((engagement) => ({ id: engagement.id, title: engagement.title }))}
             />
 

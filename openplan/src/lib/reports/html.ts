@@ -64,7 +64,7 @@ import {
   buildEvidenceChainSummary,
   type EvidenceChainSummary,
 } from "@/lib/reports/evidence-chain";
-import { type ProjectFundingSnapshot } from "@/lib/projects/funding";
+import { fundingGapText, type ProjectFundingSnapshot } from "@/lib/projects/funding";
 import {
   buildPacketSafetyEvidence,
   PROJECT_SAFETY_SECTION_KEY,
@@ -104,7 +104,7 @@ import {
 // runtime (narrative-drafts imports compactModelRunKpiLine from here).
 import type { AcceptedSectionNarrative } from "@/lib/reports/narrative-drafts";
 import { formatMoney } from "@/lib/money/format";
-import { scoreValueForPresentation } from "@/lib/analysis/score-presentation";
+import { scoreValueForPresentation, type HeadlineScoreKey } from "@/lib/analysis/score-presentation";
 import { presentRunSummary } from "@/lib/analysis/run-summary-presentation";
 import { normalizeMapViewState, summarizeMapViewState } from "@/lib/analysis/map-view-state";
 import { resolveSiteOrigin } from "@/lib/public-page-metadata";
@@ -626,7 +626,7 @@ function runMapContextMarkup(runs: readonly RunRecord[]): string {
     : `<p class="empty">No map view is saved with the runs in this report.</p>`;
 }
 
-const MODEL_RUN_SCORECARD_KPI_LABELS: Array<{ key: string; label: string }> = [
+const MODEL_RUN_SCORECARD_KPI_LABELS: Array<{ key: HeadlineScoreKey; label: string }> = [
   { key: "overallScore", label: "Overall score" },
   { key: "accessibilityScore", label: "Accessibility" },
   { key: "safetyScore", label: "Safety" },
@@ -642,8 +642,9 @@ export function compactModelRunKpiLine(resultSummary: Record<string, unknown> | 
   }
 
   const scorecardEntries = MODEL_RUN_SCORECARD_KPI_LABELS.map(({ key, label }) => {
-    const value = resultSummary[key];
-    return typeof value === "number" && Number.isFinite(value) ? `${label} ${value}/100` : null;
+    if (typeof resultSummary[key] !== "number") return null;
+    const value = scoreValueForPresentation(resultSummary, key);
+    return `${label} ${value === null ? "Withheld" : `${value}/100`}`;
   }).filter((entry): entry is string => Boolean(entry));
 
   if (scorecardEntries.length > 0) {
@@ -1138,7 +1139,7 @@ function fundingSnapshotMarkup(snapshot: ProjectFundingSnapshot | null): string 
     <strong>Funding posture at generation</strong>
     <p>${esc(snapshot.label)} • ${esc(snapshot.pipelineLabel)} • ${esc(snapshot.reimbursementLabel)}</p>
     <p>${snapshot.awardCount} award${snapshot.awardCount === 1 ? "" : "s"} • ${snapshot.pursuedOpportunityCount} pursued opportunit${snapshot.pursuedOpportunityCount === 1 ? "y" : "ies"} • ${esc(formatCurrency(snapshot.committedFundingAmount))} committed${snapshot.fundingNeedAmount !== null && snapshot.fundingNeedAmount > 0 ? ` • ${esc(formatCurrency(snapshot.fundingNeedAmount))} need` : ""}</p>
-    <p>${snapshot.unfundedAfterLikelyAmount !== null && snapshot.unfundedAfterLikelyAmount > 0 ? `Uncovered after likely dollars: ${esc(formatCurrency(snapshot.unfundedAfterLikelyAmount))}` : snapshot.remainingFundingGap !== null && snapshot.remainingFundingGap > 0 ? `Current committed gap: ${esc(formatCurrency(snapshot.remainingFundingGap))}` : snapshot.hasTargetNeed ? "No remaining funding gap was recorded in this snapshot." : "Funding need not set, so the remaining gap is not known."}${snapshot.uninvoicedAwardAmount !== null && snapshot.uninvoicedAwardAmount > 0 ? ` • Uninvoiced awards: ${esc(formatCurrency(snapshot.uninvoicedAwardAmount))}` : ""}</p>
+    <p>${snapshot.unfundedAfterLikelyAmount !== null && snapshot.unfundedAfterLikelyAmount > 0 ? `Uncovered after likely dollars: ${esc(fundingGapText(formatCurrency(snapshot.unfundedAfterLikelyAmount), snapshot))}` : snapshot.remainingFundingGap !== null && snapshot.remainingFundingGap > 0 ? `Current committed gap: ${esc(formatCurrency(snapshot.remainingFundingGap))}` : snapshot.hasTargetNeed ? "No remaining funding gap was recorded in this snapshot." : "Funding need not set, so the remaining gap is not known."}${snapshot.uninvoicedAwardAmount !== null && snapshot.uninvoicedAwardAmount > 0 ? ` • Uninvoiced awards: ${esc(formatCurrency(snapshot.uninvoicedAwardAmount))}` : ""}</p>
     ${snapshot.latestSourceUpdatedAt ? `<p>Funding source records current through ${esc(formatDateTime(snapshot.latestSourceUpdatedAt))}.</p>` : ""}
   </div>`;
 }

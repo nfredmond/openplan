@@ -70,6 +70,63 @@ describe("WorkspaceTeamPanel members management", () => {
     expect(fetchCalls).toHaveLength(0);
   });
 
+  it("refreshes a private, read-only sheet and returns to the individual controls", async () => {
+    render(<WorkspaceTeamPanel workspaceId={WORKSPACE_ID} workspaceName="Foothill COG" canManage />);
+    await screen.findByText("owner@agency.gov");
+    const live = { id: "1", email: "live@example.org", role: "viewer", status: "pending", expires_at: "2027-01-01T00:00:00Z" };
+    invitationsBody = {
+      memberCount: 1, reviewedAt: "2026-12-29T00:00:00Z",
+      invitations: [live, { ...live, id: "2", email: "expired@example.org", expires_at: "2026-12-29T00:00:00Z" }],
+    };
+    membersBody = { members: [{ userId: OWNER_ID, email: null, role: "owner", joinedAt: null }] };
+    fireEvent.click(screen.getByText("Review access"));
+    const sheet = await screen.findByRole("region", { name: "Workspace access review" });
+    expect(screen.getByRole("heading", { name: "Team access review" })).toHaveFocus();
+    await screen.findByText("Print review");
+    expect(sheet).toHaveTextContent("Foothill COG");
+    expect(sheet).toHaveTextContent("Unknown email");
+    expect(sheet).toHaveTextContent("live@example.org");
+    expect(sheet).not.toHaveTextContent("expired@example.org");
+    expect(sheet).toHaveTextContent("public links");
+    expect(sheet).toHaveTextContent("contract information with separate restrictions");
+    expect(sheet).toHaveTextContent("Read everything, change nothing.");
+    expect(screen.queryByRole("combobox")).toBeNull();
+    expect(fetchCalls.some(({ url }) => url.includes("pendingOnly=1"))).toBe(true);
+    invitationsBody = { memberCount: 1, reviewedAt: "2026-12-29T01:00:00Z", invitations: [{ ...live, status: "revoked" }] };
+    fireEvent.click(screen.getByText("Refresh review"));
+    await screen.findByText(/No invitations await/);
+    expect(sheet).not.toHaveTextContent("live@example.org");
+    membersBody = {};
+    fireEvent.click(screen.getByText("Refresh review"));
+    await screen.findByRole("alert");
+    expect(screen.queryByText("Print review")).toBeNull();
+    expect(sheet).not.toHaveTextContent("Unknown email");
+    fireEvent.click(screen.getByText("Manage team"));
+    expect(await screen.findByLabelText("Work email")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Team" })).toHaveFocus();
+    expect(fetchCalls.every(({ init }) => !init?.method || init.method === "GET")).toBe(true);
+  });
+
+  it("keeps the list after a refused change, and shows none after a reload that fails", async () => {
+    const noInvitations = /No pending invitations/;
+    render(<WorkspaceTeamPanel workspaceId={WORKSPACE_ID} workspaceName="Foothill COG" canManage />);
+    await screen.findByText(noInvitations);
+
+    mutationResponse = jsonResponse({ error: "Only an owner can do that." }, 403);
+    fireEvent.change(screen.getByLabelText("Role for planner@agency.gov"), { target: { value: "viewer" } });
+    expect(await screen.findByRole("alert")).toHaveTextContent("Only an owner can do that.");
+    expect(screen.getByText("planner@agency.gov")).toBeInTheDocument();
+    expect(screen.getByText(noInvitations)).toBeInTheDocument();
+
+    // The change is saved, then the list that follows it comes back cut off.
+    mutationResponse = null;
+    invitationsBody = {};
+    fireEvent.change(screen.getByLabelText("Role for planner@agency.gov"), { target: { value: "viewer" } });
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Could not read the whole team"));
+    expect(screen.queryByText("planner@agency.gov")).toBeNull();
+    expect(screen.queryByText(noInvitations)).toBeNull();
+  });
+
   it("lists members with email, role, and a role select", async () => {
     render(<WorkspaceTeamPanel workspaceId={WORKSPACE_ID} workspaceName="Foothill COG & Transit" canManage />);
     expect(await screen.findByText("owner@agency.gov")).toBeInTheDocument();

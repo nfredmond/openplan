@@ -105,6 +105,24 @@ describe("the packet built from workspace evidence", () => {
     expect(view.packet.applications[0].equity_score).toBe(40);
   });
 
+  it("says the crash source did not answer instead of naming it as the score's source", () => {
+    const note = "FARS could not be reached. Crash metrics are not available for this run and were not estimated.";
+    const sourceNote = (crashes: Record<string, unknown>, available: boolean) =>
+      buildAtpPacketView({
+        project,
+        run: {
+          id: "run-3",
+          title: null,
+          created_at: null,
+          metrics: { dataQuality: { crashDataAvailable: available }, sourceSnapshots: { crashes } },
+        },
+      }).packet.applications[0].safety_source_note;
+    expect(sourceNote({ state: "source-unavailable", label: "FARS", yearsQueried: [], note }, false)).toBe(note);
+    expect(sourceNote({ source: "fars-national", state: "fars-national", label: "FARS", yearsQueried: [2023], note: "Observed." }, true)).toBe(
+      "FARS, crash years 2023."
+    );
+  });
+
   it("builds an all-not-recorded packet when the project has no run", () => {
     const view = buildAtpPacketView({ project, run: null });
     expect(view.packet.run_id).toBe(ATP_PACKET_NO_RUN_ID);

@@ -435,7 +435,7 @@ describe("PATCH /api/projects/[projectId]/records/[recordId]", () => {
     request.headers.set('x-openplan-assistant-execution-source', 'planner_agent_quick_link');
     expect((await patchRecord(request, routeContext(SUBMITTAL_ID))).status).toBe(200);
     expect(projectSubmittalsIsMock).toHaveBeenCalledWith('handoff_origin_revision_id', null);
-    expect(projectSubmittalsSelectMock).toHaveBeenCalledWith('id, title, submittal_type, status, agency_label, assignee_user_id, reference_number, due_date, submitted_at, review_cycle, notes, created_at, updated_at');
+    expect(projectSubmittalsSelectMock).toHaveBeenCalledWith('id, title, submittal_type, status, agency_label, assignee_user_id, reference_number, funding_award_id, due_date, submitted_at, review_cycle, notes, created_at, updated_at');
   });
 
   it('allows manual managed fulfillment and refuses an agent before outcome mutation',async()=>{

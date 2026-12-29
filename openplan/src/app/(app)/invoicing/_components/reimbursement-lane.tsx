@@ -26,11 +26,12 @@ import {
   type ManagedAwardOccurrence,
 } from "@/lib/invoicing/invoice-records";
 import {
-  INTERIM_DEFAULT_RATIONALE,
+  interimDefaultNotice,
   postureLabel,
   resolveReimbursementProfile,
 } from "@/lib/invoicing/reimbursement-profile-binding";
 import { reimbursementProfileRegistry } from "@/lib/invoicing/reimbursement-profiles";
+import { requestCostsBeforeObligation } from "@/lib/invoicing/request-dates";
 import { buildInvoicingHref, buildInvoiceTriageHref } from "@/lib/invoicing/triage-links";
 import { buildFocusedInvoiceHref } from "@/lib/operations/grants-links";
 import { readEveryPageByIds } from "@/lib/supabase/paged-read";
@@ -142,7 +143,7 @@ export async function ReimbursementLane({
       .order("updated_at", { ascending: false }),
     supabase
       .from("funding_awards")
-      .select("id, project_id, title, spending_status, closure_basis, current_handoff_revision_id, latest_handoff_revision_id, currency_code", { count: "exact" })
+      .select("id, project_id, title, spending_status, closure_basis, current_handoff_revision_id, latest_handoff_revision_id, currency_code, obligated_on", { count: "exact" })
       .eq("workspace_id", workspaceId)
       .order("updated_at", { ascending: false }),
     readInvoiceRegister(),
@@ -162,6 +163,7 @@ export async function ReimbursementLane({
   });
   const reimbursementProfile =
     reimbursementProfileResolution.kind === "resolved" ? reimbursementProfileResolution.binding : null;
+  const profileNotice = interimDefaultNotice(reimbursementProfile);
 
   // Every read below that can fail without a truer classification of its own is
   // registered here, so an outage arrives on screen as an outage. On this lane
@@ -525,7 +527,7 @@ export async function ReimbursementLane({
         </details>
       ) : null}
 
-      <article className={panelClass()}>
+      <article data-request-register tabIndex={-1} aria-label="Reimbursement requests" className={`${panelClass()} focus:outline-none`}>
         {!invoiceRegisterUnavailable && activeProjectFilterId && activeProjectFilterName ? (
           <div className="mb-3 flex flex-wrap items-center gap-2 border border-border/60 bg-background/70 px-3 py-3 text-sm">
             <span className="font-semibold text-foreground">Only {activeProjectFilterName}</span>
@@ -666,11 +668,21 @@ export async function ReimbursementLane({
               const awardSubstantiationSummary = invoice.funding_award_id
                 ? awardSubstantiation.get(invoice.funding_award_id) ?? null
                 : null;
-              const substantiationProjectId =
-                invoice.project_id ??
-                (invoice.funding_award_id
-                  ? workspaceFundingAwards.find((award) => award.id === invoice.funding_award_id)?.project_id ?? null
-                  : null);
+              const rowAward = invoice.funding_award_id
+                ? workspaceFundingAwards.find((award) => award.id === invoice.funding_award_id)
+                : undefined;
+              const substantiationProjectId = invoice.project_id ?? rowAward?.project_id ?? null;
+              // Checked on every read, not only when the request is logged: the
+              // obligated date is often entered after the first requests exist.
+              // A rejected request asks the funder for nothing.
+              const obligationWarning =
+                invoice.status === "rejected"
+                  ? null
+                  : requestCostsBeforeObligation({
+                      obligatedOn: rowAward?.obligated_on,
+                      periodStart: invoice.period_start,
+                      invoiceDate: invoice.invoice_date,
+                    })[0]?.message ?? null;
               const rowTriageHref = riskState.title
                 ? buildInvoiceTriageHref({
                     workspaceId,
@@ -735,13 +747,19 @@ export async function ReimbursementLane({
                       </p>
                     </div>
                     <div className="text-left md:text-right">
-                      <InvoiceRegisterAmounts invoice={invoice} award={workspaceFundingAwards.find((award) => award.id === invoice.funding_award_id)} />
+                      <InvoiceRegisterAmounts invoice={invoice} award={rowAward} />
                     </div>
                   </div>
 
                   {riskState.detail && !exactMatchFundingAward ? (
                     <div className={`mt-3 ${billingRowNoticeClass(riskState.tone ?? "info")}`}>
                       <p>{riskState.detail}</p>
+                    </div>
+                  ) : null}
+
+                  {obligationWarning ? (
+                    <div className={`mt-3 ${billingRowNoticeClass("warning")}`}>
+                      <p>{obligationWarning}</p>
                     </div>
                   ) : null}
 
@@ -847,11 +865,7 @@ export async function ReimbursementLane({
       <details className="text-sm text-muted-foreground">
         <summary className="cursor-pointer">About these requests</summary>
         <p className="mt-1">Staff prepare any required funder forms, exhibits and certified pay applications separately.</p>
-        {reimbursementProfile?.selection === "interim_unconfigured_default" ? (
-          <p className="mt-1">
-            Reimbursement stages follow {reimbursementProfile.profileName}, an interim default. {INTERIM_DEFAULT_RATIONALE}
-          </p>
-        ) : null}
+        {profileNotice ? <p className="mt-1">{profileNotice}</p> : null}
       </details>
     </section>
   );

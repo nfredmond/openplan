@@ -474,7 +474,7 @@ describe("PATCH /api/invoicing/clients/[clientId]", () => {
     expect(response.status).toBe(500);
     expect(await response.json()).toMatchObject({
       error: "The client was not saved",
-      details: expect.stringContaining("row-level security policy"),
+      details: expect.stringContaining("not be allowed to make this change"),
     });
     expect(mockAudit.error).toHaveBeenCalledWith(
       "invoicing_client_update_matched_no_rows",
@@ -583,7 +583,7 @@ describe("PATCH /api/invoicing/engagements/[engagementId]", () => {
     expect(response.status).toBe(500);
     expect(await response.json()).toMatchObject({
       error: "The engagement was not saved",
-      details: expect.stringContaining("row-level security policy"),
+      details: expect.stringContaining("not be allowed to make this change"),
     });
     expect(mockAudit.error).toHaveBeenCalledWith(
       "invoicing_engagement_update_matched_no_rows",
@@ -1385,7 +1385,7 @@ describe("PATCH /api/invoicing/client-invoices/[invoiceId]", () => {
     expect(response.status).toBe(500);
     expect(await response.json()).toMatchObject({
       error: "The invoice was not saved",
-      details: expect.stringContaining("row-level security policy"),
+      details: expect.stringContaining("not be allowed to make this change"),
     });
     expect(mockAudit.error).toHaveBeenCalledWith(
       "client_invoice_update_matched_no_rows",

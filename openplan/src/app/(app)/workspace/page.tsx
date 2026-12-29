@@ -175,9 +175,7 @@ export default async function WorkspacePage() {
         choices={stageGateChoices}
       />
 
-      <div id="workspace-team">
-        <WorkspaceTeamPanel timeZone={calendar.timeZone} workspaceId={workspaceId} workspaceName={workspace.name ?? null} canManage={canManage} />
-      </div>
+      <WorkspaceTeamPanel key={workspaceId} timeZone={calendar.timeZone} workspaceId={workspaceId} workspaceName={workspace.name ?? null} canManage={canManage} />
 
       <div id="workspace-integrations">
         <WorkspaceIntegrationKeysPanel workspaceId={workspaceId} canManage={canManage} />

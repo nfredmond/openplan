@@ -688,13 +688,13 @@ describe("/api/models/[modelId]/runs", () => {
     const none = { status: "empty", corridorTracts: 0, countyTracts: 0, counties: 0 };
 
     expect(await launch({ ...none, counties: 2, countiesNotRead: 1 })).toBe(
-      "The census read did not finish for 1 of 2 counties here, so census figures are withheld. Run the analysis again."
+      "The census read did not finish for 1 of 2 counties here, so census figures are withheld. Try again."
     );
     expect(modelRunUpdateMock).toHaveBeenCalledWith(
       expect.objectContaining({
         status: "failed",
         error_message:
-          "The census read did not finish for 1 of 2 counties here, so census figures are withheld. Run the analysis again.",
+          "The census read did not finish for 1 of 2 counties here, so census figures are withheld. Try again.",
       })
     );
     expect(await launch(none)).toBe(
@@ -792,6 +792,27 @@ describe("/api/models/[modelId]/runs", () => {
     avgTripLengthMiles: 5,
     comparisonBasis: "no_build_zero",
   };
+
+  it.each([
+    ["sketch_abm", {}],
+    ["ite_trip_generation", { tripGenProgram: TRIP_GEN_PROGRAM }],
+  ])("keeps the database's words out of a %s run whose results were not saved", async (engineKey, extra) => {
+    const raw = 'new row violates row-level security policy for table "model_run_kpis"';
+    modelRunKpisInsertMock.mockResolvedValue({ error: { code: "42501", message: raw } });
+
+    const response = await postModelRun(launchRequest({ engineKey, ...extra }), {
+      params: Promise.resolve({ modelId: MODEL_ID }),
+    });
+
+    const said = "The results of this run could not be saved. Start the run again.";
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual({ error: said });
+    expect(modelRunUpdateMock).toHaveBeenCalledWith(expect.objectContaining({ status: "failed", error_message: said }));
+    expect(mockAudit.error).toHaveBeenCalledWith(
+      expect.stringMatching(/_kpi_insert_failed$/),
+      expect.objectContaining({ message: raw, code: "42501" })
+    );
+  });
 
   it("runs the trip-generation engine in-process with no corridor and records namespaced KPIs", async () => {
     const response = await postModelRun(

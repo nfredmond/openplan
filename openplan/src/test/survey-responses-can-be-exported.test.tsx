@@ -496,6 +496,21 @@ describe("the answer export carries what the community actually said", () => {
     expect(appliedFilters(answerFilters)).toEqual([["campaign_id", CAMPAIGN_ID]]);
   });
 
+  it("exports every answer of a survey with two single-choice questions", async () => {
+    optionRows = [{ id: "bus", label: "Bus" }, { id: "shade", label: "Shade" }];
+    answerRows = [
+      answer({ question_id: "travel", question_type: "single_choice", answer_json: { option_id: "bus" }, answer_text: "Bus" }),
+      answer({ question_id: "priority", question_type: "single_choice", answer_json: { option_id: "shade" }, answer_text: "Shade" }),
+    ];
+    for (const extra of ["&format=csv", "&format=json"]) {
+      const response = await GET(answersRequest(extra), context);
+      expect(response.status).toBe(200);
+      const body = await response.text();
+      expect(body).toContain("Bus");
+      expect(body).toContain("Shade");
+    }
+  });
+
   it("renders the prompt SNAPSHOT each response saw — an edited question keeps old responses' old prompt", async () => {
     // Two responses to the SAME question, submitted either side of a prompt
     // edit. The live question row is not even readable by the fake client (it

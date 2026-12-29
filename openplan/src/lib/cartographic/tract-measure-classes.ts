@@ -73,6 +73,14 @@ export function tractMeasurePaint(key: TractMeasureKey): ExpressionSpecification
   ] as ExpressionSpecification);
 }
 
+/** The income and burden proxy flag, grey where it is unknown. `presentRunGeojson` decides that. */
+export const PROXY_FLAG_PAINT: ExpressionSpecification = paintWhereMeasured("isDisadvantaged", [
+  "case",
+  ["==", ["to-number", ["get", "isDisadvantaged"]], 1],
+  "#ef4444",
+  "#1f2937",
+]);
+
 /** Legend rows for one measure, with the no-data row last. */
 export function tractMeasureLegend(key: TractMeasureKey) {
   return [

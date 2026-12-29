@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { counted } from "@/lib/text/words";
 import { ArrowLeft } from "lucide-react";
+import { offerRecordWorkspaceSwitch } from "@/components/workspaces/linked-record-workspace";
 import { notFound, redirect } from "next/navigation";
 import { BasisValueEditor } from "@/components/measures/basis-value-editor";
 import { ClaimComposer } from "@/components/measures/claim-composer";
@@ -109,7 +110,7 @@ export default async function MeasureFundPage({ params }: PageProps) {
   const program = programResult.data as
     | { id: string; workspace_id: string; title: string; program_type: string | null }
     | null;
-  if (!program) notFound();
+  if (!program) return offerRecordWorkspaceSwitch("programs", programId, user.id, membership.workspace_id);
 
   if (program.program_type !== "local_measure") {
     return (
@@ -560,7 +561,7 @@ export default async function MeasureFundPage({ params }: PageProps) {
 
           {claimLedgerResult.ledger.allocationsWithUnknownPeriodCount > 0 ? (
             <p className="mt-2 text-xs text-muted-foreground">
-              {counted(claimLedgerResult.ledger.allocationsWithUnknownPeriodCount, "allocation line belongs", "allocation lines belong")}{" "}
+              {counted(claimLedgerResult.ledger.allocationsWithUnknownPeriodCount, "allocation belongs", "allocations belong")}{" "}
               to a period this page could not read, so the ceiling above is incomplete.
             </p>
           ) : null}

@@ -4,7 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
-import { isWriteFailure, noRowsMatchedResponse, writeMatchedNoRows } from "@/lib/http/write-outcome";
+import { isWriteFailure, noRowsMatchedResponse, writeMatchedNoRows, saveFailedResponse } from "@/lib/http/write-outcome";
 
 const workspaceIdSchema = z.string().uuid();
 const runIdSchema = z.string().uuid();
@@ -119,7 +119,6 @@ export async function GET(request: NextRequest) {
       return NextResponse.json(
         {
           error: "Failed to verify workspace access",
-          details: membershipError.message,
         },
         { status: 500 }
       );
@@ -159,7 +158,7 @@ export async function GET(request: NextRequest) {
           code: runError.code ?? null,
         });
         return NextResponse.json(
-          { error: "Failed to fetch run", details: runError.message },
+          { error: "Failed to fetch run" },
           { status: 500 }
         );
       }
@@ -195,7 +194,7 @@ export async function GET(request: NextRequest) {
           code: listError.code ?? null,
         });
         return NextResponse.json(
-          { error: "Failed to fetch runs", details: listError.message },
+          { error: "Failed to fetch runs" },
           { status: 500 }
         );
       }
@@ -229,7 +228,6 @@ export async function GET(request: NextRequest) {
       return NextResponse.json(
         {
           error: "Failed to fetch runs",
-          details: error.message,
         },
         { status: 500 }
       );
@@ -304,7 +302,6 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json(
         {
           error: "Failed to verify run access",
-          details: runLookupError.message,
         },
         { status: 500 }
       );
@@ -337,7 +334,6 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json(
         {
           error: "Failed to verify workspace access",
-          details: membershipError.message,
         },
         { status: 500 }
       );
@@ -394,13 +390,7 @@ export async function PATCH(request: NextRequest) {
         code: updateError.code ?? null,
       });
 
-      return NextResponse.json(
-        {
-          error: "Failed to update run",
-          details: updateError.message,
-        },
-        { status: 500 }
-      );
+      return saveFailedResponse(updateError, "Failed to update run");
     }
 
     if ((updatedRows?.length ?? 0) === 0) {
@@ -420,7 +410,7 @@ export async function PATCH(request: NextRequest) {
         {
           error: "Run update did not apply",
           details:
-            "The database matched no rows for this run, so nothing was saved. The run may have been deleted, or a row-level security policy refused the write.",
+            "Nothing was saved. The run may have been deleted, or your account may not be allowed to make this change. Reload the page before you try again.",
         },
         { status: 500 }
       );
@@ -502,7 +492,6 @@ export async function DELETE(request: NextRequest) {
       return NextResponse.json(
         {
           error: "Failed to verify run access",
-          details: runLookupError.message,
         },
         { status: 500 }
       );
@@ -535,7 +524,6 @@ export async function DELETE(request: NextRequest) {
       return NextResponse.json(
         {
           error: "Failed to verify workspace access",
-          details: membershipError.message,
         },
         { status: 500 }
       );
@@ -585,7 +573,6 @@ export async function DELETE(request: NextRequest) {
       return NextResponse.json(
         {
           error: "Failed to delete run",
-          details: error?.message ?? "Unknown delete failure",
         },
         { status: 500 }
       );

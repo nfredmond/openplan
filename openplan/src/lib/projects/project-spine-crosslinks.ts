@@ -105,6 +105,8 @@ export type ProjectSpineCrosslinkInput = {
     opportunityCount: number;
     reimbursementPacketCount: number;
     unfundedAfterLikelyAmount: number;
+    pursuedWithoutAmountCount?: number;
+    gapAtMost?: boolean;
     awardRiskCount: number;
   };
   engagement: {
@@ -607,7 +609,7 @@ export function buildProjectSpineCrosslinkSummary(
       detail: `${counted(input.funding.awardCount, "award")} · ${counted(input.funding.opportunityCount, "opportunity", "opportunities")} · ${counted(input.funding.reimbursementPacketCount, "reimbursement packet")}`,
       evidence:
         fundingReadiness === "attention"
-          ? `${formatBoardMoney(input.funding.unfundedAfterLikelyAmount)} remains after likely funding, with ${counted(input.funding.awardRiskCount, "award risk")}.`
+          ? `${input.funding.gapAtMost ? "At most " : ""}${formatBoardMoney(input.funding.unfundedAfterLikelyAmount)} remains after likely funding, with ${counted(input.funding.awardRiskCount, "award risk")}.`
           : "Funding information still requires staff review and does not establish the likelihood of an award.",
       nextAction:
         !input.funding.hasTargetNeed

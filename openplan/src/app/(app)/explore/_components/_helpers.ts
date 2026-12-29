@@ -1,6 +1,6 @@
 import type { ExpressionSpecification, LngLatBoundsLike } from "mapbox-gl";
 import { screeningScorePaint } from "@/lib/cartographic/screening-score-ramp";
-import { tractMeasurePaint } from "@/lib/cartographic/tract-measure-classes";
+import { PROXY_FLAG_PAINT, tractMeasurePaint } from "@/lib/cartographic/tract-measure-classes";
 import {
   type CrashSeverityFilter,
   type CrashUserFilter,
@@ -11,6 +11,7 @@ export { titleize };
 import type { StatusTone } from "@/lib/ui/status";
 import type { AnalysisContextResponse, CorridorGeometry, Position } from "./_types";
 import { formatMoney } from "@/lib/money/format";
+import { shortRunTitle } from "@/lib/whole-words";
 
 export function collectPositions(geometry: CorridorGeometry): Position[] {
   if (geometry.type === "Polygon") {
@@ -70,13 +71,7 @@ const MAP_CONTEXT_PRIORITY = [
 ] as const;
 
 export function buildRunTitle(value: string): string {
-  const trimmed = value.trim();
-
-  if (!trimmed) {
-    return "Untitled corridor analysis";
-  }
-
-  return trimmed.length > 60 ? `${trimmed.slice(0, 57)}...` : trimmed;
+  return shortRunTitle(value) || "Untitled corridor analysis";
 }
 
 export function prioritizeMapComparisonRows(
@@ -152,7 +147,7 @@ export function getComparisonNarrativeLead(
 
 /** Explore rounds to the dollar; an absent amount stays absent, never $0. */
 export function formatCurrency(value: number | null | undefined): string {
-  return formatMoney(value, { precision: "whole", absent: "N/A" });
+  return formatMoney(value, { precision: "whole", absent: "Not measured" });
 }
 
 export function coerceNumber(value: unknown): number | null {
@@ -170,7 +165,7 @@ export function coerceNumber(value: unknown): number | null {
 
 export function formatPercent(value: number | null | undefined): string {
   if (value === null || value === undefined || Number.isNaN(value)) {
-    return "N/A";
+    return "Not measured";
   }
 
   return `${value}%`;
@@ -211,12 +206,7 @@ export function buildThematicOverlayPaintExpression(metricKey: string | null | u
   }
 
   if (metricKey === "isDisadvantaged") {
-    return [
-      "case",
-      ["==", ["coalesce", ["to-number", ["get", "isDisadvantaged"]], 0], 1],
-      "#ef4444",
-      "#1f2937",
-    ];
+    return PROXY_FLAG_PAINT;
   }
 
   if (metricKey === "zeroVehiclePct") {

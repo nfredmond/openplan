@@ -111,7 +111,7 @@ export function ExploreCurrentResultCard({
             </div>
             <div className="analysis-run-pair-bridge-badges">
               <StatusBadge tone={comparisonMetricChangeCount > 0 ? "info" : "neutral"}>
-                {comparisonMetricChangeCount > 0 ? `${comparisonMetricChangeCount} metric shifts pending review` : "Metrics currently flat"}
+                {comparisonMetricChangeCount > 0 ? `${comparisonMetricChangeCount} metric shifts pending review` : "No measured differences"}
               </StatusBadge>
               <StatusBadge tone={comparisonViewDifferenceCount > 0 ? "warning" : "success"}>
                 {comparisonViewDifferenceCount > 0 ? `${comparisonViewDifferenceCount} view posture differences` : "View posture aligned"}
@@ -120,12 +120,12 @@ export function ExploreCurrentResultCard({
           </div>
         ) : null}
 
-        <div className="rounded-[0.75rem] border border-border bg-[linear-gradient(180deg,rgba(16,28,39,0.94),rgba(11,20,29,0.9))] p-4 ">
+        <div className="rounded-[0.75rem] border border-border bg-foreground/[0.04] p-4">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="max-w-[16rem]">
               <p className="text-label font-semibold text-[color:var(--accent-2)]">Current run status</p>
               <p className="mt-3 text-4xl font-semibold text-foreground">
-                {typeof analysisResult.metrics.overallScore === "number" ? analysisResult.metrics.overallScore : "—"}
+                {typeof analysisResult.metrics.overallScore === "number" ? analysisResult.metrics.overallScore : "Withheld"}
               </p>
               <p className="mt-2 text-sm text-muted-foreground">
                 {typeof analysisResult.metrics.overallScore === "number"

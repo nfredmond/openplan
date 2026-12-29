@@ -341,6 +341,19 @@ describe("POST /api/projects/[projectId]/records", () => {
     expect("percent_complete" in insertPayload).toBe(false);
   });
 
+  it("explains a failed save in plain words and keeps the database's text in the log", async () => {
+    projectMilestonesSingleMock.mockResolvedValueOnce({ data: null, error: { code: "23505", message: "MARKER unique constraint" } });
+    const response = await postRecord(jsonRequest({ recordType: "milestone", title: "Hearing" }), {
+      params: Promise.resolve({ projectId: "11111111-1111-4111-8111-111111111111" }),
+    });
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual({
+      error: "Failed to create milestone",
+      details: "Nothing was saved. A record with the same details already exists.",
+    });
+    expect(JSON.stringify(mockAudit.error.mock.calls)).toContain("MARKER");
+  });
+
   it("rejects a percent complete above 100", async () => {
     const response = await postRecord(
       jsonRequest({
@@ -446,6 +459,23 @@ describe("POST /api/projects/[projectId]/records", () => {
       expect(response.status, `${role} should still be able to create a project record`).toBe(201);
       expect(projectDeliverablesInsertMock).toHaveBeenCalledTimes(1);
     }
+  });
+
+  it("refuses a typed decision that carries the budget route's own clear text, and accepts one that only mentions the budget", async () => {
+    projectDecisionsSingleMock.mockResolvedValue({ data: { id: "decision-1" }, error: null });
+    const params = { params: Promise.resolve({ projectId: "11111111-1111-4111-8111-111111111111" }) };
+    const decision = { recordType: "decision", title: "Project budget of $500,000.00 cleared", rationale: "Council vote." };
+    const impactSummary = "No project budget is entered. Approved December 1, 2026.";
+    // Proposed too: approving it later would make it read as a clear.
+    for (const status of ["approved", "proposed"]) {
+      const refused = await postRecord(jsonRequest({ ...decision, status, impactSummary }), params);
+      expect(refused.status).toBe(400);
+      expect(await refused.json()).toEqual({ error: "Clear the budget on the Funding tab. That records the decision." });
+    }
+    expect(projectDecisionsInsertMock).not.toHaveBeenCalled();
+
+    expect((await postRecord(jsonRequest({ ...decision, status: "approved" }), params)).status).toBe(201);
+    expect((await postRecord(jsonRequest({ ...decision, title: "Project budget of $500,000.00 adopted", impactSummary }), params)).status).toBe(201);
   });
 
   describe("a decision or meeting saved with a date and no time", () => {

@@ -22,6 +22,7 @@ const heartbeatResult: { current: HeartbeatResult } = { current: { data: [], err
 const bucketResult: { current: { data: unknown[] | null; error: { message: string } | null } } = {
   current: { data: [], error: null },
 };
+const cronResult: { current: HeartbeatResult } = { current: { data: [], error: null } };
 const selected: string[] = [];
 const rpcCalls: Array<{ name: string; parameters: unknown }> = [];
 const processResult: { current: { data: unknown; error: { message: string } | null } } = {
@@ -33,7 +34,7 @@ vi.mock("@/lib/supabase/server", () => ({
     from: (table: string) => ({
       select: (columns: string) => {
         selected.push(`${table}:${columns}`);
-        return Promise.resolve(heartbeatResult.current);
+        return Promise.resolve(table === "cron_job_heartbeats" ? cronResult.current : heartbeatResult.current);
       },
     }),
     storage: { listBuckets: () => Promise.resolve(bucketResult.current) },
@@ -89,6 +90,7 @@ describe("GET /api/health reports what the build expects", () => {
 describe("GET /api/health/deep", () => {
   beforeEach(() => {
     selected.length = 0;
+    cronResult.current = { data: [], error: null };
     heartbeatResult.current = { data: [], error: null };
     rpcCalls.length = 0; processResult.current = { data: unobservedNodeQueues(), error: null };
     bucketResult.current = { data: [{ id: "a" }, { id: "b" }], error: null };
@@ -131,7 +133,9 @@ describe("GET /api/health/deep", () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("no-store, max-age=0");
-    expect(selected).toEqual(["modeling_worker_heartbeats:worker_kind,last_successful_heartbeat_at"]);
+    expect(selected).toEqual(["modeling_worker_heartbeats:worker_kind,last_successful_heartbeat_at", "cron_job_heartbeats:job_name,last_succeeded_at"]);
+    expect(payload.checks.scheduledJobs).toHaveLength(5);
+    for (const job of payload.checks.scheduledJobs) expect(job).toMatchObject({ state: "never", ageSeconds: null });
     expect(payload.status).toBe("ok");
     expect(payload.checks.database.state).toBe("ok");
     expect(payload.checks.storage).toMatchObject({ state: "ok", buckets: 2 });
@@ -146,6 +150,58 @@ describe("GET /api/health/deep", () => {
       expected: { count: 2, latest: "20261017000013", versions: ["20261017000010", "20261017000013"] },
       applied: "not_checked",
     });
+  });
+
+  it("alerts past three intervals or two days and three hours without success, by each job's schedule", async () => {
+    vi.stubEnv("OPENPLAN_HEALTH_TOKEN", TOKEN);
+    vi.useFakeTimers({ now: new Date("2026-10-14T12:00:00Z"), toFake: ["Date"] });
+    cronResult.current.data = [
+      { job_name: "reap-model-runs", last_succeeded_at: "2026-10-14T11:44:59Z" },
+      { job_name: "reap-gtfs-ingests", last_succeeded_at: "2026-10-14T11:15:00Z" },
+      { job_name: "sweep-deadlines", last_succeeded_at: "2026-10-12T08:59:59Z" },
+    ];
+    const response = await GET(request(TOKEN));
+    expect(response.status).toBe(503);
+    expect((await response.json()).checks.scheduledJobs).toEqual(expect.arrayContaining([
+      { name: "reap-model-runs", state: "stale", ageSeconds: 901, limitSeconds: 900 },
+      { name: "reap-gtfs-ingests", state: "healthy", ageSeconds: 2700, limitSeconds: 2700 },
+      { name: "sweep-deadlines", state: "stale", ageSeconds: 183601, limitSeconds: 183600 },
+    ]));
+  });
+
+  it("passes while a late success follows one missed run", async () => {
+    vi.stubEnv("OPENPLAN_HEALTH_TOKEN", TOKEN);
+    // The 12:05 run was missed and the 12:10 run is still working.
+    vi.useFakeTimers({ now: new Date("2026-10-14T12:10:19Z"), toFake: ["Date"] });
+    cronResult.current.data = [
+      { job_name: "reap-model-runs", last_succeeded_at: "2026-10-14T12:00:02Z" },
+      { job_name: "reap-gtfs-ingests", last_succeeded_at: "2026-10-14T11:30:01Z" },
+    ];
+    let response = await GET(request(TOKEN));
+    expect(response.status).toBe(200);
+    expect((await response.json()).checks.scheduledJobs).toEqual(expect.arrayContaining([
+      { name: "reap-model-runs", state: "healthy", ageSeconds: 617, limitSeconds: 900 },
+      { name: "reap-gtfs-ingests", state: "healthy", ageSeconds: 2418, limitSeconds: 2700 },
+    ]));
+
+    // Yesterday's daily run was missed, and a platform that starts a daily job
+    // anywhere in its hour has not finished today's.
+    vi.setSystemTime(new Date("2026-10-14T13:59:30Z"));
+    cronResult.current.data = [{ job_name: "sweep-deadlines", last_succeeded_at: "2026-10-12T13:00:05Z" }];
+    response = await GET(request(TOKEN));
+    expect(response.status).toBe(200);
+    expect((await response.json()).checks.scheduledJobs).toContainEqual(
+      { name: "sweep-deadlines", state: "healthy", ageSeconds: 176365, limitSeconds: 183600 });
+  });
+
+  it("distinguishes an unreadable schedule history from an empty one", async () => {
+    vi.stubEnv("OPENPLAN_HEALTH_TOKEN", TOKEN);
+    cronResult.current = { data: null, error: { message: "private failure" } };
+    const response = await GET(request(TOKEN));
+    expect(response.status).toBe(503);
+    const text = await response.text();
+    expect(JSON.parse(text).checks.scheduledJobs).toBeNull();
+    expect(text).not.toContain("private failure");
   });
 
   it("answers 503 when Storage fails, without repeating the provider's error", async () => {

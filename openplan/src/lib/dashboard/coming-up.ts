@@ -1,5 +1,7 @@
-import type { MyWorkItem, MyWorkSourceId } from "@/lib/my-work/types";
+import { MY_WORK_DATED_BLOCKS, type MyWorkItem, type MyWorkSourceId } from "@/lib/my-work/types";
 import { calendarDayOf } from "@/lib/time/workspace-calendar";
+
+export { addDays } from "@/lib/time/workspace-calendar";
 
 /**
  * The dashboard's two lists, built from My Work and a few workspace dates.
@@ -19,7 +21,9 @@ export type ComingUpKind =
   | "submittal"
   | "grant"
   | "application-due"
-  | "award"
+  | "questions-due"
+  | "award-obligation"
+  | "award-spend-by"
   | "invoice"
   | "plan-action"
   | "plan-review"
@@ -60,13 +64,15 @@ const KIND_BY_SOURCE: Partial<Record<MyWorkSourceId, ComingUpKind>> = {
   deliverables: "deliverable",
   milestones: "milestone",
   submittals: "submittal",
+  returned_submittals: "submittal",
   land_use_plan_actions: "plan-action",
   land_use_plan_process: "plan-action",
   land_use_plan_review_closing: "plan-review",
   grant_decisions: "grant",
   grant_application_due: "application-due",
-  award_obligations: "award",
-  award_expenditures: "award",
+  proposal_questions_due: "questions-due",
+  award_obligations: "award-obligation",
+  award_expenditures: "award-spend-by",
   invoice_windows: "invoice",
   contract_tasks: "contract-task",
   work_program_reviews: "work-program-review",
@@ -79,7 +85,9 @@ export const COMING_UP_KIND_LABELS: Record<ComingUpKind, string> = {
   submittal: "Submittal",
   grant: "Grant decision",
   "application-due": "Application due",
-  award: "Award deadline",
+  "questions-due": "Questions due",
+  "award-obligation": "Award obligation due",
+  "award-spend-by": "Award spend-by date",
   invoice: "Invoice window",
   "plan-action": "Plan action",
   "plan-review": "Plan review closes",
@@ -91,18 +99,9 @@ export const COMING_UP_KIND_LABELS: Record<ComingUpKind, string> = {
   "work-program-review": "Work program review",
 };
 
-const DATED_BLOCKS = new Set(["deadlines", "workspace_deadlines"]);
-
 /** Whether a calendar date is before today. String order is date order for `YYYY-MM-DD`. */
 export function isCalendarDayPast(dueOn: string, today: string): boolean {
   return dueOn < today;
-}
-
-/** Shift a `YYYY-MM-DD` date by whole days. */
-export function addDays(date: string, days: number): string {
-  const [year, month, day] = date.split("-").map(Number);
-  const shifted = new Date(Date.UTC(year, month - 1, day + days));
-  return shifted.toISOString().slice(0, 10);
 }
 
 /**
@@ -117,7 +116,7 @@ export function comingUpFromMyWork(items: readonly MyWorkItem[], timeZone: strin
   return items.flatMap((item) => {
     const dueOn = calendarDayOf(item.dueOn, timeZone);
     const kind = KIND_BY_SOURCE[item.sourceId];
-    if (!DATED_BLOCKS.has(item.block) || !dueOn || !kind) return [];
+    if (!MY_WORK_DATED_BLOCKS.includes(item.block) || !dueOn || !kind) return [];
     return [
       {
         key: `${item.sourceId}:${item.id}`,

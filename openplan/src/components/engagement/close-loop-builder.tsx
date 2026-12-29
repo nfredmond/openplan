@@ -28,9 +28,26 @@ type DraftResponse = {
   source: "ai" | "deterministic-fallback";
   model: string | null;
   fallbackReason: string | null;
-  itemCount: number;
+  totalApproved: number;
+  analyzedItemCount: number;
   caveat: string;
 };
+
+function describeCoverage(meta: Omit<DraftResponse, "drafts">) {
+  if (!Number.isInteger(meta.totalApproved) || !Number.isInteger(meta.analyzedItemCount)) {
+    return "Comment coverage is unknown. Generate drafts again to check.";
+  }
+  if (meta.totalApproved === 0) return "No approved comments yet.";
+  const total = meta.totalApproved.toLocaleString("en-US");
+  const omitted = meta.totalApproved - meta.analyzedItemCount;
+  const comments = `${total} approved comment${meta.totalApproved === 1 ? "" : "s"}`;
+  if (meta.source !== "ai") {
+    return `${meta.fallbackReason === "missing_api_key" ? "AI is offline. " : ""}Grouped ${comments} by topic without AI.`;
+  }
+  const source = meta.model ? `AI (${meta.model})` : "AI";
+  if (!omitted) return `${source} drafted from ${comments}.`;
+  return `${source} drafted from the newest ${meta.analyzedItemCount} of ${comments}. It skipped ${omitted.toLocaleString("en-US")} older comment${omitted === 1 ? "" : "s"}.`;
+}
 
 async function api(url: string, method: string, body?: unknown): Promise<Record<string, unknown>> {
   const res = await fetch(url, {
@@ -276,6 +293,8 @@ export function EngagementCloseLoopBuilder({
 
   async function generateDrafts() {
     setDraftLoading(true);
+    setDraftMeta(null);
+    setDrafts([]);
     setDraftError(null);
     try {
       const payload = (await api(`/api/engagement/campaigns/${campaignId}/closeloop/draft`, "POST", {})) as unknown as DraftResponse;
@@ -284,7 +303,8 @@ export function EngagementCloseLoopBuilder({
         source: payload.source,
         model: payload.model,
         fallbackReason: payload.fallbackReason,
-        itemCount: payload.itemCount,
+        totalApproved: payload.totalApproved,
+        analyzedItemCount: payload.analyzedItemCount,
         caveat: payload.caveat,
       });
     } catch (err) {
@@ -362,9 +382,8 @@ export function EngagementCloseLoopBuilder({
         </div>
         {draftMeta ? (
           <p className="text-xs text-muted-foreground">
-            {draftMeta.source === "ai"
-              ? `AI-drafted from ${draftMeta.itemCount} approved item${draftMeta.itemCount === 1 ? "" : "s"}${draftMeta.model ? ` (${draftMeta.model})` : ""}. Review and edit before publishing.`
-              : `AI is offline${draftMeta.fallbackReason ? ` (${draftMeta.fallbackReason})` : ""}. Grouped ${draftMeta.itemCount} approved item${draftMeta.itemCount === 1 ? "" : "s"} by theme instead. Review and edit before publishing.`}
+            {describeCoverage(draftMeta)}
+            {draftMeta.totalApproved === 0 ? null : " Review and edit before publishing."}
           </p>
         ) : null}
         {draftError ? <p role="alert" className={ERROR_CLASS}>{draftError}</p> : null}

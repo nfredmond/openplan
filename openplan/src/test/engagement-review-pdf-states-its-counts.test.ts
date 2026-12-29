@@ -26,6 +26,7 @@ import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { buildCampaignReviewHtml, parseReviewSnapshot, renderCampaignReviewFiles } from "@/lib/engagement/review-export";
 import { findPdfPhrase } from "../../scripts/lib/pdf-text-match.mjs";
+import { fullerPublicReviewSnapshot } from "./fixtures/engagement/review-wording";
 import { internalReviewCountSnapshot, publicReviewCountSnapshot, savedSnapshot } from "./fixtures/engagement/review-counts";
 
 const INTERNAL_SENTENCES = [
@@ -50,6 +51,34 @@ function countLines(markup: string): string[] {
 }
 
 describe("the review PDF's counts, in the HTML it is printed from", () => {
+  it("numbers untitled contributions and keeps each staff response together without empty survey sections", async () => {
+    const snapshot = publicReviewCountSnapshot();
+    snapshot.items[0].title = null;
+    snapshot.items[1].title = "   ";
+    const markup = await html(snapshot);
+    const doc = new DOMParser().parseFromString(markup, "text/html");
+    expect(doc.querySelector("#contributions + article h3")?.textContent).toBe("Contribution 1");
+    expect(doc.querySelector("#contributions + article + article h3")?.textContent).toBe("Contribution 2");
+    expect(markup).not.toContain("Untitled contribution");
+    expect(doc.querySelector('#answers, a[href="#answers"], #questions, a[href="#questions"]')).toBeNull();
+    expect(doc.querySelectorAll("article.staff-response")).toHaveLength(2);
+    expect(doc.querySelector("article.staff-response")?.textContent).toContain("Staff response: TEST we did.");
+    expect(doc.querySelector("style")?.textContent).toMatch(/\.staff-response\s*\{\s*break-inside:\s*avoid/);
+    expect(markup).toContain("4 contributions, 0 survey sessions, 0 recorded answers and 2 reviewed staff responses.");
+  });
+
+  it("uses singular counts and preserves the survey register and link when present", async () => {
+    const snapshot = fullerPublicReviewSnapshot();
+    snapshot.items = snapshot.items.slice(0, 1);
+    snapshot.answers = snapshot.answers.slice(0, 1);
+    snapshot.responses[0].source_item_ids = [snapshot.items[0].id];
+    const markup = await html(snapshot);
+    expect(markup).toContain("1 contribution, 1 survey session, 1 recorded answer and 1 reviewed staff response.");
+    expect(markup).toContain('href="#answers"');
+    expect(markup).toContain('id="answers">Survey answer register');
+    expect(markup).toContain("Which crossing?");
+  });
+
   it("states each internal count as a sentence led by the state's word and its number", async () => {
     expect(countLines(await html(internalReviewCountSnapshot()))).toEqual(INTERNAL_SENTENCES);
   });

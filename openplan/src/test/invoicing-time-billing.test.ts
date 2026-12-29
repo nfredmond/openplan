@@ -5,58 +5,70 @@ import {
   resolveHourlyRate,
   summarizeUnbilledTime,
   TIME_BILLING_UNIT_LABEL,
+  type RateTableLike,
 } from "@/lib/invoicing/time-billing";
 
-const ENGAGEMENT_RATES = [
-  { labor_category: "Senior Planner", hourly_rate: 195 },
-  { labor_category: "GIS Analyst", hourly_rate: 140 },
-];
+const ENGAGEMENT = "engagement-1";
 
-const DEFAULT_RATES = [
-  { labor_category: "Senior Planner", hourly_rate: 180 },
-  { labor_category: "Associate Planner", hourly_rate: 120 },
-];
+function table(
+  name: string,
+  effectiveDate: string | null,
+  rates: Record<string, number>,
+  engagementId: string | null = null
+): RateTableLike {
+  return {
+    name,
+    engagementId,
+    effectiveDate,
+    entries: Object.entries(rates).map(([laborCategory, hourlyRate]) => ({ laborCategory, hourlyRate })),
+  };
+}
+
+const ENGAGEMENT_TABLE = table("On-call", null, { "Senior Planner": 195, "GIS Analyst": 140 }, ENGAGEMENT);
+const DEFAULT_TABLE = table("Standard", null, { "Senior Planner": 180, "Associate Planner": 120 });
+
+function worked(labor_category: string | null, entry_date = "2026-07-01") {
+  return { engagement_id: ENGAGEMENT, labor_category, entry_date };
+}
 
 describe("resolveHourlyRate", () => {
-  it("prefers the engagement table over the workspace default", () => {
-    expect(
-      resolveHourlyRate({
-        laborCategory: "Senior Planner",
-        engagementRateEntries: ENGAGEMENT_RATES,
-        defaultRateEntries: DEFAULT_RATES,
-      })
-    ).toEqual({ rate: 195, source: "engagement_table" });
+  it("prefers the engagement table and falls back to the workspace default", () => {
+    const tables = [DEFAULT_TABLE, ENGAGEMENT_TABLE];
+    expect(resolveHourlyRate(worked("Senior Planner"), tables)).toEqual({ rate: 195, tables: [ENGAGEMENT_TABLE] });
+    expect(resolveHourlyRate(worked("associate planner "), tables)).toEqual({ rate: 120, tables: [DEFAULT_TABLE] });
   });
 
-  it("falls back to the default table when the engagement table has no match", () => {
-    expect(
-      resolveHourlyRate({
-        laborCategory: "Associate Planner",
-        engagementRateEntries: ENGAGEMENT_RATES,
-        defaultRateEntries: DEFAULT_RATES,
-      })
-    ).toEqual({ rate: 120, source: "default_table" });
+  it("answers no rate when nothing matches, and never reads another engagement's table", () => {
+    const other = table("Other", null, { "Drone Pilot": 300 }, "engagement-2");
+    for (const category of ["Drone Pilot", null, "   "]) {
+      expect(resolveHourlyRate(worked(category), [ENGAGEMENT_TABLE, DEFAULT_TABLE, other])).toEqual({ rate: null, tables: [] });
+    }
   });
 
-  it("answers an explicit none when nothing matches — a rate is never invented", () => {
-    expect(
-      resolveHourlyRate({
-        laborCategory: "Drone Pilot",
-        engagementRateEntries: ENGAGEMENT_RATES,
-        defaultRateEntries: DEFAULT_RATES,
-      })
-    ).toEqual({ rate: null, source: "none" });
-    expect(resolveHourlyRate({ laborCategory: null })).toEqual({ rate: null, source: "none" });
-    expect(resolveHourlyRate({ laborCategory: "   " })).toEqual({ rate: null, source: "none" });
+  it("uses the table in force on the day worked, whatever order the tables arrive in", () => {
+    const old = table("Original", null, { "Senior Planner": 150 });
+    const y2026 = table("2026", "2026-01-01", { "Senior Planner": 180 });
+    const y2027 = table("2027", "2027-01-01", { "Senior Planner": 200 });
+    for (const tables of [[y2027, y2026, old], [old, y2026, y2027]]) {
+      const rateOn = (date: string) => resolveHourlyRate(worked("Senior Planner", date), tables).rate;
+      expect(["2025-12-31", "2026-01-01", "2026-12-31", "2027-01-01"].map(rateOn)).toEqual([150, 180, 180, 200]);
+    }
   });
 
-  it("matches categories case-insensitively and tolerates string rates", () => {
-    expect(
-      resolveHourlyRate({
-        laborCategory: "senior planner",
-        defaultRateEntries: [{ labor_category: "Senior Planner", hourly_rate: "180.00" }],
-      })
-    ).toEqual({ rate: 180, source: "default_table" });
+  it("does not price from a table that has not started, or from one that was replaced", () => {
+    const y2026 = table("2026", "2026-01-01", { "Senior Planner": 180, "Drone Pilot": 90 });
+    const y2027 = table("2027", "2027-01-01", { "Senior Planner": 200 });
+    expect(resolveHourlyRate(worked("Senior Planner", "2025-12-31"), [y2026, y2027]).rate).toBeNull();
+    expect(resolveHourlyRate(worked("Drone Pilot", "2027-01-05"), [y2026, y2027]).rate).toBeNull();
+  });
+
+  it.each([null, "2026-01-01"])("gives no rate when two tables starting %s both list the category", (date) => {
+    const tied = [table("A", date, { "Senior Planner": 180 }, ENGAGEMENT), table("B", date, { "Senior Planner": 185 }, ENGAGEMENT)];
+    // The workspace default does not break the tie.
+    expect(resolveHourlyRate(worked("Senior Planner"), [...tied, DEFAULT_TABLE])).toEqual({ rate: null, tables: tied });
+    // Tables that start together but split the categories between them do not tie.
+    const split = [tied[0], table("GIS", date, { "GIS Analyst": 140 }, ENGAGEMENT)];
+    expect(resolveHourlyRate(worked("GIS Analyst"), split).rate).toBe(140);
   });
 });
 
@@ -70,111 +82,60 @@ describe("isUnbilledTimeEntry", () => {
 });
 
 describe("groupUnbilledTime", () => {
-  const entries = [
-    { id: "t1", staff_id: "s1", labor_category: "Senior Planner", hours: 8, entry_date: "2026-07-01" },
-    { id: "t2", staff_id: "s1", labor_category: "Senior Planner", hours: 4.5, entry_date: "2026-07-02" },
-    { id: "t3", staff_id: "s2", labor_category: "Associate Planner", hours: 6, entry_date: "2026-07-03" },
-    { id: "t4", staff_id: "s2", labor_category: "Drone Pilot", hours: 3, entry_date: "2026-07-04" },
-    { id: "t5", staff_id: "s1", labor_category: "Senior Planner", hours: 2, billed_line_item_id: "li-9" },
-    { id: "t6", staff_id: "s1", labor_category: "Senior Planner", hours: 1, billable: false },
-  ];
+  const base = { engagement_id: ENGAGEMENT, staff_id: "s1", labor_category: "Senior Planner", entry_date: "2026-07-01", hours: 1 };
 
-  it("groups by staff and category with looked-up rates and hour quantities", () => {
-    const drafts = groupUnbilledTime(entries, {
-      by: "staff_category",
-      engagementRateEntries: ENGAGEMENT_RATES,
-      defaultRateEntries: DEFAULT_RATES,
-      staffNamesById: { s1: "J. Doe", s2: "R. Roe" },
-    });
-
-    expect(drafts).toHaveLength(3);
-
-    const senior = drafts.find((d) => d.description === "Senior Planner: J. Doe");
-    expect(senior).toMatchObject({
-      quantity: 12.5,
-      unit_label: TIME_BILLING_UNIT_LABEL,
-      unit_amount: 195,
-      amount: 2437.5,
-      needsRate: false,
-      sourceTimeEntryIds: ["t1", "t2"],
-    });
-
-    const associate = drafts.find((d) => d.description === "Associate Planner: R. Roe");
-    expect(associate).toMatchObject({ quantity: 6, unit_amount: 120, amount: 720, needsRate: false });
-  });
-
-  it("splits rateless time into an explicit needsRate draft with a null amount", () => {
-    const drafts = groupUnbilledTime(entries, {
-      by: "staff_category",
-      engagementRateEntries: ENGAGEMENT_RATES,
-      defaultRateEntries: DEFAULT_RATES,
-      staffNamesById: { s2: "R. Roe" },
-    });
-
-    const rateless = drafts.find((d) => d.description === "Drone Pilot: R. Roe");
-    expect(rateless).toMatchObject({
-      quantity: 3,
-      unit_amount: null,
-      amount: null,
-      needsRate: true,
-      sourceTimeEntryIds: ["t4"],
-    });
-  });
-
-  it("excludes billed and non-billable entries from every draft", () => {
-    const drafts = groupUnbilledTime(entries, {
-      by: "staff_category",
-      engagementRateEntries: ENGAGEMENT_RATES,
-      defaultRateEntries: DEFAULT_RATES,
-    });
-
-    const allIds = drafts.flatMap((d) => d.sourceTimeEntryIds);
-    expect(allIds).not.toContain("t5");
-    expect(allIds).not.toContain("t6");
-  });
-
-  it("groups by deliverable, pricing each entry by its own category", () => {
+  it("groups by staff and category with looked-up rates, leaving out billed and non-billable time", () => {
     const drafts = groupUnbilledTime(
       [
-        { id: "t1", deliverable_id: "d1", labor_category: "Senior Planner", hours: 2 },
-        { id: "t2", deliverable_id: "d1", labor_category: "Associate Planner", hours: 3 },
-        { id: "t3", deliverable_id: null, labor_category: "Senior Planner", hours: 1 },
+        { ...base, id: "t1", hours: 8 },
+        { ...base, id: "t2", hours: 4.5 },
+        { ...base, id: "t3", staff_id: "s2", labor_category: "Associate Planner", hours: 6 },
+        { ...base, id: "t4", staff_id: "s2", labor_category: "Drone Pilot", hours: 3 },
+        { ...base, id: "t5", billed_line_item_id: "li-9" },
+        { ...base, id: "t6", billable: false },
       ],
-      {
-        by: "deliverable",
-        engagementRateEntries: ENGAGEMENT_RATES,
-        defaultRateEntries: DEFAULT_RATES,
-        deliverableTitlesById: { d1: "Existing Conditions Report" },
-      }
+      [ENGAGEMENT_TABLE, DEFAULT_TABLE],
+      { s1: "J. Doe" }
     );
 
-    const report = drafts.find((d) => d.description === "Existing Conditions Report");
-    // 2h @ 195 + 3h @ 120 = 750; mixed rates → no single unit_amount.
-    expect(report).toMatchObject({ quantity: 5, unit_amount: null, amount: 750, needsRate: false });
-
-    const general = drafts.find((d) => d.description === "General (no deliverable)");
-    expect(general).toMatchObject({ quantity: 1, unit_amount: 195, amount: 195, needsRate: false });
+    const line = { unit_label: TIME_BILLING_UNIT_LABEL, deliverableId: null };
+    expect(drafts).toEqual([
+      { ...line, description: "Senior Planner: J. Doe", quantity: 12.5, unit_amount: 195, sourceTimeEntryIds: ["t1", "t2"] },
+      { ...line, description: "Associate Planner", quantity: 6, unit_amount: 120, sourceTimeEntryIds: ["t3"] },
+      { ...line, description: "Drone Pilot", quantity: 3, unit_amount: null, sourceTimeEntryIds: ["t4"] },
+    ]);
   });
 
-  it("keeps rateless deliverable time out of the priced deliverable draft", () => {
+  it("splits hours worked on either side of a rate change", () => {
+    const tables = [table("2027", "2027-01-01", { "Senior Planner": 200 }), table("2026", "2026-01-01", { "Senior Planner": 180 })];
     const drafts = groupUnbilledTime(
       [
-        { id: "t1", deliverable_id: "d1", labor_category: "Senior Planner", hours: 2 },
-        { id: "t2", deliverable_id: "d1", labor_category: "Drone Pilot", hours: 3 },
+        { ...base, id: "january", entry_date: "2027-01-04", hours: 2 },
+        { ...base, id: "december", entry_date: "2026-12-30", hours: 5 },
       ],
-      {
-        by: "deliverable",
-        engagementRateEntries: ENGAGEMENT_RATES,
-        defaultRateEntries: DEFAULT_RATES,
-        deliverableTitlesById: { d1: "Existing Conditions Report" },
-      }
+      tables
     );
+    expect(drafts.map((draft) => [draft.quantity, draft.unit_amount, draft.sourceTimeEntryIds])).toEqual([
+      [2, 200, ["january"]],
+      [5, 180, ["december"]],
+    ]);
+  });
 
-    expect(drafts).toHaveLength(2);
-    const priced = drafts.find((d) => !d.needsRate);
-    const rateless = drafts.find((d) => d.needsRate);
-    expect(priced).toMatchObject({ quantity: 2, amount: 390, sourceTimeEntryIds: ["t1"] });
-    expect(rateless).toMatchObject({ quantity: 3, amount: null, unit_amount: null, sourceTimeEntryIds: ["t2"] });
+  it("keeps each deliverable's hours on their own line", () => {
+    const drafts = groupUnbilledTime(
+      [
+        { ...base, id: "t1", deliverable_id: "d1" },
+        { ...base, id: "t2", deliverable_id: "d2" },
+        { ...base, id: "t3", deliverable_id: "d1" },
+        { ...base, id: "t4" },
+      ],
+      [ENGAGEMENT_TABLE]
+    );
+    expect(drafts.map((draft) => [draft.deliverableId, draft.sourceTimeEntryIds])).toEqual([
+      ["d1", ["t1", "t3"]],
+      ["d2", ["t2"]],
+      [null, ["t4"]],
+    ]);
   });
 });
 

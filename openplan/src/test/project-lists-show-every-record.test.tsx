@@ -311,7 +311,7 @@ describe("project record lists", () => {
     });
 
     expect(items.map((item) => [item.title, item.badge, item.description])).toEqual([
-      ["Plans package", "Submittal · Revise and resubmit", "PS&E"],
+      ["Plans package", "Submittal · Returned for revision", "PS&E"],
       ["Environmental clearance", "Stage gate · PASS", "Cleared."],
       ["Gate decision", "Stage gate · PASS", "Cleared."],
     ]);

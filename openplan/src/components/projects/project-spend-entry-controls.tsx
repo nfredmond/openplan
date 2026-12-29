@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { formatMoney } from "@/lib/money/format";
 import type { ProjectSpendEntryRow } from "@/lib/projects/budget-queries";
+import { describeRequestFailure } from "@/lib/http/request-failure";
 import { ProjectSpendEntryForm } from "./project-spend-entry-form";
 
 /**
@@ -55,7 +56,7 @@ export function ProjectSpendEntryControls({
       document.getElementById(listHeadingId)?.focus();
       router.refresh();
     } catch (deleteError) {
-      setError(deleteError instanceof Error ? deleteError.message : "The entry was not deleted. Try again.");
+      setError(describeRequestFailure(deleteError, "delete the entry"));
     } finally {
       setIsDeleting(false);
     }

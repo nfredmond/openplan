@@ -85,6 +85,8 @@ describe("portfolio XLSX round-trip", () => {
     });
     const workbook = XLSX.read(bytes, { type: "array", cellFormula: true });
     expect(workbook.SheetNames).toEqual(["Projects", "Read me"]);
+    expect(workbook.Sheets["Read me"].A8.v).toBe("Cost scale");
+    expect(workbook.Sheets["Read me"].B8.v, "no cost stayed as text, so there is nothing to warn about").toBe("Units");
     const sheet = workbook.Sheets.Projects;
     expect(XLSX.utils.sheet_to_json(sheet, { header: 1, raw: true })[0]).toEqual([...PORTFOLIO_ROUND_TRIP_HEADERS]);
     expect(sheet.A2).toMatchObject({ t: "s", v: "=Literal project name" });
@@ -135,6 +137,42 @@ describe("portfolio XLSX round-trip", () => {
       errors: [],
     });
     expect(review.rows[0]).not.toHaveProperty("geometry");
+  });
+
+  it("totals safe costs as numbers and preserves every cent beyond Excel precision", async () => {
+    const amounts = ["0.01", "12500000.20", "9999999999999.99", "999999999999999.99", "1000000000000000.00"];
+    const bytes = await buildPortfolioRoundTripWorkbook({
+      workspaceId: "workspace", workspaceName: "Agency", generatedAt,
+      projects: [...amounts.map((estimated_cost_amount, i) => ({
+        ...projects[0], id: String(i), name: "Project " + i, estimated_cost_amount,
+      })), projects[1]],
+    });
+    const book = XLSX.read(bytes, { type: "array" }), sheet = book.Sheets.Projects;
+    // The planner is told which amounts a column total will leave out.
+    expect(book.Sheets["Read me"].B8.v).toBe("Units. Costs beyond Excel precision stay as text, and a column total leaves them out: Projects row 5.");
+    const two = XLSX.read(await buildPortfolioRoundTripWorkbook({
+      workspaceId: "workspace", workspaceName: "Agency", generatedAt,
+      projects: [amounts[3], "5", "0.1234567890123456"].map((estimated_cost_amount, i) => ({ ...projects[0], id: String(i), estimated_cost_amount })),
+    }), { type: "array" });
+    expect(two.Sheets["Read me"].B8.v).toMatch(/leaves them out: Projects rows 2, 4\.$/);
+    expect(sheet.D6).toMatchObject({ t: "n", v: 1e15 });
+    expect(sheet.D2).toMatchObject({ t: "n", v: 0.01 });
+    expect(sheet.D3).toMatchObject({ t: "n", v: 12500000.2 });
+    expect(sheet.D4).toMatchObject({ t: "n", v: 9999999999999.99 });
+    expect(sheet.D5).toMatchObject({ t: "s", v: amounts[3] });
+    expect(sheet.F2).toMatchObject({ t: "n", v: 2025 });
+    expect(sheet.D7?.v).toBeUndefined();
+    const review = await reviewPortfolioWorkbook({
+      bytes, filename: "portfolio.xlsx", contentType: PORTFOLIO_ROUND_TRIP_CONTENT_TYPE,
+      configurations: [{
+        worksheetIndex: 0, headerRow: 1, mapping: PORTFOLIO_ROUND_TRIP_MAPPING,
+        defaults: { planType: "capital_program", status: "draft", deliveryPhase: "programming", cost: { currency: "USD", scale: "ones", priceYear: null } },
+      }],
+    });
+    expect(review.rows.map(row => row.estimatedCost?.amount ?? null)).toEqual([
+      "0.01", "12500000.2", "9999999999999.99", "999999999999999.99", "1000000000000000", null,
+    ]);
+    expect(review.rows.every(row => !row.errors.length)).toBe(true);
   });
 
   it("refuses to build a workbook that the importer would have to truncate", async () => {

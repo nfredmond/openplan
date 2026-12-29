@@ -79,7 +79,11 @@ const reportRunsEqMock = vi.fn(() => ({ order: reportRunsOrderMock }));
 const reportRunsSelectMock = vi.fn(() => ({ eq: reportRunsEqMock }));
 
 const artifactsOrderMock = vi.fn();
-const artifactsEqMock = vi.fn(() => ({ order: artifactsOrderMock }));
+// The newest file's contents, read by the id the list gave. By default they are the ones the list row was seeded with.
+const artifactContentsMock = vi.fn(async (): Promise<{ data: unknown; error: { message: string } | null }> => ({
+  data: (await artifactsOrderMock.mock.results.at(-1)?.value)?.data?.[0] ?? null, error: null,
+}));
+const artifactsEqMock = vi.fn((..._filter: unknown[]) => ({ order: artifactsOrderMock, maybeSingle: artifactContentsMock }));
 const artifactsSelectMock = vi.fn(() => ({ eq: artifactsEqMock }));
 
 const runsInMock = vi.fn();
@@ -1741,7 +1745,8 @@ describe("ReportDetailPage", { timeout: 15_000 }, () => {
       if (state === "live-unavailable") fundingAwardsOrderMock.mockResolvedValueOnce({ data: null, error: { message: "Funding read unavailable" } });
       await renderReport(tab);
       expect(projectSelectMock).toHaveBeenCalledWith(expect.stringContaining(PROJECT_JURISDICTION_COLUMNS));
-      expect(artifactsSelectMock).toHaveBeenCalledWith(expect.stringContaining("metadata_json"));
+      // A file list that could not be read names no newest file to open.
+      if (state !== "unreadable") expect(artifactsSelectMock).toHaveBeenCalledWith("metadata_json");
       const controls = document.getElementById("report-controls")!;
       if (state === "current") {
         expect(within(controls).getByText("Current / ready")).toBeInTheDocument();

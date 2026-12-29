@@ -16,9 +16,11 @@ import type { StatusTone } from "@/lib/ui/status";
  * own tests pass untouched, which is the proof.
  */
 import {
+  formatWorkDeadlineDate,
   isDeadlinePast,
   sortByEarliestDate,
   sortDeadlineItems,
+  submittalDeadline,
   submittalHolder,
 } from "@/lib/work/deadlines";
 
@@ -135,9 +137,11 @@ const isPast = isDeadlinePast;
 export function buildProjectControlsSummary(
   milestones: ProjectMilestoneRecordLike[] | null | undefined,
   submittals: ProjectSubmittalRecordLike[] | null | undefined,
-  invoices: ProjectInvoiceControlRecordLike[] | null | undefined,
+  /** Every request on the project. Null when they could not all be read: none is counted, and delivery is not called healthy. */
+  invoices: ProjectInvoiceControlRecordLike[] | null,
   reportSummary?: ProjectReportControlSummaryLike | null,
-  nowInput: Date | string = new Date()
+  nowInput: Date | string = new Date(),
+  timeZone?: string
 ): ProjectControlsSummary {
   const now = nowInput instanceof Date ? nowInput : new Date(nowInput);
   const milestoneRows = milestones ?? [];
@@ -147,7 +151,9 @@ export function buildProjectControlsSummary(
   const openMilestones = milestoneRows.filter((item) => item.status !== "complete");
   const pendingSubmittals = submittalRows.filter((item) => submittalHolder(item.status) !== "closed");
   // A sent packet is with its reviewer: still open, never overdue or next to prepare.
-  const ourSubmittals = pendingSubmittals.filter((item) => submittalHolder(item.status) === "ours");
+  const returned = pendingSubmittals.find((item) => submittalHolder(item.status) === "returned");
+  const returnedDeadline = returned ? submittalDeadline(returned, timeZone) : null;
+  const ourSubmittals = pendingSubmittals.filter((item) => submittalDeadline(item, timeZone) !== null);
   const activeInvoices = invoiceRows.filter((item) => !["paid", "rejected"].includes(item.status ?? "draft"));
   const overdueMilestoneCount = openMilestones.filter((item) => isPast(item.target_date, now)).length;
   const overdueSubmittalCount = ourSubmittals.filter((item) => isPast(item.due_date, now)).length;
@@ -257,7 +263,7 @@ export function buildProjectControlsSummary(
     blockedMilestoneCount > 0 ||
     overdueMilestoneCount > 0 ||
     overdueSubmittalCount > 0 ||
-    invoiceSummary.overdueCount > 0 ||
+    invoiceSummary.overdueCount > 0 || invoices === null ||
     reportAttentionCount > 0 || reportReadUnavailable
       ? "attention"
       : openMilestones.length > 0 ||
@@ -378,6 +384,14 @@ export function buildProjectControlsSummary(
                     tone: "info" as const,
                     targetId: PROJECT_CONTROL_TARGET_IDS.report,
                     targetRowId: recommendedReportRowId,
+                  }
+              : returned
+                ? {
+                    label: "Revise and resubmit",
+                    detail: `${returned.title} was returned for revision. ${returnedDeadline ? `Resubmit by ${formatWorkDeadlineDate(returnedDeadline)}.` : "Confirm when to send it again."}`,
+                    tone: "warning" as const,
+                    targetId: PROJECT_CONTROL_TARGET_IDS.submittal,
+                    targetRowId: buildProjectControlRowTargetId("submittal", returned.id),
                   }
               : nextSubmittal
                 ? {

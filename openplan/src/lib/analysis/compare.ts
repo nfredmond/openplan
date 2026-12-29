@@ -2,13 +2,17 @@ import {
   resolveTransitMethod,
   transitComparabilityRefusal,
 } from "@/lib/data-sources/transit/method";
-import { scoreValueForPresentation, type HeadlineScoreKey } from "@/lib/analysis/score-presentation";
+import { crashEvidenceState } from "@/lib/analysis/estimated-source";
+import { absentFigureLabel, presentRunMetrics } from "@/lib/analysis/run-evidence";
 
 export type MetricDelta = {
   key: string;
   label: string;
   current: number | null;
   baseline: number | null;
+  /** The two values as they read, "Not measured" or "Withheld" where there is no number. */
+  currentLabel: string;
+  baselineLabel: string;
   delta: number | null;
   deltaPct: number | null;
   /**
@@ -16,7 +20,7 @@ export type MetricDelta = {
    * something other than the corridor.
    *
    * A NULL DELTA ALREADY EXISTS AND IS NOT THE SAME THING. A null delta means
-   * one of the two runs has no value ("N/A"); this means BOTH have one and the
+   * one of the two runs has no value; this means BOTH have one and the
    * two were produced by different measurements, so the difference between them
    * is an artefact of the method. Rendering it would be worse than rendering
    * nothing, because a reader has no way to tell the two apart.
@@ -141,10 +145,66 @@ function asNumber(value: unknown): number | null {
 
 type MetricsRecord = Record<string, unknown>;
 
+const CRASH_METRICS = new Set(["totalFatalCrashes", "safetyScore", "overallScore"]);
+
+function crashCoverage(metrics: MetricsRecord) {
+  const snapshot = (metrics.sourceSnapshots as MetricsRecord | undefined)?.crashes as MetricsRecord | undefined;
+  const quality = metrics.dataQuality as MetricsRecord | undefined;
+  const source = typeof snapshot?.source === "string" ? snapshot.source.trim() : "";
+  const severity = snapshot?.severityCompleteness;
+  const scope = severity === "kabco_full" ? "all severities" : severity === "fatal_injury_only"
+    ? "fatal and injury" : severity === "fatal_only" ? "fatal only" : null;
+  const list = snapshot?.yearsQueried;
+  const years = Array.isArray(list) && list.every(y => Number.isInteger(y) && y >= 1900 && y <= 9999)
+    ? [...list].sort((a, b) => a - b) : [];
+  const through = snapshot?.publishedThrough;
+  const lastYear = years.at(-1);
+  // A completed extract says what was read, never that every crash was reported.
+  const estimated = crashEvidenceState(metrics) === "estimated";
+  const incomplete = snapshot?.truncated === true || quality?.crashDataAvailable === false ||
+    quality?.crashDataComplete === false || Number(snapshot?.unclassifiedCrashes) > 0 ||
+    years.some((y, i) => i > 0 && y !== years[i - 1] + 1) ||
+    (typeof through === "string" && lastYear && through < lastYear + "-12-31");
+  const known = source && !["unknown", "source-unavailable", "out-of-coverage"].includes(source) &&
+    scope && years.length && snapshot?.truncated === false;
+  const status = estimated ? "estimated from area" : incomplete ? "incomplete" : known ? "complete read" : "coverage unknown";
+  const label = typeof snapshot?.label === "string" && snapshot.label.trim() ? snapshot.label : source;
+  return {
+    source, severity, years: years.join(", "), status, estimated,
+    description: [label || "Source unknown", years.join(", ") || "years unknown", scope, status].filter(Boolean).join(" · "),
+  };
+}
+
+export function compareCrashCoverage(currentMetrics: MetricsRecord, baselineMetrics: MetricsRecord) {
+  const current = crashCoverage(currentMetrics);
+  const baseline = crashCoverage(baselineMetrics);
+  const reason = current.estimated || baseline.estimated
+    ? "Crash figures not compared: " + (current.estimated && baseline.estimated ? "both runs estimated them from area."
+      : (current.estimated ? "this run" : "the baseline") + " estimated its crash figures from area and the other run does not say it did.")
+    : current.status !== "complete read" || baseline.status !== "complete read"
+    ? "Crash coverage is incomplete or unknown."
+    : current.source !== baseline.source ? "The runs use different crash sources."
+    : current.years !== baseline.years ? "The runs cover different crash years."
+    : current.severity !== baseline.severity ? "The crash sources cover different severities." : null;
+  return { current: current.description, baseline: baseline.description, reason };
+}
+
+export type CrashCoverageComparison = ReturnType<typeof compareCrashCoverage>;
+
+/** A value and how it reads. A crash count of 0 with no crash record beside it was never shown to be a count. */
+function readMetric(metrics: MetricsRecord, key: string): { value: number | null; label: string } {
+  const value = asNumber(metrics[key]);
+  const snapshots = metrics.sourceSnapshots as MetricsRecord | null | undefined;
+  if (key === "totalFatalCrashes" && value === 0 && !snapshots?.crashes) return { value: null, label: "Not recorded" };
+  return { value, label: value === null ? absentFigureLabel(metrics, key) : `${value}` };
+}
+
 export function buildMetricDeltas(
-  currentMetrics: MetricsRecord,
-  baselineMetrics: MetricsRecord
+  currentStored: MetricsRecord,
+  baselineStored: MetricsRecord
 ): MetricDelta[] {
+  const currentMetrics = presentRunMetrics(currentStored);
+  const baselineMetrics = presentRunMetrics(baselineStored);
   // Read once per comparison rather than once per metric: both runs record their
   // own transit method, and whether the two agree is a property of the PAIR.
   const transitRefusal = transitComparabilityRefusal(
@@ -152,20 +212,17 @@ export function buildMetricDeltas(
     resolveTransitMethod(baselineMetrics)
   );
   const censusRefusal = censusAreaRefusal(currentMetrics, baselineMetrics);
+  const crash = compareCrashCoverage(currentMetrics, baselineMetrics);
 
   return COMPARISON_METRICS.map(({ key, label }) => {
-    const headline = ["overallScore", "accessibilityScore", "safetyScore", "equityScore"].includes(key);
-    const current = headline
-      ? scoreValueForPresentation(currentMetrics, key as HeadlineScoreKey)
-      : asNumber(currentMetrics[key]);
-    const baseline = headline
-      ? scoreValueForPresentation(baselineMetrics, key as HeadlineScoreKey)
-      : asNumber(baselineMetrics[key]);
+    const { value: current, label: currentLabel } = readMetric(currentMetrics, key);
+    const { value: baseline, label: baselineLabel } = readMetric(baselineMetrics, key);
     // A score that carries both kinds of figure can be refused for both reasons,
     // and the reader is owed each one.
     const reasons = [
       transitRefusal !== null && TRANSIT_SENSITIVE_METRIC_KEYS.has(key) ? transitRefusal : null,
       censusRefusal !== null && CENSUS_SENSITIVE_METRIC_KEYS.has(key) ? censusRefusal : null,
+      CRASH_METRICS.has(key) && [currentMetrics[key], baselineMetrics[key]].some(value => asNumber(value) !== null) ? crash.reason : null,
     ].filter((reason): reason is string => reason !== null);
     const incomparableReason = reasons.length > 0 ? reasons.join(" ") : null;
 
@@ -175,6 +232,8 @@ export function buildMetricDeltas(
         label,
         current,
         baseline,
+        currentLabel,
+        baselineLabel,
         delta: null,
         deltaPct: null,
         incomparable: incomparableReason !== null,
@@ -190,6 +249,8 @@ export function buildMetricDeltas(
       label,
       current,
       baseline,
+      currentLabel,
+      baselineLabel,
       delta,
       deltaPct,
       incomparable: false,
@@ -199,7 +260,7 @@ export function buildMetricDeltas(
 }
 
 export function formatDelta(delta: number | null): string {
-  if (delta === null) return "N/A";
+  if (delta === null) return "No comparison";
   if (delta > 0) return `+${delta}`;
   return `${delta}`;
 }
@@ -207,9 +268,9 @@ export function formatDelta(delta: number | null): string {
 /**
  * How a delta reads on the card.
  *
- * `incomparable` is a FOURTH state and not a flavour of `na`. "N/A" means one of
+ * `incomparable` is a FOURTH state and not a flavour of `na`. That means one of
  * the runs had no number; this means both did and they may not be subtracted, so
- * the card owes the reader a sentence rather than two letters.
+ * the card owes the reader a sentence.
  */
 export function deltaTone(delta: number | null): "up" | "down" | "flat" | "na" {
   if (delta === null) return "na";

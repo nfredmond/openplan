@@ -30,6 +30,7 @@ import {
   fundingAwardRiskFlagTone,
   fundingAwardSpendingStatusTone,
   isFundingAwardMatchZeroOrBlank,
+  summarizePursuedDollars,
 } from "@/lib/programs/catalog";
 import { buildAwardDrawdownLedger, type AwardDrawdownLedger } from "@/lib/invoicing/drawdown-ledger";
 import {
@@ -141,6 +142,7 @@ type ProjectFundingPanelProps = {
    */
   canWriteAwards: boolean;
   projectFundingProfile: ProjectFundingProfileRow | null;
+  projectFundingProfileReadFailed?: boolean;
   projectFundingProfilePending: boolean;
   fundingAwardsPending: boolean;
   /**
@@ -172,7 +174,6 @@ type ProjectFundingPanelProps = {
   pursueFundingCount: number;
   monitorFundingCount: number;
   skipFundingCount: number;
-  pursuedFundingAmount: number;
   openFundingCount: number;
   invoiceSummaryByFundingAwardId: Map<string, BillingInvoiceSummary>;
   invoiceRecordsByFundingAwardId: Map<string, BillingInvoice[]>;
@@ -209,6 +210,7 @@ export function ProjectFundingPanel({
   workspaceId,
   canWriteAwards,
   projectFundingProfile,
+  projectFundingProfileReadFailed = false,
   projectFundingProfilePending,
   fundingAwardsPending,
   fundingAwardsReadFailed = false,
@@ -227,7 +229,6 @@ export function ProjectFundingPanel({
   pursueFundingCount,
   monitorFundingCount,
   skipFundingCount,
-  pursuedFundingAmount,
   openFundingCount,
   invoiceSummaryByFundingAwardId,
   invoiceRecordsByFundingAwardId,
@@ -241,6 +242,11 @@ export function ProjectFundingPanel({
   canCloseAwards = false,
 }: ProjectFundingPanelProps) {
   const { obligationMetCount, latestObligationMetOn, awardCount, comparableFunding } = fundingStackSummary;
+  const emptyFunding = !projectFundingProfile && !projectFundingProfileReadFailed && !projectFundingProfilePending
+    && !fundingAwardsPending && !fundingAwardsReadFailed && fundingAwards.length === 0
+    && !fundingOpportunitiesPending && !fundingOpportunitiesReadFailed && fundingOpportunities.length === 0
+    && !awardInvoiceTotalsWithheldReason && !projectInvoiceTotalsWithheldReason && !unlinkedProjectInvoices.length
+    && !comparisonBackedFundingReport && !reportEvidenceUnavailable && !comparableFunding;
   const allObligated = obligationMetCount > 0 && obligationMetCount === awardCount;
   const obligationTitle = comparableFunding ? "Review award conditions"
     : nextObligationAward?.title ?? (allObligated ? "Obligated" : obligationMetCount > 0 ? "Date missing" : "No obligation date recorded");
@@ -249,6 +255,13 @@ export function ProjectFundingPanel({
     : allObligated ? `${awardCount === 1 ? "Obligated" : "All obligated, latest"} on ${latestObligationMetOn}. No obligation deadline is ahead.`
     : obligationMetCount > 0 ? `${obligationMetCount} of ${awardCount} awards obligated. Check the missing obligation date.`
     : "Add obligation dates to your awards and this will warn you before a deadline passes.";
+  // A pursued call with no amount is counted apart, never added as $0.
+  const pursuedDollars = summarizePursuedDollars(fundingOpportunities, fundingAwards);
+  const likelyUnread = fundingAwardsReadFailed ? "The awards for these calls could not be read."
+    : fundingOpportunitiesReadFailed || fundingOpportunitiesPending ? "Funding calls could not be read." : null;
+  const { gapAtMost, pursuedWithoutAmountCount } = fundingStackSummary;
+  const likelyPhrase = likelyUnread ? "likely amount unknown" : pursuedDollars.amount === null ? "no likely amount set"
+    : `${pursuedWithoutAmountCount > 0 ? "at least " : ""}${fmtCurrency(likelyFundingAmount)} likely`;
   const usage = fundingStackSummary.reimbursementCoverageRatio;
   const percentOfCeilings = usage === null ? null
     : usage > 0 && usage < 0.01 ? "Less than 1%"
@@ -307,7 +320,7 @@ export function ProjectFundingPanel({
           <div className="module-section-heading">
             <h2 className="module-section-title">Funding needs and awards</h2>
             <p className="module-section-description">
-              What the project needs, what is committed and what you are pursuing.
+              {emptyFunding ? "No funding needs, awards or opportunities recorded." : "What the project needs, what is committed and what you are pursuing."}
             </p>
           </div>
         </div>
@@ -315,11 +328,8 @@ export function ProjectFundingPanel({
 
       {fundingAwardsReadFailed ? (
         <div className="module-alert mt-5 text-sm">
-          The funding award records for this project could not be read, so the award stack and every
-          dollar figure derived from it are unavailable rather than zero. This is not a finding that
-          the project has no awards, and no total shown elsewhere on this page should be read as
-          complete until it loads. Reload; if it persists, the banner at the top of this page carries
-          the database&apos;s own message for an operator.
+          Funding awards could not be read, so awards and totals are unavailable, not zero. Reload the
+          page to try again.
         </div>
       ) : projectFundingProfilePending || fundingAwardsPending ? (
         <SetupPendingNotice className="mt-5" consequence="Funding awards are not shown, which does not mean this project has none.">
@@ -327,6 +337,7 @@ export function ProjectFundingPanel({
         </SetupPendingNotice>
       ) : (
         <>
+          {!emptyFunding && <>
           <div className="module-summary-grid cols-6 mt-5">
             <div className="module-summary-card">
               <p className="module-summary-label">Funding need</p>
@@ -339,12 +350,12 @@ export function ProjectFundingPanel({
             </div>
             <div className="module-summary-card">
               <p className="module-summary-label">Likely pursued</p>
-              <p className="module-summary-value text-base leading-tight">{fmtCurrency(likelyFundingAmount)}</p>
-              <p className="module-summary-detail">Pursued calls with no award yet.</p>
+              <p className="module-summary-value text-base leading-tight">{likelyUnread ? "Unknown" : pursuedDollars.amount === null ? "Not set" : fmtCurrency(likelyFundingAmount)}</p>
+              <p className="module-summary-detail">{likelyUnread ?? pursuedDollars.note}</p>
             </div>
             <div className="module-summary-card">
               <p className="module-summary-label">Still unfunded</p>
-              <p className="module-summary-value text-base leading-tight">{fundingStackSummary.comparableFunding || projectFundingProfile?.funding_need_amount != null ? fmtCurrency(remainingFundingGap) : "Not assessed"}</p>
+              <p className="module-summary-value text-base leading-tight">{fundingStackSummary.comparableFunding || projectFundingProfile?.funding_need_amount != null ? `${gapAtMost ? "At most " : ""}${fmtCurrency(remainingFundingGap)}` : "Not assessed"}</p>
               <p className="module-summary-detail">After committed awards and likely dollars.</p>
             </div>
             <div className="module-summary-card">
@@ -366,12 +377,12 @@ export function ProjectFundingPanel({
               </div>
               <p className="mt-2 text-sm text-muted-foreground">
                 {fundingStackSummary.hasTargetNeed
-                  ? `${Math.round((fundingStackSummary.pipelineCoverageRatio ?? 0) * 100)}% covered by committed + likely funding`
+                  ? `${gapAtMost ? "At least " : ""}${Math.round((fundingStackSummary.pipelineCoverageRatio ?? 0) * 100)}% covered by committed + likely funding`
                   : "Funding target not set yet"}
               </p>
               <p className="mt-2 text-sm text-muted-foreground">
                 {fundingStackSummary.hasTargetNeed
-                  ? `${fmtCurrency(committedFundingAmount)} committed, ${fmtCurrency(likelyFundingAmount)} likely, leaving ${fmtCurrency(remainingFundingGap)} still unfunded against a ${fmtCurrency(fundingNeedAmount)} target need.`
+                  ? `${fmtCurrency(committedFundingAmount)} committed, ${likelyPhrase}, leaving ${gapAtMost ? "at most " : ""}${fmtCurrency(remainingFundingGap)} still unfunded against a ${fmtCurrency(fundingNeedAmount)} target need.`
                   : fundingStackSummary.pipelineReason}
               </p>
               {comparisonBackedFundingReport?.comparisonDigest ? (
@@ -463,6 +474,7 @@ export function ProjectFundingPanel({
             </div>
           </div>
 
+          </>}
           {canWriteAwards ? (
             <div className="grid gap-4 xl:grid-cols-[0.9fr_1.1fr] mt-5">
               <ProjectFundingProfileEditor
@@ -485,7 +497,7 @@ export function ProjectFundingPanel({
             <div className="module-note mt-5 text-sm">Funding notes: {projectFundingProfile.notes}</div>
           ) : null}
 
-          {fundingAwards.length === 0 ? (
+          {emptyFunding ? null : fundingAwards.length === 0 ? (
             <div className="module-empty-state mt-5 text-sm">No funding awards are recorded for this project yet.</div>
           ) : (
             <div className="mt-5 module-record-list">
@@ -650,7 +662,7 @@ export function ProjectFundingPanel({
         </>
       )}
 
-      {fundingOpportunitiesPending ? (
+      {emptyFunding ? null : fundingOpportunitiesPending ? (
         <SetupPendingNotice className="mt-5" consequence="Funding opportunities are not shown.">
           Funding opportunities appear after the funding catalog migrations are applied to the database.
         </SetupPendingNotice>
@@ -671,10 +683,8 @@ export function ProjectFundingPanel({
             </div>
             <div className="module-summary-card">
               <p className="module-summary-label">Likely dollars</p>
-              <p className="module-summary-value text-base leading-tight">{fundingAwardsReadFailed ? "Unknown" : fmtCurrency(pursuedFundingAmount)}</p>
-              <p className="module-summary-detail">
-                {fundingAwardsReadFailed ? "The awards for these calls could not be read." : "Pursued calls with no award yet."}
-              </p>
+              <p className="module-summary-value text-base leading-tight">{likelyUnread ? "Unknown" : pursuedDollars.amount === null ? "Not set" : fmtCurrency(pursuedDollars.amount)}</p>
+              <p className="module-summary-detail">{likelyUnread ?? pursuedDollars.note}</p>
             </div>
             <div className="module-summary-card">
               <p className="module-summary-label">Skip</p>

@@ -1,6 +1,6 @@
 import { formatMoney } from "@/lib/money/format";
 import { isDeadlinePast } from "@/lib/work/deadlines";
-import { likelyFundingOpportunities, type FundingAwardLike } from "@/lib/projects/funding";
+import { noAmountNote, sumLikelyFunding, type FundingAwardLike } from "@/lib/projects/funding";
 import { titleize } from "@/lib/ui/value-label";
 
 export const PROGRAM_TYPE_OPTIONS = [
@@ -225,7 +225,7 @@ export function formatFundingOpportunityDecisionLabel(value: string | null | und
 /**
  * Likely dollars across the calls a team is pursuing. A call with no amount is
  * not $0: `amount` is null when calls are pursued and none has one, and `note`
- * says how many amounts stand behind a partial total. Which calls count is
+ * says how many have none. Which calls count is
  * `likelyFundingOpportunities`, so every caller must read the award notice flag
  * and the awards naming these calls.
  */
@@ -239,20 +239,12 @@ export function summarizePursuedDollars(
   }>,
   awards: ReadonlyArray<Pick<FundingAwardLike, "funding_opportunity_id">>
 ): { amount: number | null; note: string } {
-  const pursued = likelyFundingOpportunities(opportunities, awards);
-  if (pursued.length === 0) return { amount: 0, note: "No pursued calls without an award." };
-
-  const amounts = pursued
-    .map((opportunity) => opportunity.expected_award_amount)
-    .filter((value) => value !== null && value !== "")
-    .map(Number)
-    .filter(Number.isFinite);
-  if (amounts.length === pursued.length) {
-    return { amount: amounts.reduce((sum, value) => sum + value, 0), note: "For pursued calls with no award yet." };
-  }
+  const { amount, pursuedCount, withoutAmountCount } = sumLikelyFunding(opportunities, awards);
   return {
-    amount: amounts.length > 0 ? amounts.reduce((sum, value) => sum + value, 0) : null,
-    note: `${amounts.length} of ${pursued.length} pursued calls with no award yet have an amount.`,
+    amount,
+    note: withoutAmountCount > 0
+      ? `${noAmountNote(withoutAmountCount)}.`
+      : pursuedCount > 0 ? "For pursued calls with no award yet." : "No pursued calls without an award.",
   };
 }
 

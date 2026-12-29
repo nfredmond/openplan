@@ -1,3 +1,5 @@
+import { buildAssistantChatContextLines } from "@/lib/assistant/chat-context";
+import { crashes } from "./fixtures/complete-crash-snapshot";
 import { describe, expect, it } from "vitest";
 import { buildAssistantPreview, buildAssistantResponse } from "@/lib/assistant/respond";
 import type {
@@ -355,6 +357,19 @@ describe("assistant response builders", () => {
     expect(response.findings.join(" ")).toContain("CEQA memo");
   });
 
+  it("answers about this project's own analysis runs, not the workspace's", () => {
+    const context = buildProjectContextWithOverdue(0);
+    const none = buildAssistantResponse({ ...context, recentRuns: [] }, "project-data");
+    const one = buildAssistantResponse(
+      { ...context, recentRuns: [{ id: "run-1", title: "Corridor screening", createdAt: "2026-03-20T12:00:00.000Z", summaryText: null }] },
+      "project-data"
+    );
+
+    expect(none.findings).toContain("No analysis has been run for this project.");
+    expect(one.findings).toContain("Latest analysis for this project: Corridor screening.");
+    expect([...none.findings, ...one.findings].join(" ")).not.toContain("in this workspace");
+  });
+
   it("builds run comparison responses from active and baseline run metrics", () => {
     const context: RunAssistantContext = {
       kind: "run",
@@ -380,7 +395,7 @@ describe("assistant response builders", () => {
           // that cannot say how transit was measured are not subtractable on the
           // transit-sensitive metrics, so an ordinary comparison fixture has to
           // describe an ordinary run. See `analysis-compare.test.ts`.
-          sourceSnapshots: { transit: { source: "osm-overpass", observed: true } },
+          sourceSnapshots: { crashes, transit: { source: "osm-overpass", observed: true } },
         },
       },
       baselineRun: {
@@ -393,7 +408,7 @@ describe("assistant response builders", () => {
           safetyScore: 61,
           equityScore: 55,
           dataQuality: { censusAvailable: true, transitDataAvailable: true, crashDataAvailable: true },
-          sourceSnapshots: { transit: { source: "osm-overpass", observed: true } },
+          sourceSnapshots: { crashes, transit: { source: "osm-overpass", observed: true } },
         },
       },
     };
@@ -403,6 +418,14 @@ describe("assistant response builders", () => {
     expect(response.title).toBe("Protected bike lane concept compared with its baseline");
     expect(response.summary).toContain("Change from Existing conditions:");
     expect(response.summary).toContain("+13");
+    const legacy = { ...context, baselineRun: { ...context.baselineRun!, metrics: { safetyScore: 61 } } };
+    const mismatch = buildAssistantResponse(legacy, "run-compare");
+    expect(mismatch.summary).toContain("Safety Score not comparable");
+    expect(mismatch.findings.join(" ")).toMatch(/crash coverage/i);
+    const chat = buildAssistantChatContextLines(legacy).join(" ");
+    expect(chat).toMatch(/crash coverage/i);
+    expect(chat).not.toContain("safetyScore");
+    expect(chat).toContain("equityScore");
     expect(response.findings).toContain("Confidence in this run: medium.");
   });
 
@@ -427,7 +450,7 @@ describe("assistant response builders", () => {
       baselineRun: null,
     };
     const response = buildAssistantResponse(context, "run-brief");
-    expect(response.summary).toContain("Overall N/A");
+    expect(response.summary).toContain("Overall Withheld");
     expect(response.summary).not.toMatch(/99|98|97|96/);
   });
 

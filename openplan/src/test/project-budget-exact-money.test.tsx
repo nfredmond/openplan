@@ -42,7 +42,7 @@ function portfolio(budget: string | null, count = 101, actual = "100999999999998
     spendEntries: lane([{ project_id: "p", deliverable_id: "d0", amount: actual }]),
     billedLines: lane([]), deliverableBudgetColumnsPending: false, reads: new ReadFailureLog(), rowLimitPerLane: 10000,
   };
-  return buildProjectPortfolioSummary({ projects: [{ id: "p", name: "Study", status: "active", deliveryPhase: "planning", updatedAt: "2026-10-16" }], inputs, now: new Date("2026-10-16") }).rows[0].burn;
+  return buildProjectPortfolioSummary({ projects: [{ id: "p", name: "Study", status: "active", deliveryPhase: "planning", updatedAt: "2026-10-16" }], inputs, now: new Date("2026-10-16"), timeZone: "UTC" }).rows[0].burn;
 }
 
 describe("exact project budget money", () => {

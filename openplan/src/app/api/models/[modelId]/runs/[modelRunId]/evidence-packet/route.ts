@@ -321,8 +321,8 @@ export async function GET(request: NextRequest, context: RouteContext) {
       {
         error: `Could not read this run's ${failedRead.what}`,
         details:
-          `The evidence packet describes the run's stored ${failedRead.what}, and that query failed: ` +
-          `${failedRead.error.message}. No packet is returned, because a packet built from a failed read ` +
+          `The evidence packet describes the run's stored ${failedRead.what}, and that query failed. ` +
+          `No packet is returned, because a packet built from a failed read ` +
           `would present the failure as "this run has none".`,
       },
       { status: 500 }

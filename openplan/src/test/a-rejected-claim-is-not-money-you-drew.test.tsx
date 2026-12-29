@@ -231,7 +231,6 @@ function renderFundingPanel({
       pursueFundingCount={0}
       monitorFundingCount={0}
       skipFundingCount={0}
-      pursuedFundingAmount={0}
       openFundingCount={0}
       awardInvoiceTotalsWithheldReason={withheld}
       invoiceSummaryByFundingAwardId={new Map([[AWARD_ID, summarizeBillingInvoiceRecords(invoices)]])}
@@ -310,7 +309,7 @@ describe("finding B — a rejected claim is excluded from every 'requested' figu
       <ProjectDeliveryBoard
         assigneeRoster={{ ok: true, members: [] }}
         canWrite={false}
-        project={{ id: PROJECT_ID, workspace_id: WORKSPACE_ID, name: "Ridge Corridor" } as ProjectRow}
+        project={{ id: PROJECT_ID, workspace_id: WORKSPACE_ID, name: "Ridge Corridor", delivery_phase: "delivery" } as ProjectRow}
         projectControlsSummary={controlsSummary}
         invoiceSummary={controlsSummary.invoiceSummary}
         recommendedReport={null}

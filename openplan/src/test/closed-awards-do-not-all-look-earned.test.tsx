@@ -97,7 +97,6 @@ function renderPanelWithAward(closure: ClosureColumns, extra: Partial<PanelProps
       pursueFundingCount={0}
       monitorFundingCount={0}
       skipFundingCount={0}
-      pursuedFundingAmount={0}
       openFundingCount={0}
       invoiceSummaryByFundingAwardId={new Map()}
       invoiceRecordsByFundingAwardId={new Map()}
@@ -248,7 +247,6 @@ describe("a closed funding award on the project funding lane", () => {
         pursueFundingCount={0}
         monitorFundingCount={0}
         skipFundingCount={0}
-        pursuedFundingAmount={0}
         openFundingCount={0}
         invoiceSummaryByFundingAwardId={new Map()}
         invoiceRecordsByFundingAwardId={new Map()}

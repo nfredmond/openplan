@@ -508,12 +508,11 @@ describe("POST /api/report", () => {
     // claim a reason. It used to assert a coverage gap for every unmeasured
     // run, including outages — see the `source-unavailable` case below.
     expect(html).toContain("No safety score was produced for this run, and it did not record why");
-    expect(html).not.toContain("No crash source covered this study area");
+    expect(html).not.toMatch(/No crash source cover(s|ed) this study area/);
     // The danger red belongs to a measured low score, never to an absent one.
     expect(html).not.toMatch(/color:#dc2626[^>]*>\s*(Not measured|N\/A)/);
     // Unmeasured demographics read as unmeasured, not "not applicable" and not
-    // as a zero. (`?? "N/A"` survives on a few non-census rows this change did
-    // not touch — those are called out in the handoff, not silently asserted.)
+    // as a zero.
     expect(html).toContain("<td>Total Population</td><td>Not measured</td>");
     expect(html).toContain("<td>Public Transit</td><td>Not measured</td>");
     expect(html).not.toContain("<td>Total Population</td><td>0</td>");
@@ -567,7 +566,7 @@ describe("POST /api/report", () => {
     expect(html).toContain("NHTSA Fatality Analysis Reporting System (FARS) could not be reached");
     expect(html).toContain("This is an outage, not a finding that this area has no crash data");
     // The false cause, which is what this run would have exported before.
-    expect(html).not.toContain("No crash source covered this study area");
+    expect(html).not.toMatch(/No crash source cover(s|ed) this study area/);
     // The absence still may not read as a favorable safety finding.
     expect(html).toContain("An unmeasured corridor is not a safe one.");
   });
@@ -588,7 +587,7 @@ describe("POST /api/report", () => {
         workspace_id: "33333333-3333-4333-8333-333333333333",
         title: "Test Corridor",
         query_text: "Evaluate this corridor",
-        summary_text: "Summary text",
+        summary_text: "**Transit Access:** Not measured. Do not state or imply a transit stop count for this corridor.",
         ai_interpretation: null,
         metrics: {
           overallScore: 3,
@@ -597,16 +596,26 @@ describe("POST /api/report", () => {
           equityScore: 0,
           confidence: "low",
           tractCount: 0,
+          disadvantagedTracts: 0,
+          pctDisadvantaged: 0,
+          highMinorityTracts: 0,
+          lowIncomeTracts: 0,
+          totalJobs: 0,
+          jobsPerResident: 0,
+          rawScores: { equityScore: 0, overallScore: 3 },
+          federalJustice40Status: "not_determined",
+          federalJustice40NotDeterminedCause: "no_matching_record",
           censusMeasuredUniverses: { tracts: false, population: false },
           dataQuality: {
             censusAvailable: false,
             transitDataAvailable: true,
             crashDataAvailable: false,
+            lodesSource: "acs-estimate",
           },
           sourceSnapshots: {
-            census: { fetchedAt: "2025-01-01T00:00:00.000Z" },
+            census: { fetchedAt: "2025-01-01T00:00:00.000Z", clipStatus: "empty", note: "Census figures need a Census API key and none is set." },
             transit: { fetchedAt: "2025-01-01T00:00:00.000Z" },
-            crashes: { fetchedAt: "2025-01-01T00:00:00.000Z" },
+            crashes: { state: "source-unavailable", label: "FARS", note: "FARS could not be reached. Nothing was estimated.", fetchedAt: "2025-01-01T00:00:00.000Z" },
           },
         },
         created_at: "2025-01-01T00:00:00.000Z",
@@ -621,6 +630,16 @@ describe("POST /api/report", () => {
     expect(html.match(/Not measured/g)?.length ?? 0).toBeGreaterThanOrEqual(3);
     expect(html).not.toContain(">5</div>");
     expect(html).not.toContain(">0</div>");
+    // No printed zero stands for a read that never happened.
+    expect(html).not.toMatch(/<td>0<\/td>|0 of 0|\b0%/);
+    expect(html).toContain("Census figures need a Census API key and none is set.");
+    expect(html).toContain("FARS could not be reached. Nothing was estimated.");
+    expect(html).not.toContain("area-based estimate");
+    expect(html).toContain("Not determined: no census tracts were read");
+    expect(html).toContain("<td>Total Jobs in Corridor</td><td>Not measured</td>");
+    expect(html).not.toContain("Not measured-Minute");
+    expect(html).toContain("Transit Access: Not measured.");
+    expect(html).not.toContain("Do not state or imply");
   });
 
   /** The caveat must be absent when the census answered — an always-on warning teaches nothing. */

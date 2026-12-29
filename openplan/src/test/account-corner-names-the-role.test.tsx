@@ -61,7 +61,11 @@ vi.mock("@/components/cartographic/cartographic-rail", () => ({ CartographicRail
 import { CartographicShell } from "@/components/cartographic/cartographic-shell";
 
 async function accountCorner() {
-  render(await CartographicShell({ children: <p>page</p> }));
+  // The layout hands the shell its client and the user it already checked.
+  const { createClient } = await import("@/lib/supabase/server");
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  render(await CartographicShell({ children: <p>page</p>, supabase, user }));
   return screen.getByRole("region", { name: "Account" });
 }
 

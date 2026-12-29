@@ -16,5 +16,6 @@ export default async function AppLayout({
     redirect("/sign-in");
   }
 
-  return <CartographicShell>{children}</CartographicShell>;
+  // The shell gets this client and user, so the sign-in service is asked once.
+  return <CartographicShell supabase={supabase} user={user}>{children}</CartographicShell>;
 }

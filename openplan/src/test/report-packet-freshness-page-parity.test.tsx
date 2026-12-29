@@ -146,7 +146,7 @@ describe("Project list uses the shared packet decision", () => {
     const fake = createFakeSupabase(db);
     createClientMock.mockResolvedValue({ auth: { getUser: async () => ({ data: { user: { id: "user-1" } } }) }, from: fake.client.from });
     const view = render(await ProjectsPage({ searchParams: Promise.resolve({}) }));
-    expect(view.container.textContent).toContain("Need attention1");
+    expect(view.container.textContent).toContain("To update or check1");
     expect(view.container.textContent).toContain("Review Older planning packet");
     expect(view.container.textContent).not.toContain("run release review on the current packet");
     view.unmount();

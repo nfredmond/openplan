@@ -49,6 +49,7 @@ import {
 } from "@/lib/data-sources/record-input";
 import {
   instantFromWallClock,
+  typedInstant,
   workspaceZoneLabel,
   UTC_TIME_ZONE,
   type WorkspaceCalendar,
@@ -143,6 +144,7 @@ type DatasetValues = {
   datasetChecksum: string;
   datasetRowCount: string;
   datasetRefreshCadence: string;
+  datasetLastRefreshedAt: string;
   datasetCitationText: string;
   datasetNotes: string;
 };
@@ -193,6 +195,7 @@ const DATASET_INITIAL: DatasetValues = {
   datasetChecksum: "",
   datasetRowCount: "",
   datasetRefreshCadence: "manual",
+  datasetLastRefreshedAt: "",
   datasetCitationText: "",
   datasetNotes: "",
 };
@@ -584,7 +587,19 @@ export function DataHubRecordComposer({
           { name: "datasetCoverageSummary", label: "Coverage summary", maxLength: 500 },
           { name: "datasetVintageLabel", label: "Vintage", maxLength: 120 },
           { name: "datasetRefreshCadence", label: "Refresh cadence", required: true },
+          { name: "datasetLastRefreshedAt", label: "Last refreshed" },
         ],
+        check: (values) => {
+          try {
+            const last = typedInstant(values.datasetLastRefreshedAt, timeZone, "last refresh");
+            if (last && Date.parse(last) > Date.now()) {
+              return { field: "datasetLastRefreshedAt", message: "Enter a past refresh time or leave it blank." };
+            }
+          } catch (error) {
+            return { field: "datasetLastRefreshedAt", message: error instanceof Error ? error.message : "Check the refresh time." };
+          }
+          return null;
+        },
         render: (flow) => (
           <>
             <GuidedFlowRow flow={flow} name="datasetStatus" label="Status">
@@ -641,6 +656,14 @@ export function DataHubRecordComposer({
               <select {...flow.text("datasetRefreshCadence")} className={selectClassName}>
                 <Options options={CADENCE_OPTIONS} />
               </select>
+            </GuidedFlowRow>
+            <GuidedFlowRow
+              flow={flow}
+              name="datasetLastRefreshedAt"
+              label={`Last refreshed (${zoneLabel}, optional)`}
+              hint="The next check starts from this time. Leave it blank if unknown."
+            >
+              <Input {...flow.text("datasetLastRefreshedAt")} type="datetime-local" />
             </GuidedFlowRow>
           </>
         ),
@@ -831,6 +854,7 @@ export function DataHubRecordComposer({
         checksum: values.datasetChecksum,
         rowCount: values.datasetRowCount ? Number(values.datasetRowCount) : undefined,
         refreshCadence: values.datasetRefreshCadence,
+        lastRefreshedAt: typedInstant(values.datasetLastRefreshedAt, timeZone, "last refresh") ?? undefined,
         citationText: values.datasetCitationText,
         notes: values.datasetNotes,
       });

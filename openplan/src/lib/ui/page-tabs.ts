@@ -104,11 +104,23 @@ export function pageTabForAnchor<Key extends string>(
 /**
  * The href for a tab, preserving every other query parameter the reader arrived
  * with (`backTo`, a filter, a preview token) and dropping only the tab key.
+ * `currentSearch` may be a page's own `searchParams`, read as Next reads it:
+ * the first value of each key.
  */
-export function pageTabHref(pathname: string, key: string, currentSearch?: URLSearchParams | string): string {
-  const params = new URLSearchParams(
-    typeof currentSearch === "string" ? currentSearch : currentSearch ? currentSearch.toString() : "",
-  );
+export function pageTabHref(
+  pathname: string,
+  key: string,
+  currentSearch?: URLSearchParams | string | Record<string, string | string[] | undefined>,
+): string {
+  const params = new URLSearchParams();
+  const carried =
+    typeof currentSearch === "string" || currentSearch instanceof URLSearchParams
+      ? new URLSearchParams(currentSearch)
+      : Object.entries(currentSearch ?? {});
+  for (const [name, value] of carried) {
+    const first = Array.isArray(value) ? value[0] : value;
+    if (typeof first === "string") params.set(name, first);
+  }
   params.set(PAGE_TAB_QUERY_KEY, key);
   return `${pathname}?${params.toString()}`;
 }

@@ -125,6 +125,7 @@ export type PortfolioSubmittalRow = {
   title: string | null;
   status: string | null;
   due_date: string | null;
+  submitted_at: string | null;
 };
 export type PortfolioSpendRow = {
   project_id: string;
@@ -231,7 +232,7 @@ const LANE_SPECS: readonly LaneSpec[] = [
   {
     id: "submittals",
     table: "project_submittals",
-    select: `id, project_id, title, status, due_date, ${PROJECT_EMBED}`,
+    select: `id, project_id, title, status, due_date, submitted_at, ${PROJECT_EMBED}`,
     workspaceFilterColumn: "projects.workspace_id",
     groupColumn: "project_id",
   },

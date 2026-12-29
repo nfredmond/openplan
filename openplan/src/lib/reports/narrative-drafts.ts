@@ -18,13 +18,14 @@ import { comparableFundingDisclosure } from "@/lib/grants/award-handoff";
 import { createHash } from "node:crypto";
 import { getManagedRunModeDefinition } from "@/lib/models/run-modes";
 import { countyRunStageLabelFor } from "@/lib/models/county-onramp";
-import { type ProjectFundingSnapshot } from "@/lib/projects/funding";
+import { fundingGapText, type ProjectFundingSnapshot } from "@/lib/projects/funding";
 import { formatFactDateTime, titleize } from "@/lib/reports/catalog";
 import {
   compactModelRunKpiLine,
   type ReportCitedCountyRun,
   type ReportCitedModelRun,
 } from "@/lib/reports/html";
+import { presentedSummaryText } from "@/lib/analysis/run-summary-presentation";
 import { scoreValueForPresentation } from "@/lib/analysis/score-presentation";
 import {
   buildNarrativeFactList,
@@ -198,7 +199,7 @@ function fundingSnapshotClaims(snapshot: ProjectFundingSnapshot, projectName: st
       ? `${projectName} recorded funding need: ${formatAmount(snapshot.fundingNeedAmount)}.`
       : null,
     snapshot.unfundedAfterLikelyAmount !== null && snapshot.unfundedAfterLikelyAmount > 0
-      ? `${projectName} remaining gap after committed and pursued dollars: ${formatAmount(snapshot.unfundedAfterLikelyAmount)}.`
+      ? `${projectName} remaining gap after committed and pursued dollars: ${fundingGapText(formatAmount(snapshot.unfundedAfterLikelyAmount), snapshot)}.`
       : snapshot.remainingFundingGap !== null && snapshot.remainingFundingGap > 0
         ? `${projectName} current committed funding gap: ${formatAmount(snapshot.remainingFundingGap)}.`
         : null,
@@ -217,8 +218,9 @@ function legacyRunClaims(runs: ReportSectionFactsRun[]): string[] {
         : `${scoreValueForPresentation(metrics, "overallScore")}/100`;
     const confidence =
       typeof metrics.confidence === "string" ? titleize(metrics.confidence) : "not recorded";
-    const summary = run.summary_text?.trim()
-      ? ` Saved run summary: ${run.summary_text.trim()}`
+    const savedSummary = presentedSummaryText(run);
+    const summary = savedSummary
+      ? ` Saved run summary: ${savedSummary}`
       : " No run summary is saved.";
     return `Analysis run "${run.title ?? "Untitled run"}"${
       run.created_at ? ` (created ${formatFactDateTime(run.created_at)})` : ""

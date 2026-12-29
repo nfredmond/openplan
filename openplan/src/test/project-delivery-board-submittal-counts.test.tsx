@@ -104,7 +104,7 @@ describe("the delivery board's submittal counts", () => {
       [...(document.getElementById(id)?.querySelectorAll(".module-record-kicker > *") ?? [])].map((chip) => chip.textContent);
 
     expect(chips("project-milestone-m")).toEqual(["Not started", "PS&E", "Deliverable"]);
-    expect(chips("project-submittal-packet")).toEqual(["Revise and resubmit", "Progress report"]);
+    expect(chips("project-submittal-packet")).toEqual(["Returned for revision", "Progress report"]);
     expect(screen.getByText("PS&E · target Mar 20, 2026")).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/Ps E|Not Started|Revise And|ps_e|progress_report/);
   });

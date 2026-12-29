@@ -32,13 +32,15 @@ const baseProps = {
   deliverables: [],
   rateTables: [
     {
-      id: "rt-1",
+      name: "On-call rates",
       engagementId: ENGAGEMENT_ID,
+      effectiveDate: "2026-01-01",
       entries: [{ laborCategory: "Senior Planner", hourlyRate: 180 }],
     },
     {
-      id: "rt-2",
+      name: "Standard rates",
       engagementId: null,
+      effectiveDate: null,
       entries: [{ laborCategory: "Associate Planner", hourlyRate: 120 }],
     },
   ],
@@ -49,9 +51,9 @@ const baseProps = {
 };
 
 const unbilledEntries = [
-  { id: "te-1", entry_date: "2026-01-01", staff_id: "staff-1", labor_category: "Senior Planner", hours: 2, billable: true, billed_line_item_id: null },
-  { id: "te-2", entry_date: "2026-01-31", staff_id: "staff-1", labor_category: "Senior Planner", hours: 3, billable: true, billed_line_item_id: null },
-  { id: "te-3", entry_date: "2026-01-14", staff_id: "staff-2", labor_category: "GIS Analyst", hours: 4, billable: true, billed_line_item_id: null },
+  { id: "te-1", engagement_id: ENGAGEMENT_ID, entry_date: "2026-01-01", staff_id: "staff-1", labor_category: "Senior Planner", hours: 2, billable: true, billed_line_item_id: null },
+  { id: "te-2", engagement_id: ENGAGEMENT_ID, entry_date: "2026-01-31", staff_id: "staff-1", labor_category: "Senior Planner", hours: 3, billable: true, billed_line_item_id: null },
+  { id: "te-3", engagement_id: ENGAGEMENT_ID, entry_date: "2026-01-14", staff_id: "staff-2", labor_category: "GIS Analyst", hours: 4, billable: true, billed_line_item_id: null },
 ];
 
 function stubFetch({ nteWarning, ntePositionSource }: { nteWarning?: import("@/lib/invoicing/receivables").EngagementNteWarning; ntePositionSource?: { state: "complete" | "pending" | "unavailable" } } = {}) {
@@ -166,6 +168,15 @@ describe("ClientInvoiceComposer", () => {
     expect(JSON.parse(call[1].body)).toMatchObject({currencyCode:"EUR",lineItems:[{quantity:1,unitAmount:1000}]});
   });
 
+  it("does not talk about saved changes when unbilled time cannot be loaded", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("Failed to fetch"); }));
+    render(<ClientInvoiceComposer {...baseProps} />);
+    fireEvent.change(screen.getByLabelText("Engagement"), { target: { value: ENGAGEMENT_ID } });
+    fireEvent.click(screen.getByLabelText("Include all service dates"));
+    fireEvent.click(screen.getByRole("button", { name: "Pull unbilled time" }));
+    expect(await screen.findByText("Could not load the unbilled time. Check your connection and try again.")).toBeInTheDocument();
+  });
+
   it("keeps older time separate, avoids duplicate hours and flags only lines outside an edited period", async () => {
     const fetchMock = stubFetch();
     render(<ClientInvoiceComposer {...baseProps} />);
@@ -265,11 +276,80 @@ describe("ClientInvoiceComposer", () => {
 
     // Rated group: 5 hours of Senior Planner priced from the engagement table.
     expect(screen.getByDisplayValue("Senior Planner: Jane Doe")).toBeInTheDocument();
-    expect(screen.getByText("Senior Planner: $180.00/hour from the engagement rate table")).toBeInTheDocument();
+    expect(screen.getByText("Senior Planner: $180.00/hour from On-call rates (engagement, effective Jan 1, 2026)")).toBeInTheDocument();
     // Rateless group is flagged, never priced.
     expect(screen.getByDisplayValue("GIS Analyst: Ada Park")).toBeInTheDocument();
-    expect(screen.getByText("GIS Analyst: no rate found in any table; enter the amount manually")).toBeInTheDocument();
+    expect(screen.getByText("GIS Analyst: no rate found in any table in force on the day worked; enter the amount manually")).toBeInTheDocument();
     expect(screen.getByText("No rate found. Enter the amount manually.")).toBeInTheDocument();
+  });
+
+  describe("rate changes and deliverables", () => {
+    const hour = { staff_id: "staff-1", engagement_id: ENGAGEMENT_ID, labor_category: "Senior Planner", billable: true, billed_line_item_id: null };
+    const entries = [
+      { ...hour, id: "january", entry_date: "2027-01-04", hours: 2, deliverable_id: "deliverable-1" },
+      { ...hour, id: "december", entry_date: "2026-12-30", hours: 5, deliverable_id: "deliverable-2" },
+    ];
+    const rateTable = (name: string, effectiveDate: string | null, hourlyRate: number) => ({
+      name, effectiveDate, engagementId: ENGAGEMENT_ID, entries: [{ laborCategory: "Senior Planner", hourlyRate }],
+    });
+    const props = {
+      ...baseProps,
+      projects: [{ id: "project-1", name: "Corridor study" }, { id: "project-2", name: "Bridge" }],
+      deliverables: [
+        { id: "deliverable-1", projectId: "project-1", title: "Draft plan" },
+        { id: "deliverable-2", projectId: "project-2", title: "Bridge memo" },
+      ],
+      rateTables: [rateTable("Calendar 2027", "2027-01-01", 200), rateTable("Calendar 2026", "2026-01-01", 180)],
+    };
+
+    async function pull(overrides: Partial<typeof props> = {}) {
+      const fetchMock = vi.fn(async () => ({ ok: true, json: async () => ({ timeEntries: entries }) }));
+      vi.stubGlobal("fetch", fetchMock);
+      render(<ClientInvoiceComposer {...props} {...overrides} />);
+      fillRequiredHeader();
+      fireEvent.change(screen.getByLabelText("Engagement"), { target: { value: ENGAGEMENT_ID } });
+      fireEvent.click(screen.getByLabelText("Include all service dates"));
+      fireEvent.click(screen.getByRole("button", { name: "Pull unbilled time" }));
+      await screen.findByText(/pulled from 2 unbilled time entries/);
+      return fetchMock;
+    }
+
+    it("prices each hour from the table in force that day and saves only deliverables in the invoice's project", async () => {
+      const fetchMock = await pull();
+      expect(screen.getByText("Senior Planner: $200.00/hour from Calendar 2027 (engagement, effective Jan 1, 2027)")).toBeInTheDocument();
+      expect(screen.getByText("Senior Planner: $180.00/hour from Calendar 2026 (engagement, effective Jan 1, 2026)")).toBeInTheDocument();
+      expect(screen.getAllByText("Choose the project to keep this time's deliverable.")).toHaveLength(2);
+      expect(screen.queryByText(/deliverable is not listed/)).not.toBeInTheDocument();
+
+      fireEvent.change(screen.getByLabelText("Project link"), { target: { value: "project-1" } });
+      expect(screen.getByLabelText("Deliverable for line 1")).toHaveValue("deliverable-1");
+      expect(screen.getByLabelText("Deliverable for line 2")).toHaveValue("");
+      expect(screen.getAllByText(/deliverable is not listed/)).toHaveLength(1);
+
+      fireEvent.click(screen.getByRole("button", { name: "Save client invoice" }));
+      await screen.findByText("Client invoice saved as draft.");
+      const [, init] = fetchMock.mock.calls[1] as unknown as [string, { body: string }];
+      const [january, december] = JSON.parse(init.body).lineItems;
+      expect(january).toMatchObject({ quantity: 2, unitAmount: 200, deliverableId: "deliverable-1", sourceTimeEntryIds: ["january"] });
+      expect(december).toMatchObject({ quantity: 5, unitAmount: 180, sourceTimeEntryIds: ["december"] });
+      expect(december).not.toHaveProperty("deliverableId");
+    });
+
+    it("asks for an amount when two tables start on the same day, and names both", async () => {
+      await pull({ rateTables: [rateTable("Rates A", null, 180), rateTable("Rates B", null, 185)] });
+      expect(screen.getByText("Senior Planner: Rates A and Rates B (no start date) give no single rate; enter the amount manually")).toBeInTheDocument();
+      expect(screen.getAllByPlaceholderText("Required: no rate found")).toHaveLength(2);
+    });
+  });
+
+  it("does not pull time when the rate tables could not be read", () => {
+    const fetchMock = stubFetch();
+    render(<ClientInvoiceComposer {...baseProps} rateTables={null} />);
+    fireEvent.change(screen.getByLabelText("Engagement"), { target: { value: ENGAGEMENT_ID } });
+    fireEvent.click(screen.getByLabelText("Include all service dates"));
+    fireEvent.click(screen.getByRole("button", { name: "Pull unbilled time" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Rate tables could not be loaded.");
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("refuses to submit while a rateless pulled line has no manual amount", async () => {

@@ -69,6 +69,8 @@ export type DrawdownInvoiceLike = BillingInvoiceRecordLike & ManagedInvoice & {
   id?: string | null;
   invoice_number?: string | null;
   invoice_date?: string | null;
+  /** First day of the costs claimed. The worksheet checks it against the obligated date. */
+  period_start?: string | null;
   paid_date?: string | null;
   over_ceiling_note?: string | null;
   rejection_reason?: string | null;
@@ -235,7 +237,7 @@ export function toDrawdownInvoiceRead(result: {
 
 /** The columns a read feeding this ledger must select. */
 export const DRAWDOWN_INVOICE_COLUMNS =
-  "id, funding_award_id, invoice_number, status, amount, retention_percent, retention_amount, net_amount, invoice_date, due_date, paid_date, rejection_reason, resubmits_invoice_id, over_ceiling_note";
+  "id, funding_award_id, invoice_number, status, amount, retention_percent, retention_amount, net_amount, invoice_date, due_date, paid_date, rejection_reason, resubmits_invoice_id, over_ceiling_note, period_start";
 
 /** Nullable award money: the column cannot tell 0 from "nobody entered it". */
 function recordedAwardAmount(value: number | string | null | undefined): number | null {

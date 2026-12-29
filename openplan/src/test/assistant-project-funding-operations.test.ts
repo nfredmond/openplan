@@ -199,6 +199,16 @@ function buildProgramContext(): ProgramAssistantContext {
 }
 
 describe("project and program funding operations", () => {
+  it("says a gap that leaves out a call's amount is at most that figure", () => {
+    for (const context of [buildProjectContext(), buildProgramContext()]) {
+      const id = `${context.kind}-funding-record`;
+      const label = () => buildAssistantOperations(context).find((link) => link.id === id)?.statusLabel;
+      expect(label()).toBe("Gap $500,000");
+      context.fundingSummary.gapAtMost = true;
+      expect(label()).toBe("Gap at most $500,000");
+    }
+  });
+
   it("adds a project execute action to mark the lead funding opportunity pursue", () => {
     const links = buildAssistantOperations(buildProjectContext());
     const action = links.find((link) => link.id === "project-advance-funding-opportunity");

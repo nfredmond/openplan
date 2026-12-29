@@ -1,3 +1,4 @@
+import { submittalAwardTitle } from "@/lib/projects/submittal-award";
 import {
   fmtCurrency,
   recordCodeLabel,
@@ -104,13 +105,13 @@ export function buildProjectTimelineItems({
       title: item.title,
       description:
         item.notes ||
-        `${recordCodeLabel(item.submittal_type)}${item.agency_label ? ` · ${item.agency_label}` : ""}`,
+        `${recordCodeLabel(item.submittal_type)}${item.agency_label ? ` · ${item.agency_label}` : ""}${item.funding_award_id ? ` · Award ${submittalAwardTitle(item)}` : ""}`,
       at: item.submitted_at || item.due_date || item.created_at,
       dayOnly: Boolean(item.submitted_at),
       badge: `Submittal · ${recordCodeLabel(item.status)}`,
       tone: toneForSubmittalStatus(item.status),
     })),
-    ...projectInvoices.map((item) => ({
+    ...projectInvoices.slice(0, LANE_WINDOW).map((item) => ({
       id: `invoice-${item.id}`,
       type: "invoice",
       title: item.invoice_number,

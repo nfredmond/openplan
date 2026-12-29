@@ -158,7 +158,11 @@ const reportRunsEqMock = vi.fn(() => ({ order: reportRunsOrderMock }));
 const reportRunsSelectMock = vi.fn(() => ({ eq: reportRunsEqMock }));
 
 const artifactsOrderMock = vi.fn();
-const artifactsEqMock = vi.fn(() => ({ order: artifactsOrderMock }));
+// The newest file's contents, read by the id the list gave. By default they are the ones the list row was seeded with.
+const artifactContentsMock = vi.fn(async (): Promise<{ data: unknown; error: { message: string } | null }> => ({
+  data: (await artifactsOrderMock.mock.results.at(-1)?.value)?.data?.[0] ?? null, error: null,
+}));
+const artifactsEqMock = vi.fn((..._filter: unknown[]) => ({ order: artifactsOrderMock, maybeSingle: artifactContentsMock }));
 const artifactsSelectMock = vi.fn(() => ({ eq: artifactsEqMock }));
 
 // rtp_cycle_chapters: .select(...).eq("rtp_cycle_id", ...)
@@ -637,7 +641,7 @@ describe("the RTP branch of the report detail page does not publish a failed rea
       "/api/reports/72000000-0000-4000-8000-000000000001/artifacts/artifact-1/download");
     expect(screen.getAllByText(/Still 42\./).length).toBeGreaterThan(0);
     expect(screen.getByText("Sections at generation").nextElementSibling).toHaveTextContent(/^Fiscal constraint, Project list$/i);
-    expect(artifactsSelectMock).toHaveBeenCalledWith("id, artifact_kind, generated_at, storage_path, metadata_json");
+    expect(artifactsSelectMock.mock.calls).toEqual([["id, artifact_kind, generated_at, storage_path"], ["metadata_json"]]);
     expect(screen.getByTitle("Latest report preview")).toHaveAttribute("srcdoc", ARTIFACT_ROW.metadata_json.htmlContent);
     expect(document.body).not.toHaveTextContent("private section diagnostic");
   });
@@ -665,6 +669,40 @@ describe("the RTP branch of the report detail page does not publish a failed rea
     expect(screen.getByText("Sections: 2")).toBeInTheDocument();
     expect(screen.getByText("Fiscal constraint", { selector: "span" })).toBeInTheDocument();
     expect(document.body).not.toHaveTextContent("private file diagnostic");
+  });
+
+  it("reads the contents of the newest file only, however many were generated", async () => {
+    const earlier = (id: string, generated_at: string) => ({
+      ...ARTIFACT_ROW, id, generated_at, metadata_json: { htmlContent: `<p>${id}</p>` },
+    });
+    artifactsOrderMock.mockResolvedValueOnce({
+      data: [ARTIFACT_ROW, earlier("artifact-0", "2026-04-01T12:00:00.000Z"), earlier("artifact-00", "2026-03-01T12:00:00.000Z")],
+      error: null,
+    });
+    artifactContentsMock.mockResolvedValueOnce({ data: { metadata_json: ARTIFACT_ROW.metadata_json }, error: null });
+
+    await renderPage();
+
+    expect(artifactContentsMock).toHaveBeenCalledTimes(1);
+    expect(artifactsEqMock.mock.calls).toEqual([["report_id", REPORT_ROW.id], ["id", "artifact-1"]]);
+    expect(screen.getByText("Files: 3")).toBeInTheDocument();
+    expect(screen.getByTitle("Latest report preview")).toHaveAttribute("srcdoc", ARTIFACT_ROW.metadata_json.htmlContent);
+  });
+
+  it.each([
+    ["fail to load", { data: null, error: { message: "private contents diagnostic" } }],
+    ["are gone", { data: null, error: null }],
+  ])("calls the saved files unavailable when the newest file's contents %s", async (_label, contents) => {
+    artifactContentsMock.mockResolvedValueOnce(contents);
+
+    await renderPage();
+
+    expect(screen.getByText("Files: Unavailable")).toBeInTheDocument();
+    const preview = screen.getByRole("heading", { name: "Latest HTML packet" }).closest("article")!;
+    expect(preview).toHaveTextContent("The HTML preview is unavailable because saved report files could not be read. Reload this page to try again.");
+    expect(screen.queryByTitle("Latest report preview")).not.toBeInTheDocument();
+    expect(within(preview).queryByText("No HTML preview")).not.toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent("private contents diagnostic");
   });
 
   it.each(["html", "pdf"])("keeps saved regional files accessible without a preview for %s", async (kind) => {

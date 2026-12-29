@@ -11,9 +11,10 @@ const authGetUserMock = vi.fn();
 const loadFundingOpportunityAccessMock = vi.fn();
 const renderReportPdfMock = vi.fn();
 const uploadMock = vi.fn();
+const downloadMock = vi.fn();
 const createSignedUrlMock = vi.fn();
 // The service role's Storage client: the only writer of this bucket.
-const storageFromMock = vi.fn(() => ({ upload: uploadMock, createSignedUrl: createSignedUrlMock }));
+const storageFromMock = vi.fn(() => ({ upload: uploadMock, download: downloadMock, createSignedUrl: createSignedUrlMock }));
 // The signed-in member's own Storage client. Migration 20261017000013 removed
 // member INSERT on grant-application-exports, so it refuses the way row level
 // security does; the route must never write through it.
@@ -313,7 +314,7 @@ describe("POST /api/funding-opportunities/[opportunityId]/application/export", (
     const response = await exportApplication(postRequest(), postContext);
     expect(response.status).toBe(201);
     const html = renderReportPdfMock.mock.calls[0][0];
-    expect(html).toContain(edited ? "Code-built Safety seed, operator-edited" : "Code-built Safety seed, finalized unedited");
+    expect(html).toContain(edited ? "Code-built Safety seed, changed before it was finalized" : "Code-built Safety seed, finalized unedited");
     expect(html).toContain(provenance.snapshotHash); expect(html).toContain(provenance.acquisitionId);
     expect(html).toContain(provenance.caveat); expect(html).toContain("1 required attachment(s) outstanding");
     expect(draftChain.select).toHaveBeenCalledWith("id, section_id, draft_markdown, model, grounding_json, origin, safety_seed_id");
@@ -417,7 +418,7 @@ describe("POST /api/funding-opportunities/[opportunityId]/application/export", (
     expect(response.status).toBe(201);
     // The provenance appendix discloses the edit.
     const html = renderReportPdfMock.mock.calls[0][0] as string;
-    expect(html).toContain("AI draft, operator-edited");
+    expect(html).toContain("AI draft, changed before it was finalized");
   });
 
   it("stamps the document DRAFT for outstanding required attachments without blocking", async () => {
@@ -827,23 +828,58 @@ describe("GET .../application/export/[exportId]/download", () => {
     params: Promise.resolve({ opportunityId: OPPORTUNITY_ID, exportId: EXPORT_ID }),
   };
 
-  function installExportRow(storagePath: string | null, timeZone: string | null = null) {
+  const path = `${WORKSPACE_ID}/${OPPORTUNITY_ID}/${EXPORT_ID}.pdf`;
+  const original = new Uint8Array([37, 80, 68, 70, 45, 0, 255]);
+  const hash = createHash("sha256").update(original).digest("hex");
+
+  function installExportRow(storagePath: string | null, timeZone: string | null = null, sha256: string | null = null) {
+    const row = makeQuery({
+      data: storagePath
+        ? { id: EXPORT_ID, opportunity_id: OPPORTUNITY_ID, storage_path: storagePath, generated_at: "2026-07-27T03:00:00.000Z", sha256 }
+        : null,
+      error: null,
+    });
     installTables({
       workspaces: () => makeQuery({ data: { time_zone: timeZone, home_country_code: null }, error: null }),
-      funding_opportunity_application_exports: () =>
-        makeQuery({
-          data: storagePath
-            ? {
-                id: EXPORT_ID,
-                opportunity_id: OPPORTUNITY_ID,
-                storage_path: storagePath,
-                generated_at: "2026-07-27T03:00:00.000Z",
-              }
-            : null,
-          error: null,
-        }),
+      funding_opportunity_application_exports: () => row,
     });
+    return row;
   }
+
+  it("returns the exact verified PDF with the workspace date, without signing a second read", async () => {
+    const row = installExportRow(path, "America/Los_Angeles", hash);
+    downloadMock.mockResolvedValueOnce({ data: { arrayBuffer: async () => original.slice().buffer }, error: null });
+    const response = await downloadExport(getRequest(), getContext);
+    expect(row.select).toHaveBeenCalledWith("id, opportunity_id, storage_path, generated_at, sha256");
+    expect(row.eq).toHaveBeenCalledWith("opportunity_id", OPPORTUNITY_ID);
+    expect(storageFromMock).toHaveBeenCalledWith("grant-application-exports");
+    expect(downloadMock).toHaveBeenCalledWith(path);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-disposition")).toBe('attachment; filename="corridor-safety-package-2026-07-26.pdf"');
+    expect(response.headers.get("content-type")).toBe("application/pdf");
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    expect(new Uint8Array(await response.arrayBuffer())).toEqual(original);
+    expect(createSignedUrlMock).not.toHaveBeenCalled();
+  });
+
+  it("refuses and logs a one-byte change without offering a signed link", async () => {
+    installExportRow(path, null, hash);
+    const changed = original.slice();
+    changed[6] = 254;
+    downloadMock.mockResolvedValueOnce({ data: { arrayBuffer: async () => changed.buffer }, error: null });
+    const response = await downloadExport(getRequest(), getContext);
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({ error: "This file differs from the saved export. Create a new export." });
+    expect(mockAudit.warn).toHaveBeenCalledWith("application_export_hash_mismatch", { exportId: EXPORT_ID, opportunityId: OPPORTUNITY_ID });
+    expect(createSignedUrlMock).not.toHaveBeenCalled();
+  });
+
+  it("does not fall back to signing when storage cannot supply the saved bytes", async () => {
+    installExportRow(path, null, hash);
+    downloadMock.mockResolvedValueOnce({ data: null, error: { message: "unavailable" } });
+    expect((await downloadExport(getRequest(), getContext)).status).toBe(502);
+    expect(createSignedUrlMock).not.toHaveBeenCalled();
+  });
 
   it("redirects to a short-lived signed URL with a recognisable filename", async () => {
     installExportRow(`${WORKSPACE_ID}/${OPPORTUNITY_ID}/${EXPORT_ID}.pdf`);
@@ -860,6 +896,17 @@ describe("GET .../application/export/[exportId]/download", () => {
     );
   });
 
+  it("names the custody migration if the database cannot read hashes", async () => {
+    installTables({
+      funding_opportunity_application_exports: () =>
+        makeQuery({ data: null, error: { message: "column funding_opportunity_application_exports.sha256 does not exist" } }),
+    });
+    const response = await downloadExport(getRequest(), getContext);
+    expect(response.status).toBe(503);
+    expect((await response.json()).error).toContain("20261102110100");
+    expect(storageFromMock).not.toHaveBeenCalled();
+  });
+
   it("dates the filename on the workspace calendar", async () => {
     // 03:00 UTC July 27 is 8 p.m. July 26 in Los Angeles.
     installExportRow(`${WORKSPACE_ID}/${OPPORTUNITY_ID}/${EXPORT_ID}.pdf`, "America/Los_Angeles");
@@ -868,11 +915,28 @@ describe("GET .../application/export/[exportId]/download", () => {
   });
 
   it("refuses to sign a stored path outside this opportunity's own prefix", async () => {
-    installExportRow(`${WORKSPACE_ID}/99999999-9999-4999-8999-999999999999/${EXPORT_ID}.pdf`);
+    installExportRow(`${WORKSPACE_ID}/99999999-9999-4999-8999-999999999999/${EXPORT_ID}.pdf`, null, hash);
 
     const response = await downloadExport(getRequest(), getContext);
 
     expect(response.status).toBe(404);
+    expect(downloadMock).not.toHaveBeenCalled();
+    expect(createSignedUrlMock).not.toHaveBeenCalled();
+  });
+
+  it("checks sign-in and workspace access before it looks up or reads the file", async () => {
+    const row = installExportRow(path, null, hash);
+    authGetUserMock.mockResolvedValueOnce({ data: { user: null } });
+    expect((await downloadExport(getRequest(), getContext)).status).toBe(401);
+    loadFundingOpportunityAccessMock.mockResolvedValueOnce({
+      supabase: null, opportunity: baseOpportunity, membership: { workspace_id: WORKSPACE_ID, role: "member" }, error: null, allowed: false,
+    });
+    expect((await downloadExport(getRequest(), getContext)).status).toBe(403);
+    loadFundingOpportunityAccessMock.mockResolvedValueOnce({ supabase: null, opportunity: baseOpportunity, membership: null, error: null, allowed: false });
+    expect((await downloadExport(getRequest(), getContext)).status).toBe(403);
+    expect(row.select).not.toHaveBeenCalled();
+    expect(storageFromMock).not.toHaveBeenCalled();
+    expect(downloadMock).not.toHaveBeenCalled();
     expect(createSignedUrlMock).not.toHaveBeenCalled();
   });
 

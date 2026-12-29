@@ -1,5 +1,5 @@
 vi.mock("server-only", () => ({}));
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { ComponentPropsWithoutRef } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -24,7 +24,7 @@ vi.mock("next/link", () => ({
 vi.mock("@/lib/supabase/server", () => ({ createClient: (...args: unknown[]) => createClientMock(...args) }));
 vi.mock("@/lib/workspaces/current", () => ({
   loadCurrentWorkspaceMembership: async () => ({
-    membership: { workspace_id: WS },
+    membership: { workspace_id: WS, role: "member" },
     workspace: { id: WS, name: "Large agency" },
   }),
 }));
@@ -140,11 +140,17 @@ describe("a workspace with 1,250 projects", () => {
   it("starts the independent reads together instead of one after another", async () => {
     const { fake } = await renderPage();
     // Requests are recorded as they are sent. Import history and reports go out
-    // before the project list's second page; read one after another, all four
-    // `projects` pages would come first.
+    // before the project list's second page; read one after another, every
+    // `projects` page would come first.
     expect(fake.queries.slice(0, 4).map((query) => query.table)).toEqual([
       "projects", "project_portfolio_import_batches", "reports", "projects",
     ]);
+  });
+
+  it("ends the project list read on the server's count, without asking for an empty page", async () => {
+    const { fake } = await renderPage();
+    // 500, 500 and 250 rows.
+    expect(fake.querySelects.filter((select) => select.startsWith("id, workspace_id, name, summary"))).toHaveLength(3);
   });
 
   it("finds the oldest project by part of its name, with its next due date", async () => {
@@ -158,7 +164,7 @@ describe("a workspace with 1,250 projects", () => {
     expect(view.container.textContent).not.toContain("another workspace");
     // The search box keeps what was typed, and the status links carry it.
     expect(screen.getByRole("searchbox", { name: "Search projects" })).toHaveValue("quarry road");
-    expect(screen.getByRole("link", { name: "On Hold (1)" })).toHaveAttribute("href", "/projects?status=on_hold&q=quarry+road#project-list");
+    expect(screen.getByRole("link", { name: "On hold (1)" })).toHaveAttribute("href", "/projects?status=on_hold&q=quarry+road#project-list");
   });
 
   /**
@@ -232,19 +238,19 @@ describe("a workspace with 1,250 projects", () => {
   it("counts on each status chip what tapping it shows", async () => {
     const all = await renderPage({ q: "QUARRY" });
     const chips = () => within(screen.getByRole("navigation", { name: "Project status" })).getAllByRole("link");
-    expect(chips().map((chip) => chip.textContent)).toEqual(["All (2)", "Active (1)", "On Hold (1)"]);
+    expect(chips().map((chip) => chip.textContent)).toEqual(["All (2)", "Active (1)", "On hold (1)"]);
     all.view.unmount();
 
     // Tapped, the chip shows that many, and the other counts stay put.
     const active = await renderPage({ q: "QUARRY", status: "active" });
     expect(active.names()).toHaveLength(1);
-    expect(chips().map((chip) => chip.textContent)).toEqual(["All (2)", "Active (1)", "On Hold (1)"]);
+    expect(chips().map((chip) => chip.textContent)).toEqual(["All (2)", "Active (1)", "On hold (1)"]);
     expect(chips()[1]).toHaveAttribute("aria-current", "true");
     active.view.unmount();
 
     // A status the search finds none of says so instead of disappearing.
     await renderPage({ q: "quarry road" });
-    expect(chips().map((chip) => chip.textContent)).toEqual(["All (1)", "Active (0)", "On Hold (1)"]);
+    expect(chips().map((chip) => chip.textContent)).toEqual(["All (1)", "Active (0)", "On hold (1)"]);
   });
 
   it("lands a search on the list and a page turn on its results", async () => {
@@ -260,6 +266,21 @@ describe("a workspace with 1,250 projects", () => {
     expect(screen.getByText(/Create your first project/)).toBeInTheDocument();
     expect(screen.queryByRole("search")).toBeNull();
     expect(screen.queryByRole("table")).toBeNull();
+  });
+
+  it("waits for Apply after a changed order, then sends it with the search and status", async () => {
+    await renderPage({ status: "active", q: "Street" });
+    const form = screen.getByRole("search") as HTMLFormElement;
+    const submit = vi.fn((event: Event) => event.preventDefault());
+    form.addEventListener("submit", submit);
+    fireEvent.change(screen.getByRole("combobox", { name: "Sort by" }), { target: { value: "name" } });
+    // Arrow keys change a closed list one step at a time, so a change alone may not reload the page.
+    expect(submit).not.toHaveBeenCalled();
+    fireEvent.click(within(form).getByRole("button", { name: "Apply" }));
+    expect(submit).toHaveBeenCalledOnce();
+    expect(Object.fromEntries(new FormData(form))).toEqual({ status: "active", q: "Street", sort: "name" });
+    expect(form.method).toBe("get");
+    expect(form).toHaveAttribute("action", "/projects#project-list");
   });
 
   it("sorts by name across the whole list, not within one page", async () => {
@@ -281,11 +302,11 @@ describe("a workspace with 1,250 projects", () => {
 
   /**
    * Two late projects. One has three items a few years late; the other has one
-   * item later still. "Next due" must lead with the older date. Ordering late
+   * item later still. "Next delivery date" must lead with the older date. Ordering late
    * projects by how many items are late (the "Needs attention" order) puts
    * them the other way round, and the date column then reads out of order.
    */
-  it("sorts late projects by their date under Next due, and by how much is late under Needs attention", async () => {
+  it("sorts late projects by their date under Next delivery date, and by how much is late under Needs attention", async () => {
     const db = buildLargeDb();
     db.project_milestones = [
       ...db.project_milestones,
@@ -321,15 +342,16 @@ describe("a workspace with 1,250 projects", () => {
     expect(names().slice(0, 3)).toEqual(["Street repair 0009", "Street repair 0700", "Street repair 0003"]);
   });
 
-  it("says how many reports are waiting in all, not only the five it shows", async () => {
+  it("counts projects once even with several reports and includes all projects, not only the five it shows", async () => {
     const db = buildLargeDb();
     db.reports = Array.from({ length: 7 }, (_, index) => ({
       id: `report-${index}`, workspace_id: WS, project_id: projectId(700 + index), title: `Status report ${index}`,
       report_type: "project_status", status: "draft", updated_at: "2026-05-01T00:00:00.000Z", generated_at: null,
       latest_artifact_kind: null, metadata_json: {},
     }));
+    db.reports.push({ ...db.reports[0], id: "second-report" });
     await renderPage({}, db);
-    expect(screen.getByText("Queued").parentElement).toHaveTextContent("Queued7");
+    expect(screen.getByText("Projects to review").parentElement).toHaveTextContent("Projects to review7");
     expect(screen.getByText("Showing the first 5")).toBeInTheDocument();
     // Its own section of the page, not a part of "Project list".
     expect(screen.getByRole("heading", { name: "Pending report reviews", level: 2 })).toBeInTheDocument();
@@ -342,14 +364,16 @@ describe("a workspace with 1,250 projects", () => {
       status: "draft", updated_at: "2026-05-01T00:00:00.000Z", generated_at: null, latest_artifact_kind: null, metadata_json: {},
     }];
     await renderPage({}, db);
-    expect(screen.getByText("Queued").parentElement).toHaveTextContent("Queued1");
+    expect(screen.getByText("Projects to review").parentElement).toHaveTextContent("Projects to review1");
     expect(screen.queryByText(/Showing the first/)).toBeNull();
   });
 
   it("names each fact in the row, where a phone has no header row to read it from", async () => {
     const { table } = await renderPage();
     const headers = within(table()).getAllByRole("columnheader").map((header) => header.textContent);
-    expect(headers).toEqual(["Project", "Next due", "Budget used", "Reports"]);
+    expect(screen.getByRole("option", { name: "Next delivery date" })).toHaveValue("due");
+    expect(screen.getAllByText("No open delivery dates").length).toBeGreaterThan(0);
+    expect(headers).toEqual(["Project", "Next delivery date", "Budget used", "Reports"]);
     for (const row of within(table()).getAllByRole("row").slice(1)) {
       const labels = within(row).getAllByRole("cell").map((cell) => cell.firstElementChild);
       expect(labels.map((label) => label?.textContent)).toEqual(headers.slice(1));
@@ -380,7 +404,7 @@ describe("a workspace with 1,250 projects", () => {
     for (const control of [
       screen.getByRole("searchbox", { name: "Search projects" }),
       screen.getByRole("combobox", { name: "Sort by" }),
-      screen.getByRole("button", { name: "Search" }),
+      screen.getByRole("button", { name: "Apply" }),
     ]) expect(control).toHaveClass("h-11", "text-base", "md:text-sm");
     for (const chip of within(screen.getByRole("navigation", { name: "Project status" })).getAllByRole("link")) {
       expect(chip).toHaveClass("min-h-11");

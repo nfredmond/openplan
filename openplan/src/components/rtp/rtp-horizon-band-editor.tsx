@@ -190,15 +190,15 @@ function describeRemovalConsequence(projectLinksUnassigned: number | null): stri
   if (projectLinksUnassigned === null) {
     return (
       "The period was removed. Any projects that were programmed into it no longer belong to a period, and how " +
-      "many could not be counted. Check the programmed project list before relying on the fiscal constraint check."
+      "many could not be counted. Check the programmed project list before relying on the comparison of costs and revenue."
     );
   }
   if (projectLinksUnassigned === 0) return null;
   const one = projectLinksUnassigned === 1;
   return (
     `The period was removed. ${projectLinksUnassigned} programmed ${one ? "project was" : "projects were"} in it ` +
-    `and now ${one ? "has" : "have"} no period at all. Assign ${one ? "it" : "them"} to another period, or the ` +
-    "fiscal constraint check will decline to give this plan an answer."
+    `and now ${one ? "has" : "have"} no period at all. Assign ${one ? "it" : "them"} to another period, or this ` +
+    "plan's costs and revenue cannot be compared."
   );
 }
 
@@ -570,7 +570,7 @@ export function RtpHorizonBandEditor({ rtpCycleId, bands, canWrite }: RtpHorizon
       prompt: `Remove the period “${band.label}” (${band.startYear}–${band.endYear}) from this plan?`,
       consequence:
         "This cannot be undone. Any projects programmed into it will be left without a period, and the " +
-        "fiscal-constraint check will be recomputed without it.",
+        "comparison of costs and revenue will be recomputed without it.",
       confirmLabel: "Remove this period",
     });
     if (!confirmed) return;
@@ -851,8 +851,7 @@ export function RtpHorizonBandEditor({ rtpCycleId, bands, canWrite }: RtpHorizon
           <p className="mx-auto mt-1.5 max-w-prose text-sm text-muted-foreground">
             A financial plan works period by period: money raised in a span of years pays for what is built in that
             same span. Until at least one period exists there is nowhere to record revenue, nowhere to record operations
-            and maintenance, and no way to work out whether this plan can be paid for, so the fiscal constraint
-            check will decline to give an answer rather than guess one.
+            and maintenance, and no way to compare costs with revenue.
           </p>
           <p className="mx-auto mt-2 max-w-prose text-xs text-muted-foreground">
             Most agencies start with the split their adoption rule expects (often a first ten years listed project

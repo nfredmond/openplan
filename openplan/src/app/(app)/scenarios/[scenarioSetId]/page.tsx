@@ -1058,8 +1058,8 @@ export default async function ScenarioSetDetailPage({
                             <StatusBadge tone={metric.tone}>{metric.deltaLabel}</StatusBadge>
                           </div>
                           <div className="mt-3 space-y-1">
-                            <p className="text-2xl font-semibold tracking-tight text-foreground">{metric.current ?? "N/A"}</p>
-                            <p className="text-sm text-muted-foreground">Baseline {metric.baseline ?? "N/A"}</p>
+                            <p className="text-2xl font-semibold tracking-tight text-foreground">{metric.currentLabel}</p>
+                            <p className="text-sm text-muted-foreground">Baseline {metric.baselineLabel}</p>
                             {/*
                               WHY THE SUBTRACTION WAS REFUSED, ON THE CARD ITSELF.
                               A bare "Not comparable" badge with no explanation

@@ -64,7 +64,7 @@ afterEach(() => {
 describe("an unpriced project says so, rather than showing a zero", () => {
   it("tells the planner the project is not counted in the fiscal constraint", () => {
     renderEditor();
-    expect(screen.getByText(/not counted in the plan's fiscal constraint/i)).toBeInTheDocument();
+    expect(screen.getByText(/not counted in the plan's total costs/i)).toBeInTheDocument();
     // The failure this guards: rendering an absent cost as $0.
     expect(screen.queryByText("$0")).not.toBeInTheDocument();
   });

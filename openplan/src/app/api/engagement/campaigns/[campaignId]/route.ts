@@ -466,7 +466,9 @@ export async function GET(request: NextRequest, context: RouteContext) {
         campaign: access.campaign,
         project,
         categories,
-        recentItems: (items ?? []).slice(0, 8).map((item) => ({
+        // Without metadata_json: it holds each resident's connection code and
+        // browser string for the flood checks, which no staff screen needs.
+        recentItems: (items ?? []).slice(0, 8).map(({ metadata_json: _floodCheckFields, ...item }) => ({
           ...item,
           category: item.category_id ? categoryMap.get(item.category_id) ?? null : null,
         })),

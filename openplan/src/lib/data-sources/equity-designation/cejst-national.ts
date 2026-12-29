@@ -25,6 +25,7 @@
  */
 
 import type { StudyAreaBbox } from "@/lib/models/study-area";
+import { tractIdIn2020 } from "@/lib/geographies/connecticut-tracts";
 import cejstV1 from "./data/cejst-v1.0-communities.json";
 import tractCrosswalk from "./data/tract-2020-to-2010-crosswalk.json";
 import {
@@ -147,7 +148,7 @@ async function lookupCejst(geoids: string[]): Promise<EquityDesignationLookup> {
     const geoid = String(raw).trim();
     // A geoid with no CEJST record (directly OR via the 2020→2010 crosswalk) is
     // left out of the map entirely → the caller reports it not_determined.
-    const result = resolveGeoid(geoid, covered, disadvantaged, crosswalk);
+    const result = resolveGeoid(tractIdIn2020(geoid), covered, disadvantaged, crosswalk);
     if (result === undefined) continue;
     byGeoid.set(geoid, result.disadvantaged);
     if (result.inferred) inferredGeoids.add(geoid);

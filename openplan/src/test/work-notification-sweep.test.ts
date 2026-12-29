@@ -529,6 +529,21 @@ describe("the daily deadline sweep", () => {
     expect(result.workspacesWithoutRoster).toEqual([]);
   });
 
+  it("counts a workspace whose only assignee has left as departed, not as an unread roster", async () => {
+    // Removing a member leaves their assignments in place, and an overdue row
+    // is a candidate forever. That is an answered question, not a failed read:
+    // the daily sweep must still count as a completed run.
+    const { db, tables } = makeDbWithFixtures();
+    tables.workspace_members = tables.workspace_members.filter((row) => row.workspace_id !== WORKSPACE_TWO);
+
+    const result = await run(db);
+
+    expect(result.workspacesWithoutRoster).toEqual([]);
+    expect(result.departedRecipients).toBe(3);
+    expect(db.notifications.some((row) => row.workspace_id === WORKSPACE_TWO)).toBe(false);
+    expect(db.notifications.some((row) => row.workspace_id === WORKSPACE_ONE)).toBe(true);
+  });
+
   it("runs twice and creates nothing, and mails nothing, the second time", async () => {
     const db = makeDb();
     const first = await run(db);
@@ -1052,6 +1067,20 @@ describe("the reminder window on each workspace's calendar", () => {
     ]);
     await run(db, { now: new Date("2026-10-15T01:00:00Z") });
     expect(reminded(db)).toEqual(["pacific-oct-21", "utc-oct-22"]);
+  });
+
+  it("reminds about a returned packet only for a date after the day it was sent there", async () => {
+    // 9 p.m. Oct 9 in Los Angeles, which is already Oct 10 in UTC.
+    const { db, all } = calendarDb({ one: "America/Los_Angeles", two: null }, []);
+    for (const [id, due_date] of [["met", "2026-10-09"], ["resubmit-late", "2026-10-10"], ["resubmit-soon", "2026-10-16"]]) {
+      all.active_project_submittals.push({
+        id, project_id: PROJECT_ONE, title: id, due_date, submitted_at: "2026-10-10T04:00:00.000Z",
+        status: "revise_and_resubmit", agency_label: null, assignee_user_id: ALICE, projects: projectOne(),
+      });
+    }
+    await run(db, { now: new Date("2026-10-14T20:00:00Z") });
+    expect(reminded(db)).toEqual(["resubmit-late", "resubmit-soon"]);
+    expect(String(db.notifications.find((row) => row.subject_id === "resubmit-late")?.body)).toContain("now overdue");
   });
 
   it("counts the window on the night daylight saving time ends, and in Honolulu", async () => {

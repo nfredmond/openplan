@@ -62,12 +62,17 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
 
 export async function fetchWorkspaceGisLayers(options?: {
   includeArchived?: boolean;
+  expectedWorkspaceId?: string;
 }): Promise<WorkspaceGisLayerListing[]> {
   const query = options?.includeArchived ? "?includeArchived=1" : "";
-  const result = await request<{ layers: WorkspaceGisLayerListing[] }>(
-    `/api/workspace-gis/layers${query}`
+  const result = await request<{ workspaceId?: string; layers: WorkspaceGisLayerListing[] }>(
+    `/api/workspace-gis/layers${query}`, { cache: "no-store" }
   );
-  return result.layers ?? [];
+  if (!Array.isArray(result.layers) ||
+      (options?.expectedWorkspaceId && result.workspaceId !== options.expectedWorkspaceId)) {
+    throw new Error("Could not verify this workspace.");
+  }
+  return result.layers;
 }
 
 export async function fetchWorkspaceGisLayer(layerId: string): Promise<{
@@ -75,7 +80,7 @@ export async function fetchWorkspaceGisLayer(layerId: string): Promise<{
   versions: WorkspaceGisVersion[];
   notes: string[];
 }> {
-  return request(`/api/workspace-gis/layers/${layerId}`);
+  return request(`/api/workspace-gis/layers/${layerId}`, { cache: "no-store" });
 }
 
 export async function createWorkspaceGisLayer(input: {
@@ -125,9 +130,11 @@ export async function deleteWorkspaceGisLayer(layerId: string): Promise<void> {
 
 export async function fetchWorkspaceGisFeatures(
   layerId: string,
-  bbox: [number, number, number, number]
+  bbox: [number, number, number, number],
+  versionId?: string
 ): Promise<WorkspaceGisFeatureCollection> {
-  return request(`/api/map-features/workspace-gis/${layerId}?bbox=${bbox.join(",")}`);
+  const pin = versionId ? `&versionId=${encodeURIComponent(versionId)}` : "";
+  return request(`/api/map-features/workspace-gis/${layerId}?bbox=${bbox.join(",")}${pin}`, { cache: "no-store" });
 }
 
 // ── The chunked upload ──────────────────────────────────────────────────────

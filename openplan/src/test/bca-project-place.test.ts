@@ -88,12 +88,14 @@ describe("BCA project-place reader and document boundary", () => {
       expect(readBcaProjectPlace(bcaProjectId, { ...bcaProjectRow(), ...patch }).status, JSON.stringify(patch)).toBe("invalid");
     }
   });
-  it("compares exact microseconds and full source/context values without Date rounding", () => {
+  it("ignores only the aggregate revision and compares the exact place timestamp", () => {
     const snapshot = bcaProjectPlace();
     const doc = reviewBcaProjectPlace(exampleBcaDocument(bcaProjectId), snapshot);
     expect(bcaPlaceReview(doc, { status: "available", snapshot }).status).toBe("matched-at-read");
     expect(bcaPlaceReview(doc, { status: "available", snapshot: { ...snapshot,
-      projectUpdatedAt: "2026-10-19T01:02:03.123457+00:00" } }).status).toBe("changed-since-review");
+      projectUpdatedAt: "2026-10-19T01:02:03.123457+00:00" } }).status).toBe("matched-at-read");
+    expect(bcaPlaceReview(doc, { status: "available", snapshot: { ...snapshot,
+      placeSetAt: "2026-10-19T01:02:03.123457+00:00" } }).status).toBe("changed-since-review");
     expect(bcaPlaceReview(doc, { status: "invalid", message: "Malformed current record" }).status).toBe("current-unavailable");
   });
   it("accepts reader UUID versions 1-8, RFC variants, nil and max but refuses native-only version zero", () => {

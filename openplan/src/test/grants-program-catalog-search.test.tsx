@@ -99,6 +99,25 @@ describe("program catalog text search", () => {
     for (const program of GRANT_PROGRAM_CATALOG) expect(screen.getByText(program.name)).toBeInTheDocument();
   });
 
+  it("finds all three tribal programs and their dated agency pages", () => {
+    render(<GrantsProgramCatalogSection trackedOpportunities={[]} canTrack workspaceJurisdiction={{ country: "US", subdivision: "SD" }} />);
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "Tribal" } });
+    for (const key of ["ttpsf", "tribal-hpp", "fta-tribal-transit"]) {
+      const program = GRANT_PROGRAM_CATALOG.find((entry) => entry.key === key)!;
+      expect(program).toBeDefined();
+      const card = screen.getByText(program.name).closest("div.flex.flex-wrap.items-start")! as HTMLElement;
+      expect(within(card).getByText("December 28, 2026")).toBeInTheDocument();
+      expect(within(card).getByRole("link", { name: "Official program page" })).toHaveAttribute("href", program.factsSource!.url);
+    }
+  });
+
+  it("links the ATP Guidelines separately from the program page", () => {
+    render(<GrantsProgramCatalogSection trackedOpportunities={[]} canTrack workspaceJurisdiction={{ country: "US", subdivision: "CA" }} />);
+    const source = GRANT_PROGRAM_CATALOG.find((entry) => entry.key === "atp")!.factsSource!;
+    expect(screen.getByRole("link", { name: source.title })).toHaveAttribute("href", source.url);
+    expect(screen.getByText("November 15, 2026")).toBeInTheDocument();
+  });
+
   it("keeps an unsupported jurisdiction disclosure when search has no results", () => {
     render(
       <GrantsProgramCatalogSection

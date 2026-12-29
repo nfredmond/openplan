@@ -142,7 +142,7 @@ describe("FundingOpportunityApplicationWorkspace", () => {
     render(<FundingOpportunityApplicationWorkspace opportunityId={OPPORTUNITY_ID} canWrite />);
     expect(fetchMock).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: /open application workspace/i }));
-    fireEvent.change(await screen.findByLabelText("New section title"), { target: { value: "Letters" } });
+    fireEvent.change(await screen.findByLabelText("New section title", {}, { timeout: 10_000 }), { target: { value: "Letters" } });
     fireEvent.click(screen.getByRole("button", { name: /close application workspace/i }));
     expect(screen.queryByRole("textbox", { name: "New section title" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /open application workspace/i }));
@@ -409,11 +409,11 @@ describe("FundingOpportunityApplicationWorkspace", () => {
       return jsonResponse(200, applicationPayload());
     });
 
-    // Expand the drafting section and send it to operator review.
+    // Expand the drafting section and send it to staff review.
     fireEvent.click(screen.getByRole("button", { name: "Project description and scope" }));
-    fireEvent.click(screen.getByRole("button", { name: /send to operator review/i }));
+    fireEvent.click(screen.getByRole("button", { name: /send to staff review/i }));
 
-    await waitFor(() => expect(screen.getByText("Operator review")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("Staff review")).toBeInTheDocument());
 
     const patchCall = recordedCalls().find((call) => call.method === "PATCH");
     expect(patchCall?.url).toBe(

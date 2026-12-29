@@ -111,6 +111,9 @@ export type GrantProgramCatalogEntry = {
   matchRequirement: string;
   /** Official program page. */
   url: string;
+  /** Calendar day the source was read, independent of the application cycle. */
+  factsReadOn?: string;
+  factsSource?: { title: string; url: string };
   /** 2-3 sentence orientation summary. */
   summary: string;
   /**
