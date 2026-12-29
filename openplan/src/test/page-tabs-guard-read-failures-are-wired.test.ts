@@ -264,7 +264,7 @@ describe("every page wires its own read failures into its tab strip", () => {
 describe("a tab names a failed read as the campaign page's own notice does", () => {
   it("uses one label for each read, so the strip can leave out what is already said above it", () => {
     const lanes = [...pageSource("app/(app)/engagement/[campaignId]/_tabs.ts").matchAll(/\["([^"]+)", flags\./g)].map((match) => match[1]);
-    const reads = pageSource("app/(app)/engagement/[campaignId]/page.tsx") + pageSource("lib/engagement/crash-corroboration.ts");
+    const reads = pageSource("app/(app)/engagement/[campaignId]/page.tsx");
     expect(lanes.length).toBeGreaterThan(0);
     expect(lanes.filter((label) => !reads.includes(`"${label}"`))).toEqual([]);
   });

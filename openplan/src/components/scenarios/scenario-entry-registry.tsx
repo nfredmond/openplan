@@ -13,7 +13,7 @@ import { changedFields } from "@/lib/api/changed-fields";
 import { RecordedFields } from "@/components/scenarios/recorded-fields";
 import { ScenarioAssumptionFields } from "@/components/scenarios/scenario-assumption-fields";
 import { applyAssumptionDraft, assumptionDraft } from "@/lib/scenarios/assumption-draft";
-import { planningFields } from "@/lib/scenarios/comparison-source-context";
+import { countPlanningFields, planningFields } from "@/lib/scenarios/comparison-source-context";
 import { Textarea } from "@/components/ui/textarea";
 import {
   MANAGED_RUN_MODE_DEFINITIONS,
@@ -47,6 +47,8 @@ type ScenarioEntry = {
   label: string;
   summary: string | null;
   assumptions_json: Record<string, unknown>;
+  comparisonRefusal?: string | null;
+  comparisonReadyReason?: string | null;
   attached_run_id: string | null;
   attached_model_run_id?: string | null;
   status: string;
@@ -119,6 +121,8 @@ const RECORDED_ONLY_ENGINE_KEYS: ReadonlySet<string> = new Set(["sketch_abm", "i
 export type ScenarioRegistryReadFailures = {
   /** This set's `scenario_entries` read failed: baseline and alternatives are unknown. */
   entries?: boolean;
+  /** The entries or their attached runs could not be read: what can be compared is unknown. */
+  comparisons?: boolean;
   /** The reports (or their run links) behind entry-level linkage could not be read. */
   linkedReports?: boolean;
   /** The models anchored to this scenario set could not be read. */
@@ -313,6 +317,12 @@ function ScenarioEntryLaunchButton({
   );
 }
 
+/** Null only when nothing is attached. An attached run that did not load is not missing. */
+function attachedRunTitle(entry: ScenarioEntry): string | null {
+  return entry.attachedRun?.title ?? entry.attachedModelRun?.run_title ??
+    (entry.attached_run_id || entry.attached_model_run_id ? "Attached run unavailable" : null);
+}
+
 function ScenarioEntryCard({
   calendar,
   scenarioSetId,
@@ -353,7 +363,7 @@ function ScenarioEntryCard({
   const [label, setLabel] = useState(entry.label);
   const [summary, setSummary] = useState(entry.summary ?? "");
   const [status, setStatus] = useState<ScenarioEntryStatus>(entry.status as ScenarioEntryStatus);
-  // One evidence attachment per entry: either a legacy Analysis Studio run
+  // One evidence attachment per entry: either a Corridor Analysis run
   // ("run:<id>") or a worker model run ("model:<id>") — mirrored server-side by
   // the scenario_entries_one_attachment CHECK.
   const [attachedEvidence, setAttachedEvidence] = useState(
@@ -377,7 +387,7 @@ function ScenarioEntryCard({
   const [message, setMessage] = useState<string | null>(null);
 
   const recorded = planningFields(entry.assumptions_json);
-  const recordedCount = recorded.listed.size + recorded.other.size;
+  const recordedCount = countPlanningFields(recorded);
   const hasAttachedEvidence = Boolean(entry.attached_run_id || entry.attached_model_run_id);
   const attachedModelRunAsOption: ModelRunOption | null = entry.attachedModelRun
     ? {
@@ -390,7 +400,7 @@ function ScenarioEntryCard({
     : null;
   const attachedEvidenceTitle = attachedModelRunAsOption
     ? formatModelRunOptionLabel(attachedModelRunAsOption)
-    : entry.attachedRun?.title ?? null;
+    : attachedRunTitle(entry);
   // Runs launched from this entry first, then the rest of the workspace's
   // recent succeeded runs; the currently attached run always stays listed.
   const entryModelRunOptions = [
@@ -405,6 +415,9 @@ function ScenarioEntryCard({
       ? getScenarioComparisonReadiness({
           baselineEntryId,
           baselineRunId: baselineRunId ?? baselineModelRunId,
+          refusal: entry.comparisonRefusal,
+          readyReason: entry.comparisonReadyReason,
+          unreadable: unreadable.comparisons,
           candidateRunId: entry.attached_run_id ?? entry.attached_model_run_id,
         })
       : null;
@@ -519,7 +532,6 @@ function ScenarioEntryCard({
       <div className="module-record-meta">
         <span className="module-record-chip">Run {attachedEvidenceTitle ?? "Not attached"}</span>
         <span className="module-record-chip">Assumptions {recordedCount}</span>
-        <span className="module-record-chip">Sort {entry.sort_order}</span>
         <span className="module-record-chip">Reports {entryLinkedReports.length}</span>
       </div>
 
@@ -546,7 +558,7 @@ function ScenarioEntryCard({
           </div>
         </div>
         <div>
-          <p className="text-xs font-semibold text-muted-foreground">Audit note</p>
+          <p className="text-xs font-semibold text-muted-foreground">Comparison</p>
           <p className="mt-2 text-sm font-medium">
             {comparisonReadiness ? comparisonReadiness.label : hasAttachedEvidence ? "Evidence attached" : "Evidence incomplete"}
           </p>
@@ -564,7 +576,7 @@ function ScenarioEntryCard({
           <div className="flex flex-wrap gap-2">
             <Link href={analysisHref} className="inline-flex">
               <Button type="button" size="sm" disabled={!entry.attached_run_id}>
-                Review in Studio
+                Open Corridor analysis
                 <ArrowRight className="h-4 w-4" />
               </Button>
             </Link>
@@ -616,7 +628,7 @@ function ScenarioEntryCard({
             <>
               <p className="text-sm font-medium">No linked reports yet</p>
               <p className="text-sm text-muted-foreground">
-                {canWrite && comparisonReadiness?.ready
+                {canWrite && comparisonReadiness?.ready && reportDraft
                   ? "Create an analysis summary report from this ready comparison."
                   : "Reports will appear here after they reference this entry's attached run."}
               </p>
@@ -704,7 +716,7 @@ function ScenarioEntryCard({
             >
               <option value="">No run attached yet</option>
               {runs.length > 0 ? (
-                <optgroup label="Analysis Studio runs">
+                <optgroup label="Corridor analysis runs">
                   {runs.map((run) => (
                     <option key={run.id} value={`run:${run.id}`}>
                       {run.title}
@@ -724,7 +736,7 @@ function ScenarioEntryCard({
               ) : null}
             </select>
             <p className="text-xs text-muted-foreground">
-              An entry carries exactly one attachment: an Analysis Studio run or a worker model run.
+              Attach one Corridor analysis or model run.
               Clear it here if the evidence is stale or the wrong run was linked.
             </p>
           </div>
@@ -744,7 +756,7 @@ function ScenarioEntryCard({
           <ScenarioAssumptionFields
             idPrefix={`entry-assumptions-${entry.id}`}
             draft={assumptions}
-            onChange={setAssumptions}
+            onChange={(draft) => { setError(null); setAssumptions(draft); }}
           />
 
           <InlineFormError role="alert" error={error} />
@@ -784,6 +796,7 @@ export function ScenarioEntryRegistry({
   const comparisonSummary = buildScenarioComparisonSummary({
     baselineEntryId: baselineEntry?.id,
     baselineRunId: baselineEntry?.attached_run_id ?? baselineEntry?.attached_model_run_id ?? null,
+    refusals: alternativeEntries.map(entry => entry.comparisonRefusal),
     candidateRunIds: alternativeEntries.map((entry) => entry.attached_run_id ?? entry.attached_model_run_id ?? null),
   });
 
@@ -885,13 +898,15 @@ export function ScenarioEntryRegistry({
             {/* A readiness count of 0 built from entries that were never read is
                 a finding about the planner's work, invented by a broken query. */}
             <p className="mt-2 text-3xl font-semibold tracking-tight">
-              {unreadable.entries ? "—" : comparisonSummary.readyAlternatives}
+              {unreadable.entries || unreadable.comparisons ? "—" : comparisonSummary.readyAlternatives}
             </p>
             <p className="mt-1 text-sm text-muted-foreground">
               {unreadable.entries
                 ? "This set's entries could not be read, so readiness cannot be counted. This is not a count of zero."
+                : unreadable.comparisons
+                  ? "Some attached runs could not be read, so readiness is unknown."
                 : comparisonSummary.totalAlternatives > 0
-                  ? `${comparisonSummary.readyAlternatives} of ${comparisonSummary.totalAlternatives} alternatives have distinct runs attached on both sides.`
+                  ? `${comparisonSummary.readyAlternatives} of ${comparisonSummary.totalAlternatives} alternative${comparisonSummary.totalAlternatives === 1 ? "" : "s"} can be compared.`
                   : "No alternatives are registered yet."}
             </p>
           </div>
@@ -912,21 +927,25 @@ export function ScenarioEntryRegistry({
                 : !comparisonSummary.baselineEntryPresent
                   ? "Register a baseline entry before alternatives can compare."
                   : comparisonSummary.baselineRunPresent
-                    ? "The baseline has the evidence needed for alternative comparison."
+                    ? "A run is attached to the baseline."
                     : "Attach a run to the baseline so alternatives can become comparison-ready."}
             </p>
           </div>
           <div className="rounded-[0.5rem] border border-border/70 bg-background/80 p-4">
             <p className="text-sm font-semibold tracking-tight">Blocked alternatives</p>
             <p className="mt-2 text-3xl font-semibold tracking-tight">
-              {unreadable.entries ? "—" : comparisonSummary.blockedAlternatives}
+              {unreadable.entries || unreadable.comparisons ? "—" : comparisonSummary.blockedAlternatives}
             </p>
             <p className="mt-1 text-sm text-muted-foreground">
               {unreadable.entries
                 ? "Blockers cannot be detected for this render: this set's entries could not be read."
+                : unreadable.comparisons
+                  ? "Some attached runs could not be read, so blockers are unknown."
                 : comparisonSummary.primaryBlocker
                   ? `${comparisonSummary.primaryBlocker.label}: ${comparisonSummary.primaryBlocker.reason}`
-                  : "No blockers detected. Alternatives with distinct attached runs are ready for evidence review."}
+                  : !alternativeEntries.length
+                    ? baselineEntry ? "Add an alternative." : "Add a baseline and an alternative."
+                    : "All alternatives have comparable results."}
             </p>
           </div>
         </div>
@@ -937,6 +956,9 @@ export function ScenarioEntryRegistry({
               const readiness = getScenarioComparisonReadiness({
                 baselineEntryId: baselineEntry?.id ?? null,
                 baselineRunId: baselineEntry?.attached_run_id ?? baselineEntry?.attached_model_run_id ?? null,
+                refusal: entry.comparisonRefusal,
+                readyReason: entry.comparisonReadyReason,
+                unreadable: unreadable.comparisons,
                 candidateRunId: entry.attached_run_id ?? entry.attached_model_run_id ?? null,
               });
 
@@ -946,7 +968,7 @@ export function ScenarioEntryRegistry({
                     <div className="space-y-1">
                       <p className="text-sm font-semibold tracking-tight">{entry.label}</p>
                       <p className="text-sm text-muted-foreground">
-                        Baseline run: {baselineEntry?.attachedRun?.title ?? "Missing"} · Candidate run: {entry.attachedRun?.title ?? "Missing"}
+                        Baseline run: {(baselineEntry && attachedRunTitle(baselineEntry)) ?? "Missing"} · Alternative run: {attachedRunTitle(entry) ?? "Missing"}
                       </p>
                       <p className="text-sm text-muted-foreground">{readiness.reason}</p>
                     </div>

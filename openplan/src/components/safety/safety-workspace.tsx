@@ -97,7 +97,8 @@ import {
 import { CrashFilterPanel, type CrashFacetCounts } from "./crash-filter-panel";
 import { SafetyPrintableStreetContext } from "./safety-printable-street-context";
 import { HighInjuryNetworkPanel, type HighInjuryNetworkReportTarget } from "./high-injury-network-panel";
-import { HIGH_INJURY_NETWORK_COLOR, highInjuryNetworkFeatureCollection } from "@/lib/safety/high-injury-network";
+import { HIGH_INJURY_NETWORK_COLOR, highInjuryNetworkFeatureCollection, unbrokenGeometry } from "@/lib/safety/high-injury-network";
+import { describeMissingRoadName } from "@/lib/safety/road-context";
 import { fitInstructionFromGeometry } from "@/lib/cartographic/geometry-bbox";
 
 const NOTHING_MATCHES = "Nothing matches these filters in this area, so there is nothing to export.";
@@ -756,7 +757,7 @@ export function SafetyWorkspace({
     return params;
   }, [workspaceId, filters, bbox, projectId, place, ingest?.id]);
 
-  const loadCrashes = useCallback(async (signal: AbortSignal) => {
+  const loadCrashes = useCallback(async (signal: AbortSignal, keepShown = false) => {
     const params = buildCrashQueryParams();
     // Pinning the discovered import changes the URL but not the data just read.
     const loaded = resolvedQuery.current;
@@ -768,7 +769,7 @@ export function SafetyWorkspace({
       return;
     }
     setLoading(true);
-    setResponse(null);
+    if (!keepShown) setResponse(null);
     setError(null);
     try {
       const res = await fetch(`/api/safety/crashes?${params.toString()}`, { signal });
@@ -790,11 +791,17 @@ export function SafetyWorkspace({
     }
   }, [buildCrashQueryParams, ingest?.id, ingestsReadFailed, onlyAttemptHasNoResult]);
 
-  useEffect(() => {
-    const controller = new AbortController();
-    void loadCrashes(controller.signal);
-    return () => controller.abort();
+  const crashLoad = useRef<AbortController | null>(null);
+  const startCrashLoad = useCallback((keepShown = false) => {
+    crashLoad.current?.abort();
+    crashLoad.current = new AbortController();
+    void loadCrashes(crashLoad.current.signal, keepShown);
   }, [loadCrashes]);
+
+  useEffect(() => {
+    startCrashLoad();
+    return () => crashLoad.current?.abort();
+  }, [startCrashLoad]);
 
   /**
    * ═══ RETRYING THE CRASH-LOCATION RANKING ALONE (KI-2026-09-05-027) ═══
@@ -1599,10 +1606,11 @@ export function SafetyWorkspace({
                 after the retrieval attaches nothing. */}
             <div className="module-intro-actions mt-3">
               {projects.length > 0 && (
-                <form action="/safety" method="get" className="min-w-0 flex-1">
+                <form action="/safety" method="get" className="min-w-0 basis-full">
                   <label className="flex min-w-0 flex-col gap-1 text-xs">
                   <span className="text-muted-foreground">Project context (optional)</span>
                   <select
+                    data-nothing-to-save
                     name="projectId"
                     value={projectId}
                     onChange={(event) => {
@@ -1610,7 +1618,7 @@ export function SafetyWorkspace({
                       event.currentTarget.form?.requestSubmit();
                     }}
                     disabled={ingesting}
-                    className="rounded-md border px-2 py-2 text-sm"
+                    className="w-full min-w-0 rounded-md border px-2 py-2 text-sm"
                     aria-label="Project for this crash import"
                   >
                     <option value="">No project</option>
@@ -2059,7 +2067,7 @@ export function SafetyWorkspace({
                           </p>
                         ) : (
                           <p className="text-muted-foreground">
-                            Road identity unavailable. The coordinates above remain the source location.
+                            {describeMissingRoadName(concentration.roadIdentity)}
                           </p>
                         )}
                       </div>
@@ -2164,7 +2172,7 @@ export function SafetyWorkspace({
                 showOnMap={showHighInjuryNetwork}
                 onShowOnMapChange={setShowHighInjuryNetwork}
                 onFocusSegment={(segment) => {
-                  const instruction = fitInstructionFromGeometry(segment.geometry);
+                  const instruction = fitInstructionFromGeometry(unbrokenGeometry(segment.geometry));
                   if (!instruction) return;
                   setMapFocus(instruction);
                   // Reveal the map in the existing scroll containers. Nearest
@@ -2173,6 +2181,9 @@ export function SafetyWorkspace({
                   mapStageRef.current?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
                   mapStageRef.current?.focus({ preventScroll: true });
                 }}
+                // Each load looks up roads that are still missing.
+                onLookUpMoreRoads={() => startCrashLoad(true)}
+                lookingUpRoads={loading}
                 ingestId={ingest.id ?? null}
                 projectId={projectId || null}
                 projectName={projects.find((project) => project.id === projectId)?.name ?? (openedForProject?.id === projectId ? openedForProject.name : null)}
@@ -2253,10 +2264,11 @@ export function SafetyWorkspace({
              the one the product can actually keep: it will name the source, or
              name the gap. */
           <p className="text-muted-foreground">
+            {editorMustRetrieve ? "Choose a study area above to see its saved crashes." : <>
             Choose a study area above to retrieve reported crashes for it. What is available depends
             on where you are: OpenPlan names the source that covers your study area, says what that
             source does and does not record, and tells you plainly when nothing covers it, rather
-            than showing an empty map.
+            than showing an empty map.</>}
           </p>
         )}
       </section>
@@ -2411,16 +2423,17 @@ export function SafetyWorkspace({
               studyAreaLabel={place?.label ?? null}
               liveFeatures={liveRead ? visibleFeatures : null}
               liveRead={liveRead}
-              // No study area is the button's own message. No response is not
+              // No study area is the button's own message, unless the reader
+              // cannot retrieve. No response is not
               // a count of zero. The route looks only for a finished retrieval
               // of exactly this area, so with none on screen a larger or
               // unfinished one may still hold crashes here. The note then names
               // the next step and claims nothing about storage.
               disabledReason={
                 liveRead ? (liveRead.collection.features.length > 0 && visibleFeatures.length === 0 ? NOTHING_MATCHES : null) :
-                !bbox ? null :
+                !bbox ? (editorMustRetrieve ? "Choose a study area first." : null) :
                 !response ? "Nothing to export until crashes load." :
-                !ingest && response.matchedCount === 0 ? "Retrieve crashes for this area first." :
+                !ingest && response.matchedCount === 0 ? (editorMustRetrieve ? "An editor must retrieve crashes for this area first." : "Retrieve crashes for this area first.") :
                 ingest?.status === "no_coverage" ? "No source covers this area, so there is nothing to export." :
                 response.custodyWarning ? response.custodyWarning :
                 response.matchedCount > 0 ? null :

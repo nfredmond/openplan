@@ -514,12 +514,14 @@ const EXPECTED = {
   // two client invoice tables, which already carry policies: +6 policies and
   // +6 restrictive. Disposable catalog openplan-restore-target-57521 after all
   // 449 migrations: 800 policies, 257 restrictive, 250 tables with policies.
-  policies: 800,
-  permissive: 543,
+  // 20261229010000 adds safety_road_cells, a cache with one member SELECT policy
+  // and no client write policy: +1 policy, permissive policy and table.
+  policies: 801,
+  permissive: 544,
   restrictive: 257,
   permissiveWrites: 290,
   expanded: 302,
-  tablesWithPolicies: 250,
+  tablesWithPolicies: 251,
   // 20261014000013 adds three generation custody tables with RLS and no client policies.
   // Installed isolated catalog confirms all three; no application view or policy is added.
   // Migration 20 adds the private public-translation mapping table, RLS and no policies.
@@ -601,10 +603,11 @@ const EXPECTED = {
   // four RLS tables and six views.
   // 20261102140000 adds two trigger functions and three triggers on existing
   // tables (RTP link workspace scope). It adds no relation, view or policy.
-  relations: 353,
-  tables: 333,
+  // 20261229010000 adds one RLS table, safety_road_cells.
+  relations: 354,
+  tables: 334,
   views: 20,
-  rlsEnabledTables: 333,
+  rlsEnabledTables: 334,
 } as const;
 
 /** The three tables whose policies exist ONLY as runtime-built SQL. */

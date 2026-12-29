@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
 type Notice = { id: string; title: string; filename: string | null };
-type Props = { workspaceId: string; value: string; onChange: (id: string) => void; label?: string; refusal?: string };
+type Props = { workspaceId: string; value: string; onChange: (id: string, title: string) => void; label?: string; refusal?: string };
 
 /** Selection is a convenience. Preview still verifies source scope and original bytes. */
 export function AwardNoticePicker({ workspaceId, value, onChange, label = "Award notice PDF", refusal }: Props) {
@@ -46,7 +46,7 @@ export function AwardNoticePicker({ workspaceId, value, onChange, label = "Award
   return <div className="space-y-2">
     <label className="grid gap-1 text-sm">Find notice by title or filename<Input value={query} onChange={(event) => setQuery(event.target.value)} /></label>
     <Button type="button" variant="outline" disabled={busy || !workspaceId} onClick={() => void search()}>Find an uploaded notice</Button>
-    <label className="grid gap-1 text-sm">{label}<select className="module-select" aria-invalid={refusal ? true : undefined} aria-describedby={refusal ? refusalId : undefined} value={value} onChange={(event) => onChange(event.target.value)}>
+    <label className="grid gap-1 text-sm">{label}<select className="module-select" aria-invalid={refusal ? true : undefined} aria-describedby={refusal ? refusalId : undefined} value={value} onChange={(event) => onChange(event.target.value, documents.find((doc) => doc.id === event.target.value)?.title ?? "")}>
       <option value="">Select an uploaded PDF</option>
       {value && !documents.some((document) => document.id === value) ? <option value={value}>Previously selected notice. Search to see its title.</option> : null}
       {documents.map((document) => <option key={document.id} value={document.id}>{document.title}{document.filename && document.filename !== document.title ? ` (${document.filename})` : ""}</option>)}

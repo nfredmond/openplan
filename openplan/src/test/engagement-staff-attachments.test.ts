@@ -9,6 +9,16 @@ beforeEach(()=>{vi.clearAllMocks();m.getUser.mockResolvedValue({data:{user:{id:'
 describe('staff attachment access',()=>{
  it('reads the exact answer and session only after staff authorization, with no reusable signed URL',async()=>{const response=await call();expect(response.status).toBe(200);expect(m.access).toHaveBeenCalledWith(expect.anything(),campaign,'staff','engagement.write');expect(m.select).toHaveBeenCalledWith('answer_json');expect(m.eq).toHaveBeenCalledWith('id',answer);expect(m.eq).toHaveBeenCalledWith('session_id',session);expect(m.eq).toHaveBeenCalledWith('campaign_id',campaign);expect(m.download).toHaveBeenCalledWith(path);expect(response.headers.get('cache-control')).toBe('private, no-store');});
  for(const label of ['viewer','revoked','outside workspace'])it(`refuses ${label} before reading originals`,async()=>{m.access.mockResolvedValue({allowed:false,error:null});expect((await call()).status).toBe(404);expect(m.from).not.toHaveBeenCalled();expect(m.download).not.toHaveBeenCalled();});
+ it('opens a comment photo for a viewer, but not its earlier copies, a survey file or another campaign',async()=>{
+  m.access.mockImplementation(async(_client:unknown,_campaign:string,_user:string,action:string)=>({allowed:action==='engagement.read',error:null}));
+  m.single.mockResolvedValue({data:{photo_path:path},error:null});
+  const response=await call(`itemId=${answer}`);expect(response.status).toBe(200);expect(response.headers.get('cache-control')).toBe('private, no-store');
+  expect(m.from).toHaveBeenCalledWith('engagement_items');expect(m.eq).toHaveBeenCalledWith('id',answer);expect(m.eq).toHaveBeenCalledWith('campaign_id',campaign);
+  m.download.mockClear();
+  expect((await call(`itemId=${answer}&historyId=${session}`)).status).toBe(404);expect((await call()).status).toBe(404);
+  m.single.mockResolvedValue({data:{photo_path:path.replace(campaign,session)},error:null});expect((await call(`itemId=${answer}`)).status).toBe(404);
+  expect(m.download).not.toHaveBeenCalled();
+ });
  it('refuses anonymous access',async()=>{m.getUser.mockResolvedValue({data:{user:null}});expect((await call()).status).toBe(404);expect(m.access).not.toHaveBeenCalled();});
  it('refuses an attachment from another campaign',async()=>{m.single.mockResolvedValue({data:{answer_json:{files:[{path:path.replace(campaign,session)}]}},error:null});expect((await call()).status).toBe(404);expect(m.download).not.toHaveBeenCalled();});
  it('refuses removed current files and failed reads',async()=>{m.single.mockResolvedValue({data:{answer_json:{reviewed_redaction:'Withheld'}},error:null});expect((await call()).status).toBe(404);m.single.mockResolvedValue({data:null,error:{message:'Unavailable'}});expect((await call()).status).toBe(404);expect(m.download).not.toHaveBeenCalled();});

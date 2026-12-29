@@ -10,9 +10,7 @@ import { buildProjectStageGateSummary } from "@/lib/stage-gates/summary";
 
 /**
  * The run-citation picker: a planner cites a run by choosing it from the runs
- * the page already loaded, not by pasting a uuid. Pasting stays available as an
- * explicit fallback, and a citation kind the page loaded no list for keeps the
- * plain id field.
+ * the page already loaded. Unavailable lists never become free text.
  *
  * BINDING IS VARIED on purpose: the two model-run fixtures have different ids
  * and different tests pick different ones, so a component that hardcodes (or
@@ -47,7 +45,7 @@ const ANALYSIS_RUN = {
 const RUN_OPTIONS: StageGateRunOptions = {
   modelRunId: [MODEL_RUN_A, MODEL_RUN_B],
   runId: [ANALYSIS_RUN],
-  // countyRunId deliberately absent: the project page loads no such list.
+  countyRunId: [],
 };
 
 // No default: `renderRecorder()` really renders WITHOUT lists (a JS default
@@ -100,9 +98,8 @@ describe("the run citation is picked from runs the page loaded", () => {
     // Both offered runs render, named by their own titles and statuses.
     expect(screen.getByRole("option", { name: /Sketch run alpha · succeeded/ })).toBeInTheDocument();
     expect(screen.getByRole("option", { name: /Sketch run beta · succeeded/ })).toBeInTheDocument();
-    // The manual uuid field is the fallback, not the default, when a list exists.
     expect(screen.queryByPlaceholderText("00000000-0000-0000-0000-000000000000")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Paste an id instead" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Paste an id instead" })).toBeNull();
   });
 
   it("submits the id of the run the planner chose (second option)", async () => {
@@ -168,41 +165,58 @@ describe("the run citation is picked from runs the page loaded", () => {
   });
 });
 
-describe("pasting an id stays available", () => {
-  it("switches to a manual id field on request and submits the typed id", async () => {
-    renderRecorder(RUN_OPTIONS);
+describe("only available runs can be cited", () => {
+  it("refuses a run that has disappeared since selection", () => {
+    const view = renderRecorder(RUN_OPTIONS);
     openFormWithRationale();
     chooseCitationKind("modelRunId");
-
-    fireEvent.click(screen.getByRole("button", { name: "Paste an id instead" }));
-    const manualId = "dddd7777-8888-4999-8aaa-bbbbccccdddd";
-    fireEvent.change(screen.getByPlaceholderText("00000000-0000-0000-0000-000000000000"), {
-      target: { value: manualId },
-    });
+    fireEvent.change(screen.getByDisplayValue("Choose a run…"), { target: { value: MODEL_RUN_A.id } });
+    view.rerender(<StageGateDecisionRecorder workspaceId={WORKSPACE_ID} projectId={PROJECT_ID} canWrite
+      gate={{ gateId: "G01_INITIATION_AUTHORIZATION", gateName: "Initiation", sequence: 1 }}
+      runOptions={{ modelRunId: [MODEL_RUN_B] }} />);
     fireEvent.click(screen.getByRole("button", { name: "Save decision" }));
-
-    await waitFor(() => expect(globalThis.fetch).toHaveBeenCalled());
-    expect(lastFetchBody()).toMatchObject({ modelRunId: manualId });
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert")).toHaveTextContent("Choose a model run");
   });
 
-  it("keeps the manual field, with no picker, for a kind the page loaded no list for", () => {
-    renderRecorder(RUN_OPTIONS);
+  it("omits unavailable kinds and names an empty project list", () => {
+    renderRecorder({ ...RUN_OPTIONS, modelRunId: [] });
+    openFormWithRationale();
+    expect(screen.queryByRole("option", {name: "County validation run"})).toBeNull();
+    expect(screen.queryByRole("option", {name: "Model run"})).toBeNull();
+    expect(screen.getByText("This project has no model runs to cite.")).toBeInTheDocument();
+    expect(screen.getByRole("option", {name: "Corridor analysis run"})).toBeInTheDocument();
+  });
+
+  it("distinguishes unavailable lists from empty lists and hides the empty box", () => {
+    const view = renderRecorder();
+    openFormWithRationale();
+    expect(screen.getByText("Run lists are unavailable.")).toBeInTheDocument();
+    view.unmount();
+    renderRecorder({ modelRunId: [], runId: [], countyRunId: [] });
+    openFormWithRationale();
+    expect(screen.getByText("This project has no runs to cite.")).toBeInTheDocument();
+    expect(screen.queryByDisplayValue("No run cited")).toBeNull();
+  });
+
+  it("never calls a project without runs when one list could not be read", () => {
+    const view = renderRecorder({ modelRunId: [], runId: [] });
+    openFormWithRationale();
+    expect(screen.getByText("Run lists are unavailable.")).toBeInTheDocument();
+    view.unmount();
+    renderRecorder({ ...RUN_OPTIONS, countyRunId: undefined });
+    openFormWithRationale();
+    expect(screen.getByText("Some run lists are unavailable.")).toBeInTheDocument();
+  });
+
+  it("submits a county validation run", async () => {
+    renderRecorder({ ...RUN_OPTIONS, countyRunId: [{ id: "dddd0000-1111-4222-8333-444455556666", title: "County check", status: "Validated", createdAt: null }] });
     openFormWithRationale();
     chooseCitationKind("countyRunId");
-
-    expect(screen.getByPlaceholderText("00000000-0000-0000-0000-000000000000")).toBeInTheDocument();
-    expect(screen.queryByRole("option", { name: "Choose a run…" })).not.toBeInTheDocument();
-    // No list means nothing to "choose instead" from.
-    expect(screen.queryByRole("button", { name: "Choose from the list instead" })).not.toBeInTheDocument();
-  });
-
-  it("behaves exactly as before when no lists are provided at all", () => {
-    renderRecorder(undefined);
-    openFormWithRationale();
-    chooseCitationKind("modelRunId");
-
-    expect(screen.getByPlaceholderText("00000000-0000-0000-0000-000000000000")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Paste an id instead" })).not.toBeInTheDocument();
+    fireEvent.change(screen.getByDisplayValue("Choose a run…"), { target: { value: "dddd0000-1111-4222-8333-444455556666" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save decision" }));
+    await waitFor(() => expect(globalThis.fetch).toHaveBeenCalled());
+    expect(lastFetchBody()).toMatchObject({ countyRunId: "dddd0000-1111-4222-8333-444455556666" });
   });
 });
 

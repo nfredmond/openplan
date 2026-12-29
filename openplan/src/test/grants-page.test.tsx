@@ -40,7 +40,10 @@ const loadWorkspaceOperationsSummaryForWorkspaceMock = vi.fn();
 const fundingOpportunityDecisionControlsMock = vi.fn();
 
 const fundingOpportunitiesOrderMock = vi.fn();
-const fundingOpportunitiesEqMock = vi.fn(() => ({ order: (...args: unknown[]) => fundingOpportunitiesOrderMock(...args).then(exactCountResult) }));
+/** The unscoped read by id the page makes only for a linked record missing from its list. */
+const linkedRecordReadMock = vi.fn(async (): Promise<{ data: unknown; error: unknown }> => ({ data: null, error: null }));
+const loadWorkspaceContextMock = vi.fn();
+const fundingOpportunitiesEqMock = vi.fn((..._args: unknown[]) => ({ maybeSingle: linkedRecordReadMock, order: (...args: unknown[]) => fundingOpportunitiesOrderMock(...args).then(exactCountResult) }));
 const fundingOpportunitiesSelectMock = vi.fn((_columns: string) => ({ eq: fundingOpportunitiesEqMock }));
 
 const projectsOrderMock = vi.fn();
@@ -60,7 +63,7 @@ const fundingAwardsEqMock = vi.fn(() => ({ order: (...args: unknown[]) => fundin
 const fundingAwardsSelectMock = vi.fn((_columns: string) => ({ eq: fundingAwardsEqMock }));
 
 const invoiceRecordsOrderMock = vi.fn();
-const invoiceRecordsEqMock = vi.fn(() => ({ order: (...args: unknown[]) => invoiceRecordsOrderMock(...args).then(exactCountResult) }));
+const invoiceRecordsEqMock = vi.fn((..._args: unknown[]) => ({ maybeSingle: linkedRecordReadMock, order: (...args: unknown[]) => invoiceRecordsOrderMock(...args).then(exactCountResult) }));
 const invoiceRecordsSelectMock = vi.fn((_columns: string) => ({ eq: invoiceRecordsEqMock }));
 
 const projectFundingProfilesEqMock = vi.fn();
@@ -163,7 +166,8 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 
 vi.mock("@/lib/workspaces/current", () => ({
-  loadWorkspaceContext: (...args: unknown[]) => loadCurrentWorkspaceMembershipMock(...args),
+  // The page and the linked-record line read one context: the membership, and the reader's other workspaces.
+  loadWorkspaceContext: async (...args: unknown[]) => ({ ...(await loadCurrentWorkspaceMembershipMock(...args)), ...(await loadWorkspaceContextMock(...args)) }),
 }));
 
 vi.mock("@/lib/operations/workspace-summary", async () => {
@@ -869,6 +873,32 @@ describe("GrantsPage", () => {
     expect(screen.queryByTestId("narrative-draft-panel")).toBeNull();
   });
 
+  it.each([
+    ["opportunity", { focusOpportunityId: "elsewhere" }, fundingOpportunitiesEqMock],
+    ["invoice", { focusInvoiceId: "elsewhere" }, invoiceRecordsEqMock],
+  ])("says a linked %s is not in this workspace, and offers the switch only to a member of the other one", async (noun, link, eq) => {
+    const sentence = `The linked ${noun} is not in this workspace.`;
+    linkedRecordReadMock.mockResolvedValue({ data: { id: "elsewhere", workspace_id: "workspace-2" }, error: null });
+    loadWorkspaceContextMock.mockResolvedValue({ options: [{ id: "workspace-1", name: "City" }, { id: "workspace-2", name: "Regional council" }] });
+    await renderPage(link);
+    expect(eq).toHaveBeenCalledWith("id", "elsewhere");
+    expect(screen.getByText(sentence)).toContainElement(screen.getByRole("button", { name: "Open Regional council" }));
+    cleanup();
+
+    // Deleted, or in a workspace the reader does not belong to: row security answers no row.
+    linkedRecordReadMock.mockResolvedValue({ data: null, error: null });
+    await renderPage(link);
+    expect(screen.getByText(sentence)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Open Regional council" })).toBeNull();
+  });
+
+  it("says nothing about a linked opportunity that is in the list", async () => {
+    linkedRecordReadMock.mockClear();
+    await renderPage({ focusOpportunityId: "opp-1" });
+    expect(screen.queryByText(/is not in this workspace/)).toBeNull();
+    expect(linkedRecordReadMock).not.toHaveBeenCalled();
+  });
+
   it("surfaces project-specific modeling evidence on funding opportunity cards", async () => {
     await renderPage();
     const packetRead = packetProjectionMock.mock.calls[0][1];
@@ -916,7 +946,7 @@ describe("GrantsPage", () => {
           recommendedNextActionTitle: "Keep monitoring or add support first",
           recommendedDecisionState: "monitor",
           recommendedNextActionSummary: expect.stringContaining(
-            "No visible modeling-backed packet is linked yet"
+            "No linked report with modeling results is visible"
           ),
         }),
       })

@@ -61,7 +61,7 @@ export function PublishedStructuralDiagnosisCard({
       </div>
       {selected ? <div className="mt-4 min-w-0 rounded border border-border/70 p-3">
         <label className="block text-sm font-semibold">Frozen county and method
-          <select className="mt-1 block w-full min-w-0 rounded border border-border bg-background px-3 py-2 font-normal" value={`${selected.geographyId}-${selected.method}`} onChange={(event) => setSelectedKey(event.target.value)}>
+          <select data-nothing-to-save className="mt-1 block w-full min-w-0 rounded border border-border bg-background px-3 py-2 font-normal" value={`${selected.geographyId}-${selected.method}`} onChange={(event) => setSelectedKey(event.target.value)}>
             {study.records.map((record) => <option key={`${record.geographyId}-${record.method}`} value={`${record.geographyId}-${record.method}`}>{record.geographyId} · {record.method}</option>)}
           </select>
         </label>

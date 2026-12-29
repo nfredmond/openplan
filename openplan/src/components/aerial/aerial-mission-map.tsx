@@ -491,7 +491,7 @@ export function AerialMissionMap({
         />
       )}
 
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted-foreground">
+      <div data-nothing-to-save className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted-foreground">
         {/* The open style is a street map; satellite imagery is a Mapbox style. */}
         {MAP_ENGINE.kind === "maplibre" && hasSomethingToDraw && !mapStartupFailed ? (
           <span data-testid="aerial-mission-map-no-satellite">No satellite background on this installation.</span>

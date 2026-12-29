@@ -183,9 +183,51 @@ describe("WorkspaceSwitcher", () => {
     // The current workspace is marked for assistive technology.
     expect(within(list).getByRole("button", { name: /Nevada County/i }).getAttribute("aria-current")).toBe("true");
 
+    within(list).getByRole("button", { name: /Foothills MPO/i }).focus();
     fireEvent.keyDown(list, { key: "Escape" });
 
     expect(screen.queryByRole("list", { name: "Switch workspace" })).toBeNull();
     expect(document.activeElement).toBe(trigger);
+
+    // Escape also works before focus has moved into the list.
+    fireEvent.click(trigger);
+    fireEvent.keyDown(trigger, { key: "Escape" });
+    expect(screen.queryByRole("list", { name: "Switch workspace" })).toBeNull();
+  });
+
+  it("closes when focus leaves it, and stays open while focus moves inside it", async () => {
+    render(
+      <>
+        <WorkspaceSwitcher workspaces={TWO} currentWorkspaceId="ws-1" currentWorkspaceName="Nevada County" />
+        <button type="button">Next control</button>
+      </>
+    );
+    const trigger = screen.getByRole("button", { name: /Nevada County/i });
+    act(() => trigger.focus());
+    fireEvent.click(trigger);
+    const list = await screen.findByRole("list", { name: "Switch workspace" });
+
+    act(() => within(list).getByRole("button", { name: /Foothills MPO/i }).focus());
+    expect(list).toBeInTheDocument();
+
+    act(() => screen.getByRole("button", { name: "Next control" }).focus());
+    expect(screen.queryByRole("list", { name: "Switch workspace" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Next control" })).toHaveFocus();
+  });
+
+  it.each([
+    ["after switching", true],
+    ["after a refused switch", false],
+  ])("puts focus back on the button %s", async (_label, ok) => {
+    mockFetch({ ok, status: ok ? 200 : 404, body: ok ? {} : { error: "Workspace not found" } });
+    render(
+      <WorkspaceSwitcher workspaces={TWO} currentWorkspaceId="ws-1" currentWorkspaceName="Nevada County" />
+    );
+    const trigger = screen.getByRole("button", { name: /Nevada County/i });
+    fireEvent.click(trigger);
+    fireEvent.click(await screen.findByRole("button", { name: /Foothills MPO/i }));
+
+    await waitFor(() => expect(trigger).toHaveFocus());
+    expect(trigger).toHaveAttribute("aria-expanded", String(!ok));
   });
 });

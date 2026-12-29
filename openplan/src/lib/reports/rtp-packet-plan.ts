@@ -129,6 +129,8 @@ export type RtpLivePlan = {
   preset: ReturnType<typeof getRtpPacketPresetAlignment> | null;
   readiness: RtpCycleReadinessSummary | null;
   workflow: RtpCycleWorkflowSummary | null;
+  /** Where public review stands today. Never compared: only the clock moves it. */
+  reviewNow: RtpPublicReviewSummary | null;
   publicReview: RtpPublicReviewSummary | null;
   campaignCounts: { wholePlan: number; oneChapter: number } | null;
   comments: { pending: number; flagged: number; approved: number; ready: number } | null;
@@ -241,13 +243,13 @@ export function compareRtpPacketWithPlan(input: {
       } else if (savedNumber(source.engagementReadyCommentCount) !== null) {
         unchecked.add("Ready comments");
       }
-      count("Cycle review targets", "cycleLevelCampaignCount", live.campaignCounts?.wholePlan);
-      count("Chapter review targets", "chapterLevelCampaignCount", live.campaignCounts?.oneChapter);
+      count("Planwide campaigns", "cycleLevelCampaignCount", live.campaignCounts?.wholePlan);
+      count("Chapter campaigns", "chapterLevelCampaignCount", live.campaignCounts?.oneChapter);
     }
     // The old approved count included private and staff items, so it cannot prove a public response changed.
     if (has("cycle_overview", "adoption_readiness")) {
       add(compareLabel("Readiness", source.readiness, live.readiness?.label));
-      add(compareLabel("Workflow", source.workflow, live.workflow?.label));
+      add(compareLabel("Workflow", source.workflow, live.workflow?.stageLabel));
     }
     if (has("portfolio_posture")) add(compareFunding(record(source.rtpFundingSnapshot), live, source.planRecord !== undefined));
 
@@ -298,9 +300,9 @@ function compareCount(label: string, saved: number | null, live: number | null |
     : { label, status: "count_changed", detail: `Generated with ${saved}, current source is ${live}.` };
 }
 
-/** These older packets kept a label and no code, so the label is read in today's words first. */
+/** These older packets kept a label and no code, so the label is read in today's words first. A later workflow keeps its stage apart from the words shown. */
 function compareLabel(label: string, savedVerdict: unknown, live: string | null | undefined): RtpPacketChange | null {
-  const saved = currentRtpSavedLabel(text(record(savedVerdict)?.label));
+  const saved = currentRtpSavedLabel(text(record(savedVerdict)?.stageLabel) ?? text(record(savedVerdict)?.label));
   if (!saved || !live) return null;
   return saved === live
     ? { label, status: "unchanged", detail: `Still ${live}.` }

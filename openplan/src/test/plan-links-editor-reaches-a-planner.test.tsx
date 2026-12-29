@@ -3,7 +3,7 @@ import type { ComponentPropsWithoutRef } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { PLAN_LINK_TYPE_OPTIONS } from "@/lib/plans/catalog";
-import { hasUnsavedForms } from "@/lib/ui/use-leave-warning";
+import { mayHaveUnsavedWork } from "@/lib/ui/unsaved-work";
 
 /**
  * THE PATH TO THE UNIT — a plan link a planner can actually attach and detach.
@@ -554,12 +554,12 @@ describe("plan links reach a planner", () => {
     createClientMock.mockResolvedValue(createSupabaseDouble(store).client);
     await renderPlanDetailPage();
     await waitFor(() => expect(selectFor("Linked reports")).toBeInTheDocument());
-    expect(hasUnsavedForms()).toBe(false);
+    expect(mayHaveUnsavedWork()).toBe(false);
     setSelected(selectFor("Linked reports"), [REPORT_LINKED_ID, REPORT_UNLINKED_ID]);
-    expect(hasUnsavedForms()).toBe(true);
+    expect(mayHaveUnsavedWork()).toBe(true);
     submitPlanForm();
     expect(await screen.findByText("Saved.")).toBeInTheDocument();
-    await waitFor(() => expect(hasUnsavedForms()).toBe(false));
+    await waitFor(() => expect(mayHaveUnsavedWork()).toBe(false));
   });
 
   it("keeps a link a colleague added after this page loaded, and sends no link when none changed", async () => {
@@ -613,8 +613,8 @@ describe("plan links reach a planner", () => {
     await renderPlanDetailPage();
     await waitFor(() => expect(selectFor("Linked reports")).toBeInTheDocument());
 
-    // A colleague renames the plan after this page loaded.
-    Object.assign(store.plans[0], { title: "Renamed by a colleague", updated_at: "2026-03-29T09:00:00.000Z" });
+    // A colleague renames the plan after this page loaded. A new row, so the page keeps the one it read.
+    store.plans[0] = { ...store.plans[0], title: "Renamed by a colleague", updated_at: "2026-03-29T09:00:00.000Z" };
 
     fireEvent.change(screen.getByLabelText("Summary"), { target: { value: "New summary." } });
     submitPlanForm();

@@ -28,7 +28,6 @@ import {
 
 export type EditableAward = {
   id: string;
-  updated_at: string;
   title: string;
   awarded_amount: number | string | null;
   match_amount: number | string | null;
@@ -36,6 +35,7 @@ export type EditableAward = {
   obligation_due_at: string | null;
   spending_status: string | null;
   risk_flag: string | null;
+  currency_code?: string | null;
   notes: string | null;
   latest_handoff_revision_id?: string | null;
 };
@@ -109,6 +109,29 @@ function changedFields(initial: Draft, draft: Draft, calendar: WorkspaceCalendar
   return patch;
 }
 
+const MONEY_TERMS = ["awardedAmount", "matchAmount", "matchPosture", "spendingStatus", "currencyCode"];
+
+/**
+ * What the changed fields showed when the form opened, so the route can keep
+ * another person's change to the rest. Changing one money term sends them all:
+ * none is saved beside terms this person did not see.
+ */
+function replacedValues(award: EditableAward, patch: Record<string, unknown>) {
+  const opened: Record<string, unknown> = {
+    title: award.title,
+    awardedAmount: award.awarded_amount,
+    matchAmount: award.match_amount,
+    matchPosture: award.match_posture,
+    spendingStatus: award.spending_status,
+    currencyCode: award.currency_code ?? null,
+    obligationDueAt: award.obligation_due_at,
+    riskFlag: award.risk_flag,
+    notes: award.notes,
+  };
+  const names = new Set([...Object.keys(patch), ...(MONEY_TERMS.some((name) => name in patch) ? MONEY_TERMS : [])]);
+  return Object.fromEntries([...names].map((name) => [name, opened[name]]));
+}
+
 /**
  * Corrects a saved award through the award PATCH route. Mounted only for
  * members who may write programs. It corrects OpenPlan's record; it is not a
@@ -176,7 +199,7 @@ function AwardForm({
   const { confirm, confirmDialog } = useConfirmDialog();
   // The clock the form opened on, which is the one a typed date is read on.
   const [calendar] = useState(pageCalendar);
-  const [opened] = useState(() => ({ draft: toDraft(award, calendar), version: award.updated_at }));
+  const [opened] = useState(() => ({ draft: toDraft(award, calendar), award }));
   const initial = opened.draft;
   const [draft, setDraft] = useState(initial);
   const [dateIncomplete, setDateIncomplete] = useState(false);
@@ -190,23 +213,16 @@ function AwardForm({
   const unchanged = !dateIncomplete && (Object.keys(draft) as Array<keyof Draft>).every((name) => draft[name] === initial[name]);
   useLeaveWarning(!unchanged);
 
-  // The version whose values this form started from. A change elsewhere on the
-  // page that left all of them alone, such as the lapse date, moves it forward.
-  const latest = toDraft(award, calendar);
-  const version = (Object.keys(latest) as Array<keyof Draft>).every((name) => latest[name] === initial[name])
-    ? award.updated_at
-    : opened.version;
-
   function update(name: keyof Draft, value: string) {
     setDraft((previous) => ({ ...previous, [name]: value }));
     setError(null);
   }
 
-  async function send(patch: Record<string, unknown>): Promise<{ warning: string | null } | null> {
+  async function send(patch: Record<string, unknown>, confirmed: { confirmedClaimedAmount?: number } = {}): Promise<{ warning: string | null } | null> {
     const response = await fetch(`/api/funding-awards/${encodeURIComponent(award.id)}`, {
       method: "PATCH",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ ...patch, expectedUpdatedAt: version }),
+      body: JSON.stringify({ ...patch, ...confirmed, replaces: replacedValues(opened.award, patch) }),
     });
     const body = (await response.json().catch(() => null)) as {
       code?: unknown;
@@ -225,7 +241,7 @@ function AwardForm({
         cancelLabel: "Keep editing",
         tone: "caution",
       });
-      return agreed ? send({ ...patch, confirmedClaimedAmount: body.claimedAmount }) : null;
+      return agreed ? send(patch, { confirmedClaimedAmount: body.claimedAmount }) : null;
     }
     throw new Error(
       [body?.error, body?.details].filter((part) => typeof part === "string" && part).join(" ") ||

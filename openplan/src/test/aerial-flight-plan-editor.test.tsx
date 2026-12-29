@@ -52,6 +52,7 @@ vi.mock("@/components/aerial/mission-aoi-editor", () => ({
 }));
 
 import { FlightPlanEditor } from "@/components/aerial/flight-plan-editor";
+import { mayHaveUnsavedWork } from "@/lib/ui/unsaved-work";
 
 const MISSION_ID = "22222222-2222-4222-8222-222222222222";
 
@@ -420,9 +421,11 @@ describe("Repeat visit draft", () => {
     fireEvent.click(use);
     expect(draft.getByRole("button", { name: "Change boundary" })).toHaveFocus();
     expect(draft.getByText("3 boundary points")).toBeInTheDocument();
+    expect(mayHaveUnsavedWork()).toBe(true);
     vi.mocked(fetch).mockResolvedValueOnce(Response.json({ missionId: newId, settingsSaved: true }));
     fireEvent.click(draft.getByRole("button", { name: "Create planned visit" }));
     await draft.findByRole("link", { name: /Open.*visit/ });
+    expect(mayHaveUnsavedWork()).toBe(false);
     expect(JSON.parse(String(vi.mocked(fetch).mock.calls[1][1]?.body)).repeat.aoiGeojson.coordinates)
       .toEqual([[[1, 2], [2, 2], [2, 3], [1, 2]]]);
   });

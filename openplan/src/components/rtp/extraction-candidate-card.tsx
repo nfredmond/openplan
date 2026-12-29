@@ -99,23 +99,6 @@ const PORTFOLIO_ROLE_OPTIONS = RTP_PORTFOLIO_ROLE_OPTIONS.map((option) => ({
   label: option.label as string,
 }));
 
-/**
- * A measure needs a key and a plan document does not print one — a plan prints
- * a name. The key is a slug of the transcribed name, offered as a starting
- * point the planner can change: it is a handle for matching the measure across
- * plans, not a planning claim, and it is visible and editable rather than
- * generated behind the card.
- */
-function slugifyMeasureKey(label: string): string {
-  return label
-    .normalize("NFKD")
-    .replace(/[^\w\s-]/g, "")
-    .trim()
-    .replace(/\s+/g, "_")
-    .toLowerCase()
-    .slice(0, 120);
-}
-
 function bandOptions(bands: readonly ExtractionCandidateBand[]) {
   return bands.map((band) => ({
     value: band.id,
@@ -152,13 +135,6 @@ function fieldsForKind(
     case "performance_measure":
       return [
         { key: "label", label: "Name", kind: "text", required: true },
-        {
-          key: "measureKey",
-          label: "Key",
-          kind: "text",
-          required: true,
-          hint: "How this measure is matched across plans. Not part of the document.",
-        },
         { key: "unit", label: EXTRACTION_FIELD_LABELS.unit, kind: "text" },
         { key: "baselineValue", label: EXTRACTION_FIELD_LABELS.baselineValue, kind: "number", numeric: true },
         { key: "baselineYear", label: EXTRACTION_FIELD_LABELS.baselineYear, kind: "number", numeric: true },
@@ -218,9 +194,6 @@ function initialValues(
   for (const field of fields) {
     const proposed = candidate.proposedJson[field.key];
     values[field.key] = proposed === null || proposed === undefined ? "" : String(proposed);
-  }
-  if (candidate.targetKind === "performance_measure" && !values.measureKey) {
-    values.measureKey = slugifyMeasureKey(String(candidate.proposedJson.label ?? ""));
   }
   return values;
 }

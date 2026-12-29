@@ -132,7 +132,7 @@ export async function authorizeMeasureWrite(
       ok: false,
       response: NextResponse.json(
         {
-          error: "Forbidden",
+          error: membershipResult.refusal ?? "Forbidden",
           details:
             action === "invoices.write"
               ? `Deciding a claim moves money out of a public fund, so it needs an owner or admin. ` +

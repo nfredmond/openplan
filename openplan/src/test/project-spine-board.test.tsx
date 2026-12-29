@@ -237,7 +237,7 @@ describe("Project Overview linked outputs", () => {
     expect(safety.getByText(/Unreadable records are not evidence of an empty result/i)).toBeInTheDocument();
     expect(safety.queryByText(/Not linked|0 acquisitions|0 ingested/)).toBeNull();
     expect(safety.getByText(/Counts unavailable/i)).toBeInTheDocument();
-    expect(screen.getByText("No scenario set").closest("article")).toHaveTextContent("0 scenario sets");
+    expect(screen.getByText("No scenario set").closest("article")).toHaveTextContent("No linked record was found");
     expect(within(screen.getByRole("complementary")).getByText("Unreadable").parentElement).toHaveTextContent("1");
   });
 });

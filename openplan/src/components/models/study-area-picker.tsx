@@ -14,6 +14,7 @@ import {
 } from "@/lib/api/place-geographies";
 import type { EngagementGeometry } from "@/lib/engagement/geometry";
 import { CONTINENTAL_US_CENTER, LARGE_AREA_KM2, summarizeCorridorText } from "@/lib/models/study-area";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 
 // Keep staff instructions in this caller without loading the map before it is needed.
 const GeometryPickerMap = dynamic(
@@ -34,6 +35,8 @@ const GeometryPickerMap = dynamic(
 );
 
 type PickerMode = "search" | "draw";
+
+const DRAWN_AREA_LABEL = "Custom drawn area";
 
 /**
  * What the last search could not reach.
@@ -102,6 +105,7 @@ export function StudyAreaPicker({
   const [searching, setSearching] = useState(false);
   const [resolvingGeoid, setResolvingGeoid] = useState<string | null>(null);
   const [selectedLabel, setSelectedLabel] = useState<string | null>(null);
+  useLeaveWarning(selectedLabel === DRAWN_AREA_LABEL);
   const [error, setError] = useState<string | null>(null);
   const [coverage, setCoverage] = useState<SearchCoverage | null>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -201,7 +205,7 @@ export function StudyAreaPicker({
       // A drawn polygon has no place identity, so any place-derived context
       // (county codes, labels) must be cleared rather than left stale.
       onPlaceResolved?.(null);
-      setSelectedLabel("Custom drawn area");
+      setSelectedLabel(DRAWN_AREA_LABEL);
     }
   }
 

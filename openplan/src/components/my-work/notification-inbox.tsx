@@ -12,6 +12,7 @@ import type { CronFreshness } from "@/lib/notifications/cron-heartbeat";
 import { workspaceCalendarNotice } from "@/lib/time/workspace-calendar";
 import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 import { OperatorDetail } from "@/components/ui/read-failure-notice";
+import { chooseWorkspace } from "@/lib/workspaces/page-workspace";
 
 /**
  * THE REMINDER PANEL — what the daily check told you, and when.
@@ -58,16 +59,11 @@ export function WorkNotificationInboxPanel({ inbox, sweepFreshness, advanceDays 
     setBusy(key);
     setFailure(null);
     try {
-      const response = await fetch("/api/workspaces/active", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ workspaceId: opportunity.workspaceId }),
-      });
-      if (!response.ok) throw new Error("The opportunity's workspace could not be opened. Reload and try again.");
+      await chooseWorkspace(opportunity.workspaceId);
       router.push(`/grants?focusOpportunityId=${encodeURIComponent(opportunity.id)}#funding-opportunity-${encodeURIComponent(opportunity.id)}`);
       router.refresh();
-    } catch (error) {
-      setFailure(error instanceof Error ? error.message : "The opportunity could not be opened.");
+    } catch {
+      setFailure("The opportunity's workspace could not be opened. Reload and try again.");
     } finally {
       setBusy(null);
     }

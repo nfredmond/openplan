@@ -70,6 +70,7 @@ type WorkspaceContextResult = {
   error: { message: string; code?: string | null } | null;
   allowed: boolean;
   missing?: "project" | "scenario_set";
+  refusal?: string | null;
 };
 
 async function resolveWorkspaceContext(
@@ -170,10 +171,10 @@ async function resolveWorkspaceContext(
     };
   }
 
-  const { membership } = await loadCurrentWorkspaceMembership(supabase, userId);
+  const { membership, refusal } = await loadCurrentWorkspaceMembership(supabase, userId);
 
   if (!membership) {
-    return { workspaceId: null, projectId: null, scenarioSetId: null, error: null, allowed: false };
+    return { workspaceId: null, projectId: null, scenarioSetId: null, error: null, allowed: false, refusal };
   }
 
   return {
@@ -372,7 +373,7 @@ export async function POST(request: NextRequest) {
     }
 
     if (!workspaceContext.allowed) {
-      return NextResponse.json({ error: "Workspace access denied" }, { status: 403 });
+      return NextResponse.json({ error: workspaceContext.refusal ?? "Workspace access denied" }, { status: 403 });
     }
 
     const validatedLinks = await validateModelLinks(supabase, workspaceContext.workspaceId, parsed.data.links ?? []);

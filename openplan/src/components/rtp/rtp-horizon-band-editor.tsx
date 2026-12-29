@@ -40,7 +40,9 @@ import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 import { CalendarRange, Loader2, PencilLine, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
+import { useInlineFormFocus } from "@/components/projects/use-inline-form-focus";
 import { changedFields } from "@/lib/api/changed-fields";
+import { describeRequestFailure } from "@/lib/http/request-failure";
 import { GuidedFlow, GuidedFlowRow, useGuidedFlow } from "@/components/ui/guided-flow";
 import { Input } from "@/components/ui/input";
 import type { RtpHorizonBandInput } from "@/lib/rtp/fiscal-constraint";
@@ -263,6 +265,8 @@ function HorizonBandForm({
   serverError,
   onSubmit,
   onCancel,
+  formRef,
+  onKeyDown,
 }: {
   idPrefix: string;
   heading: string;
@@ -279,11 +283,13 @@ function HorizonBandForm({
   serverError: string | null;
   onSubmit: (values: BandValues) => void;
   onCancel: () => void;
-}) {
+} & Pick<ReturnType<typeof useInlineFormFocus<HTMLButtonElement>>, "formRef" | "onKeyDown">) {
   const [opened] = useState(initialDraft);
   const [draft, setDraft] = useState(opened);
-  useLeaveWarning(Object.keys(changedFields(opened, draft)).length > 0);
   const [localError, setLocalError] = useState<string | null>(null);
+  // Escape closes the form only while nothing typed would be lost.
+  const isTyped = Object.keys(changedFields(opened, draft)).length > 0;
+  useLeaveWarning(isTyped);
 
   const startYear = parseOptionalYear(draft.startYear);
   const endYear = parseOptionalYear(draft.endYear);
@@ -336,7 +342,7 @@ function HorizonBandForm({
   const selectedBasis = COST_BASIS_OPTIONS.find((option) => option.value === draft.costEstimateBasis);
 
   return (
-    <form onSubmit={handleSubmit} className="rounded-[0.5rem] border border-border/60 bg-muted/20 p-4"><fieldset disabled={isSaving} className="min-w-0 space-y-3">
+    <form ref={formRef} onKeyDown={isTyped ? undefined : onKeyDown} onSubmit={handleSubmit} className="rounded-[0.5rem] border border-border/60 bg-muted/20 p-4"><fieldset disabled={isSaving} className="min-w-0 space-y-3">
       <p className="text-xs font-semibold text-muted-foreground">{heading}</p>
 
       {shownError ? (
@@ -465,6 +471,10 @@ export function RtpHorizonBandEditor({ rtpCycleId, bands, canWrite }: RtpHorizon
   const { confirm, confirmDialog } = useConfirmDialog();
   // The period as its form opened on it. A save names only what differs.
   const [editingBand, setEditingBand] = useState<RtpHorizonBandInput | null>(null);
+  // The period opened last. Its Edit button takes the keyboard back when the form closes.
+  const [openedBandId, setOpenedBandId] = useState<string | null>(null);
+  /** The write that just went through: a saved period's id, or "added" or "removed". */
+  const [done, setDone] = useState<string | null>(null);
   const [pendingBandId, setPendingBandId] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   // Scoped to the band it belongs to: a refused delete has to appear beside the
@@ -476,6 +486,15 @@ export function RtpHorizonBandEditor({ rtpCycleId, bands, canWrite }: RtpHorizon
   // is gone, the other's never became visible — so it belongs at the top of the
   // section.
   const [notice, setNotice] = useState<string | null>(null);
+  const headingId = `rtp-periods-${rtpCycleId}`;
+
+  function closeEditForm() {
+    setEditingBand(null);
+    setError(null);
+  }
+  const focus = useInlineFormFocus<HTMLButtonElement>(editingBand?.id ?? false, () => {
+    if (!isSaving) closeEditForm();
+  });
 
   // Sorted here rather than trusted from the caller so the order a planner sees
   // is chronological and deterministic. Periods read as a timeline; a band added
@@ -543,6 +562,7 @@ export function RtpHorizonBandEditor({ rtpCycleId, bands, canWrite }: RtpHorizon
     const bandId = opened.id;
     setError(null);
     setNotice(null);
+    setDone(null);
     const { label, startYear, endYear, escalationTargetYear, costEstimateBasis } = opened;
     const changes = changedFields<BandValues>({ label, startYear, endYear, escalationTargetYear, costEstimateBasis }, values);
     if (Object.keys(changes).length === 0) {
@@ -556,12 +576,10 @@ export function RtpHorizonBandEditor({ rtpCycleId, bands, canWrite }: RtpHorizon
       await writeBand(changes, bandId);
 
       setEditingBand(null);
+      setDone(bandId);
       router.refresh();
     } catch (caught) {
-      setError({
-        bandId,
-        message: caught instanceof Error ? caught.message : "Failed to save this planning period",
-      });
+      setError({ bandId, message: describeRequestFailure(caught, "save this planning period") });
     } finally {
       setIsSaving(false);
       setPendingBandId(null);
@@ -586,6 +604,7 @@ export function RtpHorizonBandEditor({ rtpCycleId, bands, canWrite }: RtpHorizon
     const bandId = band.id;
     setError(null);
     setNotice(null);
+    setDone(null);
     setIsSaving(true);
     setPendingBandId(bandId);
 
@@ -616,12 +635,12 @@ export function RtpHorizonBandEditor({ rtpCycleId, bands, canWrite }: RtpHorizon
           typeof payload.projectLinksUnassigned === "number" ? payload.projectLinksUnassigned : null
         )
       );
+      setDone("removed");
+      // The row and its buttons are about to go, so the keyboard stays in the list.
+      document.getElementById(headingId)?.focus();
       router.refresh();
     } catch (caught) {
-      setError({
-        bandId,
-        message: caught instanceof Error ? caught.message : "Failed to remove this planning period",
-      });
+      setError({ bandId, message: describeRequestFailure(caught, "remove this planning period") });
     } finally {
       setIsSaving(false);
       setPendingBandId(null);
@@ -809,6 +828,7 @@ export function RtpHorizonBandEditor({ rtpCycleId, bands, canWrite }: RtpHorizon
     onSubmit: async (draft) => {
       setError(null);
       setNotice(null);
+      setDone(null);
       const startYear = parseOptionalYear(draft.startYear);
       const endYear = parseOptionalYear(draft.endYear);
       // Belt and braces: the steps' own checks have already refused a missing
@@ -828,6 +848,7 @@ export function RtpHorizonBandEditor({ rtpCycleId, bands, canWrite }: RtpHorizon
         null
       );
       setNotice(null);
+      setDone("added");
       router.refresh();
     },
   });
@@ -836,7 +857,7 @@ export function RtpHorizonBandEditor({ rtpCycleId, bands, canWrite }: RtpHorizon
     <section className="space-y-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h3 className="min-w-0 break-words [overflow-wrap:anywhere] text-sm font-semibold text-foreground">Planning periods</h3>
+          <h3 id={headingId} tabIndex={-1} className="min-w-0 break-words [overflow-wrap:anywhere] text-sm font-semibold text-foreground">Planning periods</h3>
           <p className="text-xs text-muted-foreground">
             The spans of years this plan programs money across. Every revenue line, cost line and programmed project
             belongs to one of them.
@@ -884,6 +905,12 @@ export function RtpHorizonBandEditor({ rtpCycleId, bands, canWrite }: RtpHorizon
         </p>
       ) : null}
 
+      {done === "added" || (done === "removed" && !notice) ? (
+        <p role="status" className="text-xs text-muted-foreground">
+          {done === "added" ? "Period added." : "Period removed."}
+        </p>
+      ) : null}
+
       {/* A failure with no row to attach to — a create, or a refusal after the
           edited row stopped being rendered — still has to be visible. */}
       {errorFor(null) ? (
@@ -915,10 +942,9 @@ export function RtpHorizonBandEditor({ rtpCycleId, bands, canWrite }: RtpHorizon
                     isBlocked={isSaving && !isPending}
                     serverError={rowError}
                     onSubmit={(values) => void submitBand(values, editingBand)}
-                    onCancel={() => {
-                      setEditingBand(null);
-                      setError(null);
-                    }}
+                    onCancel={closeEditForm}
+                    formRef={focus.formRef}
+                    onKeyDown={focus.onKeyDown}
                   />
                 </li>
               );
@@ -949,14 +975,18 @@ export function RtpHorizonBandEditor({ rtpCycleId, bands, canWrite }: RtpHorizon
                   </div>
 
                   {canWrite ? (
-                    <div className="flex shrink-0 items-center gap-2">
+                    <div className="flex shrink-0 flex-wrap items-center gap-2">
+                      {done === band.id ? <p role="status" className="text-xs text-muted-foreground">Saved.</p> : null}
                       <Button
+                        ref={openedBandId === band.id ? focus.triggerRef : undefined}
                         type="button"
                         variant="outline"
                         size="sm"
                         disabled={isSaving}
                         onClick={() => {
                           setEditingBand(band);
+                          setOpenedBandId(band.id);
+                          setDone(null);
                           setError(null);
                         }}
                       >

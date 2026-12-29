@@ -95,20 +95,18 @@ describe("deliberate recorded deadline edits", () => {
 
 const ZONES = ["Pacific/Honolulu", "America/Los_Angeles", "America/New_York", "UTC", "Pacific/Guam", "Asia/Tokyo"];
 
-/** The local hour that is midnight UTC on January 5, 2027, the instant a listing's January 5 is stored as. */
-const MIDNIGHT_UTC_LOCAL: Record<string, string> = {
-  "Pacific/Honolulu": "2027-01-04T14:00",
-  "America/Los_Angeles": "2027-01-04T16:00",
-  "America/New_York": "2027-01-04T19:00",
-  UTC: "2027-01-05T00:00",
-  "Pacific/Guam": "2027-01-05T10:00",
-  "Asia/Tokyo": "2027-01-05T09:00",
+/** The local hour that is midnight UTC on January 5, 2027, the instant a listing's January 5 is stored as, and how it prints. */
+const MIDNIGHT_UTC_LOCAL: Record<string, [string, string]> = {
+  "Pacific/Honolulu": ["2027-01-04T14:00", "Jan 4, 2027, 2:00 PM HST"],
+  "America/Los_Angeles": ["2027-01-04T16:00", "Jan 4, 2027, 4:00 PM PST"],
+  "America/New_York": ["2027-01-04T19:00", "Jan 4, 2027, 7:00 PM EST"],
+  UTC: ["2027-01-05T00:00", "Jan 5, 2027, 12:00 AM UTC"],
+  "Pacific/Guam": ["2027-01-05T10:00", "Jan 5, 2027, 10:00 AM GMT+10"],
+  "Asia/Tokyo": ["2027-01-05T09:00", "Jan 5, 2027, 9:00 AM GMT+9"],
 };
 
 describe.each(ZONES)("a date typed by a person and a day read from a listing, in %s", (zone) => {
-  const local = MIDNIGHT_UTC_LOCAL[zone];
-  const day = Number(local.slice(8, 10));
-  const typedText = `January ${day}, 2027 at ${local.slice(11)} (${zone})`;
+  const [local, typedText] = MIDNIGHT_UTC_LOCAL[zone];
   const listing = toFundingOpportunityDraft({
     id: "1", number: "FTA-2027-001", title: "Bus grants", agencyCode: null, agencyName: null, status: "posted",
     openDate: "2027-01-05", closeDate: "2027-02-10", cfdaList: [], detailUrl: "https://www.grants.gov/1",
@@ -133,7 +131,7 @@ describe.each(ZONES)("a date typed by a person and a day read from a listing, in
 
   it("keeps a typed 23:59 closing and decision as the times they are", () => {
     const instant = instantFromWallClock("2027-01-04T23:59", zone)!;
-    expect(formatDeadline(instant, "closes", zone)).toBe(`January 4, 2027 at 23:59 (${zone})`);
+    expect(formatDeadline(instant, "closes", zone)).toBe(`Jan 4, 2027, 11:59 PM ${typedText.split(" ").at(-1)}`);
     expect(grantDeadlineDraft({ opensAt: null, closesAt: instant, decisionDueAt: instant }, zone))
       .toMatchObject({ closesAt: "2027-01-04T23:59", decisionDueAt: "2027-01-04T23:59" });
   });

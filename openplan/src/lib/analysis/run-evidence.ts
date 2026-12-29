@@ -11,7 +11,7 @@ import { resolveCensusScoreInputCoverage } from "./census-score-inputs";
 import { scoreValueForPresentation } from "./score-presentation";
 import type { CensusMeasuredUniverses } from "@/lib/data-sources/census";
 import { proxyFlagIsKnown } from "@/lib/data-sources/equity";
-import { crashEvidenceState, JOBS_NOT_ESTIMATED_NOTE, jobsEvidenceState, transitEvidenceState } from "./estimated-source";
+import { crashEvidenceState, JOBS_NOT_ESTIMATED_NOTE, jobsEvidenceState, sourceName, transitEvidenceState } from "./estimated-source";
 
 type Metrics = Record<string, unknown>;
 
@@ -220,9 +220,10 @@ export function crashFiguresMissingReason(metrics: Metrics): string | null {
   const crashes = asRecord(asRecord(metrics.sourceSnapshots)?.crashes);
   const text = (key: string) => (typeof crashes?.[key] === "string" ? (crashes[key] as string).trim() : "");
   if (text("note")) return text("note");
-  if (text("state") === "out-of-coverage") return "No crash source covers this study area.";
-  if (text("state") === "source-unavailable") {
-    return `${text("label") || "The crash source"} could not be reached. This is an outage, not a finding that this area has no crash data. The same run may succeed later.`;
+  const reason = text("state") || text("source");
+  if (reason === "out-of-coverage") return "No crash source covers this study area.";
+  if (reason === "source-unavailable" && sourceName(text("label"))) {
+    return `${text("label")} could not be reached. This is an outage, not a finding that this area has no crash data. The same run may succeed later.`;
   }
   return "No crash source answered for this run. Crash figures were not measured or estimated.";
 }

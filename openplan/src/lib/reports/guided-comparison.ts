@@ -80,7 +80,7 @@ export const GUIDED_REPORT_CAVEATS = [
   "The build applies the recorded synthetic change in internal auto trips. It does not represent a physical road change or establish a project benefit.",
 ];
 
-/** Include the explicit snapshot without inventing Analysis Studio attachments. */
+/** Include the explicit snapshot without inventing Corridor Analysis attachments. */
 export function includeGuidedScenarioBasis(links: ReportScenarioSetLink[], selection: GuidedComparisonSelectionV1 | null): ReportScenarioSetLink[] {
   if (!selection) return links;
   const p = selection.payload;
@@ -96,7 +96,7 @@ export function includeGuidedScenarioBasis(links: ReportScenarioSetLink[], selec
     baselineEntryId: baseline?.id ?? null, baselineLabel: baseline?.label ?? null,
     baselineRunId: null, baselineRunTitle: null, baselineRunCreatedAt: null, matchedRunIds: [], matchedEntries: [],
     comparisonSummary: { totalAlternatives: 0, readyAlternatives: 0, blockedAlternatives: 0, baselineEntryPresent: Boolean(baseline), baselineRunPresent: false,
-      label: "Explicit guided snapshot; separate worker outputs, no Analysis Studio attachment" },
+      label: "Explicit guided snapshot; separate worker outputs, no Corridor Analysis attachment" },
     scenarioSetUpdatedAt: p.scenarioSet.updated_at, latestMatchedEntryUpdatedAt: null, latestMatchedRunCreatedAt: null,
     comparisonSnapshots: [selected] }];
 }

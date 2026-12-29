@@ -10,7 +10,7 @@ import { ReportReadFailureDisclosure, ReportUnreadableShell } from "@/components
 import { RtpReportDetail } from "@/components/reports/rtp-report-detail";
 import { summarizeEngagementItems } from "@/lib/engagement/summary";
 import { buildProjectFundingSnapshot } from "@/lib/projects/funding";
-import { currentRtpSavedLabel } from "@/lib/rtp/catalog";
+import { planReviewNow, currentRtpSavedLabel } from "@/lib/rtp/catalog";
 import { loadReportPacketFreshness, UNASSESSED_PACKET_FRESHNESS } from "@/lib/reports/packet-freshness-loader";
 import { readSavedPortfolioFunding } from "@/lib/reports/rtp-packet-plan";
 import { createClient } from "@/lib/supabase/server";
@@ -443,6 +443,8 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
     const packetEntry = !artifactsUnreadable && selected?.latestArtifact?.id === latestArtifact?.id ? selected : undefined;
     // Null wherever a read failed: "unknown", never a zero.
     const livePlan = packetEntry?.livePlan ?? null;
+    // The plan's own dates still answer when its campaigns could not be read.
+    const reviewNow = livePlan?.reviewNow ?? (rtpCycle ? planReviewNow(rtpCycle, { calendar, campaigns: null }) : null);
     const rtpComparisonDigest = describeComparisonSnapshotAggregate(
       parseStoredComparisonSnapshotAggregate(latestArtifact?.metadata_json ?? null), calendar
     );
@@ -503,6 +505,7 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
           presetStatusLabel: livePlan?.preset?.statusLabel ?? null,
           presetDetail: livePlan?.preset?.detail ?? null,
           fundingSnapshot: livePlan?.funding ?? null,
+          reviewNow,
           publicReview: livePlan?.publicReview ?? null,
           campaignCounts: livePlan?.campaignCounts ?? null,
           comments: livePlan?.comments ?? null,
@@ -942,9 +945,11 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
           ? "count changed"
           : timingChanges.length > 0
             ? "updated"
-            : "unchanged",
+            : projectRecordReadFailures.size > 0
+              ? "unassessed"
+              : "unchanged",
       // The second half names what this comparison did NOT cover, so a partial
-      // check is not read as a whole one.
+      // check is not read as a whole one, nor counted as unchanged.
       detail: [
         summarizeProjectRecordDrift(countChanges.length > 0 ? countChanges : timingChanges),
         describeUncoveredProjectRecords(projectRecordReadFailures),
@@ -1060,6 +1065,8 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
       evidenceSummaryDigest={evidenceSummaryDigest}
       fundingSummaryDigest={fundingSummaryDigest}
       engagementCampaign={engagementCampaign}
+      engagementCampaignId={engagementCampaignId}
+      campaignLinkUnreadable={sectionsUnreadable}
       engagementPublicHref={engagementPublicHref}
       currentReportPacketFreshness={currentReportPacketFreshness}
       generationReadiness={generationReadiness}

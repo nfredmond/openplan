@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useEffectEvent, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { Plus } from "lucide-react";
 
@@ -223,6 +223,46 @@ export function ProjectWorkspaceCreator() {
       }
     },
   });
+
+  const openFromLink = useEffectEvent(() => {
+    if (!flow.isOpen) flow.open();
+  });
+
+  useEffect(() => {
+    let clearing: number | undefined;
+    function openForHash() {
+      if (window.location.hash !== "#create-project") return;
+      openFromLink();
+      // Take the fragment off so a reload or Back does not open a blank form.
+      // Next watches replaceState only after its own mount effect, and it keeps
+      // its history entry when it is given no state.
+      clearing = window.setTimeout(() => {
+        if (window.location.hash === "#create-project") {
+          window.history.replaceState(null, "", window.location.pathname + window.location.search);
+        }
+      });
+    }
+    // A link on this page opens the form without changing the address.
+    function openForClick(event: MouseEvent) {
+      if (event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
+      if (link instanceof HTMLAnchorElement && link.hash === "#create-project" &&
+          link.origin === location.origin && link.pathname === location.pathname &&
+          !link.target && !link.hasAttribute("download")) {
+        event.preventDefault();
+        openFromLink();
+      }
+    }
+    openForHash();
+    window.addEventListener("hashchange", openForHash);
+    // Capture runs before a Next link's own handler, which then leaves it alone.
+    window.addEventListener("click", openForClick, true);
+    return () => {
+      window.clearTimeout(clearing);
+      window.removeEventListener("hashchange", openForHash);
+      window.removeEventListener("click", openForClick, true);
+    };
+  }, []);
 
   // Only the trigger and the flow. The projects page mounts this in its page
   // header, so "New project" opens the questions directly.

@@ -208,7 +208,7 @@ async function refuseHorizonBandOutsideCycle(options: {
   // and found nothing establishes "that band is not in this cycle". A failed
   // read reaching the same branch would tell a planner their band does not
   // exist while it sits in the picker they chose it from.
-  const bandFailure = classifyRouteReadFailure("horizon band", bandResult, {
+  const bandFailure = classifyRouteReadFailure("planning period", bandResult, {
     pendingError: "RTP financial schema is not available yet",
     pendingHint: "Apply migration 20260805000003_rtp_financial_element.sql, then try again.",
   });
@@ -236,10 +236,10 @@ async function refuseHorizonBandOutsideCycle(options: {
     });
     return NextResponse.json(
       {
-        error: "Horizon band not found in this RTP cycle",
+        error: "Planning period not found in this plan",
         details:
-          "A horizon band belongs to one plan cycle. Storing this project's cost against a band from " +
-          "another cycle would attribute the money to a period of a different plan, so nothing was saved.",
+          "A planning period belongs to one plan. Storing this project's cost against a period of another " +
+          "plan would put the money in the wrong plan, so nothing was saved.",
       },
       { status: 400 }
     );

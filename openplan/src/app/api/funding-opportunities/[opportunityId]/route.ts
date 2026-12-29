@@ -11,12 +11,13 @@ import {
 } from "@/lib/assistant/action-approval-server";
 import { loadFundingOpportunityAccess } from "@/lib/programs/api";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
+import { type EditFields, editRefusal, replacesSchema, saveOverSeenValues } from "@/lib/api/replaced-fields";
 import { isWriteFailure, noRowsMatchedResponse, writeMatchedNoRows } from "@/lib/http/write-outcome";
 import {
   FUNDING_OPPORTUNITY_DECISION_OPTIONS,
   FUNDING_OPPORTUNITY_STATUS_OPTIONS,
 } from "@/lib/programs/catalog";
-import { CLOSES_BEFORE_OPENS_MESSAGE, closingChangeBreaksOrder, enteredOpening, fundingOpening } from "@/lib/grants/deadline-edit";
+import { CLOSES_BEFORE_OPENS_MESSAGE, closingChangeBreaksOrder, enteredOpening, formatDeadline, fundingOpening } from "@/lib/grants/deadline-edit";
 import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import {
   checkOpportunityProjectLinkChange,
@@ -63,8 +64,10 @@ const patchFundingOpportunitySchema = z
     questionsDueAt: z.union([z.string().datetime(), z.null()]).optional(),
     // Null unlinks. See opportunity-project-link.ts for when a change is refused.
     projectId: z.union([z.string().uuid(), z.null()]).optional(),
+    /** The dates the form opened with. A sent date that holds something else now refuses the save. */
+    replaces: replacesSchema,
   })
-  .refine((value) => Object.values(value).some((item) => item !== undefined), {
+  .refine(({ replaces: _replaces, ...fields }) => Object.values(fields).some((item) => item !== undefined), {
     message: "At least one field must be updated",
   });
 
@@ -85,6 +88,9 @@ class FundingOpportunityUpdateMatchedNoRows extends Error {
     this.name = "FundingOpportunityUpdateMatchedNoRows";
   }
 }
+
+/** A date somebody else changed after the form opened. Thrown for the same reason, with what to tell the planner. */
+class FundingOpportunityDatesChanged extends Error {}
 
 export async function PATCH(request: NextRequest, context: RouteContext) {
   const audit = createApiAuditLogger("funding-opportunities.patch", request);
@@ -154,12 +160,46 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       return NextResponse.json({ error: "Workspace access denied" }, { status: 403 });
     }
 
+    const { replaces } = parsed.data;
     const windowChange = parsed.data.opensAt !== undefined || parsed.data.closesAt !== undefined;
-    if (windowChange) {
-      const recordedDates = { opensAt: fundingOpening(access.opportunity), closesAt: access.opportunity.closes_at };
+    let dateFields: EditFields = {};
+    if (windowChange || parsed.data.decisionDueAt !== undefined) {
       const { timeZone } = await loadWorkspaceCalendar(supabase, access.opportunity.workspace_id);
+      const opportunity = access.opportunity;
+      const windowFields = {
+        opensAt: {
+          column: "opens_at",
+          label: "application opening date",
+          kind: "instant",
+          show: (saved) => formatDeadline(fundingOpening({ ...opportunity, opens_at: saved as string | null }), "opens", timeZone),
+        },
+        closesAt: {
+          column: "closes_at",
+          label: "application closing deadline",
+          kind: "instant",
+          show: (saved) => formatDeadline(saved as string | null, "closes", timeZone),
+        },
+      } satisfies EditFields;
+      dateFields = {
+        ...windowFields,
+        decisionDueAt: {
+          column: "decision_due_at",
+          label: "grant decision deadline",
+          kind: "instant",
+          show: (saved) => formatDeadline(saved as string | null, "decision", timeZone),
+        },
+      };
+      const recordedDates = { opensAt: fundingOpening(opportunity), closesAt: opportunity.closes_at };
       if (closingChangeBreaksOrder(recordedDates, parsed.data, timeZone)) {
-        return NextResponse.json({ error: CLOSES_BEFORE_OPENS_MESSAGE }, { status: 400 });
+        // The date left alone may be the one that moved, so it is checked here too.
+        const { opensAt, closesAt } = parsed.data;
+        const moved = replaces && editRefusal({
+          fields: windowFields,
+          edit: { opensAt: opensAt ?? replaces.opensAt, closesAt: closesAt ?? replaces.closesAt },
+          replaces,
+          stored: opportunity,
+        });
+        return NextResponse.json({ error: moved ? `${CLOSES_BEFORE_OPENS_MESSAGE} ${moved}` : CLOSES_BEFORE_OPENS_MESSAGE }, { status: moved ? 409 : 400 });
       }
     }
 
@@ -294,9 +334,23 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     const runUpdate = async () => {
       // Compare and set: the checks above read the link or the dates they
       // allow a change to, so that change only lands if they are unchanged.
-      let query = supabase.from("funding_opportunities").update(updates).eq("id", access.opportunity!.id);
-      for (const [column, value] of checkedValues) query = query.filter(column, value === null ? "is" : "eq", value);
-      const { data, error } = await query.select(FUNDING_OPPORTUNITY_PROJECTION).single();
+      const opportunity = access.opportunity!;
+      const saved = await saveOverSeenValues({
+        fields: dateFields,
+        edit: { ...parsed.data, opensAt: updates.opens_at },
+        replaces,
+        stored: opportunity,
+        write: (onlyAt) => {
+          let query = supabase.from("funding_opportunities").update(updates).eq("id", opportunity.id);
+          if (onlyAt) query = query.eq("updated_at", onlyAt);
+          for (const [column, value] of checkedValues) query = query.filter(column, value === null ? "is" : "eq", value);
+          return query.select(FUNDING_OPPORTUNITY_PROJECTION).single();
+        },
+        reread: () =>
+          supabase.from("funding_opportunities").select(FUNDING_OPPORTUNITY_PROJECTION).eq("id", opportunity.id).maybeSingle(),
+      });
+      if (saved.refused !== null) throw new FundingOpportunityDatesChanged(saved.refused);
+      const { data, error } = saved.result;
 
       if (isWriteFailure(error)) {
         throw new Error(error?.message ?? "funding_opportunity_update_failed");
@@ -326,6 +380,10 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
           )
         : await runUpdate();
     } catch (updateErr) {
+      if (updateErr instanceof FundingOpportunityDatesChanged) {
+        audit.warn("funding_opportunity_dates_conflict", { opportunityId: access.opportunity.id, updatedFields: Object.keys(updates) });
+        return NextResponse.json({ error: updateErr.message }, { status: 409 });
+      }
       if (updateErr instanceof FundingOpportunityUpdateMatchedNoRows && checkedValues.length > 0) {
         // The compare-and-set is the likelier reason here: someone changed the
         // link or a date after this request read it. Say so only if a re-read

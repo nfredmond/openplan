@@ -1,6 +1,6 @@
 # OpenPlan known issues
 
-What is open or accepted, one row each: 100 open and 181 accepted. **Open** means a change to OpenPlan
+What is open or accepted, one row each: 107 open and 184 accepted. **Open** means a change to OpenPlan
 would fix it. **Accepted** means it stays, for the reason in the last column.
 Closed rows, each row's dated history and its full earlier wording are in
 [KNOWN_ISSUES_CLOSED.md](KNOWN_ISSUES_CLOSED.md). Work is scheduled only in
@@ -78,6 +78,7 @@ Rows are grouped by the module a user meets them in.
 | KI-2026-11-02-053 | High | Open | On a public plan page, a link that points at another workspace's model run would show that run's title. Project reads are already limited to the plan's workspace. | Limit the run title read to the plan's own workspace. |
 | KL-2026-09-04-031 | Limit | Accepted | A regional plan has a fixed chapter shell, no register of policy dispositions, and no complete frozen adopted revision. | Stays: a large adoption redesign on the roadmap (M12). |
 | KI-2026-12-29-031 | Low | Open | A new board packet can print "Recorded match: 0 USD" when an award's match was left blank. The project page says the match is not recorded. | Read whether the match was entered. |
+| KI-2026-12-29-043 | Low | Open | A plan's inflation rate does not say who set it or where it came from. | Add columns for both. Needs a migration. |
 
 ## Land use plans
 
@@ -106,6 +107,7 @@ Rows are grouped by the module a user meets them in.
 | KI-2026-09-06-088 | Record | Accepted | Work program preparation passed its September exercise. A revision without a frozen source register keeps readable HTML only, and whole-cycle administration is not shown. | Stays as a recorded boundary, not a defect. |
 | KI-2026-12-29-014 | Low | Open | A sales tax measure period does not store which edition of the population, road mile or revenue figures it used. A figure that was removed later can be named wrongly. | Store the edition with the period. Needs a migration. |
 | KI-2026-12-29-028 | Low | Open | A saved measure period does not record which edition of population or road figures it used, so after a reload its row cannot say. | Save the edition with the period. Needs a migration. |
+| KI-2026-12-29-044 | Medium | Open | Program settings do not refuse a save when a colleague changed the same field since the form opened. The later save wins. | Send the values the form opened with, as the award and funding call forms do. |
 
 ## Grants
 
@@ -156,6 +158,7 @@ Rows are grouped by the module a user meets them in.
 | KL-2026-11-01-004 | Limit | Accepted | An application PDF cannot be used as a source in the award handoff. A stored export's hash shows the file is unchanged, not who wrote it. The appendices have not been exported on the hosted site in an identified-build journey. | Stays: the handoff refusal is deliberate, and the hosted export waits for a hosted exercise. |
 | KI-2026-12-29-029 | Medium | Open | For an award with recorded terms, the claims summary on the project Funding tab, regional plan totals, report funding figures and the dashboard still say reimbursement is not assessed. Grants and Invoicing give the totals by currency. | Use the same totals everywhere. |
 | KI-2026-12-29-030 | Low | Open | After a funder rescinds an award, a report due under it can be a project's next date in the projects list with no word that the award was rescinded. Other lists say so. | Mark it there too. |
+| KI-2026-12-29-045 | Medium | Open | After an obligation is withdrawn, no new obligation can be recorded on that award. The review step says so before the save. | Let the save command accept a new obligation after a withdrawn one. Needs a migration. |
 
 ## Invoices and reimbursements
 
@@ -180,6 +183,7 @@ Rows are grouped by the module a user meets them in.
 | KI-2026-12-29-027 | Low | Open | The not-to-exceed warning compares one new invoice and the sent ones with the limit. Several drafts that each fit but pass the limit together give no warning until some are sent. | Say when drafts and sent invoices together pass the limit. |
 | KI-2026-12-29-035 | Low | Open | Two tabs open on the same contract share one place for an unfinished entry, so only the entry typed in last is kept after a reload. | Keep one unfinished entry for each tab. |
 | KI-2026-12-29-036 | Medium | Open | A project's budget adds client invoices without checking their currency and shows the sum in dollars. Projects billed only in U.S. dollars are not affected. | Read each invoice's currency and leave out what cannot be added. |
+| KI-2026-12-29-046 | Low | Open | The drawdown worksheet notice prints dates as stored, such as 2026-12-01. | Use the shared date words. The worksheet's fixed example then needs new hashes. |
 
 ## Travel modeling, scenarios and model validation
 
@@ -208,6 +212,7 @@ Rows are grouped by the module a user meets them in.
 | KL-2026-09-04-007 | Medium | Accepted | Only the Models page checks published model files against their hashes. Reports and the assistant read database records. | Stays: sharing one loader has little practical value now. |
 | KL-2026-09-04-009 | Medium | Accepted | Nothing in the app loads the older distributed-work study into its custody record. | Stays: the native-run custody path replaced it. |
 | KL-2026-10-08-001 | Limit | Accepted | An ActivitySim run in a container can keep running after the program that started it is killed, unless the supervised mode is used. Full-population runs and other container tools are unverified. | Stays: the supervised mode exists, and the rest needs a Linux Docker exercise. |
+| KI-2026-12-29-041 | Low | Open | Model pages show times in UTC, not in the workspace's time zone. | Use the workspace zone as other pages do. |
 
 ## Corridor analysis
 
@@ -218,12 +223,12 @@ Rows are grouped by the module a user meets them in.
 | KI-2026-12-29-015 | Low | Open | An older run that did not save which Census counts were withheld cannot tell a withheld count from a real 0 or 100 percent. | Run the analysis again to clear it. |
 | KI-2026-12-29-021 | Low | Open | Model runs and representativeness results saved before December 29, 2026 do not state which census tracts they left out. Two such runs can still be compared even if their areas differed. | Run them again to clear it. |
 | KL-2026-12-29-002 | Limit | Accepted | If one county's Census figures cannot be read, a corridor run shows no Census figures at all, even when that county touches only a corner of the area. | Stays: part of an area would read as the whole. Running again asks only for the county that failed. |
+| KI-2026-12-29-040 | Medium | Open | "Reportable crash density" leaves out fatal crashes, so an area with only fatal crashes shows 0. | Count fatal crashes too. This changes stored figures and scores, so it needs a new method version and a note on older runs. |
 
 ## Safety
 
 | ID | Severity | Status | What a user meets | What would fix it, or why it stays |
 | --- | --- | --- | --- | --- |
-| KI-2026-11-14-050 | High | Open | A place with fatal-only data and more than about 40 crash locations still ranks half-mile squares, not named roads. A later crash pull still ranks against the first pull's roads. A report generated before Safety is opened looks up fewer roads. | Look up roads for every crash location, extend them when a pull widens, and make the report use the same lookup. That work was built and held back for a redesign. |
 | KI-2026-11-01-021 | High | Accepted | A drawn or metro study area gets national fatal-only crash data, and says so, until the planner picks a county or city. | Stays: guessing the state could pick the wrong source. |
 | KI-2026-11-02-001 | High | Accepted | Outside the five places with state injury data, Safety reads fatal crashes only, so it cannot give a killed-or-seriously-injured figure there. It is labeled fatal-only. | Stays: each further state needs its data license read first. |
 | KI-2026-11-02-021 | High | Accepted | Crash pulls made before November 2 count every crash in the place's bounding rectangle. New pulls count inside the boundary and label capped pulls as a lower bound. | Stays: an old pull changes only when a planner retrieves again. |
@@ -243,6 +248,9 @@ Rows are grouped by the module a user meets them in.
 | KI-2026-11-14-212 | Low | Accepted | Coverage wording and the countermeasure card layout are fixed in code and not yet seen in a browser. | Stays until a browser look. |
 | KI-2026-11-14-213 | Low | Accepted | Network markers for some places draw as faint rings on the map. | Stays: small visual polish for the next Safety browser look. |
 | KL-2026-12-29-003 | Limit | Accepted | The before-and-after panel gives both crash counts but no difference when the source states no publication cutoff and the after period ended less than six months before the crashes were retrieved. | Stays: late reports would read as a drop. The six months is OpenPlan's own rule. Retrieve again later. |
+| KI-2026-12-29-038 | Low | Open | Where many neighboring places fail or hold over 4,000 roads each, the healthy places around them can take many Safety views to finish. The page counts the crashes that wait. | Look roads up in the background instead of during a page view. |
+| KI-2026-12-29-039 | Low | Open | A saved safety stream shows a newer road edition or crash count only after the planner counts again. A changed plan shows at once. | Compare the stored count with the current data when the Evidence tab opens. |
+| KL-2026-12-29-011 | Limit | Accepted | A safety stream saved before December 29, 2026 is listed as one to check, because it does not say which plan and roads were counted. A plan that treated a half-mile square touching 180 degrees shows it as unresolved until the countermeasures are saved again. | Stays: old records are not rewritten. |
 
 ## Engagement
 
@@ -261,7 +269,6 @@ Rows are grouped by the module a user meets them in.
 | KI-2026-11-14-360 | Low | Accepted | The public response page gives no total of answered comments. A reader counts them under each response. | Stays: a total needs a new phrase in every portal language for little gain. |
 | KI-2026-11-15-012 | Low | Accepted | Nineteen refreshed portal sentences in other languages have not been read by a fluent reader. | Stays: needs fluent readers. |
 | KI-2026-11-15-040 | Low | Accepted | The test that sweeps review files for raw codes would miss a few shapes the export does not print today, such as an id without hyphens. | Stays: low value until an export prints such a shape. |
-| KI-2026-12-29-016 | Medium | Open | On a campaign page, the count of crashes near public comments fails in a workspace that holds a whole county's crashes, about 90,000 or more. The page says part of the data is unavailable. | Make the search faster in the database. Needs a migration. |
 | KI-2026-12-29-022 | Low | Open | On a survey budget question, a problem found after sending is explained in English in every language the survey offers. | Send a code and translate the message on the page. |
 | KI-2026-12-29-023 | Low | Open | Engagement review files print the filters used as raw codes and show a file checksum. | Print the filters in words and drop the checksum from the page. |
 | KL-2026-09-07-002 | Limit | Accepted | Engagement has not been evaluated with a screen reader, by touch, or by speakers of other languages. Dense report-map labels can overlap, and with browser storage switched off a draft comment or photo is not restored after a reload. | Stays: evaluation with people, not a code defect. |
@@ -269,6 +276,7 @@ Rows are grouped by the module a user meets them in.
 | KL-2026-09-14-001 | Limit | Accepted | Location data is removed from resident photos, and staff have no switch to keep it. | Stays: a switch adds little. |
 | KL-2026-12-29-004 | Limit | Accepted | Editing a published survey question, even its order, starts a new version. A resident part way through is told the survey changed, keeps their answers and must review them. After an option is renamed, earlier answers are reported apart. | Stays: old answers are never counted under new wording. |
 | KI-2026-12-29-037 | Low | Open | The survey builder checks the size of each question's answer, not the whole survey. Several very long required questions, such as two required rankings of 300 options each, can together be too long to send. | Check the whole survey's size before it is published. |
+| KL-2026-12-29-012 | Limit | Accepted | Comparing comments with crashes at 1,000 m takes about 4 seconds in a city with 500,000 crashes. The page offers up to 500 m; a larger distance can only be typed in the address. | Stays: the choices offered are fast. |
 
 ## Data hub and Documents
 
@@ -330,6 +338,8 @@ Rows are grouped by the module a user meets them in.
 | KI-2026-10-12-013 | High | Accepted | Sign-up has no bot check, so a flood of sign-ups could use up the hosted mail allowance. Update emails are capped. | Stays until the operator adds a CAPTCHA key and turns the hosted setting on. |
 | KI-2026-12-29-019 | Low | Open | Changing a member's role, and deleting a draft request, check the person's access just before the write, not in the same step. | Do both in one database command. Needs a migration. |
 | KI-2026-12-29-024 | Low | Open | If a second person signs in from another tab of the same browser, a page that was already open saves as that person until it is reloaded. Contract saves are checked and refused. | Compare the signed-in person before each other save. |
+| KI-2026-12-29-042 | Low | Open | Switching workspace can ask about unsaved work although nothing would be lost, when a form that stays open after a save does not say that it was saved. About 50 forms do say so; contract management, most work program forms and workspace settings do not. | Have each remaining form say when its saved values match what is on screen. |
+| KL-2026-12-29-013 | Limit | Accepted | A browser holds one workspace choice. Choosing to stay in one tab moves your other tabs back to that workspace too. Flight lines that were generated but not saved do not raise the question. | Stays: a separate choice for each tab would break links and refreshes, and one press makes the lines again. |
 
 ## Whole product
 

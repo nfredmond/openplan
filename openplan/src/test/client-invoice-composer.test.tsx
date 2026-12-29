@@ -10,7 +10,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 import { ClientInvoiceComposer } from "@/components/invoicing/client-invoice-composer";
-import { hasUnsavedForms } from "@/lib/ui/use-leave-warning";
+import { mayHaveUnsavedWork } from "@/lib/ui/unsaved-work";
 
 const WORKSPACE_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const CLIENT_ID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
@@ -126,9 +126,9 @@ describe("ClientInvoiceComposer", () => {
   it("will not send a due date before the invoice date, and keeps what was typed", async () => {
     const fetchMock = stubFetch();
     render(<ClientInvoiceComposer {...baseProps} />);
-    expect(hasUnsavedForms()).toBe(false);
+    expect(mayHaveUnsavedWork()).toBe(false);
     fireEvent.change(screen.getByLabelText(/Description \(line 1\)/), { target: { value: "Planning services" } });
-    expect(hasUnsavedForms()).toBe(true);
+    expect(mayHaveUnsavedWork()).toBe(true);
     fillRequiredHeader();
     fireEvent.change(screen.getByLabelText("Quantity"), { target: { value: "1" } });
     fireEvent.change(screen.getByLabelText("Unit rate"), { target: { value: "100" } });
@@ -147,7 +147,7 @@ describe("ClientInvoiceComposer", () => {
     fireEvent.submit(form);
     await waitFor(() => expect(screen.getByText("Client invoice saved as draft.")).toBeInTheDocument());
     // The client and terms stay for the next invoice, with nothing left to lose.
-    await waitFor(() => expect(hasUnsavedForms()).toBe(false));
+    await waitFor(() => expect(mayHaveUnsavedWork()).toBe(false));
     const [, init] = fetchMock.mock.calls[0] as unknown as [string, { body: string }];
     expect(JSON.parse(init.body)).toMatchObject({ invoiceDate: "2026-12-10", dueDate: "2026-12-10" });
   });

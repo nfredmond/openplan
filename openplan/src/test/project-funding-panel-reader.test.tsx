@@ -113,7 +113,7 @@ describe("the project Funding tab for a reader", () => {
 
   it("lets each posture badge wrap inside its own column", () => {
     renderPanel(false);
-    const badges = screen.getAllByText("Reimbursement posture unknown");
+    const badges = screen.getAllByText("Nothing to claim yet");
     // The claims card and the review row.
     expect(badges).toHaveLength(2);
     for (const badge of badges) {
@@ -168,7 +168,7 @@ describe("the project Funding tab for a reader", () => {
     const fundingStackSummary = buildProjectFundingStackSummary({ funding_need_amount: 300000 }, awards, [], []);
     const { unmount } = renderPanel(true, { fundingAwards: awards, fundingStackSummary });
     expect(screen.getByText("Funding need", { selector: ".module-summary-label" }).nextElementSibling).toHaveTextContent("$300,000.00");
-    expect(screen.getByText("Pipeline comparison unassessed")).toBeInTheDocument();
+    expect(screen.getByText("Expected funding not compared")).toBeInTheDocument();
     expect(screen.queryByText("Funding target not set yet")).toBeNull();
     unmount();
     renderPanel(true, { fundingAwards: awards, fundingStackSummary, projectFundingProfile: null });

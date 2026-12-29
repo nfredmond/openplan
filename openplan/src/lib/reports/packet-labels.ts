@@ -58,7 +58,7 @@ export function getReportPacketWorkStatus(
         label: "Refresh packet",
         tone: "warning",
         detail:
-          "The latest packet artifact is behind the current source state, so refresh it before release review continues.",
+          "Sources changed. Update the packet before reviewing it for release.",
       };
     case PACKET_FRESHNESS_LABELS.CURRENT:
       return {
@@ -66,7 +66,7 @@ export function getReportPacketWorkStatus(
         label: "Release review ready",
         tone: "success",
         detail:
-          "The latest packet artifact is aligned with the current source state and ready for release review.",
+          "The packet matches its sources and is ready for review.",
       };
     default:
       return { key: "review-evidence", label: "Review source evidence", tone: "warning",

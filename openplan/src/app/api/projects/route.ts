@@ -160,11 +160,11 @@ export async function POST(request: NextRequest) {
       }
       workspaceId = parsed.data.workspaceId;
     } else {
-      const { membership } = await loadCurrentWorkspaceMembership(supabase, user.id);
+      const { membership, refusal } = await loadCurrentWorkspaceMembership(supabase, user.id);
       if (!membership) {
         audit.warn("project_create_no_workspace", { userId: user.id });
         return NextResponse.json(
-          { error: "No workspace is attached to this account yet." },
+          { error: refusal ?? "No workspace is attached to this account yet." },
           { status: 409 }
         );
       }

@@ -130,7 +130,7 @@ export function prepareBoundarySeedRing(
     });
     ring = rings[bestIndex];
     notes.push(
-      `This boundary has ${rings.length} separate parts; the largest part was loaded because the area supports a single outer ring.`
+      `This boundary has ${rings.length} separate parts; the largest part was loaded because a mission area is one shape.`
     );
   }
 
@@ -140,7 +140,7 @@ export function prepareBoundarySeedRing(
   const simplified = simplifyRingToCap(ring, AOI_SEED_MAX_RING_VERTICES);
   if (simplified.length < ring.length) {
     notes.push(
-      `The boundary was simplified from ${ring.length.toLocaleString("en-US")} to ${simplified.length.toLocaleString("en-US")} vertices so it stays editable.`
+      `The boundary was simplified from ${ring.length.toLocaleString("en-US")} to ${simplified.length.toLocaleString("en-US")} points so it stays editable.`
     );
   }
 
@@ -243,7 +243,7 @@ export function bufferCorridorLineToRing(
   const simplified = simplifyRingToCap(ring, AOI_SEED_MAX_RING_VERTICES);
   if (simplified.length < ring.length) {
     notes.push(
-      `The widened corridor outline was simplified from ${ring.length.toLocaleString("en-US")} to ${simplified.length.toLocaleString("en-US")} vertices so it stays editable.`
+      `The widened corridor outline was simplified from ${ring.length.toLocaleString("en-US")} to ${simplified.length.toLocaleString("en-US")} points so it stays editable.`
     );
   }
 

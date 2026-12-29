@@ -1,27 +1,26 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
+import { countAsSaved, formBeingTyped } from "@/lib/ui/unsaved-work";
 
-// Each mounted dirty form owns one registration, even when several share a page.
-let unsavedForms = 0;
-
-export function hasUnsavedForms() {
-  return unsavedForms > 0;
-}
-
-/** Has the browser ask before a reload, a closed tab or a typed address drops unsaved work. */
+/**
+ * Has the browser ask before a reload, a closed tab or a typed address drops
+ * unsaved work, and OpenPlan ask before a workspace switch does.
+ */
 export function useLeaveWarning(unsaved: boolean) {
+  const form = useRef<Element | null>(null);
   useEffect(() => {
-    if (!unsaved) return;
+    if (!unsaved) {
+      if (form.current) countAsSaved(form.current);
+      form.current = null;
+      return;
+    }
+    form.current = formBeingTyped();
     const warn = (event: BeforeUnloadEvent) => {
       event.preventDefault();
       event.returnValue = "";
     };
-    unsavedForms++;
     window.addEventListener("beforeunload", warn);
-    return () => {
-      unsavedForms--;
-      window.removeEventListener("beforeunload", warn);
-    };
+    return () => window.removeEventListener("beforeunload", warn);
   }, [unsaved]);
 }

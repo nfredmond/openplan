@@ -1,7 +1,7 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
 import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
-import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -15,6 +15,8 @@ import { describeRequestFailure } from "@/lib/http/request-failure";
 
 /** Postgres can hand a numeric over as text. */
 const storedAmount = (value: number | string | null | undefined) => (value == null ? null : Number(value));
+/** A saved amount as it goes back in its box: 50000.5 reads 50000.50. */
+const boxAmount = (value: number | string | null | undefined) => (value == null ? "" : Number(value).toFixed(2).replace(/\.00$/, ""));
 
 export function ProjectFundingProfileEditor({
   projectId,
@@ -34,8 +36,8 @@ export function ProjectFundingProfileEditor({
   confirmInGrants?: boolean;
 }) {
   const router = useRouter();
-  const [fundingNeedAmount, setFundingNeedAmount] = useState(initialFundingNeedAmount?.toString() ?? "");
-  const [localMatchNeedAmount, setLocalMatchNeedAmount] = useState(initialLocalMatchNeedAmount?.toString() ?? "");
+  const [fundingNeedAmount, setFundingNeedAmount] = useState(boxAmount(initialFundingNeedAmount));
+  const [localMatchNeedAmount, setLocalMatchNeedAmount] = useState(boxAmount(initialLocalMatchNeedAmount));
   const [notes, setNotes] = useState(initialNotes ?? "");
   const onPage = {
     fundingNeedAmount: storedAmount(initialFundingNeedAmount),
@@ -65,13 +67,23 @@ export function ProjectFundingProfileEditor({
     setSeen(onPage);
     setSaved({ ...saved, ...arrived });
     if ("fundingNeedAmount" in arrived && need.ok && need.value === saved.fundingNeedAmount) {
-      setFundingNeedAmount(initialFundingNeedAmount?.toString() ?? "");
+      setFundingNeedAmount(boxAmount(initialFundingNeedAmount));
     }
     if ("localMatchNeedAmount" in arrived && match.ok && match.value === saved.localMatchNeedAmount) {
-      setLocalMatchNeedAmount(initialLocalMatchNeedAmount?.toString() ?? "");
+      setLocalMatchNeedAmount(boxAmount(initialLocalMatchNeedAmount));
     }
     if ("notes" in arrived && sameAnswer(notes, saved.notes)) setNotes(initialNotes ?? "");
   }
+
+  // The first save adds summary cards above this form when the page refreshes,
+  // which pushed the button and its answer out of view.
+  const answerRef = useRef<HTMLDivElement>(null);
+  const awaitingRefresh = useRef(false);
+  useEffect(() => {
+    if (!awaitingRefresh.current) return;
+    awaitingRefresh.current = false;
+    answerRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [seen]);
 
   async function handleSave() {
     setMessage(null);
@@ -108,6 +120,7 @@ export function ProjectFundingProfileEditor({
       setSaved(form);
       // Said at once: Grants takes a while to load, and the button is live again.
       setMessage("Funding profile saved.");
+      awaitingRefresh.current = true;
       if (confirmInGrants) router.replace(buildGrantsFundingNeedSavedHref(projectId));
       else router.refresh();
     } catch (saveError) {
@@ -136,7 +149,7 @@ export function ProjectFundingProfileEditor({
         <Textarea id="project-funding-profile-notes" rows={3} value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Assumptions behind these amounts" />
       </div>
 
-      <div className="mt-3 flex flex-wrap items-center gap-3">
+      <div ref={answerRef} className="mt-3 flex scroll-my-6 flex-wrap items-center gap-3">
         <Button type="button" onClick={handleSave} disabled={isSaving}>
           {isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
           Save funding profile

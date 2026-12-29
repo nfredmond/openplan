@@ -558,7 +558,7 @@ export function EngagementItemRegistry({
         </div>
       </div>
 
-      <div className="mt-5 grid gap-3 xl:grid-cols-[1.1fr_repeat(4,minmax(0,0.8fr))]">
+      <div data-nothing-to-save className="mt-5 grid gap-3 xl:grid-cols-[1.1fr_repeat(4,minmax(0,0.8fr))]">
         <label className="space-y-1.5">
           <span className="text-compact font-semibold">Search</span>
           <div className="relative">

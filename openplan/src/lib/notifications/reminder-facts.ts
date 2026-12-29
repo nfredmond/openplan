@@ -3,7 +3,7 @@ import { FUNDING_AWARD_CLOSED_SPENDING_STATUS, fundingAwardObligationStanding } 
 import { awardRowObligationMet, MILESTONE_AWARD_SELECT, milestoneDateEnded } from "@/lib/projects/award-obligation";
 import { SUBMITTAL_AWARD_SELECT } from "@/lib/projects/submittal-award";
 import { readEveryPageByIds } from "@/lib/supabase/paged-read";
-import { calendarDayOf, formatRecordedMoment, UTC_TIME_ZONE, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { calendarDayOf, formatLongMoment, formatRecordedMoment, UTC_TIME_ZONE, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { CLOSED_DELIVERABLE_STATUS, CLOSED_MILESTONE_STATUS, isDeadlinePast, isDraftInvoice, SETTLED_INVOICE_STATUSES, SUBMITTAL_STATUSES_NOT_OURS, validTimeZone } from "@/lib/work/deadlines";
 
 import { INSTANT, parseDeadlineChange } from "./deadline-change-notice";
@@ -186,11 +186,13 @@ export function isApplicationReminderFor(row: Row, closesAt: string, calendar: W
   const body = text(row.body) ?? "";
   const toldInstant = new RegExp(INSTANT).exec(body)?.[0];
   if (toldInstant && Date.parse(toldInstant) === Date.parse(closesAt)) return true;
+  // "Jan 4, 2027, 5:00 PM PST" is newer than the UTC day, so the day it is stored under is one, and it moved.
+  if (/\b[A-Z][a-z]{2} \d{1,2}, \d{4}, \d{1,2}:\d{2}\s[AP]M\b/.test(body)) return false;
   const told = /([A-Z][a-z]+ \d{1,2}, \d{4}) at \d{2}:\d{2} \(([^)]+)\)/.exec(body);
   // Its text names another day than the one it is stored under, so that is a UTC day, and it moved.
   if (told && told[1] !== formatRecordedMoment(text(row.due_on), UTC_TIME_ZONE)) return false;
   const timeZone = told ? validTimeZone(told[2]) : calendar?.timeZone;
-  if (fundingClosing(closesAt) !== closesAt) return Boolean(told && timeZone && told[0] === formatRecordedMoment(closesAt, timeZone, told[2]));
+  if (fundingClosing(closesAt) !== closesAt) return Boolean(told && timeZone && told[0] === formatLongMoment(closesAt, timeZone, told[2]));
   return !timeZone || calendarDayOf(closesAt, timeZone) === row.due_on;
 }
 

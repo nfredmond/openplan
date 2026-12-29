@@ -3,6 +3,7 @@
 import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useRefreshedForm } from "@/components/ui/use-refreshed-form";
 import { CalendarClock, Loader2 } from "lucide-react";
 
 /**
@@ -52,13 +53,10 @@ type SaveState =
 
 export function AwardExpenditureDeadlineControl({
   awardId,
-  updatedAt,
   expenditureDeadlineAt,
   canWrite,
 }: {
   awardId: string;
-  /** The award version on screen. The route refuses a save over a newer one. */
-  updatedAt: string;
   /**
    * `undefined` means the page did not select the column — a different fact
    * from `null` (no lapse date recorded), and it is disclosed rather than
@@ -71,6 +69,19 @@ export function AwardExpenditureDeadlineControl({
 }) {
   const router = useRouter();
   const [draft, setDraft] = useState(() => isoInstantToLapseDate(expenditureDeadlineAt));
+  // The date this control opened with or last saved. The route refuses a save over any other.
+  const [opened, setOpened] = useState(expenditureDeadlineAt ?? null);
+  useRefreshedForm({
+    stored: { date: expenditureDeadlineAt ?? null },
+    form: { date: draft },
+    opened: { date: isoInstantToLapseDate(opened) as string | null },
+    kinds: { date: "instant" },
+    apply: (form, now) => {
+      setDraft(isoInstantToLapseDate(form.date));
+      // A typed date keeps the exact instant it opened on.
+      setOpened((current) => (now.date === isoInstantToLapseDate(current) ? current : now.date));
+    },
+  });
   const [state, setState] = useState<SaveState>({ kind: "idle" });
   const dateRef = useRef<HTMLInputElement>(null);
 
@@ -84,12 +95,13 @@ export function AwardExpenditureDeadlineControl({
 
   async function save() {
     setState({ kind: "saving" });
+    const sent = lapseDateToIsoInstant(draft);
 
     try {
       const response = await fetch(`/api/funding-awards/${awardId}`, {
         method: "PATCH",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ expenditureDeadlineAt: lapseDateToIsoInstant(draft), expectedUpdatedAt: updatedAt }),
+        body: JSON.stringify({ expenditureDeadlineAt: sent, replaces: { expenditureDeadlineAt: opened } }),
       });
 
       const payload = (await response.json().catch(() => null)) as
@@ -106,6 +118,7 @@ export function AwardExpenditureDeadlineControl({
         return;
       }
 
+      setOpened(sent);
       setState({ kind: "saved" });
       // Save is disabled again once the saved date matches, so focus cannot stay on it.
       dateRef.current?.focus();
@@ -163,7 +176,7 @@ export function AwardExpenditureDeadlineControl({
             {saving ? "Saving…" : "Save lapse date"}
           </button>
           {state.kind === "saved" ? (
-            <span className="text-label text-muted-foreground">Saved.</span>
+            <span role="status" className="text-xs text-muted-foreground">Saved.</span>
           ) : null}
         </div>
       ) : null}

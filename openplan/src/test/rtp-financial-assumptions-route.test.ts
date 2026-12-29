@@ -346,7 +346,7 @@ function seed(role = "admin") {
         quote_verified: true,
         source_page: 88,
         source_quote: "Fatalities: 12 (2024 baseline).",
-        proposed_json: { measureKey: "fatalities" },
+        proposed_json: { label: "Fatalities" },
         accepted_row_id: null,
         reviewed_by: null,
         reviewed_at: null,
@@ -481,7 +481,7 @@ describe("POST /api/rtp-cycles/[rtpCycleId]/financial-assumptions — cross-cycl
     const body = await response.json();
 
     expect(response.status).toBe(500);
-    expect(body.error).toBe("Failed to load the horizon band");
+    expect(body.error).toBe("Failed to load the planning period");
     expect(body.hint).toContain("read failure, not an empty result");
     expect(body.error).not.toBe("That period is not part of this plan");
     expect(ledgerWrites("insert")).toEqual([]);

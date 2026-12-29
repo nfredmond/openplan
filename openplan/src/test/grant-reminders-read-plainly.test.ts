@@ -55,7 +55,7 @@ describe("a recorded grant deadline change", () => {
   it("names the date on the workspace's calendar and the person, never a timestamp or an id", async () => {
     const member = (email: string | null) => ({ ok: true as const, members: [{ userId: ME, email: "me@agency.gov", role: "owner" }, { userId: TEAMMATE, email, role: "member" }] });
     const changed = [row("changed", notice("2027-01-05T20:00:00.000000Z", "2027-01-12T20:00:00.000000Z", `Recorded actor: ${TEAMMATE}.`))];
-    const start = "Application closes January 12, 2027 at 14:00 (America/Chicago). It was January 5, 2027 at 14:00 (America/Chicago). Changed by";
+    const start = "Application closes Jan 12, 2027, 2:00 PM CST. It was Jan 5, 2027, 2:00 PM CST. Changed by";
 
     expect((await inbox(changed, { roster: member("dana@agency.gov") })).bodies).toEqual([`${start} dana@agency.gov. Check the official notice.`]);
     expect((await inbox(changed, { roster: member(null) })).bodies).toEqual([`${start} a teammate. Check the official notice.`]);
@@ -65,20 +65,20 @@ describe("a recorded grant deadline change", () => {
 
   it("says you, without reading the team, when the edit was yours", async () => {
     const { bodies, loadRoster } = await inbox([row("mine", notice("not recorded", "2027-01-05T20:00:00.000000Z", `Recorded actor: ${ME}.`, "Pursue-or-skip decision"))]);
-    expect(bodies).toEqual(["Grant decision due January 5, 2027 at 14:00 (America/Chicago). Recorded by you."]);
+    expect(bodies).toEqual(["Grant decision due Jan 5, 2027, 2:00 PM CST. Recorded by you."]);
     expect(loadRoster).not.toHaveBeenCalled();
   });
 
   it("covers a removed date and an edit with nobody signed in", () => {
     expect(describeDeadlineChange({ field: "decision", previousAt: "2027-01-05T20:00:00Z", nextAt: null, actorUserId: ME }, "UTC", "you"))
-      .toBe("Grant decision date removed. It was January 5, 2027 at 20:00 (UTC). Removed by you.");
+      .toBe("Grant decision date removed. It was Jan 5, 2027, 8:00 PM UTC. Removed by you.");
     expect(describeDeadlineChange({ field: "decision", previousAt: null, nextAt: "2027-01-05T20:00:00Z", actorUserId: null }, "UTC", null))
-      .toBe("Grant decision due January 5, 2027 at 20:00 (UTC). Who made the change is not recorded.");
+      .toBe("Grant decision due Jan 5, 2027, 8:00 PM UTC. Who made the change is not recorded.");
   });
 
   it("puts the timestamps in older reminders into the same words", async () => {
     const { bodies } = await inbox([row("old", "Application closing deadline recorded in OpenPlan: 2027-01-05T20:00:00+00:00. Check the official notice before submitting.", { kind: "grant_application_due", due_on: "2027-01-05" })]);
-    expect(bodies[0]).toBe("Application closing deadline recorded in OpenPlan: January 5, 2027 at 14:00 (America/Chicago). Check the official notice before submitting.");
+    expect(bodies[0]).toBe("Application closing deadline recorded in OpenPlan: Jan 5, 2027, 2:00 PM CST. Check the official notice before submitting.");
   });
 });
 

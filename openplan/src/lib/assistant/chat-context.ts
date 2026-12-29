@@ -1,5 +1,6 @@
+import { printedMetrics } from "@/lib/analysis/density-figure";
 import { presentRunMetrics } from "@/lib/analysis/run-evidence";
-import { buildMetricDeltas, compareCrashCoverage } from "@/lib/analysis/compare";
+import { buildMetricDeltas, studyAreaRefusal, compareCrashCoverage } from "@/lib/analysis/compare";
 import { queueDepth } from "@/lib/assistant/workspace-queue";
 import {
   PROJECT_RECENT_RUN_LIMIT,
@@ -50,7 +51,7 @@ const ASSISTANT_CHAT_INSTRUCTIONS = [
 
 function fmtCurrency(value: number | null | undefined): string | null {
   if (typeof value !== "number" || !Number.isFinite(value)) return null;
-  return formatMoney(value, { precision: "whole" });
+  return formatMoney(value, { precision: "auto" });
 }
 
 /**
@@ -361,10 +362,19 @@ function operationsSummaryLines(operationsSummary: WorkspaceAssistantContext["op
 }
 
 /** Give chat the same differences as the card. Keep unsupported operands out of the prompt. */
-function comparisonFacts(current: Record<string, unknown>, baseline: Record<string, unknown>) {
+type RunFacts = { metrics: Record<string, unknown>; corridor_geojson?: unknown };
+function comparisonFacts(a: RunFacts, b: RunFacts) {
+  const current = a.metrics;
+  const baseline = b.metrics;
+  const area = studyAreaRefusal(a.corridor_geojson, b.corridor_geojson);
   const coverage = compareCrashCoverage(current, baseline);
+  // The open run keeps its own figures. Without the baseline's there is nothing to subtract.
+  if (area) return {
+    current: Object.fromEntries(Object.entries(printedMetrics(presentRunMetrics(current))).filter(([, value]) => typeof value !== "object")),
+    baseline: null, crashesWithheld: false, note: `${area} The baseline's figures are left out. Do not compare these runs.`,
+  };
   const rows = buildMetricDeltas(current, baseline);
-  const facts = (metrics: Record<string, unknown>) => Object.fromEntries(Object.entries(presentRunMetrics(metrics)).filter(
+  const facts = (metrics: Record<string, unknown>) => Object.fromEntries(Object.entries(printedMetrics(presentRunMetrics(metrics))).filter(
     ([key, value]) => typeof value !== "object" && !rows.some(row => row.key === key && row.incomparable) &&
       !(coverage.reason && /crash|fatal|injur|safety|overall/i.test(key) && !rows.some(row => row.key === key && row.delta !== null))
   ));
@@ -377,6 +387,9 @@ function comparisonFacts(current: Record<string, unknown>, baseline: Record<stri
     ].filter(Boolean).join(" · "),
   };
 }
+
+const baselineMetrics = (pair: ReturnType<typeof comparisonFacts> | null, run: RunFacts, limit: number) =>
+  pair && !pair.baseline ? "" : `, metrics ${compactJson(pair?.baseline ?? printedMetrics(run.metrics), limit)}`;
 
 export function buildAssistantChatContextLines(
   context: AssistantContext,
@@ -416,16 +429,16 @@ export function buildAssistantChatContextLines(
         );
       }
       const pair = context.currentRun && context.baselineRun
-        ? comparisonFacts(context.currentRun.metrics, context.baselineRun.metrics) : null;
+        ? comparisonFacts(context.currentRun, context.baselineRun) : null;
       if (pair) lines.push(pair.note);
       if (context.currentRun) {
         lines.push(
-          `Current run on surface: "${context.currentRun.title}", metrics ${compactJson(pair?.current ?? context.currentRun.metrics, 700)}`
+          `Current run on surface: "${context.currentRun.title}", metrics ${compactJson(pair?.current ?? printedMetrics(context.currentRun.metrics), 700)}`
         );
       }
       if (context.baselineRun) {
         lines.push(
-          `Baseline run for comparison: "${context.baselineRun.title}", metrics ${compactJson(pair?.baseline ?? context.baselineRun.metrics, 700)}`
+          `Baseline run for comparison: "${context.baselineRun.title}"${baselineMetrics(pair, context.baselineRun, 700)}`
         );
       }
       lines.push(...operationsSummaryLines(context.operationsSummary));
@@ -597,14 +610,14 @@ export function buildAssistantChatContextLines(
       lines.push(
         `Analysis run: "${context.run.title}" (created ${day(context.run.createdAt) ?? "unknown"})${context.run.queryText ? `, query: ${context.run.queryText}` : ""}`
       );
-      const pair = context.baselineRun ? comparisonFacts(context.run.metrics, context.baselineRun.metrics) : null;
+      const pair = context.baselineRun ? comparisonFacts(context.run, context.baselineRun) : null;
       if (pair) lines.push(pair.note);
       // The saved prose quotes the run's own crash figures, so it goes when they do.
       if (!pair?.crashesWithheld && context.run.summary) lines.push(`Run summary: ${context.run.summary}`);
-      lines.push(`Run metrics: ${compactJson(pair?.current ?? context.run.metrics, 900)}`);
+      lines.push(`Run metrics: ${compactJson(pair?.current ?? printedMetrics(context.run.metrics), 900)}`);
       if (context.baselineRun) {
         lines.push(
-          `Baseline run: "${context.baselineRun.title}", metrics ${compactJson(pair?.baseline ?? context.baselineRun.metrics, 900)}`
+          `Baseline run: "${context.baselineRun.title}"${baselineMetrics(pair, context.baselineRun, 900)}`
         );
       }
       break;

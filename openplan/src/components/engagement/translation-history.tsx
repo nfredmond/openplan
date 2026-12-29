@@ -65,7 +65,7 @@ function HistoryRecords({ campaignId, revision }: { campaignId: string; revision
   return <div className="space-y-4" aria-busy={refreshing}>
     {refreshing && <p role="status">Refreshing translation history. Showing the last verified copy.</p>}
     <label htmlFor={selectId} className="block text-sm font-medium">Translation, including withdrawn entries</label>
-    <select id={selectId} value={selected} onChange={event => setSelected(event.target.value)} className="w-full min-w-0 rounded-lg border border-input bg-background p-2 text-sm">
+    <select data-nothing-to-save id={selectId} value={selected} onChange={event => setSelected(event.target.value)} className="w-full min-w-0 rounded-lg border border-input bg-background p-2 text-sm">
       {[...latest.values()].map(row => <option key={row.translation_id} value={row.translation_id}>
         {recordLabel(row)}{row.event === "removed" ? " (withdrawn)" : ""}
       </option>)}

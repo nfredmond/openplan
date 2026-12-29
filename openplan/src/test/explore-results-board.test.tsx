@@ -1,3 +1,4 @@
+import { area } from "./fixtures/comparison-area";
 import { crashes } from "./fixtures/complete-crash-snapshot";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -36,7 +37,7 @@ const currentMapViewState: MapViewState = {
 
 const resultGeojson: GeoJSON.FeatureCollection = {
   type: "FeatureCollection",
-  features: [],
+  features: [{ type: "Feature", properties: { kind: "analysis_corridor" }, geometry: area }],
 };
 
 function buildAnalysisResult(overrides: Partial<AnalysisResult> = {}): AnalysisResult {
@@ -94,6 +95,7 @@ function buildAnalysisResult(overrides: Partial<AnalysisResult> = {}): AnalysisR
 function buildComparisonRun(overrides: Partial<Run> = {}): Run {
   return {
     id: "run-baseline",
+    corridor_geojson: area,
     title: "Baseline package",
     query_text: "Baseline access check",
     created_at: "2026-04-19T09:00:00.000Z",
@@ -174,6 +176,22 @@ describe("ExploreResultsBoard", () => {
     expect(screen.getByText("Methods, assumptions, and AI disclosure")).toBeInTheDocument();
     expect(screen.getByText("Census / ACS 5-Year")).toBeInTheDocument();
     expect(screen.getByText("Source checks look good")).toBeInTheDocument();
+  });
+
+  it("does not show a small crash or stop density as 0", () => {
+    const base = buildAnalysisResult();
+    render(
+      <ExploreResultsBoard
+        analysisResult={{ ...base, metrics: { ...base.metrics, totalFatalCrashes: 21, crashesPerSquareMile: 0, stopsPerSquareMile: 0 } }}
+        comparisonRun={null}
+        queryText=""
+        currentMapViewState={currentMapViewState}
+        onClearComparison={vi.fn()}
+        onError={vi.fn()}
+      />
+    );
+    expect(screen.getByText("less than 0.1/sq mi")).toBeInTheDocument();
+    expect(screen.getByText("less than 0.1")).toBeInTheDocument();
   });
 
   it("exports an exact CRS and feature-layer inventory with Corridor GeoJSON", () => {
@@ -272,12 +290,39 @@ describe("ExploreResultsBoard", () => {
     expect(screen.getAllByText(/Transit stop inventory unavailable, area-based estimate\./).length).toBeGreaterThanOrEqual(1);
   });
 
+  it.each([null, { type: "Polygon" as const, coordinates: [[[0, 0], [1, 0], [0, 1], [0, 0]]] }])(
+    "refuses every change for a missing or different study area", corridor_geojson => {
+      render(<ExploreResultsBoard analysisResult={buildAnalysisResult()} comparisonRun={buildComparisonRun({ corridor_geojson })}
+        queryText="Access" currentMapViewState={currentMapViewState} onClearComparison={vi.fn()} onError={vi.fn()} />);
+      fireEvent.click(screen.getByRole("button", { name: "Export Comparison JSON" }));
+      const rows = JSON.parse(downloadMocks.downloadText.mock.calls[0][0]).metricDeltas;
+      expect(rows).toHaveLength(8);
+      for (const row of rows) expect(row).toMatchObject({ delta: null, deltaPct: null,
+        incomparableReason: expect.stringMatching(corridor_geojson ? /^The study areas differ/ : /^Cannot tell/) });
+      expect(screen.queryAllByText(/^(Up|Down)$/)).toHaveLength(0);
+    }
+  );
+
+  it.each([true, false])("shows a Census fetch time only when the read succeeded (%s)", censusAvailable => {
+    const result = buildAnalysisResult();
+    result.metrics.dataQuality!.censusAvailable = censusAvailable;
+    render(<ExploreResultsBoard analysisResult={result} comparisonRun={null} queryText="Access"
+      currentMapViewState={currentMapViewState} onClearComparison={vi.fn()} onError={vi.fn()} />);
+    expect(Boolean(screen.queryByText(/^Fetched:/))).toBe(censusAvailable);
+  });
+
+  it("states a refusal only once per score or supporting figure", () => {
+    render(<ExploreResultsBoard analysisResult={buildAnalysisResult()} comparisonRun={buildComparisonRun({ metrics: {} })}
+      queryText="Access" currentMapViewState={currentMapViewState} onClearComparison={vi.fn()} onError={vi.fn()} />);
+    expect(screen.getAllByText(/^(Not comparable|No comparison)$/)).toHaveLength(8);
+  });
+
   it("says how many tracts the accessibility score leaves out", () => {
     const result = buildAnalysisResult();
     result.metrics = { ...result.metrics, tractCount: 12, accessibilityTractsLeftOut: 3 };
     render(<ExploreResultsBoard analysisResult={result} comparisonRun={null} queryText="Access"
       currentMapViewState={currentMapViewState} onClearComparison={vi.fn()} onError={vi.fn()} />);
-    expect(screen.getByText(/jobs-access posture\. 3 of 12 census tracts have a withheld commute count and are left out of this score\.$/)).toBeInTheDocument();
+    expect(screen.getByText(/access to jobs\. 3 of 12 census tracts have a withheld commute count and are left out of this score\.$/)).toBeInTheDocument();
   });
 
   it("never calls two datasets with one name like for like", () => {

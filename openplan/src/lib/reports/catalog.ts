@@ -583,11 +583,11 @@ export function getRtpPacketPresetAlignment(input: {
     presetStage: stage,
     presetLabel: describeRtpPacketPresetStage(stage),
     aligned,
-    statusLabel: aligned ? "Preset-aligned" : "Customized",
+    statusLabel: aligned ? "Standard layout" : "Customized",
     tone: aligned ? ("success" as const) : ("info" as const),
     detail: aligned
-      ? `Current packet structure still matches the ${describeRtpPacketPresetStage(stage).toLowerCase()}.`
-      : `Current packet structure has diverged from the ${describeRtpPacketPresetStage(stage).toLowerCase()}.`,
+      ? `The sections match the ${describeRtpPacketPresetStage(stage).toLowerCase()}.`
+      : `The sections differ from the ${describeRtpPacketPresetStage(stage).toLowerCase()}.`,
   };
 }
 
@@ -1253,9 +1253,9 @@ export function describeFundingSnapshot(
   ].filter((value): value is string => Boolean(value));
 
   const detailParts = [
-    summary.label,
-    summary.pipelineLabel,
-    summary.reimbursementLabel,
+    summary.label === "Funding posture unknown" ? "Funding unknown" : summary.label,
+    summary.pipelineLabel === "Funding pipeline unknown" ? "Expected funding unknown" : summary.pipelineLabel,
+    summary.reimbursementLabel === "Reimbursement posture unknown" ? "Reimbursements unknown" : summary.reimbursementLabel,
     summary.pursuedOpportunityCount > 0
       ? `${summary.pursuedOpportunityCount} pursued opportunit${summary.pursuedOpportunityCount === 1 ? "y" : "ies"}`
       : null,

@@ -38,6 +38,8 @@ import {
 import type { PacketAttention, RtpPacketReportRow } from "./_components/_types";
 import { moduleMetadata } from "@/lib/ui/page-title";
 import { countPlanCopiedText, groupByProject, readPlanFunding, readPlanProjectLinks } from "@/lib/rtp/plan-reads";
+import { PUBLIC_COMMENT_CAMPAIGN_COLUMNS, type CampaignRow } from "@/lib/engagement/public-comment-link";
+import { planReviewNow } from "@/lib/rtp/catalog";
 import { readEveryPageByIds } from "@/lib/supabase/paged-read";
 
 export const metadata = moduleMetadata("Regional plan (RTP)");
@@ -185,7 +187,7 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
     ? null
     : (((defaultModelingClaimResult.data ?? []) as ModelingClaimDecisionDefaultRow[])[0]?.county_run_id ?? null);
   const rtpCycleIds = ((rtpCyclesData ?? []) as RtpCycleRow[]).map((cycle) => cycle.id);
-  const [projectRtpLinksResult, packetReportsResult, copiedTextResult] = await Promise.all([
+  const [projectRtpLinksResult, packetReportsResult, copiedTextResult, campaignRead] = await Promise.all([
     readPlanProjectLinks<ProjectRtpLinkRow>(supabase, rtpCycleIds, "id, project_id, rtp_cycle_id, portfolio_role"),
     readEveryPageByIds<RtpPacketReportRow>(
       rtpCycleIds,
@@ -203,7 +205,22 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
     // What has been copied out of a plan DOCUMENT into each cycle: how many and
     // how many are waiting, never what any of them say.
     countPlanCopiedText(supabase, rtpCycleIds),
+    readEveryPageByIds<CampaignRow>(
+      (rtpCyclesData as RtpCycleRow[]).filter((plan) => plan.status === "public_review").map((plan) => plan.id),
+      (ids, from, to) => supabase.from("engagement_campaigns").select(PUBLIC_COMMENT_CAMPAIGN_COLUMNS)
+        .in("rtp_cycle_id", ids).eq("workspace_id", membership.workspace_id).order("id").range(from, to),
+      "The campaigns for these plans could not all be read."
+    ),
   ]);
+  const campaignsFailed = reads.check("the public review campaigns", campaignRead);
+  const campaignsByPlan = new Map<string, CampaignRow[]>();
+  for (const row of campaignRead.data ?? []) {
+    if (!row.rtp_cycle_id || row.workspace_id !== membership.workspace_id) continue;
+    const group = campaignsByPlan.get(row.rtp_cycle_id) ?? [];
+    group.push(row);
+    campaignsByPlan.set(row.rtp_cycle_id, group);
+  }
+  const now = new Date();
 
   /*
     A read that FAILED leaves every cycle's transcription counts NULL, and the
@@ -330,6 +347,7 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
 
   const allCycles = ((rtpCyclesData ?? []) as RtpCycleRow[])
     .map((cycle) => {
+      const campaigns = campaignsByPlan.get(cycle.id) ?? [];
       const cycleLinks = linksByCycleId.get(cycle.id) ?? [];
       const packetReport = latestPacketReportByCycleId.get(cycle.id) ?? null;
       const packet = packetReport ? packetById.get(packetReport.id) : null;
@@ -381,7 +399,15 @@ export default async function RtpPage({ searchParams }: { searchParams: RtpPageS
         packetNavigationHref,
         grantsFollowThrough,
         readiness,
-        workflow: buildRtpCycleWorkflowSummary({ status: cycle.status, readiness }),
+        workflow: buildRtpCycleWorkflowSummary({
+          status: cycle.status,
+          readiness,
+          reviewNow: planReviewNow(cycle, { calendar: verifiedCalendar(calendar), now, campaigns: campaignsFailed ? null : campaigns }),
+          done: {
+            projects: projectRtpLinksResult.error ? undefined : cycleLinks.length > 0,
+            engagement: campaignsFailed ? undefined : campaigns.length > 0,
+          },
+        }),
         modelingCountyRunId: defaultModelingCountyRunId,
         comparisonBackedProjectCount: cycleLinks.filter(
           (link) => Boolean(projectGrantModelingEvidenceByProjectId.get(link.project_id))

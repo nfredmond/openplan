@@ -8,23 +8,24 @@
  * 12-way tie. A tribal area gave three tied squares.
  *
  * These cases run the real crash route, the real TIGER/Line adapter and the
- * real ranking. Only `fetch` (the Census service), the database and the cache
- * write are faked. Fixtures: a Nevada county with 12 fatal crashes, a tribal
+ * real ranking. Only the Census service and the database are stand-ins (see
+ * `helpers/road-cells.ts`). Fixtures: a Nevada county with 12 fatal crashes, a tribal
  * area that crosses the Nevada and Idaho line with three, and a place where
  * the road service answers with no road at all.
  *
  * Blind category: the live TIGERweb service (field names, record limits,
- * vintage wording) and the stored cache read back on the next request; the
- * fake serves one named line through each crash, so a crash far from every
- * road is not exercised here.
+ * vintage wording). Each crash here has one named line through it; crashes far
+ * from a road are in `road-cells-same-area-same-roads.test.ts`.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import {
+  describeHighInjuryNetworkCoverage,
   describeHighInjuryNetworkTie,
   highInjuryNetworkMeasureLabel,
   type HighInjuryNetworkSegment,
 } from "@/lib/safety/high-injury-network";
+import { censusRoadService, roadCellTable } from "./helpers/road-cells";
 
 type Crash = { id: string; longitude: number; latitude: number; severity: string };
 type Place = { name: string; bbox: [number, number, number, number]; crashes: Crash[]; roadName: (crash: Crash) => string };
@@ -63,9 +64,7 @@ const state = vi.hoisted(() => ({
     crashes: Array<{ id: string; longitude: number; latitude: number; severity: string }>;
     roadName: (crash: { id: string; longitude: number; latitude: number; severity: string }) => string;
   },
-  provider: "named" as "named" | "empty" | "one_failure",
-  cacheWrite: vi.fn(),
-  tigerQueries: 0,
+  table: null as unknown as { from: (name: string) => { select: unknown; upsert: unknown }; rpc: (name: string, given: never) => Promise<{ data: unknown; error: unknown }> },
 }));
 
 vi.mock("@/lib/observability/audit", () => ({
@@ -75,15 +74,12 @@ vi.mock("@/lib/workspaces/membership", () => ({
   checkWorkspaceMembership: async () => ({ ok: true, role: "owner" }),
 }));
 vi.mock("@/lib/supabase/server", () => ({
-  createServiceRoleClient: () => ({ from: (table: string) => {
-    expect(table).toBe("safety_road_context_features");
-    return { upsert: state.cacheWrite };
-  } }),
+  createServiceRoleClient: () => ({ from: (table: string) => state.table.from(table) }),
   createClient: async () => ({
     auth: { getUser: async () => ({ data: { user: { id: "member" } } }) },
     // No two of these crashes are within 150 m, so no concentration exists.
-    rpc: async () => ({ data: [], error: null }),
-    from: (table: string) => ({
+    rpc: async (name: string, given: never) => name === "safety_road_cells_near_points" ? state.table.rpc(name, given) : ({ data: [], error: null }),
+    from: (table: string) => table === "safety_road_cells" ? state.table.from(table) : ({
       select: (projection: string) => {
         const filters: Array<[string, unknown]> = [];
         let range: [number, number] | null = null;
@@ -99,8 +95,7 @@ vi.mock("@/lib/supabase/server", () => ({
               years_requested: [2022, 2023, 2024, 2025],
             }], error: null };
           }
-          // No road lines are stored for the project yet.
-          if (table === "safety_road_context_features" || table === "models") return { data: [], error: null };
+          if (table === "models") return { data: [], error: null };
           if (projection === NETWORK_PROJECTION) {
             const severities = (filters.find(([key]) => key === "severity")?.[1] ?? []) as string[];
             const rows = all.filter((row) => severities.includes(row.severity));
@@ -128,32 +123,16 @@ vi.mock("@/lib/supabase/server", () => ({
 
 import { GET } from "@/app/api/safety/crashes/route";
 
-/**
- * The Census TIGERweb service: a dated layer description, and for each query
- * box one named east-west line through every fixture crash inside it, on the
- * first road layer only.
- */
-function tigerweb(input: string | URL | Request): Promise<Response> {
-  const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
-  const json = (body: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(body), { status }));
-  if (url.pathname.endsWith("/2") && url.searchParams.get("f") === "pjson") {
-    return json({ description: "Roads as of January 1, 2025." });
-  }
-  const layer = Number(/MapServer\/(\d+)\/query$/.exec(url.pathname)?.[1]);
-  state.tigerQueries += 1;
-  if (state.provider === "one_failure" && state.tigerQueries === 2) return json({ error: "busy" }, 503);
-  if (state.provider === "empty" || layer !== 0) return json({ type: "FeatureCollection", features: [] });
-  const [minLon, minLat, maxLon, maxLat] = (url.searchParams.get("geometry") ?? "").split(",").map(Number);
-  const inside = state.place.crashes.filter((crash) =>
-    crash.longitude >= minLon && crash.longitude <= maxLon && crash.latitude >= minLat && crash.latitude <= maxLat);
-  return json({
-    type: "FeatureCollection",
-    features: inside.map((crash) => ({
-      type: "Feature",
-      properties: { NAME: state.place.roadName(crash), OID: `oid-${crash.id}` },
-      geometry: { type: "LineString", coordinates: [[crash.longitude - 0.006, crash.latitude], [crash.longitude + 0.006, crash.latitude]] },
-    })),
-  });
+let cells: ReturnType<typeof roadCellTable>;
+
+/** The Census service with one named east-west line through every crash of the place. */
+function serve(place: Place, roads = true) {
+  const service = censusRoadService({ edition: "January 1, 2025", roads: roads ? place.crashes.map((crash, index) => ({
+    oid: index + 1, name: place.roadName(crash), layer: index % 3,
+    line: [[crash.longitude - 0.006, crash.latitude], [crash.longitude + 0.006, crash.latitude]],
+  })) : [] });
+  vi.stubGlobal("fetch", service.fetch);
+  return service;
 }
 
 async function network(place: Place) {
@@ -168,10 +147,8 @@ async function network(place: Place) {
 }
 
 beforeEach(() => {
-  state.provider = "named";
-  state.tigerQueries = 0;
-  state.cacheWrite.mockReset().mockResolvedValue({ error: null });
-  vi.stubGlobal("fetch", vi.fn(tigerweb));
+  cells = roadCellTable();
+  state.table = cells as never;
 });
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -180,6 +157,7 @@ afterEach(() => {
 
 describe.each([NEVADA_COUNTY, CROSS_STATE_TRIBAL_AREA])("$name", (place) => {
   it("ranks the fatal crashes on named road segments, labeled as fatal crashes only", async () => {
+    serve(place);
     const hin = await network(place);
     expect(hin).toMatchObject({ status: "computed", basis: "fatal_only", method: "road_segments" });
     expect(hin.crashesPlaced).toBe(place.crashes.length);
@@ -191,18 +169,22 @@ describe.each([NEVADA_COUNTY, CROSS_STATE_TRIBAL_AREA])("$name", (place) => {
       expect(segment.roadSource).toBe("U.S. Census TIGER/Line roads 2025-01-01");
       expect(segment.seriousInjuryCrashCount).toBeNull();
     }
-    // Every line it ranked on was frozen in the project cache first.
-    expect(state.cacheWrite).toHaveBeenCalledTimes(1);
-    const stored = state.cacheWrite.mock.calls[0][0] as Array<{ project_id: string; road_name: string; source_feature_id: string }>;
+    // Everything it ranked on is stored, one finished cell for each place.
+    const stored = cells.rows();
     expect(stored).toHaveLength(place.crashes.length);
-    expect(new Set(stored.map((row) => row.road_name))).toEqual(names);
+    expect(new Set(stored.flatMap((row) => (row.roads as Array<{ name: string }>).map((road) => road.name)))).toEqual(names);
     expect(stored.every((row) => row.project_id === PROJECT_ID)).toBe(true);
+
+    // The next view reads the same list from the table without asking again.
+    const again = serve(place);
+    expect(await network(place)).toEqual(hin);
+    expect(again.queries).toEqual([]);
   });
 });
 
 describe("a place where the road service returns nothing", () => {
   it("keeps the grid, labels nothing as a road, and says the squares tie", async () => {
-    state.provider = "empty";
+    serve(CROSS_STATE_TRIBAL_AREA, false);
     const hin = await network(CROSS_STATE_TRIBAL_AREA);
     expect(hin).toMatchObject({ status: "computed", basis: "fatal_only", method: "grid_cells", roadSources: [], roadMilesReviewed: null });
     expect(hin.segments).toHaveLength(3);
@@ -213,20 +195,31 @@ describe("a place where the road service returns nothing", () => {
       expect(segment.geometry.type).toBe("Polygon");
     }
     expect(describeHighInjuryNetworkTie(hin.segments)).toBe("All 3 listed squares are tied at rank 1, so this list is not a ranking.");
-    expect(state.cacheWrite).not.toHaveBeenCalled();
+    // The empty answer is stored as finished, so nobody asks again.
+    expect(hin.crashesNotLookedUp).toBe(0);
+    expect(cells.rows().map((row) => row.roads)).toEqual([[], [], []]);
+  });
+});
+
+describe("a road service that fails", () => {
+  it("asks a failed group again in smaller parts and still names every road", async () => {
+    const service = serve(NEVADA_COUNTY);
+    service.fail = () => service.queries.length === 2;
+    expect(await network(NEVADA_COUNTY)).toMatchObject({ method: "road_segments", crashesNotLookedUp: 0, crashesPlaced: 12 });
   });
 
-  it("keeps the grid and stores nothing when one road query fails", async () => {
-    state.provider = "one_failure";
+  it("keeps the grid, stores nothing and says the roads are not looked up when every query fails", async () => {
+    serve(NEVADA_COUNTY).fail = () => true;
     const hin = await network(NEVADA_COUNTY);
-    expect(hin).toMatchObject({ status: "computed", method: "grid_cells" });
+    expect(hin).toMatchObject({ status: "computed", method: "grid_cells", crashesNotLookedUp: 12 });
     expect(describeHighInjuryNetworkTie(hin.segments)).toBe("All 12 listed squares are tied at rank 1, so this list is not a ranking.");
-    expect(state.cacheWrite).not.toHaveBeenCalled();
+    expect(describeHighInjuryNetworkCoverage(hin)).toContain("Road names are not available yet for 12 of these crashes, so this list can change.");
+    expect(cells.rows()).toEqual([]);
   });
 
-  it("does not rank on lines it could not freeze", async () => {
-    state.cacheWrite.mockResolvedValue({ error: { message: "write failed" } });
-    const hin = await network(NEVADA_COUNTY);
-    expect(hin).toMatchObject({ status: "computed", method: "grid_cells" });
+  it("does not rank on roads it could not store", async () => {
+    serve(NEVADA_COUNTY);
+    cells.writeError = { message: "write failed" };
+    expect(await network(NEVADA_COUNTY)).toMatchObject({ status: "computed", method: "grid_cells", crashesNotLookedUp: 12 });
   });
 });

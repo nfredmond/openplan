@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { RtpCycleOverviewSummary } from "@/app/(app)/rtp/[rtpCycleId]/_components/rtp-cycle-overview-summary";
 import { RtpCyclePhaseControls } from "@/components/rtp/rtp-cycle-phase-controls";
-import { buildRtpCycleReadiness, buildRtpCycleWorkflowSummary } from "@/lib/rtp/catalog";
+import { buildRtpCycleReadiness, buildRtpCycleWorkflowSummary, planReviewNow } from "@/lib/rtp/catalog";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
@@ -61,7 +61,7 @@ describe("the regional plan overview", () => {
         scenarioComparisonState="ok"
         scenarioComparisonIndicatorCount={0}
         scenarioComparisonReadyCount={0}
-        workflow={buildRtpCycleWorkflowSummary({ status, readiness })}
+        workflow={buildRtpCycleWorkflowSummary({ status, readiness, reviewNow: planReviewNow({ status }, { calendar: null, campaigns: [] }) })}
         cycle={cycle}
         calendar={{ timeZone: "UTC", source: "workspace_setting" }}
       />
@@ -89,10 +89,27 @@ describe("the regional plan overview", () => {
       publicReviewOpenAt: null,
       publicReviewCloseAt: null,
     });
-    const workflow = buildRtpCycleWorkflowSummary({ status: "draft", readiness });
+    const workflow = buildRtpCycleWorkflowSummary({
+      status: "draft", readiness, reviewNow: planReviewNow({ status: "draft" }, { calendar: null, campaigns: [] }),
+    });
 
     expect(workflow.detail).toBe(`${missing} of 4 plan details still missing.`);
     expect(new Set(workflow.actionItems).size).toBe(missing);
     expect(workflow.actionItems).not.toContain(workflow.detail);
+  });
+
+  it("lists for a draft only the steps a read found still to do", () => {
+    const readiness = buildRtpCycleReadiness({
+      geographyLabel: "Region", horizonStartYear: 2027, horizonEndYear: 2050, adoptionTargetDate: "2027-03-15",
+      publicReviewOpenAt: "2027-01-01T00:00:00Z", publicReviewCloseAt: "2027-02-01T00:00:00Z",
+    });
+    const steps = (done?: Parameters<typeof buildRtpCycleWorkflowSummary>[0]["done"]) =>
+      buildRtpCycleWorkflowSummary({ status: "draft", readiness, done, reviewNow: planReviewNow({ status: "draft" }, { calendar: null, campaigns: [] }) }).actionItems;
+    expect(steps({ projects: false, chapters: false, engagement: false })).toEqual(["Link projects.", "Start the chapters.", "Set up public engagement."]);
+    expect(steps({ projects: true, chapters: true, engagement: false })).toEqual(["Set up public engagement."]);
+    expect(steps({ projects: true, chapters: true, engagement: true })).toEqual([]);
+    // A fact nobody read is not a step to do.
+    expect(steps({ projects: undefined, chapters: false })).toEqual(["Start the chapters."]);
+    expect(steps()).toEqual([]);
   });
 });

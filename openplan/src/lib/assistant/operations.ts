@@ -36,7 +36,7 @@ function formatCurrency(value: number | null | undefined): string {
   if (typeof value !== "number" || !Number.isFinite(value)) {
     return "$0";
   }
-  return formatMoney(value, { precision: "whole" });
+  return formatMoney(value, { precision: "auto" });
 }
 
 export function buildAnalysisHref(runId: string, baselineRunId?: string | null): string {
@@ -552,7 +552,7 @@ function buildWorkspaceOperations(context: WorkspaceAssistantContext): Assistant
     context.currentRun
       ? quickLink(
           "workspace-analysis",
-          context.baselineRun ? "Open Analysis Studio compare" : "Open Analysis Studio",
+          context.baselineRun ? "Compare in Corridor analysis" : "Open Corridor analysis",
           buildAnalysisHref(context.currentRun.id, context.baselineRun?.id ?? null),
           {
             targetKind: "analysis_studio",
@@ -1994,7 +1994,7 @@ function buildRunOperations(context: RunAssistantContext): AssistantQuickLink[] 
     ),
     quickLink(
       "run-analysis",
-      context.baselineRun ? "Open Analysis Studio compare" : "Open Analysis Studio",
+      context.baselineRun ? "Compare in Corridor analysis" : "Open Corridor analysis",
       buildAnalysisHref(context.run.id, context.baselineRun?.id ?? null),
       {
         targetKind: "analysis_studio",

@@ -1603,6 +1603,7 @@
   }
 
   .module-run-history-row {
+    container: run-history / inline-size;
     overflow: hidden;
   }
 
@@ -1643,7 +1644,7 @@
     min-width: 0;
   }
 
-  @media (min-width: 640px) {
+  @container run-history (min-width: 21rem) {
     .module-run-history-action-group {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
@@ -1676,14 +1677,15 @@
     .module-run-history-bridge-actions {
       justify-content: flex-end;
     }
+  }
 
+  @container run-history (min-width: 42rem) {
     .module-run-history-layout {
       flex-wrap: nowrap;
     }
 
     .module-run-history-sidecar {
-      flex: 0 0 15rem;
-      align-self: stretch;
+      flex: 0 0 21rem;
     }
   }
 
@@ -1691,10 +1693,6 @@
     .module-run-history-bridge-grid {
       grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto;
       align-items: center;
-    }
-
-    .module-run-history-sidecar {
-      flex-basis: 16rem;
     }
   }
 
@@ -3947,6 +3945,16 @@
   .published-reading :is(h1, h2, h3, h4, h5, h6, p:first-child:has(+ :is(h1, h2, h3, h4))) {
     break-after: avoid;
     page-break-after: avoid;
+  }
+
+  .published-reading h2 + p {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  .published-reading h2 + p + * {
+    break-before: avoid;
+    page-break-before: avoid;
   }
 
   .published-reading :is(p, li) {

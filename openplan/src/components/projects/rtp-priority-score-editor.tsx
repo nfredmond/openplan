@@ -221,6 +221,7 @@ export function RtpPriorityScoreEditor({
                   Representative model run (VMT/GHG evidence)
                 </label>
                 <select
+                  data-nothing-to-save
                   id={`evidence-run-${linkId}`}
                   value={evidenceRunId}
                   onChange={(event) => {

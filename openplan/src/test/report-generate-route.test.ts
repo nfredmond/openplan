@@ -35,6 +35,7 @@ import { address as traceAddress, row as traceDecisionRow } from "./fixtures/eng
 import { parseReportAerialEvidenceSourceContext } from "@/lib/reports/aerial-source-context";
 import { createHash } from "node:crypto";
 import { WORKSPACE_STORAGE_UNREADABLE_MESSAGE, workspaceStorageFullMessage } from "@/lib/workspaces/storage-quota";
+import { censusRoadService, roadCellTable } from "./helpers/road-cells";
 
 // The workspace storage limit (storage-quota.ts). Room by default; a test that
 // wants a full or unreadable workspace queues it.
@@ -45,14 +46,8 @@ vi.mock("@/lib/workspaces/storage-quota", async (importOriginal) => ({
     checkWorkspaceStorageRoomMock(...args) ?? Promise.resolve({ status: "room", usedBytes: 0, quotaBytes: 5 * 1024 ** 3 }),
 }));
 
-const tigerRoadsMock = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/safety/us-road-context-adapter", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/safety/us-road-context-adapter")>()),
-  loadUsTigerRoadContext: (...args: unknown[]) => tigerRoadsMock(...args),
-}));
-const safetyRoadReadMock = vi.fn();
-const safetyRoadWriteMock = vi.fn();
-const safetyRoadSelectMock = vi.fn((_projection: string) => ({ eq: () => ({ eq: () => ({ limit: safetyRoadReadMock }) }) }));
+/** The project's looked-up road cells. */
+let safetyRoadCells = roadCellTable();
 
 const createClientMock = vi.fn();
 const createServiceRoleClientMock = vi.fn();
@@ -644,7 +639,7 @@ const fromMock = vi.fn((table: string) => {
     };
   }
 
-  if (table === "safety_road_context_features") return { select: safetyRoadSelectMock };
+  if (table === "safety_road_cells") return safetyRoadCells.from(table);
 
   if (table === "safety_crash_ingests") {
     return { select: safetyIngestSelectMock };
@@ -765,9 +760,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
     vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://plans.example.gov");
     vi.clearAllMocks();
     verifyGuidedReportMock.mockReset();
-    safetyRoadReadMock.mockReset().mockResolvedValue({ data: [], error: null });
-    safetyRoadWriteMock.mockReset().mockResolvedValue({ error: null });
-    tigerRoadsMock.mockReset().mockResolvedValue({ roads: [], coverageLimit: "No source road fixture", sourceVintage: null });
+    safetyRoadCells = roadCellTable();
     engagementItemsPaging.reset();
     executionInsertMock.mockReset().mockResolvedValue({ error: null });
 
@@ -1134,7 +1127,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
     createServiceRoleClientMock.mockReturnValue({
       from: vi.fn((table: string) => {
         if (table === "report_artifacts") return { insert: serviceArtifactsInsertMock };
-        if (table === "safety_road_context_features") return { upsert: safetyRoadWriteMock };
+        if (table === "safety_road_cells") return safetyRoadCells.from(table);
         if (table === "assistant_action_executions") {
           return {
             insert: executionInsertMock,
@@ -2195,16 +2188,16 @@ describe("POST /api/reports/[reportId]/generate", () => {
   });
 
   it.each([
-    ["known source", "ccrs-ca", false, false, false, true, true],
-    ["cache failure", "ccrs-ca", true, false, false, true, false],
-    ["cache throws", "ccrs-ca", true, false, false, true, false],
-    ["road read failure", "ccrs-ca", false, true, false, false, false],
-    ["unknown source", "unknown", false, false, false, false, false],
-    ["missing source", null, false, false, false, false, false],
-    ["missing selection", "ccrs-ca", false, false, true, false, false],
-  ])("selects retained road evidence for an imported packet: %s", async (label, sourceId, cacheFailure, roadReadFailure, missingSelection, fetchExpected, roadExpected) => {
+    ["known source", "ccrs-ca", true, true],
+    ["cache failure", "ccrs-ca", true, false],
+    ["road read failure", "ccrs-ca", false, false],
+    ["table not installed", "ccrs-ca", false, false],
+    ["unknown source", "unknown", false, false],
+    ["missing source", null, false, false],
+    ["missing selection", "ccrs-ca", false, false],
+  ])("selects retained road evidence for an imported packet: %s", async (label, sourceId, fetchExpected, roadExpected) => {
     reportNamesCountyRun({ metadata_json: { safetyIngestSelections: [
-      { ingestId: missingSelection ? "missing" : "ingest-roads" },
+      { ingestId: label === "missing selection" ? "missing" : "ingest-roads" },
     ] } });
     sectionsOrderMock.mockResolvedValueOnce({ data: [{ id: "section-safety", section_key: "project_safety_evidence",
       title: "Reported collisions", enabled: true, sort_order: 0, config_json: {} }], error: null });
@@ -2214,13 +2207,13 @@ describe("POST /api/reports/[reportId]/generate", () => {
       source_label: "Retained source", severity_completeness: "kabco_full", crash_count: 4,
       geocoded_count: 4, years_requested: [2024], truncated: false,
     }], error: null });
-    safetyRoadReadMock.mockResolvedValue({ data: roadReadFailure ? null : [], error: roadReadFailure ? { message: "read failed" } : null });
-    safetyRoadWriteMock.mockResolvedValue({ error: cacheFailure ? { message: "write failed" } : null });
-    if (label === "cache throws") safetyRoadWriteMock.mockRejectedValueOnce(new Error("write failed"));
-    tigerRoadsMock.mockResolvedValue({ roads: [{ id: "tiger-road", name: "Source Road",
-      sourceId: "us-census-tiger-line-cache", sourceLabel: "U.S. Census TIGER/Line roads", vintage: "2025-01-01",
-      geometry: { type: "LineString", coordinates: [[-121.061, 39.218], [-121.061, 39.220]] },
-    }], coverageLimit: "Nearest source line within 150 meters", sourceVintage: "2025-01-01" });
+    const service = censusRoadService({ edition: "January 1, 2025", roads: [
+      { oid: 1, name: "Source Road", line: [[-121.061, 39.218], [-121.061, 39.220]] },
+    ] });
+    vi.stubGlobal("fetch", service.fetch);
+    if (label === "cache failure") safetyRoadCells.writeError = { message: "write failed" };
+    if (label === "road read failure") safetyRoadCells.readError = { message: "read failed" };
+    if (label === "table not installed") safetyRoadCells.readError = { code: "PGRST205", message: "Could not find the table 'public.safety_road_cells' in the schema cache" };
     rpcMock.mockImplementation((name: string) => Promise.resolve({ data:
       name === "safety_ksi_concentrations_for_ingests" ? [{ rank: 1, longitude: -121.061, latitude: 39.219,
         crash_count: 4, fatal_crash_count: 1, serious_injury_crash_count: 3, radius_meters: 150 }]
@@ -2233,16 +2226,11 @@ describe("POST /api/reports/[reportId]/generate", () => {
     }), { params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }) });
     expect(response.status).toBe(200);
     expect(safetyIngestSelectMock).toHaveBeenCalledWith(expect.stringContaining("source_id"));
-    expect(safetyRoadSelectMock).toHaveBeenCalledWith("id, road_name, geometry_geojson, source_id, source_vintage");
-    expect(tigerRoadsMock).toHaveBeenCalledTimes(fetchExpected ? 1 : 0);
-    expect(safetyRoadWriteMock).toHaveBeenCalledTimes(fetchExpected ? 1 : 0);
-    if (fetchExpected) {
-      expect(tigerRoadsMock).toHaveBeenCalledWith([expect.objectContaining({ longitude: -121.061, latitude: 39.219 })]);
-      expect(safetyRoadWriteMock).toHaveBeenCalledWith([expect.objectContaining({
-        workspace_id: "33333333-3333-4333-8333-333333333333", project_id: "44444444-4444-4444-8444-444444444444",
-        country_code: "US", source_id: "us-census-tiger-line-cache", source_vintage: "2025-01-01", source_feature_id: "tiger-road",
-      })], { onConflict: "workspace_id,project_id,source_id,source_vintage,source_feature_id" });
-    }
+    vi.unstubAllGlobals();
+    expect(service.queries.length > 0).toBe(fetchExpected);
+    expect(safetyRoadCells.rows()).toEqual(roadExpected ? [expect.objectContaining({
+      project_id: "44444444-4444-4444-8444-444444444444", source_id: "us-census-tiger-line-cache", source_vintage: "2025-01-01",
+    })] : []);
     const html = artifactsInsertMock.mock.calls.at(-1)?.[0]?.metadata_json?.htmlContent;
     if (roadExpected) expect(html).toContain("Source Road");
     else expect(html).not.toContain("Source Road");
@@ -2689,7 +2677,7 @@ describe("POST /api/reports/[reportId]/generate", () => {
     });
     expect(sourceContext.projectFundingProfileScan).toMatchObject({
       status: "attention",
-      label: "Funding profile needs operator review",
+      label: "Funding needs a check",
       lanes: expect.arrayContaining([
         expect.objectContaining({ id: "funding_target", status: "attention", amount: 600_000 }),
         expect.objectContaining({ id: "local_match", status: "attention", amount: 250_000 }),

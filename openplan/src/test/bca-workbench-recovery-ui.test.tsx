@@ -79,7 +79,7 @@ it("restores an exported retained request and retries its original identity and 
   await waitFor(()=>expect(fetcher).toHaveBeenCalledOnce());
   expect(JSON.parse(fetcher.mock.calls[0][1].body)).toEqual(request);
   // Midnight UTC on October 6 is the evening of the 5th on the workspace's clock, whatever the reader's.
-  expect(await screen.findByText("Saved an immutable version, October 5, 2026 at 18:00 (America/Denver). Further edits create a new version.")).toBeVisible();
+  expect(await screen.findByText("Saved an immutable version, Oct 5, 2026, 6:00 PM MDT. Further edits create a new version.")).toBeVisible();
   await waitFor(()=>expect(screen.getByRole("button", {name:"Use the current project place"})).toBeEnabled());
   expect(screen.getByRole("button", {name:"Save a version"})).toBeDisabled();
 });
@@ -92,7 +92,7 @@ it("loads legacy history without binding it and requires explicit review for a s
   render(<BcaWorkbench {...props}/>);
   fireEvent.click(screen.getByRole("button", { name: "Saved versions" }));
   await waitFor(() => expect(screen.getByRole("button", { name: "Load this version" })).toBeEnabled());
-  expect(screen.getByText("October 18, 2026 at 18:00 (America/Denver)")).toBeVisible();
+  expect(screen.getByText("Oct 18, 2026, 6:00 PM MDT")).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Load this version" }));
   expect(screen.getByLabelText("Affected area and users (analyst narrative)")).toHaveValue(legacy.geography);
   expect(screen.getByRole("button", { name: "Save a version" })).toBeDisabled();

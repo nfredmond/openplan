@@ -157,6 +157,10 @@ const fromMock = vi.fn((table: string) => {
   if (table === "workspaces") {
     return { select: () => ({ eq: () => ({ maybeSingle: workspaceMaybeSingleMock }) }) };
   }
+  if (table === "engagement_campaigns") {
+    const none = { in: () => none, eq: () => none, order: () => none, range: async () => ({ data: [], error: null }) };
+    return { select: () => none };
+  }
   if (table === "rtp_extraction_candidates") {
     return { select: transcriptionCandidatesSelectMock };
   }
@@ -569,7 +573,7 @@ describe("RtpPage", () => {
     const owner = await renderPage();
     expect(document.body.textContent?.match(/time zone is set/g)).toHaveLength(1);
     expect(screen.getByRole("link", { name: "Set the time zone" })).toHaveAttribute("href", "/workspace#workspace-time-zone");
-    expect(screen.getByText("Made April 14, 2026 at 07:00 (UTC)")).toBeInTheDocument();
+    expect(screen.getByText("Made Apr 14, 2026, 7:00 AM UTC")).toBeInTheDocument();
     owner.unmount();
 
     loadCurrentWorkspaceMembershipMock.mockResolvedValue({
@@ -601,7 +605,7 @@ describe("RtpPage", () => {
     });
     const dated = await renderPage();
     expect(screen.getByText("October 1, 2026")).toBeInTheDocument();
-    expect(screen.getByText("May 1, 2026 at 09:00 to June 15, 2026 at 23:00 (America/Los_Angeles)")).toBeInTheDocument();
+    expect(screen.getByText("May 1, 2026, 9:00 AM PDT to Jun 15, 2026, 11:00 PM PDT")).toBeInTheDocument();
     dated.unmount();
 
     rtpCyclesOrderMock.mockResolvedValue({ data: [plan("b", "Two", "draft")], error: null });
@@ -704,14 +708,14 @@ describe("RtpPage", () => {
     }] };
     savedChapters = [{ ...planTables.rtp_cycle_chapters[0], content_markdown: "Old text.", updated_at: "2026-04-14T05:00:00.000Z" }];
     const changed = await renderPage();
-    expect(screen.getByText(/^Out of date\. Made April 14, 2026/)).toBeInTheDocument();
+    expect(screen.getByText(/^Out of date\. Made Apr 14, 2026/)).toBeInTheDocument();
     changed.unmount();
 
     // A read that failed cannot say the packet is up to date, and says so.
     planTables = {};
     planReadErrors = { rtp_cycle_chapters: "permission denied" };
     await renderPage();
-    expect(screen.getByText(/^Made April 14, 2026 .* Could not be compared with the plan\.$/)).toBeInTheDocument();
+    expect(screen.getByText(/^Made Apr 14, 2026, .* Could not be compared with the plan\.$/)).toBeInTheDocument();
     expect(screen.getByRole("alert")).toBeInTheDocument();
   });
 
@@ -737,7 +741,7 @@ describe("RtpPage", () => {
     const packetLink = screen.getByRole("link", { name: /Open board packet/i });
     expect(packetLink).toHaveAttribute("href", "/reports/report-1#packet-release-review");
     // 07:00 UTC is midnight in the workspace, and the time names its zone.
-    expect(screen.getByText("Made April 14, 2026 at 00:00 (America/Los_Angeles)")).toBeInTheDocument();
-    expect(screen.getByText("Updated April 13, 2026 at 23:30 (America/Los_Angeles)")).toBeInTheDocument();
+    expect(screen.getByText("Made Apr 14, 2026, 12:00 AM PDT")).toBeInTheDocument();
+    expect(screen.getByText("Updated Apr 13, 2026, 11:30 PM PDT")).toBeInTheDocument();
   });
 });

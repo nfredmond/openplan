@@ -191,6 +191,7 @@ export function GrantsGovLiveSection({
           <label className="block min-w-[13rem] text-xs font-medium text-muted-foreground">
             Agency
             <select
+              data-nothing-to-save
               className="module-select mt-1"
               value={agencyFilter}
               onChange={(event) => handleAgencyFilterChange(event.target.value)}
@@ -210,6 +211,7 @@ export function GrantsGovLiveSection({
           <label className="block min-w-[13rem] text-xs font-medium text-muted-foreground">
             Applicant eligibility
             <select
+              data-nothing-to-save
               className="module-select mt-1"
               value={eligibilityFilter}
               onChange={(event) => handleEligibilityFilterChange(event.target.value)}

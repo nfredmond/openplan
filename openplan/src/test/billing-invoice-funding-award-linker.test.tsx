@@ -24,7 +24,7 @@ function handoff(revision: string | null = null, currency: string | null = null,
   if (currency) terms.currency.code = currency;
   return {
     award: { id: awardId, workspace_id: "workspace-1", project_id: projectId, current_handoff_revision_id: revision, latest_handoff_revision_id: revision, currency_code: currency },
-    history: revision ? [{ id: revision, terms }] : [],
+    history: revision ? [{ id: revision, sequence: revision === "revision-2" ? 2 : 1, terms }] : [],
   };
 }
 
@@ -210,11 +210,12 @@ describe("InvoiceFundingAwardLinker", () => {
   });
 
   it.each([
+    ["draft", "A request made under recorded terms cannot be unlinked or moved to another award."],
     ["approved_for_payment", "This request is approved for payment, so it stays on its award."],
     ["paid", "This request is paid, so it stays on its award."],
   ])("holds a %s request on its saved award", async (requestStatus, message) => {
     const fetchMock = mockHandoffs();
-    render(<InvoiceFundingAwardLinker {...baseProps} fundingAwards={[openAward, otherAward]} currentFundingAwardId={openAward.id} requestStatus={requestStatus} />);
+    render(<InvoiceFundingAwardLinker {...baseProps} fundingAwards={[openAward, otherAward]} currentFundingAwardId={openAward.id} requestStatus={requestStatus} hasRecordedTerms={requestStatus === "draft"} />);
 
     const select = screen.getByLabelText("Funding award link");
     expect(select).toBeDisabled();
@@ -618,7 +619,7 @@ describe("InvoiceFundingAwardLinker", () => {
     expect(await screen.findByText("Currency: USD.")).toBeInTheDocument();
     fireEvent.click(screen.getByText("Review current award conditions"));
     expect(screen.getByText("Scope: Current sidewalk scope")).toBeInTheDocument();
-    expect(screen.getByText("Current version: revision-2.")).toBeInTheDocument();
+    expect(screen.getByText("Current version: revision 2.")).toBeInTheDocument();
     expect(screen.queryByText(/Superseded terms must not appear/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Pending amendment must not appear/)).not.toBeInTheDocument();
     missingCurrency = true;
@@ -836,14 +837,20 @@ describe("InvoiceFundingAwardLinker", () => {
       fulfillmentStillApplies: choice === "adopt_legacy", distinctSourceIdentity: `Notice section ${index + 1}`,
       clock: index === 1 ? { kind: "instant" as const, value: "2027-01-15T09:30:00-08:00", sourceZone: "America/Los_Angeles", calendarDate: "2027-01-15", calendarDateBasis: "Printed local due date" } : index === 2 ? { kind: "unresolved_trigger" as const, trigger: "Thirty days after notice to proceed" } : first.clock,
     }));
-    const fetchMock = vi.fn(async () => ({ ok: true, json: async () => data }));
+    data.history[0].sequence = 2;
+    data.history.push({ id: handoffId(21), sequence: 1, terms: awardTermsFixture() });
+    const fetchMock = vi.fn(async () => ({ ok: true, json: async () => ({
+      ...data, invoices: [{ id: handoffId(23), invoice_number: "INV-12" }],
+      legacyObligations: [{ id: handoffId(40), title: "First obligation" }],
+      occurrences: t.occurrences.map((o, index) => ({ id: handoffId(30 + index), requirement: { requirement: "Earlier item " + index } })),
+    }) }));
     vi.stubGlobal("fetch", fetchMock);
     const { container } = render(<InvoiceFundingAwardLinker {...baseProps} />);
     fireEvent.change(screen.getByLabelText("Funding award link"), { target: { value: "award-1" } });
     await screen.findByLabelText("I reviewed the current award conditions and currency.");
     fireEvent.click(screen.getByText("Review current award conditions"));
     for (const text of [
-      "Current version: revision-1.",
+      "Current version: revision 2.",
       "Recorded award ceiling: $1,200.35. Required match: $240.07.",
       "Currency: USD. Basis: Synthetic notice currency provision",
       "Recipient: Synthetic recipient. Funder: Synthetic funder.",
@@ -851,7 +858,7 @@ describe("InvoiceFundingAwardLinker", () => {
       "Commitments: Two source-confirmed reports", "Award applicability: Unresolved, no geographic default",
       "Submission and receipt evidence: External receipt not recorded",
       "Issuance decision: Award corrected. Corrected notice, page 1",
-      `Prior issuance version: ${handoffId(21)}.`, "Recipient acceptance: accepted. Evidence: Signed acceptance, page 3",
+      `Prior issuance version: revision 1.`, "Recipient acceptance: accepted. Evidence: Signed acceptance, page 3",
       "Acceptance document: Synthetic notice v1, Page 1, conditions.", "Spending authorization: authorized.",
       "Authorized amount: €950.45.", "Authorization amount basis and limits: Separate authorization uses EUR",
       "Authorizing body or official: City Council. Authorized scope: Design only. Authorization period: 2026-12-01 through 2027-06-30.",
@@ -862,8 +869,8 @@ describe("InvoiceFundingAwardLinker", () => {
       "Application PDF. Version: Application v2. Source date: 2026-09-01. Citation: Application page 4.",
       "Scheduled time: 2027-01-15T09:30:00-08:00. Source time zone: America/Los_Angeles. Calendar date: 2027-01-15. Calendar date basis: Printed local due date.",
       "Date awaits a trigger: Thirty days after notice to proceed", "Prior fulfillment still applies.",
-      `Existing obligation: ${handoffId(40)}.`,
-      `Invoice: ${handoffId(23)}. Reason: Applies to the revised design invoice`,
+      `Existing obligation: First obligation.`,
+      `Invoice: INV-12. Reason: Applies to the revised design invoice`,
     ]) expect(screen.getByText(text)).toBeInTheDocument();
     expect(screen.getAllByText("Report: Report actual outputs")).toHaveLength(6);
     expect(screen.getByText("Obligation: Report actual outputs")).toBeInTheDocument();
@@ -873,7 +880,7 @@ describe("InvoiceFundingAwardLinker", () => {
     for (const [index, choice] of ["Add a new requirement", "Carry the prior requirement forward", "Change the scheduled date", "Replace the prior requirement", "Reopen the prior requirement", "Withdraw the prior requirement", "Bring an existing obligation into the award conditions"].entries()) {
       expect(screen.getByText(`Recorded choice: ${choice}. Reason: New actual requirement`)).toBeInTheDocument();
       expect(screen.getByText(`Requirement code: report. Date code: item-${index}. Set apart in the notice by: Notice section ${index + 1}.`)).toBeInTheDocument();
-      if (index > 0 && index < 6) expect(screen.getByText(`Earlier requirement: ${handoffId(30 + index)}.`)).toBeInTheDocument();
+      if (index > 0 && index < 6) expect(screen.getByText(`Earlier requirement: Earlier item ${index}.`)).toBeInTheDocument();
     }
     expect(container.querySelector("pre")).toBeNull();
     expect(container.textContent).not.toMatch(/"(?:effectiveEvidence|currency_code|priorOccurrenceId|invoiceApplicability)"/);

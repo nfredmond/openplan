@@ -13,8 +13,16 @@ import { isWriteFailure, writeMatchedNoRows, type WriteResultLike } from "@/lib/
 /** Keyed by the same field names as the edit itself. */
 export const replacesSchema = z.record(z.string(), z.union([z.string(), z.number(), z.null()])).optional();
 
-/** Each field an edit can send: the column that stores it, what a planner calls it and, when it is not text, how it reads. */
-export type EditFields = Record<string, { column: string; label: string; kind?: FieldKind }>;
+/**
+ * Each field an edit can send: the column that stores it, what a planner calls
+ * it and, when it is not text, how it reads. `show` prints the saved value in a
+ * refusal, with the stored row for what it needs beside it, such as a currency.
+ * Changing one field of a `group` needs every field of it unchanged.
+ */
+export type EditFields = Record<
+  string,
+  { column: string; label: string; kind?: FieldKind; group?: string; show?: (saved: unknown, stored: Stored) => string }
+>;
 
 type Stored = Record<string, unknown> & { updated_at?: string | null };
 
@@ -24,16 +32,27 @@ export function columnUpdates(fields: EditFields, edit: Record<string, unknown>)
     edit[field] === undefined ? [] : [[column, edit[field]]]));
 }
 
-/** A field that already holds what is being saved is not a conflict: it may be this person's own earlier save. */
-function changedByAnotherSave(fields: EditFields, edit: Record<string, unknown>, replaces: Record<string, unknown>, stored: Stored) {
-  return Object.entries(fields).flatMap(([field, { column, label, kind }]) =>
-    edit[field] !== undefined && !sameAnswer(stored[column], replaces[field], kind) && !sameAnswer(stored[column], edit[field], kind)
-      ? [label] : []);
-}
+type SeenEdit = { fields: EditFields; edit: Record<string, unknown>; replaces: Record<string, unknown> | undefined; stored: Stored };
 
-function refusal(labels: string[]) {
-  const named = new Intl.ListFormat("en-US").format(labels);
-  return `The ${named} ${labels.length === 1 ? "was" : "were"} changed after you opened this form. Nothing was saved, and what you typed is still here. Copy what you need, then reload the page.`;
+/**
+ * Why an edit cannot be saved over the stored row, or null when it can.
+ * A field that already holds what is being saved is not a conflict: it may be
+ * this person's own earlier save.
+ */
+export function editRefusal({ fields, edit, replaces, stored }: SeenEdit): string | null {
+  const groups = new Set(Object.entries(fields).flatMap(([field, { group }]) => (group && edit[field] !== undefined ? [group] : [])));
+  const checked = Object.entries(fields).filter(([field, { group }]) => edit[field] !== undefined || (group && groups.has(group)));
+  // A field the save does not say it replaces cannot be checked, so none of it is saved.
+  if (!replaces || checked.some(([field]) => !Object.hasOwn(replaces, field))) {
+    return "This form is out of date, so nothing was saved. Copy what you need, then reload the page.";
+  }
+  const changed = checked.filter(([field, { column, kind }]) =>
+    !sameAnswer(stored[column], replaces[field], kind) &&
+    (edit[field] === undefined || !sameAnswer(stored[column], edit[field], kind)));
+  if (changed.length === 0) return null;
+  const named = new Intl.ListFormat("en-US").format(changed.map(([, { label }]) => label));
+  const saved = changed.flatMap(([, { label, column, show }]) => (show ? [` Saved ${label}: ${show(stored[column], stored)}.`] : [])).join("");
+  return `The ${named} ${changed.length === 1 ? "was" : "were"} changed after you opened this form.${saved} Nothing was saved, and what you typed is still here. Copy what you need, then reload the page.`;
 }
 
 /**
@@ -41,26 +60,17 @@ function refusal(labels: string[]) {
  * case when it is given none. A row saved by someone else between the check and
  * the write is read and checked again.
  */
-export async function saveOverSeenValues<Result extends WriteResultLike<unknown>>(input: {
-  fields: EditFields;
-  edit: Record<string, unknown>;
-  replaces: Record<string, unknown> | undefined;
-  stored: Stored;
+export async function saveOverSeenValues<Result extends WriteResultLike<unknown>>(input: SeenEdit & {
   write: (onlyAt?: string) => PromiseLike<Result>;
   reread: () => PromiseLike<{ data: unknown }>;
 }): Promise<{ refused: string } | { refused: null; result: Result }> {
-  const { fields, edit, replaces, write } = input;
-  if (!replaces) return { refused: null, result: await write() };
-
-  // A field the save does not say it replaces cannot be checked, so none of it is saved.
-  if (Object.keys(fields).some((field) => edit[field] !== undefined && !Object.hasOwn(replaces, field))) {
-    return { refused: "This form is out of date, so nothing was saved. Copy what you need, then reload the page." };
-  }
+  const { write } = input;
+  if (!input.replaces) return { refused: null, result: await write() };
 
   let { stored } = input;
   for (let attempt = 1; ; attempt += 1) {
-    const labels = changedByAnotherSave(fields, edit, replaces, stored);
-    if (labels.length) return { refused: refusal(labels) };
+    const refused = editRefusal({ ...input, stored });
+    if (refused) return { refused };
     const result = await write(stored.updated_at ?? undefined);
     if (isWriteFailure(result.error) || !writeMatchedNoRows(result) || attempt === 3) return { refused: null, result };
     const now = (await input.reread()).data as Stored | null;

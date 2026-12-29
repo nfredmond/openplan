@@ -66,6 +66,7 @@ function obligationLabel(
   { awards, summary, nextObligationAward, obligationDatesUnavailable }: ProjectFundingStack,
   workspaceCalendar: WorkspaceCalendar | null
 ) {
+  if (awards.length && awards.every(isRescindedAward)) return "No obligation dates to check. All awards were rescinded.";
   if (obligationDatesUnavailable) return "Obligation dates unavailable";
   const inConditions = awards.some((award) => award.latest_handoff_revision_id || award.current_handoff_revision_id);
   if (nextObligationAward && summary.nextObligationAt) {

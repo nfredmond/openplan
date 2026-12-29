@@ -21,11 +21,6 @@
  *    measure with no stated source is an assertion rather than evidence; a
  *    blank space on the row would let it pass for one. So the row says which it
  *    is, in a planner's words, either way.
- *
- * The measure key is deliberately free text (see the migration's own comment):
- * the federal PM1/PM2/PM3 set is US-specific and has been changed by rulemaking
- * more than once, so nothing here freezes a vocabulary. An agency names its own
- * measures; a registry can offer known ones later without a schema change.
  */
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -33,7 +28,10 @@ import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 import { ArrowRight, Gauge, Loader2, PencilLine, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
+import { useInlineFormFocus } from "@/components/projects/use-inline-form-focus";
 import { changedFields } from "@/lib/api/changed-fields";
+import { describeRequestFailure } from "@/lib/http/request-failure";
+import { TARGET_BEFORE_BASELINE_MESSAGE, targetBeforeBaseline } from "@/lib/rtp/performance-measure-years";
 import { ExtractionProvenanceChip } from "@/components/rtp/extraction-provenance-chip";
 import {
   transcriptionDocumentHref,
@@ -53,7 +51,6 @@ type MeasureNumber = number | string | null;
 
 export type RtpPerformanceMeasureRow = {
   id: string;
-  measureKey: string;
   label: string;
   unit: string | null;
   baselineValue: MeasureNumber;
@@ -111,7 +108,6 @@ function numberToInput(value: MeasureNumber | number | undefined): string {
 }
 
 type MeasureDraft = {
-  measureKey: string;
   label: string;
   unit: string;
   baselineValue: string;
@@ -125,7 +121,6 @@ type MeasureDraft = {
 
 function emptyDraft(nextSortOrder: number): MeasureDraft {
   return {
-    measureKey: "",
     label: "",
     unit: "",
     baselineValue: "",
@@ -140,7 +135,6 @@ function emptyDraft(nextSortOrder: number): MeasureDraft {
 
 function draftFromMeasure(measure: RtpPerformanceMeasureRow): MeasureDraft {
   return {
-    measureKey: measure.measureKey,
     label: measure.label,
     unit: measure.unit ?? "",
     baselineValue: numberToInput(measure.baselineValue),
@@ -167,7 +161,6 @@ function draftFromMeasure(measure: RtpPerformanceMeasureRow): MeasureDraft {
  * it.
  */
 const FIELD_LIMITS = {
-  measureKey: 120,
   label: 200,
   unit: 60,
   dataSource: 300,
@@ -218,14 +211,12 @@ function parseOptionalYear(raw: string, fieldLabel: string): ParsedField {
 
 /** Returns a sentence naming the box that is too long, or `null` when every field fits. */
 function checkLengths(values: {
-  measureKey: string;
   label: string;
   unit: string;
   dataSource: string;
   notes: string;
 }): string | null {
   const checks: Array<{ value: string; limit: number; field: string; advice: string }> = [
-    { value: values.measureKey, limit: FIELD_LIMITS.measureKey, field: "measure key", advice: "Keys are meant to be short and stable." },
     { value: values.label, limit: FIELD_LIMITS.label, field: "measure name", advice: "Move the detail into Notes." },
     { value: values.unit, limit: FIELD_LIMITS.unit, field: "unit", advice: "A unit is a few words. Put the method in Notes." },
     { value: values.dataSource, limit: FIELD_LIMITS.dataSource, field: "data source", advice: "Name the dataset and its vintage here, and put the rest in Notes." },
@@ -244,31 +235,13 @@ type BuiltPayload =
   | { ok: true; body: Record<string, unknown> }
   | { ok: false; message: string };
 
-function buildMeasurePayload(
-  draft: MeasureDraft,
-  existing: ReadonlyArray<RtpPerformanceMeasureRow>,
-  editingId: string | null
-): BuiltPayload {
-  const measureKey = draft.measureKey.trim();
+function buildMeasurePayload(draft: MeasureDraft): BuiltPayload {
   const label = draft.label.trim();
 
-  if (!measureKey) return { ok: false, message: "Give this measure a key so exports and reports can address it." };
   if (!label) return { ok: false, message: "Give this measure a name a reader will understand." };
 
-  const tooLong = checkLengths({ measureKey, label, unit: draft.unit.trim(), dataSource: draft.dataSource.trim(), notes: draft.notes.trim() });
+  const tooLong = checkLengths({ label, unit: draft.unit.trim(), dataSource: draft.dataSource.trim(), notes: draft.notes.trim() });
   if (tooLong) return { ok: false, message: tooLong };
-
-  // Compared EXACTLY, because the table's UNIQUE(rtp_cycle_id, measure_key) is
-  // exact. A case-insensitive check here would refuse a key the database would
-  // have accepted, and a screen that invents a constraint the system does not
-  // have is its own kind of wrong answer.
-  const duplicate = existing.some((measure) => measure.id !== editingId && measure.measureKey.trim() === measureKey);
-  if (duplicate) {
-    return {
-      ok: false,
-      message: `This plan already has a measure with the key “${measureKey}”. Keys are unique within a plan so the same measure can be tracked across updates.`,
-    };
-  }
 
   const baselineValue = parseOptionalDecimal(draft.baselineValue, "The baseline value", MEASURE_VALUE_LIMIT);
   if (!baselineValue.ok) return baselineValue;
@@ -300,7 +273,6 @@ function buildMeasurePayload(
   return {
     ok: true,
     body: {
-      measureKey,
       label,
       // An emptied optional field means "clear this", so it is sent as null
       // rather than omitted — an omitted field is how a correction silently
@@ -423,41 +395,21 @@ function MeasureFields({
         />
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2">
-        <div className="space-y-1.5">
-          <label htmlFor={`${idPrefix}-key`} className="text-compact font-semibold">
-            Measure key
-          </label>
-          <Input
-            id={`${idPrefix}-key`}
-            value={draft.measureKey}
-            onChange={(event) => onChange({ measureKey: event.target.value })}
-            disabled={disabled}
-            placeholder="fatalities-per-100m-vmt"
-            required
-          />
-          <p className="text-label text-muted-foreground">
-            A short, stable id for this measure. Reports and exports address it by this key, so keep it the same
-            across plan updates. It must be unique within this plan.
-          </p>
-        </div>
-
-        <div className="space-y-1.5">
-          <label htmlFor={`${idPrefix}-unit`} className="text-compact font-semibold">
-            Unit
-            <span className="ml-1.5 text-label font-normal text-muted-foreground">optional</span>
-          </label>
-          <Input
-            id={`${idPrefix}-unit`}
-            value={draft.unit}
-            onChange={(event) => onChange({ unit: event.target.value })}
-            disabled={disabled}
-            placeholder="percent of lane miles in good condition"
-          />
-          <p className="text-label text-muted-foreground">
-            Without a unit, a baseline and a target are two bare numbers.
-          </p>
-        </div>
+      <div className="space-y-1.5">
+        <label htmlFor={`${idPrefix}-unit`} className="text-compact font-semibold">
+          Unit
+          <span className="ml-1.5 text-label font-normal text-muted-foreground">optional</span>
+        </label>
+        <Input
+          id={`${idPrefix}-unit`}
+          value={draft.unit}
+          onChange={(event) => onChange({ unit: event.target.value })}
+          disabled={disabled}
+          placeholder="percent of lane miles in good condition"
+        />
+        <p className="text-label text-muted-foreground">
+          Without a unit, a baseline and a target are two bare numbers.
+        </p>
       </div>
 
       <div className="grid gap-4 md:grid-cols-2">
@@ -589,6 +541,25 @@ export function RtpPerformanceMeasureEditor({
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  // The form opened last, whose button takes the keyboard back.
+  const [lastForm, setLastForm] = useState<string | null>(null);
+  /** The write that just went through: the form that was saved, or "removed". */
+  const [done, setDone] = useState<string | null>(null);
+  const headingId = `rtp-measures-${rtpCycleId}`;
+  // Escape closes the form only while nothing typed would be lost.
+  const focus = useInlineFormFocus<HTMLButtonElement>(openForm ?? false, () => {
+    if (!isSaving && Object.keys(changedFields(openedDraft, draft)).length === 0) closeForm();
+  });
+
+  function showForm(form: string, values: MeasureDraft) {
+    setError(null);
+    setDraft(values);
+    setOpenedDraft(values);
+    setOpenForm(form);
+    setLastForm(form);
+    setDone(null);
+  }
+
   const orderedMeasures = useMemo(() => {
     return [...measures].sort((left, right) => {
       const leftOrder = toFiniteNumber(left.sortOrder) ?? 0;
@@ -604,17 +575,11 @@ export function RtpPerformanceMeasureEditor({
   }, [measures]);
 
   function openCreateForm() {
-    setError(null);
-    setDraft(emptyDraft(nextSortOrder));
-    setOpenedDraft(emptyDraft(nextSortOrder));
-    setOpenForm("create");
+    showForm("create", emptyDraft(nextSortOrder));
   }
 
   function openEditForm(measure: RtpPerformanceMeasureRow) {
-    setError(null);
-    setDraft(draftFromMeasure(measure));
-    setOpenedDraft(draftFromMeasure(measure));
-    setOpenForm(measure.id);
+    showForm(measure.id, draftFromMeasure(measure));
   }
 
   function closeForm() {
@@ -627,16 +592,22 @@ export function RtpPerformanceMeasureEditor({
     setError(null);
 
     const editingId = openForm && openForm !== "create" ? openForm : null;
-    const built = buildMeasurePayload(draft, measures, editingId);
+    const built = buildMeasurePayload(draft);
     if (!built.ok) {
       setError(built.message);
       return;
     }
 
-    const opened = editingId ? buildMeasurePayload(openedDraft, [], editingId) : null;
+    const opened = editingId ? buildMeasurePayload(openedDraft) : null;
     const fields = opened?.ok ? changedFields(opened.body, built.body) : built.body;
     if (Object.keys(fields).length === 0) {
       closeForm();
+      return;
+    }
+
+    // An older measure can already be in this order, and its other fields can still be saved.
+    if (("baselineYear" in fields || "targetYear" in fields) && targetBeforeBaseline(built.body)) {
+      setError(TARGET_BEFORE_BASELINE_MESSAGE);
       return;
     }
 
@@ -651,13 +622,14 @@ export function RtpPerformanceMeasureEditor({
 
       const payload = (await response.json()) as { error?: string };
       if (!response.ok) {
-        throw new Error(payload.error || "Failed to save this performance measure");
+        throw new Error(payload.error || "This performance measure was not saved. Try again.");
       }
 
       setOpenForm(null);
+      setDone(openForm);
       router.refresh();
     } catch (submitError) {
-      setError(submitError instanceof Error ? submitError.message : "Failed to save this performance measure");
+      setError(describeRequestFailure(submitError, "save this performance measure"));
     } finally {
       setIsSaving(false);
     }
@@ -673,6 +645,7 @@ export function RtpPerformanceMeasureEditor({
     if (!confirmed) return;
 
     setError(null);
+    setDone(null);
     setRemovingId(measure.id);
 
     try {
@@ -684,13 +657,19 @@ export function RtpPerformanceMeasureEditor({
 
       const payload = (await response.json()) as { error?: string };
       if (!response.ok) {
-        throw new Error(payload.error || "Failed to remove this performance measure");
+        throw new Error(payload.error || "This performance measure was not removed. Try again.");
       }
 
-      if (openForm === measure.id) setOpenForm(null);
+      if (openForm === measure.id) {
+        setOpenForm(null);
+        setLastForm(null);
+      }
+      setDone("removed");
+      // The row and its buttons are about to go, so the keyboard stays in the list.
+      document.getElementById(headingId)?.focus();
       router.refresh();
     } catch (removeError) {
-      setError(removeError instanceof Error ? removeError.message : "Failed to remove this performance measure");
+      setError(describeRequestFailure(removeError, "remove this performance measure"));
     } finally {
       setRemovingId(null);
     }
@@ -700,10 +679,9 @@ export function RtpPerformanceMeasureEditor({
     <article className="module-section-surface">
       <div className="module-section-header">
         <div className="module-section-heading">
-          <h2 className="min-w-0 break-words [overflow-wrap:anywhere] module-section-title">Performance measures</h2>
+          <h2 id={headingId} tabIndex={-1} className="min-w-0 break-words [overflow-wrap:anywhere] module-section-title">Performance measures</h2>
           <p className="module-section-description">
-            What this plan is trying to change, stated as numbers: where the region stands now, where it intends to
-            be, and where those numbers come from.
+            Baselines and targets, with the source each baseline came from.
           </p>
         </div>
         <span className="flex h-11 w-11 items-center justify-center rounded-[0.5rem] bg-sky-500/12 text-sky-700 dark:text-sky-300">
@@ -726,17 +704,8 @@ export function RtpPerformanceMeasureEditor({
 
       <div className="mt-5 space-y-4">
         {orderedMeasures.length === 0 ? (
-          <div className="module-empty-state space-y-2 text-sm">
-            <p>No performance measures recorded for this plan yet.</p>
-            <p>
-              A performance measure is how the plan says what it is trying to change and how anyone will know
-              whether it happened: the number today, the number the region is aiming for, the year each of those
-              describes, and where the numbers come from. Safety, pavement and bridge condition, transit ridership,
-              travel time reliability, whichever this region&apos;s goals are actually measured by.
-            </p>
-            {canWrite ? (
-              <p>Add the handful a board or a funder will ask about, and the plan can be checked against them later.</p>
-            ) : null}
+          <div className="module-empty-state text-sm">
+            No performance measures yet. A measure gives the number today, the target and where both numbers come from.
           </div>
         ) : (
           <div className="module-record-list">
@@ -753,18 +722,14 @@ export function RtpPerformanceMeasureEditor({
                 <div key={measure.id} className="module-record-row">
                   <div className="module-record-head">
                     <div className="module-record-main">
-                      <div className="module-record-kicker">
-                        <span className="module-record-chip">
-                          <span>Key</span>
-                          <strong>{measure.measureKey}</strong>
-                        </span>
-                        {unit ? (
+                      {unit ? (
+                        <div className="module-record-kicker">
                           <span className="module-record-chip">
                             <span>Unit</span>
                             <strong>{unit}</strong>
                           </span>
-                        ) : null}
-                      </div>
+                        </div>
+                      ) : null}
                       <h3 className="min-w-0 break-words [overflow-wrap:anywhere] module-record-title">{measure.label}</h3>
                       {/* The page this baseline was copied from. Nothing for a typed one. */}
                       {transcriptions?.[measure.id] ? (
@@ -778,7 +743,9 @@ export function RtpPerformanceMeasureEditor({
 
                     {canWrite ? (
                       <div className="flex flex-wrap items-center gap-2">
+                        {done === measure.id ? <p role="status" className="text-label text-muted-foreground">Saved.</p> : null}
                         <Button
+                          ref={lastForm === measure.id ? focus.triggerRef : undefined}
                           type="button"
                           variant="outline"
                           size="xs"
@@ -839,7 +806,7 @@ export function RtpPerformanceMeasureEditor({
                   {notes ? <p className="module-record-summary">{notes}</p> : null}
 
                   {canWrite && isEditing ? (
-                    <form className="space-y-4 rounded-[0.5rem] border border-border/70 bg-muted/20 p-4" onSubmit={handleSubmit}>
+                    <form ref={focus.formRef} onKeyDown={focus.onKeyDown} className="space-y-4 rounded-[0.5rem] border border-border/70 bg-muted/20 p-4" onSubmit={handleSubmit}>
                       <p className="text-xs font-semibold text-muted-foreground">
                         Performance measure details
                       </p>
@@ -869,7 +836,7 @@ export function RtpPerformanceMeasureEditor({
 
         {canWrite ? (
           openForm === "create" ? (
-            <form className="space-y-4 rounded-[0.5rem] border border-border/70 bg-muted/20 p-4" onSubmit={handleSubmit}>
+            <form ref={focus.formRef} onKeyDown={focus.onKeyDown} className="space-y-4 rounded-[0.5rem] border border-border/70 bg-muted/20 p-4" onSubmit={handleSubmit}>
               <p className="text-xs font-semibold text-muted-foreground">
                 New performance measure
               </p>
@@ -891,10 +858,15 @@ export function RtpPerformanceMeasureEditor({
               </div>
             </form>
           ) : (
-            <Button type="button" variant="outline" size="sm" onClick={openCreateForm} disabled={isSaving}>
-              <Plus />
-              Add performance measure
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button ref={lastForm === "create" ? focus.triggerRef : undefined} type="button" variant="outline" size="sm" onClick={openCreateForm} disabled={isSaving}>
+                <Plus />
+                Add performance measure
+              </Button>
+              {done === "create" || done === "removed" ? (
+                <p role="status" className="text-label text-muted-foreground">{done === "create" ? "Saved." : "Removed."}</p>
+              ) : null}
+            </div>
           )
         ) : null}
       </div>

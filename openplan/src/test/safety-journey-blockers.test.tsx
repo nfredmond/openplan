@@ -16,7 +16,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { SafetyWorkspace } from "@/components/safety/safety-workspace";
 import type { SafetyIngestSummary } from "@/lib/safety/client-types";
 import { CRASH_SEVERITY_BANDS } from "@/lib/safety/crash-filters";
-import type { HighInjuryNetwork } from "@/lib/safety/high-injury-network";
+import { HIGH_INJURY_NETWORK_PARAMETERS, type HighInjuryNetwork } from "@/lib/safety/high-injury-network";
 import { seriousInjuryAvailabilityForRecord } from "@/lib/safety/serious-injury-availability";
 
 vi.mock("@/components/safety/safety-crash-map", () => ({
@@ -249,6 +249,51 @@ describe("KI-2026-09-05-027: the crash-location ranking can be retried alone", (
     render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={ingest()} studyArea={STUDY_AREA} />);
     expect(await screen.findByText(FAILED_RANKING_TEXT)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Try the ranking again" })).toBeNull();
+  });
+});
+
+describe("roads that are still missing can be looked up from the page", () => {
+  const network = (crashesNotLookedUp: number, label: string) => ({
+    status: "computed", basis: "ksi", method: "road_segments", years: [2024], crashesConsidered: 9, crashesPlaced: 9 - crashesNotLookedUp,
+    crashesNotLookedUp, segmentsWithCrashes: 1, roadMilesReviewed: 4, listedMiles: 0.5, listedCrashes: 2, roadSources: [],
+    parameters: HIGH_INJURY_NETWORK_PARAMETERS,
+    segments: [{ id: "road:aaaaaaaaaaaaaaaa:0", rank: 1, tied: false, label, geometry: { type: "LineString", coordinates: [[-121, 39.2], [-120.99, 39.2]] },
+      lengthMiles: 0.5, crashCount: 2, fatalCrashCount: 1, seriousInjuryCrashCount: 1, crashesPerMile: 4, roadSource: null }],
+  });
+
+  it("keeps the list and its picks on screen while it asks again, and offers nothing once all are known", async () => {
+    let answer: (response: Response) => void = () => {};
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(json(crashBody({ highInjuryNetwork: network(3, "First Street") })))
+      .mockImplementationOnce(() => new Promise<Response>((resolve) => { answer = resolve; }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={ingest()} studyArea={STUDY_AREA} />);
+    const button = await screen.findByRole("button", { name: "Look up more roads" });
+    expect(screen.getByTestId("safety-hin-facts")).toHaveTextContent("3 more crashes are not on this list yet");
+    expect(screen.getByTestId("safety-hin-facts")).not.toHaveTextContent("Open Safety");
+    const pick = () => screen.getByTestId("safety-hin-treatments").querySelector("input")!;
+    fireEvent.click(pick());
+
+    fireEvent.click(button);
+    expect(await screen.findByRole("button", { name: "Looking up roads…" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Show First Street on map" })).toBeInTheDocument();
+    await act(async () => { answer(json(crashBody({ highInjuryNetwork: network(0, "First Street") }))); });
+    expect(screen.queryByRole("button", { name: /Look.*up.*roads/ })).toBeNull();
+    expect(pick()).toBeChecked();
+    expect(fetchMock.mock.calls[1][0]).toBe(fetchMock.mock.calls[0][0]);
+  });
+
+  it.each([
+    ["not_installed", "The roads near 9 of 9 crashes are not looked up yet. Road names are not set up on this site yet."],
+    ["no_project", "The roads near 9 of 9 crashes are not looked up yet. Choose a project to rank named roads."],
+  ])("offers no button that cannot help: %s", async (lookUpBlocked, sentence) => {
+    vi.stubGlobal("fetch", vi.fn(async () => json(crashBody({
+      highInjuryNetwork: { ...network(9, "Half-mile square"), method: "grid_cells", crashesPlaced: 9, lookUpBlocked },
+    }))));
+    render(<SafetyWorkspace canWriteReports workspaceId="ws-1" latestIngest={ingest()} studyArea={STUDY_AREA} />);
+    expect(await screen.findByTestId("safety-hin-facts")).toHaveTextContent(sentence);
+    expect(screen.queryByRole("button", { name: "Look up more roads" })).toBeNull();
+    expect(screen.getByTestId("safety-hin-facts")).not.toHaveTextContent("this list can change");
   });
 });
 

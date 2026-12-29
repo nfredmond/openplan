@@ -1,4 +1,4 @@
-import { awardTermsSchema, type AwardTerms } from "@/lib/grants/award-handoff";
+import { awardTermsSchema, dispositionLabels, type AwardTerms } from "@/lib/grants/award-handoff";
 import { formatMoney } from "@/lib/money/format";
 
 export type InvoiceAwardTerms = {
@@ -11,6 +11,7 @@ export type InvoiceAwardTerms = {
     currency_code: string | null;
   };
   history: Array<{ id: string; terms: unknown }>;
+  names: ReadonlyMap<string, string>;
   effectiveTerms: AwardTerms | null;
 };
 
@@ -38,10 +39,20 @@ export function readInvoiceAwardTerms(value: unknown, workspaceId: string, selec
   }
   if (award.currency_code !== null && !/^[A-Z]{3}$/.test(String(award.currency_code))) throw new Error("Award currency is unavailable.");
   const history: InvoiceAwardTerms["history"] = [];
+  const names = new Map<string, string>();
+  for (const rows of [value.legacyObligations, value.invoices, value.occurrences]) {
+    if (!Array.isArray(rows)) continue;
+    for (const row of rows) {
+      if (!record(row) || typeof row.id !== "string") continue;
+      const name = row.invoice_number ?? row.title ?? (record(row.requirement) && row.requirement.requirement);
+      if (typeof name === "string" && name.trim()) names.set(row.id, name);
+    }
+  }
   for (const row of value.history) {
     if (!record(row) || typeof row.id !== "string" || !row.id.trim() || !("terms" in row)) throw new Error("Award history is incomplete.");
     if (history.some((revision) => revision.id === row.id)) throw new Error("Award history contains ambiguous versions. Reload before reviewing.");
     history.push({ id: row.id, terms: row.terms });
+    names.set(row.id, revisionLabel(row.sequence));
   }
   if (award.latest_handoff_revision_id !== null && !history.some((row) => row.id === award.latest_handoff_revision_id)) throw new Error("Latest retained terms are unavailable.");
   if (award.latest_handoff_revision_id === null && (award.current_handoff_revision_id !== null || history.length > 0)) throw new Error("Award terms pointers are inconsistent.");
@@ -53,28 +64,23 @@ export function readInvoiceAwardTerms(value: unknown, workspaceId: string, selec
     if (!parsed.success || !parsed.data.effective || parsed.data.currency.code !== award.currency_code) throw new Error("Current award version or currency is unavailable.");
     effectiveTerms = parsed.data;
   }
-  return { award: award as InvoiceAwardTerms["award"], history, effectiveTerms };
+  return { award: award as InvoiceAwardTerms["award"], history, names, effectiveTerms };
 }
 
-export const dispositionLabels = {
-  new: "Add a new requirement",
-  carry: "Carry the prior requirement forward",
-  reschedule: "Change the scheduled date",
-  replace: "Replace the prior requirement",
-  reopen: "Reopen the prior requirement",
-  withdraw: "Withdraw the prior requirement",
-  adopt_legacy: "Bring an existing obligation into the award conditions",
-};
+export function revisionLabel(sequence: unknown) {
+  return typeof sequence === "number" && Number.isSafeInteger(sequence) && sequence > 0
+    ? `revision ${sequence}` : "revision number unavailable";
+}
 
 /**
  * One version of the terms as text. `names` gives a saved version, requirement,
  * obligation or invoice its own name, where the page has it, in place of its id.
  */
 export function InvoiceAwardTermsReview({ terms: t, names }: { terms: AwardTerms; names?: ReadonlyMap<string, string> }) {
-  const nameOf = (id: string) => names?.get(id) ?? id;
+  const nameOf = (id: string) => names?.get(id) ?? "name unavailable";
   const documentOf = (id: string) => {
     const source = t.sources.find((item) => item.id === id);
-    return source ? `${source.version}, ${source.citation}` : id;
+    return source ? `${source.version}, ${source.citation}` : "document unavailable";
   };
   const money = (amount: string | number, currency: string | null) => formatMoney(amount, { precision: "cents", currency });
   return (

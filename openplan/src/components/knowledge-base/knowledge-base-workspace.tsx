@@ -660,6 +660,7 @@ export function KnowledgeBaseWorkspace({
           {canWrite ? "Project (optional, attaches new documents and filters the list below)" : "Project (filters the list below)"}
         </span>
         <select
+          data-nothing-to-save
           className="module-select"
           value={projectId}
           onChange={(event) => void changeProject(event.target.value)}
@@ -954,6 +955,7 @@ export function KnowledgeBaseWorkspace({
           <label className="grid gap-1 text-sm">
             <span className="text-foreground/70">Order</span>
             <select
+              data-nothing-to-save
               className="module-select"
               value={sort}
               aria-label="Order the document list"
@@ -1248,6 +1250,7 @@ export function KnowledgeBaseWorkspace({
             })}
             <label className="module-record-chip inline-flex cursor-pointer items-center gap-2">
               <input
+                data-nothing-to-save
                 type="checkbox"
                 checked={citableOnly}
                 onChange={(event) => setCitableOnly(event.target.checked)}

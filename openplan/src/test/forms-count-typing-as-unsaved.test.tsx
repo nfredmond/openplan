@@ -5,9 +5,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
+import { ProjectFundingProfileEditor } from "@/components/projects/project-funding-profile-editor";
 import { RecordEditControl } from "@/components/projects/record-edit-control";
 import { WorkspaceNameField } from "@/components/workspaces/workspace-name-field";
-import { hasUnsavedForms } from "@/lib/ui/use-leave-warning";
+import { mayHaveUnsavedWork, watchForUnsavedWork } from "@/lib/ui/unsaved-work";
 
 const press = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
 
@@ -29,18 +30,43 @@ describe("a form with typed text counts as unsaved", () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 200 })));
     render(form());
     press(open);
-    expect(hasUnsavedForms()).toBe(false);
+    expect(mayHaveUnsavedWork()).toBe(false);
     // A trailing space is not a change, and the save would not send it.
     fireEvent.change(screen.getByLabelText(label), { target: { value: "Final design " } });
-    expect(hasUnsavedForms()).toBe(false);
+    expect(mayHaveUnsavedWork()).toBe(false);
     fireEvent.change(screen.getByLabelText(label), { target: { value: "Design" } });
-    expect(hasUnsavedForms()).toBe(true);
+    expect(mayHaveUnsavedWork()).toBe(true);
     press("Cancel");
-    expect(hasUnsavedForms()).toBe(false);
+    expect(mayHaveUnsavedWork()).toBe(false);
     press(open);
     fireEvent.change(screen.getByLabelText(label), { target: { value: "Design" } });
     press(save);
-    await waitFor(() => expect(hasUnsavedForms()).toBe(false));
+    await waitFor(() => expect(mayHaveUnsavedWork()).toBe(false));
+  });
+
+  it("stops counting once saved, though the form stays open, and leaves the rest of the page alone", async () => {
+    const stop = watchForUnsavedWork();
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 200 })));
+    render(<><ProjectFundingProfileEditor projectId="p" /><label>Reply<input /></label></>);
+    const type = (label: string | RegExp, value: string) => {
+      fireEvent.focus(screen.getByLabelText(label));
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    };
+    type(/^Funding need/, "250000");
+    type(/^Local match/, "25000");
+    expect(mayHaveUnsavedWork()).toBe(true);
+    press(/^Save/);
+    await waitFor(() => expect(mayHaveUnsavedWork()).toBe(false));
+    expect(screen.getByLabelText(/^Funding need/)).toHaveValue("250000");
+
+    type("Reply", "Half a sentence");
+    type(/^Funding need/, "300000");
+    press(/^Save/);
+    await screen.findByText("Funding profile saved.");
+    expect(mayHaveUnsavedWork()).toBe(true);
+    type("Reply", "");
+    await waitFor(() => expect(mayHaveUnsavedWork()).toBe(false));
+    stop();
   });
 
   // A form that works out what changed for its save already knows when to ask.

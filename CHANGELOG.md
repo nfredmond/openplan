@@ -20,6 +20,92 @@ stable enough to promise smooth upgrades indefinitely.
 
 ## Unreleased
 
+### Named roads, faster crash maps and clearer comparisons (December 29, 2026)
+
+Install the database changes before you deploy, in this order. They add tables and functions and change no saved record: `20261229010000_safety_road_cells.sql`, `20261229020000_safety_road_cells_near_points.sql`, `20261229030000_nearby_crashes_by_place.sql` and `20261229030100_tract_crash_counts_by_place.sql`. Run the last two when no crash retrieval is running.
+
+**Safety**
+
+- The high-injury list ranks named roads and gives the same roads and counts for the same crashes and years, whatever was looked up before. A button looks up more roads when some are still missing, and keeps your list and picks while it runs.
+- Safety, reports and the SS4A tables say how many crashes still wait for a road lookup. An incomplete answer leaves a crash waiting instead of placing it on a farther road.
+- One slow, crowded or failing place no longer keeps the page from naming the roads elsewhere.
+- Crashes and roads on both sides of 180 degrees, as in the Aleutians, are ranked, counted and drawn together.
+- Crash counts by census tract load in seconds in workspaces with very many crashes.
+- Read-only members are told to choose an area to see saved crashes.
+
+**Programs**
+
+- The benefit-cost Evidence tab lists safety plans and counts a plan's crashes only when you ask. Each count shows when it was made and its road edition.
+- The workbench says when a saved safety stream no longer matches its plan or the new count, and changes it only when you replace it.
+
+**Public engagement**
+
+- A campaign page no longer waits for the comparison of comments with nearby crashes, and that comparison no longer times out in a workspace with hundreds of thousands of crashes. If it cannot be read, the Analysis tab says so once.
+- Read-only members can see the photo on a comment.
+- Changing the campaign area or location check keeps your unsaved project choices, and the reason for a You said, we did change is cleared once it is saved.
+- Surveys say when questions have changed since a resident's saved answers, and offer another response in the selected language.
+- Public sharing controls say how to check whether a change took effect after a lost connection.
+- Campaign analysis and translation times use the workspace time zone.
+
+**Corridor analysis, scenarios and models**
+
+- Only runs with matching saved boundaries show changes. Comparisons say when the study area, crash coverage or records differ.
+- Scenario readiness and report actions reflect the figures that can really be compared, and each unavailable comparison shows one status.
+- Trip Generation shows daily trip ends and vehicle miles from the worksheet and hides inputs it does not use.
+- Scenario forms confirm when an entry is saved, clear corrected errors and show the range for shares.
+- A small crash or transit stop density prints as less than 0.1, never as 0. Run summaries give each missing-data reason once.
+- Printed reports keep a heading with the text or figures that follow.
+- Trip Generation points to the saved results when a finished run has no headline figures.
+- Results, reports and the Planner Agent say when transit stops were not measured or no crash source answered. Grant packets say the crash source is not recorded instead of printing "Unknown".
+- The travel modeling sequence marks the road network done only once it has been built. Before the first run it points to the AequilibraE run, which builds the network.
+
+**Grants, projects and reports**
+
+- The reports list names changed sources and says when funding was not compared there. A report made before the funding wording changed is no longer marked as changed when the funding is the same.
+- Report steps show a check mark only when something is linked, and say Unavailable when a link could not be read.
+- A stage gate decision can cite any of the project's finished runs, including county validation runs.
+- The funding summary says which amounts can be compared and drops the deadline reminder when every award is rescinded.
+- Requests show the award's revision number and say why an award with recorded terms must stay linked.
+- Award conditions list selected PDFs by title and say what is missing.
+- The deadline sheet stacks dates and amounts on phones, and the report preview keeps its download button in view.
+- Cost imports show the result beside the selected project, and project forms explain the jurisdiction and study area choices.
+- Saving a funding call's dates no longer overwrites a date a colleague changed. The form names the date and shows the saved one.
+- Two people can edit different details of one award without losing either change. Amounts, match and status are still checked together.
+- The award review step says what the save would refuse and which entry to fix, in plain words. You can remove an entry you added before saving. Terms leave out a covered invoice that is no longer on the award, and say so.
+- The project funding review says "Nothing to fix" only when every item is ready. Otherwise it says some items were not checked.
+- Plan, program and report settings show a colleague's saved change in fields you have not touched and keep what you typed.
+- Amounts show their cents on program, grant and application screens, and dates read like Dec 1, 2026 in invoice, claim and time entry lists.
+- Reports, Grants and My Work use the same labels for comparisons, sign-off and revisions. A returned submittal says Revise and send again.
+- Grants reminds you to check paid invoices against the award before close-out.
+
+**Plans**
+
+- The plan list, Comments tab, reports and packet give one public review status and next step, from the review dates and whether a campaign can take comments. Chapter drafts and the Planner Agent use the same one.
+- Plan packets show the next step once and list unchanged sources in one line.
+- Adding a source from a document offers only documents with page text and answers beside each button.
+- A ledger error takes you to the field that needs correcting.
+- Plan details have an inflation rate and a base year for costs, with no value suggested. With a rate above 0%, a plan is compared only when every amount has a base year, and says what to enter.
+- A performance measure no longer asks for a key, and a target year before the baseline year is refused.
+- Cost lines, planning periods, measures and billing clients confirm the save and keep your keyboard place. Escape closes one of these forms only when nothing you typed would be lost.
+- A draft plan lists only the steps it still needs. Plan exports list blank facts once and keep a heading with what follows it.
+
+**Getting around**
+
+- The header shows as much of the workspace name as fits, and the workspace menu works fully from the keyboard. The side menu shows when there is more to scroll to.
+- A link to a contract, or to a grant's opportunity or invoice, in another of your workspaces offers to switch to it.
+- Times are written one way on screens, in notices and in plan documents, such as Dec 28, 2026, 8:39 PM HST.
+- The activity download names the person and the record for each action.
+- The Planner Agent says plainly when nothing needs attention.
+- Create a project links open the form from any page.
+- The mission area editor uses plain words for points and shapes and gives its directions once. Viewers see whether an area has been drawn.
+- If you switch workspace in one browser tab, your other tabs move with it, so the header, your role and the records always match. If a tab may hold unsaved work, such as typed text, project ratings or a shape drawn on a map, OpenPlan names both workspaces and asks whether to stay or go.
+- A new record is always saved in the workspace its page names. If you no longer have access to that workspace, the save is refused and says so.
+- Closing or reloading a page now warns about unsaved project ratings, report section changes, model edits and shapes drawn on a map.
+- OpenPlan asks before you switch workspace when anything typed on the page is not saved. Keep editing closes the menu and returns to its button.
+- Contract and campaign forms explain an invalid date range beside the end date or closing time. Older records with reversed dates can still have their other fields saved.
+- Self-hosted sites can show their own operator and contact details on public pages.
+- Sign-up checks the same organization name limit as workspace settings.
+
 ### Working faster and with fewer dead ends (December 24 to 29, 2026)
 
 No database change. If you run the aerial processing worker, rebuild it with this release. Each saved flight plan needs its lines generated, checked and saved once more before it can be downloaded. Saved report packets may say their registry inputs changed. Regenerate them before handoff.

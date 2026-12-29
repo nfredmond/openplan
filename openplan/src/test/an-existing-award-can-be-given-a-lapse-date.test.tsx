@@ -19,6 +19,7 @@ import { ProjectFundingPanel } from "@/app/(app)/projects/[projectId]/_component
 import { summarizeBillingInvoiceRecords } from "@/lib/invoicing/invoice-records";
 import { buildProjectFundingStackSummary } from "@/lib/projects/funding";
 import {
+  AwardExpenditureDeadlineControl,
   isoInstantToLapseDate,
   lapseDateToIsoInstant,
 } from "@/components/projects/award-expenditure-deadline-control";
@@ -167,7 +168,7 @@ describe("the lapse date is reachable from the project funding lane", () => {
     expect(init.method).toBe("PATCH");
     expect(JSON.parse(String(init.body))).toEqual({
       expenditureDeadlineAt: "2027-06-30T00:00:00.000Z",
-      expectedUpdatedAt: "2026-05-02T18:00:00.000Z",
+      replaces: { expenditureDeadlineAt: null },
     });
 
     await waitFor(() => expect(routerRefreshMock).toHaveBeenCalled());
@@ -186,8 +187,24 @@ describe("the lapse date is reachable from the project funding lane", () => {
     // Omitting the key means "leave it alone" to the route, so a cleared field
     // would silently save nothing and report success.
     const body = JSON.parse(String((fetchMock.mock.calls[0] as [string, RequestInit])[1].body));
-    expect(body).toEqual({ expenditureDeadlineAt: null, expectedUpdatedAt: "2026-05-02T18:00:00.000Z" });
+    expect(body).toEqual({ expenditureDeadlineAt: null, replaces: { expenditureDeadlineAt: "2027-06-30T00:00:00.000Z" } });
     expect("expenditureDeadlineAt" in body).toBe(true);
+  });
+
+  it("shows a colleague's new date unless one was typed here", () => {
+    const control = (date: string) => <AwardExpenditureDeadlineControl awardId={AWARD_ID} expenditureDeadlineAt={date} canWrite />;
+    const box = () => screen.getByLabelText("Award lapse date");
+    const { rerender } = render(control("2027-06-30T00:00:00.000Z"));
+    rerender(control("2027-09-30T00:00:00.000Z"));
+    expect(box()).toHaveValue("2027-09-30");
+    fireEvent.change(box(), { target: { value: "2028-01-31" } });
+    rerender(control("2027-12-31T00:00:00.000Z"));
+    expect(box()).toHaveValue("2028-01-31");
+    fireEvent.click(screen.getByRole("button", { name: /Save lapse date/ }));
+    // Named as this control last showed it, so the route refuses it over the December date.
+    expect(JSON.parse(String((fetchMock.mock.calls[0] as [string, RequestInit])[1].body))).toEqual({
+      expenditureDeadlineAt: "2028-01-31T00:00:00.000Z", replaces: { expenditureDeadlineAt: "2027-09-30T00:00:00.000Z" },
+    });
   });
 
   it("offers no editing control to a reader without programs.write", () => {
@@ -283,7 +300,7 @@ describe("the project page actually selects the lapse column", () => {
 });
 
 describe("the obligated date from the funding panel", () => {
-  it("sends the award version on screen and shows what did not follow the date", async () => {
+  it("sends the date it opened with and shows what did not follow the new one", async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
       status: 200,
@@ -296,7 +313,7 @@ describe("the obligated date from the funding panel", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("may show a different date");
     expect(JSON.parse(String((fetchMock.mock.calls[0] as [string, RequestInit])[1].body))).toEqual({
       obligatedOn: "2026-04-10",
-      expectedUpdatedAt: "2026-05-02T18:00:00.000Z",
+      replaces: { obligatedOn: null },
     });
     vi.unstubAllGlobals();
   });

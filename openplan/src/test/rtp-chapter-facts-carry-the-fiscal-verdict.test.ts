@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { buildPortfolioFundingSnapshot } from "@/lib/projects/funding";
 import { buildRtpChapterFacts } from "@/lib/rtp/narrative-facts";
 import { buildRtpFiscalConstraint, describeRtpFiscalConstraint } from "@/lib/rtp/fiscal-constraint";
-import { buildRtpCycleReadiness, buildRtpCycleWorkflowSummary } from "@/lib/rtp/catalog";
+import { buildRtpCycleReadiness, buildRtpCycleWorkflowSummary, planReviewNow } from "@/lib/rtp/catalog";
 
 /**
  * THE CHAPTER ABOUT FISCAL CONSTRAINT WAS DRAFTED WITH NO FISCAL FACT.
@@ -52,6 +52,7 @@ function factsWith(
   fiscalConstraint: Parameters<typeof buildRtpChapterFacts>[0]["fiscalConstraint"],
   overrides: Partial<Pick<Parameters<typeof buildRtpChapterFacts>[0], "cycle" | "calendar" | "portfolioFunding">> = {}
 ) {
+  const cycle = overrides.cycle ?? CYCLE;
   const readiness = buildRtpCycleReadiness({
     geographyLabel: CYCLE.geography_label,
     horizonStartYear: CYCLE.horizon_start_year,
@@ -66,7 +67,9 @@ function factsWith(
     cycle: CYCLE,
     calendar: { timeZone: "America/Los_Angeles", source: "workspace_setting" },
     readiness,
-    workflow: buildRtpCycleWorkflowSummary({ status: CYCLE.status, readiness }),
+    workflow: buildRtpCycleWorkflowSummary({
+      status: cycle.status, readiness, reviewNow: planReviewNow(cycle, { calendar: null, campaigns: [] }),
+    }),
     linkedProjects: [],
     portfolioFunding: null,
     engagement: null,
@@ -200,7 +203,7 @@ describe("the dates a chapter draft may cite", () => {
     });
     expect(claims).toContain("The target board adoption date on record is October 1, 2026.");
     expect(claims).toContain(
-      "The public review window on record runs May 1, 2026 at 09:00 to June 15, 2026 at 23:00 (America/Denver)."
+      "The public review window on record runs May 1, 2026, 9:00 AM MDT to Jun 15, 2026, 11:00 PM MDT."
     );
   });
 });
@@ -216,7 +219,21 @@ describe("RTP chapter facts state the public review window on the workspace cloc
       },
     });
     expect(claims).toContain(
-      "The public review window on record runs July 1, 2027 at 09:00 to July 31, 2027 at 17:00 (America/Los_Angeles)."
+      "The public review window on record runs Jul 1, 2027, 9:00 AM PDT to Jul 31, 2027, 5:00 PM PDT."
     );
+  });
+});
+
+describe("RTP chapter facts say where public review stands", () => {
+  const dates = (open: string, close: string) => ({ ...CYCLE, status: "public_review", public_review_open_at: open, public_review_close_at: close });
+
+  it.each([
+    ["before the opening date", dates("2099-01-01T00:00:00Z", "2099-02-01T00:00:00Z"), /^Cycle workflow posture: Public review opens /],
+    ["after the closing date", dates("2020-01-01T00:00:00Z", "2020-02-01T00:00:00Z"), /^Cycle workflow posture: Public review closed\. Review ended /],
+    ["with no dates", { ...CYCLE, status: "public_review" }, /^Cycle workflow posture: Review dates not set\./],
+  ])("%s", (_when, cycle, posture) => {
+    const claims = factsWith(null, { cycle });
+    expect(claims.filter((claim) => claim.startsWith("Cycle workflow posture"))).toEqual([expect.stringMatching(posture)]);
+    expect(claims.join(" ")).not.toMatch(/Public review active|is in public review/);
   });
 });

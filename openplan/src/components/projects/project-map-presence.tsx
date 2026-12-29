@@ -27,6 +27,7 @@ import { useRecordDay } from "@/components/workspaces/workspace-time-zone-contex
 import { describeRequestFailure } from "@/lib/http/request-failure";
 import { deploymentMapEngine } from "@/lib/maps/map-engine";
 import { formatMilesFirst } from "@/lib/text/lengths";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 
 /**
  * Putting a project on the map.
@@ -170,6 +171,8 @@ export function ProjectMapPresence({
   const [corridorFileNotes, setCorridorFileNotes] = useState<string[]>([]);
 
   const hasLocation = initialLatitude !== null && initialLongitude !== null;
+  const [keptLocation, setKeptLocation] = useState(`${latitude},${longitude}`);
+  useLeaveWarning(draft.geometry !== null || `${latitude},${longitude}` !== keptLocation);
 
   async function saveLocation(nextLatitude: number | null, nextLongitude: number | null) {
     setIsSavingLocation(true);
@@ -190,6 +193,7 @@ export function ProjectMapPresence({
           ? "Site marker cleared. The saved study area and corridors remain on the project map."
           : "Location saved. The project map and exports now include this site marker."
       );
+      setKeptLocation(nextLatitude === null ? "," : `${latitude},${longitude}`);
       setLocationFileNotes([]);
       router.refresh();
     } catch (error) {

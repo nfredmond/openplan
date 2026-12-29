@@ -758,6 +758,7 @@ export function EngagementCampaignControls({
           <div className="mt-3 space-y-2">
             <label className="flex items-start gap-2.5 text-sm">
               <input
+                data-nothing-to-save
                 type="checkbox"
                 className="mt-0.5 h-4 w-4"
                 checked={geofence.enabled}

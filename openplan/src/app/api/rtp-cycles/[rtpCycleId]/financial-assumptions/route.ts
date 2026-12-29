@@ -220,7 +220,7 @@ function ledgerWriteFailureResponse(error: PostgrestErrorLike, verb: "save" | "u
   if (error?.code === FOREIGN_KEY_VIOLATION) {
     return NextResponse.json(
       {
-        error: "That horizon band is no longer part of this plan",
+        error: "That planning period is no longer part of this plan",
         details:
           "The period this line belongs to was removed while the line was being saved, so nothing was written. Reload the financial plan and choose a period that still exists.",
       },
@@ -288,7 +288,7 @@ async function resolveWritableCycle(
 
   const membership = membershipResult.membership;
   if (!membership || !canAccessWorkspaceAction("plans.write", membership.role)) {
-    return { ok: false, response: NextResponse.json({ error: "Forbidden" }, { status: 403 }) };
+    return { ok: false, response: NextResponse.json({ error: membershipResult.refusal ?? "Forbidden" }, { status: 403 }) };
   }
 
   const cycleResult = await supabase
@@ -355,7 +355,7 @@ async function resolveHorizonBandInCycle(
     .eq("workspace_id", cycle.workspaceId)
     .maybeSingle();
 
-  const bandFailure = classifyRouteReadFailure("the horizon band", bandResult, {
+  const bandFailure = classifyRouteReadFailure("the planning period", bandResult, {
     pendingError: "The RTP financial plan schema is not available yet",
     pendingHint: "Apply Supabase migration 20260805000003, then try again.",
   });
@@ -377,7 +377,7 @@ async function resolveHorizonBandInCycle(
         {
           error: "That period is not part of this plan",
           details:
-            "The horizon band this line was going to be recorded against belongs to a different plan cycle, or no longer exists. Nothing was saved. Money recorded against another plan's period would make both plans' fiscal-constraint figures wrong.",
+            "The planning period this line was going to be recorded against belongs to a different plan cycle, or no longer exists. Nothing was saved. Money recorded against another plan's period would make both plans' fiscal-constraint figures wrong.",
         },
         { status: 400 },
       ),

@@ -109,7 +109,6 @@ export function ExploreCurrentResultCard({
             <p className="analysis-run-identity-eyebrow">Active run</p>
             <p className="analysis-run-identity-title">{currentRunTitle}</p>
             <p className="analysis-run-identity-meta">{currentRunTimestampLabel}</p>
-            <p className="analysis-run-identity-record">{analysisResult.runId}</p>
             <div className="analysis-run-identity-chip-row">
               <span className="analysis-run-identity-chip">Narrative: {currentRunNarrativeLabel}</span>
               <span className="analysis-run-identity-chip">Map settings: {currentRunMapContextLabel}</span>
@@ -123,7 +122,7 @@ export function ExploreCurrentResultCard({
             <div>
               <p className="analysis-run-pair-bridge-label">Current and baseline context</p>
               <p className="analysis-run-pair-bridge-copy">
-                Review identity, capture timing, and map posture in one pass before reading the comparison board. The current result stays live; the baseline stays pinned.
+                Check the dates and map settings for both runs.
               </p>
             </div>
             <div className="analysis-run-pair-bridge-badges">

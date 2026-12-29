@@ -298,7 +298,7 @@ export async function POST(request: NextRequest) {
         const membership = currentMembership.membership;
 
         if (!membership || !canAccessWorkspaceAction("engagement.write", membership.role)) {
-          return NextResponse.json({ error: "Workspace access denied" }, { status: 403 });
+          return NextResponse.json({ error: currentMembership.refusal ?? "Workspace access denied" }, { status: 403 });
         }
 
         workspaceId = membership.workspace_id;

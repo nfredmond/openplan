@@ -33,9 +33,10 @@ import { buildPortfolioFundingSnapshot } from "@/lib/projects/funding";
 import { summarizeEngagementItems } from "@/lib/engagement/summary";
 import { factsHash, parseStoredDraft } from "@/lib/reports/narrative-drafts";
 import type { ReportModelingEvidence } from "@/lib/reports/modeling-evidence";
-import { buildRtpCycleReadiness, buildRtpCycleWorkflowSummary } from "@/lib/rtp/catalog";
+import { buildRtpCycleReadiness, buildRtpCycleWorkflowSummary, planReviewNow } from "@/lib/rtp/catalog";
 import { buildRtpChapterFacts } from "@/lib/rtp/narrative-facts";
 import { loadRtpFinancialElement } from "@/lib/rtp/financial-element-queries";
+import type { PublicPortalCampaignLike } from "@/lib/engagement/public-portal";
 import { groupByProject, readPlanCampaigns, readPlanFunding, readPlanProjectLinks } from "@/lib/rtp/plan-reads";
 import { buildRtpPlanFiscalConstraint } from "@/lib/rtp/fiscal-constraint";
 
@@ -299,10 +300,10 @@ export async function POST(request: NextRequest, context: RouteContext) {
           [chapter.rtp_cycle_id],
           "id, project_id, portfolio_role, horizon_band_id, estimated_cost, cost_basis_year, projects(id, name, status, updated_at)"
         ),
-        readPlanCampaigns<{ id: string; rtp_cycle_chapter_id: string | null }>(
+        readPlanCampaigns<{ id: string; rtp_cycle_chapter_id: string | null } & PublicPortalCampaignLike>(
           supabase,
           { id: chapter.rtp_cycle_id, workspace_id: chapter.workspace_id },
-          "id, rtp_cycle_chapter_id"
+          "id, rtp_cycle_chapter_id, status, share_token, allow_public_submissions, submissions_closed_at, participation_starts_at, participation_ends_at"
         ),
         supabase
           .from("county_runs")
@@ -375,7 +376,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
             })
           : null;
 
-      const campaigns = (campaignsResult.data ?? []) as Array<{ id: string; rtp_cycle_chapter_id: string | null }>;
+      const campaigns = campaignsResult.data ?? [];
       const campaignIds = campaigns.map((campaign) => campaign.id);
       // PAGED. These rows become the engagement counts printed in a chapter of
       // an adopted RTP — a document that goes to a funder. PostgREST caps a
@@ -501,7 +502,10 @@ export async function POST(request: NextRequest, context: RouteContext) {
         publicReviewOpenAt: cycle.public_review_open_at,
         publicReviewCloseAt: cycle.public_review_close_at,
       });
-      const workflow = buildRtpCycleWorkflowSummary({ status: cycle.status, readiness });
+      const workflow = buildRtpCycleWorkflowSummary({
+        status: cycle.status, readiness,
+        reviewNow: planReviewNow(cycle, { calendar: verifiedCalendar(calendar), campaigns }),
+      });
 
       /*
         The cycle's own fiscal-constraint finding, so a chapter draft can cite

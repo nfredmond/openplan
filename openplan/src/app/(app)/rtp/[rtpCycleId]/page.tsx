@@ -40,6 +40,7 @@ import { amountsLeftOut, buildProjectFundingStackSummary, countPossibleGaps, noA
 import {
   buildRtpAdoptionRecordProofSummary,
   buildRtpCycleReadiness,
+  planReviewNow,
   buildRtpCycleWorkflowSummary,
   buildRtpPublicReviewSummary,
   formatRtpChapterStatusLabel,
@@ -210,7 +211,7 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
     readPlanCampaigns<EngagementCampaignRow>(
       supabase,
       cycle,
-      "id, title, summary, status, submissions_closed_at, participation_starts_at, participation_ends_at, engagement_type, rtp_cycle_chapter_id, updated_at, projects(id, name)"
+      "id, title, summary, status, share_token, allow_public_submissions, submissions_closed_at, participation_starts_at, participation_ends_at, engagement_type, rtp_cycle_chapter_id, updated_at, projects(id, name)"
     ),
     readEveryPageAsResult<RtpPacketReportRow>(
       (from, to) =>
@@ -471,14 +472,28 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
     publicReviewOpenAt: cycle.public_review_open_at,
     publicReviewCloseAt: cycle.public_review_close_at,
   });
-  const workflow = buildRtpCycleWorkflowSummary({ status: cycle.status, readiness });
+  const reviewNow = planReviewNow(cycle, {
+    calendar, now: commentPlaceNow, campaigns: campaignsState === "failed" ? null : engagementCampaigns,
+  });
+  const workflow = buildRtpCycleWorkflowSummary({
+    status: cycle.status,
+    readiness,
+    reviewNow,
+    done: {
+      projects: projectLinksState === "ok" ? projectLinks.length > 0 : undefined,
+      chapters: chaptersState === "ok"
+        ? chapters.some((chapter) => chapter.status !== "not_started" || Boolean(chapter.content_markdown?.trim()))
+        : undefined,
+      engagement: campaignsState === "ok" ? engagementCampaigns.length > 0 : undefined,
+    },
+  });
   const publicReviewSummary = buildRtpPublicReviewSummary({
     status: cycle.status,
     publicReviewOpenAt: cycle.public_review_open_at,
     publicReviewCloseAt: cycle.public_review_close_at,
     cycleLevelCampaignCount: cycleLevelCampaigns.length,
     chapterCampaignCount: engagementCampaigns.length - cycleLevelCampaigns.length,
-    campaigns: engagementCampaigns,
+    reviewNow,
     // A failed packet read is NOT "no packets": counting it as zero would have
     // this card tell a cycle that already has a generated packet to create one.
     packets: packetRecordsUnavailable
@@ -715,6 +730,8 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
               initialGeographyLabel={cycle.geography_label}
               initialHorizonStartYear={cycle.horizon_start_year}
               initialHorizonEndYear={cycle.horizon_end_year}
+              initialFinancialBasisYear={cycle.financial_basis_year}
+              initialAnnualInflationRate={toOptionalNumber(cycle.annual_inflation_rate)}
               initialAdoptionTargetDate={cycle.adoption_target_date}
               initialPublicReviewOpenAt={cycle.public_review_open_at}
               initialPublicReviewCloseAt={cycle.public_review_close_at}
@@ -1139,11 +1156,14 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
 
           <div className="space-y-4">
             <div className="flex flex-wrap gap-2">
-              <StatusBadge tone={publicReviewSummary.tone}>{publicReviewSummary.label}</StatusBadge>
+              <StatusBadge className="max-w-full whitespace-normal" tone={reviewNow.tone}>{reviewNow.label}</StatusBadge>
               <StatusBadge tone={rtpCycleStatusTone(cycle.status)}>{formatRtpCycleStatusLabel(cycle.status)}</StatusBadge>
             </div>
 
-            <p className="text-sm text-muted-foreground">{publicReviewSummary.detail}</p>
+            <p className="text-sm text-muted-foreground">{reviewNow.detail}</p>
+            {!publicReviewInputsUnavailable && publicReviewSummary.detail !== reviewNow.detail ? (
+              <p className="text-sm text-muted-foreground">{publicReviewSummary.detail}</p>
+            ) : null}
 
             {publicReviewInputsUnavailable ? (
               <p className="rounded-[0.5rem] border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
@@ -1271,14 +1291,14 @@ export default async function RtpCycleDetailPage({ params, searchParams }: Route
             <StateBlock
               tone="danger"
               title="Engagement campaigns unavailable"
-              description="The campaigns attached to this cycle could not be loaded, so none are listed here or against the chapters above. This is not a finding that no public review target exists. Creating a second one from this page would duplicate it."
+              description="This plan's campaigns could not be loaded, so none are listed. Reload the page before creating one."
             />
           ) : cycleLevelCampaigns.length === 0 ? (
             <EmptyState
-              title="No whole-cycle campaigns yet"
+              title="No planwide campaigns yet"
               description={
                 canWritePlans
-                  ? "Create one above if you want a planwide comment or review target for this RTP update."
+                  ? "Create one above to collect comments on the whole plan."
                   : undefined
               }
             />

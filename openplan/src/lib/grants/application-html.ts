@@ -47,7 +47,7 @@ import { SS4A_APPENDIX_FRAME } from "@/lib/grants/ss4a-evidence-appendices";
 import { applicationDraftStamps } from "@/lib/grants/application-draft-stamps";
 import {
   calendarDayOf,
-  formatRecordedMoment,
+  formatLongMoment,
   timeZoneInputLabel,
   UTC_TIME_ZONE,
   wallClockTimeOf,
@@ -170,11 +170,11 @@ function attachmentStatusLabel(attachment: Pick<ApplicationAttachmentRow, "requi
 
 const ORIGIN_LABELS: Record<GrantApplicationSectionOrigin, string> = {
   operator_authored: "Typed or pasted into OpenPlan",
-  ai_draft_unedited: "AI draft finalized unedited (passed the grounding gate)",
+  ai_draft_unedited: "AI draft, finalized unedited after its facts were checked",
   ai_draft_edited: "AI draft, changed before it was finalized",
   none: "No final text",
-  safety_seed_unedited: "Code-built Safety seed, finalized unedited",
-  safety_seed_operator_edited: "Code-built Safety seed, changed before it was finalized",
+  safety_seed_unedited: "Safety plan draft (no AI), finalized unedited",
+  safety_seed_operator_edited: "Safety plan draft (no AI), changed before it was finalized",
 };
 
 const UTC_CALENDAR: WorkspaceCalendar = { timeZone: UTC_TIME_ZONE, source: "utc_fallback" };
@@ -182,12 +182,13 @@ const UTC_CALENDAR: WorkspaceCalendar = { timeZone: UTC_TIME_ZONE, source: "utc_
 /**
  * A stored time on the workspace calendar, its zone named: "September 29,
  * 2026 at 17:00 (America/Los_Angeles)", or "(UTC, no workspace time zone set)"
- * when the workspace has none. A date-only value prints as the day. A value
- * that does not read as a time prints as stored.
+ * when the workspace has none. This file keeps the long form: an application
+ * downloaded again must come out as it did before. A date-only value prints
+ * as the day. A value that does not read as a time prints as stored.
  */
-function formatDateTime(value: string | null | undefined, calendar: WorkspaceCalendar): string {
+export function formatDateTime(value: string | null | undefined, calendar: WorkspaceCalendar): string {
   if (!value) return "Not set";
-  return formatRecordedMoment(value, calendar.timeZone, timeZoneInputLabel(calendar)) ?? value;
+  return formatLongMoment(value, calendar.timeZone, timeZoneInputLabel(calendar)) ?? value;
 }
 
 /**
@@ -242,7 +243,7 @@ function formatAmount(value: number | string | null | undefined): string {
   if (value === null || value === undefined) return "Not set";
   const numeric = Number(value);
   if (!Number.isFinite(numeric)) return "Not set";
-  return formatMoney(numeric, { precision: "whole" });
+  return formatMoney(numeric, { precision: "auto" });
 }
 
 /**

@@ -168,7 +168,7 @@ export function ProjectSpendEntryForm({
       <div className="grid gap-3 md:grid-cols-2">
         <div className="space-y-1.5">
           <label htmlFor={`${fieldId}-vendor`} className="text-label font-semibold text-muted-foreground">Vendor</label>
-          <Input id={`${fieldId}-vendor`} value={vendorLabel} onChange={(event) => setVendorLabel(event.target.value)} placeholder="Optional vendor or subconsultant" maxLength={160} />
+          <Input id={`${fieldId}-vendor`} value={vendorLabel} onChange={(event) => setVendorLabel(event.target.value)} placeholder="Optional" maxLength={160} />
         </div>
         <div className="space-y-1.5">
           <label htmlFor={`${fieldId}-deliverable`} className="text-label font-semibold text-muted-foreground">Deliverable</label>
@@ -178,7 +178,7 @@ export function ProjectSpendEntryForm({
             value={deliverableId}
             onChange={(event) => setDeliverableId(event.target.value)}
           >
-            <option value="">Project level (no deliverable)</option>
+            <option value="">No deliverable</option>
             {deliverableOptions.map((deliverable) => (
               <option key={deliverable.id} value={deliverable.id}>
                 {deliverable.title}

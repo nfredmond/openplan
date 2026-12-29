@@ -308,6 +308,7 @@ function LayerStyleControls({
       <label>
         <span>Label shapes by</span>
         <select
+          data-nothing-to-save
           value={style.labelField ?? ""}
           onChange={(event) =>
             void save({ ...style, labelField: event.target.value || null })

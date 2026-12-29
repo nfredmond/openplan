@@ -417,6 +417,7 @@ function TrafficRunMap({ modelId, runs }: { modelId: string; runs: ManagedModelR
           <div className="min-w-0 flex-1 basis-full space-y-1.5 sm:max-w-md sm:basis-64">
             <label htmlFor="traffic-map-run" className="text-compact font-semibold">Run on the map</label>
             <select
+              data-nothing-to-save
               id="traffic-map-run"
               className="module-select"
               value={run.id}
@@ -538,6 +539,7 @@ export function ModelRunManager({
   // The transit skim runs in the AequilibraE worker, so only the two engines
   // that reach it may name a feed. Offering the control on an engine whose run
   // never skims transit would be a setting with no effect.
+  const usesStudyArea = engineKey !== "ite_trip_generation";
   const supportsTransitFeed = engineKey === "aequilibrae" || engineKey === "behavioral_demand";
   const selectedTransitFeed = useMemo(
     () => transitFeeds.find((feed) => feed.id === transitFeedId) ?? null,
@@ -625,7 +627,7 @@ export function ModelRunManager({
     try {
       let parsedCorridorGeojson: unknown;
       try {
-        parsedCorridorGeojson = corridorText.trim() ? JSON.parse(corridorText) : null;
+        parsedCorridorGeojson = usesStudyArea && corridorText.trim() ? JSON.parse(corridorText) : null;
       } catch {
         throw new Error("Corridor GeoJSON must be valid JSON");
       }
@@ -635,7 +637,7 @@ export function ModelRunManager({
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           title: title.trim() || undefined,
-          queryText: queryText.trim() || undefined,
+          queryText: usesStudyArea ? queryText.trim() || undefined : undefined,
           corridorGeojson: parsedCorridorGeojson || undefined,
           scenarioEntryId: scenarioEntryId || undefined,
           attachToScenarioEntry: attachToScenarioEntry && Boolean(scenarioEntryId),
@@ -920,9 +922,7 @@ export function ModelRunManager({
               ) : null}
               {engineKey === "ite_trip_generation" ? (
                 <p className="mt-2 text-muted-foreground">
-                  <span className="text-foreground">Input:</span> Trip Generation ignores the query
-                  text and study area. It uses the trip generation land uses saved with the selected
-                  scenario entry&apos;s assumptions.
+                  Trip Generation uses the land uses saved with the selected scenario entry.
                 </p>
               ) : null}
             </div>
@@ -1086,7 +1086,7 @@ export function ModelRunManager({
               <option value="">Not attached to a scenario entry</option>
               {scenarioEntries.map((entry) => (
                 <option key={entry.id} value={entry.id}>
-                  {entry.label} · {entry.entryType} · {entry.assumptionCount} assumptions
+                  {entry.label} · {entry.entryType} · {entry.assumptionCount} assumption{entry.assumptionCount === 1 ? "" : "s"}
                 </option>
               ))}
             </select>
@@ -1108,49 +1108,53 @@ export function ModelRunManager({
             Attach completed run to selected scenario entry
           </label>
 
-          <div className="space-y-1.5">
-            <label htmlFor="managed-run-query" className="text-compact font-semibold">
-              Query text
-            </label>
-            <Textarea
-              id="managed-run-query"
-              value={queryText}
-              onChange={(event) => setQueryText(event.target.value)}
-              rows={5}
-              placeholder="Describe what this run is analyzing."
-            />
-          </div>
+          {usesStudyArea ? (
+            <>
+              <div className="space-y-1.5">
+                <label htmlFor="managed-run-query" className="text-compact font-semibold">
+                  Analysis question
+                </label>
+                <Textarea
+                  id="managed-run-query"
+                  value={queryText}
+                  onChange={(event) => setQueryText(event.target.value)}
+                  rows={5}
+                  placeholder="Describe what this run is analyzing."
+                />
+              </div>
 
-          <div className="space-y-1.5">
-            <label className="text-compact font-semibold">Study area</label>
-            <StudyAreaPicker
-              corridorText={corridorText}
-              onCorridorChange={setCorridorText}
-              // Only while the inherited area is still the one in the box. The
-              // moment a planner changes it, saying where the OLD one came from
-              // would be describing something that is no longer on screen.
-              externalLabel={corridorText === defaultCorridorText ? studyAreaOriginLabel : null}
-            />
-            {studyAreaOriginLabel && corridorText === defaultCorridorText ? (
-              <p className="text-xs text-muted-foreground">
-                Starting from {studyAreaOriginLabel}. Change it here to run somewhere else. This
-                does not alter the source.
-              </p>
-            ) : null}
-            <details className="mt-1 rounded-[0.5rem] border border-border/60 bg-background/60 px-3 py-2">
-              <summary className="cursor-pointer text-xs font-medium text-muted-foreground">
-                Advanced: edit raw corridor GeoJSON
-              </summary>
-              <Textarea
-                id="managed-run-corridor"
-                value={corridorText}
-                onChange={(event) => setCorridorText(event.target.value)}
-                rows={8}
-                placeholder='{"type":"Polygon","coordinates":[...]}'
-                className="mt-2 font-mono text-xs"
-              />
-            </details>
-          </div>
+              <div className="space-y-1.5">
+                <label className="text-compact font-semibold">Study area</label>
+                <StudyAreaPicker
+                  corridorText={corridorText}
+                  onCorridorChange={setCorridorText}
+                  // Only while the inherited area is still the one in the box. The
+                  // moment a planner changes it, saying where the OLD one came from
+                  // would be describing something that is no longer on screen.
+                  externalLabel={corridorText === defaultCorridorText ? studyAreaOriginLabel : null}
+                />
+                {studyAreaOriginLabel && corridorText === defaultCorridorText ? (
+                  <p className="text-xs text-muted-foreground">
+                    Starting from {studyAreaOriginLabel}. Change it here to run somewhere else. This
+                    does not alter the source.
+                  </p>
+                ) : null}
+                <details className="mt-1 rounded-[0.5rem] border border-border/60 bg-background/60 px-3 py-2">
+                  <summary className="cursor-pointer text-xs font-medium text-muted-foreground">
+                    Edit boundary (GeoJSON)
+                  </summary>
+                  <Textarea
+                    id="managed-run-corridor"
+                    value={corridorText}
+                    onChange={(event) => setCorridorText(event.target.value)}
+                    rows={8}
+                    placeholder='{"type":"Polygon","coordinates":[...]}'
+                    className="mt-2 font-mono text-xs"
+                  />
+                </details>
+              </div>
+            </>
+          ) : null}
 
           {error ? (
             <p role="alert" className="rounded-[0.5rem] border border-red-300/80 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300">
@@ -1495,14 +1499,9 @@ export function ModelRunManager({
                               : `This run failed ${failureSummary.repeat.priorFailures} ${failureSummary.repeat.priorFailures === 1 ? "time" : "times"} before, with a different recorded reason.`}
                           </p>
                         ) : null}
-                        {failureSummary ? null : (
-                          <p className="module-record-summary">
-                            {run.error_message ||
-                              (run.source_analysis_run_id
-                                ? `Backed by analysis run ${run.source_analysis_run_id}.`
-                                : "Run recorded: no linked analysis results yet.")}
-                          </p>
-                        )}
+                        {!failureSummary && (run.error_message || run.source_analysis_run_id) ? (
+                          <p className="module-record-summary">{run.error_message || "Linked to Corridor analysis."}</p>
+                        ) : null}
                         {/*
                           A RUN THAT HAS STOPPED MAKES NO PROMISES ABOUT WHAT
                           HAPPENS NEXT. `runtimeExpectation` reads "Keeps
@@ -1545,7 +1544,7 @@ export function ModelRunManager({
                         <div className="mt-3 flex flex-wrap gap-2">
                           <Link href={runLink} className="inline-flex">
                             <Button type="button" variant="outline" size="sm">
-                              Open in Studio
+                              Open Corridor analysis
                               <ArrowRight className="h-4 w-4" />
                             </Button>
                           </Link>
@@ -2119,6 +2118,7 @@ function ModelRunStagingAndArtifacts({
           the run did not measure. */}
       {run.status === "succeeded" ? (
         <ModelRunHeadlineAnswer
+          key={run.id}
           modelId={modelId}
           modelRunId={run.id}
           engineKey={run.engine_key}

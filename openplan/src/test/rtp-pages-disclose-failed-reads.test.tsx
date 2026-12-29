@@ -322,17 +322,72 @@ describe("the publish control is reachable for every state of the project list",
   });
 });
 
+describe("a draft plan's next steps", () => {
+  const READY = { ...CYCLE_ROW, public_review_open_at: "2027-01-01T00:00:00.000Z", public_review_close_at: "2027-02-01T00:00:00.000Z" };
+  const LINK = {
+    id: "link-1", project_id: "project-1", rtp_cycle_id: CYCLE_ROW.id, portfolio_role: "constrained", priority_rationale: null, priority_scores: {},
+    created_at: "2026-04-01T00:00:00.000Z",
+    projects: { id: "project-1", name: "Corridor upgrade", status: "active", delivery_phase: "planning", summary: null, rtp_posture_updated_at: null },
+  };
+  const CHAPTER = { id: "chapter-1", chapter_key: "vision", title: "Vision", section_type: "policy", status: "not_started", sort_order: 0, required: true, guidance: null, summary: null, content_markdown: "Safer streets.", updated_at: CYCLE_ROW.updated_at };
+
+  it("lists each step only while it is still to do, and none that could not be checked", async () => {
+    tableResults.rtp_cycles = { data: READY, error: null };
+    await renderDetail();
+    for (const step of ["Link projects.", "Start the chapters.", "Set up public engagement."]) expect(screen.getByText(step)).toBeInTheDocument();
+    cleanup();
+
+    // A chapter with words in it is started, whatever its status says.
+    tableResults.project_rtp_cycle_links = { data: [LINK], error: null };
+    tableResults.rtp_cycle_chapters = { data: [CHAPTER], error: null };
+    await renderDetail();
+    expect(screen.queryByText("Link projects.")).toBeNull();
+    expect(screen.queryByText("Start the chapters.")).toBeNull();
+    expect(screen.getByText("Set up public engagement.")).toBeInTheDocument();
+    cleanup();
+
+    tableResults.project_rtp_cycle_links = { data: null, error: { message: "permission denied" } };
+    await renderDetail();
+    expect(screen.queryByText("Link projects.")).toBeNull();
+  });
+
+  it("asks on the plan list for projects only when none are linked", async () => {
+    tableResults.rtp_cycles = { data: [READY], error: null };
+    await renderRegistry();
+    expect(screen.getByText(/Link projects\./)).toBeInTheDocument();
+    cleanup();
+    tableResults.project_rtp_cycle_links = { data: [LINK], error: null };
+    await renderRegistry();
+    expect(screen.queryByText(/Link projects\./)).toBeNull();
+  });
+});
+
 describe("the plan's pages show times the way the plan list does", () => {
   const PACKET = {
     id: "report-1", title: "Board packet", report_type: "board_packet", rtp_cycle_id: CYCLE_ROW.id,
     status: "generated", generated_at: "2026-04-14T07:00:00.000Z", latest_artifact_kind: "html",
     updated_at: "2026-04-14T07:00:00.000Z",
   };
-  const LIST_TIME = "April 14, 2026 at 07:00 (UTC)";
+  const LIST_TIME = "Apr 14, 2026, 7:00 AM UTC";
 
   beforeEach(() => {
     tableResults.workspaces = { data: { time_zone: null, home_country_code: "US" }, error: null };
     tableResults.reports = { data: [PACKET], error: null };
+  });
+
+  it("shows the actual review schedule and draft campaign on the list and Comments tab", async () => {
+    const plan = { ...CYCLE_ROW, status: "public_review", public_review_open_at: "2099-03-01T17:00:00Z", public_review_close_at: "2099-03-15T17:00:00Z" };
+    tableResults.engagement_campaigns = { data: [{ id: "pending", workspace_id: plan.workspace_id, rtp_cycle_id: plan.id, status: "draft", title: "Plan review", engagement_type: "comment_collection", rtp_cycle_chapter_id: null }], error: null };
+    for (const list of [true, false]) {
+      tableResults.rtp_cycles = { data: list ? [plan] : plan, error: null };
+      if (list) await renderRegistry();
+      else await renderDetail("comments");
+      expect(document.body).toHaveTextContent("Public review opens March 1, 2099");
+      expect(document.body).toHaveTextContent("The campaign is still a draft.");
+      expect(document.body).not.toHaveTextContent(/Public review active|This plan is in public review|1 in public review/);
+      cleanup();
+    }
+    expect(selectCalls.engagement_campaigns.join(" ")).toContain("allow_public_submissions");
   });
 
   it("gives one packet the same time on the list and on the plan, and says once why it is in UTC", async () => {
@@ -349,14 +404,14 @@ describe("the plan's pages show times the way the plan list does", () => {
     cleanup();
 
     await renderDocument();
-    expect(screen.getByText("Last changed April 14, 2026 at 06:30 (UTC)")).toBeInTheDocument();
+    expect(screen.getByText("Last changed Apr 14, 2026, 6:30 AM UTC")).toBeInTheDocument();
     expect(document.body.textContent?.match(/time zone is set/g)).toHaveLength(1);
   });
 
   it("uses the workspace's zone, and then says nothing about it", async () => {
     tableResults.workspaces = { data: { time_zone: "America/Chicago" }, error: null };
     await renderDetail();
-    expect(screen.getByText("Report updated April 14, 2026 at 02:00 (America/Chicago)")).toBeInTheDocument();
+    expect(screen.getByText("Report updated Apr 14, 2026, 2:00 AM CDT")).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/time zone/i);
   });
 
@@ -1013,7 +1068,7 @@ describe("the RTP cycle detail page separates a failed read from an absence", ()
         const comments = screen.getByText("Public comments and responses").closest("article");
         expect(comments?.querySelector(".module-section-description")).toBeNull();
         expect(document.body).not.toHaveTextContent(/Needs operator|proofing|workbench|chapter posture|rendered packet artifacts|operator review/i);
-        expect(screen.getByText("No whole-cycle campaigns yet")).toBeInTheDocument();
+        expect(screen.getByText("No planwide campaigns yet")).toBeInTheDocument();
         // (c) for the public-review block: the real counts and the real
         // recommendations still render when nothing failed.
         expect(screen.queryByText(/Do not act on a recommendation to create a campaign or a packet/i)).not.toBeInTheDocument();
@@ -1402,7 +1457,7 @@ const PROJECTS_FUNDING_METRICS = [
 ] as const;
 const PROJECT_FUNDING_BADGES = [
   "Funded", "Likely covered", "Gap remains", "Unfunded", "Funding pipeline logged", "Funding pipeline unknown",
-  "Pipeline comparison unassessed",
+  "Expected funding not compared",
 ] as const;
 
 function expectProjectsFundingUnavailable() {
@@ -1768,7 +1823,7 @@ describe("the public review window reads on the workspace clock", () => {
     public_review_open_at: "2027-07-01T16:00:00.000Z",
     public_review_close_at: "2027-08-01T00:00:00.000Z",
   };
-  const window = "July 1, 2027 at 09:00 to July 31, 2027 at 17:00 (America/Los_Angeles)";
+  const window = "Jul 1, 2027, 9:00 AM PDT to Jul 31, 2027, 5:00 PM PDT";
 
   beforeEach(() => {
     tableResults.workspaces = { data: { time_zone: "America/Los_Angeles", home_country_code: "US" }, error: null };
@@ -1800,7 +1855,7 @@ describe("the public review window reads on the workspace clock", () => {
   it("says UTC when the workspace calendar could not be read", async () => {
     tableResults.workspaces = { data: null, error: { message: "permission denied for table workspaces" } };
     await renderDocument();
-    expect(screen.getByText("July 1, 2027 at 16:00 to August 1, 2027 at 00:00 (UTC)")).toBeInTheDocument();
+    expect(screen.getByText("Jul 1, 2027, 4:00 PM UTC to Aug 1, 2027, 12:00 AM UTC")).toBeInTheDocument();
     expect(screen.getByText("The workspace time zone could not be read. Times are in UTC.")).toBeInTheDocument();
   });
 });

@@ -257,7 +257,7 @@ export function ModelCreator({
               <GuidedFlowRow flow={flow} name="inputSummary" label="Model inputs">
                 <Textarea
                   {...flow.text("inputSummary")}
-                  placeholder="Networks, land use, demand inputs, policy knobs, or linked dataset basis."
+                  placeholder="Networks, land use, demand, policies or data sources."
                 />
               </GuidedFlowRow>
               <GuidedFlowRow flow={flow} name="outputSummary" label="Expected outputs">

@@ -107,6 +107,9 @@ type Props = {
   saveRequest?: (reportId: string, body: unknown) => Promise<{ ok: boolean; error?: string }>;
   /** Injected for tests; defaults to `fetch`. */
   createReportRequest?: (body: unknown) => Promise<{ ok: boolean; reportId?: string; error?: string }>;
+  /** Ask again for the roads still missing. The list stays on screen meanwhile. */
+  onLookUpMoreRoads?: () => void;
+  lookingUpRoads?: boolean;
 };
 
 async function patchReport(reportId: string, body: unknown): Promise<{ ok: boolean; error?: string }> {
@@ -211,6 +214,8 @@ export function HighInjuryNetworkPanel({
   projectName = null,
   saveRequest = patchReport,
   createReportRequest = postReport,
+  onLookUpMoreRoads,
+  lookingUpRoads = false,
 }: Props) {
   // A report created from this panel is kept here, so the plan can be saved
   // to it at once, before the page's own report list is read again.
@@ -339,6 +344,7 @@ export function HighInjuryNetworkPanel({
         <h2 id="safety-hin-heading" className="text-sm font-semibold">High-injury network</h2>
         <label className="flex items-center gap-1 text-xs">
           <input
+            data-nothing-to-save
             type="checkbox"
             checked={showOnMap}
             onChange={(event) => onShowOnMapChange(event.target.checked)}
@@ -497,7 +503,19 @@ export function HighInjuryNetworkPanel({
           {network.roadSources.length > 0 ? `. Road lines: ${network.roadSources.join("; ")}` : ""}
         </dd>
         <dt className="font-medium text-foreground">Coverage</dt>
-        <dd>{describeHighInjuryNetworkCoverage(network)}</dd>
+        <dd>
+          {describeHighInjuryNetworkCoverage(network, "")}
+          {network.crashesNotLookedUp && !network.lookUpBlocked && onLookUpMoreRoads ? (
+            <button
+              type="button"
+              onClick={onLookUpMoreRoads}
+              disabled={lookingUpRoads}
+              className="mt-1 block rounded-md border px-2 py-1 font-semibold text-foreground"
+            >
+              {lookingUpRoads ? "Looking up roads…" : "Look up more roads"}
+            </button>
+          ) : null}
+        </dd>
       </dl>
 
       <details className="text-xs" data-testid="safety-countermeasure-list">

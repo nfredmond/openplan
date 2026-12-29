@@ -219,6 +219,9 @@ describe("the saved funding line on the project overview", () => {
         aerialPostureUpdatedAt={null}
       />
     );
+    const label = Array.from(container.querySelectorAll("p")).find((p) => p.textContent === "Funding");
+    expect(label?.parentElement).toHaveClass("flex-wrap");
+    expect(label?.parentElement?.querySelector("[data-slot=badge]")).toHaveClass("whitespace-normal");
     return container.textContent ?? "";
   }
 

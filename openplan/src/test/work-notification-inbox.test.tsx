@@ -9,6 +9,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 import { WorkNotificationInboxPanel } from "@/components/my-work/notification-inbox";
+import { isMovingTo } from "@/lib/workspaces/page-workspace";
 import {
   loadWorkNotifications,
   WORK_NOTIFICATION_KINDS,
@@ -182,10 +183,14 @@ describe("the reminder panel", () => {
     }]));
     expect(screen.getByText("Recorded deadline change")).toBeTruthy();
     expect(screen.getByText("Recorded Oct 18, 2026")).toBeTruthy();
-    expect(screen.getByText("Grant decision date removed. It was October 18, 2026 at 18:00 (UTC). Who made the change is not recorded.")).toBeTruthy();
+    expect(screen.getByText("Grant decision date removed. It was Oct 18, 2026, 6:00 PM UTC. Who made the change is not recorded.")).toBeTruthy();
+    // The tab must already be on its way there, or the list is asked for as the old workspace.
+    const moving: boolean[] = [];
+    pushMock.mockImplementation(() => moving.push(isMovingTo("workspace-target")));
     fireEvent.click(screen.getByRole("button", { name: "Open opportunity" }));
     await waitFor(() => expect(pushMock).toHaveBeenCalledWith("/grants?focusOpportunityId=opportunity-target#funding-opportunity-opportunity-target"));
     expect(fetchMock).toHaveBeenCalledWith("/api/workspaces/active", expect.objectContaining({ body: JSON.stringify({ workspaceId: "workspace-target" }) }));
+    expect(moving).toEqual([true]);
     expect(fetchMock).not.toHaveBeenCalledWith("/api/work-notifications/read", expect.anything());
   });
 

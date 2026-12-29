@@ -101,29 +101,38 @@ export function wallClockTimeOf(value: string | null | undefined, timeZone: stri
 }
 
 /**
- * A stored value as a planner reads it on the workspace calendar:
- * "October 10, 2026 at 16:00 (America/Los_Angeles)". A date-only value is the
- * day alone, never shifted. `zoneLabel` names the zone in the parentheses and
- * defaults to the zone itself. Null for an empty, offset-less or unreadable
- * value, so the caller decides what to print instead of a guess.
+ * A stored value as a planner reads it on the workspace calendar, written as
+ * `formatRecordStamp` writes every time: "Oct 10, 2026, 4:00 PM PDT". A
+ * date-only value is the day alone, never shifted. `zoneNote` says after a time
+ * why it is in UTC. Null for an empty, offset-less or unreadable value, so the
+ * caller decides what to print instead of a guess.
  */
 export function formatRecordedMoment(
   value: string | null | undefined,
   timeZone: string,
-  zoneLabel: string = timeZone
+  zoneNote: string | null = null
 ): string | null {
   const day = calendarDayOf(value, timeZone);
   if (!day) return null;
+  if (!isDateOnly(value)) return `${formatRecordStamp(value, timeZone)}${zoneNote ? ` (${zoneNote})` : ""}`;
   const [year, month, date] = day.split("-").map(Number);
   // The day is already the workspace's; format it as a plain calendar day.
-  const longDay = new Intl.DateTimeFormat("en-US", {
+  return new Intl.DateTimeFormat("en-US", {
     timeZone: UTC_TIME_ZONE,
     year: "numeric",
     month: "long",
     day: "numeric",
   }).format(new Date(Date.UTC(year, month - 1, date)));
+}
+
+/**
+ * The long form, "January 4, 2027 at 17:00 (America/Los_Angeles)": for an
+ * application downloaded again, and to read reminders stored in December 2026.
+ */
+export function formatLongMoment(value: string | null | undefined, timeZone: string, zoneNote: string): string | null {
+  const day = formatRecordedMoment(calendarDayOf(value, timeZone), timeZone);
   const time = wallClockTimeOf(value, timeZone);
-  return time ? `${longDay} at ${time} (${zoneLabel})` : longDay;
+  return day && time ? `${day} at ${time} (${zoneNote})` : day;
 }
 
 /**
@@ -239,6 +248,12 @@ export function workspaceZoneLabel(calendar: WorkspaceCalendar | null | undefine
   return calendar ? timeZoneInputLabel(calendar) : "UTC, workspace calendar unavailable";
 }
 
+/** Why a single time is in UTC, or null when the workspace's zone is known. */
+export function utcTimeNote(calendar: WorkspaceCalendar | null | undefined): string | null {
+  if (!calendar) return "workspace calendar unavailable";
+  return calendar.source === "utc_fallback" ? "no workspace time zone set" : null;
+}
+
 /** Explain a UTC fallback without mistaking a failed read for an unset zone. */
 export function workspaceCalendarNotice(calendar: (WorkspaceCalendar & { readError?: string | null }) | null): string | null {
   if (!calendar || calendar.readError) return "Dates use UTC because the workspace calendar is unavailable.";
@@ -257,7 +272,7 @@ export function formatWorkspaceRecordTime(
   calendar: WorkspaceCalendar | null
 ): string {
   if (!value) return "date not recorded";
-  return formatRecordedMoment(value, calendar?.timeZone ?? UTC_TIME_ZONE, workspaceZoneLabel(calendar)) ?? "date unavailable";
+  return formatRecordedMoment(value, calendar?.timeZone ?? UTC_TIME_ZONE, utcTimeNote(calendar)) ?? "date unavailable";
 }
 
 /**

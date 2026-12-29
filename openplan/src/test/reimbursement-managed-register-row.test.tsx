@@ -365,7 +365,7 @@ describe("actual reimbursement register row",()=>{
     sources.rows = [invoice({ status: "draft", updated_at: "2026-12-20T18:00:00+00:00", period_start: "2026-10-01", period_end: null })];
     render(await ReimbursementLane({ workspaceId: "w1", canWriteInvoices: true, resolvedParams: {} }));
     const item = within(document.getElementById("invoice-record-i1")!);
-    expect(item.getByText("Period 2026-10-01 to end not recorded")).toBeInTheDocument();
+    expect(item.getByText("Period Oct 1, 2026 to end not recorded")).toBeInTheDocument();
     expect(item.getByRole("button", { name: "Update document status" })).toBeInTheDocument();
     fireEvent.click(item.getByRole("button", { name: "Edit Synthetic invoice" }));
     expect(item.getByLabelText("Gross amount")).toHaveValue("100.01");
@@ -374,7 +374,7 @@ describe("actual reimbursement register row",()=>{
     for (const field of ["updated_at", "period_start", "period_end", "retention_percent", "consultant_name"]) expect(columns).toContain(field);
   });
   describe("costs before the award's obligated date", () => {
-    const flag = /before the award was obligated on 2026-03-01/;
+    const flag = /before the award was obligated on Mar 1, 2026/;
     const january = { status: "submitted", period_start: "2026-01-01", period_end: "2026-01-31", invoice_date: "2026-04-05" };
     const obligate = (on: string | null) => { sources.awards = [{ ...sources.awards[0], obligated_on: on }]; };
 
@@ -382,15 +382,15 @@ describe("actual reimbursement register row",()=>{
       obligate("2026-03-01");
       const item = await row(january);
       expect(item.getByText(
-        "This request's period starts 2026-01-01, before the award was obligated on 2026-03-01. Costs before that date are generally not reimbursable unless the agreement allows them."
+        "This request's period starts Jan 1, 2026, before the award was obligated on Mar 1, 2026. Costs before that date are generally not reimbursable unless the agreement allows them."
       )).toBeInTheDocument();
-      expect(item.getByText("Period 2026-01-01 to 2026-01-31")).toBeInTheDocument();
+      expect(item.getByText("Period Jan 1, 2026 to Jan 31, 2026")).toBeInTheDocument();
       expect(document.body).not.toHaveTextContent(/ineligible/i);
     });
     it("falls back to the invoice date when no period was recorded", async () => {
       obligate("2026-03-01");
       const item = await row({ status: "draft", period_start: null, invoice_date: "2026-02-28" });
-      expect(item.getByText(/^This request is dated 2026-02-28, before the award was obligated on 2026-03-01\./)).toBeInTheDocument();
+      expect(item.getByText(/^This request is dated Feb 28, 2026, before the award was obligated on Mar 1, 2026\./)).toBeInTheDocument();
     });
     it.each([
       ["starts on the obligated date", "2026-03-01", { ...january, period_start: "2026-03-01", period_end: "2026-03-31" }],
@@ -444,14 +444,17 @@ describe("actual reimbursement register row",()=>{
     expect(item.getByText("Paid", { exact: true })).toBeInTheDocument();
   });
   it("renders original EUR cents and retained applicability inside the individual row",async()=>{
-    const item=await row();
+    const item=await row({original_terms:{sequence:1}, applicable_terms:{sequence:2}});
+    expect(caller.linker).toHaveBeenCalledWith(expect.objectContaining({hasRecordedTerms:true}));
     expect(item.getByText(/Net EUR\s*100\.01/)).toBeInTheDocument();
     expect(item.getByText(/Gross EUR\s*100\.01.*Retention EUR\s*0\.00/)).toBeInTheDocument();
-    expect(item.getByText(/Original terms r1. Currency EUR/)).toBeInTheDocument();
-    expect(item.getByText(/Applicable to current terms r2 by explicit retained reconciliation/)).toBeInTheDocument();
+    expect(item.getByText(/Original terms revision 1. Currency EUR/)).toBeInTheDocument();
+    expect(item.getByText(/Applies to revision 2 by amendment/)).toBeInTheDocument();
     expect(item.queryByText(/\$100\.01/)).toBeNull();
     const projection=sources.selects.find((read)=>read.table==="billing_invoice_records")!.columns;
     for(const field of ["amount","retention_amount","net_amount","currency_code","award_handoff_revision_id","handoff_applicable_revision_id"])expect(projection.split(",").map((part)=>part.trim())).toContain(field);
+    expect(projection).toContain("original_terms:funding_award_handoff_revisions!award_handoff_revision_id(sequence)");
+    expect(projection).toContain("applicable_terms:funding_award_handoff_revisions!handoff_applicable_revision_id(sequence)");
     expect(item.getByText("Synthetic invoice")).toBeInTheDocument();
   });
   it("retains explicit USD zero without treating it as missing",async()=>{

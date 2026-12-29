@@ -477,8 +477,8 @@ export function buildGrantDecisionModelingSupport(
   }
   if (!evidence) {
     const subject = projectName
-      ? `${projectName} has no visible modeling-backed packet linked yet.`
-      : "No visible modeling-backed packet is linked yet.";
+      ? `${projectName} has no linked report with modeling results in view.`
+      : "No linked report with modeling results is visible.";
 
     return {
       title: projectName ? `${projectName} modeling support` : "Modeling support",
@@ -486,7 +486,7 @@ export function buildGrantDecisionModelingSupport(
       readinessNoteSuggestion: `Recommended next action: keep this opportunity on Monitor or add supporting packet evidence first because no visible modeling support is linked yet. ${GRANT_MODELING_PLANNING_CAVEAT}`,
       decisionRationaleSuggestion: `Decision context should stay on Monitor until staff add visible modeling support or confirm the funding source can proceed without it. ${GRANT_MODELING_PLANNING_CAVEAT}`,
       recommendedNextActionTitle: "Keep monitoring or add support first",
-      recommendedNextActionSummary: `No visible modeling-backed packet is linked yet, so keep this opportunity on Monitor or add support before relying on modeling language. ${GRANT_MODELING_PLANNING_CAVEAT}`,
+      recommendedNextActionSummary: `No linked report with modeling results is visible. Keep monitoring or add evidence before citing a model. ${GRANT_MODELING_PLANNING_CAVEAT}`,
       recommendedDecisionState: "monitor",
     };
   }

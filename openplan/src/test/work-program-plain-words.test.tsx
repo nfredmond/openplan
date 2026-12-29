@@ -68,7 +68,7 @@ describe("the work program says stored values in plain words", () => {
     renderWorkflow({ status: "review", sequence: 1 }, { events: [{ id: "event", sequence: 1, kind: "submit", revision_id: revision.id, actor_id: "user",
       created_at: "2026-09-09T02:00:00Z", payload: { note: "Ready", visibility: "internal" }, evidence: [] }] });
     const recorded = await screen.findByText(/recorded/);
-    expect(recorded.textContent).toMatch(/September 8, 2026/);
+    expect(recorded.textContent).toMatch(/Sep 8, 2026/);
     expect(recorded.textContent).not.toContain("2026-09-09T02:00:00Z");
   });
 

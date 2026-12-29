@@ -144,7 +144,7 @@ describe("buildGrantApplicationHtml", () => {
     expect(APPLICATION_SECTION_STATUS_LABELS.operator_review).toBe("Staff review");
     expect(html).toContain("<td>Staff review</td>");
     expect(html).toContain("AI draft, changed before it was finalized");
-    expect(html).toContain("Code-built Safety seed, changed before it was finalized");
+    expect(html).toContain("Safety plan draft (no AI), changed before it was finalized");
     // OpenPlan knows the final text differs from the linked draft, not who changed it or where.
     expect(html).not.toMatch(/Operator review|operator-edited|edited by (staff|the operator)|written by|authored by/i);
   });
@@ -350,7 +350,7 @@ describe("buildGrantApplicationHtml", () => {
       })
     );
 
-    expect(html).toContain("AI draft finalized unedited (passed the grounding gate)");
+    expect(html).toContain("AI draft, finalized unedited after its facts were checked");
     expect(html).toContain("claude-opus-4-8");
     expect(html).toContain("4 of 4 sentences grounded");
   });

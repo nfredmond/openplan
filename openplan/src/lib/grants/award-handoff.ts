@@ -9,7 +9,7 @@ import { isFundingAwardMatchZeroOrBlank } from "@/lib/programs/catalog";
 export const AWARD_HANDOFF_BODY_LIMIT = 2 * 1024 * 1024;
 export function serializeHandoffApply(review: { reviewed: Record<string, unknown>; reviewHash: string }): string {
   const body = JSON.stringify({ operation: "apply", reviewed: review.reviewed, reviewHash: review.reviewHash });
-  if (new TextEncoder().encode(body).byteLength > AWARD_HANDOFF_BODY_LIMIT) throw new Error("The complete reviewed handoff exceeds the 2 MiB transport limit. No ready review or partial handoff is available.");
+  if (new TextEncoder().encode(body).byteLength > AWARD_HANDOFF_BODY_LIMIT) throw new Error("The application and award terms together are too large to save. The limit is 2 MB, and nothing was saved.");
   return body;
 }
 
@@ -82,11 +82,20 @@ export const awardTermsSchema = z.object({
     if (terms.sources.findIndex((other) => other.family === source.family && other.id === source.id) !== index) ctx.addIssue({ code: "custom", path: ["sources", index, "id"], message: "This PDF is already selected above." });
   });
   const keys = new Set<string>();
+  // The database compares the wording and date as stored, so key order is all that is set aside here.
+  const dated = (o: typeof terms.occurrences[number]) => JSON.stringify([o.requirement, ...Object.entries(o.clock).sort()]);
+  const obligation = terms.occurrences.findIndex((o) => o.kind === "obligation" && o.disposition !== "withdraw");
   for (const [index, occurrence] of terms.occurrences.entries()) {
     const refuse = (field: keyof typeof occurrence, message: string) => ctx.addIssue({ code: "custom", path: ["occurrences", index, field], message });
     const key = `${occurrence.conditionKey}/${occurrence.occurrenceKey}`;
     if (keys.has(key)) refuse("occurrenceKey", "Another entry for this requirement has the same date code.");
     keys.add(key);
+    if (terms.occurrences.slice(0, index).some((other) => dated(other) === dated(occurrence) && other.distinctSourceIdentity === occurrence.distinctSourceIdentity)) {
+      refuse("distinctSourceIdentity", "Another entry has this requirement and date. Say what sets this one apart.");
+    }
+    if (occurrence.kind === "obligation" && occurrence.disposition !== "withdraw" && index !== obligation) {
+      refuse("kind", `Entry ${obligation + 1} is already the obligation, and an award can have only one.`);
+    }
     if (occurrence.disposition === "adopt_legacy") {
       if (occurrence.kind !== "obligation") refuse("kind", "Only an obligation can be brought in from an existing obligation.");
       if (!occurrence.legacyObligationId) refuse("legacyObligationId", "Select the existing obligation.");
@@ -98,6 +107,16 @@ export const awardTermsSchema = z.object({
 });
 export type AwardTerms = z.infer<typeof awardTermsSchema>;
 export type AwardOccurrence = z.infer<typeof occurrenceSchema>;
+/** What an entry does to the terms in effect, as the form and the saved terms name it. */
+export const dispositionLabels: Record<AwardOccurrence["disposition"], string> = {
+  new: "Add a new requirement",
+  carry: "Carry the prior requirement forward",
+  reschedule: "Change the scheduled date",
+  replace: "Replace the prior requirement",
+  reopen: "Reopen the prior requirement",
+  withdraw: "Withdraw the prior requirement",
+  adopt_legacy: "Bring an existing obligation into the award conditions",
+};
 export const handoffRequestSchema = z.discriminatedUnion("operation", [
   z.object({ operation: z.literal("preview"), opportunityId: id, requestKey: id, terms: awardTermsSchema }).strict(),
   z.object({ operation: z.literal("apply"), reviewed: z.record(z.string(), z.unknown()), reviewHash: z.string().regex(/^[a-f0-9]{64}$/) }).strict(),

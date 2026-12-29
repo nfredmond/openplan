@@ -65,6 +65,7 @@ export function CampaignQrCodeDialog({
         <label className="block space-y-1.5">
           <span className="font-medium">Page language</span>
           <select
+            data-nothing-to-save
             value={language}
             onChange={(event) => setLanguage(event.target.value as PortalLocale | "")}
             className="flex h-11 w-full rounded-xl border border-input bg-background px-3 text-sm shadow-xs"

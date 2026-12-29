@@ -257,6 +257,20 @@ describe("GET /api/funding-opportunities/[id]/application/atp-packet", () => {
     );
   });
 
+  it.each([
+    ["a missing source is not named by its status", "unknown", "Unknown", "not recorded in the analysis run."],
+    ["a real source keeps its name when its label is a status", "state-records", "Not measured", "State Records, crash years"],
+  ])("%s", async (_name, source, label, expected) => {
+    install({
+      funding_opportunity_application_sections: { data: ATP_SECTIONS, error: null },
+      projects: { data: { id: PROJECT_ID, name: "Main Street safe routes", summary: "Sidewalks." }, error: null },
+      runs: { data: [{ ...RUN, metrics: { ...RUN.metrics, sourceSnapshots: { crashes: { source, label, yearsQueried: [2022] } } } }], error: null },
+    });
+    const text = await (await GET(url("?format=markdown"), context)).text();
+    expect(text).toContain(`- Safety score source: ${expected}`);
+    expect(text).not.toMatch(/Safety score source: (?:Unknown|Not measured)/);
+  });
+
   it("says the crash source and estimate are not recorded when the records hold none", async () => {
     install({
       funding_opportunity_application_sections: { data: ATP_SECTIONS, error: null },

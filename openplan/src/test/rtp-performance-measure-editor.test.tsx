@@ -41,9 +41,6 @@ import {
  *   3. `parseOptionalDecimal`: drop the `if (!trimmed) return {ok:true,
  *      value:null}` early return
  *      => same test fails: expected +0 to be null.
- *   4. delete the duplicate-key check in `buildMeasurePayload`
- *      => "refuses a duplicate key before spending a request" fails: fetch was
- *         called once.
  *   5. `dataSource ? … : <warning>` -> `dataSource ? … : null`
  *      => "says out loud that a measure has no data source" fails.
  *   6. delete the sentence naming what a measure is from the empty state
@@ -74,7 +71,6 @@ const CYCLE_ID = "11111111-1111-4111-8111-111111111111";
 function measure(overrides: Partial<RtpPerformanceMeasureRow> = {}): RtpPerformanceMeasureRow {
   return {
     id: "measure-1",
-    measureKey: "fatalities",
     label: "Traffic fatalities",
     unit: "per year",
     baselineValue: null,
@@ -170,7 +166,6 @@ describe("authoring a measure", () => {
 
     for (const label of [
       /^Measure name$/,
-      /^Measure key$/,
       /^Unit/,
       /^Baseline value/,
       /^Baseline year/,
@@ -187,7 +182,6 @@ describe("authoring a measure", () => {
   it("sends an untouched baseline box as null, never as 0", async () => {
     openCreateForm();
 
-    fireEvent.change(screen.getByLabelText(/^Measure key$/), { target: { value: "bridge-condition" } });
     fireEvent.change(screen.getByLabelText(/^Measure name$/), { target: { value: "Bridges in poor condition" } });
     fireEvent.click(screen.getByRole("button", { name: /^Add measure$/i }));
 
@@ -204,7 +198,6 @@ describe("authoring a measure", () => {
   it("sends a typed zero as zero", async () => {
     openCreateForm();
 
-    fireEvent.change(screen.getByLabelText(/^Measure key$/), { target: { value: "ped-fatalities" } });
     fireEvent.change(screen.getByLabelText(/^Measure name$/), { target: { value: "Pedestrian fatalities" } });
     fireEvent.change(screen.getByLabelText(/^Baseline value/), { target: { value: "0" } });
     fireEvent.click(screen.getByRole("button", { name: /^Add measure$/i }));
@@ -213,14 +206,24 @@ describe("authoring a measure", () => {
     expect(sentBody().baselineValue).toBe(0);
   });
 
-  it("refuses a duplicate key before spending a request", async () => {
+  it("asks for no key", async () => {
     openCreateForm();
-
-    fireEvent.change(screen.getByLabelText(/^Measure key$/), { target: { value: "fatalities" } });
-    fireEvent.change(screen.getByLabelText(/^Measure name$/), { target: { value: "Another go at fatalities" } });
+    expect(screen.queryByLabelText(/key/i)).not.toBeInTheDocument();
+    expect(screen.queryByText("Key")).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(/^Measure name$/), { target: { value: "Bridges" } });
     fireEvent.click(screen.getByRole("button", { name: /^Add measure$/i }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(sentBody()).not.toHaveProperty("measureKey");
+  });
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(/already has a measure with the key/i);
+  it("refuses a target year before the baseline year and keeps what was typed", async () => {
+    openCreateForm();
+    fireEvent.change(screen.getByLabelText(/^Measure name$/), { target: { value: "Bridges" } });
+    fireEvent.change(screen.getByLabelText(/^Baseline year/), { target: { value: "2030" } });
+    fireEvent.change(screen.getByLabelText(/^Target year/), { target: { value: "2025" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Add measure$/i }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("The target year cannot come before the baseline year.");
+    expect(screen.getByLabelText(/^Target year/)).toHaveValue(2025);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -230,8 +233,8 @@ describe("authoring a measure", () => {
     // never sees — the Save button appears to do nothing at all.
     openCreateForm();
 
-    fireEvent.change(screen.getByLabelText(/^Measure key$/), { target: { value: "fatalities" } });
-    fireEvent.change(screen.getByLabelText(/^Measure name$/), { target: { value: "Duplicate" } });
+    fireEvent.change(screen.getByLabelText(/^Measure name$/), { target: { value: "Bridges" } });
+    fireEvent.change(screen.getByLabelText(/^Baseline year/), { target: { value: "1492" } });
     fireEvent.click(screen.getByRole("button", { name: /^Add measure$/i }));
 
     const alert = await screen.findByRole("alert");
@@ -246,7 +249,6 @@ describe("authoring a measure", () => {
     // of the plan's list without anyone choosing that.
     openCreateForm();
 
-    fireEvent.change(screen.getByLabelText(/^Measure key$/), { target: { value: "transit-ridership" } });
     fireEvent.change(screen.getByLabelText(/^Measure name$/), { target: { value: "Annual transit boardings" } });
     fireEvent.change(screen.getByLabelText(/^Display order/), { target: { value: "" } });
     fireEvent.click(screen.getByRole("button", { name: /^Add measure$/i }));
@@ -258,7 +260,6 @@ describe("authoring a measure", () => {
   it("names the box a refusal is about", async () => {
     openCreateForm();
 
-    fireEvent.change(screen.getByLabelText(/^Measure key$/), { target: { value: "vmt" } });
     fireEvent.change(screen.getByLabelText(/^Measure name$/), { target: { value: "VMT per capita" } });
     fireEvent.change(screen.getByLabelText(/^Baseline year/), { target: { value: "1492" } });
     fireEvent.click(screen.getByRole("button", { name: /^Add measure$/i }));
@@ -310,6 +311,51 @@ describe("correcting an existing measure", () => {
   });
 });
 
+describe("where the keyboard goes", () => {
+  const list = () => render(<RtpPerformanceMeasureEditor rtpCycleId={CYCLE_ID} measures={[measure(), measure({ id: "measure-2", label: "Trips" })]} canWrite />);
+
+  it("moves into the form, comes back on Escape, and says Saved. beside the button after a save", async () => {
+    list();
+    fireEvent.click(screen.getByRole("button", { name: /Edit Trips/i }));
+    expect(screen.getByLabelText(/^Measure name$/)).toHaveFocus();
+    fireEvent.keyDown(screen.getByLabelText(/^Measure name$/), { key: "Escape" });
+    expect(screen.getByRole("button", { name: /Edit Trips/i })).toHaveFocus();
+
+    fireEvent.click(screen.getByRole("button", { name: /Edit Trips/i }));
+    fireEvent.change(screen.getByLabelText(/^Unit/), { target: { value: "per day" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Save measure$/i }));
+    expect(await screen.findByRole("status")).toHaveTextContent("Saved.");
+    expect(screen.getByRole("button", { name: /Edit Trips/i })).toHaveFocus();
+  });
+
+  it("moves to the list heading when a measure is removed", async () => {
+    list();
+    fireEvent.click(screen.getByRole("button", { name: /Remove Trips/i }));
+    await confirmDestructiveAction("Remove this measure");
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Performance measures" })).toHaveFocus());
+    expect(screen.getByRole("status")).toHaveTextContent("Removed.");
+  });
+
+  it("stays on the list heading when the removed measure's form was open", async () => {
+    list();
+    fireEvent.click(screen.getByRole("button", { name: /Edit Trips/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Remove Trips/i }));
+    await confirmDestructiveAction("Remove this measure");
+    expect(await screen.findByText("Removed.")).toBeInTheDocument();
+    expect(screen.queryByLabelText(/^Measure name$/)).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Performance measures" })).toHaveFocus();
+  });
+
+  it.each([/Edit Trips/i, /Add performance measure/i])("keeps typed notes on Escape after %s", (open) => {
+    list();
+    fireEvent.click(screen.getByRole("button", { name: open }));
+    const notes = screen.getByLabelText(/^Notes/);
+    fireEvent.change(notes, { target: { value: "Counted in May." } });
+    fireEvent.keyDown(notes, { key: "Escape" });
+    expect(screen.getByLabelText(/^Notes/)).toHaveValue("Counted in May.");
+  });
+});
+
 describe("what the row says about its own evidence", () => {
   it("says out loud that a measure has no data source", () => {
     render(
@@ -322,9 +368,9 @@ describe("what the row says about its own evidence", () => {
   it("explains what a performance measure is when there are none", () => {
     render(<RtpPerformanceMeasureEditor rtpCycleId={CYCLE_ID} measures={[]} canWrite />);
 
-    expect(screen.getByText(/No performance measures recorded/i)).toBeInTheDocument();
+    expect(screen.getByText(/No performance measures yet/i)).toBeInTheDocument();
     // An empty state that only says "none" leaves a planner with nothing to do.
-    expect(screen.getByText(/where the numbers come from/i)).toBeInTheDocument();
+    expect(screen.getByText(/where both numbers come from/i)).toBeInTheDocument();
   });
 
   it("offers a reader no way to author anything", () => {

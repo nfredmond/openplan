@@ -578,7 +578,12 @@ export function buildProjectSpineCrosslinkSummary(
           : scenarioReadiness === "attention"
             ? "Scenario sets exist, but the baseline/ready-alternative comparison basis is still thin."
             : "Project-linked scenario sets include baseline and ready alternative evidence.",
-      detail: `${counted(input.scenarios.scenarioSetCount, "scenario set")} · ${counted(input.scenarios.activeScenarioSetCount, "active")} · ${counted(input.scenarios.baselineCount, "baseline")} · ${counted(input.scenarios.readyAlternativeCount, "ready alternative")}`,
+      detail: [
+        input.scenarios.scenarioSetCount && counted(input.scenarios.scenarioSetCount, "scenario set"),
+        input.scenarios.activeScenarioSetCount && `${input.scenarios.activeScenarioSetCount} active`,
+        input.scenarios.baselineCount && counted(input.scenarios.baselineCount, "baseline"),
+        input.scenarios.readyAlternativeCount && counted(input.scenarios.readyAlternativeCount, "ready alternative"),
+      ].filter(Boolean).join(" · "),
       evidence:
         input.scenarios.attachedRunCount > 0
           ? `${counted(input.scenarios.attachedRunCount, "attached run")} keep scenario evidence traceable into reports.`
@@ -677,7 +682,7 @@ export function buildProjectSpineCrosslinkSummary(
       evidence: "Screening and source context only. No validated behavioral forecast or autonomous model decision is implied.",
       nextAction:
         analysisReadiness === "missing"
-          ? "Create the first run in Corridor Analysis (it opens scoped to this project's study area), or attach the model run and scenario comparison this project is allowed to cite."
+          ? "Create the first run in Corridor analysis (it opens scoped to this project's study area), or attach the model run and scenario comparison this project is allowed to cite."
           : analysisReadiness === "attention"
             ? "Bind the recent run to a scenario entry or report with comparisons before citing the output."
             : "Open the packet with comparisons and verify caveats before reusing analysis language.",
@@ -691,7 +696,7 @@ export function buildProjectSpineCrosslinkSummary(
         analysisReadiness === "missing"
           ? laneHrefForProject("/explore", input.projectId)
           : laneHrefForProject("/models", input.projectId),
-      actionLabel: analysisReadiness === "missing" ? "Open Corridor Analysis" : "Open models",
+      actionLabel: analysisReadiness === "missing" ? "Open Corridor analysis" : "Open models",
     },
     {
       id: "safety_evidence",

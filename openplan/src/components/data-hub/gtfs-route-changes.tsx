@@ -88,7 +88,7 @@ export function RouteChangeReview({ changes }: { changes?: RouteChangeResult }) 
           <Input type="search" className="mt-1" value={search} onChange={event => setSearch(event.target.value)} />
         </label>
         {lines.some(line => !line.issue && difference(line) < 0) && <label className="flex min-h-11 items-center gap-2">
-          <input type="checkbox" checked={fewerOnly} onChange={event => setFewerOnly(event.target.checked)} />Fewer trips only
+          <input data-nothing-to-save type="checkbox" checked={fewerOnly} onChange={event => setFewerOnly(event.target.checked)} />Fewer trips only
         </label>}
       </div>
       {paired.length + separate.length === 0 && <p role="status">No matching routes. Try another name or ID.</p>}

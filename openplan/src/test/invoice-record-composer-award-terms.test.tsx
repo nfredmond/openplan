@@ -8,7 +8,7 @@ const workspaceId=handoffId(1), projectId=handoffId(2), a1=handoffId(3), a2=hand
 const props={workspaceCalendar:{timeZone:"UTC",source:"utc_fallback" as const},workspaceId,projects:[{id:projectId,name:"Synthetic project"}],fundingAwards:[{id:a1,title:"First award",projectId},{id:a2,title:"Second award",projectId}],canWrite:true,defaultProjectId:projectId,defaultFundingAwardId:a1,defaultInvoiceNumber:"Synthetic invoice",defaultAmount:"100.01"};
 function terms(award=a1,revision=r1,currency="EUR") {
   const actual=awardTermsFixture();actual.currency.code=currency;
-  return {award:{id:award,workspace_id:workspaceId,project_id:projectId,current_handoff_revision_id:revision,latest_handoff_revision_id:revision,currency_code:currency},history:[{id:revision,terms:actual}]};
+  return {award:{id:award,workspace_id:workspaceId,project_id:projectId,current_handoff_revision_id:revision,latest_handoff_revision_id:revision,currency_code:currency},history:[{id:revision,sequence:revision===r1?1:2,terms:actual}]};
 }
 function response(data:unknown,ok=true){return {ok,json:async()=>data};}
 function open(){fireEvent.click(screen.getByTestId("invoice-record-composer-open"));next();}
@@ -129,7 +129,7 @@ describe("invoice award review lifecycle, prepared and unrun",()=>{
     next();
     fireEvent.change(screen.getByLabelText("Invoice notes"), { target: { value: "Synthetic record only" } });
     expect(checkbox()).toBeChecked();
-    expect(within(dialog()).getByText(`Current version: ${r1}. Currency: EUR.`)).toBeInTheDocument();
+    expect(within(dialog()).getByText(`Current version: revision 1. Currency: EUR.`)).toBeInTheDocument();
     save();
 
     await waitFor(() => expect(fetchMock.mock.calls.filter(([url]) => url === "/api/invoicing/invoices")).toHaveLength(1));
@@ -191,7 +191,7 @@ describe("invoice award review lifecycle, prepared and unrun",()=>{
     expect(saveButton()).toBeDisabled();
     expect(urls(fetchMock)).toEqual([handoffUrl, handoffUrl]);
     expect(checkbox()).not.toBeChecked();
-    expect(within(dialog()).getByText(`Current version: ${r1}. Currency: USD.`)).toBeInTheDocument();
+    expect(within(dialog()).getByText(`Current version: revision 1. Currency: USD.`)).toBeInTheDocument();
     review();save();
     await waitFor(() => expect(posted).toHaveLength(1));
     expect(urls(fetchMock)).toEqual([handoffUrl, handoffUrl, handoffUrl, invoicesUrl]);
@@ -320,7 +320,7 @@ describe("invoice award review lifecycle, prepared and unrun",()=>{
     expect(saveButton()).toBeDisabled();
     expect(urls(fetchMock)).toEqual([handoffUrl,handoffUrl]);
     expect(checkbox()).not.toBeChecked();
-    expect(within(dialog()).getByText(`Current version: ${r2}. Currency: EUR.`)).toBeInTheDocument();
+    expect(within(dialog()).getByText(`Current version: revision 2. Currency: EUR.`)).toBeInTheDocument();
     review();save();
     await waitFor(()=>expect(posted).toHaveLength(1));
     expect(urls(fetchMock)).toEqual([handoffUrl,handoffUrl,handoffUrl,invoicesUrl]);

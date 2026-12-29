@@ -10,7 +10,7 @@ vi.mock("next/navigation",()=>({useRouter:()=>({refresh:vi.fn()})}));
 const awardId=handoffId(1), opportunityId=handoffId(2), r1=handoffId(11), r2=handoffId(12), o1=handoffId(21), o2=handoffId(22);
 function history(current:string|null, occurrenceId:string, pending=false) {
   const terms=awardTermsFixture();terms.occurrences=terms.occurrences.slice(0,1);
-  return {award:{id:awardId,project_id:handoffId(3),current_handoff_revision_id:current,latest_handoff_revision_id:current??handoffId(10),has_source_backed_issuance:true},history:[{id:current??handoffId(10),sequence:1,terms:{...terms,effective:!pending},proposal:{},receipt:{},created_at:"2026-10-18"}],occurrences:current?[{id:occurrenceId,requirement:terms.occurrences[0],submittal_id:handoffId(31),milestone_id:null,submittal_status:"accepted",submitted_at:"2026-10-18T12:00:00Z",fulfillment_evidence:"Synthetic actual receipt",milestone_status:null,actual_date:null}]:[],invoices:[],legacyObligations:[],application:{},sourceLimits:"Synthetic sources"};
+  return {award:{id:awardId,project_id:handoffId(3),current_handoff_revision_id:current,latest_handoff_revision_id:current??handoffId(10),has_source_backed_issuance:true},history:[{id:current??handoffId(10),sequence:1,terms:{...terms,effective:!pending},proposal:{},receipt:{},created_at:"2026-10-18"}],occurrences:current?[{id:occurrenceId,requirement:terms.occurrences[0],submittal_id:handoffId(31),milestone_id:null,submittal_status:"accepted",submitted_at:"2026-10-18T12:00:00Z",fulfillment_evidence:"Synthetic actual receipt",milestone_status:null,actual_date:null}]:[],invoices:[],obligations:[],application:{},sourceLimits:"Synthetic sources"};
 }
 function reply(data:unknown,ok=true){return {ok,json:async()=>data};}
 function ready(terms:AwardTerms,key=handoffId(50)) {return {reviewed:{schemaVersion:1,requestKey:key,opportunityId,state:{awardId},terms},reviewHash:"synthetic-review-hash"};}
@@ -22,6 +22,19 @@ function preparePreview(){
 beforeEach(()=>{sessionStorage.clear();});
 
 describe("handoff editing reconciliation, prepared and unrun",()=>{
+  it("numbers supporting PDFs from 1, the same in each box and in the document lists",async()=>{
+    const saved=history(r1,o1);
+    const [notice]=saved.history[0].terms.sources;
+    saved.history[0].terms.sources=[notice,{...notice,id:handoffId(71)},{...notice,id:handoffId(72)}];
+    vi.stubGlobal("fetch",vi.fn(async()=>reply(saved)));
+    render(<AwardConditionHandoff userId="planner" canWrite awardId={awardId} opportunityId={opportunityId} title="Synthetic award" initiallyOpen/>);
+    for(const [name,id] of [["Supporting PDF 1",handoffId(71)],["Supporting PDF 2",handoffId(72)]]){
+      expect(within(await screen.findByRole("group",{name})).getByLabelText(name)).toHaveValue(id);
+      expect(within(screen.getByLabelText("Document showing the acceptance or decline")).getByRole("option",{name})).toHaveValue(id);
+    }
+    expect(screen.queryByText("Supporting PDF 3")).toBeNull();
+  });
+
   it("retains an exact stale R1 request until discard, then previews carry from fresh R2/O2",async()=>{
     const oldTerms=awardTermsFixture();oldTerms.occurrences=[{...oldTerms.occurrences[0],disposition:"carry",priorOccurrenceId:o1,fulfillmentStillApplies:true}];
     const retained=ready(oldTerms);sessionStorage.setItem(`award-handoff-pending:planner:${awardId}`,JSON.stringify(retained));
@@ -141,12 +154,12 @@ describe("handoff editing reconciliation, prepared and unrun",()=>{
     expect(terms.getByText(/^Recorded award ceiling: \$100\.01/)).toBeInTheDocument();
     expect(terms.getByText(/^Uploaded PDF\. Version: Synthetic notice v1\./)).toBeInTheDocument();
     // 03:30 UTC on the 19th is the evening of the 18th in Chicago.
-    expect(screen.getByText("Revision 1, October 18, 2026 at 22:30 (America/Chicago)")).toBeInTheDocument();
+    expect(screen.getByText("Revision 1, Oct 18, 2026, 10:30 PM CDT")).toBeInTheDocument();
     issued.unmount();
     const rescinded=await view("rescinded");
     const after=await current();
     expect(after.getByText("Issuance decision: Award rescinded. Synthetic funder letter")).toBeInTheDocument();
-    expect(after.getByText(`Prior issuance version: ${handoffId(10)}.`)).toBeInTheDocument();
+    expect(after.getByText(`Prior issuance version: name unavailable.`)).toBeInTheDocument();
     rescinded.unmount();
     await view("corrected");
     expect((await current()).getByText("Issuance decision: Award corrected. Synthetic funder letter")).toBeInTheDocument();
@@ -163,6 +176,25 @@ describe("handoff editing reconciliation, prepared and unrun",()=>{
     render(<AwardConditionHandoff userId="planner" canWrite={false} awardId={awardId} opportunityId={opportunityId} title="Synthetic award" initiallyOpen/>);
     expect(await screen.findByText("The current terms could not be read completely. The stored copy is under its revision.")).toBeInTheDocument();
     expect(screen.queryByText(/Recorded award ceiling/)).toBeNull();
+  });
+
+  it("names missing amounts and offers only selected PDF titles for evidence", async () => {
+    const empty = { ...history(null, o1), award: { ...history(null, o1).award, workspace_id: awardId }, history: [] };
+    const notice = { workspace_id: awardId, id: r2, title: "Bridge award letter", content_type: "application/pdf", source_kind: "uploaded_pdf", status: "stored" };
+    vi.stubGlobal("fetch", vi.fn(async (url) => reply(String(url).includes("documents") ? { documents: [notice] } : empty)));
+    render(<AwardConditionHandoff userId="planner" canWrite awardId={awardId} opportunityId={opportunityId} title="Synthetic award" initiallyOpen/>);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Review these terms" })).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: "Review these terms" }));
+    expect.soft(screen.getByLabelText("Currency code, such as USD")).toHaveAccessibleDescription("Enter the currency code, such as USD.");
+    expect.soft(screen.getByLabelText("Required match, or 0 if none")).toHaveAccessibleDescription("Enter the required match, or 0 if none.");
+    fireEvent.change(screen.getByLabelText("Notice version"), {target: {value: "1"}});
+    expect.soft(screen.getAllByLabelText(/^Document showing/)[0]).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Find an uploaded notice" }));
+    await screen.findByRole("option", { name: notice.title });
+    fireEvent.change(screen.getByLabelText("Award notice PDF"), {target: {value: r2}});
+    for (const choice of screen.getAllByLabelText(/^Document showing/)) {
+      expect(within(choice).getByRole("option", { name: notice.title })).toHaveValue(r2);
+    }
   });
 
   // Defect 3 of the grants walk: a refused review printed raw checks and 250,000 was not an amount.
@@ -222,6 +254,56 @@ describe("handoff editing reconciliation, prepared and unrun",()=>{
     expect(screen.getByLabelText("What the date waits on")).toHaveAccessibleDescription("What the date waits on is missing.");
     expect(screen.getAllByLabelText("Requirement")[0]).not.toHaveAttribute("aria-invalid");
     expect(screen.getByRole("alert")).toHaveTextContent(`${document.querySelectorAll('[aria-invalid="true"]').length} boxes need a change.`);
+  });
+
+  it("asks to bring in the existing obligation before the review, beside the entry to change",async()=>{
+    const saved=history(r1,o1);const obligation={id:handoffId(40),title:"Obligate the funds",status:"complete",actual_date:"2026-12-01",handoff_origin_revision_id:null};
+    const fetchMock=vi.fn(async(_url:unknown,init?:RequestInit)=>init?.method?reply(ready(JSON.parse(String(init.body)).terms)):reply({...saved,obligations:[obligation]}));vi.stubGlobal("fetch",fetchMock);
+    render(<AwardConditionHandoff userId="planner" canWrite awardId={awardId} opportunityId={opportunityId} title="Synthetic award" initiallyOpen/>);
+    await waitFor(()=>expect(screen.getByRole("button",{name:"Review these terms"})).toBeEnabled());
+    fireEvent.click(screen.getByRole("button",{name:"Add an entry"}));
+    fireEvent.click(screen.getByRole("button",{name:"Add an entry"}));
+    // Only an entry just added can be taken out. One in the terms in effect is withdrawn instead.
+    expect(screen.queryByRole("button",{name:"Remove entry 1"})).toBeNull();
+    fireEvent.click(screen.getByRole("button",{name:"Remove entry 3"}));
+    expect(screen.getByRole("button",{name:"Add an entry"})).toHaveFocus();
+    const entry=within(screen.getByRole("group",{name:"Entry 2"}));
+    for(const [label,value] of [["Requirement code, such as report","obligation"],["Date code, such as first","first"],["Requirement","Obligate the funds"],["Responsible organization or role","Agency"],["Page or clause in the notice","Page 3"],["What sets this entry apart in the notice","Clause 4"],["What the date waits on","The agreement"],["Kind","obligation"]])fireEvent.change(entry.getByLabelText(label),{target:{value}});
+    preparePreview();
+    const action=entry.getByLabelText("What to do");
+    expect(action).toHaveAccessibleDescription('This award already has the obligation "Obligate the funds". Choose "Bring an existing obligation into the award conditions" and select it.');
+    expect(action).toHaveFocus();
+    expect(fetchMock.mock.calls.every(([,init])=>!init?.method)).toBe(true);
+    fireEvent.change(action,{target:{value:"adopt_legacy"}});
+    fireEvent.change(entry.getByLabelText("Existing obligation"),{target:{value:obligation.id}});
+    fireEvent.click(entry.getByLabelText(/^Work already done still meets/));
+    fireEvent.click(screen.getByRole("button",{name:"Review these terms"}));
+    await screen.findByRole("button",{name:"Save these terms"});
+  });
+
+  // A draft invoice can be deleted, and then the form has no row to untick it.
+  it("leaves out a covered invoice that is no longer on the award, says so, and keeps what was typed",async()=>{
+    const saved=history(r1,o1);
+    const invoice=(n:number)=>({id:handoffId(50+n),invoice_number:`INV-${n}`,award_handoff_revision_id:r1,currency_code:"USD",status:"draft"});
+    saved.history[0].terms.invoiceApplicability=[1,2,3].map((n)=>({invoiceId:invoice(n).id,reason:"Same work"}));
+    let invoices=[invoice(2),invoice(3)];const previews:AwardTerms[]=[];
+    vi.stubGlobal("fetch",vi.fn(async(_url:unknown,init?:RequestInit)=>{
+      if(!init?.method)return reply({...saved,invoices});
+      if(init.method==="PATCH")return reply({});
+      const body=JSON.parse(String(init.body));previews.push(body.terms);return reply(ready(body.terms));
+    }));
+    render(<AwardConditionHandoff userId="planner" canWrite awardId={awardId} opportunityId={opportunityId} title="Synthetic award" initiallyOpen/>);
+    expect(await screen.findByText("1 invoice on the saved terms is no longer on this award, so it is left out here.")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Award ceiling"),{target:{value:"90,000"}});
+    // Another draft is deleted while the form is open, and saving work done reads the award again.
+    invoices=[invoice(3)];
+    fireEvent.change(screen.getByLabelText("Evidence"),{target:{value:"Filed copy"}});
+    fireEvent.click(screen.getByRole("button",{name:"Save work done",hidden:true}));
+    expect(await screen.findByText("2 invoices on the saved terms are no longer on this award, so they are left out here.")).toBeInTheDocument();
+    await waitFor(()=>expect(screen.getByRole("button",{name:"Review these terms"})).toBeEnabled());
+    preparePreview();
+    await screen.findByRole("button",{name:"Save these terms"});
+    expect(previews[0]).toMatchObject({ceiling:"90000",invoiceApplicability:[{invoiceId:invoice(3).id,reason:"Same work"}]});
   });
 
   it("takes an amount with commas, sends its exact digits and shows it formatted",async()=>{

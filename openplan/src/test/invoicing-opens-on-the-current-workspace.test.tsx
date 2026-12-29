@@ -17,7 +17,7 @@ const membershipsEqMock = vi.fn();
 const loadCurrentMock = vi.fn();
 const stripRead = vi.hoisted(() => ({ pending: null as Promise<void> | null }));
 
-vi.mock("next/navigation", () => ({ redirect: vi.fn(() => { throw new Error("redirect"); }) }));
+vi.mock("next/navigation", () => ({ redirect: vi.fn(() => { throw new Error("redirect"); }), useRouter: () => ({}) }));
 vi.mock("next/link", () => ({
   default: ({ href, children }: { href: string; children: React.ReactNode }) => <a href={href}>{children}</a>,
 }));
@@ -30,7 +30,10 @@ vi.mock("@/lib/supabase/server", () => ({
     },
   }),
 }));
-vi.mock("@/lib/workspaces/active-workspace", () => ({ readActiveWorkspaceId: () => loadCurrentMock() }));
+vi.mock("@/lib/workspaces/active-workspace", () => ({
+  readActiveWorkspaceId: () => loadCurrentMock(),
+  readPageWorkspaceId: async () => null,
+}));
 vi.mock("@/app/(app)/invoicing/_components/invoicing-cash-strip", () => ({
   InvoicingCashStrip: ({ workspaceId }: { workspaceId: string }) => {
     if (stripRead.pending) use(stripRead.pending);
@@ -45,6 +48,7 @@ vi.mock("@/app/(app)/invoicing/_components/receivables-lane", () => ({
 }));
 
 import InvoicingPage from "@/app/(app)/invoicing/page";
+import { ReaderWorkspacesProvider } from "@/components/workspaces/record-workspace-gate";
 
 const MEMBERSHIPS = [
   { workspace_id: "ws-a", role: "owner", workspaces: { name: "County Transportation", created_at: "2026-01-01" } },
@@ -99,6 +103,17 @@ describe("invoices open on the current workspace", () => {
 
     expect(screen.getByTestId("cash-strip")).toHaveTextContent("ws-a");
     expect(loadCurrentMock).not.toHaveBeenCalled();
+  });
+
+  it("waits behind a switch when the header names another workspace", async () => {
+    const workspaces = [{ id: "ws-a", name: "County Transportation" }, { id: "ws-b", name: "City Streets" }];
+    render(
+      <ReaderWorkspacesProvider currentWorkspaceId="ws-b" workspaces={workspaces}>
+        {await InvoicingPage({ searchParams: Promise.resolve({ workspaceId: "ws-a" }) })}
+      </ReaderWorkspacesProvider>,
+    );
+    expect(screen.getByRole("button", { name: "Open County Transportation" })).toBeInTheDocument();
+    expect(screen.queryByTestId("cash-strip")).toBeNull();
   });
 
   it("still stops on an address naming a workspace this account is not in", async () => {

@@ -23,6 +23,7 @@ import { readEveryRateTable } from "@/lib/invoicing/rate-table-read";
 import { summarizeUnbilledTime, type TimeEntryLike } from "@/lib/invoicing/time-billing";
 import { createClient } from "@/lib/supabase/server";
 import { loadWorkspaceCalendar, verifiedCalendar } from "@/lib/time/workspace-calendar";
+import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 import {
   insetClass,
   looksLikePendingSchema,
@@ -445,10 +446,10 @@ export async function ReceivablesLane({
                             </p>
                           </div>
                           <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-                            {invoice.invoice_date ? <span>Invoice date {invoice.invoice_date}</span> : null}
-                            {invoice.due_date ? <span>Due {invoice.due_date}</span> : null}
-                            {invoice.sent_date ? <span>Sent {invoice.sent_date}</span> : null}
-                            {invoice.paid_date ? <span>Paid {invoice.paid_date}</span> : null}
+                            {invoice.invoice_date ? <span>Invoice date {formatWorkDeadlineDate(invoice.invoice_date)}</span> : null}
+                            {invoice.due_date ? <span>Due {formatWorkDeadlineDate(invoice.due_date)}</span> : null}
+                            {invoice.sent_date ? <span>Sent {formatWorkDeadlineDate(invoice.sent_date)}</span> : null}
+                            {invoice.paid_date ? <span>Paid {formatWorkDeadlineDate(invoice.paid_date)}</span> : null}
                             {invoice.payment_terms ? <span>{invoice.payment_terms}</span> : null}
                           </div>
                           {invoice.engagement_id && <InvoiceBalance engagementId={invoice.engagement_id} invoiceId={invoice.id}/>}
@@ -567,7 +568,7 @@ export async function ReceivablesLane({
                             </th>
                             <td role="cell" className={`${STACKED_CELL} text-muted-foreground`}>
                               <StackedCellLabel>Date</StackedCellLabel>
-                              <span className="whitespace-nowrap">{entry.entry_date ?? "N/A"}</span>
+                              <span className="whitespace-nowrap">{formatWorkDeadlineDate(entry.entry_date) ?? "N/A"}</span>
                             </td>
                             <td role="cell" className={`${STACKED_CELL} text-foreground`}>
                               <StackedCellLabel>Hours</StackedCellLabel>

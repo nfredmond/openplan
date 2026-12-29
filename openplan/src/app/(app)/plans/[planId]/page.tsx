@@ -843,9 +843,6 @@ export default async function PlanDetailPage({
             <div className="module-section-header">
               <div className="module-section-heading">
                 <h2 className="min-w-0 break-words [overflow-wrap:anywhere] module-section-title">Plan review status</h2>
-                <p className="module-section-description">
-                  Keep this page focused on the formal planning record: what is linked, what is ready, and what still needs operator action.
-                </p>
               </div>
               <span className="flex h-11 w-11 items-center justify-center rounded-[0.5rem] bg-emerald-500/12 text-emerald-700 dark:text-emerald-300">
                 <GitBranch className="h-5 w-5" />
@@ -880,13 +877,13 @@ export default async function PlanDetailPage({
                     {readinessBasisUnreadable
                       ? "The checks are computed from linked records this page could not read."
                       : readiness.missingCheckCount === 0
-                        ? "All explicit basis checks are visible."
-                        : `${readiness.missingCheckCount} checklist gap${readiness.missingCheckCount === 1 ? "" : "s"} remain.`}
+                        ? "Every item is done."
+                        : `${readiness.missingCheckCount} still to do.`}
                   </p>
                 </div>
 
                 <div className="rounded-[0.5rem] border border-border/70 bg-background/70 p-4">
-                  <p className="text-label font-semibold text-muted-foreground">Linkage ledger</p>
+                  <p className="text-label font-semibold text-muted-foreground">Linked records</p>
                   <p className="mt-2 text-2xl font-semibold tracking-tight">
                     {planLinksUnreadable ? UNKNOWN_COUNT : planLinks.length}
                   </p>
@@ -894,7 +891,7 @@ export default async function PlanDetailPage({
                     {planLinksUnreadable
                       ? "The plan's link set could not be read, so the number of stored links is unknown, not zero."
                       : planLinks.length === 0
-                        ? "No explicit links stored on the plan yet."
+                        ? "Nothing is linked yet."
                         : `${explicitProjectCount} project, ${explicitScenarioCount} scenario, ${explicitCampaignCount} campaign, ${explicitReportCount} report links are recorded.`}
                   </p>
                 </div>

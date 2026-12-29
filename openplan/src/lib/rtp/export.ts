@@ -32,6 +32,7 @@ import {
   describeRtpCommentResponse,
   type RtpCommentResponseSummary,
 } from "@/lib/rtp/comment-response";
+import { joinList } from "@/lib/text/words";
 import { esc } from "@/lib/export/html-escape";
 import { parseOptionalAmount } from "@/lib/money/optional-amount";
 import {
@@ -49,6 +50,7 @@ import {
   portfolioNeedNotSetCount,
   type PortfolioFundingSnapshot,
   type ProjectFundingProfileScan,
+  fundingWords,
 } from "@/lib/projects/funding";
 import { formatMoney } from "@/lib/money/format";
 import {
@@ -119,6 +121,8 @@ export type RtpExportCampaign = {
   id: string;
   title: string;
   status: string;
+  share_token?: string | null;
+  allow_public_submissions?: boolean | null;
   submissions_closed_at?: string | null;
   participation_starts_at?: string | null;
   participation_ends_at?: string | null;
@@ -229,7 +233,7 @@ export function normalizeRtpLinkedProjects(
  */
 type RtpExportCalendar = WorkspaceCalendar | null;
 
-/** An instant with its clock and zone named: "May 20, 2027 at 23:59 (America/Los_Angeles)". */
+/** An instant with its clock and zone named: "May 20, 2027, 11:59 PM PDT". */
 function formatRtpExportMoment(value: string | null | undefined, calendar: RtpExportCalendar): string {
   return value ? formatWorkspaceRecordTime(value, calendar) : "Not set";
 }
@@ -314,13 +318,13 @@ function buildRtpAdoptionRecordChecklist(input: {
     },
     {
       label: "Adoption target",
-      status: formatRtpDate(cycle.adoption_target_date),
-      detail: cycle.adoption_target_date ? "" : "No adoption target date is recorded.",
+      status: cycle.adoption_target_date ? formatRtpDate(cycle.adoption_target_date) : "Not recorded",
+      detail: "",
     },
     {
       label: "Public review window",
-      status: reviewWindow,
-      detail: publicReviewReady ? "" : "The public review open and close dates are not both recorded.",
+      status: publicReviewReady ? reviewWindow : cycle.public_review_open_at || cycle.public_review_close_at ? "Only one date recorded" : "Not recorded",
+      detail: "",
     },
     {
       label: "Adoption and compliance chapter",
@@ -364,8 +368,8 @@ export function packetCountMarkup(
 ) {
   return `<div class="grid">
       <div class="card"><strong>${esc(`${stats.chapterCompleteCount + stats.chapterReadyForReviewCount}/${chapters.length}`)}</strong> chapters complete or ready</div>
-      <div class="card"><strong>${linkedProjects.length}</strong> projects</div>
-      <div class="card"><strong>${campaigns.length}</strong> engagement campaigns</div>
+      <div class="card"><strong>${linkedProjects.length}</strong> ${linkedProjects.length === 1 ? "project" : "projects"}</div>
+      <div class="card"><strong>${campaigns.length}</strong> engagement ${campaigns.length === 1 ? "campaign" : "campaigns"}</div>
     </div>`;
 }
 
@@ -481,7 +485,7 @@ function projectFundingMarkup(fundingSnapshot: PortfolioFundingSnapshot | null):
                   ? ` or ${needNotSetCount} project${needNotSetCount === 1 ? "" : "s"} with no funding need set`
                   : ""
               }</span></div>
-              <div class="card"><strong>${esc(fundingSnapshot.reimbursementLabel)}</strong><br/><span class="muted">${esc(fundingSnapshot.reimbursementReason)}</span></div>
+              <div class="card"><strong>${esc(fundingWords(fundingSnapshot.reimbursementLabel))}</strong><br/><span class="muted">${esc(fundingWords(fundingSnapshot.reimbursementReason))}</span></div>
             </div>`
           : '<p class="muted">The funding records were not included when this document was made, so it says nothing about how much of the projects is funded.</p>'
       }
@@ -623,10 +627,10 @@ export function buildRtpExportParts(input: RtpExportHtmlInput, capture?: {
 
   if (enabledSectionKeys.includes("cycle_overview")) {
     bodies.cycle_overview = `
-    <p>${esc(cycle.summary?.trim() || "No summary is recorded for this plan.")}</p>
+    ${cycle.summary?.trim() ? `<p>${esc(cycle.summary.trim())}</p>` : ""}
     <div class="grid">
-      <div class="card"><strong>Adoption target</strong><br/>${esc(formatRtpDate(cycle.adoption_target_date))}</div>
-      <div class="card"><strong>Public review window</strong><br/>${esc(reviewWindow)}</div>
+      ${cycle.adoption_target_date ? `<div class="card"><strong>Adoption target</strong><br/>${esc(formatRtpDate(cycle.adoption_target_date))}</div>` : ""}
+      ${cycle.public_review_open_at && cycle.public_review_close_at ? `<div class="card"><strong>Public review window</strong><br/>${esc(reviewWindow)}</div>` : ""}
       <div class="card"><strong>Projects</strong><br/>${linkedProjects.length}</div>
       <div class="card"><strong>Engagement campaigns</strong><br/>${campaigns.length}</div>
     </div>`;
@@ -874,19 +878,30 @@ export function buildRtpExportParts(input: RtpExportHtmlInput, capture?: {
   return { bodies, stats, printedSections, enabledSectionKeys, composition, documentTitle, calendar };
 }
 
+/** The plan's own facts that are blank, named once at the front instead of a "Not set" beside each. */
+function planFactsNotRecorded(cycle: RtpExportCycle): string[] {
+  const { public_review_open_at: opens, public_review_close_at: closes } = cycle;
+  return [
+    cycle.summary?.trim() ? "" : "summary",
+    cycle.geography_label?.trim() ? "" : "region",
+    hasPlanYears(cycle) ? "" : "plan years",
+    cycle.adoption_target_date ? "" : "adoption target",
+    opens && closes ? "" : opens ? "public review closing date" : closes ? "public review opening date" : "public review dates",
+  ].filter(Boolean);
+}
+const hasPlanYears = (cycle: RtpExportCycle) => typeof cycle.horizon_start_year === "number" && typeof cycle.horizon_end_year === "number";
+
 export function packetHeader(cycle: RtpExportCycle, documentTitle: string) {
+  const gaps = planFactsNotRecorded(cycle);
   return `  <header class="hero">
     <span class="eyebrow">Regional transportation plan</span>
     <h1>${esc(documentTitle)}</h1>
     ${documentTitle === cycle.title ? "" : `<p>${esc(cycle.title)}</p>`}
+    ${gaps.length ? `<p>${esc(`Not recorded: ${joinList(gaps)}.`)}</p>` : ""}
     <dl class="facts" style="margin: 18px 0 0;">
       <div><dt>Status</dt><dd>${esc(formatRtpCycleStatusLabel(cycle.status))}</dd></div>
-      <div><dt>Region</dt><dd>${esc(cycle.geography_label?.trim() || "Not set")}</dd></div>
-      <div><dt>Plan years</dt><dd>${esc(
-        typeof cycle.horizon_start_year === "number" && typeof cycle.horizon_end_year === "number"
-          ? `${cycle.horizon_start_year}–${cycle.horizon_end_year}`
-          : "Not set"
-      )}</dd></div>`;
+      ${cycle.geography_label?.trim() ? `<div><dt>Region</dt><dd>${esc(cycle.geography_label.trim())}</dd></div>` : ""}
+      ${hasPlanYears(cycle) ? `<div><dt>Plan years</dt><dd>${cycle.horizon_start_year}–${cycle.horizon_end_year}</dd></div>` : ""}`;
 }
 
 export function buildRtpExportHtml(input: RtpExportHtmlInput, generatedAt = new Date().toISOString()): string {
@@ -959,7 +974,6 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput, generatedAt = new 
     @media print {
       .card, li { break-inside: avoid; }
       .card.chapter { break-inside: auto; }
-      .section-title + p, .card > h3 + p { break-after: avoid; }
       .financial-table, .financial-table tbody { font-size: 12px; }
     }
     /* Too narrow for eight columns: each period becomes a labeled block. */

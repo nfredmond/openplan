@@ -74,6 +74,7 @@ export function ExploreLayerVisibilityControls({
         <div className="mt-3 space-y-1.5">
           <p id="explore-tract-theme-label" className="analysis-studio-inline-meta-label">Tract theme</p>
           <select
+            data-nothing-to-save
             aria-labelledby="explore-tract-theme-label"
             value={tractMetric}
             onChange={(event) => onChangeTractMetric(event.target.value as TractMetric)}

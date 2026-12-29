@@ -619,6 +619,7 @@ export function TitleViServiceEquityPanel({
           Service day
         </label>
         <select
+          data-nothing-to-save
           id="title-vi-service-day"
           className="rounded border border-border bg-background p-1 text-sm"
           value={serviceDay}

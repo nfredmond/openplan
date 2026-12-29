@@ -4,31 +4,20 @@ import { useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, ChevronsUpDown, Loader2 } from "lucide-react";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
-import { hasUnsavedForms } from "@/lib/ui/use-leave-warning";
+import { mayHaveUnsavedWork } from "@/lib/ui/unsaved-work";
 import { cn } from "@/lib/utils";
 import type { WorkspaceOption } from "@/lib/workspaces/current";
+import { chooseWorkspace } from "@/lib/workspaces/page-workspace";
 
 export function useWorkspaceSwitchWarning() {
   const { confirm, confirmDialog } = useConfirmDialog();
-  const canSwitch = () => !hasUnsavedForms() || confirm({
+  const canSwitch = () => !mayHaveUnsavedWork() || confirm({
     headline: "Switch workspace?",
     consequence: "You may lose unsaved changes on this page.",
     cancelLabel: "Keep editing",
     confirmLabel: "Switch workspace",
   });
   return { canSwitch, confirmDialog };
-}
-
-async function postActiveWorkspace(workspaceId: string): Promise<void> {
-  const res = await fetch("/api/workspaces/active", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ workspaceId }),
-  });
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    throw new Error(body.error ?? "Could not switch workspace");
-  }
 }
 
 /**
@@ -66,7 +55,7 @@ export function WorkspaceSwitchButton({
           setPending(true);
           setError(null);
           try {
-            await postActiveWorkspace(workspaceId);
+            await chooseWorkspace(workspaceId);
             if (href) router.push(href);
             router.refresh();
           } catch (switchError) {
@@ -89,7 +78,7 @@ export function WorkspaceSwitchButton({
  *
  * A user can belong to more than one workspace (their own plus any they were
  * invited to); this is how they move between them. The selection persists
- * server-side (POST /api/workspaces/active writes an httpOnly cookie that every
+ * server-side (POST /api/workspaces/active writes a cookie that every
  * page loader reads back), so the browser is never the source of truth — this
  * component is handed the current selection as a prop and only tells the server
  * to change it, then refreshes.
@@ -118,6 +107,7 @@ export function WorkspaceSwitcher({
     return <span className="block truncate text-sm font-semibold text-foreground">{currentWorkspaceName}</span>;
   }
 
+  /** Closes the menu and puts focus back on the button that opened it. */
   function close() {
     setOpen(false);
     triggerRef.current?.focus();
@@ -125,7 +115,7 @@ export function WorkspaceSwitcher({
 
   async function select(workspaceId: string) {
     if (workspaceId === currentWorkspaceId) {
-      setOpen(false);
+      close();
       return;
     }
     if (!(await canSwitch())) {
@@ -135,20 +125,32 @@ export function WorkspaceSwitcher({
     setPendingId(workspaceId);
     setError(null);
     try {
-      await postActiveWorkspace(workspaceId);
-      setOpen(false);
+      await chooseWorkspace(workspaceId);
+      close();
       // The selection lives in a server cookie; refresh so every server
       // component re-resolves against the new active workspace.
       router.refresh();
     } catch (switchError) {
       setError(switchError instanceof Error ? switchError.message : "Could not switch workspace");
+      triggerRef.current?.focus();
     } finally {
       setPendingId(null);
     }
   }
 
   return (
-    <div className="relative">
+    <div
+      className="relative"
+      onKeyDown={(event) => {
+        if (!open || event.key !== "Escape") return;
+        event.stopPropagation();
+        close();
+      }}
+      // Tabbing out closes the menu. A press that moves focus nowhere has no related target.
+      onBlur={(event) => {
+        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+      }}
+    >
       {confirmDialog}
       <button
         type="button"
@@ -158,7 +160,7 @@ export function WorkspaceSwitcher({
         aria-expanded={open}
         className="inline-flex min-h-10 min-w-0 max-w-full items-center gap-1.5 rounded-md px-1.5 py-0.5 text-sm font-semibold text-foreground transition hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
-        <span className="min-w-0 max-w-[16rem] truncate">{currentWorkspaceName}</span>
+        <span className="min-w-0 truncate">{currentWorkspaceName}</span>
         <ChevronsUpDown className="h-3.5 w-3.5 flex-shrink-0 text-muted-foreground" />
       </button>
 
@@ -172,12 +174,7 @@ export function WorkspaceSwitcher({
           <ul
             id={listId}
             aria-label="Switch workspace"
-            onKeyDown={(event) => {
-              if (event.key !== "Escape") return;
-              event.stopPropagation();
-              close();
-            }}
-            className="absolute left-0 z-20 mt-1 max-h-72 w-64 max-w-[calc(100vw-5rem)] overflow-auto rounded-lg border border-border bg-background/98 py-1 shadow-lg"
+            className="absolute left-0 z-20 mt-1 max-h-72 w-64 max-w-[calc(100vw-5rem)] overflow-auto rounded-lg border border-border bg-background py-1 shadow-lg"
           >
             {workspaces.map((workspace) => {
               const isCurrent = workspace.id === currentWorkspaceId;

@@ -201,14 +201,14 @@ function collectCopy(): string[] {
  * 0 is the assertion that it stays gone.
  */
 const BASELINE: Readonly<Record<string, number>> = {
-  artifact: 9,
+  artifact: 8,
   attribute: 3,
   basemap: 2,
   // 22 on 2026-12-25: a draft request can now be edited, and its form has the same
   // "Billing basis" field as the form that records one.
   // 21 on 2026-12-28: the fund page's apportionment table stacks on a phone, where each
   // row repeats its "Basis" column heading.
-  basis: 20,
+  basis: 19,
   bootstrap: 0,
   cadence: 0,
   campaign: 46,
@@ -222,7 +222,7 @@ const BASELINE: Readonly<Record<string, number>> = {
   "governance hold": 0,
   ingest: 2,
   // “Changed inputs” and “Saved run inputs” refer to model inputs, not public comments.
-  input: 25,
+  input: 24,
   intake: 1,
   lane: 0,
   legible: 0,
@@ -231,29 +231,29 @@ const BASELINE: Readonly<Record<string, number>> = {
   "moderation queue": 0,
   // 15 on 2026-12-28: the application screen says a Safety seed "requires staff review".
   // Regional plan and board packet cleanup removes 1 operator, 3 packet and 2 posture references.
-  operator: 13,
+  operator: 12,
   // M2d.3 uses Nathaniel's requested reimbursement packet terminology for retained funder files.
-  packet: 39,
+  packet: 37,
   payload: 2,
   populate: 0,
-  posture: 3,
+  posture: 2,
   preset: 5,
   provenance: 4,
-  readiness: 20,
+  readiness: 19,
   // Safety must distinguish crash records from people killed or injured.
   // 232 on 2026-11-02, not new copy: an `&mdash;` in rtp-horizon-band-editor.tsx
   // put a `;` in that paragraph, so LOOKS_LIKE_CODE skipped it. Without the dash
   // the scan reads it, and its two uses ("nowhere to record revenue") are the verb.
-  record: 170,
+  record: 168,
   registry: 4,
   resolve: 2,
   scaffold: 0,
   schema: 1,
   signal: 2,
   spine: 2,
-  "study area": 18,
+  "study area": 17,
   submission: 2,
-  surface: 2,
+  surface: 1,
   trace: 0,
   upstream: 0,
   // The cross-workspace package notice uses the real membership object three

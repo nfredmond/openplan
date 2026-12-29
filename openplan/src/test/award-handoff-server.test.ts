@@ -32,14 +32,23 @@ describe("award handoff canonical pending-schema responses", () => {
     { code: "22008", message: 'date/time field value out of range: "2026-13-01"', status: 422 },
     { code: "XX000", message: "Retained seed receipt does not exist", status: 500 },
     { code: "PGRST301", message: "JWT expired", status: 500 },
-  ])("preserves $status for $message", async ({ code, message, status }) => {
+  ])("answers $status in the app's own words for $message", async ({ code, message, status }) => {
+    const logged = vi.spyOn(console, "warn").mockImplementation(() => {});
     const response = handoffFailure({ code, message });
     expect(response.status).toBe(status);
-    expect(await response.json()).toEqual({
-      error: status === 500
-        ? "Award handoff failed. Retain and retry the exact reviewed request after a lost response."
-        : message,
-    });
+    const { error } = await response.json();
+    expect(error).not.toContain(message);
+    expect(error).toMatch(/^(You do not have access|The award or its records changed|These entries could not be saved|The award could not be reached)/);
+    // The database's own words stay where a maintainer can read them.
+    expect(logged).toHaveBeenCalledWith("award_handoff_refused_by_database", { code, message });
+    logged.mockRestore();
+  });
+
+  it("says what to do about the refusals a planner can act on", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const response = handoffFailure({ code: "42501", message: "Only ordinary same-audience uploaded PDFs are allowed" });
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: "Select a PDF that was uploaded to this workspace and that your whole team can open." });
   });
 });
 
@@ -92,11 +101,16 @@ describe("managed closeout target transport", () => {
     expect(rpc).toHaveBeenCalledTimes(1);
   });
 
-  it.each([{ code: "42501", status: 403 }, { code: "PT409", status: 409 }, { code: "22023", status: 422 }])("retains SQL $code refusal without fallback", async ({ code, status }) => {
+  it.each([
+    { code: "42501", status: 403, error: "You do not have access to this award." },
+    { code: "PT409", status: 409, error: "The award or its records changed. Reload the page and check them before trying again." },
+    { code: "22023", status: 422, error: "These entries could not be saved. Check them and try again." },
+  ])("keeps the $code refusal, in the app's words, without a second try", async ({ code, status, error }) => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
     rpc.mockResolvedValue({ data: null, error: { code, message: "Retained SQL refusal" } });
     const response = await managedCloseout({ ...input, reopenSpendingStatus: "delayed" });
     expect(response.status).toBe(status);
-    expect(await response.json()).toEqual({ error: "Retained SQL refusal" });
+    expect(await response.json()).toEqual({ error });
     expect(rpc).toHaveBeenCalledTimes(1);
   });
 });

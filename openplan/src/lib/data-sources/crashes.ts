@@ -34,6 +34,7 @@
  * ability to cite a crash figure at all when there is no crash source.
  */
 
+import { densityFigure } from "@/lib/analysis/density-figure";
 import {
   crashSourcesForStudyArea,
   knownStudyAreaStates,
@@ -723,6 +724,6 @@ export function describeCrashSafety(crashes: CrashSummaryCore): string {
     `**Safety (${yearsStr}, ${crashes.sourceLabel}):** ${crashes.totalFatalCrashes} fatal crashes, ` +
     `${crashes.totalFatalities} fatalities (${crashes.pedestrianFatalities} involving a pedestrian, ` +
     `${crashes.bicyclistFatalities} involving a bicyclist).${injuryNote} ${crashSeriousInjury(crashes).statement} ${densityLabel}: ` +
-    `${crashes.crashesPerSquareMile}/sq mi/yr.${studyAreaNote(crashes)}${cutoffNote}${unclassifiedNote}${unavailableNote}${stateNote}`
+    `${densityFigure(crashes.crashesPerSquareMile, crashes.totalInjuryCrashes ?? crashes.totalFatalCrashes)}/sq mi/yr.${studyAreaNote(crashes)}${cutoffNote}${unclassifiedNote}${unavailableNote}${stateNote}`
   );
 }

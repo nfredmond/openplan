@@ -75,7 +75,7 @@ const SEED_SOURCES: AoiSeedSource[] = [
     key: "project-boundary",
     label: "Riverbend",
     ring: BOUNDARY_RING,
-    notes: ["This boundary has 2 separate parts; the largest part was loaded because the area supports a single outer ring."],
+    notes: ["This boundary has 2 separate parts; the largest part was loaded because a mission area is one shape."],
   },
   {
     kind: "corridor",
@@ -132,6 +132,9 @@ describe("MissionAoiEditor seeding from project geometry", () => {
     expect(seeded.getByText(/Start from the project's area/)).toBeInTheDocument();
     expect(seeded.getByText("Project boundary: Riverbend")).toBeInTheDocument();
     expect(seeded.getByText("Corridor: Main Street")).toBeInTheDocument();
+    fireEvent.change(seeded.getByLabelText("Shape"), { target: { value: "corridor-c1" } });
+    fireEvent.click(seeded.getByRole("button", { name: "Load shape" }));
+    expect(seeded.container.textContent).not.toMatch(/vert(?:ex|ices)|polygon/i);
   });
 
   it("round-trips a loaded boundary ring into the saved aoi_geojson, and shows its disclosure", async () => {
@@ -140,7 +143,7 @@ describe("MissionAoiEditor seeding from project geometry", () => {
     fireEvent.change(getByLabelText("Shape"), { target: { value: "project-boundary" } });
     fireEvent.click(getByRole("button", { name: "Load shape" }));
 
-    expect(getByText(/Polygon closed \(4 vertices\)\./)).toBeInTheDocument();
+    expect(getByText("Shape closed (4 points)")).toBeInTheDocument();
     // The MultiPolygon reduction is disclosed, never silent.
     expect(getByText(/2 separate parts/)).toBeInTheDocument();
 

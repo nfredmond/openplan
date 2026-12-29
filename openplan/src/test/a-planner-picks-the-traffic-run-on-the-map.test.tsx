@@ -58,14 +58,14 @@ describe("the traffic run on the volume map", () => {
     ]);
     const picker = screen.getByRole("combobox", { name: "Run on the map" });
     expect(within(picker).getAllByRole("option").map((option) => option.textContent)).toEqual([
-      expect.stringMatching(/^Build · 12\/20\/2026/),
-      expect.stringMatching(/^Baseline · 12\/1\/2026/),
+      "Build · Dec 20, 2026, 6:00 PM UTC",
+      "Baseline · Dec 1, 2026, 6:00 PM UTC",
     ]);
     expect(screen.getByTestId("volume-map")).toHaveAttribute("data-url", "/api/models/model-1/runs/build/volumes");
 
     fireEvent.change(picker, { target: { value: "baseline" } });
     expect(screen.getByTestId("volume-map")).toHaveAttribute("data-url", "/api/models/model-1/runs/baseline/volumes");
-    expect(screen.getByTestId("volume-map")).toHaveTextContent(/^Baseline · 12\/1\/2026/);
+    expect(screen.getByTestId("volume-map")).toHaveTextContent("Baseline · Dec 1, 2026, 6:00 PM UTC");
     expect(screen.getByRole("link", { name: "Download volumes for Baseline: All links (CSV)" }))
       .toHaveAttribute("href", "/api/models/model-1/runs/baseline/artifacts/baseline-link_volumes/download");
     expect(screen.getByRole("link", { name: "Download volumes for Baseline: Mapped links with traffic, rounded (GeoJSON)" }))

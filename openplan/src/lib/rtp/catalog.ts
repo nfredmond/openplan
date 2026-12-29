@@ -1,5 +1,6 @@
-import { participationDateClosure, type PublicPortalCampaignLike } from "@/lib/engagement/public-portal";
+import { getPublicPortalState, participationDateClosure, type PublicPortalCampaignLike } from "@/lib/engagement/public-portal";
 import { getReportPacketWorkStatus, type ReportStatusTone } from "@/lib/reports/packet-labels";
+import { isSettledPlanStatus, publicReviewWindowState } from "./public-review-window";
 import {
   calendarDayOf,
   formatRecordedMoment,
@@ -133,6 +134,8 @@ export type RtpCycleReadinessSummary = {
 
 export type RtpCycleWorkflowSummary = {
   label: string;
+  /** The plan's stage alone. Saved packets are compared by it, so a passing date is never a change to the plan. */
+  stageLabel: string;
   detail: string;
   tone: "success" | "warning" | "neutral" | "info";
   actionItems: string[];
@@ -337,8 +340,8 @@ export function formatRtpDate(value: string | null | undefined): string {
 }
 
 /**
- * When public review opens and closes, on the workspace's clock with the zone
- * named once: "May 1, 2026 at 08:00 to June 15, 2026 at 23:59 (America/Denver)".
+ * When public review opens and closes, on the workspace's clock: "May 1, 2026,
+ * 8:00 AM MDT to Jun 15, 2026, 11:59 PM MDT". A note on why both are in UTC is said once.
  * Both ends are instants, so the zone decides which day each one is.
  */
 export function formatRtpReviewWindow(
@@ -352,8 +355,8 @@ export function formatRtpReviewWindow(
   if (!openAt || !closeAt) return "Not set";
   const open = formatTime(openAt, calendar);
   const close = formatTime(closeAt, calendar);
-  const zone = /\s\([^()]*\)$/.exec(close)?.[0];
-  return `${zone && open.endsWith(zone) ? open.slice(0, -zone.length) : open} to ${close}`;
+  const note = /\s\([^()]*\)$/.exec(close)?.[0];
+  return `${note && open.endsWith(note) ? open.slice(0, -note.length) : open} to ${close}`;
 }
 
 export function rtpCycleStatusTone(status: string | null | undefined): "info" | "success" | "warning" | "danger" | "neutral" {
@@ -549,47 +552,95 @@ export function buildRtpAdoptionRecordProofSummary({
   };
 }
 
+const LINK_CAMPAIGN = "Link a campaign to this plan.";
+const SET_REVIEW_DATES = "Set the opening and closing dates for public review.";
+
+/**
+ * Where the plan's public review stands now, and the campaign task that follows.
+ * The plan list, the Comments tab, the packet and the drafting facts all ask here.
+ *
+ * The review dates and a campaign that takes comments are separate facts, so the
+ * plan's stage alone never says review is open.
+ */
+export function planReviewNow(plan: {
+  status?: string | null;
+  public_review_open_at?: string | null;
+  public_review_close_at?: string | null;
+}, { calendar, campaigns, now = new Date() }: {
+  calendar: WorkspaceCalendar | null;
+  /** Every campaign on the plan with the columns that decide whether it takes comments. Null when they were not read. */
+  campaigns: readonly PublicPortalCampaignLike[] | null;
+  now?: Date;
+}): RtpPublicReviewSummary {
+  const { status, public_review_open_at: openAt, public_review_close_at: closeAt } = plan;
+  const window = publicReviewWindowState({ openAt, closeAt, now });
+  const summary = (label: string, detail: string, tone: RtpPublicReviewSummary["tone"], task?: string | null) =>
+    ({ label, detail, tone, actionItems: task ? [task] : [] });
+  const ends = formatWorkspaceTime(closeAt, calendar);
+  if (window === "closed") return summary("Public review closed", `Review ended ${ends}.`, "neutral");
+  // A finished plan has no review task, and nothing recorded shows that its review was held.
+  if (isSettledPlanStatus(status)) {
+    return summary(window === "not_scheduled" ? "No review dates recorded" : "Review dates have not passed", `This plan is ${status}.`, "neutral");
+  }
+
+  const which = campaigns?.length === 1 ? "the campaign" : "a campaign";
+  const accepting = campaigns?.some((campaign) => getPublicPortalState(campaign, { now }).isAcceptingSubmissions);
+  const drafts = campaigns?.filter((campaign) => campaign.status === "draft").length ?? 0;
+  const allDraft = drafts > 0 && drafts === campaigns?.length;
+  const campaign = !campaigns ? "Campaign status unavailable."
+    : !campaigns.length ? "No campaign is linked to this plan."
+    : accepting ? "At least one campaign is taking comments."
+    : allDraft ? drafts === 1 ? "The campaign is still a draft." : "All campaigns are still drafts."
+    : "No campaign is taking comments.";
+  if (window === "not_scheduled") return summary("Review dates not set", campaign, "warning", SET_REVIEW_DATES);
+
+  const early = window === "not_yet_open";
+  const opensLater = campaigns?.some((item) => item.status === "active" && !item.submissions_closed_at &&
+    participationDateClosure(item, { now })?.reason === "not_started");
+  const task = !campaigns ? null
+    : !campaigns.length ? LINK_CAMPAIGN
+    : accepting ? "Collect and approve comments."
+    : drafts ? `Set ${which} to Active${early ? " when review opens" : ""}.`
+    : opensLater ? `Collect comments when ${which} opens.`
+    : early ? "Open a campaign for comments when review opens."
+    : "Open a campaign for comments or change the review dates.";
+  if (early) return summary(`Public review opens ${formatWorkspaceTime(openAt, calendar)}`, campaign, "info", task);
+  if (!campaigns) return summary("Review dates are open", campaign, "warning");
+  const label = accepting ? "Public review open"
+    : !campaigns.length ? "No campaign linked" : allDraft ? "Campaign in draft" : "No campaign taking comments";
+  return summary(label, closeAt ? `Review ends ${ends}.` : "No closing date is set.", accepting ? "info" : "warning", task);
+}
+
 export function buildRtpCycleWorkflowSummary({
   status,
   readiness,
+  reviewNow,
+  done = {},
 }: {
   status: string | null | undefined;
   readiness: RtpCycleReadinessSummary;
+  /** From `planReviewNow`. The stage alone cannot say whether review is open. */
+  reviewNow: RtpPublicReviewSummary;
+  /** What a draft already has. A step is listed only when the caller read its fact and found nothing. */
+  done?: { projects?: boolean; chapters?: boolean; engagement?: boolean };
 }): RtpCycleWorkflowSummary {
+  if (status === "public_review") return { ...reviewNow, stageLabel: "Public review active" };
+  const stage = (label: string, detail: string, tone: RtpCycleWorkflowSummary["tone"], actionItems: string[]) =>
+    ({ label, stageLabel: label, detail, tone, actionItems });
   if (status === "adopted") {
-    return {
-      label: "Adopted",
-      detail: "This plan is adopted.",
-      tone: "success",
-      actionItems: ["Check that the project list is current.", "Keep the adoption documents with the plan."],
-    };
+    return stage("Adopted", "This plan is adopted.", "success",
+      ["Check that the project list is current.", "Keep the adoption documents with the plan."]);
   }
-
-  if (status === "public_review") {
-    return {
-      label: "Public review active",
-      detail: "This plan is in public review.",
-      tone: "info",
-      actionItems: ["Check the public review dates.", "Prepare comment responses and the board packet."],
-    };
-  }
-
   if (!readiness.ready) {
-    return {
-      label: "Setup still needed",
-      // The action items name every missing detail, so this gives the count.
-      detail: `${readiness.nextSteps.length} of ${readiness.totalCheckCount} plan details still missing.`,
-      tone: readiness.tone,
-      actionItems: readiness.nextSteps,
-    };
+    // The action items name every missing detail, so this gives the count.
+    return stage("Setup still needed", `${readiness.nextSteps.length} of ${readiness.totalCheckCount} plan details still missing.`,
+      readiness.tone, readiness.nextSteps);
   }
-
-  return {
-    label: "Ready to start",
-    detail: "The plan area, years and dates are set.",
-    tone: "success",
-    actionItems: ["Link projects.", "Start the chapters.", "Set up public engagement."],
-  };
+  return stage("Ready to start", "The plan area, years and dates are set.", "success", [
+    done.projects === false ? "Link projects." : "",
+    done.chapters === false ? "Start the chapters." : "",
+    done.engagement === false ? "Set up public engagement." : "",
+  ].filter(Boolean));
 }
 
 function lowercaseFirst(text: string) {
@@ -601,9 +652,14 @@ function firstActionLabel(summary: RtpPublicReviewSummary, fallback: string) {
   return summary.actionItems[0]?.replace(/\.$/, "") ?? fallback;
 }
 
+/**
+ * `reviewNow` names where review stands today, so the packet never shows a second
+ * answer. Leave it out only for a saved review nobody has read again.
+ */
 export function buildRtpReleaseReviewSummary(input: {
   packetFreshnessLabel: string;
   publicReviewSummary: RtpPublicReviewSummary | null;
+  reviewNow?: RtpPublicReviewSummary | null;
 }): RtpReleaseReviewSummary {
   const packetWorkStatus = getReportPacketWorkStatus(input.packetFreshnessLabel);
 
@@ -644,6 +700,7 @@ export function buildRtpReleaseReviewSummary(input: {
   }
 
   const summary = input.publicReviewSummary;
+  const { reviewNow } = input;
 
   if (summary.label === "Approved comments ready") {
     return {
@@ -658,9 +715,9 @@ export function buildRtpReleaseReviewSummary(input: {
   // The summary warns only while comments wait for staff.
   if (summary.label === "Public review active" && summary.tone !== "warning") {
     return {
-      label: "No comments ready for the packet",
+      label: reviewNow?.label ?? "No comments ready for the packet",
       detail: `The packet is current. ${summary.detail}`,
-      tone: "info",
+      tone: reviewNow?.tone ?? "info",
       nextActionLabel: firstActionLabel(summary, "Review public input"),
       state: "review-loop-open",
     };
@@ -678,19 +735,19 @@ export function buildRtpReleaseReviewSummary(input: {
 
   if (summary.label === "Public review set up") {
     return {
-      label: "Comment responses still to come",
+      label: reviewNow?.label ?? "Comment responses still to come",
       detail: `The packet is current and ${lowercaseFirst(summary.detail)} Release review can start, but it should not be treated as settled until approved comments are carried into the packet response summary.`,
-      tone: "info",
+      tone: reviewNow?.tone ?? "info",
       nextActionLabel: firstActionLabel(summary, "Review public input"),
       state: "comment-basis-forming",
     };
   }
 
   return {
-    label: summary.label,
+    label: reviewNow?.label ?? summary.label,
     // The summary opens with its first task, which the next step already says.
     detail: summary.detail === summary.actionItems[0] ? "The packet is current. Public review still needs setup." : summary.detail,
-    tone: summary.tone,
+    tone: reviewNow?.tone ?? summary.tone,
     nextActionLabel: firstActionLabel(summary, "Review public input"),
     // The stored public-review label was none of the three classified above, so
     // its wording is passed straight through and the state says only that: not
@@ -721,31 +778,13 @@ export type RtpPacketRecordKnowledge =
   | { examined: true; recordCount: number; generatedCount: number }
   | { examined: false };
 
-/** What decides whether a campaign is a draft, not open yet, open or closed. */
-export type RtpCampaignState = { status: string } & Pick<
-  PublicPortalCampaignLike,
-  "submissions_closed_at" | "participation_starts_at" | "participation_ends_at"
->;
-
-/** The next task before any comment has arrived, or null when there is none for staff to do. */
-function campaignTask(campaigns: readonly RtpCampaignState[], packetGenerated: boolean) {
-  const article = campaigns.length === 1 ? "the" : "a";
-  const live = campaigns
-    .filter((campaign) => campaign.status === "active" && !campaign.submissions_closed_at)
-    .map((campaign) => participationDateClosure(campaign)?.reason ?? "open");
-  if (live.includes("open")) return "Collect and approve comments.";
-  if (campaigns.some((campaign) => campaign.status === "draft")) return `Set ${article} campaign to Active.`;
-  if (live.includes("not_started")) return `Collect comments when ${article} campaign opens.`;
-  return campaigns.length > 0 && packetGenerated ? "Review the packet for release." : null;
-}
-
 export function buildRtpPublicReviewSummary({
   status,
   publicReviewOpenAt,
   publicReviewCloseAt,
   cycleLevelCampaignCount,
   chapterCampaignCount,
-  campaigns,
+  reviewNow,
   packets,
   waitingCommentCount,
   approvedCommentCount,
@@ -756,8 +795,8 @@ export function buildRtpPublicReviewSummary({
   publicReviewCloseAt: string | null | undefined;
   cycleLevelCampaignCount: number;
   chapterCampaignCount: number;
-  /** Every campaign counted above, so the next task fits the state they are in. */
-  campaigns: readonly RtpCampaignState[];
+  /** From `planReviewNow`, which decides the next task until comments arrive. */
+  reviewNow: RtpPublicReviewSummary;
   packets: RtpPacketRecordKnowledge;
   /** Pending and flagged comments: both still need a staff decision. */
   waitingCommentCount: number;
@@ -774,13 +813,13 @@ export function buildRtpPublicReviewSummary({
   const setupItems: string[] = [];
 
   if (!hasReviewWindow) {
-    setupItems.push("Set the opening and closing dates for public review.");
+    setupItems.push(SET_REVIEW_DATES);
   }
   if (cycleLevelCampaignCount === 0) {
     setupItems.push("Create a campaign for comments on the whole plan.");
   }
   if (totalCampaignCount === 0) {
-    setupItems.push("Link a campaign to this plan.");
+    setupItems.push(LINK_CAMPAIGN);
   }
   const actionItems = finished ? [] : [...setupItems];
   if (!packets.examined) {
@@ -801,8 +840,8 @@ export function buildRtpPublicReviewSummary({
   } else if (finished) {
     if (hasPacketArtifact) actionItems.push("Review the packet for release.");
   } else if (readyCommentCount === 0) {
-    const task = campaignTask(campaigns, hasPacketArtifact);
-    if (task) actionItems.push(task);
+    const task = reviewNow.actionItems[0] ?? (totalCampaignCount > 0 && hasPacketArtifact ? "Review the packet for release." : null);
+    if (task && !actionItems.includes(task)) actionItems.push(task);
   }
   // Counted apart from the tasks above, so their wording cannot change the label a saved packet is compared by.
   const openItemCount = setupItems.length + (hasPacketArtifact ? 0 : 1) + (waitingCommentCount > 0 || approvedCommentCount === 0 ? 1 : 0);

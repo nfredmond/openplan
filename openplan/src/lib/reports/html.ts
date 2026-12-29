@@ -83,7 +83,7 @@ import { SAFETY_KSI_COVERAGE_UNAVAILABLE, safetyEvidenceSeriousInjury, type Safe
 import type { SafetyKsiConcentration, SafetyKsiEquityTract } from "@/lib/safety/client-types";
 import type { SafetyRoadContextFeature } from "@/lib/safety/road-context";
 import { describeHighInjuryNetworkTie } from "@/lib/safety/high-injury-network";
-import { roadDisplayName } from "@/lib/safety/road-context";
+import { describeMissingRoadName, roadDisplayName } from "@/lib/safety/road-context";
 import { renderSafetyStreetContextSvg, SAFETY_STREET_CONTEXT_MOVED_MARK_NOTE, SAFETY_STREET_CONTEXT_PROJECTION_NOTE } from "@/lib/safety/street-context-svg";
 import {
   SAFETY_ACTION_PLAN_SECTION_TITLE,
@@ -1424,7 +1424,7 @@ function packetSafetyBodyMarkup(data: ReportGenerationData): string {
     : concentrations.length > 0
       ? `<h3>Highest concentrations of killed or seriously injured (KSI) crashes</h3>
         <p>These ranks use every mapped fatal and serious-injury crash in the project-linked acquisitions. A concentration is two or more records within 150 meters. These are screening locations, not named intersections, corridors, rates, causal findings, or a High Injury Network.</p>
-        <ol>${concentrations.map((item) => `<li><strong>${esc(item.crashCount.toLocaleString("en-US"))} KSI crashes</strong> (${esc(item.fatalCrashCount.toLocaleString("en-US"))} fatal; ${esc(item.seriousInjuryCrashCount.toLocaleString("en-US"))} serious injury) near ${esc(item.latitude.toFixed(5))}, ${esc(item.longitude.toFixed(5))}. ${item.roadIdentity?.status === "matched" ? `Nearest named road: <strong>${esc(item.roadIdentity.name)}</strong>; ${esc(item.roadIdentity.matchQuality)} match at ${esc(item.roadIdentity.distanceMeters.toLocaleString("en-US"))} m; ${esc(item.roadIdentity.sourceLabel)} ${esc(item.roadIdentity.vintage)}.` : "Road identity unavailable; the coordinates remain the source location."}</li>`).join("")}</ol>`
+        <ol>${concentrations.map((item) => `<li><strong>${esc(item.crashCount.toLocaleString("en-US"))} KSI crashes</strong> (${esc(item.fatalCrashCount.toLocaleString("en-US"))} fatal; ${esc(item.seriousInjuryCrashCount.toLocaleString("en-US"))} serious injury) near ${esc(item.latitude.toFixed(5))}, ${esc(item.longitude.toFixed(5))}. ${item.roadIdentity?.status === "matched" ? `Nearest named road: <strong>${esc(item.roadIdentity.name)}</strong>; ${esc(item.roadIdentity.matchQuality)} match at ${esc(item.roadIdentity.distanceMeters.toLocaleString("en-US"))} m; ${esc(item.roadIdentity.sourceLabel)} ${esc(item.roadIdentity.vintage)}.` : esc(describeMissingRoadName(item.roadIdentity))}</li>`).join("")}</ol>`
       : `<h3>Highest concentrations of killed or seriously injured (KSI) crashes</h3><p>No pair of mapped fatal or serious-injury crash records fell within the 150-meter screening radius. That is not a finding that the project area is safe.</p>`;
 
   const equityTracts = data.safetyKsiEquityTracts;
@@ -2262,6 +2262,13 @@ function engagementSummaryMarkup(data: EngagementMarkupContext): string {
 }
 
 /**
+ * On paper a heading, and up to two lines that introduce it, stay with the
+ * first of what follows. A line that ends its box is left out: the rule would
+ * reach past the box and tie it to the next one.
+ */
+export const KEEP_HEADINGS_WITH_CONTENT = `h1, h2, h3, h4, .eyebrow, :is(h1, h2, h3, h4) + p:not(:last-child), :is(h1, h2, h3, h4) + p + p:not(:last-child) { break-after: avoid; }`;
+
+/**
  * The one report stylesheet, shared by the project and campaign builders so
  * both packet families stay visually coherent.
  *
@@ -2311,7 +2318,7 @@ ${PACKET_GEOGRAPHY_SVG_STYLES}
       .geo-figure figcaption p { margin: 6px 0 0; }
       .safety-network-map { margin: 14px 0; break-inside: avoid; }
       .safety-network-map figcaption { margin-top: 8px; font-size: 13px; line-height: 1.5; color: #3b4952; }
-      h1, h2, h3, h4, .eyebrow { break-after: avoid; }
+      ${KEEP_HEADINGS_WITH_CONTENT}
       tr, .countermeasure-note, figure, .facts div, .metrics-grid div, .transparency-item, .metric-card, .run-card, .warning-box, .record-list li, .timeline li { break-inside: avoid; }
       p, li { orphans: 3; widows: 3; }
       th, td { text-align: left; vertical-align: top; padding: 6px 8px; }

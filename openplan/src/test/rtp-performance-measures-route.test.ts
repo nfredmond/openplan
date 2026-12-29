@@ -199,7 +199,6 @@ function wroteAnything(): boolean {
 }
 
 const VALID_CREATE = {
-  measureKey: "fatalities",
   label: "Traffic fatalities",
   unit: "per year",
   dataSource: "CCRS",
@@ -215,7 +214,7 @@ beforeEach(() => {
     error: null,
   };
   cycleRead = { data: { id: CYCLE_ID, workspace_id: WORKSPACE_ID }, error: null };
-  measureRead = { data: { id: MEASURE_ID, measure_key: "fatalities" }, error: null };
+  measureRead = { data: { id: MEASURE_ID, baseline_year: 2024, target_year: 2035 }, error: null };
   measureWrite = { data: STORED_MEASURE, error: null };
   candidateRead = { data: PENDING_MEASURE_CANDIDATE, error: null };
   candidateFlip = { data: { id: CANDIDATE_ID }, error: null };
@@ -327,24 +326,14 @@ describe("POST /api/rtp-cycles/[rtpCycleId]/performance-measures — zero is a m
   });
 });
 
-describe("POST — measure_key uniqueness", () => {
-  it("answers 409, not 500, on a duplicate key", async () => {
-    measureWrite = {
-      data: null,
-      error: {
-        message: 'duplicate key value violates unique constraint "rtp_performance_measures_unique_key"',
-        code: "23505",
-      },
-    };
-
-    const response = await postMeasure(jsonRequest("POST", VALID_CREATE), routeContext);
-    const body = await response.json();
-
-    expect(response.status).toBe(409);
-    expect(body.error).toContain("already has a performance measure");
-    expect(body.error).toContain("fatalities");
-    // The Postgres sentence must not be what a planner reads.
-    expect(JSON.stringify(body)).not.toContain("duplicate key value violates");
+describe("POST — the key nobody types", () => {
+  it("makes a new one for each measure", async () => {
+    await postMeasure(jsonRequest("POST", VALID_CREATE), routeContext);
+    const first = insertedRow()!.measure_key;
+    dbCalls.length = 0;
+    await postMeasure(jsonRequest("POST", VALID_CREATE), routeContext);
+    expect(first).toMatch(/^[0-9a-f-]{36}$/);
+    expect(insertedRow()!.measure_key).not.toBe(first);
   });
 
   it("still answers 500 for a genuine write failure", async () => {
@@ -511,23 +500,9 @@ describe("PATCH — updating a measure without losing a zero", () => {
     expect(wroteAnything()).toBe(false);
   });
 
-  it("answers 409 when a rename collides with another measure's key", async () => {
-    measureWrite = {
-      data: null,
-      error: {
-        message: 'duplicate key value violates unique constraint "rtp_performance_measures_unique_key"',
-        code: "23505",
-      },
-    };
-
-    const response = await patchMeasure(
-      jsonRequest("PATCH", { measureId: MEASURE_ID, measureKey: "bridge-condition" }),
-      routeContext
-    );
-    const body = await response.json();
-
-    expect(response.status).toBe(409);
-    expect(body.error).toContain("bridge-condition");
+  it("never touches the key a measure already has", async () => {
+    await patchMeasure(jsonRequest("PATCH", { measureId: MEASURE_ID, label: "Fatal crashes" }), routeContext);
+    expect(updatedRow()).not.toHaveProperty("measure_key");
   });
 
   it("refuses a measure that is not in this cycle", async () => {
@@ -969,7 +944,7 @@ describe("performance measures — accepting a transcription", () => {
     const CASES: Array<{ name: string; payload: Record<string, unknown> }> = [
       { name: "a baseline that is not a number", payload: { ...VALID_CREATE, baselineValue: "about twelve" } },
       { name: "a baseline year before 1900", payload: { ...VALID_CREATE, baselineYear: 1492 } },
-      { name: "an empty measure key", payload: { ...VALID_CREATE, measureKey: "  " } },
+      { name: "a target year before the baseline year", payload: { ...VALID_CREATE, baselineYear: 2030, targetYear: 2025 } },
       { name: "a body naming its own workspace", payload: { ...VALID_CREATE, workspaceId: OTHER_WORKSPACE_ID } },
     ];
 
@@ -1017,5 +992,32 @@ describe("performance measures — accepting a transcription", () => {
     expect(response.status).toBe(200);
     expect(updatedRow()).toMatchObject({ baseline_value: 14, extraction_candidate_id: CANDIDATE_ID });
     expect(candidateFlipValues()).toMatchObject({ status: "accepted", accepted_row_id: MEASURE_ID });
+  });
+});
+
+describe("the target year comes after the baseline year", () => {
+  const refusal = { error: "The target year cannot come before the baseline year." };
+
+  it("refuses a new measure in the wrong order, and allows the same year or one blank", async () => {
+    const refused = await postMeasure(jsonRequest("POST", { ...VALID_CREATE, baselineYear: 2030, targetYear: 2025 }), routeContext);
+    expect(refused.status).toBe(400);
+    expect(await refused.json()).toEqual(refusal);
+    expect(wroteAnything()).toBe(false);
+    for (const years of [{ baselineYear: 2030, targetYear: 2030 }, { baselineYear: 2030, targetYear: null }]) {
+      expect((await postMeasure(jsonRequest("POST", { ...VALID_CREATE, ...years }), routeContext)).status).toBe(201);
+    }
+  });
+
+  it("compares one changed year with the other one as saved", async () => {
+    const refused = await patchMeasure(jsonRequest("PATCH", { measureId: MEASURE_ID, targetYear: 2020 }), routeContext);
+    expect(refused.status).toBe(400);
+    expect(await refused.json()).toEqual(refusal);
+    expect(wroteAnything()).toBe(false);
+    expect((await patchMeasure(jsonRequest("PATCH", { measureId: MEASURE_ID, targetYear: 2040 }), routeContext)).status).toBe(200);
+  });
+
+  it("still saves the name of a measure already stored in the wrong order", async () => {
+    measureRead = { data: { id: MEASURE_ID, baseline_year: 2035, target_year: 2024 }, error: null };
+    expect((await patchMeasure(jsonRequest("PATCH", { measureId: MEASURE_ID, label: "Deaths" }), routeContext)).status).toBe(200);
   });
 });

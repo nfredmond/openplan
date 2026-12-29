@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { kbDocumentDayBounds } from "@/lib/knowledge-base/document-list-filters";
-import { readEveryPageAsResult } from "@/lib/supabase/paged-read";
+import { inBatches, readEveryPageAsResult } from "@/lib/supabase/paged-read";
 import { createServiceRoleClient } from "@/lib/supabase/server";
 import { WORKSPACE_ROSTER_LIMIT, loadWorkspaceRoster, type RosterServiceClient } from "@/lib/workspaces/roster";
 
@@ -57,34 +57,41 @@ const ACTIVITY_RECORD_FIELDS = [
   ...references.map(([key, field]) => `${key}:input_summary->>${field}`),
 ].join(", ");
 
+/** Names by action id. `complete` is false when a lookup failed, so a download can refuse. */
 export async function loadActivityRecords(
   supabase: ActivityClient,
   workspaceId: string,
   rows: readonly AssistantActionExecutionRow[]
 ) {
   const names = new Map<string, string>();
+  let complete = true;
   for (const row of rows) {
     if (["create_funding_opportunity", "create_project_record"].includes(row.action_kind) && row.record_title?.trim()) {
       names.set(row.id, row.record_title.trim());
     }
   }
-  // One query per kind on the page, regardless of how many actions used it.
+  // One query per kind and hundred records, regardless of how many actions used them.
   await Promise.all(references.map(async ([key, , actions, query]) => {
     const targets = rows.filter((row) =>
       actions.some((action) => action === row.action_kind) && recordId.safeParse(row[key]).success
     );
     if (!targets.length) return;
     const ids = [...new Set(targets.map((row) => row[key]!))];
-    const { data, error } = await query(supabase).eq("workspace_id", workspaceId).in("id", ids);
-    if (error || !data) return;
-    const records: { id: string; title: string | null }[] = data;
-    const byId = new Map(records.map((record) => [record.id, record.title]));
+    const byId = new Map<string, string | null>();
+    await Promise.all(inBatches(ids).map(async (batch) => {
+      const { data, error } = await query(supabase).eq("workspace_id", workspaceId).in("id", batch);
+      if (error || !data) {
+        complete = false;
+        return;
+      }
+      for (const record of data as { id: string; title: string | null }[]) byId.set(record.id, record.title);
+    }));
     for (const row of targets) {
       const name = byId.get(row[key]!);
       if (typeof name === "string" && name.trim()) names.set(row.id, name.trim());
     }
   }));
-  return names;
+  return { names, complete };
 }
 
 export type ActivitySearch = Record<string, string | string[] | undefined>;

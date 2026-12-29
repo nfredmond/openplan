@@ -1,5 +1,5 @@
 import type { WorkspaceCalendar } from "@/lib/time/workspace-calendar";
-import { isInvoiceOverdue } from "@/lib/work/deadlines";
+import { formatWorkDeadlineDate, isInvoiceOverdue } from "@/lib/work/deadlines";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
@@ -193,7 +193,7 @@ export function GrantsReimbursementTriageSection({
                     {!invoice.funding_award_id && exactMatchFundingAward ? (
                       <span className="module-record-chip">Possible award match {exactMatchFundingAward.title} (not linked)</span>
                     ) : null}
-                    <span className="module-record-chip">Due {invoice.due_date ?? "Not set"}</span>
+                    <span className="module-record-chip">Due {formatWorkDeadlineDate(invoice.due_date) ?? "Not set"}</span>
                     {net ? <span className="module-record-chip">Net {net}</span> : null}
                   </div>
 
@@ -205,6 +205,7 @@ export function GrantsReimbursementTriageSection({
                           workspaceId={workspaceId}
                           projectId={invoice.project_id}
                           currentFundingAwardId={invoice.funding_award_id}
+                          hasRecordedTerms={Boolean(invoice.award_handoff_revision_id)}
                           exactMatchFundingAwardId={exactMatchFundingAward?.id ?? null}
                           autoSelectExactMatch={isFocusedRow}
                           fundingAwards={fundingAwardOptions}

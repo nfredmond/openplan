@@ -178,6 +178,7 @@ beforeEach(() => {
   countFailure = null;
   concurrentEdit = null;
   tables = {
+    workspaces: [{ id: WORKSPACE_A, workspace_id: WORKSPACE_A, time_zone: "UTC", home_country_code: "US" }],
     funding_opportunities: [
       {
         id: OPPORTUNITY_ID,
@@ -417,6 +418,47 @@ describe("PATCH /api/funding-opportunities/[id] project link", () => {
     concurrentEdit = { title: "Renamed" };
     expect((await patch({ opensAt: "2027-05-20T15:00:00.000Z" })).status).toBe(200);
     expect(tables.funding_opportunities[0]).toMatchObject({ title: "Renamed", opens_at: "2027-05-20T15:00:00.000Z" });
+  });
+
+  describe("a form opened before a colleague saved", () => {
+    const opened = { opensAt: "2027-01-05T15:00:00+00:00", closesAt: "2027-03-01T15:00:00+00:00", decisionDueAt: null };
+    beforeEach(() => setOpportunity({
+      opens_at: opened.opensAt, closes_at: "2027-02-01T15:00:00+00:00", decision_due_at: null, updated_at: "2026-12-01T00:00:00+00:00",
+    }));
+
+    it("refuses the date they changed, names it and shows the saved one", async () => {
+      const response = await patch({ closesAt: "2027-04-01T15:00:00.000Z", replaces: opened });
+      expect(response.status).toBe(409);
+      expect((await response.json()).error).toBe(
+        "The application closing deadline was changed after you opened this form. Saved application closing deadline: Feb 1, 2027, 3:00 PM UTC. Nothing was saved, and what you typed is still here. Copy what you need, then reload the page."
+      );
+      expect(updateCalls()).toHaveLength(0);
+    });
+
+    it("keeps their closing when another date is saved", async () => {
+      expect((await patch({ decisionDueAt: "2027-01-20T15:00:00.000Z", replaces: opened })).status).toBe(200);
+      expect((await patch({ opensAt: "2027-01-10T15:00:00.000Z", replaces: opened })).status).toBe(200);
+      expect(tables.funding_opportunities[0]).toMatchObject({
+        opens_at: "2027-01-10T15:00:00.000Z", closes_at: "2027-02-01T15:00:00+00:00", decision_due_at: "2027-01-20T15:00:00.000Z",
+      });
+    });
+
+    it("says their closing changed when it now falls before the new opening", async () => {
+      const response = await patch({ opensAt: "2027-02-10T15:00:00.000Z", replaces: opened });
+      expect(response.status).toBe(409);
+      const { error } = await response.json();
+      expect(error).toContain("Applications close before they open.");
+      expect(error).toContain("The application closing deadline was changed after you opened this form. Saved application closing deadline: Feb 1, 2027");
+      expect(updateCalls()).toHaveLength(0);
+    });
+
+    it("refuses a change they save during this one", async () => {
+      concurrentEdit = { closes_at: "2027-02-02T15:00:00+00:00", updated_at: "2026-12-02T00:00:00+00:00" };
+      const response = await patch({ closesAt: "2027-04-01T15:00:00.000Z", replaces: { ...opened, closesAt: "2027-02-01T15:00:00+00:00" } });
+      expect(response.status).toBe(409);
+      expect((await response.json()).error).toContain("Saved application closing deadline: Feb 2, 2027");
+      expect(tables.funding_opportunities[0].closes_at).toBe("2027-02-02T15:00:00+00:00");
+    });
   });
 
   it("writes nothing to project_id when the request repeats the current link", async () => {

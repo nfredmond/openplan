@@ -120,7 +120,7 @@ describe("prepareBoundarySeedRing", () => {
     const bbox = ringBbox(prepared!.ring);
     expect(bbox.minLng).toBeCloseTo(-100.05, 5);
     expect(bbox.maxLat).toBeCloseTo(40.05, 5);
-    expect(prepared!.notes.join(" ")).toMatch(/2 separate parts.*largest/i);
+    expect(prepared!.notes.join(" ")).toMatch(/2 separate parts.*largest.*one shape/i);
   });
 
   it("simplifies a dense boundary to the vertex cap and discloses it", () => {
@@ -136,7 +136,7 @@ describe("prepareBoundarySeedRing", () => {
     expect(prepared).not.toBeNull();
     expect(prepared!.ring.length).toBeLessThanOrEqual(AOI_SEED_MAX_RING_VERTICES);
     expect(prepared!.ring.length).toBeGreaterThanOrEqual(3);
-    expect(prepared!.notes.join(" ")).toMatch(/simplified from 2,000 to/i);
+    expect(prepared!.notes.join(" ")).toMatch(/simplified from 2,000 to \d+ points/i);
     // The simplified ring still spans the circle's extent.
     const bbox = ringBbox(prepared!.ring);
     expect(bbox.maxLng - bbox.minLng).toBeGreaterThan(0.19);

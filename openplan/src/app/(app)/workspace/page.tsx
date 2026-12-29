@@ -165,8 +165,11 @@ export default async function WorkspacePage() {
           ? `/api/workspaces/jurisdiction-readiness?workspaceId=${encodeURIComponent(workspaceId)}&download=1`
           : undefined}
         unreadableReason={workspaceReadUnreadable
-          ? "The workspace geography record could not be read. No jurisdiction support claim is available until that read succeeds."
+          ? "The home geography could not be read, so local support is not shown."
           : undefined}
+        noPlaceMessage={canManage
+          ? "Set your home geography to see which local rules OpenPlan covers."
+          : "No home geography is set, so OpenPlan cannot show which local rules it covers."}
       />
 
       <WorkspaceStageGatePanel

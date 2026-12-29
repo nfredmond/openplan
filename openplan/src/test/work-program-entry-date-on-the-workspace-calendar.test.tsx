@@ -102,7 +102,6 @@ describe("the reporting panel hands the entry form the workspace calendar", () =
 
 describe("saved times read on the workspace calendar", () => {
   const timeZone = "America/Denver"; // UTC-6 on every date below.
-  const at = (when: string) => `${when} (America/Denver)`;
   const section = (id: string) => document.getElementById(id)!;
   const answer = (routes: [string, unknown][]) =>
     vi.stubGlobal("fetch", vi.fn(async (url: string) => {
@@ -131,18 +130,18 @@ describe("saved times read on the workspace calendar", () => {
     onCalendar(timeZone, <ReportingPanel canWrite programId="p" workspaceId="w" userId="u" />);
 
     fireEvent.click(await screen.findByRole("button", { name: "See issued budget" }));
-    expect(section("budget-position")).toHaveTextContent(`Entries saved through ${at("August 31, 2026 at 19:00")}.`);
+    expect(section("budget-position")).toHaveTextContent(`Entries saved through Aug 31, 2026, 7:00 PM MDT.`);
 
     fireEvent.click(await screen.findByRole("button", { name: "Synthetic packet · Accepted" }));
-    const event = `1. Accepted · ${at("September 8, 2026 at 18:00")} · Receipt on file`;
+    const event = `1. Accepted · Sep 8, 2026, 6:00 PM MDT · Receipt on file`;
     expect(within(section("reimbursement-packets")).getByText(event)).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText("Closeout source report"), { target: { value: report.id } });
-    expect(section("closeout-review")).toHaveTextContent(`entries saved through ${at("August 31, 2026 at 19:00")}.`);
+    expect(section("closeout-review")).toHaveTextContent(`entries saved through Aug 31, 2026, 7:00 PM MDT.`);
     expect(within(section("closeout-review")).getByText(event)).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText("Reconciliation source report"), { target: { value: report.id } });
-    expect(await screen.findByText(`Version 1 · Draft · ${at("September 9, 2026 at 20:30")}`)).toBeInTheDocument();
+    expect(await screen.findByText(`Version 1 · Draft · Sep 9, 2026, 8:30 PM MDT`)).toBeInTheDocument();
   });
 
   it("on saved revisions, the authority history and every extraction choice", async () => {
@@ -165,16 +164,16 @@ describe("saved times read on the workspace calendar", () => {
         initial={{ sources: [source], latest, revisions: [latest] } satisfies WorkProgramPreparation} />
     );
 
-    expect(screen.getByText(`Version 1 · ${at("July 1, 2026 at 21:15")}`)).toBeInTheDocument();
-    expect(await screen.findByText(new RegExp(`recorded July 4, 2026 at 23:20 \\(America/Denver\\)$`))).toBeInTheDocument();
+    expect(screen.getByText(`Version 1 · Jul 1, 2026, 9:15 PM MDT`)).toBeInTheDocument();
+    expect(await screen.findByText(new RegExp(`recorded Jul 4, 2026, 11:20 PM MDT$`))).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText("PDF in Documents"), { target: { value: "document-1" } });
-    expect(within(await screen.findByLabelText("Saved reading")).getByRole("option", { name: `${at("June 1, 2026 at 19:10")} · 4 pages`, hidden: true })).toBeInTheDocument();
+    expect(within(await screen.findByLabelText("Saved reading")).getByRole("option", { name: `Jun 1, 2026, 7:10 PM MDT · 4 pages`, hidden: true })).toBeInTheDocument();
 
     const fund = document.getElementById(`owp-row-${content.preparation!.funds[0].id}`) as HTMLDetailsElement;
     fund.open = true;
     fireEvent(fund, new Event("toggle"));
-    const version = `Reading 1 · ${at("June 2, 2026 at 22:45")}`;
+    const version = `Reading 1 · Jun 2, 2026, 10:45 PM MDT`;
     // The element, its task and the funding row each cite the source.
     await waitFor(() => expect(screen.getAllByLabelText("Reading")).toHaveLength(3));
     for (const choice of [screen.getByLabelText("Reading to use"), ...screen.getAllByLabelText("Reading")]) {

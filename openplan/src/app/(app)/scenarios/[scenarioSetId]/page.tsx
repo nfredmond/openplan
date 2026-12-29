@@ -40,7 +40,7 @@ import { ReadOnlyAccessNote } from "@/components/workspaces/read-only-access-not
 import { createClient } from "@/lib/supabase/server";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
 import {
-  buildScenarioComparisonSummary,
+  buildScenarioComparisonSummary, comparisonRefusalFor,
   buildScenarioLinkedReports,
   buildScenarioStudioHref,
   scenarioStatusTone,
@@ -263,7 +263,7 @@ export default async function ScenarioSetDetailPage({
       ? supabase
           .from("model_runs")
           .select(
-            "id, scenario_entry_id, source_analysis_run_id, run_title, engine_key, status, result_summary_json, assumption_snapshot_json, completed_at, config_version:input_snapshot_json->>configVersion, adjustment:input_snapshot_json->scenarioAdjustment"
+            "id, scenario_entry_id, source_analysis_run_id, run_title, engine_key, status, result_summary_json, corridor_geojson, assumption_snapshot_json, completed_at, config_version:input_snapshot_json->>configVersion, adjustment:input_snapshot_json->scenarioAdjustment"
           )
           .eq("workspace_id", scenarioSet.workspace_id)
           .in(column, ids)
@@ -272,7 +272,7 @@ export default async function ScenarioSetDetailPage({
     runIds.length
       ? supabase
           .from("runs")
-          .select("id, title, summary_text, metrics, created_at")
+          .select("id, title, summary_text, metrics, corridor_geojson, created_at")
           .eq("workspace_id", scenarioSet.workspace_id)
           .in("id", runIds)
       : { data: [], error: null },
@@ -309,9 +309,9 @@ export default async function ScenarioSetDetailPage({
   const runMap = new Map((attachedRunsResult.data ?? []).map((run) => [run.id, run]));
   // The entry editor runs in the browser. Launch snapshots stay on the server.
   const attachedModelRunMap = new Map(
-    attachedModelRuns.map(({ id, run_title, engine_key, status, result_summary_json }) => [
+    attachedModelRuns.map(({ id, run_title, engine_key, status, result_summary_json, corridor_geojson }) => [
       id,
-      { id, run_title, engine_key, status, result_summary_json },
+      { id, run_title, engine_key, status, result_summary_json, corridor_geojson },
     ])
   );
   const entries = entryRows.map((entry) => ({
@@ -401,10 +401,10 @@ export default async function ScenarioSetDetailPage({
     entries.find((entry) => entry.entry_type === "baseline") ??
     null;
   const alternativeEntries = entries.filter((entry) => entry.entry_type === "alternative");
-  const comparisonSummary = buildScenarioComparisonSummary({
-    baselineEntryId: baselineEntry?.id,
-    baselineRunId: baselineEntry?.attached_run_id ?? baselineEntry?.attached_model_run_id ?? null,
-    candidateRunIds: alternativeEntries.map((entry) => entry.attached_run_id ?? entry.attached_model_run_id ?? null),
+  const comparisonBoard = buildScenarioComparisonBoard({
+    scenarioSetId: scenarioSet.id,
+    baselineEntry,
+    alternativeEntries,
   });
   // Narrow model_runs lookup for the trip-gen comparison save affordance: the
   // newest succeeded ite_trip_generation run per entry. Degrades to "no
@@ -487,6 +487,28 @@ export default async function ScenarioSetDetailPage({
     guidedCandidateEntry &&
     comparisonSnapshots.some((snapshot) => snapshot.status === "ready" && snapshot.baseline_entry_id === baselineEntry.id && snapshot.candidate_entry_id === guidedCandidateEntry.id && snapshot.metadata_json?.kind === "guided_project_comparison")
   );
+  // Runs without corridor scores have no comparison card, but these two kinds
+  // are compared on the Comparisons tab.
+  const canSaveComparison = canWrite && !comparisonSnapshotsSchemaPending;
+  const tripGenReadyReason = (entry: (typeof entries)[number]) =>
+    entry.id === tripGenCandidateEntry?.id &&
+    [entry, baselineEntry].every((side) => side?.attachedModelRun?.engine_key === "ite_trip_generation")
+      ? `Both have a completed trip generation run.${canSaveComparison ? " Compare them under Comparisons and reports." : ""}`
+      : null;
+  const corridorRefusal = comparisonRefusalFor(comparisonBoard);
+  const comparisonRefusal = (entry: (typeof entries)[number]) => {
+    if (tripGenReadyReason(entry)) return null;
+    const refusal = corridorRefusal(entry);
+    const fourRun = canSaveComparison && guidedProjectComparison && entry.id === guidedCandidateEntry?.id &&
+      !comparisonBoard.some((card) => card.entryId === entry.id);
+    return fourRun ? `${refusal} Use the four-run comparison under Comparisons and reports.` : refusal;
+  };
+  const comparisonSummary = buildScenarioComparisonSummary({
+    baselineEntryId: baselineEntry?.id,
+    baselineRunId: baselineEntry?.attached_run_id ?? baselineEntry?.attached_model_run_id ?? null,
+    refusals: alternativeEntries.map(comparisonRefusal),
+    candidateRunIds: alternativeEntries.map((entry) => entry.attached_run_id ?? entry.attached_model_run_id ?? null),
+  });
   const comparisonSnapshotIds = comparisonSnapshots.map((snapshot) => snapshot.id);
   const comparisonIndicatorDeltasResult = comparisonSnapshotIds.length
     ? await supabase
@@ -526,11 +548,6 @@ export default async function ScenarioSetDetailPage({
   const reportRunsUnreadable = reads.check("report-to-run linkage", reportRunsResult);
   const reportArtifactsUnreadable = reads.check("report packet artifacts", reportArtifactsResult);
   const reportRunsData = reportRunsResult.data;
-  const comparisonBoard = buildScenarioComparisonBoard({
-    scenarioSetId: scenarioSet.id,
-    baselineEntry,
-    alternativeEntries,
-  });
   const reportLinkage = buildScenarioLinkedReports({
     reports: (reportsData ?? []) as Array<{
       id: string;
@@ -627,7 +644,7 @@ export default async function ScenarioSetDetailPage({
   // alternative is ready to compare", which is a finding about the planner's
   // work rather than about this render.
   const comparisonEvidenceUnreadable =
-    entriesUnreadable || attachedRunsUnreadable || attachedModelRunsUnreadable;
+    entriesUnreadable || attachedRunsUnreadable || attachedModelRunsUnreadable || attachedClassification.schemaPending;
   /*
     A RECORD HUB: breadcrumb, title, one status line, then tabs. The page used to
     be one scroll of eight section cards under a two-card header.
@@ -725,7 +742,9 @@ export default async function ScenarioSetDetailPage({
           <p className="text-label text-muted-foreground">
             {entriesUnreadable
               ? "Alternative readiness is unavailable: this set's entries could not be read."
-              : `${comparisonSummary.readyAlternatives}/${comparisonSummary.totalAlternatives} alternatives ready`}
+              : comparisonEvidenceUnreadable
+                ? "Alternative readiness is unavailable: some attached runs could not be read."
+                : `${comparisonSummary.readyAlternatives}/${comparisonSummary.totalAlternatives} alternative${comparisonSummary.totalAlternatives === 1 ? "" : "s"} ready`}
           </p>
           <div className="module-summary-grid cols-4">
             <div className="module-summary-card">
@@ -904,7 +923,19 @@ export default async function ScenarioSetDetailPage({
             scenarioSetTitle={scenarioSet.title}
             planningQuestion={scenarioSet.planning_question}
             projectId={scenarioSet.project_id}
-            entries={entries}
+            entries={entries.map(entry => ({
+              ...entry,
+              comparisonRefusal: comparisonRefusal(entry),
+              comparisonReadyReason: tripGenReadyReason(entry),
+              attachedRun: entry.attachedRun && {
+                id: entry.attachedRun.id, title: entry.attachedRun.title,
+                summary_text: entry.attachedRun.summary_text, created_at: entry.attachedRun.created_at,
+              },
+              attachedModelRun: entry.attachedModelRun && {
+                id: entry.attachedModelRun.id, run_title: entry.attachedModelRun.run_title,
+                engine_key: entry.attachedModelRun.engine_key, status: entry.attachedModelRun.status,
+              },
+            }))}
             runs={runsData ?? []}
             models={((modelsData ?? []) as Array<{ id: string; title: string | null; status: string | null; last_run_recorded_at: string | null }>).map((model) => ({
               id: model.id,
@@ -928,6 +959,7 @@ export default async function ScenarioSetDetailPage({
             // the page contradicting itself, with the actionable half wrong.
             unreadable={{
               entries: entriesUnreadable,
+              comparisons: comparisonEvidenceUnreadable,
               linkedReports: linkedReportsUnreadable,
               models: modelsUnreadable,
             }}
@@ -981,7 +1013,7 @@ export default async function ScenarioSetDetailPage({
                           <div className="flex flex-wrap items-start justify-between gap-3">
                             <h3 className="module-record-title text-[1.05rem]">{card.candidateLabel} vs {card.baselineLabel}</h3>
                             <Link href={card.analysisHref} className="text-sm font-medium text-muted-foreground transition hover:text-primary">
-                              Open in Studio
+                              Open Corridor analysis
                             </Link>
                           </div>
                           <p className="module-record-summary line-clamp-2">
@@ -1133,7 +1165,7 @@ export default async function ScenarioSetDetailPage({
               </div>
             ) : recentComparisonSnapshots.length === 0 ? (
               <div className="module-empty-state mt-5 text-sm">
-                No saved comparison snapshots yet.{canWrite ? " Save one from a ready alternative, and reports can reuse it." : ""}
+                No saved comparison snapshots yet.
               </div>
             ) : (
               <div className="mt-5 module-record-list grid-cols-[minmax(0,1fr)]">
@@ -1172,7 +1204,7 @@ export default async function ScenarioSetDetailPage({
                                 })}
                                 className="text-sm font-medium text-muted-foreground transition hover:text-primary"
                               >
-                                Open in Studio
+                                Open Corridor analysis
                               </Link>
                             ) : null}
                           </div>

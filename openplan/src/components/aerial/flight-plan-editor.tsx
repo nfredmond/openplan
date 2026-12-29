@@ -35,6 +35,7 @@ import {
   type ParsedFlightSnapshot,
 } from "@/lib/aerial/flight-exports";
 import { deploymentMapEngine, startMap, styleForEngine } from "@/lib/maps/map-engine";
+import { useLeaveWarning } from "@/lib/ui/use-leave-warning";
 
 /** Mapbox with a public key, else MapLibre with the operator's open style. */
 const MAP_ENGINE = deploymentMapEngine();
@@ -126,6 +127,7 @@ export function FlightPlanEditor({
   const [title, setTitle] = useState(() =>
     `${missionTitle?.startsWith("Repeat visit: ") ? "" : "Repeat visit: "}${missionTitle ?? ""}`.slice(0, 200));
   const [created, setCreated] = useState<{ missionId: string; settingsSaved: boolean } | null>(null);
+  useLeaveWarning(draftArea !== null && created === null);
   const sourceRow = repeat?.row;
   const visitLink = useRef<HTMLAnchorElement>(null);
   const boundaryButton = useRef<HTMLButtonElement>(null);
@@ -607,6 +609,7 @@ export function FlightPlanEditor({
 
   // ---- render -------------------------------------------------------------
   if (!hasAoi) {
+    if (!canEdit) return <p className="text-sm text-muted-foreground">No mission area has been drawn yet.</p>;
     return (
       <StateBlock
         tone="info"

@@ -1,10 +1,11 @@
 "use client";
 
+import { printedMetric } from "@/lib/analysis/density-figure";
 import { useMemo } from "react";
 import type { Run } from "@/components/runs/RunHistory";
 import { useRecordStamp } from "@/components/workspaces/workspace-time-zone-context";
 import { runNarrativeSource } from "@/lib/analysis/source-transparency";
-import { buildMetricDeltas, compareCrashCoverage, describeMovement } from "@/lib/analysis/compare";
+import { buildMetricComparison, studyAreaRefusal, compareCrashCoverage, describeMovement } from "@/lib/analysis/compare";
 import { resolveTransitMethod, transitFrequencyHalfNote } from "@/lib/data-sources/transit/method";
 import { FREQUENT_SERVICE_HEADWAY_MINUTES } from "@/lib/gtfs/service-levels";
 import {
@@ -16,6 +17,7 @@ import {
 import {
   describeEstimatedAccessibilityInputs,
   crashEvidenceState,
+  sourceName,
   estimatedSourceNote,
   resolveEstimatedDomains,
 } from "@/lib/analysis/estimated-source";
@@ -143,6 +145,7 @@ type ExploreResultsBoardProps = {
   onClearComparison: () => void;
   onError: (message: string) => void;
   projectId?: string | null;
+  nextStep?: string;
 };
 
 export function ExploreResultsBoard({
@@ -153,14 +156,17 @@ export function ExploreResultsBoard({
   onClearComparison,
   onError,
   projectId = null,
+  nextStep,
 }: ExploreResultsBoardProps) {
   const stamp = useRecordStamp();
-  const comparisonDeltas = useMemo(() => {
+  const { deltas: comparisonDeltas, refusal, crashCoverage } = useMemo(() => {
     if (!analysisResult || !comparisonRun?.metrics) {
-      return [];
+      return { deltas: [], refusal: null, crashCoverage: compareCrashCoverage({}, {}) };
     }
 
-    return buildMetricDeltas(analysisResult.metrics, comparisonRun.metrics);
+    const shape = analysisResult.corridor_geojson ??
+      analysisResult.geojson.features.find(feature => feature.properties?.kind === "analysis_corridor")?.geometry;
+    return buildMetricComparison(analysisResult.metrics, comparisonRun.metrics, studyAreaRefusal(shape, comparisonRun.corridor_geojson));
   }, [analysisResult, comparisonRun]);
 
   const comparisonMapViewState = useMemo(
@@ -183,8 +189,6 @@ export function ExploreResultsBoard({
     [baselineMapViewSummary, currentMapViewSummary]
   );
 
-  const crashCoverage = useMemo(() => compareCrashCoverage(analysisResult?.metrics ?? {}, comparisonRun?.metrics ?? {}),
-    [analysisResult?.metrics, comparisonRun?.metrics]);
   const comparisonExportRows = useMemo(() => {
     const metricRows = comparisonDeltas.map((delta) => ({
       rowType: "metric_delta",
@@ -332,12 +336,14 @@ export function ExploreResultsBoard({
       },
       {
         label: "Stops / sq mi",
-        value: metricDisplay(analysisResult.metrics.stopsPerSquareMile).value,
+        value: metricDisplay(analysisResult.metrics.stopsPerSquareMile, () => `${printedMetric(analysisResult.metrics, "stopsPerSquareMile")}`).value,
         // The METHOD, not a fixed sentence about a "proxy layer". Two runs of the
         // same corridor can now carry stop counts on two different scales, and a
         // tile that describes only one of them is the reason a planner would
         // conclude the product is broken when their number moves.
-        note: `Transit stop density. ${transitMethod.label}.`,
+        note: transitMethod.id === "not-measured" || transitMethod.id === "not-recorded"
+          ? transitFrequencyHalfNote(transitMethod)
+          : `Transit stop density. ${transitMethod.label}.`,
         estimated: estimatedDomains.transit,
         estimatedNote: estimatedDomains.transit ? estimatedSourceNote("transit") : undefined,
       },
@@ -350,7 +356,7 @@ export function ExploreResultsBoard({
         label: "Crash intensity",
         value:
           typeof analysisResult.metrics.crashesPerSquareMile === "number"
-            ? `${analysisResult.metrics.crashesPerSquareMile}/sq mi`
+            ? `${printedMetric(analysisResult.metrics, "crashesPerSquareMile")}/sq mi`
             : absentFigureLabel(analysisResult.metrics, "crashesPerSquareMile"),
         note: crashReason ?? "Crashes a year for each square mile.",
         estimated: estimatedDomains.crashes,
@@ -412,7 +418,7 @@ export function ExploreResultsBoard({
             ? NOT_MEASURED
             : crashState === "estimated"
               ? "Estimated"
-              : sourceSnapshots?.crashes?.label ?? formatSourceToken(sourceSnapshots?.crashes?.source),
+              : sourceName(sourceSnapshots?.crashes?.label) ?? formatSourceToken(sourceSnapshots?.crashes?.source),
         detail:
           sourceSnapshots?.crashes?.note ??
           crashFiguresMissingReason(analysisResult.metrics) ??
@@ -429,7 +435,7 @@ export function ExploreResultsBoard({
   }, [analysisResult, sourceSnapshots, sourceTransparency, transitMethod]);
 
   if (!analysisResult) {
-    return <ExploreEmptyResultBoard projectId={projectId} />;
+    return <ExploreEmptyResultBoard projectId={projectId} nextStep={nextStep} />;
   }
 
   const exportMetrics = () => {
@@ -463,7 +469,7 @@ export function ExploreResultsBoard({
 
   const exportComparisonCsv = () => {
     if (!comparisonRun?.metrics) {
-      onError("Load a baseline run before exporting a comparison artifact.");
+      onError("Select a baseline to export the comparison.");
       return;
     }
 
@@ -479,7 +485,7 @@ export function ExploreResultsBoard({
 
   const exportComparisonJson = () => {
     if (!comparisonRun?.metrics) {
-      onError("Load a baseline run before exporting a comparison artifact.");
+      onError("Select a baseline to export the comparison.");
       return;
     }
 
@@ -542,7 +548,7 @@ export function ExploreResultsBoard({
       note: [
         accessibilityTile.measured
           ? withCensusInputCaveat(
-              "Transit reach, service availability, and jobs-access posture.",
+              "Transit service and access to jobs.",
               censusScoreInputs
             )
           : scorePresentation?.accessibility.withheldReason ?? "Accessibility was withheld because required evidence is unavailable.",
@@ -604,16 +610,11 @@ export function ExploreResultsBoard({
   const comparisonMapView = describeMapViewMatch(mapViewComparisonRows);
   const comparisonHeadlineDeltas = comparisonDeltas.filter((delta) => COMPARISON_HEADLINE_KEYS.has(delta.key));
   const comparisonSupportingDeltas = comparisonDeltas.filter((delta) => !COMPARISON_HEADLINE_KEYS.has(delta.key));
-  // A refusal is a property of the PAIR of runs, not of the metric. The first
-  // incomparable metric is the overall score, which carries every reason that
-  // applies (transit method, census area), so its sentence leads the card.
-  const comparisonIncomparableDeltas = comparisonDeltas.filter((delta) => delta.incomparable);
-  const comparisonIncomparableReason = comparisonIncomparableDeltas[0]?.incomparableReason ?? null;
   const comparisonNarrativeLead = getComparisonNarrativeLead(
     comparisonMovement,
     describeMovement(comparisonHeadlineDeltas),
     comparisonMapView,
-    comparisonIncomparableReason
+    refusal
   );
   const prioritizedMapViewComparisonRows = prioritizeMapComparisonRows(mapViewComparisonRows);
   const currentRunTitle = analysisResult.title ?? buildRunTitle(queryText);
@@ -678,7 +679,6 @@ export function ExploreResultsBoard({
 
         {comparisonRun?.metrics ? (
           <ExploreRunComparisonCard
-            analysisResult={analysisResult}
             comparisonRun={comparisonRun}
             crashCoverage={crashCoverage}
             comparisonMovement={comparisonMovement}
@@ -707,6 +707,7 @@ export function ExploreResultsBoard({
       <ExploreGeospatialBriefing
         planningSignals={planningSignals}
         geospatialSourceCards={geospatialSourceCards}
+        censusAvailable={analysisResult.metrics.dataQuality?.censusAvailable}
         sourceSnapshots={sourceSnapshots}
       />
 

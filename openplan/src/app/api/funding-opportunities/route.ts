@@ -182,7 +182,7 @@ async function resolveWorkspaceContext(
   const membership = workspaceId ? scopedMembership : currentMembershipResult?.membership ?? null;
 
   if (!membership) {
-    return { workspaceId: null, program, project, error: null, allowed: false };
+    return { workspaceId: null, program, project, error: null, allowed: false, refusal: currentMembershipResult?.refusal };
   }
 
   return {
@@ -373,7 +373,7 @@ export async function POST(request: NextRequest) {
     }
 
     if (!context.workspaceId || !context.allowed) {
-      return NextResponse.json({ error: "Workspace access denied" }, { status: 403 });
+      return NextResponse.json({ error: context.refusal ?? "Workspace access denied" }, { status: 403 });
     }
 
     const assistantAction = {

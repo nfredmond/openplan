@@ -74,7 +74,7 @@ describe("a regional plan's dates", () => {
   it("names the zone of the review window", () => {
     const window = () =>
       formatRtpReviewWindow(cycle.public_review_open_at, cycle.public_review_close_at, { timeZone: LA, source: "workspace_setting" });
-    expect(onEveryServer(window)).toBe("December 14, 2026 at 07:00 to February 12, 2027 at 23:00 (America/Los_Angeles)");
+    expect(onEveryServer(window)).toBe("Dec 14, 2026, 7:00 AM PST to Feb 12, 2027, 11:00 PM PST");
   });
 
   it("exports the same dates on every server", () => {
@@ -89,8 +89,8 @@ describe("a regional plan's dates", () => {
       }).replace(/Generated [^<]*/, "")
     );
     expect(html).toContain("June 17, 2027");
-    expect(html).toContain("December 14, 2026 at 07:00 to February 12, 2027 at 23:00 (America/Los_Angeles)");
-    expect(html).toContain("<strong>Plan last updated:</strong> December 24, 2026 at 17:10 (America/Los_Angeles)");
+    expect(html).toContain("Dec 14, 2026, 7:00 AM PST to Feb 12, 2027, 11:00 PM PST");
+    expect(html).toContain("<strong>Plan last updated:</strong> Dec 24, 2026, 5:10 PM PST");
   });
 });
 

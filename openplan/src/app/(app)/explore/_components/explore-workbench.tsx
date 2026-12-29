@@ -505,6 +505,17 @@ export function ExploreWorkbench({
     setActiveDatasetOverlayId,
   });
 
+  function changeProject(nextId: string) {
+    if (nextId === selectedProjectId) return;
+    if (selectedProjectId) {
+      setCorridorGeojson(null);
+      setPickedPlace(null);
+      setAnalysisResult(null);
+      clearComparison();
+    }
+    setSelectedProjectId(nextId);
+  }
+
   const requestReport = async (format: "html" | "pdf") => {
     const response = await fetch("/api/report", {
       method: "POST",
@@ -929,10 +940,12 @@ export function ExploreWorkbench({
                 <div className="module-record-actions min-w-0 max-w-full">
                   {workspaceProjects.length > 0 ? (
                     <select
+                      data-nothing-to-save
                       className="h-8 min-w-0 max-w-full rounded-md border border-input bg-background px-2 text-sm"
                       aria-label={readOnly ? "Project" : "Attribute analysis to project"}
                       value={selectedProjectId}
-                      onChange={(event) => setSelectedProjectId(event.target.value)}
+                      disabled={isSubmitting}
+                      onChange={(event) => changeProject(event.target.value)}
                     >
                       <option value="">No project selected</option>
                       {workspaceProjects.map((project) => (
@@ -1033,6 +1046,7 @@ export function ExploreWorkbench({
             </div>
             {readOnly ? <ReadOnlyAccessNote /> : null}
             <ExploreStudyAreaPanel
+              key={selectedProjectId}
               readOnly={readOnly}
               corridorGeojson={corridorGeojson}
               onCorridorChange={setCorridorGeojson}
@@ -1085,7 +1099,7 @@ export function ExploreWorkbench({
               <ExploreStudyBriefControls
                 projects={workspaceProjects}
                 selectedProjectId={selectedProjectId}
-                onSelectedProjectIdChange={setSelectedProjectId}
+                onSelectedProjectIdChange={changeProject}
                 queryText={queryText}
                 isQueryTooLong={isQueryTooLong}
                 reportTemplate={reportTemplate}
@@ -1110,6 +1124,7 @@ export function ExploreWorkbench({
         </div>
 
         <ExploreResultsBoard
+          nextStep={runBlockReason ?? "Run the analysis."}
           analysisResult={analysisResult}
           comparisonRun={comparisonRun}
           queryText={queryText}

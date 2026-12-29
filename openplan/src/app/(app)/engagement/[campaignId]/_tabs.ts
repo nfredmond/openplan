@@ -11,7 +11,6 @@ export type CampaignTabReadFlags = {
   reportSectionLinksUnreadable: boolean;
   rtpCycleUnreadable: boolean;
   rtpChapterUnreadable: boolean;
-  crashCorroborationUnreadable: boolean;
 };
 
 /**
@@ -87,10 +86,8 @@ export function buildCampaignTabs(flags: CampaignTabReadFlags): PageTabDefinitio
       // reports those answers back and carries no such id, so the claim
       // pointed at an element this page never renders.
       anchors: ["synthesis-flagged-sentences", "crash-corroboration"],
-      unreadable: unreadableLanes([
-        ["the comments on this campaign", flags.itemsUnreadable],
-        ["reported collisions near this campaign's mapped comments", flags.crashCorroborationUnreadable],
-      ]),
+      // The nearby collisions are read only when this tab opens, and their panel reports a failure itself.
+      unreadable: unreadableLanes([["the comments on this campaign", flags.itemsUnreadable]]),
     },
     {
       key: "record",

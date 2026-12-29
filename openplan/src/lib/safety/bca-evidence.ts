@@ -37,6 +37,7 @@ import {
   type SafetyCrashEvidence,
 } from "./crash-evidence";
 import { countermeasureListStatus, getSafetyCountermeasure } from "./countermeasures";
+import type { RoadLookUpBlock } from "./road-context";
 import type { CrashSeverity } from "./sources/types";
 
 export type BcaCrashInputSuggestion = {
@@ -181,7 +182,7 @@ export type BcaCountedSegment = BcaTreatedSegmentBase & {
  * A treated segment that no stored crash lands on under the current road lines.
  * A segment enters a plan from the ranking, so it held at least one counted
  * crash when it was saved. None now means the segments were cut differently
- * (grid squares before road lines were stored, or road lines stored again),
+ * (grid squares before roads were looked up, or a different Census edition),
  * not that the road had no crashes. No count is offered.
  */
 export type BcaUnresolvedSegment = BcaTreatedSegmentBase & { status: "unresolved"; reason: string };
@@ -189,7 +190,19 @@ export type BcaUnresolvedSegment = BcaTreatedSegmentBase & { status: "unresolved
 export type BcaTreatedSegment = BcaCountedSegment | BcaUnresolvedSegment;
 
 export const BCA_UNRESOLVED_SEGMENT_REASON =
-  "This segment no longer matches the road lines stored for the project, so its crashes cannot be counted here. That is not zero crashes. Open Safety and save the countermeasures again.";
+  "This segment no longer matches the roads OpenPlan ranks on, so its crashes cannot be counted here. That is not zero crashes. Open Safety and save the countermeasures again.";
+
+/** The same, while some crashes still wait for their roads: the segment may only be waiting too. */
+export const BCA_SEGMENT_WAITING_REASON =
+  "The roads near some of these crashes are not looked up yet, so this segment's crashes cannot be counted here. That is not zero crashes. Open Safety to look up more.";
+
+/** The same, where no lookup can finish. Opening Safety would not help. */
+export const BCA_SEGMENT_NO_ROADS_REASON =
+  "Road names are not set up on this site yet, so this segment's crashes cannot be counted here. That is not zero crashes.";
+
+/** The same, while a newer Census edition is stored for only part of the area: the segment may be a piece of that one. */
+export const BCA_SEGMENT_NEW_EDITION_REASON =
+  "Road names here are being updated to a newer Census edition, so this segment's crashes cannot be counted yet. That is not zero crashes. Open Safety for the whole area, then check again here.";
 
 /**
  * What the source says about serious injuries. `not_in_source`: it records
@@ -198,12 +211,19 @@ export const BCA_UNRESOLVED_SEGMENT_REASON =
  */
 export type BcaSeriousInjuryCoverage = "counted" | "not_in_source" | "not_separated";
 
-export type BcaSafetyPlanOffer =
+export type BcaSafetyPlanOffer = {
+  reportId: string;
+  reportTitle: string;
+  ingestId: string;
+  /** Another value means the plan's crashes, segments or countermeasures changed. */
+  planRevision: string;
+} & (
   | {
       status: "ready";
-      reportId: string;
-      reportTitle: string;
-      ingestId: string;
+      /** When these crashes were counted. The count is a copy from then. */
+      countedAt: string;
+      /** The Census road edition the crashes were placed on, or null when no roads were used. */
+      roadEdition: string | null;
       sourceId: string | null;
       sourceLabel: string;
       /** The acquisition's severity coverage sentence. */
@@ -212,9 +232,14 @@ export type BcaSafetyPlanOffer =
       years: number[];
       seriousInjury: BcaSeriousInjuryCoverage;
       caveats: string[];
+      /** Crashes whose roads were not looked up yet. Above 0, no count here is final. */
+      crashesNotLookedUp: number;
       segments: BcaTreatedSegment[];
     }
-  | { status: "unavailable"; reportId: string; reportTitle: string; ingestId: string; reason: string };
+  | { status: "unavailable"; reason: string }
+  /** Listed only. Its crashes are read when the planner asks for them. */
+  | { status: "not_counted" }
+);
 
 export type BcaSafetyEvidenceRead =
   /** `plansNotShown`: saved plans beyond the newest ones listed. */
@@ -234,6 +259,9 @@ export function summarizeBcaTreatedSegments(input: {
   placements: ReadonlyMap<string, string>;
   seriousInjuryCounted: boolean;
   years: readonly number[];
+  crashesNotLookedUp: number;
+  lookUpBlocked?: RoadLookUpBlock;
+  newerEditionStarted?: boolean;
 }): BcaTreatedSegment[] {
   const years = Array.from(new Set(input.years)).sort((a, b) => a - b);
   const requested = new Set(years);
@@ -256,7 +284,10 @@ export function summarizeBcaTreatedSegments(input: {
       }),
     };
     if (!segmentsWithCrashes.has(attachment.segmentId)) {
-      return { ...base, status: "unresolved", reason: BCA_UNRESOLVED_SEGMENT_REASON };
+      const reason = input.crashesNotLookedUp > 0 ? (input.lookUpBlocked ? BCA_SEGMENT_NO_ROADS_REASON : BCA_SEGMENT_WAITING_REASON)
+        : input.newerEditionStarted && attachment.segmentId.startsWith("road:") ? BCA_SEGMENT_NEW_EDITION_REASON
+        : BCA_UNRESOLVED_SEGMENT_REASON;
+      return { ...base, status: "unresolved", reason };
     }
     const byYear = new Map(years.map((year) => [year, { fatal: 0, serious: 0 }]));
     let fatalities = 0;
