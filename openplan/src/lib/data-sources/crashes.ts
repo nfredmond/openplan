@@ -511,7 +511,7 @@ export async function fetchCrashesForStudyArea(
           ? {
               ...summary,
               studyArea: withCrashTribalArea(summary.studyArea, {
-                censusStateFips: area.tribalArea.censusStateFips,
+                ...area.tribalArea,
                 stateFileUsed: adapter.coversStateFips !== undefined,
               }),
             }

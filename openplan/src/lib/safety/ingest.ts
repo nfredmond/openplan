@@ -279,7 +279,7 @@ function tribalAreaCoverageFor(
   adapter: CrashSourceAdapter
 ): CrashTribalAreaCoverage | null {
   if (!tribalArea) return null;
-  return { censusStateFips: tribalArea.censusStateFips, stateFileUsed: adapter.coversStateFips !== undefined };
+  return { ...tribalArea, stateFileUsed: adapter.coversStateFips !== undefined };
 }
 
 function toIngestRow(params: {
