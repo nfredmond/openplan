@@ -94,7 +94,7 @@ export function ScheduleFields({ value, change, projects, onReview }: {
           }} /></label>
           <label>Phase<Input name={`lines.${i}.phase`} list={id + "phases"} value={item.phase} onChange={e => edit({ phase: e.target.value })} /></label>
           {amountFields("lines", i)}
-          {item.projectId && !projects.some(project => project.id === item.projectId) &&
+          {item.projectId &&
             <Button type="button" variant="outline" onClick={() => edit({ projectId: null })}>Keep name only</Button>}
         </fieldset>;
       })}

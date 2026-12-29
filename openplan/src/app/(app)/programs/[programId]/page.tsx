@@ -927,7 +927,7 @@ export default async function ProgramDetailPage({
 
       <PageTabPanel tabKey="funding" active={activeTab === "funding"}>
         <div className="space-y-6">
-          <ProgramSchedule key={user.id + program.id} programId={program.id} userId={user.id} canEdit={canEdit}
+          <ProgramSchedule workspaceId={program.workspace_id} programId={program.id} userId={user.id} canEdit={canEdit}
             canRecord={workspaceRole === "owner" || workspaceRole === "admin"}
             projects={(projectsResult.data ?? []).map(project => ({ id: project.id, name: project.name }))} />
           <article id="program-funding-opportunities" className="module-section-surface">

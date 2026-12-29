@@ -1,6 +1,8 @@
 create table public.program_schedule_editions (
   id uuid primary key default gen_random_uuid(),
-  program_id uuid not null references public.programs(id) on delete cascade,
+  -- Only workspace teardown removes history. NO ACTION checks the program
+  -- reference after both workspace cascades have run.
+  program_id uuid not null references public.programs(id) on delete no action,
   workspace_id uuid not null references public.workspaces(id) on delete cascade,
   revision integer not null check (revision > 0),
   kind text not null check (kind in ('opening','draft','adopted','discarded','correction')),
@@ -15,11 +17,14 @@ create table public.program_schedule_editions (
   recorded_at timestamptz not null default clock_timestamp(),
   unique (program_id, workspace_id, request_id),
   unique (program_id, workspace_id, revision),
-  check (kind not in ('opening','adopted') or (decision_body is not null and decision_day is not null and decision_reference is not null)),
+  check (kind not in ('opening','adopted','correction') or (decision_body is not null and decision_day is not null and decision_reference is not null)),
   check (kind <> 'opening' or source_note is not null),
   check (kind <> 'correction' or coalesce(length(btrim(reason)),0) between 1 and 500)
 );
--- A program moved to another workspace cannot take the original agency's history with it.
+-- Moving a program with editions would orphan them and obstruct teardown.
+create trigger scheduled_program_keeps_workspace
+  before update of id, workspace_id on public.programs
+  for each row execute function public.refuse_linked_record_move('workspace_id', 'program_schedule_editions.program_id');
 create index program_schedule_workspace on public.program_schedule_editions (workspace_id);
 alter table public.program_schedule_editions enable row level security;
 revoke all on public.program_schedule_editions from public, anon, authenticated, service_role;
@@ -81,15 +86,13 @@ end $$;
 
 revoke all on function public.check_schedule_content(uuid,jsonb) from public, anon, authenticated, service_role;
 
-create function public.save_program_schedule(p_program uuid, p_expected integer, p_request uuid, p_entry jsonb)
+create function public.save_program_schedule(p_program uuid, p_workspace uuid, p_expected integer, p_request uuid, p_entry jsonb)
 returns integer language plpgsql security definer set search_path='' as $$
-declare w uuid; today date; h text := encode(sha256(convert_to(jsonb_build_array(p_expected,p_entry)::text,'UTF8')),'hex'); k text := p_entry->>'kind';
+declare w constant uuid := p_workspace; today date; h text := encode(sha256(convert_to(jsonb_build_array(p_expected,p_entry)::text,'UTF8')),'hex'); k text := p_entry->>'kind';
   saved public.program_schedule_editions; in_force public.program_schedule_editions; draft public.program_schedule_editions;
   r public.program_schedule_editions; latest integer;
 begin
   if k is null or k not in ('opening','draft','adopted','discarded','correction') then raise exception 'Unknown schedule step' using errcode='22023'; end if;
-  select workspace_id into w from public.programs where id=p_program;
-  if not found then raise exception 'Record not found' using errcode='PT404'; end if;
   today := public.record_writer(w, k in ('opening','adopted','correction'));
   perform from public.programs where id=p_program and workspace_id=w for update;
   if not found then raise exception 'Record not found' using errcode='PT404'; end if;
@@ -118,39 +121,40 @@ begin
     p_entry - (case k
       when 'opening' then array['kind','content','sourceNote','decisionBody','decisionDay','decisionReference']
       when 'adopted' then array['kind','decisionBody','decisionDay','decisionReference']
-      when 'correction' then array['kind','content','sourceNote','reason']
+      when 'correction' then array['kind','content','sourceNote','reason','decisionBody','decisionDay','decisionReference']
       when 'draft' then array['kind','content','sourceNote']
       else array['kind'] end) <> '{}' or (k='correction' and not p_entry ? 'reason') then
     raise exception 'Check the schedule details and the reason for any correction' using errcode='22023'; end if;
   if k in ('adopted','discarded') then r.content_json := draft.content_json; r.source_note := draft.source_note; r.based_on := draft.revision;
   else
-    r.content_json := p_entry->'content'; perform public.check_schedule_content(w, r.content_json);
+    r.content_json := p_entry->'content';
     r.source_note := nullif(btrim(p_entry->>'sourceNote'),''); r.based_on := in_force.revision;
   end if;
-  if k in ('opening','adopted') then
+  -- A project may have left this workspace since the last draft. Lock the
+  -- links again before recording adoption. Discarding remains possible.
+  if k <> 'discarded' then perform public.check_schedule_content(w, r.content_json); end if;
+  if k in ('opening','adopted','correction') then
     r.decision_body := nullif(btrim(p_entry->>'decisionBody'),''); r.decision_day := public.record_day(p_entry->>'decisionDay', today);
     r.decision_reference := nullif(btrim(p_entry->>'decisionReference'),'');
     if r.decision_body is null or r.decision_reference is null then raise exception 'Name the body and its decision' using errcode='22023'; end if;
     if k='opening' and r.source_note is null then raise exception 'Name the document this schedule comes from' using errcode='22023'; end if;
-  elsif k='correction' then
-    r.decision_body := in_force.decision_body; r.decision_day := in_force.decision_day; r.decision_reference := in_force.decision_reference;
-    r.source_note := coalesce(r.source_note, in_force.source_note);
+    if k='correction' then r.source_note := coalesce(r.source_note, in_force.source_note); end if;
   end if;
   insert into public.program_schedule_editions(program_id,workspace_id,revision,kind,based_on,content_json,source_note,decision_body,decision_day,decision_reference,reason,request_id,request_hash,recorded_by)
   values (p_program,w,latest+1,k,r.based_on,r.content_json,r.source_note,r.decision_body,r.decision_day,r.decision_reference,nullif(btrim(p_entry->>'reason'),''),p_request,h,auth.uid());
   return latest+1;
 end $$;
-revoke all on function public.save_program_schedule(uuid,integer,uuid,jsonb) from public, anon, service_role;
-grant execute on function public.save_program_schedule(uuid,integer,uuid,jsonb) to authenticated;
+revoke all on function public.save_program_schedule(uuid,uuid,integer,uuid,jsonb) from public, anon, service_role;
+grant execute on function public.save_program_schedule(uuid,uuid,integer,uuid,jsonb) to authenticated;
 
 -- Read one consistent pair. A historical comparison uses the edition in force
 -- just before the selected revision, even if a later correction has been made.
-create function public.read_program_schedule(p_program uuid, p_revision integer default null)
+create function public.read_program_schedule(p_program uuid, p_workspace uuid, p_revision integer default null)
 returns jsonb language sql stable security invoker set search_path='' as $$
   with entries as not materialized (
     select revision, kind, based_on, content_json, source_note, decision_body, decision_day,
            decision_reference, reason, recorded_at
-    from public.program_schedule_editions where program_id=p_program
+    from public.program_schedule_editions where program_id=p_program and workspace_id=p_workspace
   ), effective as (
     select * from entries where kind in ('opening','correction','adopted')
       and (p_revision is null or revision<p_revision) order by revision desc limit 1
@@ -162,7 +166,7 @@ returns jsonb language sql stable security invoker set search_path='' as $$
     'latest', coalesce((select max(revision) from entries),0),
     'current', (select to_jsonb(e) from effective e),
     'selected', (select to_jsonb(c) from chosen c where p_revision is not null or kind='draft')
-  ) from public.programs where id=p_program;
+  ) from public.programs where id=p_program and workspace_id=p_workspace;
 $$;
-revoke all on function public.read_program_schedule(uuid,integer) from public, anon, service_role;
-grant execute on function public.read_program_schedule(uuid,integer) to authenticated;
+revoke all on function public.read_program_schedule(uuid,uuid,integer) from public, anon, service_role;
+grant execute on function public.read_program_schedule(uuid,uuid,integer) to authenticated;

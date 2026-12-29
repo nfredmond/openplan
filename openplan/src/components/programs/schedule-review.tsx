@@ -12,21 +12,31 @@ const money = (value: bigint | null) => formatMoney(value === null ? null : doll
 const columns = ["Before","Change","After","Limit","Available"];
 const date = (day: string) => formatWorkspaceRecordTime(day, null);
 
-export function Balances({ before, after }: { before?: Schedule; after: Schedule }) {
+export function Balances({ before, after, full = false }: { before?: Schedule; after: Schedule; full?: boolean }) {
+  const [shown, setShown] = useState(50);
   const rows = scheduleBalances(before, after);
   const comparing = before !== undefined;
+  const hidden = full ? [] : rows.slice(shown);
+  const shortfalls = hidden.filter(row => row.available !== null && row.available < 0).length;
+  const shifted = hidden.filter(row => row.datesChanged).length;
   return rows.length ? <section aria-label="Fund balances" className="grid gap-1 text-sm tabular-nums">
     <div className="hidden gap-2 font-medium lg:grid lg:grid-cols-7 print:grid print:grid-cols-7" aria-hidden>
       <span>Fund</span><span>Year</span>{columns.map(label => <span key={label} className="text-right">{label}</span>)}
     </div>
-    {rows.map(({ fund, year, before, change, after, limit, available }) =>
+    {rows.slice(0, full ? undefined : shown).map(({ fund, year, before, change, after, limit, available, datesChanged }) =>
       <div key={JSON.stringify([fund, year])} className="grid min-w-0 break-inside-avoid grid-cols-2 gap-2 border-t py-2 [overflow-wrap:anywhere] lg:grid-cols-7 print:grid-cols-7">
         <strong>{fund}</strong><strong>{year}</strong>
         {[before, change, after, limit, available].map((value, i) =>
           <div key={columns[i]} className={`col-span-2 flex justify-between gap-1 lg:col-span-1 lg:block lg:text-right print:col-span-1 print:block print:text-right ${i === 4 && value !== null && value < 0 ? "font-semibold text-destructive" : ""}`}>
             <span className="lg:sr-only print:sr-only">{columns[i]}</span>{!comparing && i < 2 ? "N/A" : money(value)}
           </div>)}
+        {datesChanged && <p className="col-span-full font-semibold">Dates changed · {date(datesChanged.from.start)} to {date(datesChanged.from.end)} → {date(datesChanged.to.start)} to {date(datesChanged.to.end)}</p>}
       </div>)}
+    {shortfalls > 0 && <p className="font-semibold text-destructive">{shortfalls} more over limit</p>}
+    {shifted > 0 && <p className="font-semibold">Dates changed in {shifted} more {shifted === 1 ? "balance" : "balances"}.</p>}
+    {!!hidden.length && <Button type="button" variant="outline" onClick={() => setShown(shown + 50)}>
+      More balances ({shown} of {rows.length})
+    </Button>}
   </section> : <p>No project lines or fund limits.</p>;
 }
 
@@ -52,10 +62,10 @@ export function EditionDetails({ edition, full = false }: { edition: Edition; fu
   </section>;
 }
 
-export function EditionActions({ programId, edition, before }: { programId: string; edition: Edition; before?: Schedule }) {
+export function EditionActions({ workspaceId, programId, edition, before }: { workspaceId: string; programId: string; edition: Edition; before?: Schedule }) {
   return <div className="flex flex-wrap gap-2 print:hidden">
     <Button variant="outline" asChild>
-      <Link prefetch={false} target="_blank" href={`/programs/${programId}/schedule?revision=${edition.revision}`}>Print view</Link>
+      <Link prefetch={false} target="_blank" href={`/programs/${programId}/schedule?workspaceId=${workspaceId}&revision=${edition.revision}`}>Print view</Link>
     </Button>
     <Button variant="outline" onClick={() => downloadText(scheduleLinesCsv(edition.content_json),
       `schedule-lines-${edition.revision}.csv`, "text/csv;charset=utf-8")}>Download lines</Button>

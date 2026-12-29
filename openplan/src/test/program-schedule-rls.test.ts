@@ -6,12 +6,15 @@ import { resolveLocalDbContainer } from "./helpers/live-catalog";
 import { LIVE_RLS } from "./local-supabase-env";
 
 const admin = randomUUID(), viewer = randomUUID(), member = randomUUID(), outsider = randomUUID();
+const other = randomUUID();
 const workspace = randomUUID(), program = randomUUID(), project = randomUUID(), request = randomUUID();
 const as = (id: string) => `SET LOCAL ROLE authenticated; SET LOCAL request.jwt.claims='{"sub":"${id}"}';`;
 const seed = `
   insert into auth.users(id,email) values ('${admin}','${admin}@example.test');
   insert into workspaces(id,name,slug,time_zone) values ('${workspace}','Synthetic','${workspace}','America/New_York');
   insert into workspace_members(workspace_id,user_id,role) values ('${workspace}','${admin}','admin');
+  insert into workspaces(id,name,slug) values ('${other}','Second','${other}');
+  insert into workspace_members(workspace_id,user_id,role) values ('${other}','${admin}','admin');
   insert into programs(id,workspace_id,title,program_type,cycle_name) values ('${program}','${workspace}','Test','other','Test');
   insert into projects(id,workspace_id,name) values ('${project}','${workspace}','Test');
 `;
@@ -22,14 +25,14 @@ const decision = { decisionBody: "Council", decisionDay: "2025-01-23", decisionR
 const opening = { kind: "opening", sourceNote: "Appendix", content, ...decision };
 const draft = { kind: "draft", content: { ...content, lines: [{ ...line, amount: "16" }] } };
 const adoption = { kind: "adopted", ...decision };
-const correction = { kind: "correction", content, reason: "Transcription" };
+const correction = { ...decision, kind: "correction", content, reason: "Transcription" };
 const call = (n: number, entry: object, id: string = randomUUID()) =>
-  `save_program_schedule('${program}',${n},'${id}','${JSON.stringify(entry)}')`;
+  `save_program_schedule('${program}','${workspace}',${n},'${id}','${JSON.stringify(entry)}')`;
 const first = `select ${call(0, opening, request)};`;
 const start = first + `select ${call(1, draft)};`;
 const attempt = (n: number, entry: object, id?: string) => `select pg_temp.attempt($q$${call(n, entry, id)}$q$);`;
 const count = `select count(*) from program_schedule_editions where program_id='${program}';`;
-const read = `read_program_schedule('${program}')`;
+const read = `read_program_schedule('${program}','${workspace}')`;
 
 (LIVE_RLS ? describe : describe.skip)("program schedule editions", () => {
   let args: string[];
@@ -44,6 +47,14 @@ const read = `read_program_schedule('${program}')`;
     return sql(`begin; ${seed}
       create function pg_temp.attempt(command text) returns text language plpgsql as $$
       begin execute 'select ' || command; return 'allowed'; exception when others then return sqlstate; end $$;
+      create function pg_temp.remove_program(target uuid) returns text language plpgsql as $$
+      begin delete from programs where id=target;
+        return case when found then 'deleted' else 'hidden' end;
+      exception when others then return sqlstate; end $$;
+      create function pg_temp.move_program() returns text language plpgsql as $$
+      begin update programs set workspace_id='${other}' where id='${program}';
+        return case when found then 'moved' else 'hidden' end;
+      exception when others then return sqlstate; end $$;
       ${as(admin)} ${input} rollback;`);
   }
 
@@ -74,7 +85,7 @@ const read = `read_program_schedule('${program}')`;
       select ${call(3, draft)}; ${attempt(4, { ...adoption, content })}
       select ${call(4, adoption)}; select ${read} #>> '{current,based_on}', ${read}->'selected'='null'::jsonb,
         ${read} #> '{current,content_json}'='${JSON.stringify(draft.content)}'::jsonb;
-      select read_program_schedule('${program}',5) #>> '{current,revision}';
+      select read_program_schedule('${program}','${workspace}',5) #>> '{current,revision}';
       select ${call(0, opening, request)}; ${attempt(0, { ...opening, sourceNote: "Changed" }, request)}
       select ${call(5, draft)}; select ${call(6, { kind: "discarded" })};
       select ${read} #>> '{current,revision}', ${read}->'selected'='null'::jsonb; ${count}`))
@@ -94,23 +105,55 @@ const read = `read_program_schedule('${program}')`;
       reset role; select has_table_privilege('anon','program_schedule_editions','SELECT'),
         has_table_privilege('authenticated','program_schedule_editions','INSERT,UPDATE,DELETE'),
         has_table_privilege('service_role','program_schedule_editions','INSERT,UPDATE,DELETE'),
-        has_function_privilege('anon','save_program_schedule(uuid,integer,uuid,jsonb)','EXECUTE'),
-        has_function_privilege('service_role','save_program_schedule(uuid,integer,uuid,jsonb)','EXECUTE'),
+        has_function_privilege('anon','save_program_schedule(uuid,uuid,integer,uuid,jsonb)','EXECUTE'),
+        has_function_privilege('service_role','save_program_schedule(uuid,uuid,integer,uuid,jsonb)','EXECUTE'),
         has_function_privilege('authenticated','check_schedule_content(uuid,jsonb)','EXECUTE');`))
       .toEqual(["PT404","1","2","PT404","PT404","2","PT404","0","PT404","0","PT404","0","PT404","f|f|f|f|f|f"]);
   });
 
-  it("survives harmless edits, isolates moves, preserves snapshots and permits deletions", () => {
-    expect(run(`${first} reset role; update programs set title='New title' where id='${program}';
-      delete from projects where id='${project}'; ${as(admin)} ${count}
-      reset role; savepoint moving;
-      update programs set workspace_id=(select workspace_id from workspace_members where user_id='${admin}' and role='owner' limit 1) where id='${program}';
-      ${as(admin)} ${count} rollback to moving;
-      delete from workspaces where id in (select workspace_id from workspace_members where user_id='${admin}' and role='owner');
+  it("protects adopted history from authenticated member deletion but allows workspace teardown", () => {
+    const empty = randomUUID();
+    expect(run(`${start} select ${call(2, adoption)}; reset role;
+      insert into auth.users(id,email) values ('${member}','${member}@example.test');
+      insert into workspace_members(workspace_id,user_id,role) values ('${workspace}','${member}','member');
+      insert into programs(id,workspace_id,title,program_type,cycle_name) values ('${empty}','${workspace}','Other','other','Test');
+      ${as(member)} select pg_temp.remove_program('${empty}'); select pg_temp.remove_program('${program}'); ${count}
+      ${as(admin)} update programs set title='New title' where id='${program}';
+      select pg_temp.move_program(); select ${read} #>> '{current,kind}';
+      reset role; delete from workspaces where id in (select workspace_id from workspace_members where user_id='${admin}' and role='owner');
       delete from auth.users where id='${admin}'; ${count}
-      savepoint parents; delete from programs where id='${program}'; ${count}
-      rollback to parents; delete from workspaces where id='${workspace}'; ${count}`)).toEqual(["1","1","0","1","0","0"]);
+      delete from workspaces where id='${workspace}'; ${count}`))
+      .toEqual(["1","2","3","deleted","23503","3","23514","adopted","3","0"]);
   }, 60000);
+
+  it("binds original and retried openings and reads to the workspace even for a dual admin", () => {
+    const local = { ...opening, content: { ...content, lines: [{ ...line, projectId: null }] } };
+    const retry = attempt(0, local, request);
+    expect(run(`select pg_temp.move_program(); select ${read} is null;
+      ${retry} ${retry} ${count}
+      select ${call(0, local).replace(workspace, other)};
+      select ${read} is null, ${read.replace(workspace, other)}->>'latest';`))
+      .toEqual(["moved","t","PT404","PT404","0","1","t|1"]);
+  });
+
+  it.each(["delete from projects", `update projects set workspace_id='${other}'`])("rechecks project links at adoption after %s", change => {
+    const named = { ...draft, content: { ...content, lines: [{ ...line, projectId: null }] } };
+    expect(run(`${start} reset role; ${change} where id='${project}'; ${as(admin)}
+      ${attempt(2, adoption)} select ${read} #>> '{selected,content_json,lines,0,projectId}';
+      ${attempt(2, named)} ${attempt(3, adoption)}
+      select ${read} #>> '{current,content_json,lines,0,project}',
+        ${read} #> '{current,content_json,lines,0,projectId}'='null'::jsonb;`))
+      .toEqual(["1","2","PT404",project,"allowed","allowed","Park|t"]);
+  });
+
+  it("corrects a recorded decision with a reason and keeps the preceding evidence", () => {
+    const fixed = { ...correction, decisionBody: "Board", decisionDay: "2025-01-24", decisionReference: "Minutes 7" };
+    expect(run(`${first} ${attempt(1, { ...fixed, decisionReference: "" })} ${attempt(1, { ...fixed, decisionDay: "2999-01-01" })}
+      ${attempt(1, { ...fixed, reason: " " })} select ${call(1, fixed)};
+      select decision_body,decision_day,decision_reference,reason,based_on from program_schedule_editions
+        where program_id='${program}' order by revision;`))
+      .toEqual(["1","22023","22023","22023","2","Council|2025-01-23|Item 12||","Board|2025-01-24|Minutes 7|Transcription|1"]);
+  });
 
   it("serializes two windows recording adoption and commits one edition", async () => {
     const [signup] = sql(`begin; ${seed} select workspace_id from workspace_members where user_id='${admin}' and role='owner';
@@ -121,6 +164,7 @@ const read = `read_program_schedule('${program}')`;
       const ready = once(writer.stdout, "data");
       writer.stdin.write(`begin; set local idle_in_transaction_session_timeout='20s'; ${as(admin)} select ${call(2, adoption)};\n`);
       expect(String((await Promise.race([ready, closed]))[0]).trim()).toBe("3");
+      expect(() => sql(`select id from projects where id='${project}' for update nowait;`)).toThrow(/could not obtain lock/);
       const second = spawn("docker", args);
       const ended = once(second, "close");
       let error = "";
@@ -142,7 +186,7 @@ const read = `read_program_schedule('${program}')`;
     } finally {
       writer.stdin.end("rollback;\n");
       await closed;
-      sql(`begin; delete from workspaces where id in ('${signup}','${workspace}'); delete from auth.users where id='${admin}'; commit;`);
+      sql(`begin; delete from workspaces where id in ('${signup}','${workspace}','${other}'); delete from auth.users where id='${admin}'; commit;`);
     }
   }, 90000);
 });

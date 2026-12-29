@@ -27,17 +27,18 @@ async function authorize(request: NextRequest, context: Context, action: "progra
   const access = await loadProgramAccess(client, programId, user.id, action);
   if (access.error) return { response: refuse("Program access could not be checked. Try again.", 503) };
   if (!access.program || !access.membership || !access.allowed) return { response: refuse("Program not found", 404) };
-  return { client, programId, audit, role: access.membership.role, title: access.program.title };
+  return { client, programId, workspaceId: access.program.workspace_id, audit, role: access.membership.role, title: access.program.title };
 }
 
 export async function GET(request: NextRequest, context: Context) {
   const access = await authorize(request, context, "programs.read");
   if (access.response) return access.response;
   const { client, programId, audit } = access;
+  if (request.nextUrl.searchParams.get("workspaceId") !== access.workspaceId) return refuse("Program not found", 404);
   const revision = request.nextUrl.searchParams.get("revision");
   if (revision !== null && (!/^[1-9]\d*$/.test(revision) || Number(revision) > 2147483647)) return refuse("Edition not found", 404);
   const result = await client.rpc("read_program_schedule", {
-    p_program: programId, p_revision: revision === null ? null : Number(revision),
+    p_program: programId, p_workspace: access.workspaceId, p_revision: revision === null ? null : Number(revision),
   });
   const read = scheduleRead.safeParse(result.data);
   if (result.error || !read.success || (!revision && read.data.latest > 0 && !read.data.current)) {
@@ -60,9 +61,10 @@ export async function POST(request: NextRequest, context: Context) {
   }
   const { client, programId, audit, role } = access;
   const { requestId, expected, entry } = parsed.data;
+  if (parsed.data.workspaceId !== access.workspaceId) return refuse("Program not found", 404);
   if (role !== "owner" && role !== "admin" && !["draft","discarded"].includes(entry.kind)) return refuse("Program not found", 404);
   const { data, error } = await client.rpc("save_program_schedule", {
-    p_program: programId, p_expected: expected, p_request: requestId, p_entry: entry,
+    p_program: programId, p_workspace: access.workspaceId, p_expected: expected, p_request: requestId, p_entry: entry,
   });
   if (error || !data) {
     audit.warn("schedule_refused", { programId, code: error?.code });

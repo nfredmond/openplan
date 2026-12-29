@@ -16,11 +16,11 @@ const content = z.object({
 }).strict();
 const decision = { decisionBody: text, decisionReference: text, decisionDay: day };
 export const scheduleCommand = z.object({
-  expected: z.number().int().nonnegative().max(2147483647), requestId: z.string().uuid(),
+  workspaceId: z.string().uuid(), expected: z.number().int().nonnegative().max(2147483647), requestId: z.string().uuid(),
   entry: z.discriminatedUnion("kind", [
     z.object({ kind: z.literal("opening"), content, sourceNote: text, ...decision }).strict(),
     z.object({ kind: z.literal("draft"), content, sourceNote: text.optional() }).strict(),
-    z.object({ kind: z.literal("correction"), content, sourceNote: text.optional(), reason: text }).strict(),
+    z.object({ kind: z.literal("correction"), content, sourceNote: text.optional(), reason: text, ...decision }).strict(),
     z.object({ kind: z.literal("adopted"), ...decision }).strict(),
     z.object({ kind: z.literal("discarded") }).strict(),
   ]),
@@ -78,7 +78,14 @@ export function scheduleBalances(before: Schedule | undefined, after: Schedule) 
     if (balance.limit !== null) throw new Error("Give just one limit for each fund and year.");
     balance.limit = moneyCents(item.amount);
   }
+  const periods = new Map(after.years.map(y => [y.label, y]));
+  const changed = new Map<string, { from: Schedule["years"][number]; to: Schedule["years"][number] }>();
+  for (const from of before?.years ?? []) {
+    const to = periods.get(from.label);
+    if (to && (from.start !== to.start || from.end !== to.end)) changed.set(from.label, { from, to });
+  }
   return [...rows.values()].map(item => ({
+    datesChanged: changed.get(item.year),
     ...item, change: item.after - item.before,
     available: item.limit === null ? null : item.limit - item.after,
   })).sort((a,b) => a.fund.localeCompare(b.fund) || a.year.localeCompare(b.year, "en", { numeric: true }));
@@ -89,11 +96,12 @@ export function scheduleCsv(before: Schedule | undefined, after: Schedule) {
     const match = schedule?.years.find(y => y.label === year);
     return [match?.start ?? "", match?.end ?? ""];
   };
-  return ["Fund,Year,Before start,Before end,After start,After end,Before,Change,After,Limit,Available",
+  return ["Fund,Year,Before start,Before end,After start,After end,Before,Change,After,Limit,Available,Calendar",
     ...scheduleBalances(before, after).map(row => [
       ...[row.fund, row.year, ...dates(before, row.year), ...dates(after, row.year)].map(escapeCsvField),
       ...(before ? [dollars(row.before), dollars(row.change)] : ["", ""]),
       ...[row.after, row.limit, row.available].map(value => value === null ? "Unknown" : dollars(value)),
+      row.datesChanged ? "Dates changed" : "",
     ].join(",")),
   ].join("\r\n") + "\r\n";
 }
@@ -105,6 +113,24 @@ export function scheduleLinesCsv(schedule: Schedule) {
 }
 
 export type ImportRow = { row: number; fields: string[]; error: string } | { row: number; fields: string[]; line: ScheduleLine };
+
+// JSONB text adds a space after each colon and separating comma. Count
+// structure separately so punctuation inside a project name stays literal.
+function scheduleBytes(schedule: Schedule) {
+  let spaces = 0;
+  const json = JSON.stringify(schedule, (key, value) => {
+    if (value && typeof value === "object") {
+      const array = Array.isArray(value);
+      const count = array ? value.length : Object.values(value).filter(v => v !== undefined).length;
+      spaces += Math.max(0, count - 1) + (array ? 0 : count);
+    }
+    if (key === "amount") {
+      try { return scheduleAmount(value); } catch { return value; }
+    }
+    return value;
+  });
+  return new TextEncoder().encode(json).length + spaces;
+}
 
 export async function reviewScheduleCsv(csv: string, schedule: Schedule): Promise<ImportRow[]> {
   const { parse } = await import("csv-parse/browser/esm/sync");
@@ -123,7 +149,7 @@ export async function reviewScheduleCsv(csv: string, schedule: Schedule): Promis
   if (!records.length) throw new Error("Add project rows below the headings.");
   const funds = new Map([...schedule.lines, ...schedule.limits].map(item => [item.fund.toLowerCase(), item.fund]));
   const phases = new Map(schedule.lines.map(item => [item.phase.toLowerCase(), item.phase]));
-  return records.map((record, index) => {
+  const review: ImportRow[] = records.map((record, index) => {
     const row = index + 2;
     const values = fields.map(field => record[header.indexOf(field)]?.trim() ?? "");
     try {
@@ -144,4 +170,9 @@ export async function reviewScheduleCsv(csv: string, schedule: Schedule): Promis
       return { row, fields: record, error: (error as Error).message };
     }
   });
+  const lines = [...schedule.lines, ...review.flatMap(row => "line" in row ? [row.line] : [])];
+  if (scheduleBytes({ ...schedule, lines }) > 2_000_000) {
+    throw new Error("The combined schedule exceeds 2 MB. Import fewer rows or shorten project names.");
+  }
+  return review;
 }
