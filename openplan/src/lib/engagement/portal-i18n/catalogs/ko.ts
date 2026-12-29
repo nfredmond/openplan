@@ -243,7 +243,7 @@ export const KO_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.received": "감사합니다. 설문조사 응답이 접수되었습니다.",
   "survey.selectOne": "하나를 선택하십시오",
   "survey.selectMany": "해당하는 항목을 모두 선택하십시오",
-  "survey.rankHint": "선택지를 번호를 매겨 가장 중요한 것부터 순서대로 정하십시오.",
+  "survey.rankHint": "가장 중요한 것부터 순서대로 선택지에 번호를 매기세요.",
   "survey.budgetRemaining": "배분할 수 있는 금액 {amount} 남음",
   "survey.mapHint": "지도를 눌러 답변 위치를 표시하십시오.",
   "survey.requiredMissing": "제출하기 전에 필수 질문에 답해 주십시오.",

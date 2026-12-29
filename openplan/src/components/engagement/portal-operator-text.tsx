@@ -1,5 +1,6 @@
 import type { PortalText } from "@/lib/engagement/portal-i18n/operator-text";
 import {
+  portalTextBadge,
   portalTextDisclosureView,
   portalTextLang,
 } from "@/lib/engagement/portal-i18n/provenance";
@@ -41,10 +42,12 @@ export function PortalOperatorText({
   className,
   disclosureClassName = "mt-1 block text-xs text-muted-foreground",
   as: Tag = "p",
+  pageHasLanguageNotice = false,
 }: {
   value: PortalText;
   translator: PortalTranslator;
   className?: string;
+  pageHasLanguageNotice?: boolean;
   /** The two surfaces size their caption differently; the sentence is the same. */
   disclosureClassName?: string;
   as?: "p" | "h1" | "span";
@@ -58,7 +61,9 @@ export function PortalOperatorText({
       </Tag>
       {disclosure ? (
         <span className={disclosureClassName} lang={disclosure.lang} dir={disclosure.dir}>
-          {disclosure.sentence}
+          {pageHasLanguageNotice && value.provenance === "untranslated" && translator.locale !== "en"
+            ? portalTextBadge(value, translator)
+            : disclosure.sentence}
         </span>
       ) : null}
     </>
