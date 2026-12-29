@@ -736,6 +736,20 @@ describe("the edited final text of a section", () => {
     expect(patchCalls()[0].body).toEqual({ status: "final", finalMarkdown: "APPROVED.", expectedUpdatedAt: "2026-07-27T00:00:00.000Z" });
   });
 
+  it("goes to Reopen for review and says so once the edited text is saved as final", async () => {
+    await openWorkspace(applicationPayload());
+    await openSection();
+    toggleBox();
+    expect(box()).toHaveFocus();
+    fireEvent.change(box(), { target: { value: "Our final words." } });
+    fetchMock.mockImplementation(async () =>
+      jsonResponse(200, { section: sectionRow({ status: "final", final_markdown: "Our final words." }) })
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Save as final" }));
+    expect(await screen.findByText("Saved as final.")).toHaveAttribute("role", "status");
+    expect(screen.getByRole("button", { name: /Reopen for review/ })).toHaveFocus();
+  });
+
   it("uses the stored draft over approved text only when asked, and then names that draft", async () => {
     await openWorkspace(
       applicationPayload({

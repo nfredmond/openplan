@@ -14,6 +14,7 @@ import {
   RefreshCw,
   Trash2,
 } from "lucide-react";
+import { useInlineFormFocus } from "@/components/projects/use-inline-form-focus";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -1113,6 +1114,10 @@ function SectionDetailView({
 
   // The box opens on its own when unsaved text is waiting in it.
   const [showEditedFinal, setShowEditedFinal] = useState(keptText !== null);
+  const [savedAsFinal, setSavedAsFinal] = useState(false);
+  // Closing the box hands the keyboard to the button that is there now: the one
+  // that opened it, or Reopen for review once the section is final.
+  const finalBox = useInlineFormFocus<HTMLButtonElement, HTMLDivElement>(showEditedFinal && section.status !== "final");
   // Approved text comes before the stored draft: a reopened section starts
   // from the words that were approved. Typed text comes before both.
   const savedFinalText = section.final_markdown ?? null;
@@ -1202,6 +1207,7 @@ function SectionDetailView({
 
   async function handleStatusMove(status: ApplicationSectionStatus) {
     setFinalizeError(null);
+    setSavedAsFinal(false);
     setFinalizeFlagged([]);
     try {
       const result = await onPatch({ status });
@@ -1218,6 +1224,7 @@ function SectionDetailView({
   /** `sentText` is the text in the box, when that is what is being saved. */
   async function finalize(body: Record<string, unknown>, sentText?: string) {
     setIsFinalizing(true);
+    setSavedAsFinal(false);
     setFinalizeError(null);
     setFinalizeFlagged([]);
     try {
@@ -1231,7 +1238,10 @@ function SectionDetailView({
         if (Array.isArray(result.payload.flaggedSentences)) {
           setFinalizeFlagged(result.payload.flaggedSentences as FlaggedSentencePayload[]);
         }
-      } else if (sentText !== undefined) {
+        return;
+      }
+      setSavedAsFinal(true);
+      if (sentText !== undefined) {
         // Only the text that was sent is saved. Anything typed since stays kept.
         onDiscardText(sentText);
         setShowEditedFinal(false);
@@ -1395,6 +1405,7 @@ function SectionDetailView({
           ) : null}
           {section.status === "final" ? (
             <Button
+              ref={finalBox.triggerRef}
               type="button"
               variant="outline"
               size="sm"
@@ -1414,8 +1425,12 @@ function SectionDetailView({
               {safetySeed ? "Finalize Safety seed unedited" : "Finalize AI draft unedited"}
             </Button>
           ) : null}
+          {savedAsFinal && section.status === "final" ? (
+            <p role="status" className="text-xs text-muted-foreground">Saved as final.</p>
+          ) : null}
           {section.status !== "final" ? (
             <Button
+              ref={finalBox.triggerRef}
               type="button"
               variant="outline"
               size="sm"
@@ -1455,7 +1470,7 @@ function SectionDetailView({
         ) : null}
 
         {showEditedFinal && section.status !== "final" ? (
-          <div className="space-y-2">
+          <div ref={finalBox.formRef} className="space-y-2">
             <Textarea
               aria-label={`Final text for ${section.title}`}
               rows={6}
