@@ -29,7 +29,7 @@ Install the 16 database changes in this order. They change no saved record. Run 
 - **Stop OpenPlan**, install everything, then start this release. Use this way with the upgrade command above, which installs every waiting change at once.
 - **Keep OpenPlan running** by deploying the compatible build `6ff88ab38` on every instance first. Check each one as described below. Install all 16 changes in order, then deploy this release. The new invoice form needs the final billing check to protect a save while someone else corrects an entry.
 
-To check, open `/api/health` on every running copy. `deployment.commit` must be this release's commit or a build with [both reader changes](docs/ops/hosted-install-windows/20261229-private-comment-codes/README.md), such as `6ff88ab38`. If it says `unknown`, set `OPENPLAN_COMMIT_SHA` when you start OpenPlan.
+For a rolling upgrade, check `deployment.commit` at `/api/health` on every instance **before installation**. Confirm the intermediate build `6ff88ab38`, which contains [both reader changes](docs/ops/hosted-install-windows/20261229-private-comment-codes/README.md). After the migrations and final deployment, check that every instance reports this release's commit. If the commit is `unknown`, set `OPENPLAN_COMMIT_SHA` when you start OpenPlan.
 
 An older build still running after that change shows errors until this release replaces it. v0.72.0 cannot open comment review or history, add a staff comment, export a campaign, or show or export a plan's comments and responses. A build with `15dbb46ca` but not `e04474aa4` opens those, but fails on comment counts on a plan, chapter drafts, plan packets and plan exports.
 
