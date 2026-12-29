@@ -1,0 +1,45 @@
+import type { Refusal } from "@/components/ui/entry-refusal";
+
+/** A save the database answers the same way however often it is sent, because it keeps the request's identifier. */
+type Command = { requestId: string };
+export type SaveOutcome<T extends Command> =
+  | { outcome: "saved"; body: Record<string, unknown> }
+  | { outcome: "refused"; body: Refusal }
+  /** It may have been saved. The browser keeps it so it can be sent again unchanged. */
+  | { outcome: "unknown" }
+  /** An earlier save is still unknown, so nothing was sent. */
+  | { outcome: "held"; command: T };
+
+/**
+ * Whether a save may have reached the database although it was not confirmed. Being signed out or slowed
+ * down on a retry says nothing about the first try, so that stays unknown.
+ */
+export function mayHaveSaved(status: number, retry: boolean): boolean {
+  return status === 408 || status >= 500 || (retry && (status === 401 || status === 429));
+}
+
+/**
+ * Sends a save, keeping a copy in this browser under `key` until its outcome is known. `retry` is the save
+ * whose outcome is unknown; sending it again uses the same request identifier, so it is never saved twice.
+ */
+export async function sendRecoverableSave<T extends Command>(url: string, key: string, command: T, retry: T | null): Promise<SaveOutcome<T>> {
+  const again = retry?.requestId === command.requestId;
+  if (!again) {
+    let kept = retry;
+    // Another tab may have left one. Text that cannot be read cannot be sent again.
+    try { kept ??= JSON.parse(localStorage.getItem(key) ?? "null") as T | null; } catch { /* Replaced below. */ }
+    if (kept) return { outcome: "held", command: kept };
+    try { localStorage.setItem(key, JSON.stringify(command)); } catch {
+      return { outcome: "refused", body: { error: "This browser has no room to keep a copy of this save, so nothing was sent. Clear some site data, then try again." } };
+    }
+  }
+  let response: Response;
+  try {
+    response = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(command) });
+  } catch { return { outcome: "unknown" }; }
+  const body = await response.json().catch(() => null);
+  if (response.ok ? body === null : mayHaveSaved(response.status, again)) return { outcome: "unknown" };
+  localStorage.removeItem(key);
+  return response.ok ? { outcome: "saved", body } : { outcome: "refused", body: again ? { error: `The retry was refused: ${body?.error ?? "no reason was given."} Check below whether the first try was saved.` } : body ?? {} };
+}
+export const HELD_SAVE = "An earlier save may have gone through. Retry it at the top of the page first.";

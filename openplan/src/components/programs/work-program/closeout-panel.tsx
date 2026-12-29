@@ -1,6 +1,8 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { RetrySave, useFocusNotice } from "@/components/ui/retry-save";
+import { HELD_SAVE, sendRecoverableSave } from "@/lib/http/recoverable-save";
 import { downloadText } from "@/lib/export/download";
 import { carryoverAllocations, closeoutRefundBalance, closeoutClaimBalance, closeoutCommandSchema, initialCloseoutAssessment, type CloseoutAssessment, type CloseoutCommand, type CloseoutData } from "@/lib/programs/work-program/closeout";
 import type { PeriodReport } from "@/lib/programs/work-program/reporting";
@@ -9,7 +11,7 @@ import { TechnicalDetails, useSavedTime, workProgramWord } from "./display";
 
 const buttonClass = "h-auto min-h-10 max-w-full whitespace-normal hover:bg-background hover:text-foreground";
 export function CloseoutPanel({ programId, userId, reports }: { programId: string; userId: string; reports: PeriodReport[] }) {
-  const savedTime = useSavedTime();
+  const savedTime = useSavedTime(), notice = useFocusNotice();
   const [reportId, setReportId] = useState(""), [data, setData] = useState<CloseoutData | null>(null);
   const [assessment, setAssessment] = useState<CloseoutAssessment | null>(null), [note, setNote] = useState("");
   const [busy, setBusy] = useState(false), [message, setMessage] = useState(""), [pending, setPending] = useState<CloseoutCommand | null>(null);
@@ -28,24 +30,23 @@ export function CloseoutPanel({ programId, userId, reports }: { programId: strin
     try {
       const raw = localStorage.getItem(recoveryKey);
       if (raw) { const saved = closeoutCommandSchema.parse(JSON.parse(raw)); setPending(saved); setReportId(saved.reportId); }
-    } catch { setMessage("Local recovery could not be read. The saved recovery text remains on this device."); }
+    } catch { setMessage("A save kept in this browser could not be read. Check below whether it was saved before you enter it again."); }
   }, [recoveryKey]);
   useEffect(() => { let active = true; setBusy(true); void load(reportId).catch(error => { if (active) setMessage(error.message); }).finally(() => { if (active) setBusy(false); }); return () => { active = false; }; }, [load, reportId]);
   async function send(command: CloseoutCommand) {
     setBusy(true); setMessage("");
     try {
-      localStorage.setItem(recoveryKey, JSON.stringify(command)); setPending(command);
-      const response = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(command) });
-      const body = await response.json();
-      if (!response.ok) {
-        if (response.status < 500) { localStorage.removeItem(recoveryKey); setPending(null); }
-        throw new Error(body.error);
+      const result = await sendRecoverableSave(url, recoveryKey, command, pending);
+      setPending(result.outcome === "unknown" ? command : result.outcome === "held" ? result.command : null);
+      if (result.outcome !== "saved") {
+        setMessage(result.outcome === "refused" ? result.body.error ?? "This was not saved. Try again." : result.outcome === "held" ? HELD_SAVE : "");
+        notice.focus();
+        return;
       }
-      localStorage.removeItem(recoveryKey); setPending(null); setNote("");
-      setMessage(command.kind === "close_period" ? "Accounting period closed. Earlier approvals and open balances remain retained." : command.kind === "reopen_period" ? "Accounting period reopened. Make corrections and obtain a new reconciliation approval before closing again." : `Saved reconciliation version ${body.version}. Earlier versions remain retained.`);
-      try { await load(command.reportId); } catch { setMessage("Save succeeded. Reload reconciliation to read the retained version."); }
-    } catch (error) { setMessage(error instanceof Error ? error.message : "Save could not be confirmed. Retry the retained request."); }
-    finally { setBusy(false); }
+      setNote("");
+      setMessage(command.kind === "close_period" ? "Accounting period closed. Earlier approvals and open balances are kept." : command.kind === "reopen_period" ? "Accounting period reopened. Make corrections and get a new approval before closing it again." : `Saved reconciliation version ${result.body.version}. Earlier versions are kept.`);
+      try { await load(command.reportId); } catch { setMessage("Saved. Press Reload reconciliation to see it."); }
+    } finally { setBusy(false); }
   }
   const latest = data?.records.at(-1), approved = latest?.state === "approved" && latest.report_id === reportId;
   const closure = data?.closures?.filter(row => row.period_id === data.source.report.period_id).at(-1), closed = closure?.kind === "close_period";
@@ -58,8 +59,8 @@ export function CloseoutPanel({ programId, userId, reports }: { programId: strin
     <p className="text-sm">Reconcile receipts, commitments and refunds, then retain approval evidence for unfinished work carried into an adopted successor cycle. Approval retains the reconciliation. Period closure below protects its accounting sources. Neither action posts costs. Missing amounts remain unknown.</p>
     <fieldset disabled={busy || !!pending} className="min-w-0"><SelectField label="Reconciliation source report" value={reportId} onChange={setReportId}><option value="">Select an issued management report</option>{reports.map(report => <option key={report.id} value={report.id}>{report.snapshot.period.name} · version {report.version}</option>)}</SelectField></fieldset>
     <Button className={buttonClass} variant="outline" disabled={busy || !reportId} onClick={() => { setBusy(true); setMessage(""); void load(reportId).catch(error => setMessage(error.message)).finally(() => setBusy(false)); }}>Reload reconciliation</Button>
-    {message && <p role="status" className="break-words rounded-lg border p-3">{message}</p>}
-    {pending && <div role="alert" className="space-y-2"><p>A save may have reached the server. Retry its retained request before another action.</p><Button className={buttonClass} disabled={busy} onClick={() => send(pending)}>Retry reconciliation save</Button></div>}
+    <div ref={notice.ref} tabIndex={-1} className="space-y-3">{message && <p role="status" className="break-words rounded-lg border p-3">{message}</p>}
+    {pending && <RetrySave busy={busy} onRetry={() => void send(pending)}/>}</div>
     {data && assessment && <>
       <p>Baseline revision {data.source.report.snapshot.baseline.revision} · {data.source.report.snapshot.baseline.content_json.currency}. Report through {data.source.report.snapshot.period.ends_on}. {latest ? `Latest reconciliation: version ${latest.version}, ${workProgramWord(latest.state)}.` : "No reconciliation saved yet."}</p>
       {data.source.report.snapshot.period.ends_on !== data.source.report.snapshot.baseline.content_json.periodEnd && <p role="status">This is an interim reconciliation. The report does not reach the cycle end.</p>}

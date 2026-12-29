@@ -3,6 +3,8 @@ import { useCallback, useEffect, useState } from "react";
 import { CloseoutReview } from "./closeout-review";
 import { CloseoutPanel } from "./closeout-panel";
 import { Button } from "@/components/ui/button";
+import { RetrySave, useFocusNotice } from "@/components/ui/retry-save";
+import { HELD_SAVE, sendRecoverableSave } from "@/lib/http/recoverable-save";
 import { Field, SelectField } from "./fields";
 import { reimbursementEventWord, TechnicalDetails, useSavedTime, workProgramWord } from "./display";
 import { downloadAuthenticatedArtifact } from "@/lib/export/download";
@@ -12,7 +14,7 @@ type Data = { claims: ReimbursementClaim[]; reports: PeriodReport[]; events: Rei
 const buttonClass = "h-auto min-h-10 max-w-full whitespace-normal";
 const blank = (): ReimbursementClaim => ({ id: crypto.randomUUID(), version: 0, state: "draft", current_report_id: null, draft: { reportId: "", title: "", authorityEvidence: "", formEvidence: "", costs: [] } });
 export function ReimbursementPanel({ programId, userId, reports }: { programId: string; userId: string; reports: PeriodReport[] }) {
- const savedTime = useSavedTime();
+ const savedTime = useSavedTime(), notice = useFocusNotice();
  const [historyAvailable, setHistoryAvailable] = useState(false);
  const [data, setData] = useState<Data>({ claims: [], reports: [], events: [] });
  const [claim, setClaim] = useState<ReimbursementClaim>(blank), [note, setNote] = useState(""), [message, setMessage] = useState("");
@@ -20,20 +22,22 @@ export function ReimbursementPanel({ programId, userId, reports }: { programId: 
  const [files, setFiles] = useState<Record<string, { status: string; document?: { id: string; checksum: string | null }; error?: string }>>({});
  const url = `/api/programs/${programId}/work-program/reimbursement`, key = `owp-reimbursement-pending:${userId}:${programId}`;
  const load = useCallback(async () => { setHistoryAvailable(false); const response = await fetch(url, { cache: "no-store" }); const body = await response.json(); if (!response.ok) throw new Error(body.error); setData(body); setHistoryAvailable(true); return body as Data; }, [url]);
- useEffect(() => { void load().catch(e => setMessage(e.message)); try { const raw = localStorage.getItem(key); if (raw) setPending(JSON.parse(raw)); } catch { setMessage("Pending request could not be read; the local recovery text remains retained."); } }, [key, load]);
+ useEffect(() => { void load().catch(e => setMessage(e.message)); try { const raw = localStorage.getItem(key); if (raw) setPending(JSON.parse(raw)); } catch { setMessage("A save kept in this browser could not be read. Check below whether it was saved before you enter it again."); } }, [key, load]);
  async function save(command: ReimbursementCommand) {
   setBusy(true); setMessage("");
   try {
-   localStorage.setItem(key, JSON.stringify(command)); setPending(command);
-   const response = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(command) });
-   const body = await response.json();
-   if (!response.ok) { if (response.status < 500) { localStorage.removeItem(key); setPending(null); } throw new Error(body.error); }
-   localStorage.removeItem(key); setPending(null);
+   const result = await sendRecoverableSave(url, key, command, pending);
+   setPending(result.outcome === "unknown" ? command : result.outcome === "held" ? result.command : null);
+   if (result.outcome !== "saved") {
+    setMessage(result.outcome === "refused" ? result.body.error ?? "This was not saved. Try again." : result.outcome === "held" ? HELD_SAVE : "");
+    notice.focus();
+    return;
+   }
+   const body = result.body as { claimId: string; version: number; state: ReimbursementClaim["state"]; reportId: string | null };
    setClaim(c => ({ ...c, id: body.claimId, version: body.version, state: body.state, current_report_id: body.reportId }));
-   setMessage("Saved. Packet history and source reservations are retained."); setNote("");
-   try { const updated = await load(); const saved = updated.claims.find(c => c.id === body.claimId); if (saved) setClaim(saved); } catch { setMessage("Save succeeded. Reload packet history to see its retained version."); }
-  } catch (e) { setMessage(e instanceof Error ? e.message : "Save could not be confirmed. Retry the retained request."); }
-  finally { setBusy(false); }
+   setMessage("Saved."); setNote("");
+   try { const updated = await load(); const saved = updated.claims.find(c => c.id === body.claimId); if (saved) setClaim(saved); } catch { setMessage("Saved. Reload packet history to see it."); }
+  } finally { setBusy(false); }
  }
  const report = reports.find(r => r.id === claim.draft.reportId);
  const frozen = data.reports.find(r => r.id === claim.current_report_id);
@@ -54,8 +58,8 @@ export function ReimbursementPanel({ programId, userId, reports }: { programId: 
   <h3 className="text-xl font-semibold">Reimbursement packets</h3>
   <p className="text-sm">Connect an issued period report to reviewed eligibility and funding shares. Only owners and administrators can view private costs. Checking sources does not authorize a claim. Recording an external receipt does not send a packet or record a payment.</p>
   <div className="flex flex-wrap gap-2">{data.claims.map(c => <Button className={buttonClass} variant="outline" key={c.id} disabled={busy || !!pending} onClick={() => { setClaim(c); setNote(""); }}>{c.draft.title} · {workProgramWord(c.state)}</Button>)}<Button className={buttonClass} variant="outline" disabled={busy || !!pending} onClick={() => setClaim(blank())}>New reimbursement packet</Button><Button className={buttonClass} variant="outline" onClick={() => void load().catch(e => setMessage(e.message))}>Reload packet history</Button></div>
-  {message && <p role="status" className="rounded-lg border p-3">{message}</p>}
-  {pending && <div role="alert"><p>A save may have reached the server. Retry its retained request before another action.</p><Button className={buttonClass} disabled={busy} onClick={() => save(pending)}>Retry packet save</Button></div>}
+  <div ref={notice.ref} tabIndex={-1} className="space-y-3">{message && <p role="status" className="rounded-lg border p-3">{message}</p>}
+  {pending && <RetrySave busy={busy} onRetry={() => void save(pending)}/>}</div>
   <form className="space-y-4" onSubmit={e => { e.preventDefault(); void save({ kind: "save", requestId: crypto.randomUUID(), claimId: claim.id, expectedVersion: claim.version, draft: claim.draft }); }}>
    <fieldset disabled={!editable || busy || !!pending} className="space-y-4 min-w-0">
     <Field label="Packet title" value={claim.draft.title} onChange={title => draft({ title })}/>

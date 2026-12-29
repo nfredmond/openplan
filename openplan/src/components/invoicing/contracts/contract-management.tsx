@@ -19,6 +19,8 @@ import { CalculationJobs } from "./calculation-jobs";
 import { Field,RecordedAt,inputClass } from "./fields";
 import { MasterTermsPanel } from "./master-terms";
 import { useEntryRefusal } from "@/components/ui/entry-refusal";
+import { RetrySave,useFocusNotice } from "@/components/ui/retry-save";
+import { HELD_SAVE,sendRecoverableSave } from "@/lib/http/recoverable-save";
 const tabs=["Position","Baselines","Master terms","Actuals","Rates","Remaining work","Billing","Received invoices","Accounting","Access","Settlement","Acceptance","Closeout","Snapshots"] as const;
 /** `timeZone` is the workspace calendar's zone: every date a form fills in is today on it. Absent means UTC. */
 export function ContractManagement({initial,timeZone}:{initial:ContractState;timeZone?:string}) {
@@ -26,11 +28,28 @@ export function ContractManagement({initial,timeZone}:{initial:ContractState;tim
  const refusal=useEntryRefusal();
  const [downloads,setDownloads]=useState<Record<string,{id:string;status:string}>>({});
  const endpoint=`/api/invoicing/engagements/${state.engagement.id}/management`,key=`contract-pending:${state.engagement.id}`,admin=["owner","admin","pm","finance"].includes(state.role),finance=["owner","admin","finance"].includes(state.role),owner=["owner","admin"].includes(state.role);
- useEffect(()=>{const requested=new URLSearchParams(window.location.search).get("tab"),mapped:Record<string,typeof tabs[number]>={remaining:"Remaining work",settlement:"Settlement",baselines:"Baselines","master-terms":"Master terms",received:"Received invoices",accounting:"Accounting"};if(requested&&mapped[requested])setTab(mapped[requested]);try{const text=localStorage.getItem(key);if(text)setPending(JSON.parse(text));}catch{setMessage("Saved request could not be read. Its browser copy has been retained.");}},[key]);
+ useEffect(()=>{const requested=new URLSearchParams(window.location.search).get("tab"),mapped:Record<string,typeof tabs[number]>={remaining:"Remaining work",settlement:"Settlement",baselines:"Baselines","master-terms":"Master terms",received:"Received invoices",accounting:"Accounting"};if(requested&&mapped[requested])setTab(mapped[requested]);try{const text=localStorage.getItem(key);if(text)setPending(JSON.parse(text));}catch{setMessage("A save kept in this browser could not be read. Check below whether it was saved before you enter it again.");}},[key]);
  async function reload(){const response=await fetch(endpoint,{cache:"no-store"});const body=await response.json();if(!response.ok)throw new Error(body.error??"Contract could not be reloaded");setState(body);}
+ const notice=useFocusNotice();
+ function tellAtTop(text:string){setMessage(text);notice.focus();}
  async function send(command:ContractCommand,boxName=(field:string)=>field){
-  setBusy(true);setMessage("");refusal.clear();setPending(command);
-  try{localStorage.setItem(key,JSON.stringify(command));const response=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(command)});const body=await response.json();if(!response.ok){if(!refusal.refuse({...body,field:body.field&&boxName(body.field)}))setMessage(body.error);return false;}await reload();if(command.kind==="actual"){const version=state.actuals.find(v=>v.entry_id===command.entryId&&v.version===command.expectedVersion);localStorage.removeItem(`contract-actual:${state.engagement.id}:${version?.id??"new"}`);}localStorage.removeItem(key);setPending(null);setMessage(body.jobId?"Calculation request retained in the local queue. Its decision is pending worker completion.":command.kind==="bill"&&body.invoiceId?"Draft invoice prepared. Open Invoicing to review and send it.":"Saved. The retained contract is current.");return true;}catch(error){setMessage(error instanceof Error?error.message:"Save was not confirmed. Retry the retained request.");return false;}finally{setBusy(false);}
+  setBusy(true);setMessage("");refusal.clear();
+  try{
+   const result=await sendRecoverableSave(endpoint,key,command,pending);
+   if(result.outcome==="unknown"){setPending(command);notice.focus();return false;}
+   if(result.outcome==="held"){setPending(result.command);if(!refusal.refuse({error:HELD_SAVE}))tellAtTop(HELD_SAVE);return false;}
+   const retry=!!pending;setPending(null);
+   if(result.outcome==="refused"){
+    const {body}=result;
+    if(retry)await reload().catch(()=>{});
+    if(retry||!refusal.refuse({...body,field:body.field&&boxName(body.field)}))tellAtTop(body.error??"This was not saved. Try again.");
+    return false;
+   }
+   if(command.kind==="actual"){const version=state.actuals.find(v=>v.entry_id===command.entryId&&v.version===command.expectedVersion);localStorage.removeItem(`contract-actual:${state.engagement.id}:${version?.id??"new"}`);}
+   setMessage(result.body.jobId?"The calculation is waiting to start. You can leave this page.":command.kind==="bill"&&result.body.invoiceId?"Draft invoice prepared. Open Invoicing to review and send it.":"Saved.");
+   try{await reload();}catch{tellAtTop("Saved. Reload the page to see it.");}
+   return true;
+  }finally{setBusy(false);}
  }
  async function report(id:string,format:"pdf"|"xlsx",prepare:boolean){setBusy(true);try{const url=`/api/invoicing/engagements/${state.engagement.id}/management/reports?reportId=${id}&format=${format}`;const response=await fetch(url,{method:prepare?"POST":"GET"});const body=await response.json();if(!response.ok)throw new Error(body.error);if(prepare)setMessage("Report queued in Documents. Refresh its status when the worker finishes.");else if(body.document)setDownloads(d=>({...d,[`${id}:${format}`]:body.document}));else setMessage("Report has not been prepared yet.");}catch(e){setMessage(e instanceof Error?e.message:"Report unavailable");}finally{setBusy(false);}}
  let position:ReturnType<typeof reconcileContract>|undefined,error="";if(admin)try{position=reconcileContract(state);}catch(e){error=e instanceof Error?e.message:"Contract totals could not be reconciled";}
@@ -45,9 +64,11 @@ export function ContractManagement({initial,timeZone}:{initial:ContractState;tim
  return <div className="mx-auto max-w-6xl space-y-6 p-4 sm:p-8" {...refusal.pressed}>
  <nav className="flex flex-wrap gap-4 text-sm">{state.role!=="consultant"&&<Link className="underline" href={`/projects/${state.engagement.project_id}`}>Project</Link>}{admin&&<Link className="underline" href={`/projects/${state.engagement.project_id}/management`}>Weekly management</Link>}{state.role!=="consultant"&&<Link className="underline" href={`/invoicing?direction=receivables&workspaceId=${state.engagement.workspace_id}`}>Invoicing register</Link>}<Link className="underline" href={`/my-work?workspaceId=${state.engagement.workspace_id}`}>My work</Link></nav>
  <header><p className="text-sm text-muted-foreground">{state.engagement.engagement_kind.replaceAll("_"," ")}</p><h1 className="text-3xl font-semibold [overflow-wrap:anywhere]">{state.engagement.title}</h1><p className="mt-2 text-muted-foreground">Reconcile the approved agreement, work incurred, billing and remaining estimates.</p></header>
+ <div ref={notice.ref} tabIndex={-1} className="space-y-3">
  {message&&<p className="rounded border p-3" role="status">{message}</p>}
+ {pending&&<RetrySave busy={busy} onRetry={()=>void send(pending)} onDismiss={()=>{localStorage.removeItem(key);setPending(null);}}/>}
+ </div>
  {admin&&<CalculationJobs engagementId={state.engagement.id} onCompleted={async()=>{await reload();setMessage("Calculation completed. Review the retained result below.");}}/>}
- {pending&&<div className="flex flex-wrap items-center gap-3 rounded border p-3"><p className="text-sm">A retained save request is available for recovery.</p><Button disabled={busy} onClick={()=>void send(pending)}>Retry retained request</Button><Button variant="outline" disabled={busy} onClick={()=>{localStorage.removeItem(key);setPending(null);}}>Dismiss retry after review</Button></div>}
  <div className="sm:hidden"><Field label="Contract section"><select className={inputClass} value={tab} onChange={e=>setTab(e.target.value as typeof tab)}>{visibleTabs.map(t=><option key={t} value={t}>{t}</option>)}</select></Field></div>
  <nav aria-label="Contract management" className="hidden flex-wrap gap-2 sm:flex">{visibleTabs.map(t=><Button key={t} variant={tab===t?"default":"outline"} onClick={()=>setTab(t)}>{t}</Button>)}</nav>
  {tab==="Settlement"&&admin&&<SettlementManagement state={state} send={send} busy={busy} timeZone={timeZone}/>}

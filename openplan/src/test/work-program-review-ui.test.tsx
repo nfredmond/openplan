@@ -44,8 +44,8 @@ describe('exact version review form',()=>{
   fireEvent.change(screen.getByRole('combobox',{name:'Review action'}),{target:{value:'comment'}});
   fireEvent.change(screen.getByLabelText('Review note or requested changes'),{target:{value:'Exact retry'}});
   fireEvent.click(screen.getByRole('button',{name:'Save selected action'}));
-  await screen.findByText('Synthetic lost response');
-  fireEvent.click(screen.getByRole('button',{name:'Retry unconfirmed review request'}));
+  await screen.findByText('This may not have been saved. Retry it.');
+  fireEvent.click(screen.getByRole('button',{name:'Retry'}));
   await waitFor(()=>expect(postBodies).toHaveLength(2));expect(postBodies[1]).toBe(postBodies[0]);
  });
  it('sends only visible authority fields after switching to a comment',async()=>{

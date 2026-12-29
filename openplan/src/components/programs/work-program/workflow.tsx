@@ -3,10 +3,12 @@ import { z } from "zod";
 import { useEffect, useRef, useState } from "react";
 import { WorkProgramExports } from "./exports";
 import { Button } from "@/components/ui/button";
+import { RetrySave } from "@/components/ui/retry-save";
 import { useEntryRefusal } from "@/components/ui/entry-refusal";
 import { Field, SelectField } from "./fields";
 import { TechnicalDetails, useSavedTime, workProgramWord } from "./display";
 import { workProgramDifferenceLabel, workProgramDifferenceValue, workflowCommandSchema, workflowKinds, workflowLabels, type WorkflowCommand, type WorkflowData } from "@/lib/programs/work-program/workflow";
+import { mayHaveSaved } from "@/lib/http/recoverable-save";
 import type { WorkProgramPreparation } from "@/lib/programs/work-program/types";
 
 const reviewFormSchema = workflowCommandSchema.omit({requestId:true,expectedSequence:true,expectedRevision:true,revisionId:true,revisionHash:true}).extend({note:z.string().max(12000)});
@@ -31,7 +33,7 @@ export function WorkProgramWorkflow({ programId, userId, preparation, dirty, can
     try {
       setUnreadableDraft(sessionStorage.getItem(`${recoveryKey}:unreadable`));
       const saved = sessionStorage.getItem(recoveryKey);
-      if (saved) { const parsed = workflowCommandSchema.safeParse(JSON.parse(saved)); if (!parsed.success) { sessionStorage.setItem(`${recoveryKey}:unreadable`, saved); setUnreadableDraft(saved); throw new Error("Unreadable recovery"); } pending.current = parsed.data; setMessage("An unconfirmed review request is retained. Retry it before recording another action."); }
+      if (saved) { const parsed = workflowCommandSchema.safeParse(JSON.parse(saved)); if (!parsed.success) { sessionStorage.setItem(`${recoveryKey}:unreadable`, saved); setUnreadableDraft(saved); throw new Error("Unreadable recovery"); } pending.current = parsed.data;  }
       const form = sessionStorage.getItem(`${recoveryKey}:draft`);
       if (form) {
         let decoded: unknown;
@@ -57,24 +59,24 @@ export function WorkProgramWorkflow({ programId, userId, preparation, dirty, can
   }, [programId, preparation.latest?.id, revision?.id, generation]);
   async function record(retry = false) {
     if (!data || !revision || !preparation.latest) return;
-    if (pending.current && !retry) { setMessage("Retry the retained request first. Its result may already be saved."); return; }
+    if (pending.current && !retry) { setMessage("An earlier save may have gone through. Retry it first."); return; }
     const command: WorkflowCommand = retry && pending.current ? pending.current : { requestId: crypto.randomUUID(), expectedSequence: data.state.sequence, expectedRevision: preparation.latest.revision, revisionId: revision.id, revisionHash: revision.content_sha256, kind, note, authority: authorityAction ? authority : "", scope: authorityAction ? scope : "", evidenceDate: authorityAction ? evidenceDate || null : null, dueOn: kind === "submit" ? dueOn || null : null, reviewerIds: kind === "submit" ? reviewers : [], documentIds: evidence, visibility, targetEventId: ["resolve_comment", "withdraw_authority"].includes(kind) ? target || null : null };
     pending.current = command;
     setMessage(""); refusal.clear();
-    try { sessionStorage.setItem(recoveryKey, JSON.stringify(command)); } catch { setMessage("This browser cannot retain the pending request. Keep this page open until its result is confirmed."); }
+    try { sessionStorage.setItem(recoveryKey, JSON.stringify(command)); } catch { setMessage("This browser has no room to keep a copy of this save. Keep this page open until it is saved."); }
     setBusy(true);
     try {
       const response = await fetch(`/api/programs/${programId}/work-program/workflow`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(command) });
       const result = await response.json();
       if (!response.ok) {
-        if (response.status < 500) { pending.current = null; sessionStorage.removeItem(recoveryKey); }
+        if (!mayHaveSaved(response.status, retry)) { pending.current = null; sessionStorage.removeItem(recoveryKey); }
         if (refusal.refuse(result)) return;
         throw new Error(result.error ?? "Review request could not be confirmed");
       }
       pending.current = null; sessionStorage.removeItem(recoveryKey); setNote(""); setGeneration(value => value + 1);
       setMessage(`${workflowLabels[command.kind]} saved for the selected revision.`);
       if (command.kind === "start_amendment") { await onAmendment(); setSelected(""); }
-    } catch (error) { setMessage(error instanceof Error ? error.message : "Request unconfirmed. Retry the retained request."); }
+    } catch (error) { setMessage(pending.current ? "This may not have been saved. Retry it." : error instanceof Error ? error.message : "This was not saved. Try again."); }
     finally { setBusy(false); }
   }
   const disclosureIdentity = `${revision?.id}:${revision?.content_sha256}:${data?.state.sequence}`;
@@ -107,7 +109,7 @@ export function WorkProgramWorkflow({ programId, userId, preparation, dirty, can
       <Button type="button" className="h-auto whitespace-normal" onClick={() => void record()} disabled={!note.trim()}>Save selected action</Button>
     </fieldset>
     {dirty && <p role="status">Save or discard local edits before saving a review action against a saved version.</p>}
-    {pending.current && <Button type="button" disabled={busy} onClick={() => void record(true)}>Retry unconfirmed review request</Button>}
+    {pending.current && !busy && <RetrySave busy={busy} onRetry={() => void record(true)}/>}
     <Button type="button" variant="outline" disabled={busy} onClick={() => setGeneration(value => value + 1)}>Reload review history</Button>
     {unreadableDraft && <details><summary>Unrestored review draft</summary><p>Keep this original text while checking the saved revision and access. It has not been used as a decision.</p><textarea className="w-full min-w-0" rows={6} readOnly aria-label="Retained unreadable review draft" value={unreadableDraft} /></details>}
     {message && <p role="status" className="break-words">{message}</p>}
