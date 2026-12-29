@@ -1,10 +1,12 @@
 import type { Refusal } from "@/components/ui/entry-refusal";
+import { SIGNED_IN_AS_ANOTHER, expectedUserHeader } from "@/lib/http/expected-user";
 
 /** A save the database answers the same way however often it is sent, because it keeps the request's identifier. */
 type Command = { requestId: string };
 export type SaveOutcome<T extends Command> =
   | { outcome: "saved"; body: Record<string, unknown> }
-  | { outcome: "refused"; body: Refusal }
+  /** `kept` when only its owner may send it, so the copy stays. */
+  | { outcome: "refused"; body: Refusal; kept?: true }
   /** It may have been saved. The browser keeps it so it can be sent again unchanged. */
   | { outcome: "unknown" }
   /** An earlier save is still unknown, so nothing was sent. */
@@ -37,8 +39,9 @@ export function dropKeptSave<T extends Command>(key: string, command: T): T | nu
 /**
  * Sends a save, keeping a copy in this browser under `key` until its outcome is known. `retry` is the save
  * whose outcome is unknown; sending it again uses the same request identifier, so it is never saved twice.
+ * `owner` is the person whose id is in `key`. The server refuses the save when someone else is signed in.
  */
-export async function sendRecoverableSave<T extends Command>(url: string, key: string, command: T, retry: T | null): Promise<SaveOutcome<T>> {
+export async function sendRecoverableSave<T extends Command>(url: string, key: string, command: T, retry: T | null, owner?: string): Promise<SaveOutcome<T>> {
   const again = retry?.requestId === command.requestId;
   // Another tab may have settled this tab's save and be waiting on a newer one, so what is kept now comes first.
   const kept = keptSave<T>(key) ?? retry;
@@ -48,10 +51,11 @@ export async function sendRecoverableSave<T extends Command>(url: string, key: s
   }
   let response: Response;
   try {
-    response = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(command) });
+    response = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", ...expectedUserHeader(owner) }, body: JSON.stringify(command) });
   } catch { return { outcome: "unknown" }; }
   const body = await response.json().catch(() => null);
   if (response.ok ? body === null : mayHaveSaved(response.status, again)) return { outcome: "unknown" };
+  if (body?.code === SIGNED_IN_AS_ANOTHER.code) return { outcome: "refused", body, kept: true };
   dropKeptSave(key, command);
   return response.ok ? { outcome: "saved", body } : { outcome: "refused", body: again ? { error: `The retry was refused: ${body?.error ?? "no reason was given."} Check below whether the first try was saved.` } : body ?? {} };
 }

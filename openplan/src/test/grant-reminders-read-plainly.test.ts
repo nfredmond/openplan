@@ -104,8 +104,8 @@ describe("a grant entered after its deadline had passed", () => {
     expect((await inbox(rows, { errors: { funding_opportunities: { message: "connection reset" } } })).titles).toHaveLength(5);
   });
 
-  it("says more may be waiting when everything it could read was left out", async () => {
+  it("does not claim more are waiting after exhausting obsolete notices", async () => {
     const many = Array.from({ length: 5 }, (_, index) => row(`late-${index}`, notice("not recorded", past, "Actor unknown.")));
-    expect(await inbox(many, { limit: 1 })).toMatchObject({ titles: [], truncated: true });
+    expect(await inbox(many, { limit: 1 })).toMatchObject({ titles: [], truncated: false });
   });
 });

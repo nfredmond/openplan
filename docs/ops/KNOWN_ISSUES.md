@@ -1,6 +1,6 @@
 # OpenPlan known issues
 
-What is open or accepted, one row each: 97 open and 181 accepted. **Open** means a change to OpenPlan
+What is open or accepted, one row each: 100 open and 181 accepted. **Open** means a change to OpenPlan
 would fix it. **Accepted** means it stays, for the reason in the last column.
 Closed rows, each row's dated history and its full earlier wording are in
 [KNOWN_ISSUES_CLOSED.md](KNOWN_ISSUES_CLOSED.md). Work is scheduled only in
@@ -178,6 +178,8 @@ Rows are grouped by the module a user meets them in.
 | KI-2026-12-29-025 | Medium | Open | The files of a contract snapshot or closeout print an overpaid invoice as a negative open balance. The contract page shows money overpaid apart from money to collect. | Use the page's wording for new closeouts and leave saved ones as they are. |
 | KI-2026-12-29-026 | Low | Open | A contract snapshot takes its cutoff from the clock of the browser that makes it. | Use the server's time. |
 | KI-2026-12-29-027 | Low | Open | The not-to-exceed warning compares one new invoice and the sent ones with the limit. Several drafts that each fit but pass the limit together give no warning until some are sent. | Say when drafts and sent invoices together pass the limit. |
+| KI-2026-12-29-035 | Low | Open | Two tabs open on the same contract share one place for an unfinished entry, so only the entry typed in last is kept after a reload. | Keep one unfinished entry for each tab. |
+| KI-2026-12-29-036 | Medium | Open | A project's budget adds client invoices without checking their currency and shows the sum in dollars. Projects billed only in U.S. dollars are not affected. | Read each invoice's currency and leave out what cannot be added. |
 
 ## Travel modeling, scenarios and model validation
 
@@ -266,6 +268,7 @@ Rows are grouped by the module a user meets them in.
 | KL-2026-09-13-001 | Limit | Accepted | A cached public translation made before September 13, 2026 cannot be shown to be complete. Translation quality and usefulness to agencies are not established. | Stays: old cache entries cannot be proved after the fact, and quality needs readers of each language. |
 | KL-2026-09-14-001 | Limit | Accepted | Location data is removed from resident photos, and staff have no switch to keep it. | Stays: a switch adds little. |
 | KL-2026-12-29-004 | Limit | Accepted | Editing a published survey question, even its order, starts a new version. A resident part way through is told the survey changed, keeps their answers and must review them. After an option is renamed, earlier answers are reported apart. | Stays: old answers are never counted under new wording. |
+| KI-2026-12-29-037 | Low | Open | The survey builder checks the size of each question's answer, not the whole survey. Several very long required questions, such as two required rankings of 300 options each, can together be too long to send. | Check the whole survey's size before it is published. |
 
 ## Data hub and Documents
 
@@ -326,7 +329,7 @@ Rows are grouped by the module a user meets them in.
 | KL-2026-09-04-044 | Limit | Open | An agency cannot download all of its own records in one file to leave, move or answer a records request. | A workspace export job. Probably needs a migration. |
 | KI-2026-10-12-013 | High | Accepted | Sign-up has no bot check, so a flood of sign-ups could use up the hosted mail allowance. Update emails are capped. | Stays until the operator adds a CAPTCHA key and turns the hosted setting on. |
 | KI-2026-12-29-019 | Low | Open | Changing a member's role, and deleting a draft request, check the person's access just before the write, not in the same step. | Do both in one database command. Needs a migration. |
-| KI-2026-12-29-024 | Low | Open | If a second person signs in from another tab of the same browser, a page that was already open saves as that person until it is reloaded. | Compare the signed-in person before each save. |
+| KI-2026-12-29-024 | Low | Open | If a second person signs in from another tab of the same browser, a page that was already open saves as that person until it is reloaded. Contract saves are checked and refused. | Compare the signed-in person before each other save. |
 
 ## Whole product
 

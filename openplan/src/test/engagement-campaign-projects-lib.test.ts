@@ -62,8 +62,19 @@ describe("campaignCoverageOrFilter", () => {
   });
 });
 
+function coveragePage(result: { data: { campaign_id: string }[] | null; error: { message: string } | null }) {
+  return {
+    order(column: string, options: { ascending: boolean }) {
+      expect([column, options.ascending]).toEqual(["campaign_id", true]);
+      return { range: async (from: number, to: number) => ({
+        ...result, data: result.data?.slice(from, to + 1) ?? null, count: result.data?.length,
+      }) };
+    },
+  };
+}
+
 describe("loadCampaignIdsCoveringProject", () => {
-  function fakeSupabase(result: { data: unknown[] | null; error: { message?: string } | null }) {
+  function fakeSupabase(result: Parameters<typeof coveragePage>[0]) {
     const calls: Array<{ table: string; columns: string; column: string; value: string }> = [];
     return {
       calls,
@@ -72,7 +83,7 @@ describe("loadCampaignIdsCoveringProject", () => {
           select: (columns: string) => ({
             eq: (column: string, value: string) => {
               calls.push({ table, columns, column, value });
-              return Promise.resolve(result);
+              return coveragePage(result);
             },
           }),
         }),
@@ -135,7 +146,7 @@ describe("loadCampaignIdsCoveringProject", () => {
 
 describe("loadEngagementCampaignsCoveringProject", () => {
   function fakeLaneClient(options: {
-    coverage: { data: unknown[] | null; error: { message?: string } | null };
+    coverage: Parameters<typeof coveragePage>[0];
     campaigns?: { data: unknown[] | null; error: { message?: string } | null };
   }) {
     const calls: Array<Record<string, unknown>> = [];
@@ -146,7 +157,7 @@ describe("loadEngagementCampaignsCoveringProject", () => {
           select: (columns: string) => ({
             eq: (column: string, value: string) => {
               calls.push({ kind: "coverage", table, columns, column, value });
-              return Promise.resolve(options.coverage);
+              return coveragePage(options.coverage);
             },
             or: (filter: string) => ({
               order: (orderColumn: string, orderOptions: { ascending: boolean }) => ({

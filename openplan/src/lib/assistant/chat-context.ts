@@ -14,6 +14,7 @@ import { KB_OCR_PROVENANCE_NOTICE } from "@/lib/knowledge-base/ocr-availability"
 import { describeFundingDeadlines, fundingClosing } from "@/lib/operations/funding-decision-status";
 import { formatCurrencyTotals } from "@/lib/grants/award-currency";
 import { awardsLeftOutText } from "@/lib/grants/award-handoff";
+import { formatInvoiceTotals } from "@/lib/invoicing/invoice-currency";
 import { formatMoney } from "@/lib/money/format";
 import { GAP_LEAVES_OUT, fundingGapText } from "@/lib/projects/funding";
 import { validTimeZone } from "@/lib/work/deadlines";
@@ -194,16 +195,17 @@ function moduleLaneLines(context: WorkspaceAssistantContext, day: DayFormatter):
         lines.push(laneUnreadableLine("Grant reimbursement invoices"));
       } else {
         const r = lane.reimbursements;
-        const outstanding = fmtCurrency(r.outstandingNetAmount);
+        const outstanding = r.submitted + r.approvedForPayment === 0 ? null
+          : `${formatCurrencyTotals(r.outstandingNet.totals)} net outstanding${r.outstandingNet.leftOut.length ? ` (${r.outstandingNet.leftOut.map((item) => awardsLeftOutText(item, "request").replace(/\.$/, "")).join("; ")})` : ""}`;
         lines.push(
-          `Funder reimbursements: ${r.invoiceCount} invoices across ${r.awardsWithInvoices} funding awards (${r.invoiceCount - r.linkedToAwardCount} not linked to an award) · ${r.draft} draft, ${r.internalReview} in internal review, ${r.submitted} submitted, ${r.approvedForPayment} approved for payment, ${r.paid} paid, ${r.rejected} rejected${outstanding ? ` · ${outstanding} net outstanding` : ""}`
+          `Funder reimbursements: ${r.invoiceCount} invoices across ${r.awardsWithInvoices} funding awards (${r.invoiceCount - r.linkedToAwardCount} not linked to an award) · ${r.draft} draft, ${r.internalReview} in internal review, ${r.submitted} submitted, ${r.approvedForPayment} approved for payment, ${r.paid} paid, ${r.rejected} rejected${outstanding ? ` · ${outstanding}` : ""}`
         );
       }
       if (lane.receivables === null) {
         lines.push(laneUnreadableLine("Client invoices"));
       } else {
         const c = lane.receivables;
-        const outstanding = fmtCurrency(c.outstandingAmount);
+        const outstanding = c.outstanding?.length ? formatInvoiceTotals(c.outstanding) : null;
         lines.push(
           `Client receivables: ${c.invoiceCount} invoices (${c.draft} draft, ${c.sent} sent, ${c.paid} paid, ${c.voided} void)${outstanding ? ` · ${outstanding} sent and unpaid` : ""}`
         );

@@ -148,7 +148,7 @@ describe("reminders already waiting in My Work", () => {
       { id: "open", obligated_on: null, obligation_due_at: "2026-07-30T17:00:00Z", expenditure_deadline_at: null },
       { id: "obligated", obligated_on: "2026-07-28", obligation_due_at: "2026-07-30T17:00:00Z", expenditure_deadline_at: "2026-07-30T00:00:00Z" },
     ],
-    project_milestones: [
+    active_project_milestones: [
       { id: "m-open", milestone_type: "obligation", status: "scheduled", funding_awards: { obligated_on: null } },
       { id: "m-obligated", milestone_type: "obligation", status: "scheduled", funding_awards: { obligated_on: "2026-07-28" } },
       { id: "m-other", milestone_type: "construction", status: "scheduled", funding_awards: { obligated_on: "2026-07-28" } },
@@ -171,7 +171,7 @@ describe("reminders already waiting in My Work", () => {
     const packets = ["draft", "submitted", "revise_and_resubmit", "accepted"];
     expect((await shown({ tables: {
       work_notifications: packets.map((status) => reminder(status, "submittal_due", "project_submittals")),
-      project_submittals: packets.map((status) => ({ id: status, status })),
+      active_project_submittals: packets.map((status) => ({ id: status, status })),
     } })).keys).toEqual(["submittal_due:draft"]);
   });
 
@@ -186,7 +186,7 @@ describe("reminders already waiting in My Work", () => {
   });
 
   it("keeps every reminder when the awards cannot be checked", async () => {
-    const errors = { funding_awards: { message: "connection reset" }, project_milestones: { message: "connection reset" } };
+    const errors = { funding_awards: { message: "connection reset" }, active_project_milestones: { message: "connection reset" } };
     expect((await shown({ tables, errors })).keys).toHaveLength(6);
   });
 
@@ -313,7 +313,7 @@ describe("an award the funder rescinded", () => {
       id: `n-${id}`, recipient_user_id: ME, is_read: false, kind: "milestone_due", title: id, body: "", due_on: "2026-07-30",
       subject_table: "project_milestones", subject_id: id, workspace_id: WS_A, created_at: "2026-08-01T13:00:00Z",
     }));
-    const inbox = await loadWorkNotifications(new FakeWorkDb({ tables: { work_notifications: waiting, project_milestones: rows } }), ME, {});
+    const inbox = await loadWorkNotifications(new FakeWorkDb({ tables: { work_notifications: waiting, active_project_milestones: rows } }), ME, {});
     expect(inbox.ok && inbox.rows.map((row) => row.title).sort()).toEqual(["m-issued", "m-unread"]);
   });
 });

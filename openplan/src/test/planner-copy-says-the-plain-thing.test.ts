@@ -247,7 +247,7 @@ const BASELINE: Readonly<Record<string, number>> = {
   record: 168,
   registry: 4,
   resolve: 2,
-  scaffold: 2,
+  scaffold: 0,
   schema: 1,
   signal: 2,
   spine: 2,

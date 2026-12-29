@@ -21,7 +21,7 @@ import {
  */
 
 const position = {
-  id: "invoice-1", direction: "outgoing", currency: "USD", open: "4032.45", currentlyDue: "1000.00",
+  id: "invoice-1", direction: "outgoing", currency: "USD", open: "4032.45", currentlyDue: "1000.00", payments: "0.00", refunds: "0.00",
   retention: "403.25", disputed: "0.00", warnings: [],
 };
 const allowed = (role: string) => ({ state: { role } });
@@ -72,7 +72,7 @@ describe("the balance under an invoice", () => {
   });
 
   it("says an overpaid invoice is overpaid, with nothing due", async () => {
-    mocks.settlementPosition.mockReturnValue([{ ...position, open: "-9548.11", currentlyDue: null }]);
+    mocks.settlementPosition.mockReturnValue([{ ...position, open: "-9548.11", currentlyDue: null, payments: "13580.56" }]);
     expect(await render()).toContain("Documented open balance $0.00; overpaid by $9,548.11; currently due $0.00;");
   });
 

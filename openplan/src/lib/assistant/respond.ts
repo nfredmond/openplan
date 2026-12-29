@@ -44,6 +44,7 @@ import type { WorkspaceCommandQueueItem, WorkspaceOperationsSummary } from "@/li
 import { PACKET_FRESHNESS_LABELS } from "@/lib/reports/packet-labels";
 import { formatCurrencyTotals } from "@/lib/grants/award-currency";
 import { awardsLeftOutText } from "@/lib/grants/award-handoff";
+import { formatInvoiceTotals } from "@/lib/invoicing/invoice-currency";
 import { formatMoney } from "@/lib/money/format";
 import { GAP_LEAVES_OUT, fundingGapText, noAmountNote } from "@/lib/projects/funding";
 import { scoreValueForPresentation } from "@/lib/analysis/score-presentation";
@@ -2117,15 +2118,18 @@ function buildInvoicingLaneResponse(context: WorkspaceAssistantContext, workflow
     ? laneUnknown(context, "the grant reimbursements", ASSISTANT_READ_SUBJECTS.reimbursementInvoices)
     : waiting === 0
       ? "No grant reimbursement is waiting for payment."
-      : reimbursements.outstandingNetAmount !== null
-        ? `${formatCurrency(reimbursements.outstandingNetAmount)} in grant reimbursements is waiting for payment, on ${counted(waiting, "invoice")}.`
-        : `${counted(waiting, "grant reimbursement invoice")} ${waiting === 1 ? "is" : "are"} waiting for payment. The total is unknown because an amount could not be read.`;
+      : [
+          reimbursements.outstandingNet.totals.length > 0
+            ? `${formatCurrencyTotals(reimbursements.outstandingNet.totals)} in grant reimbursements is waiting for payment, on ${counted(waiting - reimbursements.outstandingNet.leftOut.reduce((sum, item) => sum + item.count, 0), "invoice")}.`
+            : `${counted(waiting, "grant reimbursement invoice")} ${waiting === 1 ? "is" : "are"} waiting for payment. The total is unknown.`,
+          ...reimbursements.outstandingNet.leftOut.map((item) => awardsLeftOutText(item, "request")),
+        ].join(" ");
   const receivableSummary = !receivables
     ? laneUnknown(context, "the client invoices", ASSISTANT_READ_SUBJECTS.clientInvoices)
     : receivables.sent === 0
       ? "No client invoice is waiting for payment."
-      : receivables.outstandingAmount !== null
-        ? `${formatCurrency(receivables.outstandingAmount)} in client invoices is sent and unpaid, on ${counted(receivables.sent, "invoice")}.`
+      : receivables.outstanding !== null
+        ? `${formatInvoiceTotals(receivables.outstanding)} in client invoices is sent and unpaid, on ${counted(receivables.sent, "invoice")}.`
         : `${counted(receivables.sent, "client invoice")} ${receivables.sent === 1 ? "is" : "are"} sent and unpaid. The total is unknown because an amount could not be read.`;
   const reimbursementCounts = reimbursements && reimbursements.invoiceCount > 0
     ? [countLine(reimbursements.invoiceCount, "reimbursement invoice", "reimbursement invoices", [

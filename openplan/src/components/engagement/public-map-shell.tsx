@@ -350,6 +350,8 @@ export function PublicMapShell({
   const [restoredGeometry, setRestoredGeometry] = useState<EngagementGeometry | null>(null);
   const [geometry, setGeometry] = useState<EngagementGeometry | null>(null);
   const [drawMode, setDrawMode] = useState<EngagementDrawMode>("point");
+  // The mark on the map is part of the comment, so the map holds still while it is sent.
+  const [sending, setSending] = useState(false);
   // A counter, not a boolean: clearing twice in a row has to reach the stage
   // both times, and a boolean that is already false cannot say "again".
   const [clearToken, setClearToken] = useState(0);
@@ -505,6 +507,7 @@ export function PublicMapShell({
           drawMode={drawMode}
           onDrawModeChange={setDrawMode}
           mapAvailable={canShowMap}
+          onSendingChange={setSending}
           previewMode={previewMode}
         />
 
@@ -582,7 +585,7 @@ export function PublicMapShell({
     >
       {campaignHeader}
       {/* `relative`, and the map inside it is `h-full w-full` — see the stage. */}
-      <div className="relative min-h-0 lg:col-start-1 lg:row-span-2 lg:row-start-1">
+      <div className="relative min-h-0 lg:col-start-1 lg:row-span-2 lg:row-start-1" inert={sending}>
         <PublicMapStage
           key={`stage-${clearToken}`}
           items={visibleItems}

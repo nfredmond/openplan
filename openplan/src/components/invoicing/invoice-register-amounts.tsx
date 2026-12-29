@@ -1,4 +1,5 @@
 import { storageMoney, type ComparableAward, type ManagedInvoice } from "@/lib/grants/award-handoff";
+import { requestCurrency } from "@/lib/grants/award-currency";
 import { formatMoney } from "@/lib/money/format";
 
 /** The individual record keeps its original currency and terms after amendment. */
@@ -11,7 +12,7 @@ export function InvoiceRegisterAmounts({ invoice, award }: { invoice: ManagedInv
     </>;
   }
   const currency = invoice.currency_code;
-  const bound = Boolean(invoice.award_handoff_revision_id && currency && /^[A-Z]{3}$/.test(currency));
+  const bound = requestCurrency(invoice, award) !== null;
   const amount = (value: number | string | null | undefined) => {
     if (!bound || value == null) return "not known";
     try { return formatMoney(storageMoney(value, "invoice"), { precision: "cents", currency, currencyDisplay: "code" }); }

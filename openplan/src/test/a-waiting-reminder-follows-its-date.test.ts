@@ -70,14 +70,51 @@ describe("an application reminder already waiting", () => {
       expect(await shown({}, { calendar: "UTC" }, stored)).toEqual([["2027-01-05", says("Jan 5, 2027, 1:00 AM UTC")]]);
     });
 
+  it("looks up stored applications without scanning every notice per candidate", async () => {
+    const now = new Date("2027-01-01T18:00:00Z");
+    const grants = Array.from({ length: 32 }, (_, i) => ({
+      ...call, id: `g-${i}`, workspace_id: WS, project_id: null, title: "Call", created_by: ME,
+    }));
+    const db = new FakeWorkDb({ reminderStage: "active", tables: {
+      workspaces: [{ id: WS, time_zone: ZONE }], funding_opportunities: grants,
+      work_notifications: grants.map(({ id }) => ({ ...byTimestamp, id, subject_id: id })),
+    } });
+    // Count accesses after projection, independent of the fake's filtering and sorting.
+    let visits = 0;
+    const from = db.from.bind(db);
+    db.from = table => {
+      const source = from(table);
+      if (table !== "work_notifications") return source;
+      const select = source.select;
+      source.select = columns => {
+        const query = select(columns);
+        const then = query.then;
+        query.then = resolve => then(result => {
+          for (const row of (result as { data: Row[] }).data) {
+            const id = row.subject_id;
+            Object.defineProperty(row, "subject_id", { get() { visits++; return id; } });
+          }
+          return resolve(result);
+        });
+        return query;
+      };
+      return source;
+    };
+    const result = await sweepWorkDeadlines(db as unknown as WorkSweepClient, {
+      now, loadRoster: async () => ({ ok: true, members: [{ userId: ME, email: null, role: "member" }] }),
+    });
+    expect(result.notificationsAlreadyPresent).toBe(grants.length);
+    expect(visits).toBeLessThanOrEqual(3 * grants.length);
+  });
+
   it("is still sent to the person who recorded the call when only somebody else was told", async () => {
     expect((await swept([{ ...told, recipient_user_id: "someone-else" }])).sent).toHaveLength(1);
   });
 
-  it("is shown once when it was already stored under two days", async () => {
+  it("is shown once when stored under two days on separate pages", async () => {
     vi.setSystemTime(new Date("2027-01-01T18:00:00Z"));
-    const read = await loadWorkNotifications(new FakeWorkDb({ tables: { work_notifications: [byLocalDay, told], funding_opportunities: [{ id: "record", ...call }], workspaces: [{ id: WS, time_zone: ZONE }] } }), ME);
-    expect(read.ok && read.rows.map((row) => row.dueOn)).toEqual(["2027-01-04"]);
+    const read = await loadWorkNotifications(new FakeWorkDb({ maxRows: 1, tables: { work_notifications: [byLocalDay, told, { ...told, id: "a", kind: "invoice_due", subject_table: "billing_invoice_records" }], funding_opportunities: [{ id: "record", ...call }], workspaces: [{ id: WS, time_zone: ZONE }] } }), ME);
+    expect(read.ok && read.rows.map((row) => row.dueOn)).toEqual(["2027-01-04", "2027-01-05"]);
   });
 
   it.each<[string, Row, Row]>([
@@ -177,16 +214,38 @@ describe("a project reminder already waiting", () => {
     ["deliverable_due", "project_deliverables", "due_date", "in_progress"],
   ])("%s goes when its date moves or is cleared, and stays otherwise", async (kind, table, column, status) => {
     const told = reminder(kind, table, "2027-01-04");
-    const shown = (date: string | null, options = {}) => waiting(told, table, { status, [column]: date }, options);
+    const source = ["milestone_due", "submittal_due"].includes(kind) ? `active_${table}` : table;
+    const shown = (date: string | null, options = {}) => waiting(told, source, { status, [column]: date }, options);
     expect(await shown("2027-01-04")).toHaveLength(1);
     expect(await shown("2027-01-08")).toEqual([]);
     expect(await shown(null)).toEqual([]);
-    expect(await shown("2027-01-08", { errors: { [table]: down } })).toHaveLength(1);
+    expect(await shown("2027-01-08", { errors: { [source]: down } })).toHaveLength(1);
     expect(await shown("2027-01-04", { calendar: null })).toHaveLength(1);
   });
 
   it.each([["deliverable_due", "project_deliverables", "due_date"], ["milestone_due", "project_milestones", "target_date"]])("%s goes once the work is complete", async (kind, table, column) => {
-    expect(await waiting(reminder(kind, table, "2027-01-04"), table, { status: "complete", [column]: "2027-01-04" })).toEqual([]);
+    expect(await waiting(reminder(kind, table, "2027-01-04"), kind === "milestone_due" ? "active_project_milestones" : table, { status: "complete", [column]: "2027-01-04" })).toEqual([]);
+  });
+
+  it.each([["milestone_due", "project_milestones"], ["submittal_due", "project_submittals"]])(
+    "hides a retired %s only after a successful active read", async (kind, table) => {
+      const told = reminder(kind, table, "2027-01-04");
+      const history = { status: "draft", due_date: told.due_on, target_date: told.due_on };
+      expect(await waiting(told, table, history)).toEqual([]);
+      expect(await waiting(told, table, history, { errors: { [`active_${table}`]: down } })).toHaveLength(1);
+    });
+
+  it("refreshes the award notice without changing a report still owed", async () => {
+    const note = " The funder rescinded its award.";
+    const told = reminder("submittal_due", "project_submittals", "2027-01-04");
+    const source = "active_project_submittals";
+    const report = (state: string) => ({ status: "draft", due_date: told.due_on,
+      funding_awards: { current_handoff_revision_id: "terms", current_terms: { state } } });
+    const marked = { ...told, body: told.body + note };
+    expect(await waiting(told, source, report("rescinded"))).toEqual([[told.due_on, marked.body]]);
+    expect(await waiting(marked, source, report("rescinded"))).toEqual([[told.due_on, marked.body]]);
+    expect(await waiting(marked, source, report("issued"))).toEqual([[told.due_on, told.body]]);
+    expect(await waiting(marked, source, null, { errors: { [source]: down } })).toEqual([[told.due_on, marked.body]]);
   });
 
   it("keeps a draft invoice until its day has ended everywhere it could be", async () => {

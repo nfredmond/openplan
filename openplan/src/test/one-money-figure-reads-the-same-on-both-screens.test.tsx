@@ -101,7 +101,7 @@ describe("one invoice figure, two surfaces", () => {
     ]);
     createClientMock.mockResolvedValue(db);
     const { container } = render(await InvoicingCashStrip({ workspaceId: "w1" }));
-    expect(db.select).toHaveBeenCalledWith("id, status, amount, retention_percent, retention_amount, net_amount, due_date, award_handoff_revision_id, currency_code", { count: "exact" });
+    expect(db.select).toHaveBeenCalledWith("id, funding_award_id, status, amount, retention_percent, retention_amount, net_amount, due_date, award_handoff_revision_id, handoff_applicable_revision_id, currency_code, funding_awards(id, latest_handoff_revision_id, current_handoff_revision_id)", { count: "exact" });
     expect(db.eq).toHaveBeenCalledWith("workspace_id", "w1");
     expect(container.textContent).toContain("Outstanding reimbursements");
     expect(container.textContent).toContain("$360.00");
@@ -126,6 +126,12 @@ describe("one invoice figure, two surfaces", () => {
     const broken = render(await InvoicingCashStrip({ workspaceId: "w1" })).container.textContent;
     expect(broken).toContain("$12,000.342 requests in review");
     expect(broken).toContain("1 request left out: amount missing or not valid.");
+    // Recorded before its award's terms were applied: nothing says which currency it is in.
+    const early = { ...bound, award_handoff_revision_id: null, currency_code: null, funding_award_id: "a1", funding_awards: { id: "a1", latest_handoff_revision_id: "r1", current_handoff_revision_id: "r1" } };
+    createClientMock.mockResolvedValue(supabaseReturning([early, INVOICE_RECORDS[0]]));
+    const unbound = render(await InvoicingCashStrip({ workspaceId: "w1" })).container.textContent;
+    expect(unbound).toContain("$12,000.342 requests in review");
+    expect(unbound).toContain("1 request left out: no award terms or currency to add it under.");
   });
 
   // Walk defect 259: an overdue draft was counted after "1 request in review",

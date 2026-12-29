@@ -2,7 +2,7 @@ import { FileSpreadsheet } from "lucide-react";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { requestsLeftOutText, requestTotalsText } from "@/lib/grants/reimbursement-summary";
 import type { BillingInvoiceSummary } from "@/lib/invoicing/invoice-records";
-import { formatMoney } from "@/lib/money/format";
+import { REQUEST_AMOUNT_NOT_KNOWN, requestAmount } from "@/lib/grants/award-currency";
 import { postureLabel } from "@/lib/invoicing/reimbursement-profile-binding";
 import { reimbursementProfileRegistry } from "@/lib/invoicing/reimbursement-profiles";
 import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
@@ -54,6 +54,7 @@ export function ProjectInvoiceRegister({
   /** Set when the complete invoice read came back short: the badges' totals are withheld with this reason. */
   totalsWithheldReason?: string | null;
 }) {
+  const awards = projectInvoices.map((invoice) => invoice.fundingAward);
   return (
     <article id="project-invoices" className="module-section-surface scroll-mt-24">
       <div className="module-section-header">
@@ -72,8 +73,8 @@ export function ProjectInvoiceRegister({
         <div className="mt-4 flex flex-wrap gap-2">
           <StatusBadge tone={invoiceSummary.overdueCount > 0 ? "danger" : "info"}>{invoiceSummary.overdueCount} overdue</StatusBadge>
           <StatusBadge tone="neutral">{invoiceSummary.submittedCount} in review/payment</StatusBadge>
-          <StatusBadge tone="info">Outstanding {requestTotalsText(projectInvoices, "outstanding")}</StatusBadge>
-          <span className="text-sm text-muted-foreground">{requestsLeftOutText(projectInvoices)}</span>
+          <StatusBadge tone="info">Outstanding {requestTotalsText(projectInvoices, "outstanding", awards)}</StatusBadge>
+          <span className="text-sm text-muted-foreground">{requestsLeftOutText(projectInvoices, awards)}</span>
         </div>
       )}
       {projectInvoicesPending ? (
@@ -98,7 +99,7 @@ export function ProjectInvoiceRegister({
                 <div className="space-y-1.5">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <h3 className="module-record-title">{invoice.invoice_number}</h3>
-                    <p className="module-record-stamp">{formatMoney(invoice.net_amount, { precision: "cents", currency: invoice.currency_code })}</p>
+                    <p className="module-record-stamp">{requestAmount(invoice, invoice.fundingAward) ?? REQUEST_AMOUNT_NOT_KNOWN}</p>
                   </div>
                   <p className="module-record-summary">
                     {invoice.notes || `${invoicePostureLabel(invoice)}${invoice.submitted_to ? ` · ${invoice.submitted_to}` : ""}`}

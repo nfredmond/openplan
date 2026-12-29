@@ -649,10 +649,29 @@ export function validateSurveyConfig(
   return { ok: false, message };
 }
 
+/** The most one survey response or saved draft may weigh, in bytes. Both public routes read with it. */
+export const SURVEY_REQUEST_MAX_BYTES = 16 * 1024;
+
+const ID_IN_JSON = "0".repeat(36);
+/** What a request carries besides one answer: ids, a 200-character name in any script, and a resume token. */
+const SURVEY_ENVELOPE_BYTES = JSON.stringify({
+  requestId: ID_IN_JSON,
+  configurationVersionId: ID_IN_JSON,
+  answers: [{ questionId: ID_IN_JSON, answer: { allocations: [] } }],
+  submittedBy: "0".repeat(600),
+  resumeToken: "0".repeat(128),
+  website: "",
+}).length;
+/** How many options one answer can name and still be sent. */
+const optionsThatFit = (entry: unknown) =>
+  Math.floor((SURVEY_REQUEST_MAX_BYTES - SURVEY_ENVELOPE_BYTES) / (JSON.stringify(entry).length + 1));
+const MOST_CHOICES_SENT = optionsThatFit(ID_IN_JSON);
+const MOST_AMOUNTS_SENT = optionsThatFit({ option_id: ID_IN_JSON, amount: "0".repeat(18) });
+
 /**
  * What to change before anybody could answer this question, or null when it can
  * be answered. The limits are the ones `validateSurveyAnswer` holds an answer
- * to. Residents are never asked a question with a problem, so one may not be
+ * to, and the size of the request that carries it. Residents are never asked a question with a problem, so one may not be
  * published and a live question may not be given one. A draft may have one.
  */
 export function surveyQuestionProblem(type: SurveyQuestionType, rawConfig: unknown, activeOptions: number): string | null {
@@ -663,14 +682,14 @@ export function surveyQuestionProblem(type: SurveyQuestionType, rawConfig: unkno
     case "multiple_choice": {
       const { min_select: fewest = 0, allow_other: other } = parsed.config as z.infer<typeof multipleChoiceConfigSchema>;
       const offered = activeOptions + (other ? 1 : 0);
-      return fewest > offered
-        ? `Residents must pick at least ${fewest} but can pick only ${offered}. Add an option or lower the fewest selections.`
-        : null;
+      if (fewest > offered) return `Residents must pick at least ${fewest} but can pick only ${offered}. Add an option or lower the fewest selections.`;
+      return fewest > MOST_CHOICES_SENT ? `Residents can send at most ${MOST_CHOICES_SENT} selections, so lower the fewest selections.` : null;
     }
     case "ranking": {
       const { require_full: full, max_ranked: most = activeOptions } = parsed.config as z.infer<typeof rankingConfigSchema>;
-      return full && most < activeOptions
-        ? `Residents must rank all ${activeOptions} options but can rank only ${most}. Raise the most items to rank, or stop requiring every option.`
+      if (full && most < activeOptions) return `Residents must rank all ${activeOptions} options but can rank only ${most}. Raise the most items to rank, or stop requiring every option.`;
+      return full && activeOptions > MOST_CHOICES_SENT
+        ? `Residents can send a ranking of at most ${MOST_CHOICES_SENT} options, so remove options or stop requiring every option.`
         : null;
     }
     case "budget_allocation": {
@@ -678,8 +697,10 @@ export function surveyQuestionProblem(type: SurveyQuestionType, rawConfig: unkno
       const most = Math.min(cap, total);
       // The fewest options that can hold the whole total ask the least of the per-option minimum.
       const needed = all ? Math.ceil((total - SURVEY_BUDGET_TOLERANCE) / most) : 1;
-      return least > most || needed > activeOptions || needed * least > total + SURVEY_BUDGET_TOLERANCE
-        ? "No split of the total fits the limits for each option. Change the total or the number of options."
+      if (least > most || needed > activeOptions || needed * least > total + SURVEY_BUDGET_TOLERANCE)
+        return "No split of the total fits the limits for each option. Change the total or the number of options.";
+      return needed > MOST_AMOUNTS_SENT
+        ? `Residents can send amounts for at most ${MOST_AMOUNTS_SENT} options, so let each option hold more or stop requiring the full budget.`
         : null;
     }
     case "free_text": {

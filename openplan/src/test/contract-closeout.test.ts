@@ -48,7 +48,7 @@ describe("a payment over the balance",()=>{
  function command(f:ReturnType<typeof fixture>,amount:string){const c=payment(f,amount);f.state.closeout!.settlements.pop();return c;}
  it("names the balance and the excess to the cent, and passes a payment that fits",()=>{
   const f=fixture();expect(overpaymentFrom(f.state,command(f,"100.01"))).toBeNull();
-  expect(overpaymentFrom(f.state,command(f,"100.02"))).toEqual({number:"SYNTH-01",currency:"USD",open:"100.01",overpaid:"0.01"});
+  expect(overpaymentFrom(f.state,command(f,"100.02"))).toEqual({number:"SYNTH-01",currency:"USD",open:"100.01",overpaid:"0.01",creditBalance:null});
   f.add("payment","60.00");expect(overpaymentFrom(f.state,command(f,"100.01"))).toMatchObject({open:"40.01",overpaid:"60.00"});
  });
  it("compares a correction with the balance before the entry it replaces, and leaves refunds alone",()=>{
@@ -63,8 +63,8 @@ describe("a payment over the balance",()=>{
  it("splits the balance on screen and keeps the stored figure and its notes",()=>{
   const f=fixture();f.state.schemaVersion=7;f.add("payment","150.00");const p=settlementPosition(f.state)[0];
   expect(p).toMatchObject({open:"-49.99",currentlyDue:null});expect(p.warnings).toHaveLength(1);
-  expect(splitBalance(p)).toEqual({open:"0.00",due:"0.00",overpaid:"49.99",warnings:[]});
-  expect(splitBalance({open:"49.99",currentlyDue:null,warnings:p.warnings})).toEqual({open:"49.99",due:null,overpaid:null,warnings:p.warnings});
+  expect(splitBalance(p)).toEqual({open:"0.00",due:"0.00",overpaid:"49.99",creditBalance:null,warnings:[]});
+  expect(splitBalance({...p,open:"49.99",currentlyDue:null})).toEqual({open:"49.99",due:null,overpaid:null,creditBalance:null,warnings:p.warnings});
  });
 });
 describe("unassessed hold overlap",()=>{

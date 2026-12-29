@@ -1,12 +1,14 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { describeReadFailure, describeRequestFailure } from "@/lib/http/request-failure";
 import { inWords } from "@/lib/text/words";
 import { Button } from "@/components/ui/button";
+import { expectedUserHeader } from "@/lib/http/expected-user";
+import { EntryOwner } from "./fields";
 type Job={id:string;kind:string;status:"queued"|"running"|"failed"|"succeeded";attempts:number;failure_detail:string|null};
 export function CalculationJobs({engagementId,onCompleted}:{engagementId:string;onCompleted:()=>Promise<void>}){
  const endpoint=`/api/invoicing/engagements/${engagementId}/management/jobs`;
- const [jobs,setJobs]=useState<Job[]|null>(null),[error,setError]=useState(""),[behind,setBehind]=useState(false);const completed=useRef(new Set<string>()),refresh=useRef(onCompleted);refresh.current=onCompleted;
+ const owner=useContext(EntryOwner),[jobs,setJobs]=useState<Job[]|null>(null),[error,setError]=useState(""),[behind,setBehind]=useState(false);const completed=useRef(new Set<string>()),refresh=useRef(onCompleted);refresh.current=onCompleted;
  useEffect(()=>{
   let active=true;
   async function poll(){
@@ -21,7 +23,7 @@ export function CalculationJobs({engagementId,onCompleted}:{engagementId:string;
   }
   void poll();const timer=setInterval(()=>void poll(),3000);return()=>{active=false;clearInterval(timer);};
  },[endpoint]);
- async function retry(id:string){try{const response=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({kind:"retry_calculation",jobId:id})});const body=await response.json();if(!response.ok)throw new Error(body.error??"We could not start it again. Try again.");setError("");}catch(e){setError(describeRequestFailure(e,"start the calculation again"));}}
+ async function retry(id:string){try{const response=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json",...expectedUserHeader(owner)},body:JSON.stringify({kind:"retry_calculation",jobId:id})});const body=await response.json();if(!response.ok)throw new Error(body.error??"We could not start it again. Try again.");setError("");}catch(e){setError(describeRequestFailure(e,"start the calculation again"));}}
  const pending=(jobs??[]).filter(j=>j.status!=="succeeded"),finished=(jobs??[]).filter(j=>j.status==="succeeded");
  // A status check that fails while nothing is waiting changes nothing the planner can see, and it runs again on its own.
  const problem=!jobs||pending.length?error:"";
