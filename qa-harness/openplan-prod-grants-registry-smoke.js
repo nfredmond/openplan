@@ -578,14 +578,13 @@ async function main() {
     await page.getByText(/Focused from triage/i).waitFor({ timeout: 30000 });
     notes.push('The grants reimbursement queue now lands on the exact billing triage row instead of a generic project billing anchor.');
 
-    const runtimeCueLink = page.getByRole('link', { name: /Open reimbursement triage|Open reimbursement start/i }).first();
-    const runtimeCueHref = await runtimeCueLink.getAttribute('href');
-    const runtimeCueReturnsToGrants =
-      Boolean(runtimeCueHref) && runtimeCueHref.startsWith('/grants') && runtimeCueHref.includes('grants-reimbursement');
-    if (!runtimeCueReturnsToGrants) {
-      throw new Error(`Workspace runtime cue did not expose a grants reimbursement handoff. Received ${runtimeCueHref || 'empty'}.`);
+    const returnToGrants = page.getByRole('link', { name: 'Open reimbursement triage', exact: true });
+    await returnToGrants.waitFor({ timeout: 30000 });
+    const returnHref = await returnToGrants.getAttribute('href');
+    if (returnHref !== `/grants?focusInvoiceId=${ids.unlinkedInvoiceId}#grants-reimbursement-triage`) {
+      throw new Error(`The return link to Grants lost the focused invoice. Received ${returnHref || 'empty'}.`);
     }
-    notes.push('The shared runtime cue now exposes a direct reimbursement CTA into the grants handoff lane.');
+    notes.push('The focused invoice links back to the same reimbursement in Grants.');
 
     await screenshot('prod-grants-registry-04-project-billing-register');
 
