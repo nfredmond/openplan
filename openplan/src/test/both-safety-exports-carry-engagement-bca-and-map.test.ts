@@ -191,7 +191,7 @@ function fact(block: EvidenceAppendix, label: string) {
   return block.facts.find((entry) => entry.label === label)?.value;
 }
 
-const STAFF_FINDING = `An approved staff review (revision 1, approved Jan 2, 2026) sorts 3 comments and survey answers from "${CAMPAIGN.title}" into 1 theme; 0 are not assigned to a theme. ${STAFF_REVIEW_FINDING_CAVEAT}`;
+const STAFF_FINDING = `An approved staff review (revision 1, approved Jan 2, 2026) sorts 3 inputs (comments and survey answers) from "${CAMPAIGN.title}" into 1 theme; 0 are not assigned to a theme. ${STAFF_REVIEW_FINDING_CAVEAT}`;
 
 describe("the approved staff review is read through its custody verifiers (D16, D21)", () => {
   it("finds the approved current revision and reduces it to counts and theme labels", async () => {
@@ -591,7 +591,7 @@ describe.runIf(PDF_TOOLS)("both exports as PDFs, read back with pdftotext and pd
     // checker and the journey use: case, wrapped lines and letter spacing aside,
     // each phrase must be whole on one page.
     const ratio = calculateBcaDocument(BCA_VERSION_ROW().document_json as BcaDocument).benefitCostRatio!.toFixed(3);
-    for (const phrase of ["Engagement summary", "Comments approved", "sorts 3 comments and survey answers", "Benefit-cost summary", ratio,
+    for (const phrase of ["Engagement summary", "Comments approved", "sorts 3 inputs (comments and survey answers)", "Benefit-cost summary", ratio,
       "Synthetic training assumptions", "All 2 ranked segments in the table are drawn in red", "Engagement and collaboration: Partly covered"]) {
       expect(findPdfPhrase(doc.pageText, phrase), phrase).not.toEqual([]);
     }
@@ -613,7 +613,7 @@ describe.runIf(PDF_TOOLS)("both exports as PDFs, read back with pdftotext and pd
       evidenceAppendices: buildSs4aEvidenceAppendices(records, new Set(SS4A_APPENDIX_KEYS)),
     });
     const doc = await pdf("ss4a-application", html);
-    for (const phrase of ["Appendix E. Engagement summary", "sorts 3 comments and survey answers", "Comments approved", "Appendix D. Benefit-cost summary", "Synthetic training assumptions"]) {
+    for (const phrase of ["Appendix E. Engagement summary", "sorts 3 inputs (comments and survey answers)", "Comments approved", "Appendix D. Benefit-cost summary", "Synthetic training assumptions"]) {
       expect(findPdfPhrase(doc.pageText, phrase), phrase).not.toEqual([]);
     }
     // KI-2026-11-14-117: labels read back as words, not as single letters.

@@ -60,8 +60,11 @@ const THEME_LIMIT = 8;
 export function buildStaffReviewFindingClaims(finding: ApprovedStaffReviewFinding, campaignTitle: string): string[] {
   const total = finding.commentCount + finding.surveyAnswerCount;
   const noun = inputNoun(finding);
+  const sorted = finding.includesComments && finding.includesSurveys
+    ? `${counted(total, "input")} (${noun})`
+    : counted(total, finding.includesSurveys ? "survey answer" : "comment");
   const claims = [
-    `An approved staff review (revision ${finding.revisionNo}, approved ${formatSavedDate(finding.approvedAt)}) sorts ${total} ${noun} from "${campaignTitle}" into ${counted(finding.themes.length, "theme")}; ${finding.unassignedCount} ${finding.unassignedCount === 1 ? "is" : "are"} not assigned to a theme. ${STAFF_REVIEW_FINDING_CAVEAT}`,
+    `An approved staff review (revision ${finding.revisionNo}, approved ${formatSavedDate(finding.approvedAt)}) sorts ${sorted} from "${campaignTitle}" into ${counted(finding.themes.length, "theme")}; ${finding.unassignedCount} ${finding.unassignedCount === 1 ? "is" : "are"} not assigned to a theme. ${STAFF_REVIEW_FINDING_CAVEAT}`,
   ];
   if (finding.themes.length > 0) {
     const listed = finding.themes.slice(0, THEME_LIMIT)
