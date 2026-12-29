@@ -311,7 +311,7 @@ describe("actual reimbursement register row",()=>{
   it("uses the saved record process even when workspace guidance differs", async () => {
     sources.calendarRow = californiaCounty;
     const item = await row({ reimbursement_profile_id: "us_federal_generic_reimbursement_v1", reimbursement_posture: "final_only", caltrans_posture: "deferred_exact_forms" });
-    expect(item.getByText("One reimbursement invoice at project completion. Honest for small awards, but the agency carries every cost until closeout. Name that cash-flow risk before choosing this posture.")).toBeInTheDocument();
+    expect(item.getByText("One reimbursement invoice at project completion. Honest for small awards, but the agency carries every cost until closeout. Plan for that cost before you choose this.")).toBeInTheDocument();
     expect(item.queryByText(/exact LAPM exhibit/)).toBeNull();
     expectCaliforniaGuidance();
   });
