@@ -15,6 +15,7 @@ import { loadProjectAssigneeRoster, type ProjectAssigneeRoster } from "@/lib/pro
 import { ReadFailureLog } from "@/lib/ui/read-failures";
 import { WORKSPACE_ROSTER_LIMIT } from "@/lib/workspaces/roster";
 import {
+  AWARD_PLAIN,
   buildDb,
   createFakeSupabase,
   FAKE_POSTGREST_MAX_ROWS,
@@ -65,9 +66,14 @@ function dbWith(milestones: Array<Record<string, unknown>>): Db {
   return { ...db, project_milestones: [...db.project_milestones, ...milestones] };
 }
 
-async function load(db: Db = buildDb(), failures: Record<string, string> = {}, intercept?: Parameters<typeof createFakeSupabase>[2]) {
+async function load(
+  db: Db = buildDb(),
+  failures: Record<string, string> = {},
+  intercept?: Parameters<typeof createFakeSupabase>[2],
+  timeZone = "UTC"
+) {
   const fake = createFakeSupabase(db, failures, intercept);
-  const work = await loadTeamWork(fake.client, { workspaceId: WS_A, timeZone: "UTC", dueOnOrBefore: THROUGH, now: NOW });
+  const work = await loadTeamWork(fake.client, { workspaceId: WS_A, timeZone, dueOnOrBefore: THROUGH, now: NOW });
   const lines = groupTeamWorkByPerson(work.items, ROSTER.ok ? ROSTER.members : []);
   const line = (key: string) => lines.find((candidate) => candidate.key === key) as TeamWorkLine;
   return { work, lines, line, queries: fake.queries };
@@ -170,6 +176,33 @@ describe("team work by person, the complete read", () => {
     expect(ids(line("vacant"), "due")).toContain("d-unassigned");
   });
 
+  it("leaves out a spend-by date the day after the last day, in a zone west of Greenwich", async () => {
+    const award = (id: string, spendBy: string) => ({
+      id, workspace_id: WS_A, project_id: P1, title: `Award ${id}`, obligation_due_at: null, expenditure_deadline_at: spendBy, spending_status: "active", risk_flag: "none",
+    });
+    const seeded = buildDb();
+    const { line } = await load(
+      {
+        ...seeded,
+        funding_awards: [
+          ...seeded.funding_awards,
+          // Typed as a day, stored as midnight UTC: August 25 and August 26.
+          award("a-spend-last-day", "2026-08-25T00:00:00Z"),
+          award("a-spend-day-after", "2026-08-26T00:00:00Z"),
+          // A recorded instant: 10 p.m. Pacific on August 25, the last day.
+          award("a-spend-late-evening", "2026-08-26T05:00:00Z"),
+        ],
+      },
+      {},
+      undefined,
+      "America/Los_Angeles"
+    );
+
+    const spendBy = line("shared").items.due.filter((item) => item.sourceId === "award_expenditures");
+    expect(spendBy.map((item) => item.id).sort()).toEqual(["a-spend-last-day", "a-spend-late-evening"]);
+    expect(spendBy.find((item) => item.id === "a-spend-last-day")?.dueOn).toBe("2026-08-25");
+  });
+
   it("counts nothing from another workspace, and asks every source for this one", async () => {
     const { work, queries } = await load(dbWith([milestone(1, { project_id: P_B })]));
 
@@ -204,6 +237,19 @@ describe("team work by person, the complete read", () => {
     expect(work.reads.messages()).toEqual(["project milestones: permission denied"]);
     // The other sources still arrive.
     expect(work.items.some((item) => item.sourceId === "deliverables")).toBe(true);
+  });
+
+  it("leaves award obligations out when milestones are unread, so no count can be too high", async () => {
+    const obligations = (work: Awaited<ReturnType<typeof load>>["work"]) =>
+      work.items.filter((item) => item.sourceId === "award_obligations").map((item) => item.id);
+
+    // Read whole, the award with no milestone of its own is a shared deadline.
+    expect(obligations((await load()).work).sort()).toEqual([AWARD_PLAIN, "a-spent"].sort());
+    // A milestone might already count it. Unread, that cannot be told.
+    const { work } = await load(buildDb(), { active_project_milestones: "permission denied" });
+    // The award whose closure needs review is never counted on a milestone, so it stays.
+    expect(obligations(work)).toEqual(["a-spent"]);
+    expect(work.items.some((item) => item.sourceId === "grant_decisions")).toBe(true);
   });
 
   it("drops the pages already read when a later page fails", async () => {

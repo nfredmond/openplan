@@ -706,7 +706,11 @@ export type TeamWorkResult = {
    * from the sources that were read whole. Overdue first, then soonest.
    */
   items: MyWorkItem[];
-  /** The sources that were not read whole. `items` leaves them out, so a count over it is not a total. */
+  /**
+   * The sources that were not read whole. `items` leaves them out, so a count
+   * over it is not a total. With milestones unread it also leaves out award
+   * obligations, which a milestone may already count.
+   */
   unread: string[];
   reads: ReadFailureLog;
 };
@@ -756,15 +760,29 @@ export async function loadTeamWork(
 
   const reads = new ReadFailureLog();
   const unread: string[] = [];
+  let milestonesRead = true;
   const collected: MyWorkItem[] = [];
   sources.forEach((source, index) => {
     const result = results[index];
     if (reads.check(source.readLabel, result) || !result.data) {
       unread.push(source.readLabel);
+      if (source.id === "milestones") milestonesRead = false;
       return;
     }
     collected.push(...source.toItems(result.data, { now, limitPerSource: Number.MAX_SAFE_INTEGER, timeZone }));
   });
 
-  return { items: orderBlock("deadlines", deduplicate(collected, timeZone)), unread, reads };
+  const counted = deduplicate(collected, timeZone).filter((item) => {
+    // An award obligation is counted on its milestone when it has one. With
+    // milestones unread that cannot be told, and counting it anyway could make
+    // the shared line too high, so it is left out and every count stays a floor.
+    if (!milestonesRead && item.block === "workspace_deadlines" && item.dedupKey) return false;
+    // A spend-by date typed as a day is stored as midnight UTC. West of
+    // Greenwich the bound above reads that as the evening before, so the day
+    // after the last one arrives too. Keep only days the page would show in range.
+    const day = calendarDayOf(item.dueOn, timeZone);
+    return !day || day <= options.dueOnOrBefore;
+  });
+
+  return { items: orderBlock("deadlines", counted), unread, reads };
 }
