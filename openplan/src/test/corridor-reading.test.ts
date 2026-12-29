@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { plainRunText } from "@/lib/analysis/run-summary-presentation";
+import { presentRunSummary } from "@/lib/analysis/run-summary-presentation";
 import { resolveScorePresentation, scoreWithheldReason } from "@/lib/analysis/score-presentation";
 import { NOT_MEASURED_METHOD, transitFrequencyHalfNote } from "@/lib/data-sources/transit/method";
 
@@ -23,7 +23,7 @@ it("keeps print headings and the financial introduction with the following conte
 
 it("states the limit for unmeasured transit without claiming stop density was measured", () => {
   expect(transitFrequencyHalfNote(NOT_MEASURED_METHOD)).toContain("No transit source answered");
-  expect(plainRunText("Not measured cannot say how often service calls at a stop, so the accessibility score's transit term is stop density alone."))
+  expect(presentRunSummary("Not measured cannot say how often service calls at a stop, so the accessibility score's transit term is stop density alone.", {}).text)
     .toContain("No transit source answered");
 });
 
@@ -35,7 +35,7 @@ it("joins complete sentences for newly withheld scores", () => {
 it("keeps the reason when displaying a saved withheld score", () => {
   const reason = "The composite is withheld because Accessibility is withheld because transit inputs are unavailable.";
   const saved = { scorePresentation: { overall: { eligible: false, withheldReason: reason } } };
-  for (const text of [plainRunText(reason), scoreWithheldReason(saved, "overallScore")]) {
+  for (const text of [presentRunSummary(reason, {}).text, scoreWithheldReason(saved, "overallScore")]) {
     expect(text).toContain("transit inputs are unavailable");
     expect(text).not.toContain("because Accessibility is withheld");
   }
