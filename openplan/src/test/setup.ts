@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom'
-import { configure } from '@testing-library/react'
+import { configure, getConfig } from '@testing-library/react'
 import { installJsdomDialogShim } from './guided-flow-jsdom-dialog-shim'
 
 // jsdom has no `<dialog>` methods at all. See the shim's header for what it
@@ -11,4 +11,19 @@ installJsdomDialogShim()
 // returns as soon as its element appears. It did not fix the
 // invoice-record-composer-award-terms failures of October 24 and November 2,
 // which were a stale submit handler in GuidedFlow, not a slow runner.
-configure({ asyncUtilTimeout: 5_000 })
+//
+// React shows new text first and runs the effects that follow it, such as
+// moving focus, a moment later. On a busy machine findBy and waitFor could
+// return in between, so a test that read the focus next failed now and then.
+// One more turn of the event loop lets those effects run first.
+const { asyncWrapper } = getConfig()
+const nextTurn = setImmediate
+configure({
+  asyncUtilTimeout: 5_000,
+  asyncWrapper: (wait) =>
+    asyncWrapper(async () => {
+      const found = await wait()
+      await new Promise<void>((done) => nextTurn(done))
+      return found
+    }),
+})
