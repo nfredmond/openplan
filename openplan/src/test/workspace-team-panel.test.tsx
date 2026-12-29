@@ -70,6 +70,41 @@ describe("WorkspaceTeamPanel members management", () => {
     expect(fetchCalls).toHaveLength(0);
   });
 
+  it("refreshes a private, read-only sheet and returns to the individual controls", async () => {
+    render(<WorkspaceTeamPanel workspaceId={WORKSPACE_ID} workspaceName="Foothill COG" canManage />);
+    await screen.findByText("owner@agency.gov");
+    const live = { id: "1", email: "live@example.org", role: "viewer", status: "pending", expires_at: "2027-01-01T00:00:00Z" };
+    invitationsBody = {
+      memberCount: 1, reviewedAt: "2026-12-29T00:00:00Z",
+      invitations: [live, { ...live, id: "2", email: "expired@example.org", expires_at: "2026-12-29T00:00:00Z" }],
+    };
+    membersBody = { members: [{ userId: OWNER_ID, email: null, role: "owner", joinedAt: null }] };
+    fireEvent.click(screen.getByText("Review access"));
+    const sheet = await screen.findByRole("region", { name: "Workspace access review" });
+    await screen.findByText("Print review");
+    expect(sheet).toHaveTextContent("Foothill COG");
+    expect(sheet).toHaveTextContent("Unknown email");
+    expect(sheet).toHaveTextContent("live@example.org");
+    expect(sheet).not.toHaveTextContent("expired@example.org");
+    expect(sheet).toHaveTextContent("public links");
+    expect(sheet).toHaveTextContent("contract information with separate restrictions");
+    expect(sheet).toHaveTextContent("Read everything, change nothing.");
+    expect(screen.queryByRole("combobox")).toBeNull();
+    expect(fetchCalls.some(({ url }) => url.includes("pendingOnly=1"))).toBe(true);
+    invitationsBody = { memberCount: 1, reviewedAt: "2026-12-29T01:00:00Z", invitations: [{ ...live, status: "revoked" }] };
+    fireEvent.click(screen.getByText("Refresh review"));
+    await screen.findByText(/No invitations await/);
+    expect(sheet).not.toHaveTextContent("live@example.org");
+    membersBody = {};
+    fireEvent.click(screen.getByText("Refresh review"));
+    await screen.findByRole("alert");
+    expect(screen.queryByText("Print review")).toBeNull();
+    expect(sheet).not.toHaveTextContent("Unknown email");
+    fireEvent.click(screen.getByText("Manage team"));
+    expect(await screen.findByLabelText("Work email")).toBeInTheDocument();
+    expect(fetchCalls.every(({ init }) => !init?.method || init.method === "GET")).toBe(true);
+  });
+
   it("lists members with email, role, and a role select", async () => {
     render(<WorkspaceTeamPanel workspaceId={WORKSPACE_ID} workspaceName="Foothill COG & Transit" canManage />);
     expect(await screen.findByText("owner@agency.gov")).toBeInTheDocument();

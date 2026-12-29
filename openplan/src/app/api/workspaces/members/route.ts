@@ -1,3 +1,4 @@
+import { inBatches, readEveryPageAsResult } from "@/lib/supabase/paged-read";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
@@ -155,12 +156,19 @@ export async function GET(request: NextRequest) {
   // teammate. The owner/admin guard above is what authorizes this read; the
   // workspace filter below is what scopes it.
   const service = createServiceRoleClient();
-  const { data: rows, error } = await service
-    .from("workspace_members")
-    .select("user_id, role, joined_at")
-    .eq("workspace_id", parsed.data.workspaceId)
-    .order("joined_at", { ascending: true })
-    .limit(200);
+  const { data: rows, error } = await readEveryPageAsResult<{
+    user_id: string; role: string; joined_at: string | null;
+  }>(
+    (from, to) => service
+      .from("workspace_members")
+      .select("user_id, role, joined_at", { count: "exact" })
+      .eq("workspace_id", parsed.data.workspaceId)
+      .order("joined_at", { ascending: true })
+      .order("user_id", { ascending: true })
+      .range(from, to),
+    "Incomplete team list",
+    { exactCount: true }
+  );
 
   if (error) {
     audit.warn("workspace_members_list_failed", { message: error.message });
@@ -170,27 +178,23 @@ export async function GET(request: NextRequest) {
   // Emails live in auth.users, which is not readable through the RLS client;
   // the service-role auth admin API is the supported lookup. A failed lookup
   // yields a null email rather than failing the whole list.
-  const members = await Promise.all(
-    ((rows ?? []) as Array<{ user_id: string; role: string; joined_at: string | null }>).map(
-      async (row) => {
-        let email: string | null = null;
-        try {
-          const lookup = await service.auth.admin.getUserById(row.user_id);
-          email = lookup.data.user?.email ?? null;
-        } catch {
-          email = null;
-        }
-        return {
-          userId: row.user_id,
-          email,
-          role: row.role,
-          joinedAt: row.joined_at,
-        };
+  const members = [];
+  for (const batch of inBatches(rows ?? [], 50)) {
+    members.push(...await Promise.all(batch.map(async (row) => {
+      let email: string | null = null;
+      try {
+        const lookup = await service.auth.admin.getUserById(row.user_id);
+        if (!lookup.error) email = lookup.data.user?.email?.trim() || null;
+      } catch {
+        // Keep this member on the sheet even if the directory is unavailable.
       }
-    )
-  );
+      return { userId: row.user_id, email, role: row.role, joinedAt: row.joined_at };
+    })));
+  }
 
-  return NextResponse.json({ members, callerUserId: user.id });
+  return NextResponse.json({ members, callerUserId: user.id }, {
+    headers: { "Cache-Control": "private, no-store" },
+  });
 }
 
 /** Change a member's role. */
