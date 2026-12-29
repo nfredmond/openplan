@@ -274,6 +274,56 @@ describe("the reminder panel", () => {
     expect(text).toContain("pending migrations");
   });
 
+  it("reaches current notices past 200 obsolete ones and stops after the first extra", async () => {
+    const report = { ...rows()[0], kind: "submittal_due", subject_table: "project_submittals", subject_id: "sent" };
+    const old = Array.from({ length: 200 }, (_, i) => ({ ...report, id: `z-${i}` }));
+    const current = ["d", "c", "b", "a"].map(id => ({ ...rows()[0], id }));
+    const db = new FakeWorkDb({ maxRows: 25, tables: {
+      work_notifications: [...current.reverse(), ...old],
+      active_project_submittals: [{ id: "sent", status: "accepted" }],
+    } });
+    const inbox = await loadWorkNotifications(db, ALICE, { limit: 2 });
+    expect(inbox).toMatchObject({ ok: true, truncated: true, rows: [{ id: "d" }, { id: "c" }] });
+    const pages = db.reads.filter(read => read.table === "work_notifications");
+    expect(pages.map(read => read.range?.[0])).toEqual([0, 25, 50, 75, 100, 125, 150, 175, 200]);
+    expect(pages[0].thenBy).toEqual([{ column: "id", ascending: false }]);
+    expect(db.reads.length).toBeLessThan(40);
+  });
+
+  it("reports a failed later page even after reading a notice", async () => {
+    let page = 0;
+    const db = new FakeWorkDb({ maxRows: 1, tables: {
+      get work_notifications() {
+        if (++page > 1) throw new Error("second page failed");
+        return rows();
+      },
+    } });
+    expect(await loadWorkNotifications(db, ALICE)).toMatchObject({ ok: false, message: "second page failed" });
+  });
+
+  it("starts again when a notice was marked read elsewhere between two pages", async () => {
+    const stored = ["c", "b", "a"].map(id => ({ ...rows()[0], id }));
+    let page = 0;
+    const db = new FakeWorkDb({ maxRows: 1, tables: {
+      get work_notifications() {
+        if (++page === 2) stored[0].is_read = true;
+        return stored;
+      },
+    } });
+    expect(await loadWorkNotifications(db, ALICE)).toMatchObject({ ok: true, truncated: false, rows: [{ id: "b" }, { id: "a" }] });
+  });
+
+  it("keeps the notices it found when the scan reaches its page limit, and fails only with none", async () => {
+    const old = Array.from({ length: 101 }, (_, i) => ({
+      ...rows()[0], id: `a-${i}`, kind: "submittal_due", subject_table: "project_submittals", subject_id: "sent",
+    }));
+    const scan = (work_notifications: Array<Record<string, unknown>>) => loadWorkNotifications(new FakeWorkDb({ maxRows: 1, tables: {
+      work_notifications, active_project_submittals: [{ id: "sent", status: "accepted" }],
+    } }), ALICE);
+    expect(await scan([{ ...rows()[0], id: "z" }, ...old])).toMatchObject({ ok: true, truncated: true, rows: [{ id: "z" }] });
+    expect(await scan(old)).toMatchObject({ ok: false, pending: false });
+  });
+
   it("marks one read through the route, then re-reads the page", async () => {
     await renderPanel(await inboxFrom(rows()));
 
@@ -286,14 +336,15 @@ describe("the reminder panel", () => {
     await waitFor(() => expect(refreshMock).toHaveBeenCalled());
   });
 
-  it("marks all read with a single request", async () => {
-    await renderPanel(await inboxFrom(rows()));
+  it("marks only the displayed notices with a single request", async () => {
+    const db = new FakeWorkDb({ tables: { work_notifications: rows() } });
+    await renderPanel(await loadWorkNotifications(db, ALICE, { limit: 1 }));
 
-    fireEvent.click(screen.getByRole("button", { name: "Mark all read" }));
+    fireEvent.click(screen.getByRole("button", { name: "Mark shown read" }));
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(JSON.parse(String(init.body))).toEqual({ markAll: true });
+    expect(JSON.parse(String(init.body))).toEqual({ notificationIds: ["n-overdue"] });
   });
 
   it("says so when the route refuses, and leaves the reminder where it is", async () => {

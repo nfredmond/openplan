@@ -357,6 +357,19 @@ describe("whether a question can be answered at all", () => {
     expect(surveyQuestionProblem(type, config, options)).toBe(problem);
   });
 
+  it.each([
+    ["ranking", { require_full: true }, "Residents can send a ranking of at most 394 options, so remove options or stop requiring every option."],
+    ["multiple_choice", { min_select: 1001 }, "Residents can send at most 394 selections, so lower the fewest selections."],
+    ["budget_allocation", { total: 1001, per_option_max: 1, must_allocate_all: true }, "Residents can send amounts for at most 185 options, so let each option hold more or stop requiring the full budget."],
+  ] as const)("refuses a %s whose complete answer is too long to send", (type, config, problem) => {
+    expect(surveyQuestionProblem(type, config, 1001)).toBe(problem);
+  });
+  it("does not refuse a long list that nobody has to answer in full", () => {
+    expect(surveyQuestionProblem("ranking", {}, 1001)).toBeNull();
+    expect(surveyQuestionProblem("multiple_choice", { min_select: 2 }, 1001)).toBeNull();
+    expect(surveyQuestionProblem("budget_allocation", { total: 1001, must_allocate_all: true }, 1001)).toBeNull();
+  });
+
   const ids = ["a", "b", "c"];
   const subsets = (from: string[]): string[][] => from.reduce<string[][]>((sets, id) => [...sets, ...sets.map((set) => [...set, id])], [[]]);
   const whole = (n: number) => Array.from({ length: n + 1 }, (_, i) => i);

@@ -8,12 +8,14 @@ import { refusedForm } from "@/lib/programs/work-program/refusals";
 import { reportingError } from "@/lib/programs/work-program/reporting-server";
 import { contractCommandSchema } from "./schema";
 import { isUuid } from "@/lib/uuid";
+import { SIGNED_IN_AS_ANOTHER, signedInAsAnother } from "@/lib/http/expected-user";
 export const calculationKinds = new Set(["forecast", "response", "closeout", "accounting_import"]);
 /** Queue metadata never includes original accounting rows or a retained financial package. */
 export async function contractCalculationRequest(request: NextRequest, engagementId: string, input?: unknown) {
  if(!isUuid(engagementId))return NextResponse.json({error:"Invalid contract id"},{status:400});
  const client=await createClient(),{data:{user}}=await client.auth.getUser();
  if(!user)return NextResponse.json({error:"Sign in to manage this contract"},{status:401});
+ if(signedInAsAnother(request.headers,user.id))return NextResponse.json(SIGNED_IN_AS_ANOTHER,{status:409});
  const service=createServiceRoleClient();
  if(request.method==="GET"){
   const result=await service.rpc("read_contract_calculations",{p_engagement_id:engagementId,p_actor_id:user.id});

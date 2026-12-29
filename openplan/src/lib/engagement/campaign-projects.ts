@@ -1,5 +1,5 @@
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
-import { readEveryPage } from "@/lib/supabase/paged-read";
+import { readEveryPage, readEveryPageAsResult, type PagedReadPage } from "@/lib/supabase/paged-read";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 /**
@@ -76,11 +76,12 @@ export function campaignCoverageOrFilter(projectId: string, coveringCampaignIds:
  */
 export type CampaignProjectsSupabaseLike = {
   from: (table: string) => {
-    select: (columns: string) => {
-      eq: (
-        column: string,
-        value: string
-      ) => PromiseLike<{ data: unknown[] | null; error: { message?: string } | null }>;
+    select: (columns: string, options: { count: "exact" }) => {
+      eq: (column: string, value: string) => {
+        order: (column: string, options: { ascending: boolean }) => {
+          range: (from: number, to: number) => PromiseLike<PagedReadPage<{ campaign_id: string }>>;
+        };
+      };
     };
   };
 };
@@ -169,10 +170,15 @@ export async function loadCampaignIdsCoveringProject(
   supabase: CampaignProjectsSupabaseLike,
   projectId: string
 ): Promise<CampaignCoverageRead> {
-  const { data, error } = await supabase
-    .from("engagement_campaign_projects")
-    .select("campaign_id")
-    .eq("project_id", projectId);
+  const { data, error } = await readEveryPageAsResult<{ campaign_id: string }>(
+    (from, to) => supabase.from("engagement_campaign_projects")
+      .select("campaign_id", { count: "exact" })
+      .eq("project_id", projectId)
+      .order("campaign_id", { ascending: true })
+      .range(from, to),
+    "The campaigns covering this project could not all be read.",
+    { exactCount: true }
+  );
 
   if (error) {
     const pendingSchema = looksLikePendingSchema(error.message);
@@ -185,7 +191,7 @@ export async function loadCampaignIdsCoveringProject(
   }
 
   return {
-    campaignIds: ((data ?? []) as Array<{ campaign_id: string }>).map((row) => row.campaign_id),
+    campaignIds: (data ?? []).map((row) => row.campaign_id),
     failed: false,
     pendingSchema: false,
     errorMessage: null,

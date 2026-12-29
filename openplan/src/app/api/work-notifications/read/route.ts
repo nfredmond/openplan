@@ -45,7 +45,7 @@ import { createClient } from "@/lib/supabase/server";
 
 const markReadSchema = z.union([
   z.object({ notificationId: z.string().uuid() }),
-  z.object({ markAll: z.literal(true) }),
+  z.object({ notificationIds: z.array(z.string().uuid()).min(1).max(50) }),
 ]);
 
 export async function POST(request: NextRequest) {
@@ -67,7 +67,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(
       {
         error: "Tell this endpoint which reminder to mark read",
-        details: "Send either { notificationId } or { markAll: true }.",
+        details: "Send one notificationId or the notificationIds shown in the inbox.",
       },
       { status: 400 }
     );
@@ -75,10 +75,27 @@ export async function POST(request: NextRequest) {
 
   const readAt = new Date().toISOString();
 
-  if ("markAll" in parsed.data) {
-    // `.select("id")` rather than a bare update, so this write can SEE what it
-    // changed. Zero rows is not an error here — "mark everything read" over an
-    // already-empty inbox legitimately matches nothing — but the count is the
+  // An application reminder could be stored under two days when the workspace's
+  // time zone changed. The inbox shows the newer one, so reading it reads the
+  // older. One stored later may name a closing this page never showed.
+  const readOlderCopies = async (marked: { kind: string; subject_id: string; created_at: string }): Promise<number> => {
+    if (marked.kind !== "grant_application_due") return 0;
+    const { data, error } = await supabase
+      .from("work_notifications")
+      .update({ is_read: true, read_at: readAt })
+      .eq("recipient_user_id", user.id)
+      .eq("is_read", false)
+      .eq("kind", "grant_application_due")
+      .eq("subject_id", marked.subject_id)
+      .lte("created_at", marked.created_at)
+      .select("id");
+    if (error) audit.warn("work_notifications_mark_read_repeat_failed", { message: error.message });
+    return (data ?? []).length;
+  };
+
+  if ("notificationIds" in parsed.data) {
+    // `.select(...)` rather than a bare update, so this write can SEE what it
+    // changed. The listed notices may already have been read. The count is the
     // difference between reporting what happened and reporting that a request
     // was received. The recipient filter is redundant with the RLS policy and
     // kept anyway: it is what makes the statement correct on its own terms.
@@ -87,13 +104,16 @@ export async function POST(request: NextRequest) {
       .update({ is_read: true, read_at: readAt })
       .eq("recipient_user_id", user.id)
       .eq("is_read", false)
-      .select("id");
+      .in("id", parsed.data.notificationIds)
+      .select("id, kind, subject_id, created_at");
     if (error) {
       audit.error("work_notifications_mark_all_failed", { message: error.message });
       return NextResponse.json({ error: "Your reminders could not be marked read" }, { status: 500 });
     }
-    const marked = (data ?? []).length;
-    audit.info("work_notifications_marked_all_read", { marked });
+    const listed = data ?? [];
+    const marked = listed.length;
+    const repeatsRead = (await Promise.all(listed.map(readOlderCopies))).reduce((sum, count) => sum + count, 0);
+    audit.info("work_notifications_marked_all_read", { marked, repeatsRead });
     return NextResponse.json({ ok: true, marked }, { status: 200 });
   }
 
@@ -115,23 +135,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(noRowsMatchedBody(options), { status: noRowsMatchedStatus(options) });
   }
 
-  // An application reminder could be stored under two days when the workspace's
-  // time zone changed. The inbox shows the newer one, so reading it reads the
-  // older. One stored later may name a closing this page never showed.
-  let repeatsRead = 0;
-  if (result.data?.kind === "grant_application_due") {
-    const { data, error } = await supabase
-      .from("work_notifications")
-      .update({ is_read: true, read_at: readAt })
-      .eq("recipient_user_id", user.id)
-      .eq("is_read", false)
-      .eq("kind", "grant_application_due")
-      .eq("subject_id", result.data.subject_id)
-      .lte("created_at", result.data.created_at)
-      .select("id");
-    if (error) audit.warn("work_notifications_mark_read_repeat_failed", { message: error.message });
-    repeatsRead = (data ?? []).length;
-  }
+  const repeatsRead = result.data ? await readOlderCopies(result.data) : 0;
 
   audit.info("work_notifications_marked_read", { notificationId: parsed.data.notificationId, repeatsRead });
   return NextResponse.json({ ok: true }, { status: 200 });

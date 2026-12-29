@@ -12,6 +12,7 @@ import { refuseFutureDate } from "@/lib/time/refuse-future-date";
 import { plainRefusal, refusedForm } from "@/lib/programs/work-program/refusals";
 import { reportingError } from "@/lib/programs/work-program/reporting-server";
 import { isUuid } from "@/lib/uuid";
+import { SIGNED_IN_AS_ANOTHER, signedInAsAnother } from "@/lib/http/expected-user";
 /**
  * Whether the contract read refused the reader itself. `read_contract_management_v046`, the innermost
  * layer of the read, raises this one message with 42501 both for a contract that does not exist and for a
@@ -21,11 +22,13 @@ import { isUuid } from "@/lib/uuid";
 function contractReadRefusedReader(error: { code?: string; message: string }): boolean {
  return error.code === "42501" && error.message === "Contract access denied";
 }
-export async function contractAccess(engagementId: string) {
+/** Give `request` wherever something is saved, so a save made by someone else on this browser is refused. */
+export async function contractAccess(engagementId: string, request?: NextRequest) {
  if (!isUuid(engagementId)) return { response: NextResponse.json({ error: "Invalid contract id" }, { status: 400 }), refusedReader: false };
  const client = await createClient();
  const { data: { user } } = await client.auth.getUser();
  if (!user) return { response: NextResponse.json({ error: "Sign in to manage this contract" }, { status: 401 }), refusedReader: false };
+ if (request && signedInAsAnother(request.headers, user.id)) return { response: NextResponse.json(SIGNED_IN_AS_ANOTHER, { status: 409 }), refusedReader: false };
  const service = createServiceRoleClient();
  const result = await service.rpc("read_contract_management", { p_engagement_id: engagementId, p_actor_id: user.id });
  if (result.error) return { response: reportingError(result.error), refusedReader: contractReadRefusedReader(result.error) };
@@ -56,7 +59,7 @@ export async function refuseFuturePayment(service: NonNullable<Awaited<ReturnTyp
 }
 export async function saveContractCommand(request: NextRequest, engagementId: string, input: unknown) {
  const audit = createApiAuditLogger("invoicing.contract.command", request);
- const access = await contractAccess(engagementId);
+ const access = await contractAccess(engagementId, request);
  if (access.response) return access.response;
  if (readAssistantExecutionSource(request) !== "manual") return NextResponse.json({ error: "Contract management is not a registered Planner Agent action. Use the contract management page." }, { status: 403 });
  const command = contractCommandSchema.safeParse(input);

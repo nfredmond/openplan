@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { createServiceRoleClient } from "@/lib/supabase/server";
 import { createApiAuditLogger } from "@/lib/observability/audit";
-import { BODY_LIMITS, readJsonWithLimit } from "@/lib/http/body-limit";
+import { readJsonWithLimit } from "@/lib/http/body-limit";
 import { classifyRouteReadFailure } from "@/lib/http/read-outcome";
 import {
   buildPublicSubmissionClientFingerprint,
@@ -18,6 +18,7 @@ import {
   splitEngagementPhotoPath,
 } from "@/lib/engagement/photo";
 import {
+  SURVEY_REQUEST_MAX_BYTES,
   resolveSurveyVisibility,
   validateSurveyAnswer,
   type SurveyQuestionContext,
@@ -99,7 +100,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
     const parsedParams = paramsSchema.safeParse(await context.params);
     if (!parsedParams.success) return NextResponse.json({ error: "Invalid share token" }, { status: 400 });
 
-    const bodyRead = await readJsonWithLimit(request, BODY_LIMITS.smallJson);
+    const bodyRead = await readJsonWithLimit(request, SURVEY_REQUEST_MAX_BYTES);
     if (!bodyRead.ok) return bodyRead.response;
     const parsed = submitSchema.safeParse(bodyRead.data);
     if (!parsed.success) return NextResponse.json({ error: "Invalid survey submission", details: parsed.error.issues }, { status: 400 });

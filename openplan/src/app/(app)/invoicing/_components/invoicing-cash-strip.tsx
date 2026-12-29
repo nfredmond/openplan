@@ -3,6 +3,7 @@ import {
   summarizeBillingInvoiceRecords,
   type BillingInvoiceRecordLike,
 } from "@/lib/invoicing/invoice-records";
+import type { RequestAward } from "@/lib/grants/award-currency";
 import { ContractCashPosition } from "@/components/invoicing/contracts/cash-position";
 import { createClient } from "@/lib/supabase/server";
 import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
@@ -25,7 +26,7 @@ export async function InvoicingCashStrip({ workspaceId }: { workspaceId: string 
   const [reimbursementRead, calendar] = await Promise.all([
     supabase
       .from("billing_invoice_records")
-      .select("id, status, amount, retention_percent, retention_amount, net_amount, due_date, award_handoff_revision_id, currency_code", { count: "exact" })
+      .select("id, funding_award_id, status, amount, retention_percent, retention_amount, net_amount, due_date, award_handoff_revision_id, handoff_applicable_revision_id, currency_code, funding_awards(id, latest_handoff_revision_id, current_handoff_revision_id)", { count: "exact" })
       .eq("workspace_id", workspaceId),
     loadWorkspaceCalendar(supabase, workspaceId),
   ]);
@@ -36,7 +37,8 @@ export async function InvoicingCashStrip({ workspaceId }: { workspaceId: string 
     reimbursementRead.count !== reimbursementRead.data.length;
   const reimbursementRecords = reimbursementUnavailable
     ? []
-    : ((reimbursementRead.data ?? []) as BillingInvoiceRecordLike[]);
+    : ((reimbursementRead.data ?? []) as Array<BillingInvoiceRecordLike & { funding_awards?: RequestAward | RequestAward[] }>);
+  const awards = reimbursementRecords.flatMap((record) => record.funding_awards ?? []);
   const reimbursementSummary = summarizeBillingInvoiceRecords(reimbursementRecords);
   const overdue = filterBillingInvoiceRecordsByOverdueStatus(reimbursementRecords, "overdue", calendar);
 
@@ -62,17 +64,17 @@ export async function InvoicingCashStrip({ workspaceId }: { workspaceId: string 
           </p>
         ) : (
           <>
-            {registerFigures(reimbursementRecords, "outstanding").map((figure, index) => (
+            {registerFigures(reimbursementRecords, "outstanding", awards).map((figure, index) => (
               <p key={index} className="mt-2 text-2xl font-semibold tracking-tight text-foreground">{figure}</p>
             ))}
             <p className="mt-1 text-sm text-muted-foreground">
               {reimbursementSummary.submittedCount} request{reimbursementSummary.submittedCount === 1 ? "" : "s"} in review, submitted or approved for payment
               {overdue.length > 0
-                ? ` · ${overdue.length} overdue totaling ${registerFigures(overdue, "outstanding").join(" and ")}`
+                ? ` · ${overdue.length} overdue totaling ${registerFigures(overdue, "outstanding", awards).join(" and ")}`
                 : " · none overdue"}
               .
             </p>
-            {registerFigureNotes(reimbursementRecords).map((note) => (
+            {registerFigureNotes(reimbursementRecords, awards).map((note) => (
               <p key={note} className="mt-1 text-sm text-muted-foreground">{note}</p>
             ))}
           </>
