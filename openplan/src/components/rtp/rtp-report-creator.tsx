@@ -61,8 +61,8 @@ export function RtpReportCreator({
   }
 
   return (
-    <div className="space-y-2">
-      <Button type="button" variant="outline" onClick={handleCreate} disabled={isSubmitting}>
+    <div className="min-w-0 space-y-2">
+      <Button type="button" variant="outline" className="h-auto max-w-full whitespace-normal py-2" onClick={handleCreate} disabled={isSubmitting}>
         {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <FilePlus2 className="h-4 w-4" />}
         {buttonLabel}
       </Button>

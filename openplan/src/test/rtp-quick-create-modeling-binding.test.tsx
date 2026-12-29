@@ -82,6 +82,11 @@ describe("RTP quick-create modeling evidence binding", () => {
     vi.unstubAllGlobals();
   });
 
+  it("lets the public review action grow to a second line", () => {
+    render(<RtpReportCreator rtpCycleId="cycle" defaultTitle="Packet" cycleStatus="public_review" />);
+    expect(screen.getByRole("button", { name: /public review packet/i })).toHaveClass("max-w-full", "whitespace-normal", "h-auto");
+  });
+
   it("binds the RTP detail quick-create button to the default modeling county run", async () => {
     render(
       <RtpReportCreator

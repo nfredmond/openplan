@@ -808,7 +808,7 @@ export function RtpFinancialLedgerEditor({
                     {band.startYear}–{band.endYear}
                   </p>
                 </div>
-                <div className="flex items-center gap-3">
+                <div className="flex min-w-0 flex-wrap items-center gap-3 [overflow-wrap:anywhere]">
                   <div className="text-right">
                     <p className="text-label text-muted-foreground">Revenue as entered</p>
                     <p className="text-sm font-semibold tabular-nums text-emerald-700 dark:text-emerald-300">
