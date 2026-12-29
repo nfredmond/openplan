@@ -284,8 +284,8 @@ describe("roads that are still missing can be looked up from the page", () => {
   });
 
   it.each([
-    ["not_installed", "Road names are not set up on this site yet."],
-    ["no_project", "Choose a project to rank named roads."],
+    ["not_installed", "The roads near 9 of 9 crashes are not looked up yet. Road names are not set up on this site yet."],
+    ["no_project", "The roads near 9 of 9 crashes are not looked up yet. Choose a project to rank named roads."],
   ])("offers no button that cannot help: %s", async (lookUpBlocked, sentence) => {
     vi.stubGlobal("fetch", vi.fn(async () => json(crashBody({
       highInjuryNetwork: { ...network(9, "Half-mile square"), method: "grid_cells", crashesPlaced: 9, lookUpBlocked },

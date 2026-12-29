@@ -334,6 +334,21 @@ describe("empty, unavailable and zero stay different", () => {
     }
   });
 
+  it("never gives the square at 180 degrees an id that an earlier plan saved for one of its sides", () => {
+    const latStep = 0.5 * DEGREES_PER_MILE;
+    for (const latitude of [13.44, 52, 71.3]) {
+      const row = Math.floor(latitude / latStep);
+      const lonStep = latStep / Math.cos(((row + 0.5) * latStep * Math.PI) / 180);
+      for (const longitude of [179.9999, -179.9999]) {
+        const { segments: [{ id }] } = computed(computeHighInjuryNetwork({
+          crashes: [{ id: "one", longitude, latitude, severity: "fatal" }], crashesConsidered: 1, basis: "fatal_only", roads: [], years: [2024],
+        }));
+        expect(id).toBe(`grid:999999999:${row}`);
+        expect(id).not.toBe(`grid:${Math.floor(longitude / lonStep)}:${row}`);
+      }
+    }
+  });
+
   it("draws only the listed segments on the map", () => {
     const network = computed(computeHighInjuryNetwork({
       crashes: [crashAt(0, 0.2)],

@@ -27,6 +27,7 @@
  * Pure: no database, no network. The loader and routes decide what to pass.
  */
 
+import { counted } from "@/lib/text/words";
 import type { CrashSeverity } from "./sources/types";
 import { isCrashSeverityCompleteness, separatesSeriousInjuries } from "./serious-injury-availability";
 import {
@@ -535,6 +536,9 @@ function gridColumn(longitude: number, lonStep: number): number {
   return Math.floor((wrapped < -Math.floor(180 / lonStep) * lonStep ? wrapped + 360 : wrapped) / lonStep);
 }
 
+/** The column in the id of a square that touches 180 degrees. No other square has it, so an id saved for only one side never matches. */
+const COLUMN_AT_180 = 999_999_999;
+
 function gridCandidates(
   crashes: readonly HighInjuryNetworkCrash[],
   basis: HighInjuryNetworkBasis,
@@ -552,7 +556,7 @@ function gridCandidates(
     const rowCenter = (row + 0.5) * latStep;
     const lonStep = latStep / Math.max(0.01, Math.cos(toRadians(rowCenter)));
     const column = gridColumn(crash.longitude, lonStep);
-    const key = `grid:${column}:${row}`;
+    const key = `grid:${column === Math.floor(180 / lonStep) ? COLUMN_AT_180 : column}:${row}`;
     const cell = cells.get(key) ?? { column, row, lonStep, tally: emptyTally(), crashes: [] };
     addToTally(cell.tally, crash.severity);
     cell.crashes.push(crash);
@@ -710,6 +714,11 @@ export function highInjuryNetworkCrashWord(basis: HighInjuryNetworkBasis): strin
   return basis === "ksi" ? "fatal or serious-injury crashes" : "fatal crashes";
 }
 
+/** How many crashes still wait for their roads. The caller ends the sentence. */
+export function describeRoadsNotLookedUp(pending: number, crashes: number): string {
+  return `The roads near ${pending.toLocaleString("en-US")} of ${counted(crashes, "crash", "crashes")} are not looked up yet`;
+}
+
 /**
  * Plain coverage sentence: what was placed, what was listed, what was left out.
  * `howToLookUpMore` closes it while roads are missing. The Safety page has a
@@ -737,8 +746,8 @@ export function describeHighInjuryNetworkCoverage(
       ? ` ${notPlaced.toLocaleString("en-US")} ${be(notPlaced)} not on this list because no named road is within ${network.parameters.snapMeters} m of ${notPlaced === 1 ? "it" : "them"}.`
       : ` ${notPlaced.toLocaleString("en-US")} ${be(notPlaced)} not on this list because ${notPlaced === 1 ? "its coordinates" : "their coordinates"} could not be used.`;
   const pendingSentence = pending > 0
-    ? network.lookUpBlocked === "not_installed" ? ` ${ROAD_NAMES_NOT_SET_UP}`
-      : network.lookUpBlocked === "no_project" ? " Choose a project to rank named roads."
+    ? network.lookUpBlocked
+      ? ` ${describeRoadsNotLookedUp(pending, network.crashesConsidered)}. ${network.lookUpBlocked === "not_installed" ? ROAD_NAMES_NOT_SET_UP : "Choose a project to rank named roads."}`
       : (network.method === "road_segments"
         ? ` ${pending.toLocaleString("en-US")} more ${pending === 1 ? "crash is" : "crashes are"} not on this list yet because the roads near ${pending === 1 ? "it" : "them"} are not looked up.`
         : ` Road names are not available yet for ${pending.toLocaleString("en-US")} of these crashes, so this list can change.`) + howToLookUpMore
