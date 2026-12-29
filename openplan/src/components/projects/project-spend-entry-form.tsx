@@ -33,7 +33,7 @@ export function ProjectSpendEntryForm({
   /** Called when a correction is saved or cancelled. */
   onClose?: () => void;
   /** Keyboard focus for a correction, which opens in place of its Edit button. */
-  focus?: Pick<ReturnType<typeof useInlineFormFocus>, "formRef" | "onKeyDown">;
+  focus?: Pick<ReturnType<typeof useInlineFormFocus<HTMLButtonElement>>, "formRef" | "onKeyDown">;
 }) {
   const router = useRouter();
   const fieldId = useId();
