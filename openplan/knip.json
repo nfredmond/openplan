@@ -23,7 +23,7 @@
       "duplicates"
     ]
   },
-  "ignoreDependencies": ["axe-core", "next-themes", "sonner", "supabase"],
+  "ignoreDependencies": ["axe-core", "supabase"],
   "ignoreBinaries": ["sha256sum", "jq", "ogrinfo", "mkfifo"],
   "rules": {
     "files": "error",
