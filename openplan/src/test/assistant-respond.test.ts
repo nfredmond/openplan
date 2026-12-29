@@ -358,11 +358,14 @@ describe("assistant response builders", () => {
     expect(response.findings.join(" ")).toContain("CEQA memo");
   });
 
-  it("keeps one copy of a repeated sentence and retains different limits and measurements", () => {
+  it.each([
+    "Risk: Drainage. Owner unknown. Risk: Bridge. Owner unknown.",
+    "Safety: 4. No data. Access: 2. No data.",
+    "J. J. Smith Bridge: decision was due March 3. W. W. Clyde Rd. repair costs $2.75.",
+  ])("keeps every sentence a planner wrote: %s", (text) => {
     const context = buildProjectContextWithOverdue(0);
-    context.project.summary = "Service is unverified. Service is unverified. Cost is $2.75. Cost is $3.25.";
-    const reply = buildAssistantResponse(context, "project-brief");
-    expect(reply.findings[0]).toBe("Service is unverified. Cost is $2.75. Cost is $3.25.");
+    context.project.summary = text;
+    expect(buildAssistantResponse(context, "project-brief").findings[0]).toBe(text);
   });
 
   it("states each readiness result once, keeping every job and the run title's question mark", () => {

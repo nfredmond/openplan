@@ -37,7 +37,7 @@ import { resolveWorkspaceCommandHref } from "@/lib/operations/grants-links";
 import { describeFundingDeadlines, FUNDING_CLOSING_SOON_WINDOW_DAYS } from "@/lib/operations/funding-decision-status";
 import { COVERAGE_STATE_COPY } from "@/lib/safety/client-types";
 import { formatHandoutDay, isTimestampPast } from "@/lib/time/workspace-calendar";
-import { counted } from "@/lib/text/words";
+import { counted, endSentencesOnce } from "@/lib/text/words";
 import { describeRtpFiscalConstraint } from "@/lib/rtp/fiscal-constraint";
 import type { WorkspaceCommandQueueItem, WorkspaceOperationsSummary } from "@/lib/operations/workspace-summary";
 import { getReportPacketFreshness } from "@/lib/reports/catalog";
@@ -233,28 +233,11 @@ function describeReadFailures(context: ContextWithReadFailures): string | null {
   );
 }
 
-// A saved title, warning or score explanation may already end a sentence.
-// Only repair joins at word boundaries, leaving numbers and link targets intact.
-const sentences = new Intl.Segmenter("en", { granularity: "sentence" });
-
-function replyText(text: string): string {
-  const clean = text.replace(/(?<![.?!])([.?!])[.,]+(?=\s|$)/g, "$1");
-  if (!/[.?!]\s/.test(clean)) return clean;
-  const seen = new Set<string>();
-  let result = "";
-  for (const { segment } of sentences.segment(clean)) {
-    const sentence = segment.trim();
-    if (!seen.has(sentence)) result += segment;
-    seen.add(sentence);
-  }
-  return result.trim();
-}
-
 function replyLines(items: (string | null)[], summary?: string): string[] {
   const lines = new Set<string>();
   for (const item of items) {
     if (!item) continue;
-    const line = replyText(item.trim());
+    const line = endSentencesOnce(item.trim());
     if (line && line !== summary) lines.add(line);
   }
   return [...lines];
@@ -288,14 +271,17 @@ function workspaceNextItem(context: WorkspaceAssistantContext): NextStep | null 
 
 /** How much is waiting, or that part of it could not be read. */
 function workspaceWaitingLine(context: WorkspaceAssistantContext): string {
-  const { counts, readNotice } = context.operationsSummary;
-  const waiting = counts.queueDepth;
+  const waiting = context.operationsSummary.counts.queueDepth;
   if (waiting > 0) return `${counted(waiting, "item")} ${waiting === 1 ? "needs" : "need"} attention.`;
-  return queueNotice(context.operationsSummary)
-    ? readNotice
-      ? "OpenPlan could not read every record, so it cannot say whether anything needs attention."
-      : "Reimbursements need a check."
-    : "OpenPlan has no suggested next step right now.";
+  return unassessedLine(context) ?? "OpenPlan has no suggested next step right now.";
+}
+
+/** The short form of a queue notice. The notice itself, with its reason, stays in the findings. */
+function unassessedLine(context: WorkspaceAssistantContext): string | null {
+  if (!queueNotice(context.operationsSummary)) return null;
+  return context.operationsSummary.readNotice
+    ? "OpenPlan could not read every record, so it cannot say whether anything needs attention."
+    : "Reimbursements need a check.";
 }
 
 /** Each kind of open funding work that is not empty, most urgent first. */
@@ -1374,10 +1360,12 @@ export function buildAssistantPreview(records: AssistantContext): AssistantPrevi
     }
   })();
 
-  const summary = replyText(preview.summary);
+  const summary = endSentencesOnce(preview.summary);
+  const cue = preview.operatorCue;
   return {
     ...preview,
     summary,
+    operatorCue: cue && { ...cue, title: endSentencesOnce(cue.title), detail: endSentencesOnce(cue.detail) },
     facts: replyLines([describeReadFailures(context), ...preview.facts], summary),
   };
 }
@@ -1420,9 +1408,7 @@ function buildWorkspaceResponse(context: WorkspaceAssistantContext, workflowId: 
       label,
       title: `Funding in ${context.workspace.name ?? "this workspace"}`,
       summary: first?.line
-        ?? (fundingGapUnassessed ? gapUnknownLine
-          : reimbursementNotice ? "Reimbursements need a check."
-          : readNotice ?? "No project shows a funding gap."),
+        ?? (fundingGapUnassessed ? gapUnknownLine : unassessedLine(context) ?? "No project shows a funding gap."),
       findings: [
         ...others.map((item) => item.line),
         ...notices,
@@ -2612,13 +2598,13 @@ export function buildAssistantResponse(
   // The disclosure is applied OUTSIDE the local-console pass so it stays the
   // first finding a planner and a model both see, whatever the console added.
   const reply = applyLocalConsoleStateToResponse(response, localConsoleState);
-  const summary = replyText(reply.summary);
+  const summary = endSentencesOnce(reply.summary);
   return {
     ...reply,
     summary,
     findings: replyLines([describeReadFailures(context), ...reply.findings], summary),
     nextSteps: replyLines(reply.nextSteps),
     evidence: replyLines(reply.evidence),
-    ...(reply.caution ? { caution: replyText(reply.caution) } : {}),
+    ...(reply.caution ? { caution: endSentencesOnce(reply.caution) } : {}),
   };
 }

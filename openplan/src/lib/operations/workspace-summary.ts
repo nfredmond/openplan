@@ -50,6 +50,7 @@ import { PACKET_FRESHNESS_LABELS, getReportPacketWorkStatus } from "@/lib/report
 import { SAFETY_SCREENING_NARRATIVE_CAVEAT } from "@/lib/safety/caveats";
 import type { StatusTone } from "@/lib/ui/status";
 import { formatMoney } from "@/lib/money/format";
+import { endSentencesOnce } from "@/lib/text/words";
 
 /**
  * `count` rides alongside `data` because PostgREST reports how many rows the
@@ -2569,7 +2570,9 @@ export function buildWorkspaceOperationsSummary({
     });
   }
 
-  const fullCommandQueue = queueCandidates.sort((left, right) => left.priority - right.priority);
+  const fullCommandQueue = queueCandidates
+    .map((item) => ({ ...item, detail: endSentencesOnce(item.detail) }))
+    .sort((left, right) => left.priority - right.priority);
   const commandQueue = fullCommandQueue.slice(0, 5);
 
   const nextCommand = commandQueue[0] ?? null;

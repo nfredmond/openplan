@@ -757,6 +757,20 @@ describe("workspace summary reads that failed", () => {
     }
   });
 
+  it("ends a queue sentence once when the record's title already ends it", async () => {
+    const supabase = createWorkspaceOperationsSupabaseStub({
+      reports: [{ id: "r", title: "Who can reach transit?", status: "draft", report_type: "project_status", updated_at: "2026-12-01T12:00:00Z" }],
+    });
+    const summary = await loadWorkspaceOperationsSummaryForWorkspace(supabase, "workspace-1");
+    expect(summary.nextCommand?.detail).toMatch(/Start with Who can reach transit\?$/);
+
+    // The opening view also mends a step that did not come from the queue builder.
+    summary.nextCommand = { ...summary.nextCommand!, title: "Open Who can reach transit?.", detail: "Start with Who can reach transit?." };
+    expect(buildAssistantPreview(assistantWorkspace(summary)).operatorCue).toMatchObject({
+      title: "Open Who can reach transit?", detail: "Start with Who can reach transit?",
+    });
+  });
+
   it("still calls a genuinely empty workspace empty when every read succeeded", async () => {
     // The control that keeps the fix from being "hedge everything". Without it,
     // replacing the whole branch with the disclosure would pass every test
