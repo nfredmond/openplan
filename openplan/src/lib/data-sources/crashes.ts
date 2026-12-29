@@ -126,6 +126,12 @@ export interface CrashSummary {
    * the total and a reader assumes the difference is property damage.
    */
   unclassifiedCrashes: number;
+  /**
+   * Of those, the crashes whose source does not say that nobody died. Only
+   * these can hide a fatal crash: an Iowa crash with only unknown injuries has
+   * no severity either, and was not fatal.
+   */
+  unclassifiedPossiblyFatal: number;
   /** Crashes the source matched, geocoded or not. */
   reportedTotal: number;
   /** Of those, how many carried usable coordinates and could be mapped. */
@@ -310,6 +316,7 @@ function emptySummary(
     crashesPerSquareMile: 0,
     crashDensityBasis: "none",
     unclassifiedCrashes: 0,
+    unclassifiedPossiblyFatal: 0,
     reportedTotal: 0,
     mappedTotal: 0,
     truncated: false,
@@ -342,6 +349,7 @@ export function summarizeCrashFetch(
   let severeInjuryCrashes = 0;
   let injuryCrashes = 0;
   let unclassifiedCrashes = 0;
+  let unclassifiedPossiblyFatal = 0;
 
   const points: CrashPointFeature[] = [];
 
@@ -349,7 +357,10 @@ export function summarizeCrashFetch(
     // Counted, never silently skipped. These are collisions the source reported
     // and did not classify; leaving them out of every tally would make the
     // scorecard's own numbers unaccountable against `reportedTotal`.
-    if (record.severity === "unknown") unclassifiedCrashes += 1;
+    if (record.severity === "unknown") {
+      unclassifiedCrashes += 1;
+      if (record.killedCount !== 0) unclassifiedPossiblyFatal += 1;
+    }
 
     if (record.severity === "fatal") {
       totalFatalCrashes += 1;
@@ -403,6 +414,7 @@ export function summarizeCrashFetch(
     crashesPerSquareMile: Math.round((densityCount / annualBasis / area) * 10) / 10,
     crashDensityBasis: fatalOnly ? "fatal_only" : "injury_and_fatal",
     unclassifiedCrashes,
+    unclassifiedPossiblyFatal,
     reportedTotal: counts ? counts.reported : fetched.matchedTotal,
     mappedTotal: counts ? counts.mappable : fetched.geocodedTotal,
     truncated: fetched.truncated,
@@ -635,6 +647,7 @@ export function buildCrashSourceSnapshot(
     ...(unavailable.length > 0 ? { unavailableSources: unavailable } : {}),
     ...(crashes.studyArea ? { studyArea: crashes.studyArea } : {}),
     unclassifiedCrashes: crashes.unclassifiedCrashes,
+    unclassifiedPossiblyFatal: crashes.unclassifiedPossiblyFatal,
     note: `Observed crash records from ${crashes.sourceLabel}.${areaNote}${cutoffNote}${severityNote}${mappingNote}${unclassifiedNote}${truncationNote}${unavailableNote}${stateNote}`,
   };
 }

@@ -20,6 +20,7 @@ const observed = {
   crashesPerSquareMile: 0.1,
   crashDensityBasis: "fatal_only" as const,
   unclassifiedCrashes: 0,
+  unclassifiedPossiblyFatal: 0,
   reportedTotal: 1,
   mappedTotal: 1,
   truncated: false,

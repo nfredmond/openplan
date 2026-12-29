@@ -386,6 +386,11 @@ describe("buildScenarioComparisonBoard", () => {
     expect(legacy.sourceContext.caveatSummary).toMatch(/no crash source recorded/i);
   });
 
+  it("carries which crashes could be fatal through a model summary", () => {
+    const metrics = { totalFatalCrashes: 4, safetyScore: 57, sourceSnapshots: { crashes: { ...crashes, unclassifiedCrashes: 6, unclassifiedPossiblyFatal: 0 } } };
+    const card = boardFor(metrics, { modelRunSummary: buildModelRunResultSummary({ runId: "candidate", metrics }) });
+    expect(card.sourceContext.caveatSummary).toContain("Safety score not compared. Both runs: 6 crashes have no severity.");
+  });
 
   const accessibility = (card: { headlineMetrics: Array<{ key: string }> }) =>
     // eslint-disable-next-line @typescript-eslint/no-explicit-any

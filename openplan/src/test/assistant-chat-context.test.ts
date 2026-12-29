@@ -364,6 +364,17 @@ describe("buildAssistantChatContextLines", () => {
     expect(joined).toContain('"crashes":14');
   });
 
+  it("keeps the fatal counts it says it compared when only the safety score is refused", () => {
+    const context = buildRunContext();
+    const sourceSnapshots = { crashes: { ...crashes, unclassifiedCrashes: 6, unclassifiedPossiblyFatal: 0 } };
+    context.run.metrics = { totalFatalCrashes: 5, safetyScore: 70, sourceSnapshots };
+    context.baselineRun!.metrics = { totalFatalCrashes: 4, safetyScore: 60, sourceSnapshots };
+    const joined = buildAssistantChatContextLines(context).join("\n");
+    expect(joined).toContain("Safety score not compared. Both runs: 6 crashes have no severity.");
+    expect(joined).toContain("Fatal Crashes 1");
+    expect(joined).toContain('Run metrics: {"totalFatalCrashes":5}');
+  });
+
   it("truncates oversized run metrics instead of dumping them", () => {
     const context = buildRunContext();
     context.run.metrics = { blob: "x".repeat(5000) };

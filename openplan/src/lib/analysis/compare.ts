@@ -161,13 +161,15 @@ function crashCoverage(metrics: MetricsRecord) {
   const lastYear = years.at(-1);
   const estimated = crashEvidenceState(metrics) === "estimated";
   const unclassified = Number(snapshot?.unclassifiedCrashes);
+  // How many of those the source left open as fatal. Runs from before 2026-12-29 did not record it.
+  const possiblyFatal = typeof snapshot?.unclassifiedPossiblyFatal === "number" ? snapshot.unclassifiedPossiblyFatal : null;
   const skipped = years.find((y, i) => i > 0 && y !== years[i - 1] + 1);
-  // Why the read cannot stand for every crash. A crash with no severity is one
-  // whose casualty counts the source left blank, so it may have been fatal; the
-  // run keeps only how many there were.
-  const gap = quality?.crashDataAvailable === false ? "no crash data was available"
+  const severityGap = !(unclassified > 0) ? null
+    : `${unclassified === 1 ? "1 crash has" : `${unclassified} crashes have`} no severity` +
+      (!possiblyFatal ? "" : possiblyFatal < unclassified ? `, ${possiblyFatal} could be fatal` : " and could be fatal");
+  // Why the read cannot stand for every crash of any severity.
+  const readGap = quality?.crashDataAvailable === false ? "no crash data was available"
     : snapshot?.truncated === true || quality?.crashDataComplete === false ? "not every crash record was read"
-    : unclassified > 0 ? `${unclassified === 1 ? "1 crash has" : `${unclassified} crashes have`} no severity and could be fatal`
     : skipped ? `crash year ${skipped - 1} is missing`
     : typeof through === "string" && lastYear && through < lastYear + "-12-31" ? `crash records stop at ${through}`
     : null;
@@ -178,30 +180,36 @@ function crashCoverage(metrics: MetricsRecord) {
     : null;
   const label = typeof snapshot?.label === "string" && snapshot.label.trim() ? snapshot.label : source;
   // A completed extract says what was read, never that every crash was reported.
-  const status = estimated ? "estimated from area" : gap ?? (unrecorded ? "coverage unknown" : "complete read");
+  const status = estimated ? "estimated from area" : readGap ?? severityGap ?? (unrecorded ? "coverage unknown" : "complete read");
   return {
-    source, severity, years: years.join(", "), estimated, gap: gap ?? unrecorded,
+    source, severity, years: years.join(", "), estimated, gap: readGap ?? severityGap ?? unrecorded,
+    // A crash with no severity still leaves the fatal count whole when the source says nobody died in it.
+    fatalGap: readGap ?? (possiblyFatal === 0 ? null : severityGap) ?? unrecorded,
     description: [label || "Source unknown", years.join(", ") || "years unknown", scope, status].filter(Boolean).join(" · "),
   };
 }
 
 /** One short line saying which run falls short, and how. */
-function crashGapReason(current: string | null, baseline: string | null): string | null {
-  if (current === baseline) return current && `Crash counts not compared. Both runs: ${current}.`;
-  return `Crash counts not compared. ${[current && `This run: ${current}.`, baseline && `Baseline: ${baseline}.`].filter(Boolean).join(" ")}`;
+function crashGapReason(what: string, current: string | null, baseline: string | null): string | null {
+  if (current === baseline) return current && `${what} not compared. Both runs: ${current}.`;
+  return `${what} not compared. ${[current && `This run: ${current}.`, baseline && `Baseline: ${baseline}.`].filter(Boolean).join(" ")}`;
 }
 
 export function compareCrashCoverage(currentMetrics: MetricsRecord, baselineMetrics: MetricsRecord) {
   const current = crashCoverage(currentMetrics);
   const baseline = crashCoverage(baselineMetrics);
-  const reason = current.estimated || baseline.estimated
+  const refusal = (what: string, currentGap: string | null, baselineGap: string | null) => current.estimated || baseline.estimated
     ? "Crash figures not compared: " + (current.estimated && baseline.estimated ? "both runs estimated them from area."
       : (current.estimated ? "this run" : "the baseline") + " estimated its crash figures from area and the other run does not say it did.")
-    : current.gap || baseline.gap ? crashGapReason(current.gap, baseline.gap)
+    : currentGap || baselineGap ? crashGapReason(what, currentGap, baselineGap)
     : current.source !== baseline.source ? "The runs use different crash sources."
     : current.years !== baseline.years ? "The runs cover different crash years."
     : current.severity !== baseline.severity ? "The crash sources cover different severities." : null;
-  return { current: current.description, baseline: baseline.description, reason };
+  const fatalReason = refusal("Crash counts", current.fatalGap, baseline.fatalGap);
+  return {
+    current: current.description, baseline: baseline.description, fatalReason,
+    reason: refusal(fatalReason ? "Crash counts" : "Safety score", current.gap, baseline.gap),
+  };
 }
 
 export type CrashCoverageComparison = ReturnType<typeof compareCrashCoverage>;
@@ -235,7 +243,8 @@ export function buildMetricDeltas(
     const reasons = [
       transitRefusal !== null && TRANSIT_SENSITIVE_METRIC_KEYS.has(key) ? transitRefusal : null,
       censusRefusal !== null && CENSUS_SENSITIVE_METRIC_KEYS.has(key) ? censusRefusal : null,
-      CRASH_METRICS.has(key) && [currentMetrics[key], baselineMetrics[key]].some(value => asNumber(value) !== null) ? crash.reason : null,
+      CRASH_METRICS.has(key) && [currentMetrics[key], baselineMetrics[key]].some(value => asNumber(value) !== null)
+        ? key === "totalFatalCrashes" ? crash.fatalReason : crash.reason : null,
     ].filter((reason): reason is string => reason !== null);
     const incomparableReason = reasons.length > 0 ? reasons.join(" ") : null;
 

@@ -114,6 +114,7 @@ function comparisonProvenance(metrics: Record<string, unknown>) {
       source: crashes.source, label: crashes.label, yearsQueried: crashes.yearsQueried,
       severityCompleteness: crashes.severityCompleteness, publishedThrough: crashes.publishedThrough,
       unclassifiedCrashes: crashes.unclassifiedCrashes,
+      unclassifiedPossiblyFatal: crashes.unclassifiedPossiblyFatal,
       truncated: quality?.crashDataComplete === false || quality?.crashDataAvailable === false ? true : crashes.truncated,
     } } : {}),
   };
