@@ -77,7 +77,7 @@ describe("a reimbursement request in a list", () => {
     expect(shown.queue).toContain("Net CA$300.00");
     expect(shown.project).toBe("CA$300.00");
     expect(shown.timeline).toBe("CA$300.00 net");
-    expect(shown.register).toContain("Net CAD 300.00");
+    expect(shown.register).toContain("Net CA$300.00");
     expect(fundingTab({ ...request, retention_amount: "30.00", net_amount: "270.00" }, managedAward).tab).toMatch(/CA\$270\.00.*Gross CA\$300\.00 · Retention CA\$30\.00/);
     // No list also prints it as United States dollars.
     for (const text of [shown.queue, shown.project, shown.timeline]) expect(text.replaceAll("CA$300.00", "")).not.toContain("$300.00");
@@ -136,7 +136,7 @@ describe("a reimbursement request in a list", () => {
   it("keeps the net recorded with a request's award terms, and leaves it out of a total it does not add up to", () => {
     const invoice = { ...request, amount: "100.00", retention_amount: "10.00", net_amount: "0.00" }, shown = printed(invoice, managedAward);
     expect(shown.project).toBe("CA$0.00");
-    expect(shown.register).toContain("Net CAD 0.00");
+    expect(shown.register).toContain("Net CA$0.00");
     expect(shown.totals).toContain("1 request left out: amount missing or not valid.");
   });
 });
