@@ -35,6 +35,7 @@ export function PageTabNav<Key extends string>({
   searchParams,
   ariaLabel,
   pageAnchors,
+  stripId,
   statedAbove,
   className,
 }: {
@@ -56,6 +57,8 @@ export function PageTabNav<Key extends string>({
    * router scrolls and leaves the requested tab alone.
    */
   pageAnchors?: readonly string[];
+  /** Bring a deeply placed strip into view on direct entry to a named tab. */
+  stripId?: string;
   /** Labels of the failed reads the page's own notice already names. The tab stays marked. */
   statedAbove?: readonly string[];
   className?: string;
@@ -74,7 +77,7 @@ export function PageTabNav<Key extends string>({
         />
       ) : null}
 
-      <nav aria-label={ariaLabel} className="module-tabs-list inline-flex items-center print:hidden" data-testid="page-tabs-nav">
+      <nav id={stripId} aria-label={ariaLabel} className="scroll-mt-24 module-tabs-list inline-flex items-center print:hidden" data-testid="page-tabs-nav">
         {tabs.map((tab) => {
           const isActive = tab.key === activeKey;
           const failed = pageTabHasUnreadable(tab);
@@ -107,7 +110,7 @@ export function PageTabNav<Key extends string>({
         })}
       </nav>
 
-      <PageTabAnchorRouter tabs={tabs} activeKey={activeKey} pageAnchors={pageAnchors} />
+      <PageTabAnchorRouter stripId={stripId} tabs={tabs} activeKey={activeKey} pageAnchors={pageAnchors} />
     </div>
   );
 }

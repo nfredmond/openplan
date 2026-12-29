@@ -337,6 +337,7 @@ export function ReportStandardDetail({
         basePath={`/reports/${report.id}`}
         searchParams={searchParams}
         ariaLabel="Report sections"
+        stripId="report-tabs"
         pageAnchors={REPORT_HEADER_ANCHORS}
       />
 

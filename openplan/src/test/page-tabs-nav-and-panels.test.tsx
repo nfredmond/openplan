@@ -51,6 +51,26 @@ describe("the tab strip links every tab by URL", () => {
     expect(hrefFor("Record")).toBe("/projects/p-1?tab=record");
   });
 
+  it("brings a report tab into view on direct entry unless the URL names a more specific target", () => {
+    const original = HTMLElement.prototype.scrollIntoView;
+    const scroll = vi.fn();
+    HTMLElement.prototype.scrollIntoView = scroll;
+    try {
+      for (const fragment of ["", "#report-controls"]) {
+        window.history.replaceState({}, "", "/reports/r?tab=funding" + fragment);
+        const view = render(<PageTabNav tabs={buildProjectTabs(NO_FAILURES)} activeKey="funding" basePath="/reports/r"
+          ariaLabel="Report sections" stripId="report-tabs" />);
+        expect(scroll).toHaveBeenCalledTimes(fragment ? 0 : 1);
+        if (!fragment) expect(scroll.mock.instances[0]).toBe(screen.getByRole("navigation"));
+        view.unmount();
+        scroll.mockClear();
+      }
+    } finally {
+      window.history.replaceState({}, "", "/");
+      HTMLElement.prototype.scrollIntoView = original;
+    }
+  });
+
   it("leaves the page where it is, so the strip stays under the reader", () => {
     render(
       <PageTabNav tabs={buildProjectTabs(NO_FAILURES)} activeKey="overview" basePath="/projects/p-1" ariaLabel="Project sections" />
