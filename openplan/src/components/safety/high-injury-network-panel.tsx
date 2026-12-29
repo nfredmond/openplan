@@ -110,7 +110,7 @@ type Props = {
   /** Injected for tests; defaults to `fetch`. */
   createReportRequest?: (body: unknown) => Promise<{ ok: boolean; reportId?: string; error?: string }>;
   /** Ask again for the roads still missing. The list stays on screen meanwhile. Null when no list came back. */
-  onLookUpMoreRoads?: () => Promise<{ crashesNotLookedUp?: number } | null>;
+  onLookUpMoreRoads?: () => Promise<Extract<HighInjuryNetwork, { status: "computed" }> | null>;
   lookingUpRoads?: boolean;
 };
 
@@ -301,14 +301,17 @@ export function HighInjuryNetworkPanel({
 
   const lookUpMoreRoads = async () => {
     if (!onLookUpMoreRoads) return;
-    const before = network.crashesNotLookedUp ?? 0;
+    // A completed search may find no road. A grid placement is not a road match.
+    const before = network.method === "road_segments" ? network.crashesPlaced : 0;
     setLookUpResult(null);
     const after = await onLookUpMoreRoads();
-    const found = before - (after?.crashesNotLookedUp ?? 0);
+    const found = (after?.method === "road_segments" ? after.crashesPlaced : 0) - before;
     setLookUpResult(
       !after ? "The roads could not be looked up. Your list is unchanged. Try again."
-        : found > 0 ? `Roads looked up for ${counted(found, "more crash", "more crashes")}.`
-          : "Nothing more was found. Try again later.",
+        : found > 0 ? `Named roads matched to ${counted(found, "more crash", "more crashes")}.`
+          : (after.crashesNotLookedUp ?? 0) < (network.crashesNotLookedUp ?? 0)
+            ? "No more crashes matched a named road."
+            : "Nothing more was found. Try again later.",
     );
     // The button goes away once nothing is left to look up.
     returnFocus("look-up", "look-up-result");

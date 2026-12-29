@@ -282,7 +282,7 @@ describe("roads that are still missing can be looked up from the page", () => {
     expect(pick()).toBeChecked();
     expect(fetchMock.mock.calls[1][0]).toBe(fetchMock.mock.calls[0][0]);
     // The button is gone, so focus goes to the result that took its place.
-    const result = screen.getByText("Roads looked up for 3 more crashes.");
+    const result = screen.getByText("Named roads matched to 3 more crashes.");
     expect(result).toHaveFocus();
     expect(screen.getByTestId("safety-hin-facts")).toContainElement(result);
   });
@@ -292,7 +292,8 @@ describe("roads that are still missing can be looked up from the page", () => {
     ["the list could not be read", () => json(crashBody({ highInjuryNetwork: { status: "unavailable", reason: "road_read_failed", basis: "ksi" } })),
       "The roads could not be looked up. Your list is unchanged. Try again."],
     ["nothing more was found", () => json(crashBody({ highInjuryNetwork: network(3, "First Street") })), "Nothing more was found. Try again later."],
-    ["some are still waiting", () => json(crashBody({ highInjuryNetwork: network(2, "First Street") })), "Roads looked up for 1 more crash."],
+    ["a lookup did not match a road", () => json(crashBody({ highInjuryNetwork: { ...network(2, "First Street"), crashesPlaced: 6 } })), "No more crashes matched a named road."],
+    ["some are still waiting", () => json(crashBody({ highInjuryNetwork: network(2, "First Street") })), "Named roads matched to 1 more crash."],
   ])("says beside the button when %s, and keeps the list, its picks and the focus", async (_case, answer, sentence) => {
     vi.stubGlobal("fetch", vi.fn()
       .mockResolvedValueOnce(json(crashBody({ highInjuryNetwork: network(3, "First Street") })))
