@@ -268,8 +268,10 @@ function ItemRow({
               <p className="module-record-stamp">Updated {formatWorkspaceRecordTime(item.updated_at, calendar)}</p>
             </div>
             <p dir="auto" className="whitespace-pre-wrap break-words text-sm" style={{ unicodeBidi: "plaintext" }}>{item.body}</p>
-            {item.photo_url ? (
-              // eslint-disable-next-line @next/next/no-img-element -- short-TTL signed URL from the private engagement-photos bucket
+            {item.photo_url && !canWrite && item.status !== "approved" ? (
+              <p className="text-sm text-muted-foreground">Only editors can open this photo.</p>
+            ) : item.photo_url ? (
+              // eslint-disable-next-line @next/next/no-img-element -- this private route checks access on each request
               <img
                 src={item.photo_url}
                 alt="Photo attached to this submission"

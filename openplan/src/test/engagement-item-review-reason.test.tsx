@@ -71,6 +71,11 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe("a read-only reader", () => {
+  it.each(["pending", "approved"])("only requests an approved photo for a viewer (%s)", (status) => {
+    render(<EngagementItemRegistry canWrite={false} items={[{ ...item, status, photo_url: "/photo" }]} categories={[]} counts={counts} />);
+    expect(Boolean(screen.queryByAltText("Photo attached to this submission"))).toBe(status === "approved");
+    expect(Boolean(screen.queryByText("Only editors can open this photo."))).toBe(status !== "approved");
+  });
   it("reads the response without the review form or a control the server refuses", () => {
     render(<EngagementItemRegistry canWrite={false} items={[{ ...item, submitted_by: "Resident", latitude: 39.1, longitude: -121.2 }]} categories={[]} counts={counts} />);
     expect(screen.getAllByText(item.body).length).toBeGreaterThan(0);
