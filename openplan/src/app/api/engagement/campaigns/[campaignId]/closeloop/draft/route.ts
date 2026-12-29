@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { withWorkspaceIntegrationContext } from "@/lib/integrations/workspace-keys";
+import { readEveryPage } from "@/lib/supabase/paged-read";
 import { createClient } from "@/lib/supabase/server";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { loadCampaignAccess } from "@/lib/engagement/api";
@@ -46,23 +47,35 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
       const workspaceId = access.campaign.workspace_id;
 
-      const [{ data: itemsData }, { data: categoriesData }] = await Promise.all([
-        supabase
+      const campaignId = access.campaign.id;
+      const [comments, topics] = await Promise.all([
+        readEveryPage<ApprovedItemRow>((from, to) => supabase
           .from("engagement_items")
           .select("id, body, title, category_id, latitude, longitude")
-          .eq("campaign_id", access.campaign.id)
+          .eq("campaign_id", campaignId)
           .eq("status", "approved")
           .order("created_at", { ascending: false })
-          .limit(SYNTHESIS_MAX_ITEMS),
-        supabase.from("engagement_categories").select("id, label").eq("campaign_id", access.campaign.id),
-      ]);
+          .order("id", { ascending: false })
+          .range(from, to)),
+        readEveryPage<{ id: string; label: string }>((from, to) => supabase
+          .from("engagement_categories")
+          .select("id, label")
+          .eq("campaign_id", campaignId)
+          .order("id")
+          .range(from, to)),
+      ]).catch(() => [null, null] as const);
+
+      if (!comments?.complete || !topics?.complete || new Set(comments.rows.map((row) => row.id)).size !== comments.rows.length) {
+        audit.warn("closeloop_draft_read_failed", { workspaceId, campaignId });
+        return NextResponse.json({ error: "Could not load all approved comments and topics. Try again." }, { status: 503 });
+      }
 
       const categoryLabelById = new Map<string, string>();
-      for (const category of (categoriesData ?? []) as { id: string; label: string }[]) {
+      for (const category of topics.rows) {
         categoryLabelById.set(category.id, category.label);
       }
 
-      const items: SynthesisItem[] = ((itemsData ?? []) as ApprovedItemRow[]).map((item) => ({
+      const items: SynthesisItem[] = comments.rows.map((item) => ({
         id: item.id,
         body: item.body,
         title: item.title,
@@ -106,6 +119,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
         source: synthesis.source, // "ai" | "deterministic-fallback"
         model: synthesis.model,
         fallbackReason: synthesis.fallback_reason,
+        totalApproved: items.length,
         itemCount: synthesis.item_count,
         analyzedItemCount: synthesis.analyzed_item_count,
         caveat: synthesis.caveat,

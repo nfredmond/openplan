@@ -40,10 +40,30 @@ const fakeSupabase = {
       };
     }
     if (table === "engagement_items") {
-      return { select: () => ({ eq: () => ({ eq: () => ({ order: () => ({ limit: itemsResolve }) }) }) }) };
+      const query = {
+        select(columns: string) {
+          expect(columns).toBe("id, body, title, category_id, latitude, longitude");
+          return query;
+        },
+        eq(key: string, value: string) {
+          expect(value).toBe(key === "campaign_id" ? CAMPAIGN_ID : "approved");
+          return query;
+        },
+        order: () => query,
+        async range(start: number, end: number) {
+          const result = await itemsResolve(start);
+          return { ...result, data: result.data?.slice(start, Math.min(start + 200, end + 1)) ?? null };
+        },
+      };
+      return query;
     }
     if (table === "engagement_categories") {
-      return { select: () => ({ eq: categoriesResolve }) };
+      return { select: () => ({ eq: () => ({
+        order: () => ({ range: async (start: number) => {
+          const result = await categoriesResolve();
+          return { ...result, data: result.data?.slice(start) ?? null };
+        } }),
+      }) }) };
     }
     throw new Error(`Unexpected table: ${table}`);
   }),
@@ -152,6 +172,25 @@ describe("close-loop operator routes", () => {
 });
 
 describe("close-loop draft route", () => {
+  it("reads past short pages and gives the model count alongside the complete approved count", async () => {
+    itemsResolve.mockResolvedValue({ data: Array.from({ length: 301 }, (_, id) => ({ id: String(id), category_id: "t" })), error: null });
+    categoriesResolve.mockResolvedValue({ data: [{ id: "t", label: "Transit" }], error: null });
+    generateEngagementSynthesis.mockResolvedValue({ source: "ai", item_count: 301, analyzed_item_count: 300, themes: [] });
+    const res = await DRAFT_POST(new NextRequest("http://localhost/x", { method: "POST" }), listCtx);
+    expect(await res.json()).toMatchObject({ totalApproved: 301, analyzedItemCount: 300 });
+    expect(generateEngagementSynthesis.mock.calls[0][0][300]).toMatchObject({ id: "300", category_label: "Transit" });
+  });
+
+  it.each(["comments", "topics"])("refuses a failed read of %s before drafting", async (which) => {
+    const failure = { data: null, error: { message: "failed read" } };
+    itemsResolve.mockResolvedValueOnce({ data: [{ id: "1" }], error: null })
+      .mockResolvedValue(which === "comments" ? failure : { data: [], error: null });
+    categoriesResolve.mockResolvedValue(which === "topics" ? failure : { data: [], error: null });
+    const res = await DRAFT_POST(new NextRequest("http://localhost/x", { method: "POST" }), listCtx);
+    expect(res.status).toBe(503);
+    expect(generateEngagementSynthesis).not.toHaveBeenCalled();
+  });
+
   it("maps synthesis themes into drafts and surfaces the honest source", async () => {
     itemsResolve.mockResolvedValue({ data: [{ id: "a1", body: "x", title: null, category_id: null, latitude: null, longitude: null }], error: null });
     categoriesResolve.mockResolvedValue({ data: [], error: null });
