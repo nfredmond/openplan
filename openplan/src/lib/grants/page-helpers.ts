@@ -372,7 +372,8 @@ export function formatInvoiceQueueReason(reason: string) {
 /** The badge, the count and the list order all ask this one question. */
 export function isOpportunityClosingSoon(
   opportunity: Pick<FundingOpportunityRow, "opportunity_status" | "decision_state" | "closes_at" | "has_source_backed_issuance" | "awardRecorded">,
-  now: Date = new Date()
+  now: Date = new Date(),
+  calendar: WorkspaceCalendar | null = null
 ) {
   return isFundingWindowClosingSoon(
     {
@@ -382,7 +383,7 @@ export function isOpportunityClosingSoon(
       awardRecorded: opportunity.awardRecorded,
       has_source_backed_issuance: opportunity.has_source_backed_issuance,
     },
-    now
+    now, calendar
   );
 }
 

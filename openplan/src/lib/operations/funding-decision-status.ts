@@ -101,12 +101,13 @@ export function countFundingDecisions(calls: readonly Parameters<typeof isActive
 /** Keep the register intact. Only unissued calls still being monitored or pursued need deadline reminders. */
 export function isCurrentFundingCall(
   facts: FundingOpportunityDeadlineFacts,
-  now: Date
+  now: Date,
+  calendar: WorkspaceCalendar | null = null
 ): boolean {
   return !fundingAwardEndsWork(facts) && facts.has_source_backed_issuance === false
     && PENDING_DECISION_OPPORTUNITY_STATUSES.includes(facts.opportunityStatus ?? "")
     && (facts.decisionState === "monitor" || facts.decisionState === "pursue")
-    && !isTimestampPast(fundingClosing(facts.closesAt), now);
+    && !isDeadlinePast(fundingClosing(facts.closesAt), now, calendar);
 }
 
 /**
@@ -214,10 +215,11 @@ export function isOverdueFundingDecision(facts: FundingOpportunityDeadlineFacts,
  */
 export function isFundingWindowClosingSoon(
   facts: FundingOpportunityDeadlineFacts,
-  now: Date
+  now: Date,
+  calendar: WorkspaceCalendar | null = null
 ): boolean {
   // A missing notice flag reads as no notice, as on a database that predates it.
-  if (!isCurrentFundingCall({ ...facts, has_source_backed_issuance: facts.has_source_backed_issuance === true }, now)) {
+  if (!isCurrentFundingCall({ ...facts, has_source_backed_issuance: facts.has_source_backed_issuance === true }, now, calendar)) {
     return false;
   }
   // A current call's close has not passed, by the shared rule.

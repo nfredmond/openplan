@@ -1312,8 +1312,8 @@ const proposalQuestionsDueSource: MyWorkSource = {
   dueIsInstant: true,
   skipsUnlisted: true,
   staticFilters: [{ kind: "eq", column: "pursuit_kind", value: "proposal" }],
-  toItems: (rows, { now, timeZone }) =>
-    rows.filter((row) => isCurrentFundingCall(fundingDeadlineFacts(row), now)).map((row) => {
+  toItems: (rows, { now, timeZone, calendar }) =>
+    rows.filter((row) => isCurrentFundingCall(fundingDeadlineFacts(row), now, calendar)).map((row) => {
       const id = String(row.id);
       const dueOn = asString(row.questions_due_at);
       return {
