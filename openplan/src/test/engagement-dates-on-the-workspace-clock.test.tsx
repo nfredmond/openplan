@@ -244,13 +244,13 @@ describe("review-file received dates are whole days on the workspace calendar", 
   it("restores a saved selection on the workspace calendar, not as its UTC day", async () => {
     stubReviewFetch();
     localStorage.setItem(
-      "openplan-engagement-export-request:synthetic-campaign",
+      "openplan-engagement-export-request:planner:synthetic-campaign",
       JSON.stringify({
         id: "saved-request",
         payload: JSON.stringify({ scope: "internal", filters: { from: "2026-10-19T15:00:00.000Z" } }),
       })
     );
-    render(<EngagementReviewFiles campaignId="synthetic-campaign" calendar={TOKYO} />);
+    render(<EngagementReviewFiles userId="planner" campaignId="synthetic-campaign" calendar={TOKYO} />);
     await waitFor(() => expect(screen.getByLabelText("Received from (Asia/Tokyo)")).toHaveValue("2026-10-20"));
   });
 

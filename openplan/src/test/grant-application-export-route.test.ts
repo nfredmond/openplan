@@ -335,14 +335,14 @@ describe("POST /api/funding-opportunities/[opportunityId]/application/export", (
     expect(renderReportPdfMock).not.toHaveBeenCalled();
   });
 
-  it("refuses when a section was finalized UNEDITED from a non-exportable draft, listing the offenders", async () => {
+  it.each(["Mixed draft text.", "Mixed\n\ndraft text."])("refuses when a section was finalized UNEDITED from a non-exportable draft, however it was laid out, listing the offenders: %j", async (finalText) => {
     installTables({
       funding_opportunity_application_sections: () =>
         makeQuery({
           data: [
             {
               ...finalOperatorSection,
-              final_markdown: "Mixed draft text.",
+              final_markdown: finalText,
               finalized_from_draft_id: DRAFT_ID,
             },
           ],

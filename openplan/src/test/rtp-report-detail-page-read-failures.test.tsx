@@ -639,10 +639,11 @@ describe("the RTP branch of the report detail page does not publish a failed rea
 
     await renderPage();
 
-    expect(screen.getByText("Sections: 0")).toBeInTheDocument();
+    // With no saved choice, a new file prints all nine sections.
+    expect(screen.getByText("Sections: 9")).toBeInTheDocument();
     expect(screen.getByText("Files: 0")).toBeInTheDocument();
     expect(screen.getByText("No sections configured")).toBeInTheDocument();
-    expect(screen.getByText("This packet record has no sections yet.")).toBeInTheDocument();
+    expect(screen.getByText("This packet prints the whole plan.")).toBeInTheDocument();
     expect(screen.getByText("No generated packets")).toBeInTheDocument();
     expect(screen.getByText("No HTML preview")).toBeInTheDocument();
     expect(screen.queryByText(/Saved report (files|sections) could not be read/)).not.toBeInTheDocument();
@@ -676,7 +677,7 @@ describe("the RTP branch of the report detail page does not publish a failed rea
     expect(within(structure).getAllByText(/could not be read/i)).toHaveLength(1);
     expect(structure).toHaveTextContent("Saved report sections could not be read. Reload this page to try again.");
     expect(within(structure).queryByText("No sections configured")).not.toBeInTheDocument();
-    expect(structure).not.toHaveTextContent("This packet record has no sections yet.");
+    expect(structure).not.toHaveTextContent("This packet prints the whole plan.");
     expect(structure).not.toHaveTextContent(/Review the saved section order/);
     expect(screen.getByText("Files: 1")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Download HTML" })).toHaveAttribute("href",
@@ -708,7 +709,8 @@ describe("the RTP branch of the report detail page does not publish a failed rea
     expect(within(preview).queryByText("No HTML preview")).not.toBeInTheDocument();
     expect(history).not.toHaveTextContent(/generation control|editor can generate/);
     expect(preview).not.toHaveTextContent(/generation control|editor can generate/);
-    expect(screen.getByText("Sections: 2")).toBeInTheDocument();
+    // The two saved keys are not plan sections, so a file prints all nine.
+    expect(screen.getByText("Sections: 9")).toBeInTheDocument();
     expect(screen.getByText("Fiscal constraint", { selector: "span" })).toBeInTheDocument();
     expect(document.body).not.toHaveTextContent("private file diagnostic");
   });

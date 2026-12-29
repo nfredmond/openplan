@@ -225,6 +225,7 @@ export async function CartographicShell({
 
         <div className="op-cart-copilot-slot">
           <AppCopilot
+            userId={user?.id ?? null}
             workspaceId={membership?.workspace_id ?? null}
             workspaceName={shellState.workspaceName}
           />

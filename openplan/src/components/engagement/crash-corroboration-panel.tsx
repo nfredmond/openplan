@@ -218,8 +218,8 @@ export function CrashCorroborationPanel({
             <p className="module-note" data-testid="crash-corroboration-unmoderated">
               <MapPinned className="mr-1 inline h-3 w-3" />
               {unmoderatedMappedCount} mapped comment
-              {unmoderatedMappedCount === 1 ? " is" : "s are"} still awaiting moderation and is not
-              in this comparison.{" "}
+              {unmoderatedMappedCount === 1 ? " is" : "s are"} still waiting for review and{" "}
+              {unmoderatedMappedCount === 1 ? "is" : "are"} not in this comparison.{" "}
               <Link href={moderationHref} className="underline">
                 Review the queue
               </Link>

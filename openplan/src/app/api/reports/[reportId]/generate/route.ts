@@ -79,9 +79,11 @@ import {
 import {
   CAMPAIGN_HEARD_SECTION_KEY,
   CAMPAIGN_NOT_APPLICABLE_SECTION_KEYS,
+  RTP_PACKET_NEEDS_SECTION,
   buildProjectRecordEntry,
   campaignReportAddsHeardSection,
   getRtpPacketPresetAlignment,
+  rtpPacketSectionKeys,
 } from "@/lib/reports/catalog";
 import {
   looksLikePendingStageGateProjectScope,
@@ -750,15 +752,17 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
       const cycle = cycleResult.data as RtpExportInputCycleRow;
       const sections = sectionsResult.data ?? [];
-      const enabledSectionKeys = sections.filter((section) => section.enabled).map((section) => section.section_key);
-      const packetPresetAlignment = getRtpPacketPresetAlignment({
-        cycleStatus: cycle.status,
-        sections: sections.map((section) => ({
-          sectionKey: section.section_key,
-          enabled: section.enabled,
-          sortOrder: section.sort_order,
-        })),
-      });
+      const sectionChoices = sections.map((section) => ({
+        sectionKey: section.section_key,
+        enabled: section.enabled,
+        sortOrder: section.sort_order,
+      }));
+      const enabledSectionKeys = rtpPacketSectionKeys(sectionChoices);
+      if (!enabledSectionKeys) {
+        audit.warn("rtp_report_has_no_sections", { reportId: report.id });
+        return NextResponse.json({ error: RTP_PACKET_NEEDS_SECTION }, { status: 422 });
+      }
+      const packetPresetAlignment = getRtpPacketPresetAlignment({ cycleStatus: cycle.status, sections: sectionChoices });
       const format = parsed.data.format;
 
       // ONE builder, both routes. Everything the packet contains — the source
@@ -783,7 +787,6 @@ export async function POST(request: NextRequest, context: RouteContext) {
         packetRecords: { examined: true, recordCount: 1, generatedCount: 1 },
         reportId: report.id,
         modelingCountyRunId: report.modeling_county_run_id,
-        capturedAt: report.generated_at ?? null,
       });
 
       if (!built.ok) {
@@ -891,7 +894,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
           modelingEvidence: modelingEvidenceMetadata,
           modelingEvidenceCount: modelingEvidenceMetadata.length,
           modelingEvidenceClaimStatuses,
-          enabledSectionCount: sections.filter((section) => section.enabled).length,
+          enabledSectionCount: enabledSectionKeys.length,
           enabledSectionKeys,
           packetPresetAlignment,
           planRecord: packetPlanRecord(built.document, built.context.priorityFrameworkReadFailed),

@@ -3,6 +3,7 @@ import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
 import {submitPortalInput} from '@/lib/engagement/submit-portal-input';
 import {PORTAL_PHOTO_BYTES,uploadPortalPhoto} from '@/lib/engagement/portal-photo';
 import {PublicMapSidebar} from '@/components/engagement/public-map-sidebar';
+import {PortalSubmissionForm} from '@/components/engagement/portal-submission-form';
 import {createPortalTranslator} from '@/lib/engagement/portal-i18n/translator';
 import {buildPortalMessageBundle} from '@/lib/engagement/portal-i18n/messages';
 import {resolvePortalLocale} from '@/lib/engagement/portal-i18n/locales';
@@ -135,7 +136,7 @@ describe('photograph choices after an interrupted submission',()=>{
      hadPhoto: true, photoName: "missing.jpg",
    }));
    setup();
-   await screen.findByText(/Reattach any photograph/i);
+   await screen.findByText(/attach your photo again/i);
    next();next();next();next();
    expect(screen.getByTestId("portal-step-send")).not.toHaveTextContent("missing.jpg");
  });
@@ -152,7 +153,7 @@ describe('photograph choices after an interrupted submission',()=>{
    cleanup();setup();await waitFor(()=>expect((document.querySelector('#portal-body') as HTMLTextAreaElement|null)?.value??screen.queryByRole('button',{name:'Next'})).toBeTruthy());
    next();await waitFor(()=>expect((document.querySelector('#portal-body') as HTMLTextAreaElement).value).toBe('A demonstration photo report'));next();
    expect(screen.getByText('Your earlier photo is still attached.')).toBeInTheDocument();
-   expect(screen.queryByText(/Reattach any photograph/)).toBeNull();
+   expect(screen.queryByText(/attach your photo again/)).toBeNull();
   }
   if(action==='remove'){fireEvent.click(screen.getByRole('button',{name:/Remove photo/i}));expect(screen.queryByText('Your earlier photo is still attached.')).toBeNull();}
   next();next();fireEvent.click(screen.getByRole('button',{name:'Send what I wrote'}));await waitFor(()=>expect(bodies).toHaveLength(2));
@@ -174,7 +175,7 @@ describe('retained receipt and edited draft have separate meaning',()=>{
   const bodies:Record<string,unknown>[]=[];
   vi.stubGlobal('fetch',vi.fn(async(_url:string,init:RequestInit)=>{bodies.push(JSON.parse(init.body as string));return new Response(JSON.stringify(bodies.length===1?{error:'Already received',previousReceipt:{submissionId:'earlier-id',receivedAt:'2026-09-01'}}:{success:true,submissionId:'new-id'}),{status:bodies.length===1?409:201});}));
   setup();await waitFor(()=>expect(localStorage.length).toBeGreaterThan(0));next();fireEvent.change(document.querySelector('#portal-body')!,{target:{value:'Edited and still unsent'}});next();next();next();fireEvent.click(screen.getByRole('button',{name:'Send what I wrote'}));
-  await screen.findByText(/An earlier version was received/);const href=screen.getByRole('link',{name:'Save receipt'}).getAttribute('href')!;expect(decodeURIComponent(href)).toContain('earlier-id');expect(decodeURIComponent(href)).not.toContain('Edited and still unsent');
+  await screen.findByText(/An earlier version was received/);expect(screen.getByRole('alert')).toHaveFocus();const href=screen.getByRole('link',{name:'Save receipt'}).getAttribute('href')!;expect(decodeURIComponent(href)).toContain('earlier-id');expect(decodeURIComponent(href)).not.toContain('Edited and still unsent');
   fireEvent.click(screen.getByRole('button',{name:'Keep this edited draft as a new contribution'}));fireEvent.click(screen.getByRole('button',{name:'Send what I wrote'}));await waitFor(()=>expect(bodies).toHaveLength(2));expect(bodies[1].requestId).not.toBe(bodies[0].requestId);expect(bodies[1].body).toBe('Edited and still unsent');await screen.findByTestId('portal-sidebar-received');
  });
  it('restores optional participant details and keeps an existing receipt accessible after closing',async()=>{
@@ -182,4 +183,135 @@ describe('retained receipt and edited draft have separate meaning',()=>{
   render(<PublicMapSidebar shareToken="retry-photo-test" acceptingSubmissions={false} categories={[]} demographicsEnabled translator={translator} geometry={null} onClearGeometry={()=>{}} drawMode="point" onDrawModeChange={()=>{}} mapAvailable={false}/>);
   await screen.findByTestId('portal-sidebar-received');await waitFor(()=>{const saved=JSON.parse(localStorage.getItem('openplan-engagement-draft:retry-photo-test:new')!);expect(saved).toMatchObject({ageBand:'35_44',zip5:'95945',primaryLanguage:'en',raceEthnicity:['white'],householdTenure:'rent'});});
  });
+});
+
+it("keeps the attached photo when a wrong file is refused", async () => {
+  const bodies: Record<string, unknown>[] = [];
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => {
+    if (url.endsWith("/photo-upload")) return new Response(JSON.stringify({ photoPath: "campaign/first.png" }), { status: 201 });
+    bodies.push(JSON.parse(init.body as string));
+    return new Response(JSON.stringify({ success: true, submissionId: "received-id" }), { status: 201 });
+  }));
+  setup();
+  await waitFor(() => expect(localStorage.length).toBeGreaterThan(0));
+  next();
+  fireEvent.change(document.querySelector("#portal-body")!, { target: { value: "A crossing" } });
+  next();
+  const choose = (file: File) => fireEvent.change(document.querySelector("#portal-photo")!, { target: { files: [file] } });
+  choose(new File(["first"], "first.png", { type: "image/png" }));
+  choose(new File(["notes"], "notes.txt", { type: "text/plain" }));
+  expect(screen.getByText("Please choose a JPEG, PNG, or WebP image.")).toBeInTheDocument();
+  expect(screen.getByAltText("Preview of the attached photo")).toBeInTheDocument();
+  next(); next();
+  fireEvent.click(screen.getByRole("button", { name: "Send what I wrote" }));
+  await waitFor(() => expect(bodies).toHaveLength(1));
+  expect(bodies[0].photoPath).toBe("campaign/first.png");
+});
+
+describe("a comment kept in the browser of a shared phone", () => {
+  const KEY = "openplan-engagement-draft:retry-photo-test:new";
+  const base = { version: 1, requestId: "11111111-1111-4111-8111-111111111111" };
+  const kept = () => JSON.parse(localStorage.getItem(KEY)!);
+
+  it("says an unsent comment came back, and clears it on request", async () => {
+    localStorage.setItem(KEY, JSON.stringify({ ...base, body: "First resident's words", submittedBy: "First resident" }));
+    setup();
+    expect(await screen.findByRole("status")).toHaveTextContent(/We brought back a comment saved in this browser/);
+    fireEvent.click(screen.getByRole("button", { name: "Start a new draft" }));
+    await waitFor(() => expect(kept()).toMatchObject({ body: "", submittedBy: "" }));
+    expect(screen.queryByText(/We brought back/)).toBeNull();
+    expect(document.activeElement).not.toBe(document.body);
+    next();
+    expect(document.querySelector("#portal-body")).toHaveValue("");
+  });
+
+  it("says nothing about a draft that holds nothing", async () => {
+    localStorage.setItem(KEY, JSON.stringify({ ...base, body: "" }));
+    setup();
+    await waitFor(() => expect(kept()).toHaveProperty("whereWords", ""));
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("tells a shared computer how to clear a sent comment, and the button clears it", async () => {
+    localStorage.setItem(KEY, JSON.stringify({ ...base, body: "First resident's words", receipt: { submissionId: "sent-id", receivedAt: null } }));
+    setup();
+    expect(await screen.findByText(/On a shared computer, use the button below to clear it/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Share another response" }));
+    await waitFor(() => expect(kept().body).toBe(""));
+    expect(localStorage.getItem(KEY)).not.toContain("First resident");
+  });
+
+  describe("while replying to somebody", () => {
+    const REPLY_KEY = "openplan-engagement-draft:retry-photo-test:parent-1";
+    const rail = (parentItemId: string | null, onCancelReply: () => void) => (
+      <PortalSubmissionForm shareToken="retry-photo-test" acceptingSubmissions categories={[]} demographicsEnabled={false} translator={translator}
+        place={{ source: "stage", geometry: null, onClearGeometry: () => {}, drawMode: "point", onDrawModeChange: () => {}, mapAvailable: false }}
+        parentItemId={parentItemId} replyingToLabel={parentItemId ? "Another resident" : null} onCancelReply={onCancelReply} />
+    );
+    const openReply = async () => {
+      const view = render(rail("parent-1", () => view.rerender(rail(null, () => {}))));
+      await waitFor(() => expect(JSON.parse(localStorage.getItem(REPLY_KEY)!)).toHaveProperty("whereWords"));
+    };
+    const cancelReply = () => fireEvent.click(screen.getByRole("button", { name: "Cancel reply" }));
+    const settled = (body: string) => waitFor(() => expect(kept()).toMatchObject({ body, whereWords: "" }));
+
+    it("clears the reply's own copy, and leaves a separate unsent comment alone", async () => {
+      localStorage.setItem(REPLY_KEY, JSON.stringify({ ...base, body: "A private reply" }));
+      localStorage.setItem(KEY, JSON.stringify({ ...base, requestId: "22222222-2222-4222-8222-222222222222", body: "My separate comment" }));
+      await openReply();
+      fireEvent.click(screen.getByRole("button", { name: "Start a new draft" }));
+      await settled("My separate comment");
+      expect(kept().requestId).toBe("22222222-2222-4222-8222-222222222222");
+      expect(localStorage.getItem(REPLY_KEY)).toBeNull();
+      expect(screen.getByText(/We brought back a comment/)).toBeInTheDocument();
+      expect(document.activeElement).not.toBe(document.body);
+      next();
+      expect(document.querySelector("#portal-body")).toHaveValue("My separate comment");
+    });
+
+    // An empty draft is what opening the form once leaves behind.
+    it.each([null, { ...base, body: "" }])("keeps what was just typed when the reply is cancelled, and does not call it brought back (saved: %j)", async (saved) => {
+      if (saved) localStorage.setItem(KEY, JSON.stringify(saved));
+      await openReply();
+      next();
+      fireEvent.change(document.querySelector("#portal-body")!, { target: { value: "Typed just now" } });
+      cancelReply();
+      await settled("Typed just now");
+      expect(document.querySelector("#portal-body")).toHaveValue("Typed just now");
+      expect(screen.queryByText(/We brought back/)).toBeNull();
+    });
+
+    it("keeps the open form, and its map, when a brought-back reply is cancelled", async () => {
+      localStorage.setItem(REPLY_KEY, JSON.stringify({ ...base, body: "A private reply" }));
+      await openReply();
+      const form = screen.getByTestId("portal-guided-form");
+      cancelReply();
+      await settled("A private reply");
+      expect(screen.getByTestId("portal-guided-form")).toBe(form);
+    });
+
+    it("brings back a separate comment on cancel without the reply's photo, and keeps the reply", async () => {
+      localStorage.setItem(KEY, JSON.stringify({ ...base, body: "My separate comment" }));
+      await openReply();
+      next();
+      fireEvent.change(document.querySelector("#portal-body")!, { target: { value: "A reply" } });
+      next();
+      fireEvent.change(document.querySelector("#portal-photo")!, { target: { files: [new File(["first"], "first.png", { type: "image/png" })] } });
+      expect(screen.getByAltText("Preview of the attached photo")).toBeInTheDocument();
+      cancelReply();
+      await settled("My separate comment");
+      expect(screen.queryByAltText("Preview of the attached photo")).toBeNull();
+      expect(kept().hadPhoto).toBe(false);
+      expect(JSON.parse(localStorage.getItem(REPLY_KEY)!).body).toBe("A reply");
+    });
+  });
+
+  it("shows a place that came back when there is no map, and lets the resident clear it", async () => {
+    localStorage.setItem(KEY, JSON.stringify({ ...base, body: "A crossing", geometry: { type: "Point", coordinates: [-121, 39] } }));
+    setup();
+    expect(await screen.findByTestId("portal-location-status")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: translator.t("portal.clearLocation") }));
+    await waitFor(() => expect(kept().geometry).toBeNull());
+    expect(screen.queryByTestId("portal-location-status")).toBeNull();
+  });
 });

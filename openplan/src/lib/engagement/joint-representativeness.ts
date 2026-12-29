@@ -60,9 +60,9 @@
  *     can only lower the bound.
  *
  * The consequence is an ASYMMETRIC test, and it must be stated rather than
- * papered over: a floor at or above the area's own share can REBUT an ecological
+ * papered over: a floor at or above the study area's tract average can REBUT an ecological
  * under-representation flag, because we then know the respondents themselves did
- * not fit the inference drawn from their tracts. A floor below the area's share
+ * not fit the inference drawn from their tracts. A floor below that average
  * proves nothing at all — the true share could be anywhere above it. Suppression
  * destroys information in one direction, so this screen can only ever exonerate,
  * never convict.
@@ -127,32 +127,32 @@ export type JointReading =
   | "self_reported_unreadable"
   /** Only the area-based screen is available. Says nothing about the respondents themselves. */
   | "ecological_only"
-  /** Only the self-reported floor is available — no area share to compare it against. */
+  /** Only the self-reported floor is available — no tract average to compare it against. */
   | "self_reported_only"
-  /** The floor clears the area's own share of residents of color. */
+  /** The floor clears the weighted tract average for residents of color. */
   | "floor_at_or_above_area"
-  /** The floor is below the area's share — which, being a floor, settles nothing. */
+  /** The floor is below that average — which, being a floor, settles nothing. */
   | "floor_below_area";
 
 /**
  * The one-line name for each reading. Exported from the module that defines the
  * readings so the campaign panel and the report markup label a reading the same
  * way. A planner who reads "inconclusive" on screen must not find "below the
- * area share" in the packet they hand a funder — the same computation has to
+ * tract average" in the packet they hand a funder — the same computation has to
  * arrive under the same name wherever it is carried.
  */
 export const JOINT_READING_LABELS: Record<JointReading, string> = {
   no_signal: "No signal yet",
   self_reported_unreadable: "Self-reported side could not be read",
   ecological_only: "Area-based screening only",
-  self_reported_only: "Self-reported only: no area baseline",
-  floor_at_or_above_area: "Self-reported floor at or above the area share",
-  floor_below_area: "Self-reported floor below the area share: inconclusive",
+  self_reported_only: "Self-reported only: no tract average",
+  floor_at_or_above_area: "Self-reported floor at or above the weighted tract average",
+  floor_below_area: "Self-reported floor below the weighted tract average: inconclusive",
 };
 
 export type JointEcologicalSide = {
   status: RepresentativenessMetric["status"];
-  /** Study-area population-weighted ACS share of residents of color (0–100). */
+  /** Population-weighted average of the study area's tract shares of residents of color (0–100). */
   areaBaselinePct: number | null;
   /** Respondent-tract-weighted share implied by where comments came from (0–100). */
   respondentAreaPct: number | null;
@@ -200,7 +200,7 @@ export type JointRepresentativeness = {
   selfReported: JointSelfReportedSide | null;
   reading: JointReading;
   /**
-   * True ONLY when the self-reported floor clears the area share AND the
+   * True ONLY when the self-reported floor clears the tract average AND the
    * area-based screen flagged this dimension under-represented. This is the one
    * conclusion the pair supports that neither half supports alone.
    */
@@ -343,7 +343,7 @@ function buildHeadline(input: {
       return `${floorClause}. There is no ACS baseline for this area to compare that against, so it does not establish that the campaign reached the community, only what the respondents who answered reported.`;
 
     case "floor_at_or_above_area": {
-      const clearsArea = `${floorClause}, at or above the area's own ${pct(comparableBaselinePct ?? 0)}.`;
+      const clearsArea = `${floorClause}, at or above the population-weighted tract average of ${pct(comparableBaselinePct ?? 0)}.`;
       if (rebutsAreaFlag) {
         return `${clearsArea} The area-based screening flagged residents of color as under-represented, but that flag is inferred from the tracts comments came from; the respondents we hold individual answers for do not fit it.`;
       }
@@ -358,7 +358,7 @@ function buildHeadline(input: {
     }
 
     case "floor_below_area":
-      return `${floorClause}, below the area's ${pct(
+      return `${floorClause}, below the population-weighted tract average of ${pct(
         comparableBaselinePct ?? 0
       )}. Because suppression makes that a floor rather than a share, it cannot establish under-representation. It only fails to rule it out.`;
   }
@@ -407,7 +407,7 @@ function buildLimits(input: {
 
   if (reading === "floor_below_area") {
     limits.push(
-      "A floor below the area share is not a finding of under-representation. The true share could be anywhere above the floor."
+      "A floor below that average is not a finding of under-representation. The true share could be anywhere above the floor."
     );
   }
 

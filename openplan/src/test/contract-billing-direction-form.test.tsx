@@ -13,10 +13,10 @@ it("shows supplier cash totals separately from client invoices and refuses a pen
  state.invoices=[{id:crypto.randomUUID(),invoice_number:"SYNTH-CLIENT",status:"sent",subtotal_amount:"90.02",retention_amount:"4.00",currency_code:"USD",invoice_date:"2026-09-01",sent_date:"2026-09-01",updated_at:"2026-09-01T00:00:00Z"}];
  state.receivedInvoices=[{id:crypto.randomUUID(),invoice_id:crypto.randomUUID(),version:1,state:"approved",content:{number:"SYNTH-SUPPLIER",date:"2026-09-01",currency:"USD",total:"25.01",fileId:crypto.randomUUID(),lines:[]},review_note:"Synthetic",created_at:"2026-09-01T00:00:00Z"}];
  const {renderToStaticMarkup}=await import("react-dom/server");
- const html=renderToStaticMarkup(<ContractManagement initial={state}/>);
+ const html=renderToStaticMarkup(<ContractManagement userId="planner" initial={state}/>);
  expect(html).toMatch(/Open invoice balances<\/p><p[^>]*>\$25\.01<\/p>/);
  state.receivedInvoices[0].state="submitted";
- const pending=renderToStaticMarkup(<ContractManagement initial={state}/>);
+ const pending=renderToStaticMarkup(<ContractManagement userId="planner" initial={state}/>);
  expect(pending).toMatch(/Open invoice balances<\/p><p[^>]*>Not known yet<\/p>/);
  expect(pending).toContain("A received invoice still needs approval");
 });

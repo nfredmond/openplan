@@ -1,5 +1,6 @@
 "use client";
 
+import { InlineFormError } from "@/components/ui/form";
 import { useState } from "react";
 import { inWords } from "@/lib/text/words";
 import { useRouter } from "next/navigation";
@@ -18,16 +19,6 @@ type ScenarioSetControlsProps = {
   planningQuestion: string | null;
   status: string;
 };
-
-function FormError({ error }: { error: string | null }) {
-  if (!error) return null;
-
-  return (
-    <p className="rounded-[0.5rem] border border-red-300/80 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300">
-      {error}
-    </p>
-  );
-}
 
 export function ScenarioSetControls({
   scenarioSetId,
@@ -145,7 +136,7 @@ export function ScenarioSetControls({
           />
         </div>
 
-        <FormError error={error} />
+        <InlineFormError error={error} />
 
         <div className="flex flex-wrap items-center gap-3">
           <Button type="submit" size="lg" disabled={isSaving}>

@@ -248,7 +248,12 @@ describe("saving a part-finished survey, from the page a resident is on", () => 
     await openSurveyTab();
     const submit = screen.getByRole("button", { name: EN.messages.messages["survey.submit"] });
     expect(submit.parentElement).toHaveClass("flex-col", "sm:flex-row");
-    expect(submit.parentElement).toHaveTextContent(EN.messages.messages["portal.reviewNotice"]);
+    expect(submit.parentElement).toHaveTextContent(EN.messages.messages["survey.reviewNotice"]);
+    // An answer is not a comment, so neither note may promise what happens to one.
+    expect(screen.getByLabelText(/name/i, { selector: "#survey-submitted-by" })).toHaveAccessibleDescription(
+      EN.messages.messages["survey.nameHint"]
+    );
+    expect(screen.queryByText(EN.messages.messages["portal.reviewNotice"])).toBeNull();
   });
 
   it("posts what has been answered so far and keeps the credential out of the address bar", async () => {
@@ -271,7 +276,11 @@ describe("saving a part-finished survey, from the page a resident is on", () => 
     expect(JSON.parse(init.body).answers).toEqual([{ questionId: Q_MODE, answer: { option_id: OPT_BUS } }]);
 
     // The participant is told how long the answers will be there, with a date.
-    await waitFor(() => expect(screen.getByText(/You can come back to this page/i)).toBeInTheDocument());
+    // It is said beside the button that was pressed, not above the questions.
+    const saved = await screen.findByText(/You can come back to this page/i);
+    const saveButton = screen.getByRole("button", { name: new RegExp(EN.messages.messages["survey.saveForLater"], "i") });
+    expect(saveButton.parentElement).toContainElement(saved);
+    expect(screen.getAllByRole("status")).toHaveLength(1);
     expect(window.localStorage.getItem("openplan.survey.draft.share-token-123")).toBe("z".repeat(43));
   });
 
@@ -361,7 +370,10 @@ describe("saving a part-finished survey, from the page a resident is on", () => 
 
     await openSurveyTab();
 
-    await waitFor(() => expect(screen.getByText(/could not check for saved answers/i)).toBeInTheDocument());
+    // News about an earlier visit stays above the questions.
+    const failed = await screen.findByText(/could not check for saved answers/i);
+    const firstQuestion = screen.getByText("How do you usually travel here?");
+    expect(failed.compareDocumentPosition(firstQuestion) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.queryByText(/no longer available/i)).toBeNull();
     expect(window.localStorage.getItem("openplan.survey.draft.share-token-123")).toBe("x".repeat(43));
   });
@@ -409,7 +421,7 @@ describe("saving a part-finished survey, from the page a resident is on", () => 
     });
     fireEvent.click(discard);
 
-    await waitFor(() => expect(screen.getByText(/could not be discarded/i)).toBeInTheDocument());
+    expect(discard.parentElement).toContainElement(await screen.findByText(/could not be discarded/i));
     expect(screen.queryByText(EN.messages.messages["survey.draftDiscarded"])).toBeNull();
     // And the credential survives, so they can try again.
     expect(window.localStorage.getItem("openplan.survey.draft.share-token-123")).toBe(token);

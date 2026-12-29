@@ -43,7 +43,7 @@ function crashSummary(over: Partial<CrashSummary> = {}): CrashSummary {
 // Realistic enough that accessibility is a real number — the point of these
 // tests is the safety component, but a NaN elsewhere would mask it.
 const census = {
-  tracts: [{}],
+  tracts: [{ totalCommuters: 100, transitCommuters: 2, walkCommuters: 4, bikeCommuters: 1 }],
   totalPopulation: 1000,
   pctTransit: 2,
   pctWalk: 4,

@@ -1351,6 +1351,45 @@ describe("GtfsIngestPanel — upload and read-only access", () => {
     expect(requests.some((request) => request.url.includes("/api/gtfs/feeds/upload"))).toBe(false);
   });
 
+  it("says why a file was refused on the card it was chosen on", async () => {
+    handlers = [];
+    respond("GET", /\/api\/gtfs\/feeds\?/, () => ({
+      status: 200,
+      body: registryBody(
+        [
+          feedRow({ source_kind: "upload", feed_url: null }),
+          feedRow({ id: "feed-2", agency_name: "Valley Transit", source_kind: "upload", feed_url: null }),
+        ],
+        [versionRow()]
+      ),
+    }));
+    respond("POST", /\/api\/gtfs\/feeds\/upload\/start$/, () => ({
+      status: 415,
+      body: { error: "A GTFS feed is uploaded as a .zip archive" },
+    }));
+
+    await renderPanel();
+    const file = new File([new Uint8Array(32)], "notes.txt", { type: "text/plain" });
+    await chooseFile(screen.getByLabelText("Newer GTFS file for Mountain Transit"), file);
+    await click(
+      within(screen.getByTestId("gtfs-feed-feed-1")).getByRole("button", { name: "Update this feed" })
+    );
+
+    const card = screen.getByTestId("gtfs-feed-feed-1");
+    expect(await within(card).findByText(/uploaded as a \.zip archive/i)).toBeInTheDocument();
+    expect(screen.getAllByTestId("gtfs-ingest-outcome")).toHaveLength(1);
+    expect(screen.queryByText(/re-read after the failure/i)).toBeNull();
+
+    // A file refused at the door that adds a feed is not that card's business,
+    // and nothing was read, so nothing was re-read either.
+    await click(screen.getByRole("tab", { name: /Upload a GTFS \.zip/i }));
+    await chooseFile(screen.getByLabelText("GTFS archive"), file);
+    await click(screen.getByRole("button", { name: /Upload and read this archive/i }));
+    await waitFor(() => expect(within(card).queryByTestId("gtfs-ingest-outcome")).toBeNull());
+    expect(await screen.findByText(/uploaded as a \.zip archive/i)).toBeInTheDocument();
+    expect(screen.queryByText(/re-read after the failure/i)).toBeNull();
+  });
+
   it("does not offer the per-feed archive control to a viewer", async () => {
     handlers = [];
     respond("GET", /\/api\/gtfs\/feeds\?/, () => ({

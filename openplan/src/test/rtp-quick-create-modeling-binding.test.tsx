@@ -26,6 +26,7 @@ vi.mock("@/lib/reports/client", async () => {
 import { RtpReportCreator } from "@/components/rtp/rtp-report-creator";
 import { RtpBoardPacketsUpdate } from "@/components/rtp/rtp-board-packets-update";
 import { RtpRegistryPacketRowAction } from "@/components/rtp/rtp-registry-packet-row-action";
+import { RTP_PACKET_NEEDS_SECTION } from "@/lib/reports/catalog";
 import { buildAssistantOperations } from "@/lib/assistant/operations";
 import type { RtpAssistantContext, RtpRegistryAssistantContext } from "@/lib/assistant/context";
 
@@ -212,6 +213,23 @@ describe("RTP quick-create modeling evidence binding", () => {
     expect(screen.getByRole("button")).toBeDisabled();
     finishRefresh();
     await waitFor(() => expect(screen.getByRole("button")).toBeEnabled());
+  });
+
+  it("asks for a section on the row when the packet has none turned on", async () => {
+    generateReportArtifactMock.mockRejectedValueOnce(new Error(RTP_PACKET_NEEDS_SECTION));
+    render(<RtpRegistryPacketRowAction cycleId="rtp-1" reportId="report-1" packetAttention="generate" />);
+    fireEvent.click(screen.getByRole("button", { name: "Make board packet" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/^Turn on at least one section to make this packet\.$/);
+  });
+
+  it("goes on past a packet with no section turned on, and says how many need one", async () => {
+    generateReportArtifactMock.mockRejectedValueOnce(new Error(RTP_PACKET_NEEDS_SECTION));
+    render(<RtpBoardPacketsUpdate missingCycleIds={[]} resetCycleIds={[]} makeReportIds={["report-1", "report-2"]} updateReportIds={["report-3"]} />);
+    fireEvent.click(screen.getByRole("button", { name: /\d+ board packets?$/ }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("1 board packet not made. Open it and turn on at least one section.");
+    expect(alert).toHaveTextContent("Made 1 board packet. Updated 1 board packet.");
+    expect(generateReportArtifactMock.mock.calls.map(([id]) => id)).toEqual(["report-1", "report-2", "report-3"]);
   });
 
   it("warns before a changed layout goes back to the standard one, and stays away for a single packet", () => {

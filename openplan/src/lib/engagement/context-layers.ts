@@ -320,11 +320,6 @@ export type ParticipantContextLayerSet = {
   readFailure: string | null;
 };
 
-export const EMPTY_PARTICIPANT_CONTEXT_LAYERS: ParticipantContextLayerSet = {
-  layers: [],
-  readFailure: null,
-};
-
 export function toParticipantContextLayer(row: ContextLayerRow): ParticipantContextLayer {
   return {
     id: row.id,

@@ -32,6 +32,16 @@ export function FormLabel({ children, optional, className, ...props }: FormLabel
   );
 }
 
+export function InlineFormError({ error, role }: { error: string | null; role?: "alert" }) {
+  if (!error) return null;
+
+  return (
+    <p role={role} className="rounded-[0.5rem] border border-red-300/80 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300">
+      {error}
+    </p>
+  );
+}
+
 type FormErrorProps = {
   children: React.ReactNode;
   className?: string;

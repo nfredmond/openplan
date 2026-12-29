@@ -68,7 +68,7 @@ import {
 } from "@/lib/rtp/export";
 import { groupByProject, readPlanCampaigns, readPlanFunding, readPlanProjectLinks } from "@/lib/rtp/plan-reads";
 import {
-  buildRtpFiscalConstraint,
+  buildRtpPlanFiscalConstraint,
   type RtpFinancialLineInput,
   type RtpHorizonBandInput,
 } from "@/lib/rtp/fiscal-constraint";
@@ -142,11 +142,8 @@ type RtpExportEngagementItemRow = {
 
 type RtpExportReadError = { message: string; code?: string | null };
 
-/** The cycle row both routes read: the exporter's fields plus the fiscal basis. */
-export type RtpExportInputCycleRow = RtpExportCycle & {
-  financial_basis_year?: number | null;
-  annual_inflation_rate?: number | string | null;
-};
+/** The cycle row both routes read. */
+export type RtpExportInputCycleRow = RtpExportCycle;
 
 const FUNDING_SOURCE_CONTEXT_OPERATOR_CAVEAT =
   "Operator review required. This funding/source-context scan supports planning packet review only; it is not legal compliance automation, award prediction, or autonomous approval.";
@@ -562,12 +559,11 @@ export async function buildRtpCycleExportInput(input: {
   reportId?: string | null;
   /** A report may name the county run whose modeling evidence it reports on. */
   modelingCountyRunId?: string | null;
-  /** When the funding basis was captured — the report's own generation time. */
-  capturedAt?: string | null;
 }): Promise<RtpCycleExportInputResult> {
   const { supabase, audit, cycle, presentation } = input;
   const reportId = input.reportId ?? cycle.id;
-  const capturedAt = input.capturedAt ?? new Date().toISOString();
+  // The funding is read for this document, so its time is never an earlier file's.
+  const capturedAt = new Date().toISOString();
 
   const modelingEvidencePromise = loadReportModelingEvidence({
     supabase,
@@ -674,7 +670,7 @@ export async function buildRtpCycleExportInput(input: {
         awards: fundingAwardsByProjectId.get(projectId) ?? [],
         opportunities: fundingOpportunitiesByProjectId.get(projectId) ?? [],
         invoices: fundingInvoicesByProjectId.get(projectId) ?? [],
-        capturedAt: input.capturedAt ?? null,
+        capturedAt,
         projectUpdatedAt: link.project?.updated_at ?? null,
       }).latestSourceUpdatedAt,
       scan,
@@ -909,21 +905,13 @@ export function packetCitations(
 }
 
 export function packetFiscalConstraint(cycle: RtpExportInputCycleRow, linkedProjects: RtpExportNormalizedLinkedProject[], bands: RtpHorizonBandInput[], lines: RtpFinancialLineInput[]) {
-  return buildRtpFiscalConstraint({
-    cycleHorizonStartYear: cycle.horizon_start_year,
-    cycleHorizonEndYear: cycle.horizon_end_year,
-    cycleFinancialBasisYear: cycle.financial_basis_year ?? null,
-    annualInflationRate: cycle.annual_inflation_rate ?? null,
-    bands,
-    lines,
-    projects: linkedProjects.map((link) => ({
-      linkId: link.id,
-      projectId: link.project_id,
-      projectName: link.project?.name ?? null,
-      portfolioRole: link.portfolio_role,
-      horizonBandId: link.horizon_band_id ?? null,
-      estimatedCost: link.estimated_cost ?? null,
-      costBasisYear: link.cost_basis_year ?? null,
-    })),
-  });
+  return buildRtpPlanFiscalConstraint(cycle, { bands, lines }, linkedProjects.map((link) => ({
+    linkId: link.id,
+    projectId: link.project_id,
+    projectName: link.project?.name ?? null,
+    portfolioRole: link.portfolio_role,
+    horizonBandId: link.horizon_band_id ?? null,
+    estimatedCost: link.estimated_cost ?? null,
+    costBasisYear: link.cost_basis_year ?? null,
+  })));
 }

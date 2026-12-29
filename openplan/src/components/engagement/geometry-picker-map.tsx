@@ -184,6 +184,7 @@ function statusCaption(state: DrawState, words: GeometryPickerWords): string {
  */
 export function GeometryPickerMap({
   onGeometryChange,
+  onUnavailable,
   initialMode = "point",
   allowedModes = ["point", "line", "area"],
   // Neutral by default. This component is rendered on the PUBLIC, embeddable
@@ -199,6 +200,8 @@ export function GeometryPickerMap({
   lang,
 }: {
   onGeometryChange: (geometry: EngagementGeometry | null) => void;
+  /** The map could not start in this browser, so instructions beside it no longer apply. */
+  onUnavailable?: () => void;
   /** Starting draw mode (default "point" for the engagement submission form). */
   initialMode?: EngagementDrawMode;
   /** Which mode toggles to show; a single mode hides the selector entirely. */
@@ -419,7 +422,10 @@ export function GeometryPickerMap({
         setBuiltMap(null);
         setMapReady(false);
       };
-    }, () => setCannotStart(true));
+    }, () => {
+      setCannotStart(true);
+      onUnavailable?.();
+    });
     // Handlers read state via drawRef, so a single registration is safe.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

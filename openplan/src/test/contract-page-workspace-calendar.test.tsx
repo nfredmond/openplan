@@ -10,7 +10,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@/lib/invoicing/contracts/server", () => ({ contractAccess: mocks.access }));
 vi.mock("@/components/invoicing/contracts/contract-management", () => ({
-  ContractManagement: ({ timeZone }: { timeZone?: string }) => <div data-time-zone={timeZone ?? ""} />,
+  ContractManagement: ({ userId, timeZone }: { userId: string; timeZone?: string }) => <div data-user={userId} data-time-zone={timeZone ?? ""} />,
 }));
 
 import ContractPage from "@/app/(app)/invoicing/engagements/[engagementId]/page";
@@ -41,6 +41,8 @@ function service() {
 
 async function renderedZone(): Promise<string | null> {
   const html = renderToStaticMarkup(await ContractPage({ params: Promise.resolve({ engagementId: "77000000-0000-4000-8000-000000000001" }) }));
+  // What this browser kept is offered only to the person signed in.
+  expect(html).toContain('data-user="planner"');
   return /data-time-zone="([^"]*)"/.exec(html)?.[1] ?? null;
 }
 
@@ -50,6 +52,7 @@ describe("the contract page passes the workspace calendar to its forms", () => {
     mocks.calendarRow = null;
     mocks.access.mockReset();
     mocks.access.mockImplementation(async () => ({
+      user: { id: "planner" },
       service: service(),
       state: { engagement: { id: "77000000-0000-4000-8000-000000000001", workspace_id: WORKSPACE } },
     }));

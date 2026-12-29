@@ -36,7 +36,7 @@ import {
   RTP_CHAPTER_TEMPLATES,
 } from "@/lib/rtp/catalog";
 import {
-  buildRtpFiscalConstraint,
+  buildRtpPlanFiscalConstraint,
   type RtpFiscalConstraintSummary,
 } from "@/lib/rtp/fiscal-constraint";
 import {
@@ -3077,28 +3077,20 @@ async function loadRtpContext(
 
   const fiscalSummary = fiscalReadFailed
     ? null
-    : buildRtpFiscalConstraint({
-        cycleHorizonStartYear: cycle.horizon_start_year,
-        cycleHorizonEndYear: cycle.horizon_end_year,
-        cycleFinancialBasisYear: cycle.financial_basis_year ?? null,
-        annualInflationRate: cycle.annual_inflation_rate ?? null,
-        bands: financialElement.bands,
-        lines: financialElement.lines,
-        projects: linkedProjects.map((link) => {
-          const linkedProject = Array.isArray(link.projects)
-            ? link.projects[0] ?? null
-            : link.projects ?? null;
-          return {
-            linkId: link.id,
-            projectId: link.project_id,
-            projectName: linkedProject?.name ?? null,
-            portfolioRole: link.portfolio_role ?? null,
-            horizonBandId: link.horizon_band_id ?? null,
-            estimatedCost: link.estimated_cost ?? null,
-            costBasisYear: link.cost_basis_year ?? null,
-          };
-        }),
-      });
+    : buildRtpPlanFiscalConstraint(cycle, financialElement, linkedProjects.map((link) => {
+        const linkedProject = Array.isArray(link.projects)
+          ? link.projects[0] ?? null
+          : link.projects ?? null;
+        return {
+          linkId: link.id,
+          projectId: link.project_id,
+          projectName: linkedProject?.name ?? null,
+          portfolioRole: link.portfolio_role ?? null,
+          horizonBandId: link.horizon_band_id ?? null,
+          estimatedCost: link.estimated_cost ?? null,
+          costBasisYear: link.cost_basis_year ?? null,
+        };
+      }));
 
   const packetSummaries = packetReports
     .map(({ reportId: id, title, updatedAt, freshness: packetFreshness }) => ({ id, title, updatedAt, packetFreshness }))

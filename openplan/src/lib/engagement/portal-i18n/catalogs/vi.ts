@@ -3,7 +3,9 @@ import type { PortalMessageCatalog } from "../messages";
 /** Vietnamese (vi). Machine translation, 2026-10-11; not reviewed by a person. */
 export const VI_PORTAL_MESSAGES: PortalMessageCatalog = {
   "recovery.changed": "Các câu hỏi hoặc danh mục đã thay đổi kể từ khi lưu bản nháp này. Vui lòng xem lại mẫu hiện tại và câu trả lời của quý vị trước khi gửi.",
-  "recovery.photoRestored": "Nội dung và hình vẽ của quý vị đã được khôi phục. Vui lòng đính kèm lại ảnh trước khi gửi, trừ khi ảnh đã được tải lên.",
+  "recovery.restored": "Chúng tôi đã khôi phục một ý kiến được lưu trong trình duyệt này. Nếu không phải của quý vị, hãy bắt đầu bản nháp mới.",
+  "recovery.sharedComputer": "Ý kiến của quý vị vẫn được lưu trong trình duyệt này. Trên máy tính dùng chung, hãy dùng nút bên dưới để xóa ý kiến đó.",
+  "recovery.photoRestored": "Chúng tôi đã khôi phục ý kiến của quý vị. Vui lòng đính kèm lại ảnh.",
   "recovery.unreadable": "Không đọc được bản nháp đã lưu trên máy tính này. Bản nháp vẫn được giữ lại. Vui lòng tải xuống trước khi bắt đầu bản nháp mới.",
   "recovery.download": "Tải xuống bản nháp đã lưu",
   "recovery.new": "Bắt đầu bản nháp mới",
@@ -250,6 +252,8 @@ export const VI_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.draftDeviceOnly": "Câu trả lời của quý vị được giữ trong trình duyệt này trên thiết bị này. “{save}” cũng lưu một bản nháp trên trang web này trong {days} ngày.",
   "survey.answersRestored": "Chúng tôi đã khôi phục các câu trả lời đã lưu của quý vị.",
   "survey.sharedComputer": "Câu trả lời của quý vị vẫn được lưu trong trình duyệt này. Trên máy tính dùng chung, hãy dùng nút bên dưới để xóa chúng.",
+  "survey.nameHint": "Tên của quý vị được gửi đến nhóm dự án cùng với các câu trả lời. Quý vị có thể để trống.",
+  "survey.reviewNotice": "Nhóm dự án xem xét từng phiếu khảo sát. Câu trả lời của quý vị không được đăng trên trang này.",
   "survey.draftSaved": "Đã lưu. Quý vị có thể quay lại trang này trên thiết bị này cho đến {date}.",
   "survey.draftRestored": "Chúng tôi đã khôi phục các câu trả lời quý vị lưu vào {date}.",
   "survey.draftGone": "Các câu trả lời quý vị lưu trước đây không còn nữa, vì vậy mẫu này bắt đầu trống.",

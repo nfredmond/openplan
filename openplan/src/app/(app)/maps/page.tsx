@@ -1,3 +1,4 @@
+import { singleParam } from "@/lib/http/search-params";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
@@ -20,11 +21,6 @@ import { loadCurrentWorkspaceMembership } from "@/lib/workspaces/current";
 export const metadata = moduleMetadata("Maps");
 
 type SearchParams = Promise<{ projectId?: string | string[]; opportunityId?: string | string[]; new?: string | string[] }>;
-
-function singleParam(value: string | string[] | undefined): string | null {
-  const first = Array.isArray(value) ? value[0] : value;
-  return first?.trim() || null;
-}
 
 type PackageRow = {
   id: string;

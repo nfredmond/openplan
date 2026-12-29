@@ -1,3 +1,4 @@
+import type { createClient } from "@/lib/supabase/server";
 import { canAccessWorkspaceAction } from "@/lib/auth/role-matrix";
 
 type QueryError = {
@@ -230,4 +231,21 @@ export async function validateScenarioEntryAccess(
     return { entry: null, error };
   }
   return { entry: data, error: null };
+}
+
+export async function loadScenarioEntry(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  scenarioSetId: string,
+  scenarioEntryId: string | undefined
+) {
+  if (!scenarioEntryId) return { entry: null, error: null };
+
+  const { data, error } = await supabase
+    .from("scenario_entries")
+    .select("id, scenario_set_id, entry_type")
+    .eq("id", scenarioEntryId)
+    .eq("scenario_set_id", scenarioSetId)
+    .maybeSingle();
+
+  return { entry: data, error };
 }
