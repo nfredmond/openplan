@@ -1,10 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect } from "react";
-import type { HomeMapView } from "@/lib/workspaces/home-geography";
-
-export type MapHome = { workspaceId: string; homeMapView: Promise<HomeMapView | null> };
-export const SetMapHome = createContext<((home: MapHome | null) => void) | null>(null);
+import { useEffect } from "react";
 
 /**
  * Narrows the page panel to a sidebar so the shell map fills the rest of the
@@ -16,13 +12,7 @@ export const SetMapHome = createContext<((home: MapHome | null) => void) | null>
  * Below 1024px wide nothing changes: the panel still covers the map, and "Read
  * the map" is how a planner sees it there.
  */
-export function SurfaceBesideTheMap({ workspaceId, homeMapView }: MapHome) {
-  const setHome = useContext(SetMapHome);
-  useEffect(() => {
-    setHome?.({ workspaceId, homeMapView });
-    return () => setHome?.(null);
-  }, [setHome, workspaceId, homeMapView]);
-
+export function SurfaceBesideTheMap() {
   useEffect(() => {
     document.body.dataset.surfaceBesideMap = "true";
     return () => {

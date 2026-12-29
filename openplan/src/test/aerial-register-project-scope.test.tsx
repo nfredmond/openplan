@@ -102,7 +102,6 @@ function mountSupabase({
   createClientMock.mockResolvedValue({
     auth: { getUser: async () => ({ data: { user: { id: "user-1" } } }) },
     from: (table: string) => {
-      if (table === "workspaces") return respondWith(table, { data: null, error: { message: "missing column" } });
       if (table === "projects") return respondWith(table, project);
       if (table === "aerial_missions") return respondWith(table, missions);
       if (table === "aerial_evidence_packages") return respondWith(table, packages);
@@ -125,15 +124,6 @@ describe("The aerial register says whose missions it is showing", () => {
     loadCurrentWorkspaceMembershipMock.mockResolvedValue({
       membership: { workspace_id: WORKSPACE_ID, role: "admin" },
     });
-  });
-
-  it("requests only the current workspace bounds for the shared camera", async () => {
-    mountSupabase();
-    await renderAerial();
-    expect(selections.filter(({ table }) => table === "workspaces")).toEqual([{
-      table: "workspaces", columns: "home_geography_source, home_min_lon, home_min_lat, home_max_lon, home_max_lat",
-    }]);
-    expect(equalityFilters).toContainEqual({ table: "workspaces", column: "id", value: WORKSPACE_ID });
   });
 
   it.each([

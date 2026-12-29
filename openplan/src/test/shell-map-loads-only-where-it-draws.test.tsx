@@ -18,7 +18,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const state = vi.hoisted(() => ({
   pathname: "/projects",
   backdropImported: 0,
-  boundsRequests: 0,
   boundsRead: new Promise(() => {}) as Promise<unknown>,
 }));
 
@@ -30,7 +29,7 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
     auth: { getUser: async () => ({ data: { user: { id: "user-1" } } }) },
-    from: () => ({ select: () => ({ eq: () => ({ maybeSingle: () => { state.boundsRequests++; return state.boundsRead; } }) }) }),
+    from: () => ({ select: () => ({ eq: () => ({ maybeSingle: () => state.boundsRead }) }) }),
   }),
 }));
 
@@ -56,14 +55,9 @@ async function renderLoader(pathname: string, homeMapView?: Promise<HomeMapView 
   const { CartographicMapBackdropLoader } = await import(
     "@/components/cartographic/cartographic-map-backdrop-loader"
   );
-  const { SurfaceBesideTheMap } = await import("@/components/cartographic/surface-beside-the-map");
   let view!: ReturnType<typeof render>;
   await act(async () => {
-    view = render(
-      <CartographicMapBackdropLoader workspaceId="ws-1">
-        {pathname === "/aerial" && <SurfaceBesideTheMap workspaceId="ws-1" homeMapView={homeMapView ?? Promise.resolve(null)} />}
-      </CartographicMapBackdropLoader>
-    );
+    view = render(<CartographicMapBackdropLoader workspaceId="ws-1" homeMapView={homeMapView} />);
   });
   return view;
 }
@@ -72,7 +66,6 @@ beforeEach(() => {
   vi.resetModules();
   countBackdropImports();
   state.backdropImported = 0;
-  state.boundsRequests = 0;
   delete document.body.dataset.mapOwner;
 });
 
@@ -118,27 +111,6 @@ describe("the shell map loader", () => {
     expect(await screen.findByTestId("shell-backdrop")).toHaveAttribute("data-home", JSON.stringify(view));
   });
 
-  it("clears the previous view on route exit and ignores a different workspace", async () => {
-    const { CartographicMapBackdropLoader } = await import("@/components/cartographic/cartographic-map-backdrop-loader");
-    const { SurfaceBesideTheMap } = await import("@/components/cartographic/surface-beside-the-map");
-    const home = Promise.resolve<HomeMapView>({ center: [-90, 40], zoom: 9 });
-    const route = (pathname: string, workspaceId: string) => {
-      state.pathname = pathname;
-      return (
-        <CartographicMapBackdropLoader workspaceId={workspaceId}>
-          {pathname === "/aerial" && <SurfaceBesideTheMap workspaceId="ws-1" homeMapView={home} />}
-        </CartographicMapBackdropLoader>
-      );
-    };
-    const view = render(route("/projects", "ws-1"));
-    await act(async () => view.rerender(route("/aerial", "ws-1")));
-    expect(await screen.findByTestId("shell-backdrop")).toHaveAttribute("data-workspace", "ws-1");
-    view.rerender(route("/projects", "ws-1"));
-    expect(screen.queryByTestId("shell-backdrop")).toBeNull();
-    view.rerender(route("/aerial", "ws-2"));
-    expect(screen.queryByTestId("shell-backdrop")).toBeNull();
-  });
-
   it("lets the shell answer with its page while the home area is still being read", async () => {
     const { CartographicShell } = await import("@/components/cartographic/cartographic-shell");
     const { createClient } = await import("@/lib/supabase/server");
@@ -149,7 +121,6 @@ describe("the shell map loader", () => {
       new Promise((resolve) => setTimeout(() => resolve("still waiting"), 500)),
     ]);
     expect(shell).not.toBe("still waiting");
-    expect(state.boundsRequests).toBe(0);
   });
 
   it("is what the shell mounts; the shell does not import the backdrop itself", () => {

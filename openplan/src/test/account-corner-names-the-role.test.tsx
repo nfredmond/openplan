@@ -51,7 +51,7 @@ vi.mock("@/components/cartographic/cartographic-map-reading-toggle", () => ({
 }));
 vi.mock("@/components/cartographic/map-surface-only", () => ({ MapSurfaceOnly: nothing }));
 vi.mock("@/components/cartographic/cartographic-map-backdrop-loader", () => ({
-  CartographicMapBackdropLoader: passThrough,
+  CartographicMapBackdropLoader: nothing,
 }));
 vi.mock("@/components/cartographic/cartographic-map-legend", () => ({ CartographicMapLegend: nothing }));
 vi.mock("@/components/cartographic/cartographic-overview-surface", () => ({
