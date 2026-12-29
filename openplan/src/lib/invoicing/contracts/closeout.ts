@@ -83,14 +83,16 @@ export function closeoutPosition(state:ContractState,command:CloseoutCommand):Cl
  for(const event of state.closeout?.deliverableEvents??[])if(!latest.has(event.deliverable_id)||latest.get(event.deliverable_id)!.version<event.version)latest.set(event.deliverable_id,event);
  const tasks=reconciled.baseline?.content.tasks??[],workAccepted=tasks.length>0&&tasks.every(t=>t.deliverableId&&latest.get(t.deliverableId)?.state==="accepted"&&latest.get(t.deliverableId)!.date<=command.asOf);
  const currentReceived=new Map<string,NonNullable<ContractState["receivedInvoices"]>[number]>();for(const i of (state.receivedInvoices??[]).toSorted((a,b)=>a.version-b.version))currentReceived.set(i.invoice_id,i);
- if(!workAccepted)warnings.push("Some approved tasks have no accepted deliverable.");
+ const noTasks="This contract has no approved tasks. Approve a baseline with tasks and record acceptance of their deliverables.";
  if(!command.coverageComplete||reconciled.unresolved.length||state.unmappedTime.length||state.unmappedSpend.length||state.unmappedSpendCount)warnings.push("Some time or costs are not on this contract yet, or need review.");
  if([...currentReceived.values()].some(i=>i.state!=="approved")||state.invoices.some(i=>i.status==="draft"))warnings.push("Some invoices are drafts or not approved yet.");
  if(state.invoices.some(i=>!["draft","sent","paid","void"].includes(i.status)))warnings.push("An invoice has a status OpenPlan does not know.");
  if(state.invoices.some(i=>i.status!=="void"&&((i.invoice_date&&i.invoice_date>command.asOf)||(i.sent_date&&i.sent_date>command.asOf)))||currentActuals(state.actuals).some(a=>a.command.status!=="excluded"&&a.command.entryDate>command.asOf)||currentSettlementEvents(state.closeout?.settlements??[]).some(e=>e.content.date>command.asOf)||[...currentReceived.values()].some(i=>i.content.date>command.asOf))warnings.push("Some costs, invoices or payments are dated after the closeout date.");
  if(invoices.some(i=>i.open!=="0.00"||i.retention!=="0.00"||i.disputed!=="0.00"||i.warnings.length))warnings.push("Some invoices still have a balance, retention, a dispute or a warning.");
  if(reconciled.total.commitments!=="0.00")warnings.push("Some commitments are still open.");
- const financialSettled=!warnings.some(w=>!w.startsWith("Some approved tasks"));
+ const financialSettled=warnings.length===0;
+ if(!workAccepted)warnings.unshift(tasks.length?"Some approved tasks have no accepted deliverable.":noTasks);
+ if(command.workAccepted&&!tasks.length)throw new Error(noTasks);
  if(command.workAccepted&&!workAccepted)throw new Error("Work acceptance cannot be claimed until each approved task has an authorized accepted deliverable.");
  if(command.financialSettled&&!financialSettled)throw new Error("Financial settlement cannot be claimed with unresolved source coverage, balances or commitments.");
  const authorizedCost=reconciled.baseline?.content.cost??null;
