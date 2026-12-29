@@ -249,6 +249,31 @@ describe("handoff editing reconciliation, prepared and unrun",()=>{
     await screen.findByRole("button",{name:"Save these terms"});
   });
 
+  // A draft invoice can be deleted, and then the form has no row to untick it.
+  it("leaves out a covered invoice that is no longer on the award, says so, and keeps what was typed",async()=>{
+    const saved=history(r1,o1);
+    const invoice=(n:number)=>({id:handoffId(50+n),invoice_number:`INV-${n}`,award_handoff_revision_id:r1,currency_code:"USD",status:"draft"});
+    saved.history[0].terms.invoiceApplicability=[1,2,3].map((n)=>({invoiceId:invoice(n).id,reason:"Same work"}));
+    let invoices=[invoice(2),invoice(3)];const previews:AwardTerms[]=[];
+    vi.stubGlobal("fetch",vi.fn(async(_url:unknown,init?:RequestInit)=>{
+      if(!init?.method)return reply({...saved,invoices});
+      if(init.method==="PATCH")return reply({});
+      const body=JSON.parse(String(init.body));previews.push(body.terms);return reply(ready(body.terms));
+    }));
+    render(<AwardConditionHandoff userId="planner" canWrite awardId={awardId} opportunityId={opportunityId} title="Synthetic award" initiallyOpen/>);
+    expect(await screen.findByText("1 invoice on the saved terms is no longer on this award, so it is left out here.")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Award ceiling"),{target:{value:"90,000"}});
+    // Another draft is deleted while the form is open, and saving work done reads the award again.
+    invoices=[invoice(3)];
+    fireEvent.change(screen.getByLabelText("Evidence"),{target:{value:"Filed copy"}});
+    fireEvent.click(screen.getByRole("button",{name:"Save work done",hidden:true}));
+    expect(await screen.findByText("2 invoices on the saved terms are no longer on this award, so they are left out here.")).toBeInTheDocument();
+    await waitFor(()=>expect(screen.getByRole("button",{name:"Review these terms"})).toBeEnabled());
+    preparePreview();
+    await screen.findByRole("button",{name:"Save these terms"});
+    expect(previews[0]).toMatchObject({ceiling:"90000",invoiceApplicability:[{invoiceId:invoice(3).id,reason:"Same work"}]});
+  });
+
   it("takes an amount with commas, sends its exact digits and shows it formatted",async()=>{
     const previews:AwardTerms[]=[];
     vi.stubGlobal("fetch",vi.fn(async(_url:unknown,init?:RequestInit)=>{

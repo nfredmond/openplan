@@ -82,9 +82,12 @@ export function AwardConditionHandoff(props:HandoffProps) {
   return <AwardConditionHandoffSession key={JSON.stringify([props.userId,props.awardId,props.opportunityId])} {...props} />;
 }
 
+const currentRevision = (data: History) => data.history.find((revision) => revision.id === data.award.current_handoff_revision_id);
+/** The invoices these terms cover that are still on the award. One that has left it has no row to untick. */
+const coveredOnAward = (terms: AwardTerms, data: History) => terms.invoiceApplicability.filter((covered) => data.invoices.some((invoice) => invoice.id === covered.invoiceId));
 /** Fresh editing starts with current occurrences, never a pending version's old IDs. */
 function editingTerms(data:History):AwardTerms {
-  const current = data.history.find((revision) => revision.id === data.award.current_handoff_revision_id);
+  const current = currentRevision(data);
   if (data.award.current_handoff_revision_id && !current) throw new Error("Current terms are unavailable. Reload before reviewing.");
   const baseline = current ?? data.history.at(-1);
   if (!baseline) return emptyTerms;
@@ -124,7 +127,10 @@ function AwardConditionHandoffSession({ userId, awardId, opportunityId, title, i
       if(!active.current || controller.signal.aborted || request.current!==controller)return;
       if(!response.ok)throw new Error(data.error);
       if(data.award.id!==awardId)throw new Error("Award history does not match this selection");
-      if(!reviewRef.current && (intent==="rebase" || (intent==="initialize" && !initialized.current))){setTerms(editingTerms(data));initialized.current=true;}
+      if(!reviewRef.current){
+        const start=intent==="rebase" || (intent==="initialize" && !initialized.current) ? editingTerms(data) : null;
+        setTerms((old)=>({...(start ?? old),invoiceApplicability:coveredOnAward(start ?? old,data)}));if(start)initialized.current=true;
+      }
       setHistory(data);
     } catch(error){if(active.current && !controller.signal.aborted && request.current===controller)setMessage(messageOf(error));}
     finally {if(active.current && request.current===controller)setBusy(false);}
@@ -165,7 +171,9 @@ function AwardConditionHandoffSession({ userId, awardId, opportunityId, title, i
   const setIssuance = (patch: Partial<AwardTerms["issuanceDisposition"]>) => set("issuanceDisposition", { ...terms.issuanceDisposition, ...patch });
   const documentOptions = [["", "Not entered"], ...(canWrite ? terms.sources : []).map((source) => [source.id, source.version || "Selected PDF"])] as Array<[string, string]>;
   // A reader gets the complete current version, rescission included, or is told it cannot be shown.
-  const current = history?.history.find((revision) => revision.id === history.award.current_handoff_revision_id);
+  const current = history ? currentRevision(history) : undefined;
+  const saved = canWrite ? (current ?? history?.history.at(-1))?.terms : undefined;
+  const invoicesGone = history && saved ? saved.invoiceApplicability.length - coveredOnAward(saved, history).length : 0;
   const currentTerms = current ? awardTermsSchema.safeParse(current.terms) : null;
   return <section className="module-section-surface space-y-4">
     <Button variant="outline" className="h-auto min-h-10 max-w-full whitespace-normal text-start [overflow-wrap:anywhere]" onClick={() => { setOpen(!open); if (!open) void load(); }}>{canWrite ? "Record award conditions" : "Award conditions"}: {title}</Button>
@@ -199,7 +207,7 @@ function AwardConditionHandoffSession({ userId, awardId, opportunityId, title, i
           <Choice path="authorization.sourceId" label="Document showing the spending authorization" value={terms.authorization.sourceId ?? ""} options={documentOptions} change={(v) => setAuthorization({ sourceId: v || null })} />
           <OccurrenceEditor existing={history?.obligations.filter((o) => !o.handoff_origin_revision_id) ?? []} rows={terms.occurrences} change={(v) => set("occurrences",v)} />
           {history?.invoices.length ? <div className="space-y-2"><h3 className="font-semibold">Invoices on earlier terms</h3><p className="text-sm">Tick each invoice that these terms also cover, and say why. Only invoices in the same currency can be ticked.</p>{history.invoices.map((invoice)=><div key={invoice.id}><label><input type="checkbox" disabled={!terms.invoiceApplicability.some((i)=>i.invoiceId===invoice.id) && (!invoice.award_handoff_revision_id || invoice.currency_code!==terms.currency.code.trim().toUpperCase())} checked={terms.invoiceApplicability.some((i)=>i.invoiceId===invoice.id)} onChange={(e)=>set("invoiceApplicability",e.target.checked?[...terms.invoiceApplicability,{invoiceId:invoice.id,reason:''}]:terms.invoiceApplicability.filter((i)=>i.invoiceId!==invoice.id))}/>{invoice.invoice_number}, {inWords(invoice.status)}, {invoice.currency_code??'currency unknown'}, {invoice.award_handoff_revision_id ? revisionName(invoice.award_handoff_revision_id) : 'no terms recorded'}</label>{terms.invoiceApplicability.some((i)=>i.invoiceId===invoice.id)?<Field path={`invoiceApplicability.${terms.invoiceApplicability.findIndex((i)=>i.invoiceId===invoice.id)}.reason`} label="Why these terms cover this invoice" value={terms.invoiceApplicability.find((i)=>i.invoiceId===invoice.id)!.reason} change={(v)=>set("invoiceApplicability",terms.invoiceApplicability.map((i)=>i.invoiceId===invoice.id?{...i,reason:v}:i))}/>:null}</div>)}</div>:null}
-
+          {invoicesGone ? <p className="text-sm">{counted(invoicesGone, "invoice")} on the saved terms {invoicesGone === 1 ? "is" : "are"} no longer on this award, so {invoicesGone === 1 ? "it is" : "they are"} left out here.</p> : null}
           <label className="flex gap-2 text-sm"><input type="checkbox" aria-invalid={refusals.effective ? true : undefined} checked={terms.effective} onChange={(e) => set("effective", e.target.checked)} />These terms are in effect. Leave this clear for an amendment that is still pending.</label>
         </fieldset></Refusals.Provider> : history ? <div className="min-w-0 space-y-3"><h2 className="font-semibold">Current terms</h2>{currentTerms?.success ? <InvoiceAwardTermsReview terms={currentTerms.data} names={names}/> : <p className="text-sm">{currentTerms ? "The current terms could not be read completely. The stored copy is under its revision." : "No current terms yet."}</p>}</div> : null}
       </div>

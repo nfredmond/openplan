@@ -83,7 +83,9 @@ export function awardTermsConflicts(terms: AwardTerms, records: AwardRecords): E
   // An invoice is marked by its reason, the one box it has.
   terms.invoiceApplicability.forEach(({ invoiceId }, index) => {
     const invoice = records.invoices.find((row) => row.id === invoiceId);
-    if (!invoice?.award_handoff_revision_id || invoice.currency_code !== terms.currency.code) {
+    // An invoice no longer on the award has no box, so this is said for the whole list.
+    if (!invoice) refusals.invoiceApplicability = "An invoice these terms cover is no longer on this award. Reload the page to start without it.";
+    else if (!invoice.award_handoff_revision_id || invoice.currency_code !== terms.currency.code) {
       refusals[`invoiceApplicability.${index}.reason`] = `These terms are in ${terms.currency.code || "another currency"}, so they cannot cover this invoice. Clear its box.`;
     }
   });

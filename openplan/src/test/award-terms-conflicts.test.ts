@@ -31,6 +31,7 @@ describe("what a save of award terms would refuse, said at the review", () => {
     ["a new obligation with no date yet", terms([carried, added({ clock: { kind: "unresolved_trigger", trigger: "Agreement" } })]), records({ obligations: [obligation] }), { "occurrences.1.disposition": /Bring an existing obligation/ }],
     ["a new obligation after one was withdrawn", terms([carried, added()]), records({ obligations: [{ ...obligation, handoff_origin_revision_id: id(11) }] }), { "occurrences.1.disposition": /It was withdrawn/ }],
     ["an invoice in another currency", terms([carried], { invoiceApplicability: [{ invoiceId: id(50), reason: "Same work" }] }), records({ invoices: [{ id: id(50), award_handoff_revision_id: id(11), currency_code: "CAD" }] }), { "invoiceApplicability.0.reason": /in USD/ }],
+    ["an invoice no longer on the award", terms([carried], { invoiceApplicability: [{ invoiceId: id(50), reason: "Same work" }] }), records(), { invoiceApplicability: /no longer on this award/ }],
   ])("refuses %s", (_name, entered, standing, expected) => {
     const found = awardTermsConflicts(entered, standing);
     expect(Object.keys(found)).toEqual(Object.keys(expected));
