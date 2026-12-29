@@ -230,7 +230,7 @@ const BASELINE: Readonly<Record<string, number>> = {
   // M2d.3 uses Nathaniel's requested reimbursement packet terminology for retained funder files.
   packet: 72,
   payload: 2,
-  populate: 1,
+  populate: 0,
   posture: 9,
   preset: 7,
   provenance: 6,
