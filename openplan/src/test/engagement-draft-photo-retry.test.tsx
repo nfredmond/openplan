@@ -241,17 +241,77 @@ describe("a comment kept in the browser of a shared phone", () => {
     expect(localStorage.getItem(KEY)).not.toContain("First resident");
   });
 
-  it("clears a reply's own copy as well", async () => {
-    const replyKey = "openplan-engagement-draft:retry-photo-test:parent-1";
-    localStorage.setItem(replyKey, JSON.stringify({ ...base, body: "A private reply" }));
-    const rail = (parentItemId: string | null) => (
+  describe("while replying to somebody", () => {
+    const REPLY_KEY = "openplan-engagement-draft:retry-photo-test:parent-1";
+    const rail = (parentItemId: string | null, onCancelReply: () => void) => (
       <PortalSubmissionForm shareToken="retry-photo-test" acceptingSubmissions categories={[]} demographicsEnabled={false} translator={translator}
         place={{ source: "stage", geometry: null, onClearGeometry: () => {}, drawMode: "point", onDrawModeChange: () => {}, mapAvailable: false }}
-        parentItemId={parentItemId} onCancelReply={() => view.rerender(rail(null))} />
+        parentItemId={parentItemId} replyingToLabel={parentItemId ? "Another resident" : null} onCancelReply={onCancelReply} />
     );
-    const view = render(rail("parent-1"));
-    fireEvent.click(await screen.findByRole("button", { name: "Start a new draft" }));
-    await waitFor(() => expect(localStorage.getItem(KEY)).not.toBeNull());
-    expect(localStorage.getItem(replyKey)).toBeNull();
+    const openReply = async () => {
+      const view = render(rail("parent-1", () => view.rerender(rail(null, () => {}))));
+      await waitFor(() => expect(JSON.parse(localStorage.getItem(REPLY_KEY)!)).toHaveProperty("whereWords"));
+    };
+    const cancelReply = () => fireEvent.click(screen.getByRole("button", { name: "Cancel reply" }));
+    const settled = (body: string) => waitFor(() => expect(kept()).toMatchObject({ body, whereWords: "" }));
+
+    it("clears the reply's own copy, and leaves a separate unsent comment alone", async () => {
+      localStorage.setItem(REPLY_KEY, JSON.stringify({ ...base, body: "A private reply" }));
+      localStorage.setItem(KEY, JSON.stringify({ ...base, requestId: "22222222-2222-4222-8222-222222222222", body: "My separate comment" }));
+      await openReply();
+      fireEvent.click(screen.getByRole("button", { name: "Start a new draft" }));
+      await settled("My separate comment");
+      expect(kept().requestId).toBe("22222222-2222-4222-8222-222222222222");
+      expect(localStorage.getItem(REPLY_KEY)).toBeNull();
+      expect(screen.getByText(/We brought back a comment/)).toBeInTheDocument();
+      expect(document.activeElement).not.toBe(document.body);
+      next();
+      expect(document.querySelector("#portal-body")).toHaveValue("My separate comment");
+    });
+
+    // An empty draft is what opening the form once leaves behind.
+    it.each([null, { ...base, body: "" }])("keeps what was just typed when the reply is cancelled, and does not call it brought back (saved: %j)", async (saved) => {
+      if (saved) localStorage.setItem(KEY, JSON.stringify(saved));
+      await openReply();
+      next();
+      fireEvent.change(document.querySelector("#portal-body")!, { target: { value: "Typed just now" } });
+      cancelReply();
+      await settled("Typed just now");
+      expect(document.querySelector("#portal-body")).toHaveValue("Typed just now");
+      expect(screen.queryByText(/We brought back/)).toBeNull();
+    });
+
+    it("keeps the open form, and its map, when a brought-back reply is cancelled", async () => {
+      localStorage.setItem(REPLY_KEY, JSON.stringify({ ...base, body: "A private reply" }));
+      await openReply();
+      const form = screen.getByTestId("portal-guided-form");
+      cancelReply();
+      await settled("A private reply");
+      expect(screen.getByTestId("portal-guided-form")).toBe(form);
+    });
+
+    it("brings back a separate comment on cancel without the reply's photo, and keeps the reply", async () => {
+      localStorage.setItem(KEY, JSON.stringify({ ...base, body: "My separate comment" }));
+      await openReply();
+      next();
+      fireEvent.change(document.querySelector("#portal-body")!, { target: { value: "A reply" } });
+      next();
+      fireEvent.change(document.querySelector("#portal-photo")!, { target: { files: [new File(["first"], "first.png", { type: "image/png" })] } });
+      expect(screen.getByAltText("Preview of the attached photo")).toBeInTheDocument();
+      cancelReply();
+      await settled("My separate comment");
+      expect(screen.queryByAltText("Preview of the attached photo")).toBeNull();
+      expect(kept().hadPhoto).toBe(false);
+      expect(JSON.parse(localStorage.getItem(REPLY_KEY)!).body).toBe("A reply");
+    });
+  });
+
+  it("shows a place that came back when there is no map, and lets the resident clear it", async () => {
+    localStorage.setItem(KEY, JSON.stringify({ ...base, body: "A crossing", geometry: { type: "Point", coordinates: [-121, 39] } }));
+    setup();
+    expect(await screen.findByTestId("portal-location-status")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: translator.t("portal.clearLocation") }));
+    await waitFor(() => expect(kept().geometry).toBeNull());
+    expect(screen.queryByTestId("portal-location-status")).toBeNull();
   });
 });

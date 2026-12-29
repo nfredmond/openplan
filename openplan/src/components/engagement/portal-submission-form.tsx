@@ -246,9 +246,13 @@ export function PortalSubmissionForm({
   const [requestId, setRequestId] = useState("");
   const [receipt, setReceipt] = useState<{ submissionId: string; receivedAt: string | null } | null>(null);
   const [priorReceipt, setPriorReceipt] = useState<PriorReceipt | null>(null);
-  const [draftReady, setDraftReady] = useState(false);
   const [draftWarning, setDraftWarning] = useState<RecoveryMessage | null>(null);
   const draftKey = `openplan-engagement-draft:${shareToken}:${parentItemId ?? "new"}`;
+  // Nothing is written under a key until that key has been read. Cancelling a
+  // reply changes the key while the form is open, and a second unsent comment
+  // may be saved under the new one.
+  const [restoredKey, setRestoredKey] = useState<string | null>(null);
+  const draftReady = restoredKey === draftKey;
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState<PortalDisclosureView | null>(null);
   /*
@@ -287,18 +291,24 @@ export function PortalSubmissionForm({
   }, [submitted, focusReceipt]);
 
   useEffect(() => {
-    if (previewMode) return;
+    if (previewMode || draftReady) return;
     // Browser storage is an external system. Restore once per campaign/thread,
     // before enabling writes, so an empty hydration state cannot erase a draft.
     queueMicrotask(() => {
       try {
         let raw: string | null;
         try { raw = localStorage.getItem(draftKey); }
-        catch { setRequestId(crypto.randomUUID()); setDraftWarning("recovery.storageUnavailable"); setDraftReady(true); return; }
-        const saved = raw ? JSON.parse(raw) : null;
+        catch { setRequestId(crypto.randomUUID()); setDraftWarning("recovery.storageUnavailable"); setRestoredKey(draftKey); return; }
+        let saved = raw ? JSON.parse(raw) : null;
         if (saved && (saved.version !== 1 || typeof saved.body !== "string" || typeof saved.requestId !== "string" || !/^[0-9a-f-]{36}$/i.test(saved.requestId) || [saved.whereWords,saved.categoryId,saved.title,saved.submittedBy,saved.ageBand,saved.zip5,saved.primaryLanguage,saved.householdTenure].some(value => value != null && typeof value !== "string") || (saved.raceEthnicity && (!Array.isArray(saved.raceEthnicity) || saved.raceEthnicity.some((value: unknown) => typeof value !== "string"))) || (saved.priorReceipt && typeof saved.priorReceipt.submissionId !== "string") || (saved.receipt && typeof saved.receipt.submissionId !== "string"))) throw new Error("Unrecognized draft");
-        setRequestId(saved?.requestId || crypto.randomUUID());
+        const unsent = saved && !saved.receipt && (saved.hadPhoto || saved.geometry || saved.raceEthnicity?.length || [saved.body, saved.whereWords, saved.categoryId, saved.title, saved.submittedBy, saved.ageBand, saved.zip5, saved.primaryLanguage, saved.householdTenure].some((value) => value?.trim()));
+        // In a form already open, only another unsent comment replaces what is on screen.
+        if (restoredKey !== null && !unsent) saved = null;
+        setRequestId((current) => saved?.requestId || current || crypto.randomUUID());
         if (saved) {
+          // A photo chosen for the reply does not belong to this comment.
+          setPhotoFile(null); setPhotoPreviewUrl(null); setPhotoError(null);
+          if (photoInputRef.current) photoInputRef.current.value = "";
           setBody(saved.body); setWhereWords(saved.whereWords ?? ""); setCategoryId(saved.categoryId ?? "");
           setTitle(saved.title ?? ""); setSubmittedBy(saved.submittedBy ?? "");
           setAgeBand(saved.ageBand ?? ""); setZip5(saved.zip5 ?? ""); setPrimaryLanguage(saved.primaryLanguage ?? ""); setRaceEthnicity(saved.raceEthnicity ?? []); setHouseholdTenure(saved.householdTenure ?? ""); setPriorReceipt(saved.priorReceipt ?? null);
@@ -313,14 +323,14 @@ export function PortalSubmissionForm({
           if (saved.configurationVersionId && saved.configurationVersionId !== configurationVersionId && !saved.receipt) setDraftWarning("recovery.changed");
           else if (saved.hadPhoto && !uploaded && !saved.receipt) setDraftWarning("recovery.photoRestored");
           // Somebody else may have written it on a shared phone, so say it came back.
-          else if (!saved.receipt && (saved.hadPhoto || saved.geometry || saved.raceEthnicity?.length || [saved.body, saved.whereWords, saved.categoryId, saved.title, saved.submittedBy, saved.ageBand, saved.zip5, saved.primaryLanguage, saved.householdTenure].some((value) => value?.trim()))) setDraftWarning("recovery.restored");
+          else if (unsent) setDraftWarning("recovery.restored");
         }
-        setDraftReady(true);
+        setRestoredKey(draftKey);
       } catch {
         setDraftWarning("recovery.unreadable");
       }
     });
-  }, [draftKey, previewMode, configurationVersionId, shareToken]);
+  }, [draftKey, draftReady, restoredKey, previewMode, configurationVersionId, shareToken]);
 
   useEffect(() => {
     if (!draftReady || previewMode || !requestId) return;
@@ -466,7 +476,7 @@ export function PortalSubmissionForm({
     setRequestId(crypto.randomUUID());
     setReceipt(null);
     setDraftWarning(null);
-    setDraftReady(true);
+    setRestoredKey(draftKey);
     setInlineGeometry(null);
     setSubmitted(false);
     setBody("");
@@ -586,7 +596,7 @@ export function PortalSubmissionForm({
     setOperatorErrorDetail(result.serverMessage);
   }
 
-  if (!previewMode && !draftReady && draftWarning) return <div className="space-y-3 p-5" role="alert">
+  if (!previewMode && !draftReady && draftWarning === "recovery.unreadable") return <div className="space-y-3 p-5" role="alert">
     <p><PortalRecoveryCopy translator={translator} message={draftWarning}/></p><Button type="button" onClick={() => {
       const raw = localStorage.getItem(draftKey) ?? "";
       const link = document.createElement("a"); link.href = `data:application/json;charset=utf-8,${encodeURIComponent(raw)}`;
@@ -720,7 +730,8 @@ export function PortalSubmissionForm({
     );
 
     // Said only once there is something to say. "No place marked yet" under a
-    // map that plainly has no mark on it was a sentence nobody needed.
+    // map that plainly has no mark on it was a sentence nobody needed. A saved
+    // draft can bring a place back when the map cannot start, so it needs no map.
     const locationStatus = geometry ? (
       <p
         className="flex flex-wrap items-center gap-x-3 text-sm text-foreground"
@@ -742,7 +753,7 @@ export function PortalSubmissionForm({
     ) : null;
 
     if (place.source === "stage") {
-      if (!canDraw) return wordsField;
+      if (!canDraw) return <div className="space-y-3">{locationStatus}{wordsField}</div>;
       return (
         <div className="space-y-3">
           {/*
@@ -841,7 +852,7 @@ export function PortalSubmissionForm({
             : {})}
         />
 
-        {canDraw ? locationStatus : null}
+        {locationStatus}
         {wordsField}
       </div>
     );

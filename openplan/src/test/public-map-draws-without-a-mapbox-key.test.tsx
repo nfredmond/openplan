@@ -269,6 +269,9 @@ describe("the map with no Mapbox key", () => {
   it("drops the comment form's map framing when its map cannot be built", async () => {
     const quiet = vi.spyOn(console, "error").mockImplementation(() => undefined);
     failNextFakeMapConstruction("Failed to initialize WebGL");
+    localStorage.setItem("openplan-engagement-draft:share-token-12345:new", JSON.stringify({
+      version: 1, requestId: "11111111-1111-4111-8111-111111111111", body: "", geometry: { type: "Point", coordinates: [-121, 39] },
+    }));
     const { PortalSubmissionForm } = await import("@/components/engagement/portal-submission-form");
     const { createPortalTranslator } = await import("@/lib/engagement/portal-i18n/translator");
     render(<PortalSubmissionForm shareToken="share-token-12345" acceptingSubmissions categories={[]} demographicsEnabled={false}
@@ -276,6 +279,9 @@ describe("the map with no Mapbox key", () => {
     expect(screen.getByTestId("portal-map-framing")).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByTestId("portal-map-framing")).toBeNull());
     expect(screen.getByText(EN_MESSAGES.messages["portal.stepWhereHelpNoMap"])).toBeInTheDocument();
+    // A place saved with the draft is still sent, so it stays named and clearable.
+    expect(await screen.findByTestId("portal-location-status")).toBeInTheDocument();
+    localStorage.clear();
     quiet.mockRestore();
   });
 });
