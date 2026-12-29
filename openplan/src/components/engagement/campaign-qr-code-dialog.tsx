@@ -105,11 +105,11 @@ export function CampaignQrCodeDialog({
           onClick={() => downloadText(qrCodeSvg(modules), `${fileName}.svg`, "image/svg+xml")}
         >
           <Download className="h-4 w-4" />
-          SVG
+          Download SVG
         </Button>
         <Button type="button" onClick={() => void downloadPng()}>
           <Download className="h-4 w-4" />
-          PNG
+          Download PNG
         </Button>
       </div>
     </ModalDialog>

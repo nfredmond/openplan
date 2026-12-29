@@ -75,9 +75,9 @@ describe("the campaign QR code", () => {
     await openCode();
     expect(screen.getByText(/Changing the easy link name breaks printed codes/)).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "SVG" }));
+    fireEvent.click(screen.getByRole("button", { name: "Download SVG" }));
     fireEvent.change(screen.getByLabelText("Page language"), { target: { value: "es" } });
-    fireEvent.click(screen.getByRole("button", { name: "SVG" }));
+    fireEvent.click(screen.getByRole("button", { name: "Download SVG" }));
 
     const [plain, spanish] = vi.mocked(downloadText).mock.calls;
     expect(plain[1]).toBe("qr-code-oak-street.svg");
@@ -91,7 +91,7 @@ describe("the campaign QR code", () => {
     render(<EngagementShareControls campaign={campaign()} />);
     fireEvent.change(screen.getByLabelText(/easy link name/i), { target: { value: "not-saved-yet" } });
     await openCode();
-    fireEvent.click(screen.getByRole("button", { name: "SVG" }));
+    fireEvent.click(screen.getByRole("button", { name: "Download SVG" }));
     expect(await scanSvg(vi.mocked(downloadText).mock.calls[0][0] as string)).toBe(
       `${window.location.origin}/engage/${TOKEN}`
     );
@@ -105,14 +105,14 @@ describe("the campaign QR code", () => {
     render(<EngagementPublicLinkCompact campaign={campaign()} publicSlug="oak-street" />);
     await openCode();
 
-    fireEvent.click(screen.getByRole("button", { name: "PNG" }));
+    fireEvent.click(screen.getByRole("button", { name: "Download PNG" }));
     await waitFor(() => expect(downloadText).toHaveBeenCalledWith(expect.any(Blob), "qr-code-oak-street.png", "image/png"));
     expect(canvases[0].width).toBeGreaterThanOrEqual(1200);
     expect(scan(canvases[0].pixels, canvases[0].width)).toBe(`${window.location.origin}/engage/oak-street`);
 
     vi.mocked(downloadText).mockClear();
     toBlob.mockImplementation((done) => done(null));
-    fireEvent.click(screen.getByRole("button", { name: "PNG" }));
+    fireEvent.click(screen.getByRole("button", { name: "Download PNG" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Download the SVG instead");
     expect(downloadText).not.toHaveBeenCalled();
   });
