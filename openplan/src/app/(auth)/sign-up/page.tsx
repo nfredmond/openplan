@@ -4,6 +4,7 @@ import { Suspense, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import { WORKSPACE_NAME_LIMIT, workspaceNameSchema } from "@/lib/workspaces/workspace-name";
 import { SIGN_UP_FAILED, signUpFailureMessage } from "@/lib/auth/auth-form-errors";
 import { safeNextPath } from "@/lib/auth/callback-destination";
 import { invitationPath } from "@/lib/workspaces/invitation-path";
@@ -76,6 +77,12 @@ function SignUpForm() {
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError(null);
+    const name = workspaceNameSchema.safeParse(invited ? INVITED_OWN_WORKSPACE_NAME : orgName);
+    if (!name.success) {
+      setError(name.error.issues[0].message);
+      document.getElementById("org-name")?.focus();
+      return;
+    }
     setLoading(true);
 
     const supabase = createClient();
@@ -87,7 +94,7 @@ function SignUpForm() {
       email,
       password,
       options: {
-        data: { org_name: invited ? INVITED_OWN_WORKSPACE_NAME : orgName.trim() },
+        data: { org_name: name.data },
         emailRedirectTo,
       },
     });
@@ -183,6 +190,7 @@ function SignUpForm() {
                   type="text"
                   autoComplete="organization"
                   placeholder="Regional Planning Commission"
+                  maxLength={WORKSPACE_NAME_LIMIT}
                   value={orgName}
                   onChange={(e) => setOrgName(e.target.value)}
                   required
