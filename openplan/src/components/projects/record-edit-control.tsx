@@ -9,6 +9,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useInlineFormFocus } from "@/components/projects/use-inline-form-focus";
 import { UTC_TIME_ZONE, browserToday, typedInstant, workspaceZoneLabel, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { describeRequestFailure } from "@/lib/http/request-failure";
+import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
 
 /**
  * Edit the wording and dates of a saved project record.
@@ -133,6 +134,7 @@ export function RecordEditControl({
   values,
   canWrite,
   awardManaged = false,
+  returned = false,
   awards = [],
   today,
   calendar,
@@ -146,6 +148,12 @@ export function RecordEditControl({
   canWrite: boolean;
   /** A milestone or submittal made from an award's terms: the award owns its title and dates. */
   awardManaged?: boolean;
+  /**
+   * A submittal the reviewer sent back. Its due date field asks for the day to
+   * resubmit by. It opens empty, because the stored date may be the first due
+   * date, and says which date a new one replaces: one column holds both.
+   */
+  returned?: boolean;
   /** The awards a submittal can name. With none there is no choice to make, so the field is left out. */
   awards?: AwardChoice[];
   /** Today on the workspace's own calendar. Left out when it has none, and the browser's day stands in. */
@@ -157,7 +165,7 @@ export function RecordEditControl({
   const fields = FIELDS[recordType].filter((field) =>
     field.outcome ? values[field.key] !== undefined : !awardManaged && (field.kind !== "award" || awards.length > 0)
   );
-  const start = () => draftFrom(fields, values);
+  const start = () => draftFrom(fields, returned ? { ...values, dueDate: null } : values);
   const [open, setOpen] = useState(false);
   /** What the form showed when it opened. Never the live props: see the header. */
   const [initial, setInitial] = useState(start);
@@ -270,11 +278,13 @@ export function RecordEditControl({
       <form ref={focus.formRef} onKeyDown={focus.onKeyDown} onSubmit={save} className="mt-3 grid gap-3 rounded-[0.5rem] border border-border/70 bg-background/80 p-3 sm:grid-cols-2">
         {fields.map((field) => {
           const id = `record-edit-${recordId}-${field.key}`;
+          const resubmitBy = returned && field.key === "dueDate";
+          const replaces = resubmitBy ? formatWorkDeadlineDate(values.dueDate) : null;
           const set = (value: string) => setDraft((current) => ({ ...current, [field.key]: value }));
           return (
             <div key={field.key} className={field.kind === "area" || field.key === "title" ? "space-y-1 sm:col-span-2" : "space-y-1"}>
               <label htmlFor={id} className="text-label font-medium text-muted-foreground">
-                {field.label}
+                {resubmitBy ? "Resubmit by" : field.label}
                 {field.kind === "datetime" ? ` (${workspaceZoneLabel(calendar)})` : null}
               </label>
               {field.kind === "area" ? (
@@ -305,9 +315,13 @@ export function RecordEditControl({
                   max={field.outcome && changed(field.key) ? today ?? browserToday() : undefined}
                   value={draft[field.key] ?? ""}
                   disabled={isSaving}
+                  aria-describedby={replaces ? `${id}-replaces` : undefined}
                   onChange={(event) => set(event.target.value)}
                 />
               )}
+              {replaces ? (
+                <p id={`${id}-replaces`} className="text-xs text-muted-foreground">Replaces the due date, {replaces}.</p>
+              ) : null}
             </div>
           );
         })}
