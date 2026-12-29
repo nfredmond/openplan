@@ -425,6 +425,62 @@ describe("saving a part-finished survey, from the page a resident is on", () => 
     ).toBeInTheDocument();
     const note = screen.getByText(/guarda un borrador en este sitio/i);
     expect(note).toHaveTextContent(ES.messages.messages["survey.saveForLater"]);
-    expect(note).toHaveTextContent(/este navegador y en este dispositivo/i);
+    expect(note).toHaveTextContent(/respuestas se quedan en este navegador y en este dispositivo/i);
+  });
+});
+
+describe("the copy this browser keeps without being asked", () => {
+  const LOCAL_KEY = "openplan.survey.answers.share-token-123";
+  const localCopy = () => JSON.parse(window.localStorage.getItem(LOCAL_KEY) ?? "null");
+  const keptInBrowser = /Your answers stay in this browser on this device/;
+  const broughtBack = EN.messages.messages["survey.answersRestored"];
+
+  it("says answers stay in the browser, and says they came back after a reload", async () => {
+    const view = await openSurveyTab();
+    expect(screen.getByText(keptInBrowser)).toHaveTextContent("30 days");
+    fireEvent.click(screen.getByRole("radio", { name: /Bus/ }));
+    await waitFor(() => expect(localCopy().answers).toEqual({ [Q_MODE]: { option_id: OPT_BUS } }));
+
+    // Nobody pressed Save. The answer is here all the same.
+    view.unmount();
+    await openSurveyTab();
+    expect(await screen.findByRole("status")).toHaveTextContent(broughtBack);
+    expect(screen.getByRole("radio", { name: /Bus/ })).toBeChecked();
+    // Where answers are kept is said once, by the save button.
+    expect(screen.getAllByText(keptInBrowser)).toHaveLength(1);
+  });
+
+  it("does not say answers came back when nothing was typed", async () => {
+    const view = await openSurveyTab();
+    await waitFor(() => expect(localCopy()).not.toBeNull());
+    view.unmount();
+    await openSurveyTab();
+    // The kept copy has been read by the time the form writes it again.
+    window.localStorage.removeItem(LOCAL_KEY);
+    await waitFor(() => expect(localCopy()).not.toBeNull());
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("tells a shared computer how to clear a sent response, and the button clears it", async () => {
+    window.localStorage.setItem(LOCAL_KEY, JSON.stringify({
+      version: 1, answers: { [Q_MODE]: { option_id: OPT_BUS } }, submittedBy: "First resident", receiptId: "receipt-1",
+    }));
+    await openSurveyTab();
+    expect(await screen.findByText(EN.messages.messages["survey.sharedComputer"])).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Submit another response" }));
+    await waitFor(() => expect(localCopy()).toMatchObject({ answers: {}, submittedBy: "", receiptId: null }));
+    expect(window.localStorage.getItem(LOCAL_KEY)).not.toContain("First resident");
+    expect(screen.queryByText(broughtBack)).toBeNull();
+    expect(screen.getByRole("radio", { name: /Bus/ })).not.toBeChecked();
+  });
+
+  it("does not claim to keep answers when browser storage refuses them", async () => {
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("Storage disabled");
+    });
+    await openSurveyTab();
+    expect(await screen.findByText(EN.messages.messages["recovery.storageUnavailable"])).toBeInTheDocument();
+    expect(screen.queryByText(keptInBrowser)).toBeNull();
   });
 });

@@ -529,7 +529,10 @@ export const EN_PORTAL_MESSAGES = {
   "survey.saveForLater": "Save and finish later",
   "survey.savingDraft": "Saving…",
   "survey.draftDeviceOnly":
-    "“{save}” keeps a draft on this site for {days} days so you can finish in this browser on this device.",
+    "Your answers stay in this browser on this device. “{save}” also keeps a draft on this site for {days} days.",
+  "survey.answersRestored": "We brought back your saved answers.",
+  "survey.sharedComputer":
+    "Your answers are still saved in this browser. On a shared computer, use the button below to clear them.",
   "survey.draftSaved": "Saved. You can come back to this page on this device until {date}.",
   "survey.draftRestored": "We brought back the answers you saved on {date}.",
   "survey.draftGone": "The answers you saved earlier are no longer available, so this form is starting empty.",
@@ -886,7 +889,10 @@ const ES_PORTAL_MESSAGES: PortalMessageCatalog = {
   "survey.saveForLater": "Guardar y terminar más tarde",
   "survey.savingDraft": "Guardando…",
   "survey.draftDeviceOnly":
-    "«{save}» guarda un borrador en este sitio durante {days} días para que pueda terminar en este navegador y en este dispositivo.",
+    "Sus respuestas se quedan en este navegador y en este dispositivo. «{save}» también guarda un borrador en este sitio durante {days} días.",
+  "survey.answersRestored": "Hemos recuperado sus respuestas guardadas.",
+  "survey.sharedComputer":
+    "Sus respuestas siguen guardadas en este navegador. En una computadora compartida, use el botón de abajo para borrarlas.",
   "survey.draftSaved": "Guardado. Puede volver a esta página desde este dispositivo hasta el {date}.",
   "survey.draftRestored": "Hemos recuperado las respuestas que guardó el {date}.",
   "survey.draftGone":

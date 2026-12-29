@@ -330,8 +330,10 @@ const CURRENT_ENGLISH: PortalCatalogSources = {
   // Machine translations of the browser photo instructions and decode error.
   "portal.photoHint": "f80f8e4d",
   "portal.photoUnreadable": "15514936",
-  // Unreviewed machine translations of the survey save instructions.
-  "survey.draftDeviceOnly": "2856a90e",
+  // Unreviewed machine translations of where survey answers are kept.
+  "survey.draftDeviceOnly": "8a3c3362",
+  "survey.answersRestored": "e3325724",
+  "survey.sharedComputer": "d23e9d00",
   // Agent translation of the line that says an uploaded photo is still attached after a reload.
   "portal.photoKept": "4098f7d6",
 };

@@ -1658,10 +1658,11 @@ export function PublicSurveyForm({
   const localAnswerKey = `openplan.survey.answers.${shareToken}`;
   const [localReady, setLocalReady] = useState(false);
   const [localProblem, setLocalProblem] = useState<string | null>(null);
+  const [storageUnavailable, setStorageUnavailable] = useState(false);
   useEffect(() => {
     if (!localReady || previewMode || localProblem) return;
     try { localStorage.setItem(localAnswerKey, JSON.stringify({ version: 1, configurationVersionId, answers, submittedBy, receiptId, priorReceipt, requestId: requestId.current })); }
-    catch { /* Server-side save remains available when browser storage is unavailable. */ }
+    catch { setStorageUnavailable(true); /* The form still sends, and says that nothing is kept here. */ }
   }, [localReady, localProblem, localAnswerKey, previewMode, configurationVersionId, answers, submittedBy, receiptId, priorReceipt]);
 
   /**
@@ -1711,7 +1712,7 @@ export function PublicSurveyForm({
           if (saved.receiptId) { setReceiptId(saved.receiptId); setSubmitted(true); }
           setFormNonce(nonce => nonce + 1); setLocalReady(true);
           if (saved.configurationVersionId && saved.configurationVersionId !== configurationVersionId) setDraftNotice({ kind: 'checkFailed' });
-          else setDraftNotice({ kind: 'restored', savedAt: null });
+          else if (saved.submittedBy || Object.keys(saved.answers).length > 0) setDraftNotice({ kind: 'restored', savedAt: null });
           if (token) setResumeToken(token);
         } catch { setLocalProblem('The saved survey on this computer could not be read. Download it before starting a new response.'); }
       });
@@ -2028,10 +2029,12 @@ export function PublicSurveyForm({
    * shrinks what is untranslated; it does not make this notice false, and
    * retiring it would have to wait on that label too.
    */
-  const draftNote = portalMessageView(translator, "survey.draftDeviceOnly", {
-    save: translator.t("survey.saveForLater"),
-    days: formatPortalNumber(SURVEY_DRAFT_RETENTION_DAYS, translator.bcp47),
-  });
+  const draftNote = storageUnavailable
+    ? portalMessageView(translator, "recovery.storageUnavailable")
+    : portalMessageView(translator, "survey.draftDeviceOnly", {
+        save: translator.t("survey.saveForLater"),
+        days: formatPortalNumber(SURVEY_DRAFT_RETENTION_DAYS, translator.bcp47),
+      });
 
   /**
    * The draft notice as ONE sentence carrying the language it is in.
@@ -2055,7 +2058,7 @@ export function PublicSurveyForm({
           ? portalMessageView(translator, "survey.draftRestored", {
               date: formatPortalDate(notice.savedAt, translator.bcp47, undefined),
             })
-          : draftNote;
+          : portalMessageView(translator, "survey.answersRestored");
       case "gone":
         return portalMessageView(translator, "survey.draftGone");
       case "checkFailed":
@@ -2100,10 +2103,15 @@ export function PublicSurveyForm({
             <Copy of={portalMessageView(translator, "portal.reviewNotice")} />
           </p>
         </div>
+        {storageUnavailable ? null : (
+          <p className="mt-5 text-sm text-muted-foreground">
+            <Copy of={portalMessageView(translator, "survey.sharedComputer")} />
+          </p>
+        )}
         <Button
           type="button"
           variant="outline"
-          className="mt-5"
+          className="mt-3"
           onClick={() => {
             requestId.current = null;
             try { localStorage.removeItem(`openplan-survey-request:${shareToken}`); } catch {}
@@ -2114,6 +2122,7 @@ export function PublicSurveyForm({
             // one — a second respondent on a shared phone would find somebody
             // else's answers already filled in.
             setRestoredAnswers({});
+            setDraftNotice(null);
             setSubmittedBy("");
             setWebsite("");
             setError(null);
