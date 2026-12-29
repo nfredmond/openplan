@@ -245,6 +245,16 @@ beforeEach(() => {
   });
 });
 
+it("reads page citations alongside the plan figures", async () => {
+  let citationsStarted = false;
+  tableResults.rtp_horizon_bands = { data: [], get error() {
+    queueMicrotask(() => { citationsStarted = Boolean(selectCalls.rtp_extraction_candidates); });
+    return null;
+  } };
+  await renderDetail("financial");
+  expect(citationsStarted).toBe(true);
+});
+
 describe("the publish control is reachable for every state of the project list", () => {
   /**
    * A capability nobody can reach is the defect class this repo has shipped
@@ -342,7 +352,7 @@ describe("the plan's pages show times the way the plan list does", () => {
       tableResults.rtp_cycles = { data: list ? [plan] : plan, error: null };
       if (list) await renderRegistry();
       else await renderDetail("comments");
-      expect(document.body).toHaveTextContent("Public review opens March 1, 2099");
+      expect(document.body).toHaveTextContent("Public review opens Mar 1, 2099, 5:00 PM UTC");
       expect(document.body).toHaveTextContent("The campaign is still a draft.");
       expect(document.body).not.toHaveTextContent(/Public review active|This plan is in public review|1 in public review/);
       cleanup();
