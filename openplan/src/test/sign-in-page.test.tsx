@@ -271,6 +271,31 @@ describe("SignInPage link error copy", () => {
     expect(screen.queryByLabelText(/^Password$/i)).not.toBeInTheDocument();
   });
 
+  /**
+   * The session may belong to another account than the link: a planner signed
+   * in on a personal account opens an expired work link. The page named nobody
+   * and left nothing that could ask for a new link.
+   */
+  it("names the signed-in account and lets the reader use another one", async () => {
+    getUserMock.mockResolvedValue({ data: { user: { id: "u1", email: "personal@example.com" } } });
+    searchParamsValue.set("auth_error", "failed");
+    render(<SignInPage />);
+
+    await screen.findByRole("heading", { name: "You are already signed in" });
+    expect(screen.getByText("personal@example.com")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /send a new confirmation email/i })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Use another account" }));
+
+    expect(screen.queryByRole("heading", { name: "You are already signed in" })).not.toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("This link did not work. Ask for a new one.");
+    expect(screen.getByRole("button", { name: /send a new confirmation email/i })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /request a new reset link/i })).toHaveAttribute("href", "/forgot-password");
+    // The keyboard lands in the form the reader asked for.
+    expect(screen.getByLabelText(/Work email/i)).toHaveFocus();
+    expect(screen.getByLabelText(/^Password$/i)).toBeInTheDocument();
+  });
+
   it("falls back to the form when the session cannot be checked", async () => {
     getUserMock.mockRejectedValue(new Error("offline"));
     searchParamsValue.set("auth_error", "expired");

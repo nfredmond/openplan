@@ -46,15 +46,18 @@ function SignInForm() {
 
   // A failed link does not end a session the browser already has: pressing the
   // button on a used link fails for someone who is signed in. Only a visit that
-  // carries a link failure asks.
-  const [session, setSession] = useState<"checking" | "none" | "signed-in">(authError ? "checking" : "none");
+  // carries a link failure asks. The account is named, because the link may
+  // have been for another one: "another" is that reader's way back to the form.
+  const [session, setSession] = useState<"checking" | "none" | "another" | { email?: string }>(
+    authError ? "checking" : "none",
+  );
   useEffect(() => {
     if (!authError) return;
     let active = true;
     createClient()
       .auth.getUser()
       .then(
-        ({ data }) => active && setSession(data.user ? "signed-in" : "none"),
+        ({ data }) => active && setSession(data.user ? { email: data.user.email } : "none"),
         () => active && setSession("none"),
       );
     return () => {
@@ -136,11 +139,14 @@ function SignInForm() {
     );
   }
 
-  if (authError && session === "signed-in") {
+  if (authError && typeof session === "object") {
     return (
       <section className="rounded-xl border border-border bg-card shadow-sm">
         <header className="border-b border-border/60 px-6 py-5 sm:px-7">
           <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">You are already signed in</h1>
+          {session.email ? (
+            <p className="mt-2 text-sm leading-6 text-muted-foreground [overflow-wrap:anywhere]">{session.email}</p>
+          ) : null}
         </header>
         <div className="space-y-5 px-6 py-5 sm:px-7">
           <p className={noticeClass("info")} role="alert">
@@ -154,6 +160,9 @@ function SignInForm() {
               <Link href="/reset-password">Set a new password</Link>
             </Button>
           </div>
+          <Button type="button" variant="ghost" className="min-h-11 w-full" onClick={() => setSession("another")}>
+            Use another account
+          </Button>
         </div>
       </section>
     );
@@ -240,6 +249,7 @@ function SignInForm() {
                 type="email"
                 autoComplete="email"
                 placeholder="name@agency.gov"
+                autoFocus={session === "another"}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
