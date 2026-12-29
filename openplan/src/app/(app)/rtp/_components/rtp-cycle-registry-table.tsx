@@ -8,6 +8,7 @@ import { RtpRegistryPacketRowAction } from "@/components/rtp/rtp-registry-packet
 import {
   formatRtpCycleStatusLabel,
   formatRtpDate,
+  formatRtpReviewWindow,
   rtpCycleStatusTone,
 } from "@/lib/rtp/catalog";
 import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
@@ -42,8 +43,6 @@ type Props = {
   calendar: WorkspaceCalendar | null;
   /** The staged-transcription counts could not be read; rows must not show zeroes. */
   transcriptionCountsUnavailable: boolean;
-  /** The scan hit its ceiling, so the per-cycle counts are a floor. */
-  transcriptionCountsTruncated: boolean;
 };
 
 function plans(count: number, kind = "") {
@@ -98,7 +97,6 @@ export function RtpCycleRegistryTable({
   canMakePackets,
   calendar,
   transcriptionCountsUnavailable,
-  transcriptionCountsTruncated,
 }: Props) {
   /** A link names only the filter it changes, so no link can drop the others. */
   const listHref = (change: Partial<Parameters<typeof buildRtpListHref>[0]>) =>
@@ -239,7 +237,6 @@ export function RtpCycleRegistryTable({
                         {cycle.transcription.waitingCount > 0
                           ? `, ${cycle.transcription.waitingCount} waiting`
                           : ""}
-                        {transcriptionCountsTruncated ? " (at least)" : ""}
                       </StatusBadge>
                     ) : null}
                   </div>
@@ -275,9 +272,7 @@ export function RtpCycleRegistryTable({
                 <div>
                   <dt>Public review</dt>
                   <dd>
-                    {cycle.public_review_open_at && cycle.public_review_close_at
-                      ? `${formatRtpDate(cycle.public_review_open_at)} to ${formatRtpDate(cycle.public_review_close_at)}`
-                      : "Not set"}
+                    {formatRtpReviewWindow(cycle.public_review_open_at, cycle.public_review_close_at, calendar)}
                   </dd>
                 </div>
                 <div>

@@ -113,6 +113,30 @@ describe("FundingOpportunityCreator pursuit-kind selector", () => {
     expect(body.solicitationNumber).toBeUndefined();
   });
 
+  // The three dates were read on the browser's clock while every screen shows
+  // the workspace's: a 5 p.m. Central deadline typed in Los Angeles was saved,
+  // and then shown, as 7 p.m. Central.
+  it.each([
+    ["the workspace's clock", { timeZone: "America/Chicago", source: "workspace_setting" } as const, "America/Chicago", "2027-03-04T23:00:00.000Z"],
+    ["UTC, said out loud, without a workspace zone", null, "UTC, no workspace time zone set", "2027-03-04T17:00:00.000Z"],
+  ])("reads the dates on %s and names it beside each field", async (_name, calendar, zone, closesAt) => {
+    render(<FundingOpportunityCreator programs={[]} projects={[]} calendar={calendar} />);
+    fireEvent.click(screen.getByTestId("funding-opportunity-creator-open"));
+    fireEvent.change(screen.getByLabelText("Opportunity name"), { target: { value: "Safe streets call" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Next/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Next/ }));
+
+    expect(screen.getByLabelText(`Opens (${zone})`)).toBeInTheDocument();
+    expect(screen.getByLabelText(`Decision expected (${zone})`)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(`Closes (${zone})`), { target: { value: "2027-03-04T17:00" } });
+    fireEvent.click(screen.getByRole("button", { name: "Log the opportunity" }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    const body = submittedBody();
+    expect(body.closesAt).toBe(closesAt);
+    expect("opensAt" in body).toBe(false);
+  });
+
   it("trims the solicitation number rather than storing the spaces", async () => {
     render(<FundingOpportunityCreator programs={[]} projects={[]} />);
     fireEvent.click(screen.getByTestId("funding-opportunity-creator-open"));

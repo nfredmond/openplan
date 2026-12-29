@@ -111,9 +111,11 @@ const engagementItemsSelectMock = vi.fn((...args: unknown[]) => {
 
 const fundingOpportunitiesProgramOrderMock = vi.fn();
 const fundingOpportunitiesWorkspaceOrderMock = vi.fn();
+// Paged, through a fake that slices like PostgREST and holds its 1,000-row cap.
+const fundingOpportunitiesPaging = pagingFake(() => fundingOpportunitiesProgramOrderMock(), { serverCap: 1000 });
 const fundingOpportunitiesEqMock = vi.fn((column: string) => {
   if (column === "program_id") {
-    return { order: fundingOpportunitiesProgramOrderMock };
+    return fundingOpportunitiesPaging.chain;
   }
 
   if (column === "workspace_id") {
@@ -321,6 +323,7 @@ describe("ProgramDetailPage", () => {
     plansChoicesPaging.reset();
     reportsChoicesPaging.reset();
     campaignsChoicesPaging.reset();
+    fundingOpportunitiesPaging.reset();
     readProgramProjectRowsMock.mockResolvedValue({ data: [], error: null });
     engagementItemsFixtureMock.mockResolvedValue({ data: [], error: null });
     membershipMaybeSingleMock.mockResolvedValue({ data: { role: "member" }, error: null });
@@ -475,6 +478,71 @@ describe("ProgramDetailPage", () => {
     expect(screen.getByText("7 pending items")).toBeInTheDocument();
     expect(engagementItemsPaging.calls[0]).toEqual(["select", "campaign_id, status"]);
     expect(engagementItemsPaging.calls).toContainEqual(["in", "campaign_id", ["campaign-1"]]);
+  });
+
+  const pursuedCall = (id: string, amount: number | null, updatedAt = "2026-12-01T18:00:00.000Z") => ({
+    id, workspace_id: "workspace-1", program_id: "program-1", project_id: null, title: `Call ${id}`,
+    opportunity_status: "open", decision_state: "pursue", agency_name: null, owner_label: null, cadence_label: null,
+    expected_award_amount: amount, opens_at: null, closes_at: null, decision_due_at: null, summary: null,
+    created_at: updatedAt, updated_at: updatedAt, projects: null,
+  });
+
+  it("offers the opportunity form to a person who can save one", async () => {
+    await renderPage("funding");
+    expect(screen.getByTestId("funding-opportunity-creator")).toBeInTheDocument();
+    expect(screen.getByText(/Add the first open or upcoming opportunity/)).toBeInTheDocument();
+  });
+
+  it("counts and totals every opportunity on a cycle past the 1,000-row cap", async () => {
+    fundingOpportunitiesProgramOrderMock.mockResolvedValue({
+      data: [
+        ...Array.from({ length: 1000 }, (_, index) => pursuedCall(`new-${index}`, 1000)),
+        pursuedCall("oldest", 5000, "2025-01-01T18:00:00.000Z"),
+      ],
+      error: null,
+    });
+
+    await renderPage("funding");
+
+    const total = screen.getByText("Likely dollars").parentElement;
+    expect(total).toHaveTextContent("$1,005,000");
+    expect(screen.getByText("Tracked opportunities").parentElement).toHaveTextContent("1001");
+    // A stable total order, so a row cannot be read twice or skipped between pages.
+    expect(fundingOpportunitiesPaging.calls.filter(([method]) => method === "order").slice(0, 2)).toEqual([
+      ["order", "updated_at", { ascending: false }],
+      ["order", "id", { ascending: true }],
+    ]);
+  });
+
+  it("withholds the cycle's count and dollars when a later page of opportunities fails", async () => {
+    fundingOpportunitiesProgramOrderMock.mockResolvedValue({
+      data: Array.from({ length: 1001 }, (_, index) => pursuedCall(`call-${index}`, 1000)),
+      error: null,
+    });
+    fundingOpportunitiesPaging.failPage(2, { message: "statement timeout" });
+
+    await renderPage("funding");
+
+    expect(within(screen.getByText("Likely dollars").parentElement!).getByText("—")).toBeInTheDocument();
+    expect(screen.getByText("Tracked opportunities").parentElement).toHaveTextContent("—");
+    expect(screen.getByText("Funding opportunities unavailable")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["no pursued call has an amount", [null, null], "Not set", "0 of 2 pursued calls have an amount."],
+    ["some pursued calls have an amount", [250000, null], "$250,000", "1 of 2 pursued calls have an amount."],
+    ["every pursued call has an amount", [250000, 0], "$250,000", "For calls you are pursuing."],
+  ])("does not call a missing amount $0 when %s", async (_name, amounts, value, note) => {
+    fundingOpportunitiesProgramOrderMock.mockResolvedValue({
+      data: amounts.map((amount, index) => pursuedCall(`call-${index}`, amount)),
+      error: null,
+    });
+
+    await renderPage("funding");
+
+    const total = screen.getByText("Likely dollars").parentElement;
+    expect(within(total!).getByText(value)).toBeInTheDocument();
+    expect(within(total!).getByText(note)).toBeInTheDocument();
   });
 
   it("counts every linked report in the queue, not only the four it shows", async () => {
@@ -759,9 +827,15 @@ describe("ProgramDetailPage", () => {
   it.each([
     ["a viewer", { data: { role: "viewer" }, error: null }],
     ["a person whose role could not be read", { data: null, error: { message: "statement timeout" } }],
-  ])("hides the edit tab and the add link from %s", async (_name, membership) => {
+  ])("hides the edit tab, the add link and the opportunity form from %s", async (_name, membership) => {
     membershipMaybeSingleMock.mockResolvedValue(membership);
 
+    await renderPage("funding");
+    expect(screen.getByText("No linked funding opportunities")).toBeInTheDocument();
+    expect(screen.queryByTestId("funding-opportunity-creator")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Add the first open or upcoming opportunity/)).not.toBeInTheDocument();
+
+    cleanup();
     await renderPage("linked");
     expect(screen.getByText("No linked projects")).toBeInTheDocument();
     expect(screen.queryByText("Add or remove projects")).not.toBeInTheDocument();
