@@ -78,7 +78,7 @@ export const PLAIN_REFUSALS: Readonly<Record<string, string | readonly [string, 
  "Retain an original source file in this organization before recording the event": ["Choose a document that has its original file. Upload it in Documents first.", "documentId"],
  "Financial event currency must match its invoice": "The currency must match the invoice.",
  "An approved received invoice or issued outgoing invoice is required": ["Choose an invoice that has been sent or approved.", "invoice"],
- "A release or refund exceeds the documented amount held or paid.": ["This is more than the amount held or paid.", "amount"],
+ "A release or refund is more than the amount held or paid.": ["This is more than the amount held or paid.", "amount"],
  // Deliverables and closeout
  "Deliverable must belong to this project and retained approved contract scope": ["Choose a deliverable in the approved agreement.", "deliverableId"],
  "Record submission, return, resubmission and acceptance in order": ["A deliverable is submitted first, then returned or accepted. A returned one is resubmitted.", "state"],

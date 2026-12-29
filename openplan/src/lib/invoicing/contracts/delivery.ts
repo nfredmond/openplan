@@ -40,7 +40,7 @@ export function forecastDelivery(state:ContractState,delivery:DeliveryState,opti
   }
   const key=JSON.stringify([code,nodeId,staffId,date]);if(!warningKeys.has(key)){warningKeys.add(key);warnings.push({code,message,nodeId,staffId,date});}}
  const empty:ForecastResult={formatVersion:3,asOf,horizonEnd,finish:null,remainingCost:null,actualPlusRemaining:null,remainingGrossBilling:null,coverageComplete:options.coverageComplete,warnings,nodes:results,reservations};
- if(!schedule){warn("missing_schedule","A reviewed schedule has not been retained.");return empty;}
+ if(!schedule){warn("missing_schedule","No schedule is saved yet.");return empty;}
  validateSchedule(schedule);
  const baseline=state.baselines.filter(b=>b.state==="approved").toSorted((a,b)=>a.version-b.version).at(-1),original=state.baselines.filter(b=>b.state==="approved").toSorted((a,b)=>a.version-b.version)[0];
  if(!baseline){warn("missing_baseline","An approved task baseline is required.");return empty;}
@@ -79,19 +79,19 @@ export function forecastDelivery(state:ContractState,delivery:DeliveryState,opti
   const task=baseline!.content.tasks.find(t=>t.id===node.taskId);
   const result:ForecastResult["nodes"][number]={id:node.id,title:node.title,taskId:node.taskId,start:null,finish:null,originalApprovedFinish:original?.content.tasks.find(t=>t.id===node.taskId)?.deadline??null,currentApprovedFinish:task?.deadline??null,actualStart:null,actualFinish:null};nodeBits.set(node.id,BigInt(1)<<BigInt(results.length));results.push(result);
   let supported=!!task,start=node.notBefore>asOf?node.notBefore:asOf;
-  for(const predecessor of node.predecessors){const prior=results.find(r=>r.id===predecessor)!;if(!prior.finish){supported=false;warn("unsupported_predecessor","A predecessor has no supported finish.",node.id);}else if(nextDate(prior.finish)>start)start=nextDate(prior.finish);}
+  for(const predecessor of node.predecessors){const prior=results.find(r=>r.id===predecessor)!;if(!prior.finish){supported=false;warn("unsupported_predecessor","The item before this one has no finish date.",node.id);}else if(nextDate(prior.finish)>start)start=nextDate(prior.finish);}
   if(node.kind!=="work"){
    if(node.completedReview){
     const actual=node.completedReview;result.actualStart=actual.startedOn;result.actualFinish=actual.finishedOn;
-    if(actual.finishedOn>asOf){warn("future_review_actual","Recorded review completion falls after this forecast's as-of date.",node.id);return;}
+    if(actual.finishedOn>asOf){warn("future_review_actual","The review finished after this forecast's date.",node.id);return;}
     const conflict=node.predecessors.some(id=>{const prior=results.find(r=>r.id===id)!;return !prior.finish||prior.finish>=actual.startedOn;});
-    if(!supported||conflict){warn("review_sequence_conflict","Recorded review dates conflict with the finish-to-start sequence or an unresolved predecessor. Reconcile the sequence while retaining the reported actual dates.",node.id);return;}
+    if(!supported||conflict){warn("review_sequence_conflict","The review dates do not fit the order of work. Change the order, not the actual dates.",node.id);return;}
     result.start=actual.startedOn;result.finish=actual.finishedOn;
-    if(result.currentApprovedFinish&&result.finish>result.currentApprovedFinish)warn("deadline_threat","The recorded review finish exceeds the current approved task deadline.",node.id,null,result.finish);
+    if(result.currentApprovedFinish&&result.finish>result.currentApprovedFinish)warn("deadline_threat","The review finished after the approved task deadline.",node.id,null,result.finish);
     return;
    }
-   if(node.reviewStatus!=="available"){warn("review_unavailable","The outside reviewer is unavailable or availability has not been assessed.",node.id);return;}
-   if(node.durationDays===null||!node.reviewEvidence){warn("missing_review_duration","Document this outside review period and its duration.",node.id);return;}
+   if(node.reviewStatus!=="available"){warn("review_unavailable","The outside reviewer is not available, or we do not know yet.",node.id);return;}
+   if(node.durationDays===null||!node.reviewEvidence){warn("missing_review_duration","Say how long this outside review takes, and where that comes from.",node.id);return;}
    if(!supported)return;
    let remaining=node.durationDays;
    for(let date=start;date<=horizonEnd&&date<=node.reserveThrough;date=nextDate(date)){
@@ -103,13 +103,13 @@ export function forecastDelivery(state:ContractState,delivery:DeliveryState,opti
    if(!node.staff.length){supported=false;costCovered=false;billingCovered=false;warn("missing_assignment","Assign staff and review their remaining effort, including zero-hour work.",node.id);}
    for(const person of node.staff){
     const update=updates.get(`${node.taskId}:${person.staffId}`),staff=state.staff.find(s=>s.id===person.staffId);
-    if(delivery.assignments&&!delivery.assignments.some(a=>a.taskId===node.taskId&&a.staffId===person.staffId)){supported=false;warn("changed_assignment","The working schedule no longer matches the active task assignment. Review the schedule after reassignment or amendment.",node.id,person.staffId);}
-    if(!staff?.active){supported=false;warn("departed_staff","Assigned staff is inactive or unavailable in this assignment.",node.id,person.staffId);}
-    if(!update||update.state!=="accepted"||update.content.asOf>asOf){supported=false;costCovered=false;billingCovered=false;warn("unreviewed_update","An exact-version remaining-work update needs PM acceptance.",node.id,person.staffId);continue;}
-    if(update.content.asOf<schedule!.updateDueOn&&asOf>schedule!.updateDueOn){supported=false;warn("overdue_update","The reviewed update predates the required reporting date.",node.id,person.staffId,schedule!.updateDueOn);}
-    if(update.content.hours===null){supported=false;warn("missing_effort","Remaining effort is unassessed.",node.id,person.staffId);}else remaining.set(person.staffId,cents(update.content.hours));
+    if(delivery.assignments&&!delivery.assignments.some(a=>a.taskId===node.taskId&&a.staffId===person.staffId)){supported=false;warn("changed_assignment","This person is no longer assigned to the task. Update the schedule.",node.id,person.staffId);}
+    if(!staff?.active){supported=false;warn("departed_staff","This person is no longer active on this contract.",node.id,person.staffId);}
+    if(!update||update.state!=="accepted"||update.content.asOf>asOf){supported=false;costCovered=false;billingCovered=false;warn("unreviewed_update","A remaining-work update is waiting for review.",node.id,person.staffId);continue;}
+    if(update.content.asOf<schedule!.updateDueOn&&asOf>schedule!.updateDueOn){supported=false;warn("overdue_update","The last reviewed update is older than the date you asked for.",node.id,person.staffId,schedule!.updateDueOn);}
+    if(update.content.hours===null){supported=false;warn("missing_effort","Remaining hours are not known.",node.id,person.staffId);}else remaining.set(person.staffId,cents(update.content.hours));
     if(update.content.status==="blocked"){supported=false;warn("blocker",update.content.blockers||"Staff reported blocked work.",node.id,person.staffId);}
-    if(update.content.availableHoursPerDay===null||cents(update.content.availableHoursPerDay)<cents(person.hoursPerDay)){supported=false;warn("availability_update","The reservation exceeds staff-reported availability, or availability is unassessed.",node.id,person.staffId);}
+    if(update.content.availableHoursPerDay===null||cents(update.content.availableHoursPerDay)<cents(person.hoursPerDay)){supported=false;warn("availability_update","More hours are reserved than this person says they have, or their hours are not known.",node.id,person.staffId);}
     if(update.remaining_cost===null||!update.valuation_evidence)costCovered=false;else knownCost+=cents(update.remaining_cost);
     if(update.remaining_gross_billing===null||!update.valuation_evidence)billingCovered=false;else knownBilling+=cents(update.remaining_gross_billing);
     if(update.content.actualStart&&(result.actualStart===null||result.actualStart>update.content.actualStart))result.actualStart=update.content.actualStart;
@@ -124,9 +124,9 @@ export function forecastDelivery(state:ContractState,delivery:DeliveryState,opti
     for(const person of node.staff){
      if((remaining.get(person.staffId)??BigInt(0))===BigInt(0))continue;
      const cap=capacity(person.staffId,date),reserved=allReservations.get(`${person.staffId}:${date}`)??BigInt(0);
-     if(cap===null){supported=false;warn("missing_capacity","Dated availability is missing or overlapping.",node.id,person.staffId,date);continue;}
+     if(cap===null){supported=false;warn("missing_capacity","Availability is missing, or two periods overlap.",node.id,person.staffId,date);continue;}
      if(cap===BigInt(0))continue;
-     if(reserved>cap){supported=false;warn("capacity_conflict",`Total reserved ${money(reserved)} hours exceeds available ${money(cap)} hours. Other assignments disclose hours only.`,node.id,person.staffId,date);continue;}
+     if(reserved>cap){supported=false;warn("capacity_conflict",`Total reserved ${money(reserved)} hours is more than the ${money(cap)} hours available. This counts other contracts.`,node.id,person.staffId,date);continue;}
      const left=remaining.get(person.staffId)!;remaining.set(person.staffId,left>cents(person.hoursPerDay)?left-cents(person.hoursPerDay):BigInt(0));dayWorked=true;
     }
     if(dayWorked)result.start??=date;
@@ -134,16 +134,16 @@ export function forecastDelivery(state:ContractState,delivery:DeliveryState,opti
    }
    }
   }
-  if(!result.finish)warn("unresolved_finish","Work does not have a supported finish inside its reservation and forecast horizon.",node.id);
-  if(result.finish&&result.currentApprovedFinish&&result.finish>result.currentApprovedFinish)warn("deadline_threat","The forecast finish exceeds the current approved task deadline.",node.id,null,result.finish);
+  if(!result.finish)warn("unresolved_finish","The work does not finish within its reserved dates and the forecast period.",node.id);
+  if(result.finish&&result.currentApprovedFinish&&result.finish>result.currentApprovedFinish)warn("deadline_threat","The forecast finish is after the approved task deadline.",node.id,null,result.finish);
  }
  for(const node of schedule.nodes)calculate(node);
  for(const {warning,mask} of sharedWarnings.values())warnings.push({...warning,nodeMask:mask.toString(16)});
  const reconciliation=reconcileContract(state,{asOf}),sourceCovered=options.coverageComplete&&!reconciliation.unresolved.length&&!state.unmappedTime.length&&!state.unmappedSpend.length&&!state.unmappedSpendCount;
  const remainingCost=costCovered?money(knownCost):null,actualPlusRemaining=sourceCovered&&remainingCost!==null?money(cents(reconciliation.total.incurred)+knownCost):null;
- if(!costCovered)warn("cost_coverage","Remaining cost lacks a reviewed valuation for some assigned work.");
- if(!sourceCovered)warn("actual_coverage","Actual-plus-remaining cost requires complete reconciled source coverage.");
- if(actualPlusRemaining!==null&&baseline.content.cost!==null&&cents(actualPlusRemaining)>cents(baseline.content.cost))warn("cost_threat","Actual-plus-remaining cost exceeds the current approved internal cost budget.");
- if(billingCovered&&reconciliation.grossBilled!==null&&baseline.content.fee!==null&&cents(reconciliation.grossBilled)+knownBilling>cents(baseline.content.fee))warn("fee_threat","Documented gross billing plus reviewed remaining gross billing exceeds the approved fee.");
+ if(!costCovered)warn("cost_coverage","Some remaining work has no reviewed cost.");
+ if(!sourceCovered)warn("actual_coverage","Cost to date plus remaining is not known until all costs are entered and reviewed.");
+ if(actualPlusRemaining!==null&&baseline.content.cost!==null&&cents(actualPlusRemaining)>cents(baseline.content.cost))warn("cost_threat","Cost to date plus remaining is over the approved internal cost budget.");
+ if(billingCovered&&reconciliation.grossBilled!==null&&baseline.content.fee!==null&&cents(reconciliation.grossBilled)+knownBilling>cents(baseline.content.fee))warn("fee_threat","Billing to date plus remaining billing is over the approved fee.");
  return {...empty,finish:results.length&&results.every(n=>n.finish)&&!warnings.some(w=>w.code==="missing_task")?results.map(n=>n.finish!).sort().at(-1)!:null,remainingCost,actualPlusRemaining,remainingGrossBilling:billingCovered?money(knownBilling):null};
 }

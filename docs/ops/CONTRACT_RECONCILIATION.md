@@ -31,8 +31,8 @@ Enter manual sources, preview a mapped CSV, or retain a documented opening
 balance. CSV intake accepts up to 200 rows per file. Stable source keys prevent
 repeat imports. Task and staff columns accept a unique exact name or an ID;
 ambiguous names fail. Download the original CSV from the intake panel. Imports
-remain drafts until reviewed. Source allocation shares total 10,000 basis points,
-equal to 100 percent, with rounding cents retained in the final allocation.
+remain drafts until reviewed. Task shares are entered in percent and must add up
+to 100. The last task takes any rounding cents.
 
 Use the existing source identity when mapping time, spending or OWP valuations.
 Choose an unmapped time/spending entry or a current OWP valuation from the source lists. Advanced fields also accept retained IDs.
