@@ -47,6 +47,10 @@ function builderFor(table: string) {
   for (const method of ["select", "order", "in", "eq", "limit", "or", "not", "range"]) {
     builder[method] = vi.fn(chain);
   }
+  builder.range = async (from: number, to: number) => {
+    const result = resultFor(table);
+    return { ...result, data: result.data?.slice(from, to + 1) ?? null, count: result.data?.length };
+  };
   builder.maybeSingle = vi.fn(() => Promise.resolve(resultFor(table)));
   builder.single = vi.fn(() => Promise.resolve(resultFor(table)));
   builder.then = (onFulfilled: unknown, onRejected: unknown) =>
