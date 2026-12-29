@@ -1,3 +1,4 @@
+import { DeliveryHistory, FileDeliveries } from "@/components/reports/report-deliveries";
 import { formatWorkspaceRecordTime, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { Clock3, Hash, Sparkles } from "lucide-react";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -142,11 +143,11 @@ export function ReportCompositionAudit({
                   </div>
                   {/*
                    * The SHARED disclosure line, not a second one assembled here.
-                   * This panel used to render `engine · status`, which is the
+                   * This panel used to render `engine Â· status`, which is the
                    * same run described two ways: with a claim tier on the public
                    * plan page and without one on the page a planner uses to
                    * decide what the packet may say. `disclosureLine` is built by
-                   * `formatRtpEvidenceRunDisclosureLine` — one definition, and
+                   * `formatRtpEvidenceRunDisclosureLine` â€” one definition, and
                    * it already distinguishes "no tier recorded" from "the tier
                    * could not be read".
                    */}
@@ -194,38 +195,44 @@ export function ReportCompositionAudit({
               compact
             />
           ) : (
-            artifactList.map((artifact) => (
-              <div
-                id={`artifact-${artifact.id}`}
-                key={artifact.id}
-                className="flex items-center justify-between gap-3 rounded-[0.5rem] border border-border/80 bg-background/80 px-4 py-3"
-              >
-                <div className="min-w-0">
-                  <h3 className="text-sm font-semibold tracking-tight">
-                    {artifact.artifact_kind.toUpperCase()} file
-                  </h3>
-                  <p className="text-label text-muted-foreground">
-                    Generated {formatWorkspaceRecordTime(artifact.generated_at, calendar)}
-                  </p>
+            <DeliveryHistory key={reportId} reportId={reportId} calendar={calendar}
+              files={canWrite ? artifactList.map(({ id, artifact_kind }) => ({ id, artifact_kind })) : []}>
+              {artifactList.map((artifact) => (
+                <div
+                  id={`artifact-${artifact.id}`}
+                  key={artifact.id}
+                  className="min-w-0 space-y-3 rounded-[0.5rem] border border-border/80 bg-background/80 px-4 py-3"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <h3 className="text-sm font-semibold tracking-tight">
+                        {artifact.artifact_kind.toUpperCase()} file
+                      </h3>
+                      <p className="text-label text-muted-foreground">
+                        Generated {formatWorkspaceRecordTime(artifact.generated_at, calendar)}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-3">
+                      {/*
+                        A real anchor, not a fetch: the download route answers with a
+                        307 to a short-lived signed URL, and the browser has to be
+                        the thing that follows it. Until this existed, a generated
+                        PDF sat in private storage with no way to retrieve it.
+                      */}
+                      <a
+                        className="text-xs font-medium underline underline-offset-2 hover:text-foreground"
+                        href={`/api/reports/${reportId}/artifacts/${artifact.id}/download`}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        Download {artifact.artifact_kind.toUpperCase()}
+                      </a>
+                    </div>
+                  </div>
+                  {canWrite && <FileDeliveries artifactId={artifact.id} />}
                 </div>
-                <div className="flex shrink-0 items-center gap-3">
-                  {/*
-                    A real anchor, not a fetch: the download route answers with a
-                    307 to a short-lived signed URL, and the browser has to be
-                    the thing that follows it. Until this existed, a generated
-                    PDF sat in private storage with no way to retrieve it.
-                  */}
-                  <a
-                    className="text-xs font-medium underline underline-offset-2 hover:text-foreground"
-                    href={`/api/reports/${reportId}/artifacts/${artifact.id}/download`}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    Download {artifact.artifact_kind.toUpperCase()}
-                  </a>
-                </div>
-              </div>
-            ))
+              ))}
+            </DeliveryHistory>
           )}
         </div>
       </div>

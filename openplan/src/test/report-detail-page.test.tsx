@@ -7,7 +7,7 @@ import { pagingFake } from "./helpers/paging-fake";
 import { buildProjectJurisdictionReadinessExportPayload } from "@/lib/jurisdiction-readiness/payload";
 import { jurisdictionReadinessRegistrySha256 } from "@/lib/jurisdiction-readiness/custody";
 import { PROJECT_JURISDICTION_COLUMNS } from "@/lib/projects/project-jurisdiction";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { readActiveWorkspaceId } from "@/lib/workspaces/active-workspace";
 vi.mock("@/lib/workspaces/active-workspace", () => ({ readActiveWorkspaceId: vi.fn(), readPageWorkspaceId: async () => null }));
@@ -414,12 +414,24 @@ import ReportDetailPage from "@/app/(app)/reports/[reportId]/page";
 type ReportTabKey = "packet" | "evidence" | "history";
 
 async function renderReport(tab: ReportTabKey) {
-  render(
-    await ReportDetailPage({
-      params: Promise.resolve({ reportId: "72000000-0000-4000-8000-000000000001" }),
-      searchParams: Promise.resolve({ tab }),
-    })
-  );
+  const page = await ReportDetailPage({
+    params: Promise.resolve({ reportId: "72000000-0000-4000-8000-000000000001" }),
+    searchParams: Promise.resolve({ tab }),
+  });
+  if (tab !== "evidence") {
+    render(page);
+    return;
+  }
+  const fetchPage = globalThis.fetch;
+  const deliveries = vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) =>
+    url === "/api/reports/72000000-0000-4000-8000-000000000001/deliveries"
+      ? Response.json({ userId: "user-1", rows: [] })
+      : fetchPage(url, init));
+  try {
+    await act(async () => { render(page); });
+  } finally {
+    deliveries.mockRestore();
+  }
 }
 
 /** Rebind only synthetic report scope; no live files or custody are consulted. */
