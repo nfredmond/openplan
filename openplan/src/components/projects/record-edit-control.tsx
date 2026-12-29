@@ -135,7 +135,7 @@ export function RecordEditControl({
   awardManaged = false,
   awards = [],
   today,
-  calendar,
+  calendar: pageCalendar,
 }: {
   projectId: string;
   recordId: string;
@@ -159,6 +159,8 @@ export function RecordEditControl({
   );
   const start = () => draftFrom(fields, values);
   const [open, setOpen] = useState(false);
+  /** The clock the form opened on, which is the one a typed time is read on. */
+  const [calendar, setCalendar] = useState(pageCalendar);
   /** What the form showed when it opened. Never the live props: see the header. */
   const [initial, setInitial] = useState(start);
   const [draft, setDraft] = useState(initial);
@@ -192,6 +194,7 @@ export function RecordEditControl({
             aria-label={`${editLabel} ${values.title ?? recordType}`}
             onClick={() => {
               const opened = start();
+              setCalendar(pageCalendar);
               setInitial(opened);
               setDraft(opened);
               setError(null);

@@ -867,6 +867,21 @@ describe("the edited final text of a section", () => {
     expect((screen.getByLabelText("Guidance for Scope") as HTMLTextAreaElement).value).toBe("Ana's guidance");
   });
 
+  it("takes no typing on a section's title while it saves, and gives it back when that fails", async () => {
+    await openWorkspace(applicationPayload());
+    await openSection();
+    fireEvent.click(screen.getByRole("button", { name: "Edit section" }));
+    const title = screen.getByLabelText("Title for Project description and scope");
+    fireEvent.change(title, { target: { value: "Scope" } });
+    let answer: (response: Response) => void = () => undefined;
+    fetchMock.mockImplementation(() => new Promise<Response>((resolve) => { answer = resolve; }));
+    fireEvent.click(screen.getByRole("button", { name: "Save section" }));
+    await waitFor(() => expect(title).toBeDisabled());
+    answer(jsonResponse(500, { error: "Not saved." }));
+    await waitFor(() => expect(title).toBeEnabled());
+    expect(title).toHaveValue("Scope");
+  });
+
   it("keeps the text, says so and frees the button when the save gets no readable reply", async () => {
     await openWorkspace(applicationPayload(), { viewerId: VIEWER_ID });
     await openSection();

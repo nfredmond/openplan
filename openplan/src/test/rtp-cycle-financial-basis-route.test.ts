@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
+import { HALF_PAIRS, WHOLE_PAIRS } from "@/test/fixtures/rtp-cycle-pairs";
 
 /**
  * THE PLAN'S COST BASIS YEAR AND INFLATION RATE — the two numbers that decide
@@ -77,6 +78,7 @@ function makeChain(table: string, resolve: (ops: string[]) => QueryResult) {
 
 let membershipRead: QueryResult;
 let cycleUpdate: QueryResult;
+let storedCycle: Record<string, unknown>;
 let candidateRead: QueryResult;
 let candidateFlip: QueryResult;
 
@@ -121,7 +123,7 @@ function installClient() {
     from: vi.fn((table: string) => {
       if (table === "rtp_cycles") {
         return makeChain(table, (ops) =>
-          ops.includes("update") ? cycleUpdate : { data: STORED_CYCLE, error: null },
+          ops.includes("update") ? cycleUpdate : { data: storedCycle, error: null },
         );
       }
       if (table === "workspace_members") {
@@ -192,6 +194,7 @@ beforeEach(() => {
   authGetUserMock.mockResolvedValue({ data: { user: { id: USER_ID } } });
   membershipRead = { data: { workspace_id: WORKSPACE_ID, role: "admin" }, error: null };
   cycleUpdate = { data: STORED_CYCLE, error: null };
+  storedCycle = STORED_CYCLE;
   candidateRead = pendingBasisCandidate();
   candidateFlip = { data: { id: CANDIDATE_ID }, error: null };
   installClient();
@@ -315,6 +318,62 @@ describe("PATCH /api/rtp-cycles/[rtpCycleId]: the plan details form", () => {
     );
     expect(response.status).toBe(400);
     expect((await response.json()).error).toBe("The review must close after it opens.");
+  });
+});
+
+describe("PATCH /api/rtp-cycles/[rtpCycleId]: what counts as a change by someone else", () => {
+  const REVIEW = { public_review_open_at: "2027-01-01T08:00:00+00:00", public_review_close_at: "2027-02-01T08:00:00+00:00" };
+
+  it("compares a title that looks like a date as text", async () => {
+    storedCycle = { ...STORED_CYCLE, title: "2026-01-01T08:00Z" };
+    const response = await patchCycle(patchRequest({ title: "Mine", replaces: { title: "2026-01-01T08:00:00Z" } }), routeContext);
+    expect(response.status).toBe(409);
+    expect(cycleUpdateHappened()).toBe(false);
+  });
+
+  it("reads one review time written two ways as the same time", async () => {
+    storedCycle = { ...STORED_CYCLE, ...REVIEW };
+    const response = await patchCycle(patchRequest({
+      publicReviewOpenAt: "2027-01-01T00:00:00-08:00", publicReviewCloseAt: "2027-03-01T08:00:00Z",
+      replaces: { publicReviewOpenAt: "2027-01-01T08:00:00.000Z", publicReviewCloseAt: "2027-02-01T08:00:00Z" },
+    }), routeContext);
+    expect(response.status).toBe(200);
+  });
+
+  it("refuses a pair when someone else moved the half this form did not touch", async () => {
+    storedCycle = { ...STORED_CYCLE, ...REVIEW };
+    const response = await patchCycle(patchRequest({
+      publicReviewOpenAt: "2026-12-01T08:00:00Z", publicReviewCloseAt: "2027-03-01T08:00:00Z",
+      replaces: { publicReviewOpenAt: "2026-12-01T08:00:00Z", publicReviewCloseAt: "2027-02-01T08:00:00Z" },
+    }), routeContext);
+    expect(response.status).toBe(409);
+    expect(cycleUpdateHappened()).toBe(false);
+  });
+
+  it.each([[{}], [{ title: "2050 RTP" }]])("refuses a save whose replaces (%j) leaves out a changed field", async (replaces) => {
+    const response = await patchCycle(patchRequest({ title: "Mine", summary: "Text", replaces }), routeContext);
+    expect(response.status).toBe(409);
+    expect((await response.json()).error).toBe("This form is out of date, so nothing was saved. Copy what you need, then reload the page.");
+    expect(cycleUpdateHappened()).toBe(false);
+  });
+
+  it("still saves from an older open page that sends no replaces", async () => {
+    const response = await patchCycle(patchRequest({ title: "Mine" }), routeContext);
+    expect(response.status).toBe(200);
+    expect(cycleUpdatePayload()).toEqual({ title: "Mine" });
+  });
+});
+
+describe("PATCH /api/rtp-cycles/[rtpCycleId]: details held in pairs", () => {
+  it.each(HALF_PAIRS)("refuses %j", async (edit, message) => {
+    const response = await patchCycle(patchRequest(edit), routeContext);
+    expect(response.status).toBe(400);
+    expect((await response.json()).error).toBe(message);
+    expect(cycleUpdateHappened()).toBe(false);
+  });
+
+  it.each(WHOLE_PAIRS)("saves %j", async (edit) => {
+    expect((await patchCycle(patchRequest(edit), routeContext)).status).toBe(200);
   });
 });
 

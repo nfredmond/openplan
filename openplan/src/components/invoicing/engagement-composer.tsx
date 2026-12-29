@@ -182,7 +182,7 @@ export function EngagementComposer({
   const idSuffix = engagement?.id ?? "new";
 
   return (
-    <form className="mt-2 space-y-3 border border-border/60 bg-background/70 px-4 py-4" onSubmit={handleSubmit}>
+    <form className="mt-2 border border-border/60 bg-background/70 px-4 py-4" onSubmit={handleSubmit}><fieldset disabled={isSaving} className="min-w-0 space-y-3">
       <div className="grid gap-3 md:grid-cols-2">
         <div className="space-y-1.5">
           <label htmlFor={`engagement-title-${idSuffix}`} className="text-sm font-medium">
@@ -365,6 +365,6 @@ export function EngagementComposer({
           Cancel
         </button>
       </div>
-    </form>
+    </fieldset></form>
   );
 }

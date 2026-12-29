@@ -92,7 +92,7 @@ type Campaign = {
 export function EngagementCampaignControls({
   campaign,
   projects,
-  calendar,
+  calendar: pageCalendar,
 }: {
   campaign: Campaign;
   projects: ProjectOption[];
@@ -103,6 +103,8 @@ export function EngagementCampaignControls({
   calendar?: WorkspaceCalendar | null;
 }) {
   const router = useRouter();
+  // The clock the dates were first shown on, which is the one a typed date is read on.
+  const [calendar] = useState(pageCalendar);
   const timeZone = calendar?.timeZone ?? UTC_TIME_ZONE;
   const zoneLabel = timeZoneInputLabel(calendar);
   const [participationStartsAt, setParticipationStartsAt] = useState(() => dateTimeInputOf(campaign.participation_starts_at, timeZone));
@@ -328,7 +330,7 @@ export function EngagementCampaignControls({
         </span>
       </div>
 
-      <form className="mt-5 space-y-4" onSubmit={handleSubmit}>
+      <form className="mt-5" onSubmit={handleSubmit}><fieldset disabled={isSubmitting} className="min-w-0 space-y-4">
         <div className="space-y-1.5">
           <label htmlFor="campaign-control-title" className="text-compact font-semibold">
             Title
@@ -579,7 +581,7 @@ export function EngagementCampaignControls({
           {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
           Save campaign
         </Button>
-      </form>
+      </fieldset></form>
 
       <div className="mt-6 border-t border-border pt-4">
         <div className="flex flex-wrap items-start justify-between gap-3">

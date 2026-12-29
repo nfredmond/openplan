@@ -157,7 +157,7 @@ export function TimeEntryRowControls({
   }
 
   return (
-    <div className="space-y-2">
+    <fieldset disabled={busy === "save"} className="min-w-0 space-y-2">
       <div className="flex flex-wrap items-center gap-2">
         <Input
           aria-label="Corrected date"
@@ -208,6 +208,6 @@ export function TimeEntryRowControls({
         </button>
       </div>
       {error ? <p role="alert" className="text-xs text-red-700 dark:text-red-200">{error}</p> : null}
-    </div>
+    </fieldset>
   );
 }

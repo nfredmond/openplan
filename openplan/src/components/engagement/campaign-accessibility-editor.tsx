@@ -106,7 +106,7 @@ export function CampaignAccessibilityEditor({
   }
 
   return (
-    <form onSubmit={save} className="space-y-4">
+    <form onSubmit={save}><fieldset disabled={saving} className="min-w-0 space-y-4">
       {nothingRecorded && portalIsLive ? (
         <p
           role="status"
@@ -167,7 +167,7 @@ export function CampaignAccessibilityEditor({
           </span>
         ) : null}
       </div>
-    </form>
+    </fieldset></form>
   );
 }
 

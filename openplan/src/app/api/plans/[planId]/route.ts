@@ -3,7 +3,7 @@ import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { createApiAuditLogger } from "@/lib/observability/audit";
 import { loadPlanAccess } from "@/lib/plans/api";
-import { columnUpdates, replacesSchema, saveOverSeenValues } from "@/lib/api/replaced-fields";
+import { columnUpdates, type EditFields, replacesSchema, saveOverSeenValues } from "@/lib/api/replaced-fields";
 import { addLinks, LINK_OWNERS, removeLinks, type LinkOwner } from "@/lib/api/link-changes";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
 import { isWriteFailure, noRowsMatchedResponse, writeMatchedNoRows } from "@/lib/http/write-outcome";
@@ -57,9 +57,9 @@ const PLAN_FIELDS = {
   planType: { column: "plan_type", label: "plan type" },
   status: { column: "status", label: "status" },
   geographyLabel: { column: "geography_label", label: "geography label" },
-  horizonYear: { column: "horizon_year", label: "horizon year" },
+  horizonYear: { column: "horizon_year", label: "horizon year", kind: "number" },
   summary: { column: "summary", label: "summary" },
-};
+} satisfies EditFields;
 
 type RouteContext = {
   params: Promise<{ planId: string }>;

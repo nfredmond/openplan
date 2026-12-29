@@ -333,7 +333,7 @@ function HorizonBandForm({
   const selectedBasis = COST_BASIS_OPTIONS.find((option) => option.value === draft.costEstimateBasis);
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-3 rounded-[0.5rem] border border-border/60 bg-muted/20 p-4">
+    <form onSubmit={handleSubmit} className="rounded-[0.5rem] border border-border/60 bg-muted/20 p-4"><fieldset disabled={isSaving} className="min-w-0 space-y-3">
       <p className="text-xs font-semibold text-muted-foreground">{heading}</p>
 
       {shownError ? (
@@ -453,7 +453,7 @@ function HorizonBandForm({
           Cancel
         </Button>
       </div>
-    </form>
+    </fieldset></form>
   );
 }
 
