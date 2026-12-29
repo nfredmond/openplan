@@ -8,6 +8,7 @@ import {
   AERIAL_IMAGERY_BUCKET,
   AERIAL_IMAGERY_COLUMNS,
   AERIAL_PHOTO_FILES,
+  type AerialImageryRow,
   buildAerialImageryStoragePath,
   extractAerialImageExif,
   isProcessablePhotoName,
@@ -174,14 +175,40 @@ export async function storeAerialImage(input: {
   if (dedupeError) {
     audit.warn("aerial_imagery_dedupe_probe_failed", { message: dedupeError.message });
   }
-  if (existing) {
+  const stored = existing as unknown as AerialImageryRow | null;
+  // The planner renamed a JPEG or PNG that processing skipped for its name. The
+  // bytes are here already, so the record takes the new name. TIFF bytes may be
+  // a raw photo, which a new name does not convert.
+  if (stored && !isProcessablePhotoName(stored.original_filename) && sniffed.format !== "tiff") {
+    const { data: renamed, error: renameError } = await service
+      .from("aerial_imagery")
+      .update({ original_filename: filename })
+      .eq("id", stored.id)
+      .select("original_filename, updated_at")
+      .single();
+    if (renameError || !renamed) {
+      audit.error("aerial_imagery_rename_failed", { missionId: mission.id, message: renameError?.message ?? "unknown" });
+      return NextResponse.json({ error: "Failed to record the photo" }, { status: 500 });
+    }
+    audit.info("aerial_imagery_renamed", {
+      missionId: mission.id,
+      workspaceId: mission.workspace_id,
+      userId,
+      imageryId: stored.id,
+      from: stored.original_filename,
+      to: filename,
+      durationMs: Date.now() - startedAt,
+    });
+    return NextResponse.json({ imagery: { ...stored, ...renamed }, deduped: false }, { status: 200 });
+  }
+  if (stored) {
     audit.info("aerial_imagery_upload_deduped", {
       missionId: mission.id,
       userId,
       checksum,
       durationMs: Date.now() - startedAt,
     });
-    return NextResponse.json({ imagery: existing, deduped: true }, { status: 200 });
+    return NextResponse.json({ imagery: stored, deduped: true }, { status: 200 });
   }
 
   // The workspace's total, after dedupe and before any byte reaches Storage.

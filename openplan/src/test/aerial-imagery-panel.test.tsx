@@ -31,7 +31,7 @@ describe("photo files the worker reads", () => {
 
   it("reads the last extension of the base name, in any case", () => {
     for (const name of ["DJI_0001.JPG", "a.b.Tiff", "folder\\x.png"]) expect(isProcessablePhotoName(name)).toBe(true);
-    for (const name of ["a.jpg.dng", "a.DNG", ".jpg", "jpg", "a.jpg/b", ""]) expect(isProcessablePhotoName(name)).toBe(false);
+    for (const name of ["a.jpg.dng", "a.DNG", ".jpg", ".hidden.jpg", " .hidden.jpg", "..jpg", "jpg", "a.jpg/b", ""]) expect(isProcessablePhotoName(name)).toBe(false);
   });
 
   it("offers only those files, and says which they are", async () => {

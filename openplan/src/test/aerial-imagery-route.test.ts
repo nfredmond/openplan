@@ -37,6 +37,7 @@ const membershipMaybeSingleMock = vi.fn();
 const listResultMock = vi.fn();
 const dedupeMaybeSingleMock = vi.fn();
 const insertSingleMock = vi.fn();
+const renameSingleMock = vi.fn();
 const storageUploadMock = vi.fn();
 const storageRemoveMock = vi.fn();
 
@@ -44,6 +45,7 @@ let capturedListSelects: string[] = [];
 let capturedServiceSelects: string[] = [];
 let capturedInsertSelects: string[] = [];
 let capturedInserts: Array<Record<string, unknown>> = [];
+let capturedRenames: Array<{ values: Record<string, unknown>; id: unknown }> = [];
 let capturedMembershipWorkspaceIds: unknown[] = [];
 let capturedDedupeFilters: Array<Record<string, unknown>> = [];
 let capturedStorageBuckets: string[] = [];
@@ -94,6 +96,12 @@ const serviceFromMock = vi.fn((table: string) => {
           }),
         };
       },
+      update: (values: Record<string, unknown>) => ({
+        eq: (_column: string, id: unknown) => {
+          capturedRenames.push({ values, id });
+          return { select: () => ({ single: renameSingleMock }) };
+        },
+      }),
       insert: (row: Record<string, unknown>) => {
         capturedInserts.push(row);
         return {
@@ -205,6 +213,7 @@ beforeEach(() => {
   capturedServiceSelects = [];
   capturedInsertSelects = [];
   capturedInserts = [];
+  capturedRenames = [];
   capturedMembershipWorkspaceIds = [];
   capturedDedupeFilters = [];
   capturedStorageBuckets = [];
@@ -338,6 +347,31 @@ describe("POST /api/aerial/missions/[missionId]/imagery", () => {
     });
     expect(capturedUploadPaths).toHaveLength(0);
     expect(capturedInserts).toHaveLength(0);
+    expect(capturedRenames).toHaveLength(0);
+  });
+
+  // Told to upload a JPEG copy, a planner renames photo.jfif to photo.jpg. The
+  // bytes are the same, so answering "already stored" would leave it unusable.
+  it("gives a stored photo its new name when only the old name stopped processing", async () => {
+    dedupeMaybeSingleMock.mockResolvedValue({ data: storedRow({ original_filename: "photo.jfif" }), error: null });
+    renameSingleMock.mockResolvedValue({ data: { original_filename: "photo.jpg" }, error: null });
+    const response = await uploadImagery(postRequest(JPEG_BYTES), context());
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ deduped: false, imagery: { id: storedRow().id, original_filename: "photo.jpg" } });
+    expect(capturedRenames).toEqual([{ values: { original_filename: "photo.jpg" }, id: storedRow().id }]);
+    expect(capturedUploadPaths).toHaveLength(0);
+    expect(capturedInserts).toHaveLength(0);
+
+    renameSingleMock.mockResolvedValue({ data: null, error: { message: "boom" } });
+    expect((await uploadImagery(postRequest(JPEG_BYTES), context())).status).toBe(500);
+  });
+
+  it("does not let a new name turn a stored raw photo into a TIFF", async () => {
+    const raw = new Uint8Array([0x49, 0x49, 0x2a, 0, 8, 0, 0, 0]);
+    dedupeMaybeSingleMock.mockResolvedValue({ data: storedRow({ original_filename: "DJI_0001.DNG" }), error: null });
+    const response = await uploadImagery(postRequest(raw, "DJI_0001.tif"), context());
+    expect((await response.json()).deduped).toBe(true);
+    expect(capturedRenames).toHaveLength(0);
   });
 
   it("refuses a file whose bytes are not an image, whatever the header claimed", async () => {

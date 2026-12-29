@@ -119,10 +119,11 @@ export const AERIAL_PHOTO_EXTENSIONS = [".jpg", ".jpeg", ".png", ".tif", ".tiff"
 /** The same list as words: ".jpg, .jpeg, .png, .tif or .tiff". */
 export const AERIAL_PHOTO_FILES = AERIAL_PHOTO_EXTENSIONS.join(", ").replace(/, (?=[^,]+$)/, " or ");
 
+/** The worker replaces a name that starts with a dot, and its extension goes with it. */
 export function isProcessablePhotoName(filename: string): boolean {
-  const base = filename.split(/[\\/]/).pop() ?? "";
+  const base = (filename.split(/[\\/]/).pop() ?? "").trim();
   const dot = base.lastIndexOf(".");
-  return dot > 0 && (AERIAL_PHOTO_EXTENSIONS as readonly string[]).includes(base.slice(dot).toLowerCase());
+  return !base.startsWith(".") && dot > 0 && (AERIAL_PHOTO_EXTENSIONS as readonly string[]).includes(base.slice(dot).toLowerCase());
 }
 
 export type SniffedImageFormat = {

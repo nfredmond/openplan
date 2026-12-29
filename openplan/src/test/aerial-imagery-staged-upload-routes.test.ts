@@ -422,7 +422,7 @@ describe("POST /api/aerial/missions/[missionId]/imagery/upload/complete", () => 
   });
 
   it("answers the existing row for the same bytes on the same mission, and keeps no copy", async () => {
-    tables.aerial_imagery = [{ id: "existing", mission_id: MISSION_ID, checksum_sha256: JPEG_SHA256 }];
+    tables.aerial_imagery = [{ id: "existing", original_filename: "photo.jpg", mission_id: MISSION_ID, checksum_sha256: JPEG_SHA256 }];
     const response = await complete(...post("complete", completeBody()));
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ deduped: true, imagery: { id: "existing" } });
