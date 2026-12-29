@@ -118,12 +118,20 @@ export function WorkspaceSwitcher({
     return <span className="block truncate text-sm font-semibold text-foreground">{currentWorkspaceName}</span>;
   }
 
+  function close() {
+    setOpen(false);
+    triggerRef.current?.focus();
+  }
+
   async function select(workspaceId: string) {
     if (workspaceId === currentWorkspaceId) {
       setOpen(false);
       return;
     }
-    if (!(await canSwitch())) return;
+    if (!(await canSwitch())) {
+      close();
+      return;
+    }
     setPendingId(workspaceId);
     setError(null);
     try {
@@ -167,8 +175,7 @@ export function WorkspaceSwitcher({
             onKeyDown={(event) => {
               if (event.key !== "Escape") return;
               event.stopPropagation();
-              setOpen(false);
-              triggerRef.current?.focus();
+              close();
             }}
             className="absolute left-0 z-20 mt-1 max-h-72 w-64 max-w-[calc(100vw-5rem)] overflow-auto rounded-lg border border-border bg-background/98 py-1 shadow-lg"
           >

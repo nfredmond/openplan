@@ -63,6 +63,31 @@ describe("WorkspaceSwitcher", () => {
     await waitFor(() => expect(calls).toHaveLength(2));
   });
 
+  it("closes the menu and returns to its button when a planner keeps editing", async () => {
+    const calls = mockFetch({});
+    function Page() {
+      useLeaveWarning(true);
+      return <WorkspaceSwitcher workspaces={TWO} currentWorkspaceId="ws-1" currentWorkspaceName="Nevada County" />;
+    }
+    render(<Page />);
+    const trigger = screen.getByRole("button", { name: "Nevada County" });
+    const leave = [
+      () => fireEvent.click(screen.getByRole("button", { name: "Keep editing" })),
+      // Escape in a modal dialog arrives as its cancel event.
+      () => fireEvent(screen.getByRole("alertdialog"), new Event("cancel", { cancelable: true })),
+    ];
+    for (const stay of leave) {
+      fireEvent.click(trigger);
+      const choice = screen.getByRole("button", { name: "Foothills MPO" });
+      choice.focus();
+      fireEvent.click(choice);
+      stay();
+      await waitFor(() => expect(trigger).toHaveFocus());
+      expect(screen.queryByRole("list", { name: "Switch workspace" })).toBeNull();
+    }
+    expect(calls).toHaveLength(0);
+  });
+
   it("renders plain text when there is only one workspace", () => {
     render(
       <WorkspaceSwitcher
