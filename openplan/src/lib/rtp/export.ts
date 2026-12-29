@@ -872,6 +872,7 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput, generatedAt = new 
     .financial-table { width: 100%; border-collapse: collapse; font: 14px/1.4 ui-sans-serif, system-ui, sans-serif; font-variant-numeric: lining-nums tabular-nums; }
     .financial-table th, .financial-table td { padding: 8px 6px; border-bottom: 1px solid #d8dee4; text-align: right; vertical-align: top; white-space: nowrap; }
     .financial-table th:first-child, .financial-table td:first-child { min-width: 8.5em; text-align: left; white-space: normal; }
+    .financial-table td:last-child { white-space: normal; }
     .financial-table .period-years { white-space: nowrap; }
     .financial-table th { background: #f4f1ea; }
     ul { padding-left: 20px; }
@@ -925,7 +926,7 @@ export function buildRtpExportHtml(input: RtpExportHtmlInput, generatedAt = new 
       .financial-table, .financial-table tbody { font-size: 12px; }
     }
     /* Too narrow for eight columns: each period becomes a labeled block. */
-    @media print, (max-width: 900px) {
+    @media print, (max-width: 1040px) {
       .financial-table-wrap { overflow: visible; }
       .financial-table, .financial-table tbody { display: block; }
       .financial-table thead { display: none; }

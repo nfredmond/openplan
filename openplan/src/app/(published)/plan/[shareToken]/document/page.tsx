@@ -716,7 +716,7 @@ export default async function PublicRtpDocumentPage({
     : null;
 
   /*
-    Projects grouped by the period that pays for them. A project in no period is
+    Projects grouped by funding period. A project in no period is
     not hidden — it gets its own group, because a plan that programmes a cost
     against no period is something a reviewer should be able to see.
 
@@ -1095,8 +1095,7 @@ export default async function PublicRtpDocumentPage({
                 {group.label === null ? (
                   <p className={`${PROSE} text-muted-foreground`}>
                     The funding periods for this plan could not be read, so these projects are
-                    listed without the period that pays for them. This does not mean they have no
-                    period.
+                    listed without a period. This does not mean they have none.
                   </p>
                 ) : (
                   <h3 className={SECTION_HEADING}>

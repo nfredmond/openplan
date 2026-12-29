@@ -1272,7 +1272,7 @@ describe("public RTP document page — the fiscal verdict is never computed from
     expect(screen.getByText("Main Street complete street")).toBeTruthy();
     expect(screen.getByText("Regional trail extension")).toBeTruthy();
     expect(
-      screen.getByText(/listed without the period that pays for them. This does not mean they have no period/)
+      screen.getByText(/listed without a period. This does not mean they have none/)
     ).toBeTruthy();
   });
 
@@ -1382,7 +1382,7 @@ describe("public RTP document page — the fiscal verdict is never computed from
   it("labels every amount where the column headings are hidden, and gives the table room on a desktop", async () => {
     await renderPage();
     const region = screen.getByRole("region", { name: "Revenue and costs by period" });
-    expect(region.querySelector("thead")).toHaveClass("hidden", "@4xl:table-header-group");
+    expect(region.querySelector("thead")).toHaveClass("hidden", "@5xl:table-header-group");
     const cells = [...region.querySelectorAll("tbody tr:first-child td")].map((cell) => cell.firstElementChild?.textContent);
     expect(cells).toEqual(["Revenue", "Projects", "O&M", "Other costs", "Total cost", "Balance", "Status"]);
     expect(region.parentElement).toHaveClass("xl:-mx-[19.25rem]");

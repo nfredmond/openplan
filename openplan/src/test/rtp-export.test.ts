@@ -671,8 +671,8 @@ describe("the document a board reads", () => {
     expect(html).toMatch(/<div class="financial-table-wrap" role="region" aria-label="[^"]+" tabindex="0"><table class="financial-table">/);
     expect(html).toContain('Near term <span class="period-years">(2027–2030)</span>');
     expect(html).toMatch(/\.financial-table-wrap \{ overflow-x: auto/);
-    // On a phone, as on paper, each period is a block of labeled amounts.
-    expect(html).toContain("@media print, (max-width: 900px)");
+    // Until the page reaches its full width, as on paper, each period is a block of labeled amounts.
+    expect(html).toContain("@media print, (max-width: 1040px)");
     // Without a floor the money columns take the width and the labels break
     // one or two letters to a line.
     expect(html).toMatch(/td:first-child \{ min-width: 8\.5em/);
