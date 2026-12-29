@@ -11,7 +11,7 @@ const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("@/components/models/study-area-picker", () => ({ StudyAreaPicker: () => <div data-testid="study-picker" /> }));
 const hashes = Object.fromEntries(SELECTABLE_JURISDICTION_PLAN_DESCRIPTORS.flatMap(item => item.planKinds.map(kind => [planDescriptorSelectionKey(item.id, kind.key), hashFrozenRecord(getPlanKindDescriptor(item.id, kind.key))])));
-const props = { ...creationScope, canWrite: true, descriptorHashes: hashes };
+const props = { ...creationScope, descriptorHashes: hashes };
 const transport = vi.fn<typeof fetch>();
 function reply(body: RequestInit["body"], replayed = false) {
   const command = JSON.parse(String(body));
@@ -26,6 +26,18 @@ beforeEach(() => { vi.clearAllMocks(); localStorage.clear(); vi.stubGlobal("fetc
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe("mounted creation recovery", () => {
+  it("names each empty box and sends nothing", async () => {
+    const draft = creationDraftFixture();
+    draft.fields.authorityLabel = " "; draft.fields.context.authorities[0].role = "";
+    saveCreationDraft(localStorage, draft, null);
+    render(<LandUsePlanCreator {...props} />);
+    await restore();
+    fireEvent.click(screen.getByRole("button", { name: "Create plan and first working version" }));
+    expect(await screen.findByText("Fill in Display authority label and Role in this plan.")).toBeVisible();
+    for (const name of [/^Display authority label/, /^Role in this plan/]) expect(screen.getByLabelText(name)).toBeVisible();
+    expect(transport).not.toHaveBeenCalled();
+  });
+
   it("names the missing study boundary and keeps the rest of a reviewed draft", async () => {
     const draft = creationDraftFixture();
     draft.fields.context.place.geometryText = "";

@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { LandUsePlanCreator } from "@/components/land-use-plans/land-use-plan-creator";
 import { navLabel } from "@/components/nav/nav-registry";
 import { PageHeader } from "@/components/ui/page-header";
+import { ReadOnlyAccessNote } from "@/components/workspaces/read-only-access-note";
 import { WorkspaceMembershipRequired } from "@/components/workspaces/workspace-membership-required";
 import {
   getPlanKindDescriptor,
@@ -31,6 +32,7 @@ export default async function LandUsePlansPage() {
   const plansResult = await supabase.from("land_use_plans")
     .select("id, title, descriptor_id, plan_kind_key, authority_label, geography_label, current_working_version_id, current_adopted_version_id, updated_at, land_use_plan_versions!land_use_plan_versions_plan_id_workspace_id_fkey(id, version_number, state, content_hash)")
     .eq("workspace_id", membership.workspace_id).order("updated_at", { ascending: false });
+  const canWrite = canAccessWorkspaceAction("plans.write", membership.role);
   const reads = new ReadFailureLog();
   const unreadable = reads.check("land use plans", plansResult);
   const plans = plansResult.data;
@@ -49,9 +51,9 @@ export default async function LandUsePlansPage() {
         actions={
           // The setup form stays open at the bottom of the page. This link is
           // how a planner with a long list of plans reaches it.
-          <a className="module-intro-action" href="#create-land-use-plan">
+          canWrite ? <a className="module-intro-action" href="#create-land-use-plan">
             New land use plan
-          </a>
+          </a> : <ReadOnlyAccessNote />
         }
       />
       <div className="rounded-lg border border-blue-300 bg-blue-50 p-4 text-sm text-blue-950 dark:border-blue-900 dark:bg-blue-950/20 dark:text-blue-100">
@@ -77,18 +79,17 @@ export default async function LandUsePlansPage() {
             );
           })}
         </section>
-      ) : !unreadable ? <p className="rounded-xl border border-dashed border-border p-6 text-sm text-muted-foreground">No land use plans yet. The setup below creates the first working version and its requirements checklist.</p> : null}
+      ) : !unreadable ? <p className="rounded-xl border border-dashed border-border p-6 text-sm text-muted-foreground">No land use plans yet.{canWrite ? " The setup below creates the first working version and its requirements checklist." : ""}</p> : null}
       {/* The setup form, about thirty fields, sat open under the plan list.
           It opens here when the workspace has no plan yet; otherwise the
           header button's #create-land-use-plan link opens it, because Chrome
           expands a closed disclosure that holds the link's target. */}
-      <details className="rtp-cycle-more" open={!unreadable && !plans?.length ? true : undefined}>
+      {canWrite ? <details className="rtp-cycle-more" open={!unreadable && !plans?.length ? true : undefined}>
         <summary>New land use plan</summary>
         <div id="create-land-use-plan" className="mt-3 scroll-mt-24">
-          <LandUsePlanCreator actorId={auth.user.id} workspaceId={membership.workspace_id}
-            canWrite={canAccessWorkspaceAction("plans.write", membership.role)} descriptorHashes={descriptorHashes} />
+          <LandUsePlanCreator actorId={auth.user.id} workspaceId={membership.workspace_id} descriptorHashes={descriptorHashes} />
         </div>
-      </details>
+      </details> : null}
     </div>
   );
 }

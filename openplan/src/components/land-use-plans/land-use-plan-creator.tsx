@@ -1,5 +1,6 @@
 "use client";
 
+import { errorText } from "@/lib/ui/error-text";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -13,9 +14,8 @@ import { confirmCreationRequest, confirmCreationStop, creationCommandFromDraft, 
 import { PlanAuthorityFields } from "./plan-authority-fields";
 import { PlanStudyAreaFields } from "./plan-study-area-fields";
 
-type Props = { actorId: string; workspaceId: string; canWrite: boolean; descriptorHashes: Record<string, string> };
-const message = (error: unknown) => error instanceof Error && error.name !== "ZodError" && !(error instanceof SyntaxError)
-  ? error.message : "Review the title, plan area, responsible bodies and assessment. Keep your draft.";
+type Props = { actorId: string; workspaceId: string; descriptorHashes: Record<string, string> };
+const message = (error: unknown) => errorText(error, "Review the title, plan area, responsible bodies and assessment. Keep your draft.");
 function download(raw: string) {
   const url = URL.createObjectURL(new Blob([raw], { type: "application/json" }));
   const link = document.createElement("a"); link.href = url; link.download = "openplan-plan-creation.json"; link.click();
@@ -27,7 +27,7 @@ export function LandUsePlanCreator(props: Props) {
   return <CreationForm key={`${props.actorId}:${props.workspaceId}`} {...props} />;
 }
 
-function CreationForm({ actorId, workspaceId, canWrite, descriptorHashes }: Props) {
+function CreationForm({ actorId, workspaceId, descriptorHashes }: Props) {
   const router = useRouter(), scope = { actorId, workspaceId };
   const [form, setForm] = useState<CreationDraft | null>(null);
   const [records, setRecords] = useState<CreationRecord[]>([]);
@@ -41,7 +41,6 @@ function CreationForm({ actorId, workspaceId, canWrite, descriptorHashes }: Prop
   const selectionKey = form ? planDescriptorSelectionKey(form.fields.descriptorId, form.fields.planKindKey) : null;
   const pending = records.filter(record => record.value?.kind === "pending" || !record.value);
   const submitted = records.some(record => record.value && record.value.kind !== "draft" && record.value.draft.instanceId === form?.instanceId);
-  const locked = busy || !canWrite;
   const area = form?.fields.context.place;
   const needsBoundary = area?.mode === "place" ? !area.kind || !area.geoid : !area?.geometryText.trim();
 
@@ -70,7 +69,7 @@ function CreationForm({ actorId, workspaceId, canWrite, descriptorHashes }: Prop
   }, [form, pending.length]);
 
   function change(fields: PlanCreationFields) {
-    if (!form || active.current || !canWrite) return;
+    if (!form || active.current) return;
     const next = { ...form, fields, savedAt: new Date().toISOString() };
     setForm(next); setReviewed(false); setNotice(null);
     try { previous.current = saveCreationDraft(localStorage, next, previous.current).raw; read(); setError(null); }
@@ -84,7 +83,7 @@ function CreationForm({ actorId, workspaceId, canWrite, descriptorHashes }: Prop
     router.push(`/land-use-plans/${result.planId}`); router.refresh();
   }
   async function create() {
-    if (!form || active.current || locked || !ready || !reviewed) return;
+    if (!form || active.current || !ready || !reviewed) return;
     active.current = true; setBusy(true); setError(null);
     try {
       if (read().some(record => !record.value || record.value.kind === "pending" || (record.value.kind === "confirmed" && record.value.draft.instanceId === form.instanceId))) throw new Error("This draft has a saved creation request. Open or retry it before starting another plan.");
@@ -98,14 +97,14 @@ function CreationForm({ actorId, workspaceId, canWrite, descriptorHashes }: Prop
     finally { active.current = false; if (mounted.current) setBusy(false); }
   }
   async function retry(value: CreationPending) {
-    if (active.current || !canWrite) return;
+    if (active.current) return;
     active.current = true; setBusy(true); setError(null);
     try { await send(value); }
     catch (caught) { if (mounted.current) setError(message(caught)); }
     finally { active.current = false; if (mounted.current) setBusy(false); }
   }
   async function stop(value: CreationPending) {
-    if (active.current || !canWrite) return;
+    if (active.current) return;
     active.current = true; setBusy(true); setError(null);
     const abort = new AbortController(); request.current = abort;
     try {
@@ -119,7 +118,7 @@ function CreationForm({ actorId, workspaceId, canWrite, descriptorHashes }: Prop
     finally { active.current = false; if (mounted.current) setBusy(false); }
   }
   function restore(value: CreationDraft) {
-    if (active.current || !canWrite) return;
+    if (active.current) return;
     try {
       if (read().some(record => record.value && (record.value.kind === "pending" || record.value.kind === "confirmed") && record.value.draft.instanceId === value.instanceId)) {
         throw new Error("This draft already has a creation request. Open or retry that request instead.");
@@ -134,9 +133,8 @@ function CreationForm({ actorId, workspaceId, canWrite, descriptorHashes }: Prop
   return <section className="min-w-0 rounded-xl border border-border bg-card p-4 md:p-6" aria-labelledby="create-plan-title">
     <h2 id="create-plan-title" className="min-w-0 break-words [overflow-wrap:anywhere] text-lg font-semibold">New land use plan</h2>
     <p className="mt-2 max-w-prose text-sm text-muted-foreground">Identify the area and responsible bodies for this plan. Your office location does not select its law. Start with unresolved requirements or assess a sourced checklist for this plan.</p>
-    {!canWrite ? <p className="mt-3 text-sm">Current staff write access is required to create or retry a plan.</p> : null}
     {form ? <div className="mt-6 space-y-6">
-      <fieldset disabled={locked} className="grid min-w-0 gap-4 md:grid-cols-2">
+      <fieldset disabled={busy} className="grid min-w-0 gap-4 md:grid-cols-2">
         <legend className="sr-only">Plan identity and rules</legend>
         <label className="space-y-1 text-sm">Plan title<Input value={form.fields.title} maxLength={180} onChange={event => change({ ...form.fields, title: event.target.value })} /></label>
         <label className="space-y-1 text-sm">Display authority label<Input value={form.fields.authorityLabel} maxLength={180} onChange={event => change({ ...form.fields, authorityLabel: event.target.value })} /><span className="block text-xs text-muted-foreground">The short label shown on the plan list. Describe the role of each body below.</span></label>
@@ -154,16 +152,16 @@ function CreationForm({ actorId, workspaceId, canWrite, descriptorHashes }: Prop
       </div> : <p role="alert">This saved checklist is no longer installed. Select and assess a current checklist.</p>}
       {descriptor && form.fields.descriptorHash !== descriptorHashes[selectionKey!] ? <div role="alert" className="space-y-2 text-sm">
         <p>The saved draft refers to older rules. Its original copy remains available.</p>
-        <Button variant="outline" disabled={locked} onClick={() => change({ ...form.fields, descriptorHash: descriptorHashes[selectionKey!] })}>Use reviewed current rules for this draft</Button>
+        <Button variant="outline" disabled={busy} onClick={() => change({ ...form.fields, descriptorHash: descriptorHashes[selectionKey!] })}>Use reviewed current rules for this draft</Button>
       </div> : null}
-      <PlanStudyAreaFields key={form.instanceId} value={form.fields.context} onChange={context => change({ ...form.fields, context })} hasSavedArea={false} disabled={locked} />
-      <PlanAuthorityFields value={form.fields.context} onChange={context => change({ ...form.fields, context })} disabled={locked} />
-      <label className="flex max-w-prose items-start gap-2 text-sm"><input type="checkbox" checked={reviewed} disabled={locked} onChange={event => setReviewed(event.target.checked)} className="mt-1" />I reviewed the plan area, responsible bodies and selected checklist. Unresolved authority remains stated above.</label>
-      {needsBoundary && canWrite ? (
+      <PlanStudyAreaFields key={form.instanceId} value={form.fields.context} onChange={context => change({ ...form.fields, context })} hasSavedArea={false} disabled={busy} />
+      <PlanAuthorityFields value={form.fields.context} onChange={context => change({ ...form.fields, context })} disabled={busy} />
+      <label className="flex max-w-prose items-start gap-2 text-sm"><input type="checkbox" checked={reviewed} disabled={busy} onChange={event => setReviewed(event.target.checked)} className="mt-1" />I reviewed the plan area, responsible bodies and selected checklist. Unresolved authority remains stated above.</label>
+      {needsBoundary ? (
         <p className="text-sm" role="status">Set the study boundary in Plan area. Search for a place, draw the area or upload a boundary file.</p>
       ) : null}
       <div className="flex flex-wrap gap-2">
-        <Button disabled={locked || needsBoundary || !ready || !reviewed || pending.length > 0 || submitted} onClick={() => void create()}>{busy ? "Confirming creation…" : "Create plan and first working version"}</Button>
+        <Button disabled={busy || needsBoundary || !ready || !reviewed || pending.length > 0 || submitted} onClick={() => void create()}>{busy ? "Confirming creation…" : "Create plan and first working version"}</Button>
         <Button variant="outline" onClick={() => download(JSON.stringify(form))}>Download this draft</Button>
       </div>
     </div> : <p className="mt-4 text-sm">Reading saved creation copies…</p>}
@@ -172,7 +170,7 @@ function CreationForm({ actorId, workspaceId, canWrite, descriptorHashes }: Prop
     <div className="mt-6 space-y-3 border-t border-border pt-4">
       <h3 className="min-w-0 break-words [overflow-wrap:anywhere] font-medium">Saved creation copies</h3>
       <p className="max-w-prose text-sm text-muted-foreground">Drafts and requests stay in this browser for this account and workspace. Opening this page sends nothing. Retry an unconfirmed request or stop it before starting another plan. Stopping returns the existing plan if creation already succeeded; it never deletes a plan.</p>
-      <label className="block text-sm">Import a creation copy<input type="file" accept=".json,application/json" disabled={locked} className="mt-1 block w-full text-sm" onChange={event => {
+      <label className="block text-sm">Import a creation copy<input type="file" accept=".json,application/json" disabled={busy} className="mt-1 block w-full text-sm" onChange={event => {
         const file = event.currentTarget.files?.[0]; event.currentTarget.value = ""; if (!file) return;
         if (file.size > 12_000_000) { setError("Use a creation copy smaller than 12 MB."); return; }
         const reading = ++fileRead.current;
@@ -189,10 +187,10 @@ function CreationForm({ actorId, workspaceId, canWrite, descriptorHashes }: Prop
             : record.value ? `Unconfirmed request: ${record.value.draft.fields.title}` : "Unreadable saved copy. Keep it for review before creating another plan."}</p>
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" size="sm" onClick={() => download(record.raw)}>Download saved copy</Button>
-          {record.value?.kind === "draft" ? <Button variant="outline" size="sm" disabled={locked} onClick={() => restore(record.value as CreationDraft)}>Restore draft to a new copy</Button> : null}
-          {record.value?.kind === "pending" && !record.value.stopRequested ? <Button variant="outline" size="sm" disabled={locked || !ready} onClick={() => void retry(record.value as CreationPending)}>Retry this exact creation request</Button> : null}
-          {record.value?.kind === "pending" ? <Button variant="outline" size="sm" disabled={locked || !ready} onClick={() => void stop(record.value as CreationPending)}>{record.value.stopRequested ? "Retry stopping this request" : "Stop this creation request"}</Button> : null}
-          {record.value?.kind === "cancelled" ? <Button variant="outline" size="sm" disabled={locked || !ready} onClick={() => { if (record.value?.kind === "cancelled") restore(record.value.draft); }}>Review stopped draft in a new copy</Button> : null}
+          {record.value?.kind === "draft" ? <Button variant="outline" size="sm" disabled={busy} onClick={() => restore(record.value as CreationDraft)}>Restore draft to a new copy</Button> : null}
+          {record.value?.kind === "pending" && !record.value.stopRequested ? <Button variant="outline" size="sm" disabled={busy || !ready} onClick={() => void retry(record.value as CreationPending)}>Retry this exact creation request</Button> : null}
+          {record.value?.kind === "pending" ? <Button variant="outline" size="sm" disabled={busy || !ready} onClick={() => void stop(record.value as CreationPending)}>{record.value.stopRequested ? "Retry stopping this request" : "Stop this creation request"}</Button> : null}
+          {record.value?.kind === "cancelled" ? <Button variant="outline" size="sm" disabled={busy || !ready} onClick={() => { if (record.value?.kind === "cancelled") restore(record.value.draft); }}>Review stopped draft in a new copy</Button> : null}
           {record.value?.kind === "confirmed" ? <a className="self-center text-sm underline" href={`/land-use-plans/${record.value.result.planId}`}>Open created plan</a> : null}
         </div>
       </div>)}

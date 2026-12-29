@@ -75,7 +75,7 @@ const SEED_SOURCES: AoiSeedSource[] = [
     key: "project-boundary",
     label: "Riverbend",
     ring: BOUNDARY_RING,
-    notes: ["This boundary has 2 separate parts; the largest part was loaded because the AOI supports a single outer ring."],
+    notes: ["This boundary has 2 separate parts; the largest part was loaded because the area supports a single outer ring."],
   },
   {
     kind: "corridor",
@@ -144,7 +144,7 @@ describe("MissionAoiEditor seeding from project geometry", () => {
     // The MultiPolygon reduction is disclosed, never silent.
     expect(getByText(/2 separate parts/)).toBeInTheDocument();
 
-    fireEvent.click(getByRole("button", { name: "Save AOI" }));
+    fireEvent.click(getByRole("button", { name: "Save area" }));
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, { method: string; body: string }];
@@ -167,7 +167,7 @@ describe("MissionAoiEditor seeding from project geometry", () => {
     // ...and the planner overrides it.
     fireEvent.change(widthField, { target: { value: "200" } });
     fireEvent.click(getByRole("button", { name: "Load shape" }));
-    fireEvent.click(getByRole("button", { name: "Save AOI" }));
+    fireEvent.click(getByRole("button", { name: "Save area" }));
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     const expectedAt200 = bufferCorridorLineToRing(CORRIDOR_LINE, 200)!.ring;

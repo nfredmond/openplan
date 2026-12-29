@@ -118,6 +118,15 @@ describe("the model edit form sends only the links it changed", () => {
     expect(linked()).toEqual([MINE, COLLEAGUES, UNLISTED].sort());
   });
 
+  it("names the box when Config JSON cannot be read, and keeps what was typed", async () => {
+    const typed = '{"zones": 12,}';
+    fireEvent.change(screen.getByLabelText("Config JSON"), { target: { value: typed } });
+    fireEvent.click(screen.getByRole("button", { name: /save model record/i }));
+    expect(await screen.findByText("Config JSON is not valid JSON. Check it, then save.")).toBeVisible();
+    expect(screen.getByLabelText("Config JSON")).toHaveValue(typed);
+    expect(bodies).toHaveLength(0);
+  });
+
   it("sends one removal and one addition, then nothing on the next save", async () => {
     db.tables.model_links.push(link(COLLEAGUES));
 

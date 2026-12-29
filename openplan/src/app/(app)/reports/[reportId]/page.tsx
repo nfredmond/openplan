@@ -1041,7 +1041,7 @@ export default async function ReportDetailPage({ params, searchParams }: ReportD
   const narrativeDraftPanelProps = await loadAiNarrativeDraftPanelInputs(supabase, report, sectionList);
   return (
     <>
-    <PlanningContextStripForProject requestedProjectId={query.projectId} project={project} error={projectResult.error} className="mb-4" /><ReportReadFailureDisclosure reads={reads} workspaceUnavailable={Boolean(workspaceReadError)} />
+    <PlanningContextStripForProject requestedProjectId={query.projectId} project={project} error={projectResult.error} className="mb-4 print:hidden" /><ReportReadFailureDisclosure reads={reads} workspaceUnavailable={Boolean(workspaceReadError)} />
     <ReportStandardDetail
       calendar={calendar}
       {...reportPermissions}
