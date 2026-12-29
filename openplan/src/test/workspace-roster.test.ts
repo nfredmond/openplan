@@ -7,6 +7,7 @@ import {
   loadWorkspaceRoster,
   resolveAssignee,
   type RosterMember,
+  type LoadWorkspaceRosterOptions,
   type RosterServiceClient,
 } from "@/lib/workspaces/roster";
 
@@ -59,7 +60,8 @@ function fakeService(options: {
               );
               return { data: match ?? null, error: null };
             },
-            async limit(count: number) {
+            limit: (count: number) => chain.range(0, count - 1),
+            async range(from: number, to: number) {
               if (options.rosterError) {
                 return { data: null, error: { message: options.rosterError } };
               }
@@ -67,7 +69,7 @@ function fakeService(options: {
                 .filter((row) =>
                   filters.every(([column, value]) => row[column as keyof MemberRow] === value)
                 )
-                .slice(0, count);
+                .slice(from, to + 1);
               return { data: matches, error: null };
             },
           };
@@ -155,6 +157,19 @@ describe("loadWorkspaceRoster", () => {
     const { client } = fakeService({ rows: TEAM, rosterError: "connection lost" });
     const result = await loadWorkspaceRoster(client, CALLER, WORKSPACE);
     expect(result).toEqual({ ok: false, reason: "roster_read_failed", message: "connection lost" });
+  });
+
+  it("stops at the limit for a screen, and reads everyone for a caller that needs them all", async () => {
+    const rows = Array.from({ length: 1001 }, (_, index) => ({ workspace_id: WORKSPACE, user_id: `person-${index}`, role: "member" }));
+    const { client } = fakeService({ rows });
+    const size = async (options: LoadWorkspaceRosterOptions) => {
+      const roster = await loadWorkspaceRoster(client, "person-0", WORKSPACE, { resolveEmails: false, ...options });
+      return roster.ok && roster.members.length;
+    };
+    expect(await size({})).toBe(200);
+    expect(await size({ everyMember: true })).toBe(1001);
+    const failed = await loadWorkspaceRoster(fakeService({ rows, rosterError: "boom" }).client, "person-0", WORKSPACE, { everyMember: true });
+    expect(failed).toEqual({ ok: false, reason: "roster_read_failed", message: "boom" });
   });
 
   it("reports a failed membership check as its own failure", async () => {

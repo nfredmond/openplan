@@ -110,7 +110,7 @@ import {
 import { parseWorkspaceHomeGeography, resolveJurisdiction } from "@/lib/workspaces/home-geography";
 import { GRANT_DECISION_LABEL, fundingClosing, fundingClosingText, fundingDeadlineFacts, isApplicationOutstanding, isFundingDecisionOutstanding } from "@/lib/operations/funding-decision-status";
 import { awardSpendByDue } from "@/lib/my-work/sources";
-import { ID_FILTER_BATCH_SIZE, inBatches, readEveryPage, readEveryPageByIds, type PagedReadOptions, type PagedReadPage } from "@/lib/supabase/paged-read";
+import { ID_FILTER_BATCH_SIZE, inBatches, readEveryPage, readEveryPageByIds, type PagedReadPage } from "@/lib/supabase/paged-read";
 import { looksLikePendingSchema } from "@/lib/supabase/pending-schema";
 import {
   CLOSED_DELIVERABLE_STATUS,
@@ -193,6 +193,9 @@ export const WORK_DEADLINE_HORIZON_DAYS = 7;
 
 /** Reminders per write, so a long backlog is not one very large request. */
 const REMINDER_WRITE_BATCH = 500;
+
+/** A record left out once would be left out every day, so no sweep read has a page ceiling. */
+const TO_THE_END = { untilEnd: true };
 
 export type WorkNotificationRow = {
   workspace_id: string;
@@ -308,12 +311,6 @@ export type WorkSweepSourceOutcome = {
   failed: boolean;
   message: string | null;
   /**
-   * The read stopped at the page ceiling with rows still coming. The rows are
-   * read latest date first, so what it left out is the oldest overdue work,
-   * reminded long ago, and never a date still ahead.
-   */
-  truncated: boolean;
-  /**
    * A source that needs a SECOND read (see `loadContext`) could not get it, so
    * its reminders went out without the figure that read would have carried.
    * Reported rather than absorbed, for the same reason
@@ -355,6 +352,10 @@ export type WorkSweepResult = {
    * nobody established, and this one is reported instead.
    */
   workspaceNamesUnavailable: boolean;
+  /**
+   * The saved settings could not all be read. A workspace whose own settings
+   * were not among them got no reminder and no email: the next sweep sends them.
+   */
   reminderPreferencesUnavailable: boolean;
   /**
    * Each workspace's window ("due in the next N days") and a claim's days
@@ -757,7 +758,7 @@ const grantApplicationsSource: SweepSource = {
     const dueOn = workDeadlineDueOn(asString(row.closes_at));
     const recipient = asString(row.created_by);
     if (!workspaceId || !dueOn || !recipient) return [];
-    if (wasPastWhenEntered(asString(row.closes_at), asString(row.created_at))) return [];
+    if (wasPastWhenEntered(fundingClosing(asString(row.closes_at)), asString(row.created_at))) return [];
     const reminder = grantApplicationReminder(row, now, zoneOf(calendarFor(workspaceId)));
     if (!reminder) return [];
     return [{
@@ -862,7 +863,7 @@ const awardObligationsSource: SweepSource = {
  * means is "we could not tell".
  */
 const AWARD_LEDGER_INVOICE_COLUMNS =
-  "funding_award_id, status, amount, retention_percent, retention_amount";
+  "id, funding_award_id, status, amount, retention_percent, retention_amount";
 
 async function loadAwardDrawdownLedgers(
   client: WorkSweepClient,
@@ -888,7 +889,7 @@ async function loadAwardDrawdownLedgers(
       .select(AWARD_LEDGER_INVOICE_COLUMNS)
       .in("funding_award_id", batch)
       .order("id", { ascending: true })
-      .range(from, to), "award invoices have more rows than could be read");
+      .range(from, to), "award invoices have more rows than could be read", TO_THE_END);
 
     const read = toDrawdownInvoiceRead({
       data: (result.data ?? null) as DrawdownInvoiceLike[] | null,
@@ -1235,7 +1236,7 @@ async function loadMeasureFundCurrencies(
       .select("id, currency_code")
       .in("id", batch)
       .order("id", { ascending: true })
-      .range(from, to), "measure funds have more rows than could be read");
+      .range(from, to), "measure funds have more rows than could be read", TO_THE_END);
     if (result.error) return unavailable;
 
     const measureCurrencyCodes = new Map<string, string>();
@@ -1393,8 +1394,8 @@ export type WorkSweepClient = {
 export type SweepWorkDeadlinesOptions = {
   now?: Date;
   horizonDays?: number;
-  /** Page size and ceiling of each source read. Production uses the shared defaults. */
-  paging?: PagedReadOptions;
+  /** Rows asked for at a time. Production uses the shared default. */
+  pageSize?: number;
   /** Where the email's link points. Taken from the cron request, so no new env var. */
   appOrigin?: string | null;
   /** Injected by the tests; production uses the real roster helper. */
@@ -1408,22 +1409,21 @@ function emptyOutcome(): WorkSweepSourceOutcome {
     pending: false,
     failed: false,
     message: null,
-    truncated: false,
     contextUnavailable: false,
   };
 }
 
 /**
  * Every row of one source that is due by the horizon, whichever workspace it
- * belongs to. A fixed number of the oldest rows once stood in for all of them,
- * so a long overdue backlog kept every later deadline from being read.
+ * belongs to, or a failure. Any part of them in place of all of them would leave
+ * the same records unreminded every day.
  */
 async function readSource(
   client: WorkSweepClient,
   source: SweepSource,
   now: Date,
   horizonDays: number,
-  paging: PagedReadOptions | undefined
+  pageSize: number | undefined
 ): Promise<{ rows: Array<Record<string, unknown>>; outcome: WorkSweepSourceOutcome }> {
   const outcome = emptyOutcome();
   const dueByHorizon = () => {
@@ -1447,28 +1447,24 @@ async function readSource(
     return source.kind === "award_obligation_due" ? query.or(unsettledObligationFilter(now)) : query;
   };
   try {
-    // Latest first: if the page ceiling ever stops the read, what is left out is
-    // the oldest overdue work, which was reminded long ago.
     const read = await readEveryPage<Record<string, unknown>, { message?: string | null }>(
       (from, to) =>
         dueByHorizon()
-          .order(source.dateColumn, { ascending: false })
-          .order("id", { ascending: false })
+          .order(source.dateColumn, { ascending: true })
+          .order("id", { ascending: true })
           .range(from, to) as PromiseLike<PagedReadPage<Record<string, unknown>, { message?: string | null }>>,
-      paging
+      { pageSize, ...TO_THE_END }
     );
-    if (read.error) {
-      const message = read.error.message ?? "the database returned no reason";
+    if (!read.complete) {
+      const message = read.error ? read.error.message ?? "the database returned no reason" : "the database kept returning the same page";
       if (looksLikePendingSchema(message)) outcome.pending = true;
       else outcome.failed = true;
       outcome.message = message;
       return { rows: [], outcome };
     }
     // A record added while the pages were read can put one row on two of them.
-    // Turned round, because reminders and digests list the oldest date first.
-    const rows = [...new Map(read.rows.map((row) => [String(row.id), row])).values()].reverse();
+    const rows = [...new Map(read.rows.map((row) => [String(row.id), row])).values()];
     outcome.scanned = rows.length;
-    outcome.truncated = !read.complete;
     return { rows, outcome };
   } catch (error) {
     // A thrown read is a failed read, not an empty source.
@@ -1495,7 +1491,7 @@ async function rosterForWorkspace(
   loadRoster: typeof loadWorkspaceRoster
 ): Promise<readonly RosterMember[] | null> {
   for (const candidateId of candidateIds) {
-    const result = await loadRoster(client as unknown as RosterServiceClient, candidateId, workspaceId);
+    const result = await loadRoster(client as unknown as RosterServiceClient, candidateId, workspaceId, { everyMember: true });
     if (result.ok) return result.members;
     if (result.reason !== "caller_not_member") return null;
   }
@@ -1599,20 +1595,20 @@ export async function sweepWorkDeadlines(
   const preferences = new Map<string, WorkspaceReminderPreference>();
   if (options.horizonDays === undefined) {
     try {
-      const read = await readEveryPage<Record<string, unknown>>((from, to) =>
-        client
+      const read = await readEveryPage<Record<string, unknown>>(async (from, to) => {
+        const page = (await client
           .from("workspace_reminder_preferences")
           .select("workspace_id, advance_days, email_digest_enabled")
           .order("workspace_id", { ascending: true })
-          .range(from, to) as PromiseLike<PagedReadPage<Record<string, unknown>>>
-      );
-      if (!read.complete) preferencesUnavailable = true;
-      else {
-        for (const row of read.rows) {
-          const workspaceId = typeof row.workspace_id === "string" ? row.workspace_id : null;
+          .range(from, to)) as PagedReadPage<Record<string, unknown>>;
+        // Kept as each page arrives: a later page that fails does not unsay these.
+        for (const row of page.data ?? []) {
+          const workspaceId = asString(row.workspace_id);
           if (workspaceId) preferences.set(workspaceId, parseReminderPreference(row, workspaceId));
         }
-      }
+        return page;
+      }, { pageSize: options.pageSize, ...TO_THE_END });
+      preferencesUnavailable = !read.complete;
     } catch {
       preferencesUnavailable = true;
     }
@@ -1659,7 +1655,7 @@ export async function sweepWorkDeadlines(
         continue;
       }
     }
-    const { rows, outcome } = await readSource(client, source, now, horizonDays, options.paging);
+    const { rows, outcome } = await readSource(client, source, now, horizonDays, options.pageSize);
     // The second read, when a source declares one, and only when the first
     // found something: a failure here costs the reminder its figure, never the
     // reminder itself.
@@ -1683,8 +1679,10 @@ export async function sweepWorkDeadlines(
   for (const { source, rows, outcome, context } of reads) {
     const produced = source.toCandidates(rows, now, context, calendars.todayFor, calendars.calendarFor);
     let filtered = produced.filter((candidate) => {
-      if (candidate.isOverdue) return true;
       const preference = preferences.get(candidate.workspace_id);
+      // No saved row means the defaults only once every saved row has been read.
+      if (!preference && preferencesUnavailable) return false;
+      if (candidate.isOverdue) return true;
       const advanceDays = options.horizonDays ?? preference?.advanceDays ?? DEFAULT_REMINDER_ADVANCE_DAYS;
       // Calendar dates, so string order is date order.
       return (candidate.dueDay ?? candidate.due_on) <= addDays(calendars.todayFor(candidate.workspace_id), advanceDays);
@@ -2102,7 +2100,7 @@ async function loadActorNames(
 function reminderBody(row: Record<string, unknown>, timeZone: string, actorName: ActorName): string {
   const body = asString(row.body) ?? "";
   const change = row.kind === "grant_deadline_changed" ? parseDeadlineChange(body) : null;
-  if (!change) return withReadableTimes(body, timeZone);
+  if (!change) return withReadableTimes(body, timeZone, row.kind === "grant_application_due");
   return describeDeadlineChange(
     change,
     timeZone,
@@ -2135,7 +2133,8 @@ async function loadToldApplications(
         .in("subject_id", batch)
         .order("id", { ascending: true })
         .range(from, to),
-    "stored reminders have more rows than could be read"
+    "stored reminders have more rows than could be read",
+    TO_THE_END
   ).catch((thrown: unknown) => ({ data: null, error: { message: thrown instanceof Error ? thrown.message : "the stored reminder read threw" } }));
   if (error || !data) return { candidates: new Set(), error: error?.message ?? "the stored reminder read returned nothing" };
   const closings = new Map(grants.map((grant) => [String(grant.id), asString(grant.closes_at)]));
@@ -2153,9 +2152,6 @@ async function loadToldApplications(
   });
   return { candidates: new Set(told), error: null };
 }
-
-/** Workspace ids per calendar read: well under PostgREST's row cap and a URL's length. */
-const CALENDAR_READ_BATCH = 200;
 
 /**
  * Each workspace's calendar, for the window and the days a claim has waited.
@@ -2177,19 +2173,16 @@ async function loadSweepCalendars(
   const todays = new Map<string, string>();
   const calendars = new Map<string, WorkspaceCalendar>();
   let unavailable = false;
-  for (let start = 0; start < workspaceIds.length; start += CALENDAR_READ_BATCH) {
-    const batch = workspaceIds.slice(start, start + CALENDAR_READ_BATCH);
+  for (const batch of inBatches(workspaceIds)) {
     try {
-      const { data, error } = await client
+      const read = await readEveryPage<Record<string, unknown>>((from, to) => client
         .from("workspaces")
         // A literal, so the projection guard checks it against the schema.
         .select("id, time_zone, home_country_code")
-        .in("id", batch);
-      if (error) {
-        unavailable = true;
-        continue;
-      }
-      for (const row of (data ?? []) as Array<Record<string, unknown>>) {
+        .in("id", batch)
+        .order("id", { ascending: true })
+        .range(from, to) as PromiseLike<PagedReadPage<Record<string, unknown>>>, TO_THE_END);
+      for (const row of read.rows) {
         const id = asString(row.id);
         if (id) {
           const calendar = resolveWorkspaceTimeZone(row);

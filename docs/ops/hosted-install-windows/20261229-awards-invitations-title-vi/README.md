@@ -1,6 +1,6 @@
 # Award reviews, invitations, submittals and Title VI
 
-December 29, 2026. Install these four files in ascending order. They have no SQL dependency on the same-workspace changes or on the [private comment window](../20261229-private-comment-codes/README.md). The hosted installer requires increasing versions across windows. Include 00800 between 00700 and 00900 in a combined plan only after the comment reader is live. Include both sets of postchecks in that plan.
+December 29, 2026. Install these four files in ascending order. They have no SQL dependency on the same-workspace changes or on the [private comment window](../20261229-private-comment-codes/README.md). The hosted installer requires increasing versions across windows. Include 00800 between 00700 and 00900 in a combined plan only after [both comment readers](../20261229-private-comment-codes/README.md) are live. Otherwise stop at 00700, deploy them, then continue. Include both sets of postchecks in that plan.
 
 Take a fresh database and Storage capture and follow the [hosted procedure](../../../../scripts/ops/hosted-install/README.md). Run [counts](prechecks/10-counts.sql) read-only. A nonzero count needs no repair during installation. Run [postchecks](postchecks.sql) in the installation transaction. Verify the migration history, health and the routes after cutover.
 

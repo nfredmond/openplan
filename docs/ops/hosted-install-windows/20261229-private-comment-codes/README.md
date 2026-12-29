@@ -1,12 +1,21 @@
 # Protect public comment connection codes
 
-December 29, 2026. **Do not install on an app older than the reader change 15dbb46ca295b130d6c479b60fdff64381889e80.** Confirm that change in the running build, allowing for a verified cherry-pick. It routes signed-in requests for comment metadata or history records to two redacted views. On a missing view only, it uses the original read. The staff insert no longer requests the protected field. Installing SQL first would break existing comment review, privacy checks and history.
+December 29, 2026. **Do not install until every running copy of the app has both reader changes**, or verified cherry-picks of them:
+
+| Reader change | Without it, after this file is installed |
+| --- | --- |
+| `15dbb46ca295b130d6c479b60fdff64381889e80` | Comment review, privacy checks and comment history fail. |
+| `e04474aa417af2dae5383ad48f93a0aafc3386a5` | Comment counts on a plan, chapter drafts, plan packets and plan exports fail. They show an error, not a wrong count. |
+
+Commit `896a6e414` holds the first as `e346fc74e` and lacks the second. v0.72.0 has neither. Read `deployment.commit` from `/api/health` on each running copy, then run `git merge-base --is-ancestor e04474aa4 <commit>`. For a cherry-pick, compare `openplan/src/lib/supabase/comment-reads.ts` in that commit instead.
+
+The readers send signed-in requests for comment metadata or history records to two redacted views. On a missing view only, they use the original read, so the app can go live before this file. The staff insert no longer requests the protected field.
 
 This packet covers only `20261229000800_private_comment_codes.sql`. SQL rehearsal passed before and after the [other four migrations](../20261229-awards-invitations-title-vi/README.md). The hosted installer requires increasing versions. Place this file between 00700 and 00900.
 
 1. Follow the [hosted procedure](../../../../scripts/ops/hosted-install/README.md), including a fresh database and Storage capture. Run [counts](prechecks/10-reader-and-counts.sql) read-only. No stored values need to change.
 2. Rehearse the migration and [postchecks](postchecks.sql) in one transaction. Use the three-second lock timeout. The private transactions, including lock inspection and commit, took 66 to 69 ms. The trigger takes share row exclusive on engagement_items, delaying writers. The two new views take access exclusive. Existing comments, campaigns, members, history and response entries took access share. The grant changes also cover engagement_response_write_receipts. All locks last until commit.
-3. Verify history and health. With synthetic records, check a repeat submission, staff moderation, comment history and a prior attachment. Check that members cannot select raw metadata, history JSON or withdrawal payloads, while signed-in readers can still see the permitted fields. Confirm that private items stay out of public response snapshots.
+3. Verify history and health. With synthetic records, check a plan's comment counts, a chapter draft, a plan packet and both plan exports. Also check a repeat submission, staff moderation, comment history and a prior attachment. Check that members cannot select raw metadata, history JSON or withdrawal payloads, while signed-in readers can still see the permitted fields. Confirm that private items stay out of public response snapshots.
 
 The two invoker views use the caller's row policies. Their functions need owner access to the hidden columns and independently check membership, including the staff-only history rule. The trigger preserves the original code on moderation. Publication checks and the translation cache still use the privacy flags. Automatic response withdrawals retain copies of the comment inside their receipt, so signed-in clients lose access to that payload too.
 

@@ -3,6 +3,8 @@ import { type SupabaseClient } from "@supabase/supabase-js";
 import { LIVE_RLS, getLocalSupabaseEnv, liveClient, type LocalSupabaseEnv } from "./local-supabase-env";
 import { resolveLocalDbContainer, queryCatalog, executeSql } from "./helpers/live-catalog";
 import { roadCell } from "@/lib/safety/road-cell-grid";
+import { PUBLIC_COMMENT_FIELDS } from "@/lib/rtp/comment-response";
+import { fetchCommentReads } from "@/lib/supabase/comment-reads";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 type ProbeRow = Record<string, unknown>;
@@ -2627,6 +2629,18 @@ liveDescribe("workspace RLS live isolation", () => {
     expect(review.status).toBe(409);expect(review.error?.code).toBe("PT409");
     const original = await userB.from("engagement_items").select("body").eq("id", item.data!.id).single();
     expect(original.error).toBeNull();expect(original.data?.body).toBe(item.data!.body);
+  });
+
+  it("lets the app's signed-in reader count plan comments, which a direct read of the table may not", async () => {
+    const token = (await userB.auth.getSession()).data.session!.access_token;
+    const query = `/rest/v1/engagement_items?campaign_id=eq.${context.engagementCampaignBId}&select=${encodeURIComponent(PUBLIC_COMMENT_FIELDS)}`;
+    const init = { headers: { apikey: env.ANON_KEY, authorization: `Bearer ${token}` } };
+    expect((await fetch(env.API_URL + query, init)).status).toBe(403);
+    const read = await fetchCommentReads(env.API_URL + query, init);
+    const rows = (await read.json()) as Array<Record<string, unknown>>;
+    expect(read.status, JSON.stringify(rows)).toBe(200);
+    expect(rows.length).toBeGreaterThan(0);
+    expect(Object.keys(rows[0])).toEqual(expect.arrayContaining(["visibility", "private_note", "internal_note"]));
   });
 
   it("keeps deployment-global modeling worker heartbeats service-role-only", async () => {

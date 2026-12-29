@@ -90,6 +90,13 @@ export type PagedReadOptions = {
   maxPages?: number;
   /** Set when the query selects with `{ count: "exact" }`: holding exactly that total also ends the read. */
   exactCount?: boolean;
+  /**
+   * No page ceiling, for a job that must reach every row however few the server
+   * returns at a time. Every row must hold a unique value: a page that starts
+   * with the same row as the one before is a server that ignores the range, and
+   * ends the read unfinished.
+   */
+  untilEnd?: boolean;
 };
 
 /**
@@ -105,11 +112,12 @@ export async function readEveryPage<Row, Err = { message: string }>(
   options: PagedReadOptions = {}
 ): Promise<PagedReadResult<Row, Err>> {
   const pageSize = options.pageSize ?? DEFAULT_PAGED_READ_SIZE;
-  const maxPages = options.maxPages ?? DEFAULT_PAGED_READ_MAX_PAGES;
+  const maxPages = options.untilEnd ? Infinity : options.maxPages ?? DEFAULT_PAGED_READ_MAX_PAGES;
 
   const rows: Row[] = [];
   let from = 0;
   let total: number | undefined;
+  let pageStart: string | undefined;
 
   for (let page = 0; page < maxPages; page += 1) {
     const { data, error, count } = await fetchPage(from, from + pageSize - 1);
@@ -122,6 +130,11 @@ export async function readEveryPage<Row, Err = { message: string }>(
     }
 
     const batch = Array.isArray(data) ? data : [];
+    if (options.untilEnd && batch.length) {
+      const start = JSON.stringify(batch[0]);
+      if (start === pageStart) return { rows: [], complete: false, error: null };
+      pageStart = start;
+    }
     rows.push(...batch);
 
     if (options.exactCount && typeof count === "number") {

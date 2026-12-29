@@ -10,6 +10,8 @@ import { createApiAuditLogger } from "@/lib/observability/audit";
 import { createServiceRoleClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
+/** Every due record on the site is read before anything is sent. */
+export const maxDuration = 300;
 
 /**
  * The daily deadline sweep — /api/cron/sweep-deadlines, 13:00 UTC (vercel.json).
@@ -69,9 +71,8 @@ export async function GET(request: NextRequest) {
     // a roster or the reminder settings must not refresh the last successful
     // sweep shown in My Work. A workspace whose assignees have all left is not
     // a failed read. One workspace's missing calendar is not checked here: it
-    // would hold back every workspace's sweep. A source that reached the page
-    // ceiling is logged below and does not count either: the rows it left out
-    // are the oldest overdue ones, and they would be left out again every day.
+    // would hold back every workspace's sweep. A source whose read stopped early
+    // is a failed one.
     const failedRead = Object.values(result.perSource).some(source => source.failed);
     if (!result.writeError && !failedRead && !result.emailsFailed
       && !result.workspacesWithoutRoster.length && !result.reminderPreferencesUnavailable) {
@@ -110,9 +111,6 @@ export async function GET(request: NextRequest) {
       reminderPreferencesUnavailable: result.reminderPreferencesUnavailable,
       // Their workspace's calendar could not be read, so no day could be named.
       applicationRemindersLeftForNextSweep: result.applicationRemindersLeftForNextSweep,
-      truncatedSources: Object.entries(result.perSource)
-        .filter(([, outcome]) => outcome.truncated)
-        .map(([kind]) => kind),
       unreadableSources: unreadable,
       // Reminders that went out WITHOUT the detail a second read would have
       // carried — today, the amount still unclaimed on a lapsing award. The

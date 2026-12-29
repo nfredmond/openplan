@@ -3,7 +3,7 @@ import { FUNDING_AWARD_CLOSED_SPENDING_STATUS } from "@/lib/programs/catalog";
 import { listedAwardObligation, awardRowObligationMet, MILESTONE_AWARD_SELECT, milestoneDateEnded } from "@/lib/projects/award-obligation";
 import { SUBMITTAL_AWARD_SELECT } from "@/lib/projects/submittal-award";
 import { readEveryPageByIds } from "@/lib/supabase/paged-read";
-import { calendarDayOf, formatLongMoment, formatRecordedMoment, UTC_TIME_ZONE, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { calendarDayOf, formatLongMoment, formatRecordedMoment, isTimestampPast, UTC_TIME_ZONE, type WorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { CLOSED_DELIVERABLE_STATUS, CLOSED_MILESTONE_STATUS, isDeadlinePast, isDraftInvoice, SETTLED_INVOICE_STATUSES, SUBMITTAL_STATUSES_NOT_OURS, validTimeZone } from "@/lib/work/deadlines";
 
 import { INSTANT, parseDeadlineChange } from "./deadline-change-notice";
@@ -168,7 +168,7 @@ export async function loadRecordReminderFacts(
  */
 export function wasPastWhenEntered(deadline: string | null, enteredAt: string | null): boolean {
   if (!deadline || !enteredAt) return false;
-  return Date.parse(deadline) < Date.parse(enteredAt);
+  return isTimestampPast(deadline, new Date(enteredAt));
 }
 
 /**
@@ -254,7 +254,7 @@ export async function loadGrantReminderFacts(
           const current = grant[field];
           if (current === null && change.nextAt) return true;
           if (typeof current === "string" && (!change.nextAt || Date.parse(current) !== Date.parse(change.nextAt))) return true;
-          return Boolean(!change.previousAt && typeof grant.created_at === "string" && wasPastWhenEntered(change.nextAt, grant.created_at));
+          return Boolean(!change.previousAt && typeof grant.created_at === "string" && wasPastWhenEntered(closing ? fundingClosing(change.nextAt) : change.nextAt, grant.created_at));
         }
         if (row.kind === "grant_decision_due" && facts.opportunityStatus && facts.decisionState && !isFundingDecisionOutstanding(facts)) return true;
         if (row.kind === "grant_decision_due" && dateMoved(row, grant.decision_due_at)) return true;

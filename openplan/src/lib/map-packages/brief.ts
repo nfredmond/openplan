@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { ProjectCorridorRow } from "@/lib/cartographic/project-corridor-record";
+import { fundingClosing } from "@/lib/operations/funding-decision-status";
 import type { ProjectPlaceRow } from "@/lib/projects/project-place";
 import type { MapPackageDeliverable } from "./catalog";
 import {
@@ -101,7 +102,7 @@ export function buildMapPackageBrief(input: MapPackageBriefInput): { brief: MapP
           title: input.fundingOpportunity.title,
           agencyName: input.fundingOpportunity.agency_name,
           programId: input.fundingOpportunity.program_id,
-          closesAt: input.fundingOpportunity.closes_at,
+          closesAt: fundingClosing(input.fundingOpportunity.closes_at),
         }
       : null,
     place: placeLabel || bbox(project)
