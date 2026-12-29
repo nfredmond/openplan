@@ -78,7 +78,7 @@ describe("rate tables that price pulled hours", () => {
       { rate_table_id: "z-engagement", labor_category: "Planner", hourly_rate: 150 },
       { rate_table_id: "b-default", labor_category: "Planner", hourly_rate: 90 },
     ], error: null });
-    const [rateTables] = composerRateTables(await ReceivablesLane({ workspaceId: "workspace-1", canWriteInvoices: true }));
+    const [rateTables] = composerRateTables(await ReceivablesLane({ workspaceId: "workspace-1", canWriteInvoices: true, canOpenContracts: true }));
     expect(rateTables).toHaveLength(1102);
     expect(calls).toContainEqual({ table: "invoicing_rate_entries", method: "select", args: ["id, rate_table_id, labor_category, hourly_rate"] });
     expect(calls).toContainEqual({ table: "invoicing_rate_entries", method: "in", args: ["rate_table_id", ["b-default", "z-engagement"]] });
@@ -89,12 +89,12 @@ describe("rate tables that price pulled hours", () => {
   it("does not fall back to a default when the rate entries cannot be read", async () => {
     results.set("invoicing_rate_tables", { data: [table("default", null, 90, "2026-01-01")], error: null });
     results.set("invoicing_rate_entries", { data: null, error: { message: "offline" } });
-    expect(composerRateTables(await ReceivablesLane({ workspaceId: "workspace-1", canWriteInvoices: true }))).toEqual([null]);
+    expect(composerRateTables(await ReceivablesLane({ workspaceId: "workspace-1", canWriteInvoices: true, canOpenContracts: true }))).toEqual([null]);
   });
 
   it("hands the form no rates at all when the read fails, so it prices nothing", async () => {
     results.set("invoicing_rate_tables", { data: null, error: { message: "connection reset" } });
-    expect(composerRateTables(await ReceivablesLane({ workspaceId: "workspace-1", canWriteInvoices: true }))).toEqual([null]);
+    expect(composerRateTables(await ReceivablesLane({ workspaceId: "workspace-1", canWriteInvoices: true, canOpenContracts: true }))).toEqual([null]);
   });
 });
 
@@ -113,7 +113,7 @@ describe("ESComplete dashboard caller", () => {
       data: [{ engagement_id: "eng-1", not_to_exceed_amount: "1", billed: { amount: "501", missing: "0", invalid: "0" }, draft: { amount: "7", missing: "0", invalid: "0" } }] }, error: null });
   });
   it("uses the workspace snapshot independently of its 500-row register and asserts actual list projection", async () => {
-    const tree = await ReceivablesLane({ workspaceId: "workspace-1", canWriteInvoices: false });
+    const tree = await ReceivablesLane({ workspaceId: "workspace-1", canWriteInvoices: false, canOpenContracts: true });
     expect(summaries(tree)).toEqual([expect.objectContaining({ billedToDate: 501, draftedUnbilled: 7, remaining: -500, source: { state: "complete" } })]);
     expect(rpc).toHaveBeenCalledExactlyOnceWith("engagement_billed_summaries_v1", { p_workspace_id: "workspace-1", p_engagement_id: null, p_exclude_invoice_id: null });
     expect(calls.filter((call) => call.table === "client_invoices")).toEqual([
@@ -132,7 +132,7 @@ describe("ESComplete dashboard caller", () => {
       snapshot.data[0].billed.amount = String(rows.filter((r) => r.status === "sent").length);
       snapshot.data[0].draft.amount = String(rows.filter((r) => r.status === "draft").length);
       results.set("client_invoices", { data: rows, error: null });
-      return summaries(await ReceivablesLane({ workspaceId: "workspace-1", canWriteInvoices: false })).map((summary) => summary.currencies);
+      return summaries(await ReceivablesLane({ workspaceId: "workspace-1", canWriteInvoices: false, canOpenContracts: true })).map((summary) => summary.currencies);
     };
     expect(await lane([invoice("a", "USD"), invoice("b", "USD", "draft"), invoice("c", "CAD", "void")])).toEqual([{ addable: true, currency: "USD", stated: ["USD"] }]);
     expect(await lane([invoice("a", "USD"), invoice("b", "CAD")])).toEqual([{ addable: false, currency: null, stated: ["CAD", "USD"] }]);
@@ -141,9 +141,17 @@ describe("ESComplete dashboard caller", () => {
     expect(await lane(Array.from({ length: 500 }, (_, i) => invoice(`i-${i}`, "USD")))).toEqual([{ addable: true, currency: "USD", stated: ["USD"] }]);
     expect(await lane([...Array.from({ length: 700 }, (_, i) => invoice(`i-${i}`, "USD")), invoice("late", "CAD")])).toEqual([{ addable: false, currency: null, stated: ["CAD", "USD"] }]);
   });
+  it("links the contract page only for a reader it does not refuse", async () => {
+    results.set("invoicing_engagements", { data: [{ id: "eng-1", client_id: "client-1", project_id: "project-1", title: "Corridor contract", status: "active", engagement_kind: "contract" }], error: null });
+    const hrefs = (node: ReactNode): string[] => Children.toArray(node).flatMap((child) =>
+      isValidElement<{ href?: string; children?: ReactNode }>(child) ? [...(child.props.href ? [child.props.href] : []), ...hrefs(child.props.children)] : []);
+    const lane = async (canOpenContracts: boolean) => hrefs(await ReceivablesLane({ workspaceId: "workspace-1", canWriteInvoices: false, canOpenContracts }));
+    expect(await lane(true)).toContain("/invoicing/engagements/eng-1");
+    expect(await lane(false)).not.toContain("/invoicing/engagements/eng-1");
+  });
   it("does not turn a failed workspace summary into totals from the visible register", async () => {
     rpc.mockResolvedValueOnce({ data: null, error: { code: "42501", message: "permission denied" } });
-    const tree = await ReceivablesLane({ workspaceId: "workspace-1", canWriteInvoices: false });
+    const tree = await ReceivablesLane({ workspaceId: "workspace-1", canWriteInvoices: false, canOpenContracts: true });
     expect(summaries(tree)).toEqual([expect.objectContaining({ billedToDate: null, draftedUnbilled: null, remaining: null, source: { state: "unavailable", error: { code: "42501", message: "permission denied" } } })]);
   });
 });

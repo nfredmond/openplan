@@ -103,9 +103,7 @@ describe("ReportCreator", () => {
     fireEvent.change(screen.getByLabelText("Title (optional)"), { target: { value: typed } });
     fireEvent.click(screen.getByRole("button", { name: /^next$/i }));
 
-    expect(await screen.findByTestId("guided-flow-report-creator-problems")).toHaveTextContent(
-      "Title: use 160 characters or fewer. It has 204 now."
-    );
+    expect(await screen.findByText("Title: use 160 characters or fewer. It has 204 now.")).toBeInTheDocument();
     expect(screen.getByLabelText("Title (optional)")).toHaveValue(typed);
     expect(screen.queryByRole("button", { name: /create report/i })).toBeNull();
     expect(fetchMock).not.toHaveBeenCalled();
