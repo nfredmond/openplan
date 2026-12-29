@@ -39,6 +39,8 @@ export function plainRunText(text: string): string {
 /** Sentences an older run garbled, in today's words. */
 function readableRunText(text: string): string {
   return readableScoreReason(text)
+    .replace(/Crash coverage for this run came from (?:Unavailable|Not measured)\./gi,
+      "No crash source answered for this run.")
     .replace(/Not (measured|recorded) cannot say how often service calls at a stop, so the accessibility score's transit term is stop density alone\./g,
       (_, state) => state === "measured" ? NOT_MEASURED_METHOD.detail : NOT_RECORDED_METHOD.detail);
 }

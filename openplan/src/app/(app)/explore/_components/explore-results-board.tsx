@@ -16,6 +16,7 @@ import {
 import {
   describeEstimatedAccessibilityInputs,
   crashEvidenceState,
+  sourceName,
   estimatedSourceNote,
   resolveEstimatedDomains,
 } from "@/lib/analysis/estimated-source";
@@ -339,7 +340,9 @@ export function ExploreResultsBoard({
         // same corridor can now carry stop counts on two different scales, and a
         // tile that describes only one of them is the reason a planner would
         // conclude the product is broken when their number moves.
-        note: `Transit stop density. ${transitMethod.label}.`,
+        note: transitMethod.id === "not-measured" || transitMethod.id === "not-recorded"
+          ? transitFrequencyHalfNote(transitMethod)
+          : `Transit stop density. ${transitMethod.label}.`,
         estimated: estimatedDomains.transit,
         estimatedNote: estimatedDomains.transit ? estimatedSourceNote("transit") : undefined,
       },
@@ -414,7 +417,7 @@ export function ExploreResultsBoard({
             ? NOT_MEASURED
             : crashState === "estimated"
               ? "Estimated"
-              : sourceSnapshots?.crashes?.label ?? formatSourceToken(sourceSnapshots?.crashes?.source),
+              : sourceName(sourceSnapshots?.crashes?.label) ?? formatSourceToken(sourceSnapshots?.crashes?.source),
         detail:
           sourceSnapshots?.crashes?.note ??
           crashFiguresMissingReason(analysisResult.metrics) ??

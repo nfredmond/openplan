@@ -137,6 +137,18 @@ describe("POST /api/report", () => {
     decisionInsertMock.mockResolvedValue({ error: null });
   });
 
+  it("prints missing sources as limits and omits their placeholder counts", async () => {
+    const { data } = await runsSingleMock();
+    runsSingleMock.mockResolvedValue({ data: { ...data, metrics: { ...data.metrics, sourceSnapshots: {
+      ...data.metrics.sourceSnapshots, crashes: { ...data.metrics.sourceSnapshots.crashes, source: "unavailable", label: "Unavailable" },
+      transit: { ...data.metrics.sourceSnapshots.transit, source: "unavailable", method: { id: "not-measured", label: "Not measured" } },
+    } } }, error: null });
+    const html = await (await postReport(jsonRequest({ runId, format: "html" }))).text();
+    expect(html).toContain("Transit stops were not measured for this run.");
+    expect(html).toContain("No crash source answered for this run.");
+    expect(html).not.toMatch(/Total Fatal Crashes<\/td><td>3|Total Transit Stops \/ Stations<\/td><td>56|from Unavailable/);
+  });
+
   it("qualifies both proxy counts, omits the incomplete share and checks both saved narratives", async () => {
     const { data } = await runsSingleMock();
     runsSingleMock.mockResolvedValue({ data: { ...data, summary_text: "Commute Mode Share: 0% bike.",
