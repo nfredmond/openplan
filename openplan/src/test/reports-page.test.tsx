@@ -640,6 +640,19 @@ describe("ReportsPage", () => {
     expect(screen.getAllByText("Awaiting sign-off").find((label) => label.closest(".figure-row-item"))?.closest(".figure-row-item")?.querySelector("[data-figure]")).toHaveTextContent(/^0$/);
   });
 
+  it("labels a campaign status report without a project as an engagement report", async () => {
+    reportsOrderMock.mockResolvedValueOnce({ data: [{
+      id: "report-1", workspace_id: "workspace-1", project_id: null, rtp_cycle_id: null, engagement_campaign_id: "campaign-1",
+      title: "Listening report", report_type: "project_status", status: "draft", summary: null, generated_at: null,
+      latest_artifact_kind: null, updated_at: "2026-03-28T20:00:00Z", created_at: "2026-03-28T20:00:00Z", projects: null, rtp_cycles: null,
+      engagement_campaigns: { id: "campaign-1", title: "Safer crossings" },
+    }], error: null });
+    await renderPage();
+    const row = screen.getByRole("heading", { name: "Listening report" }).closest("a");
+    expect(row).toHaveTextContent("Engagement report");
+    expect(row).not.toHaveTextContent("Project Status Packet");
+  });
+
   it("does not tell a new campaign packet to regenerate, call it historical, or call its comments unchanged", async () => {
     // The list never reads the campaign, so comments added after 20:00 would not show here.
     const at = "2026-03-28T20:00:00Z";

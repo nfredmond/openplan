@@ -1,3 +1,4 @@
+import { calendarDaysUntil } from "@/lib/time/workspace-calendar";
 // Live federal opportunity discovery via the public grants.gov Search2 API.
 //
 // Pure helpers only — the fetch itself lives in the API route so the browser
@@ -229,7 +230,6 @@ export interface GrantsGovWindow {
   tone: GrantsGovWindowTone;
 }
 
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 function formatIsoDateLabel(isoDate: string): string {
   return new Date(`${isoDate}T00:00:00Z`).toLocaleDateString("en-US", {
@@ -246,7 +246,8 @@ function formatIsoDateLabel(isoDate: string): string {
  */
 export function describeGrantsGovWindow(
   opportunity: Pick<GrantsGovOpportunity, "status" | "openDate" | "closeDate">,
-  now: Date
+  now: Date,
+  timeZone?: string
 ): GrantsGovWindow {
   if (opportunity.status === "forecasted") {
     return {
@@ -259,12 +260,11 @@ export function describeGrantsGovWindow(
   if (!opportunity.closeDate) {
     return { label: "Posted: no close date published; check the NOFO", tone: "neutral" };
   }
-  const closeAt = new Date(`${opportunity.closeDate}T23:59:59Z`).getTime();
-  const daysLeft = Math.ceil((closeAt - now.getTime()) / DAY_MS);
+  const daysLeft = calendarDaysUntil(opportunity.closeDate, now, timeZone);
+  if (daysLeft === null) return { label: "Check the closing date in the notice", tone: "neutral" };
   const closeLabel = formatIsoDateLabel(opportunity.closeDate);
-  // daysLeft hits 0 only once `now` has passed the close timestamp, so 0 means
-  // closed — not "0 days left". Deadline day itself reads "1 day left".
-  if (daysLeft <= 0) {
+  if (daysLeft === 0) return { label: `Closes today (${closeLabel})`, tone: "danger" };
+  if (daysLeft < 0) {
     return { label: `Closed ${closeLabel}`, tone: "neutral" };
   }
   if (daysLeft <= 14) {

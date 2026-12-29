@@ -1,5 +1,5 @@
 import { formatWorkDeadlineDate } from "@/lib/work/deadlines";
-import { isTimestampPast, latestTodayAnywhere } from "@/lib/time/workspace-calendar";
+import { calendarDaysUntil, isTimestampPast } from "@/lib/time/workspace-calendar";
 import { reportReviewSuffix } from "@/lib/projects/report-review-scope";
 import type { PacketFreshnessStanding } from "@/lib/reports/packet-freshness-rules";
 import { assessedFundingNumber, sumAssessedFunding, comparableAwardFunding, matchLeftOutText, type ComparableFunding, type ComparableAward } from "@/lib/grants/award-handoff";
@@ -7,6 +7,7 @@ import { summarizeAwardBalances, type AwardClosureFacts } from "@/lib/grants/rei
 import { roundCurrencyAmount, summarizeBillingInvoiceRecords, uninvoicedCommittedAwardAmount, type BillingInvoiceRecordLike } from "@/lib/invoicing/invoice-records";
 import { formatMoney } from "@/lib/money/format";
 import { fundingAwardEndsWork, isActiveFundingCall, isFundingWindowClosingSoon, isOpenFundingCall } from "@/lib/operations/funding-decision-status";
+import { awardObligationMetOn, isClosedAward } from "@/lib/projects/award-obligation";
 import { fundingAwardObligationStanding } from "@/lib/programs/catalog";
 import { counted } from "@/lib/text/words";
 
@@ -32,22 +33,6 @@ export type FundingAwardLike = ComparableAward & AwardClosureFacts & {
   created_at?: string | null;
 };
 
-/**
- * The date an award's obligation was met, or null (KI-2026-11-16-140). The
- * award's own obligated-on date wins, because the award row, the worksheet and
- * the pre-obligation warning read only that date (review 95); the completed
- * obligation milestone's date counts when the award has none. Completing the
- * milestone writes its date to an empty `obligated_on`, so the two agree. An
- * award with either no longer has an obligation deadline ahead of it.
- */
-export function awardObligationMetOn(award: FundingAwardLike): { date: string; source: "milestone" | "award" } | null {
-  if (!award.obligated_on && !award.obligation_completed_on) return null;
-  const today = award.obligationToday ?? latestTodayAnywhere();
-  if (award.obligated_on && award.obligated_on <= today) return { date: award.obligated_on, source: "award" };
-  if (award.obligation_completed_on && award.obligation_completed_on <= today) return { date: award.obligation_completed_on, source: "milestone" };
-  return null;
-}
-
 /** Recorded closed before its obligation date, so it met that date, on a day nobody recorded. */
 function closedBeforeObligationDate(award: FundingAwardLike): boolean {
   return fundingAwardObligationStanding({
@@ -64,7 +49,7 @@ function closedBeforeObligationDate(award: FundingAwardLike): boolean {
  * award conditions, so the date on its own row is not a deadline.
  */
 function openObligationDueAt(award: FundingAwardLike): string | null {
-  if (award.current_handoff_revision_id || awardObligationMetOn(award) || closedBeforeObligationDate(award)) return null;
+  if (award.current_handoff_revision_id || awardObligationMetOn(award) || isClosedAward(award.spending_status)) return null;
   return award.obligation_due_at || null;
 }
 
@@ -74,6 +59,12 @@ function earliestOpenObligation(awards: readonly FundingAwardLike[]): string | n
     .filter((value): value is string => Boolean(value))
     .sort((left, right) => new Date(left).getTime() - new Date(right).getTime())[0] ?? null;
 }
+
+/** Shown for awards closed with no evidence that they met their obligation date. */
+export const CLOSED_AWARD_REVIEW = {
+  label: "Check closed awards",
+  detail: "The closure record does not show when funds were obligated.",
+};
 
 /** A missing deadline matches no award. A finished award can share the next deadline. */
 export function awardForNextObligation<T extends FundingAwardLike>(awards: readonly T[], dueAt: string | null) {
@@ -173,6 +164,10 @@ export type ProjectFundingSnapshot = FundingAmountsLeftOut & {
   draftReimbursementAmount: number | null;
   uninvoicedAwardAmount: number | null;
   nextObligationAt: string | null;
+  /** The obligation facts behind an empty `nextObligationAt`. Files saved earlier have none. */
+  obligationReviewCount?: number;
+  obligationMetCount?: number;
+  latestObligationMetOn?: string | null;
   awardRiskCount: number;
   awardCount: number;
   opportunityCount: number;
@@ -354,6 +349,7 @@ export function buildProjectFundingStackSummary(
       likelyFundingAmount: Number.NaN, totalPotentialFundingAmount: Number.NaN, unfundedAfterLikelyAmount: Number.NaN,
       requestedReimbursementAmount: Number.NaN, paidReimbursementAmount: Number.NaN, outstandingReimbursementAmount: Number.NaN,
       draftReimbursementAmount: Number.NaN, uninvoicedAwardAmount: Number.NaN,
+      obligationReviewCount: 0,
       nextObligationAt: earliestOpenObligation(awards), obligationMetCount: 0, latestObligationMetOn: null as string | null, awardRiskCount: awards.filter((a) => a.risk_flag === "watch" || a.risk_flag === "critical").length,
       pursuedOpportunityCount: likelyFundingOpportunities(opportunities, awards).length,
       status: "unknown" as ProjectFundingStackStatus, label: "Award limits recorded. Coverage unknown",
@@ -549,6 +545,7 @@ export function buildProjectFundingStackSummary(
     draftReimbursementAmount,
     uninvoicedAwardAmount,
     nextObligationAt,
+    obligationReviewCount: awards.filter(award => isClosedAward(award.spending_status) && !awardObligationMetOn(award) && !closedBeforeObligationDate(award)).length,
     obligationMetCount: obligationMetDates.length + metOnUnknownDateCount,
     // The latest is not known while one of the dates is not.
     latestObligationMetOn: metOnUnknownDateCount > 0 ? null : obligationMetDates[obligationMetDates.length - 1] ?? null,
@@ -584,13 +581,6 @@ function scanStatusPriority(status: ProjectFundingProfileScanStatus): number {
   return 4;
 }
 
-function daysUntil(value: string | null | undefined, now: Date): number | null {
-  if (!value) return null;
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return null;
-  return Math.ceil((parsed.getTime() - now.getTime()) / (24 * 60 * 60 * 1000));
-}
-
 function formatScanCurrency(value: number): string {
   return formatMoney(value, { precision: "auto" });
 }
@@ -610,6 +600,19 @@ export function projectFundingProfileScanTone(
  * an accepted report narrative hashes them and would read as out of date.
  */
 const PLAIN_FUNDING_WORDS: Record<string, string> = {
+  "Recorded ceilings; portfolio coverage unassessed": "Award limits recorded. Coverage unknown",
+  "Reimbursement comparability requires award-version review": "Reimbursements not assessed",
+  "Unknown or unbound invoice coverage cannot establish a portfolio total.": "Requests in different currencies or terms are not added together.",
+  "Reimbursement availability unassessed": "Reimbursements not assessed",
+  "No linked projects are attached to this RTP packet yet, so no portfolio funding posture can be reviewed.": "No projects are linked to this plan.",
+  "No reimbursement posture is available for this linked project portfolio yet.": "There are no linked projects to check.",
+  "No reimbursement packets yet": "No requests yet",
+  "No linked reimbursement packets are recorded for the current RTP project portfolio.": "No reimbursement requests are linked to these projects.",
+  "Reimbursement in flight": "Payment pending",
+  "Linked projects still have reimbursement packets outstanding against committed awards.": "Some requests are still awaiting payment.",
+  "Awards awaiting reimbursement start": "Award balances remain",
+  "Committed awards exist, but some reimbursement packets have not been started yet.": "Some award funds have not been claimed.",
+  "Linked reimbursement packets have been paid against the current award stack.": "Payments are recorded on the linked awards.",
   "Funding posture unknown": "Funding need not set",
   "Add a project funding need or award records to compute funding posture.": "Set the funding need or record an award.",
   "Awards are recorded, but no project funding need exists yet to classify posture.": "Awards are recorded, but no funding need is set.",
@@ -633,6 +636,7 @@ export function buildProjectFundingProfileScan(input: {
   unlinkedInvoiceCount?: number;
   unlinkedInvoiceAmount?: number;
   now?: Date | string;
+  timeZone?: string;
 }): ProjectFundingProfileScan {
   const retained = input.summary;
   if (retained.comparableFunding) return { generatedAt:new Date().toISOString(),status:"unknown",label:"Award coverage unassessed",nextAction:"Check that the awards and the funding need use the same currency and cost basis.",lanes:[{id:"funding_target",label:"Award funding",status:"unknown",statusLabel:"Unassessed",detail:retained.reason,nextAction:"Review current award conditions.",amount:null}] };
@@ -654,7 +658,7 @@ export function buildProjectFundingProfileScan(input: {
     uninvoicedAwardAmount: retained.uninvoicedAwardAmount ?? Number.NaN,
   };
   const now = input.now instanceof Date ? input.now : new Date(input.now ?? Date.now());
-  const obligationDaysUntil = daysUntil(summary.nextObligationAt, now);
+  const obligationDaysUntil = calendarDaysUntil(summary.nextObligationAt, now, input.timeZone);
   const lanes: ProjectFundingProfileScanLane[] = [];
 
   if (!summary.hasTargetNeed) {
@@ -758,7 +762,13 @@ export function buildProjectFundingProfileScan(input: {
       nextAction: "Record an award and its obligation date when funding is committed.",
       amount: null,
     });
-  } else if (!summary.nextObligationAt && "obligationMetCount" in summary && summary.obligationMetCount > 0) {
+  } else if (!summary.nextObligationAt && summary.obligationReviewCount) {
+    lanes.push({
+      id: "obligation", label: "Obligation timing", status: "unknown", statusLabel: CLOSED_AWARD_REVIEW.label,
+      detail: CLOSED_AWARD_REVIEW.detail,
+      nextAction: "Check the obligation evidence for the closed awards.", amount: null,
+    });
+  } else if (!summary.nextObligationAt && summary.obligationMetCount) {
     // Every award with an obligation date has met it (KI-2026-11-16-140).
     const metAll = summary.obligationMetCount >= summary.awardCount;
     lanes.push({
@@ -804,7 +814,7 @@ export function buildProjectFundingProfileScan(input: {
       label: "Obligation timing",
       status: "attention",
       statusLabel: "Due soon",
-      detail: `Next obligation date is due in ${obligationDaysUntil} day${obligationDaysUntil === 1 ? "" : "s"}.`,
+      detail: obligationDaysUntil === 0 ? "The next obligation is due today." : `Next obligation date is due in ${obligationDaysUntil} day${obligationDaysUntil === 1 ? "" : "s"}.`,
       nextAction: "Confirm who is handling the obligation and what the funder still needs.",
       amount: null,
     });
@@ -997,6 +1007,16 @@ export function amountsLeftOut(facts: FundingAmountsLeftOut): FundingAmountsLeft
   };
 }
 
+/** Adds nothing when no award is obligated or closed, so such a snapshot is saved exactly as before. */
+export function obligationFacts(
+  facts: Pick<ProjectFundingSnapshot, "obligationReviewCount" | "obligationMetCount" | "latestObligationMetOn">
+) {
+  return {
+    ...(facts.obligationReviewCount ? { obligationReviewCount: facts.obligationReviewCount } : {}),
+    ...(facts.obligationMetCount ? { obligationMetCount: facts.obligationMetCount, latestObligationMetOn: facts.latestObligationMetOn ?? null } : {}),
+  };
+}
+
 export function buildProjectFundingSnapshot(input: {
   profile: ProjectFundingProfileLike | null | undefined;
   awards: FundingAwardLike[];
@@ -1071,6 +1091,7 @@ export function buildProjectFundingSnapshot(input: {
     draftReimbursementAmount: assessedFundingNumber(summary.draftReimbursementAmount),
     uninvoicedAwardAmount: assessedFundingNumber(summary.uninvoicedAwardAmount),
     nextObligationAt: summary.nextObligationAt,
+    ...obligationFacts(summary),
     awardRiskCount: summary.awardRiskCount,
     awardCount: input.awards.length,
     opportunityCount: opportunities.length,

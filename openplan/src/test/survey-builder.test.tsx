@@ -1152,6 +1152,13 @@ describe("questions can be moved up and down", () => {
     fireEvent.click(screen.getByRole("button", { name: /First/ }));
 
     fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    const confirmation = await screen.findByRole("alertdialog");
+    expect(confirmation).toHaveTextContent("First");
+    expect(confirmation).toHaveTextContent("live on the survey");
+    expect(confirmation).toHaveTextContent("Archive keeps");
+    expect(fetchMock).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Delete question" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     fireEvent.click(screen.getByRole("button", { name: "Move question 3 up" }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
 

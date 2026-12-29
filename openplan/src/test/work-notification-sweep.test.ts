@@ -258,7 +258,7 @@ function fixtures() {
         workspace_id: WORKSPACE_ONE,
         project_id: PROJECT_TWO,
         title: "Closed-out award",
-        obligation_due_at: "2026-08-16T00:00:00.000Z",
+        obligation_due_at: "2026-08-09T00:00:00.000Z",
         // The same row retains obligation review while expenditure reminders
         // continue to use the existing spending filter.
         expenditure_deadline_at: "2026-08-16T00:00:00.000Z",
@@ -729,13 +729,15 @@ describe("the daily deadline sweep", () => {
       expect(String(reminder?.body)).not.toContain("overdue");
     });
 
-    it("is listed for review, not as due, when the date is ahead", async () => {
-      const { db } = makeDbWithFixtures();
+    it("has no upcoming deadline or reminder when the closure date is missing", async () => {
+      const { db, tables } = makeDbWithFixtures();
+      tables.legacy_calendar_funding_awards.find((row) => row.id === "fa-spent")!.obligation_due_at = "2026-08-16T00:00:00.000Z";
       await run(db);
 
       const body = String(bobDigest(db)?.body);
       expect(section(body, "Due in the next 7 days (4):")).not.toContain("Closed-out award");
-      expect(section(body, "Closed awards to review (1):")).toContain("Closed-out award, obligation deadline Aug 16, 2026");
+      expect(body).not.toContain("Closed-out award");
+      expect(db.notifications.some(row => row.subject_id === "fa-spent")).toBe(false);
     });
 
     // The rule My Work uses: only the recorded closure time varies here.

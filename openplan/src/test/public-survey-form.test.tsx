@@ -1,3 +1,5 @@
+const refresh = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: refresh }) }));
 import { readFileSync } from "node:fs";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -335,6 +337,7 @@ describe("PublicSurveyForm", () => {
     expect(screen.getByText("Where is the problem?")).toBeTruthy();
     expect(screen.getByText("Anything else?")).toBeTruthy();
     expect(screen.getByText("Attach a photo")).toBeTruthy();
+    expect(screen.getByText("Number the options from most to least important.")).toBeTruthy();
     // required marker on the single_choice question
     expect(screen.getByText("Pick one.")).toBeTruthy();
   });
@@ -403,6 +406,79 @@ describe("PublicSurveyForm", () => {
       { questionId: "q-map", answer: { note: "Main Street at the school" } },
     ]);
     await screen.findByText("Thank you. Your survey response has been received.");
+  });
+
+  it("refreshes a changed survey in place, keeping words and omitting deleted questions", async () => {
+    const send = vi.spyOn(global, "fetch").mockResolvedValueOnce(new Response("{}", { status: 409 })).mockResolvedValue(mockOkResponse());
+    const text = SOURCE_QUESTIONS.filter((question) => question.questionType === "free_text");
+    const props = { shareToken: "token12345678", messages: EN_BUNDLE };
+    const view = render(<PublicSurveyForm {...props} questions={await englishQuestions([SOURCE_QUESTIONS[0], ...text])} configurationVersionId="a" />);
+    fireEvent.click(screen.getByRole("radio", { name: "Bike lane" }));
+    fireEvent.change(screen.getByPlaceholderText("Type your response"), { target: { value: "More trees" } });
+    const submit = () => fireEvent.click(screen.getByRole("button", { name: /submit survey/i }));
+    submit();
+    await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+    view.rerender(<PublicSurveyForm {...props} questions={await englishQuestions([...text, SOURCE_QUESTIONS[1]])} configurationVersionId="b" />);
+    expect(await screen.findByRole("status")).toHaveTextContent("The survey changed");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByText("Which modes do you use?")).toBeTruthy();
+    expect(screen.getByPlaceholderText("Type your response")).toHaveValue("More trees");
+    submit();
+    await screen.findByText("Thank you. Your survey response has been received.");
+    expect(JSON.parse(String(send.mock.calls[1][1]?.body))).toMatchObject({
+      configurationVersionId: "b", answers: [{ questionId: text[0].id, answer: { text: "More trees" } }],
+    });
+  });
+
+  it("keeps the Spanish question, choice and name on a receipt even after a later edit", async () => {
+    vi.spyOn(global, "fetch").mockResolvedValue(mockOkResponse());
+    const index = await indexFor("es", { rows: [
+      { entity_type: "survey_question", entity_id: "q-single", field: "prompt", source: "operator", translated_text: "¿Su prioridad?" },
+      { entity_type: "survey_question_option", entity_id: "opt-bike", field: "label", source: "operator", translated_text: "Carril para bicicletas" },
+    ] });
+    const props = { shareToken: "token12345678", messages: bundleFor("es") };
+    const view = render(<PublicSurveyForm {...props} questions={resolveQuestions(index, [SOURCE_QUESTIONS[0]])} />);
+    fireEvent.click(screen.getByRole("radio", { name: /Carril para bicicletas/ }));
+    fireEvent.change(document.getElementById("survey-submitted-by")!, { target: { value: "Pat" } });
+    fireEvent.click(screen.getByRole("button", { name: /enviar encuesta/i }));
+    const receipt = async () => decodeURIComponent((await screen.findByRole("link")).getAttribute("href")!.split(",").slice(1).join(","));
+    const words = await receipt();
+    expect(words).toContain("Comprobante");
+    expect(words).toContain("Pat");
+    expect(words).toContain("¿Su prioridad?\nCarril para bicicletas");
+    expect(words).not.toMatch(/opt-bike|q-single|s1|Bike lane/);
+    view.unmount();
+    render(<PublicSurveyForm {...props} questions={await englishQuestions([SOURCE_QUESTIONS[1]])} configurationVersionId="later" />);
+    expect(await receipt()).toEqual(words);
+  });
+
+  it("lists a receipt in the survey's order and gives a marked place as latitude and longitude", async () => {
+    vi.spyOn(global, "fetch").mockResolvedValue(mockOkResponse());
+    const [single, map, text] = ["single_choice", "map_point", "free_text"].map((type) => SOURCE_QUESTIONS.find((question) => question.questionType === type)!);
+    localStorage.setItem("openplan.survey.answers.token12345678", JSON.stringify({ version: 1, submittedBy: "", requestId: null, answers: {
+      "q-text": { text: "More trees" },
+      "q-map": { geometry: { type: "Point", coordinates: [-121, 39.2] } },
+      "q-single": { option_id: "opt-bike" },
+    } }));
+    render(<PublicSurveyForm shareToken="token12345678" questions={await englishQuestions([single, map, text])} messages={EN_BUNDLE} />);
+    await waitFor(() => expect(screen.getByPlaceholderText("Type your response")).toHaveValue("More trees"));
+    fireEvent.click(screen.getByRole("button", { name: /submit survey/i }));
+    const words = decodeURIComponent((await screen.findByRole("link")).getAttribute("href")!);
+    expect(words).toContain("Top priority?\nBike lane\n\nWhere is the problem?\nLatitude 39.2, longitude -121\n\nAnything else?\nMore trees");
+    expect(words).not.toContain("[");
+  });
+
+  it("says the form changed, not that answers are back, when no answer still fits", async () => {
+    vi.spyOn(global, "fetch").mockResolvedValue(new Response("{}", { status: 409 }));
+    const text = SOURCE_QUESTIONS.filter((question) => question.questionType === "free_text");
+    const props = { shareToken: "token12345678", messages: EN_BUNDLE };
+    const view = render(<PublicSurveyForm {...props} questions={await englishQuestions(text)} configurationVersionId="a" />);
+    fireEvent.change(screen.getByPlaceholderText("Type your response"), { target: { value: "More trees" } });
+    fireEvent.click(screen.getByRole("button", { name: /submit survey/i }));
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
+    view.rerender(<PublicSurveyForm {...props} questions={await englishQuestions([SOURCE_QUESTIONS[0]])} configurationVersionId="b" />);
+    expect(await screen.findByRole("status")).toHaveTextContent(/questions or categories changed/);
+    expect(screen.queryByText(/brought back/)).toBeNull();
   });
 
   it("moves the resident to the receipt after sending, and not after a reload", async () => {
@@ -521,6 +597,8 @@ describe("PublicSurveyForm", () => {
 
     const message = screen.getByText("Responda las preguntas obligatorias antes de enviar.");
     expect(message.closest("[lang]")?.getAttribute("lang")).toBe("es");
+    expect(message.closest("fieldset")).toHaveFocus();
+    expect(document.activeElement?.id).toBe("survey-question-q-single");
     expect(screen.queryByText("Please answer the required questions before submitting.")).toBeNull();
     expect(fetchSpy).not.toHaveBeenCalled();
   });
@@ -623,6 +701,19 @@ describe("PublicSurveyForm", () => {
     fireEvent.change(screen.getByLabelText("Paving"), { target: { value: "80" } });
     expect(screen.queryByText(sentence)).toBeNull();
     expect(screen.getByText("Allocated $80 of $100.")).toBeInTheDocument();
+  });
+
+  it("restores dollar allocations with cents and keeps whole dollars whole", async () => {
+    const budget = SOURCE_QUESTIONS.filter((question) => question.questionType === "budget_allocation");
+    const form = <PublicSurveyForm shareToken="token12345678" questions={await englishQuestions(budget)} messages={EN_BUNDLE} />;
+    const view = render(form);
+    fireEvent.change(screen.getByLabelText("Paving"), { target: { value: "33.50" } });
+    fireEvent.change(screen.getByLabelText("Lighting"), { target: { value: "20" } });
+    await waitFor(() => expect(localStorage.getItem("openplan.survey.answers.token12345678")).toContain("33.5"));
+    view.unmount();
+    render(form);
+    await waitFor(() => expect(screen.getByLabelText("Paving")).toHaveValue("33.50"));
+    expect(screen.getByLabelText("Lighting")).toHaveValue("20");
   });
 
   it("writes cents with both digits in a budget question", async () => {
@@ -862,9 +953,8 @@ describe("PublicSurveyForm", () => {
 
     const fieldset = container.querySelector("fieldset");
     expect(fieldset?.textContent).toContain("Sin traducir");
-    expect(fieldset?.textContent).toContain(
-      "El equipo del proyecto no ha publicado este texto en Español. Se muestra en English."
-    );
+    expect(fieldset?.textContent).not.toContain("El equipo del proyecto no ha publicado");
+    expect(screen.getAllByText(/Esta página solo está disponible parcialmente/)).toHaveLength(1);
   });
 
   /**
@@ -934,9 +1024,7 @@ describe("PublicSurveyForm", () => {
     );
 
     const fieldset = container.querySelector("fieldset");
-    expect(fieldset?.textContent).toContain(
-      "El equipo del proyecto no ha publicado este texto en Español. Se muestra tal como lo escribió."
-    );
+    expect(fieldset?.textContent).toContain("Sin traducir");
     // The labels themselves still render — disclosure, not suppression.
     expect(screen.getByText("Very good")).toBeTruthy();
   });
@@ -951,7 +1039,7 @@ describe("PublicSurveyForm", () => {
     );
     expect(
       screen.getByText(
-        "Esta página solo está disponible parcialmente en Español. Lo que aún no está traducido se muestra en inglés."
+        "Esta página solo está disponible parcialmente en Español. Lo que aún no está traducido se muestra en su idioma original."
       )
     ).toBeTruthy();
     unmount();

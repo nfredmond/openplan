@@ -137,6 +137,16 @@ describe("a campaign report holding a project's sections", () => {
     expect(sectionIds(status)).toEqual(["project_overview", "status_snapshot", "engagement_summary", "assumptions_provenance"]);
   });
 
+  it("calls itself an engagement report everywhere it names its type", () => {
+    const doc = campaignReport({
+      report: { id: "r", title: "What we heard so far", summary: null, report_type: "project_status", created_at: "2026-11-01T00:00:00.000Z" },
+      sections: projectSections("project_status"),
+    });
+    const named = [...doc.querySelectorAll("dt")].filter((term) => /^report type$/i.test(text(term))).map((term) => text(term.nextElementSibling));
+    expect(named).toEqual(["Engagement report", "Engagement report"]);
+    expect(text(doc.body)).not.toContain("Project Status Packet");
+  });
+
   it("keeps a run section when a run is cited", () => {
     const doc = campaignReport({
       citedModelRuns: [{ id: "m1", run_title: "Model run", engine_key: "aequilibrae", status: "succeeded", result_summary_json: { vmt: 1200 } }] as CampaignReportGenerationData["citedModelRuns"],

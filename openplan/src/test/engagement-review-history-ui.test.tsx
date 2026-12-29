@@ -21,6 +21,11 @@ describe("decision-history scope at report preparation and retrieval",()=>{
   expect(screen.getByText(/Decision-history availability could not be determined/)).toBeVisible();
   expect(screen.getAllByText(/This earlier saved format does not contain decision history/)).toHaveLength(1);
  });
+ it("hides the files box for a report with no matching file request", async () => {
+  render(<EngagementReviewFiles campaignId="synthetic-consultation" reportId="unrelated"/>);
+  await waitFor(() => expect(fetch).toHaveBeenCalled());
+  expect(screen.queryByText("Engagement review files")).toBeNull();
+ });
  it("retains the old-format notice when opening that exact saved report",async()=>{
   render(<EngagementReviewFiles campaignId="synthetic-consultation" reportId="old"/>);
   expect(await screen.findByText(/This earlier saved format does not contain decision history/)).toBeVisible();

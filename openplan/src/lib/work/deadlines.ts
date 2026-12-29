@@ -194,7 +194,7 @@ export function sortDeadlineItemsBy<T>(
  * on the 14th in the overdue tier at 5 p.m. Pacific on the 13th.
  */
 export function milestonePriority(
-  milestone: { status?: string | null; target_date?: string | null; withdrawn?: boolean | "rescinded" },
+  milestone: { status?: string | null; target_date?: string | null; withdrawn?: boolean | "rescinded" | "closed" },
   now: Date,
   calendar: WorkspaceCalendar | null
 ): number {

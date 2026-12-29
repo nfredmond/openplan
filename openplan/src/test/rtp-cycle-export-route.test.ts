@@ -359,7 +359,7 @@ describe("GET /api/rtp-cycles/[rtpCycleId]/export", () => {
     // This section used to be ABSENT from this document while the board packet
     // contained it, and neither document said so.
     expect(html).toContain("<h3>Project funding</h3>");
-    expect(html).toContain("recorded award ceilings captured");
+    expect(html).toContain("Award limits");
     // And the comment counts, which were also packet-only.
     expect(html).toMatch(/Comments: \d+ approved and sorted by topic, \d+ waiting for review/);
   });
@@ -431,14 +431,18 @@ describe("GET /api/rtp-cycles/[rtpCycleId]/export", () => {
     expect(html).toContain("<strong>Adoption target</strong><br/>June 1, 2027");
   });
 
-  it("says UTC when the workspace has no time zone, and that the calendar was unavailable when its read fails", async () => {
+  it("uses UTC without staff reminders and logs a calendar read failure", async () => {
     rows.rtp_cycles[0].public_review_close_at = "2026-10-15T06:59:00.000Z";
-    expect(await (await callExport()).text()).toContain("Oct 15, 2026, 6:59 AM UTC (no workspace time zone set)");
+    const html = await (await callExport()).text();
+    expect(html).toContain("Oct 15, 2026, 6:59 AM");
+    expect(html).not.toContain("no workspace time zone set");
 
     errors.workspaces = { message: "permission denied for table workspaces", code: "42501" };
     const response = await callExport();
     expect(response.status).toBe(200);
-    expect(await response.text()).toContain("Oct 15, 2026, 6:59 AM UTC (workspace calendar unavailable)");
+    const fallback = await response.text();
+    expect(fallback).toContain("Oct 15, 2026, 6:59 AM");
+    expect(fallback).not.toContain("workspace calendar unavailable");
     expect(auditMock.warn).toHaveBeenCalledWith("rtp_export_workspace_calendar_unreadable", { rtpCycleId: CYCLE_ID });
   });
 

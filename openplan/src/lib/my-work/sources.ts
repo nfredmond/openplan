@@ -1,7 +1,7 @@
 import { lookupStageGateInTemplate } from "@/lib/stage-gates/gate-vocabulary";
 import { inWords } from "@/lib/text/words";
-import { formatFundingAwardRiskFlagLabel, fundingAwardObligationStanding } from "@/lib/programs/catalog";
-import { awardRowObligationMet, MILESTONE_AWARD_SELECT, milestoneDateEnded } from "@/lib/projects/award-obligation";
+import { formatFundingAwardRiskFlagLabel } from "@/lib/programs/catalog";
+import { listedAwardObligation, awardRowObligationMet, MILESTONE_AWARD_SELECT, milestoneDateEnded } from "@/lib/projects/award-obligation";
 /**
  * MY WORK's source descriptors — one entry per table that can put something on
  * a planner's week, each declaring exactly how it is read and how its rows
@@ -1353,8 +1353,7 @@ const awardObligationsSource: MyWorkSource = {
       const project = embedded(row.projects);
       const dueOn = asString(row.obligation_due_at);
       const risk = asString(row.risk_flag);
-      // The digest applies the same rule (`fundingAwardObligationStanding`).
-      const standing = fundingAwardObligationStanding(
+      const standing = listedAwardObligation(
         {
           spendingStatus: asString(row.spending_status),
           closureBasis: asString(row.closure_basis),
@@ -1363,7 +1362,7 @@ const awardObligationsSource: MyWorkSource = {
         },
         now,
       );
-      if (standing.state === "closed_before_deadline") return [];
+      if (!standing) return [];
       const overdue = standing.pastDue;
       const review = standing.state === "review" ? standing.sentence : null;
       return [{

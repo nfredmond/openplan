@@ -330,31 +330,33 @@ describe("my work — the union read", () => {
     ["recorded_on_import", "Recorded as already closed"],
     ["unrecorded_legacy", "Closure basis not recorded"],
     [null, "Closure basis not loaded"],
-  ])("keeps %s closure review visible beside a mirrored milestone", async (basis, label) => {
+  ])("keeps %s past closure review without repeating a mirrored milestone", async (basis, label) => {
     const db = buildDb();
     const award = db.funding_awards.find(row => row.id === AWARD_MIRRORED)!;
     award.spending_status = "fully_spent";
     award.closure_basis = basis;
+    award.obligation_due_at = "2026-08-09T00:00:00Z";
     const { result, reads } = await load({ db });
     const item = result.items.find(row => row.id === AWARD_MIRRORED)!;
     expect(item).toBeDefined();
-    expect(item.badge).toEqual({ label: "Review obligation", tone: "warning" });
+    expect(item.badge).toEqual({ label: "Obligation date passed", tone: "warning" });
     expect(item.detail).toContain(label);
     expect(item.detail).toContain("Obligation timing is not established");
     expect(item.detail).not.toContain("Funds must be obligated");
     expect(item.dueOn).toBe(award.obligation_due_at);
-    expect(idsOf(result.items)).toContain("m-obligation");
+    expect(idsOf(result.items)).not.toContain("m-obligation");
     expect(columnsRead(reads, "funding_awards", "obligation_due_at")).toContain("closure_basis");
   });
 
   describe("a closed award's obligation date (KI-2026-10-12-015)", () => {
     // `a-spent` is fully spent with an obligation date of Aug 9, two days
     // before NOW. Only its recorded closure time varies between these cases.
-    async function closedAward(closedAt: string | null) {
+    async function closedAward(closedAt: string | null, due?: string) {
       const db = buildDb();
       const award = db.funding_awards.find(row => row.id === "a-spent")!;
       award.closure_basis = "earned_coverage";
       award.closed_at = closedAt;
+      if (due) award.obligation_due_at = due;
       const { result, reads } = await load({ db, scope: "all_projects" });
       return { item: result.items.find(row => row.id === "a-spent"), reads };
     }
@@ -369,6 +371,10 @@ describe("my work — the union read", () => {
       const { item } = await closedAward("2026-08-10T00:00:00Z");
       expect(item).toMatchObject({ isOverdue: true, dueOn: "2026-08-09T00:00:00Z", badge: { label: "Obligation date passed", tone: "warning" } });
       expect(item?.detail).toContain("Recorded closed on or after the obligation date");
+    });
+
+    it("leaves a closed award with no closure date out of upcoming obligations", async () => {
+      expect((await closedAward(null, "2026-08-13T00:00:00Z")).item).toBeUndefined();
     });
 
     it("stays a past-due record when no closure date is recorded", async () => {

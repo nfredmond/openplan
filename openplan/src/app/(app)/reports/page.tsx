@@ -947,7 +947,7 @@ export default async function ReportsPage({
                       </p>
                       <p className="text-label text-muted-foreground">
                         {report.targetLabel}
-                        {` · ${formatReportTypeLabel(report.report_type)}`}
+                        {` · ${formatReportTypeLabel(report.report_type, report.engagement_campaign_id)}`}
                         {report.latest_artifact_kind ? ` · ${report.latest_artifact_kind.toUpperCase()}` : ""}
                         {(report.latestArtifact?.generated_at ?? report.generated_at) ? ` · Generated ${formatWorkspaceRecordTime(report.latestArtifact?.generated_at ?? report.generated_at, calendar)}` : ""}
                         {(report.comparisonSnapshotAggregate?.comparisonSnapshotCount ?? 0) > 0 ? ` · ${report.comparisonSnapshotAggregate!.comparisonSnapshotCount} comparison${report.comparisonSnapshotAggregate!.comparisonSnapshotCount === 1 ? "" : "s"}` : ""}
