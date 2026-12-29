@@ -225,7 +225,9 @@ describe("a new Census edition", () => {
     // A fourth place exists in 2026 only, so 2025 and 2026 cover three each and the newer one wins.
     const four = await served(next, () => rank(table, more));
     expect(four).toMatchObject({ crashesPlaced: 3, crashesNotLookedUp: 1, roadSources: ["U.S. Census TIGER/Line roads 2026-01-01"] });
-    expect(describeHighInjuryNetworkCoverage(four)).toContain("1 more crash is not on this list yet because the roads near it are not looked up.");
+    expect(describeHighInjuryNetworkCoverage(four)).toContain("1 more crash is not on this list yet because the roads near it are not looked up. Open Safety to look up more.");
+    // The Safety page has a button for it, so its own sentence does not send the reader to Safety.
+    expect(describeHighInjuryNetworkCoverage(four, "")).not.toContain("Open Safety");
     next.fail = () => false;
     expect(await served(next, () => rank(table, more))).toMatchObject({ crashesPlaced: 4, crashesNotLookedUp: 0 });
   });
@@ -299,7 +301,7 @@ describe("an answer that is not whole", () => {
     const network = await served(service, () => rank(table, wanted));
     expect(table.rows()).toEqual([]);
     expect(network).toMatchObject({ method: "grid_cells", crashesNotLookedUp: 1 });
-    expect(describeHighInjuryNetworkCoverage(network)).toContain("Road names are not available yet for 1 of these crashes, so this list can change.");
+    expect(describeHighInjuryNetworkCoverage(network)).toContain("Road names are not available yet for 1 of these crashes, so this list can change. Open Safety to look up more.");
   });
 
   it("reads differently from a finished search that found no road", async () => {

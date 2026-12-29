@@ -692,8 +692,15 @@ export function highInjuryNetworkCrashWord(basis: HighInjuryNetworkBasis): strin
   return basis === "ksi" ? "fatal or serious-injury crashes" : "fatal crashes";
 }
 
-/** Plain coverage sentence: what was placed, what was listed, what was left out. */
-export function describeHighInjuryNetworkCoverage(network: Extract<HighInjuryNetwork, { status: "computed" }>): string {
+/**
+ * Plain coverage sentence: what was placed, what was listed, what was left out.
+ * `howToLookUpMore` closes it while roads are missing. The Safety page has a
+ * button for that and passes nothing.
+ */
+export function describeHighInjuryNetworkCoverage(
+  network: Extract<HighInjuryNetwork, { status: "computed" }>,
+  howToLookUpMore = " Open Safety to look up more.",
+): string {
   const crashWord = highInjuryNetworkCrashWord(network.basis);
   const periodCaveat = " Requested years filter stored crashes; they do not establish complete observation coverage or an annual denominator. Unavailable years are not zero-crash observations.";
   if (network.crashesConsidered === 0) {
@@ -712,9 +719,9 @@ export function describeHighInjuryNetworkCoverage(network: Extract<HighInjuryNet
       ? ` ${notPlaced.toLocaleString("en-US")} ${be(notPlaced)} not on this list because no named road is near ${notPlaced === 1 ? "it" : "them"}.`
       : ` ${notPlaced.toLocaleString("en-US")} ${be(notPlaced)} not on this list because ${notPlaced === 1 ? "its coordinates" : "their coordinates"} could not be used.`;
   const pendingSentence = pending > 0
-    ? network.method === "road_segments"
-      ? ` ${pending.toLocaleString("en-US")} more ${pending === 1 ? "crash is" : "crashes are"} not on this list yet because the roads near ${pending === 1 ? "it" : "them"} are not looked up. Open Safety to look up more.`
-      : ` Road names are not available yet for ${pending.toLocaleString("en-US")} of these crashes, so this list can change.`
+    ? (network.method === "road_segments"
+      ? ` ${pending.toLocaleString("en-US")} more ${pending === 1 ? "crash is" : "crashes are"} not on this list yet because the roads near ${pending === 1 ? "it" : "them"} are not looked up.`
+      : ` Road names are not available yet for ${pending.toLocaleString("en-US")} of these crashes, so this list can change.`) + howToLookUpMore
     : network.method === "grid_cells" && network.crashesNotLookedUp === 0
       ? " Census road files show no named road near these crashes."
       : "";
