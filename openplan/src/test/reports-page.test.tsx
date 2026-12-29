@@ -511,6 +511,25 @@ describe("ReportsPage", () => {
       }
     });
 
+  it("does not call a report ready when only its funding is unchecked", async () => {
+    const at = "2026-10-18T00:00:00Z";
+    const project = { id: "project-1", name: "Synthetic funding review", jurisdiction_context: null };
+    const row = (id: string) => ({ id, workspace_id: "workspace-1", project_id: "project-1", title: `Packet ${id}`, report_type: "project_status",
+      status: "generated", summary: null, rtp_cycle_id: null, latest_artifact_kind: "html", generated_at: at, updated_at: at, created_at: at, projects: project });
+    projectsOrderMock.mockResolvedValueOnce({ data: [project], error: null });
+    reportsOrderMock.mockResolvedValueOnce({ data: [row("with-funding")], error: null });
+    reportArtifactsOrderMock.mockResolvedValueOnce({ data: [{ report_id: "with-funding", generated_at: at, metadata_json: { sourceContext: {
+      evidenceChainSummary: { linkedRunCount: 1 }, jurisdictionReadiness: buildProjectJurisdictionReadinessExportPayload(project, jurisdictionReadinessRegistrySha256()),
+      projectFundingSnapshot: { fundingNeedAmount: 100, awardCount: 0 } } } }], error: null });
+    await renderPage();
+    expect(screen.getByText("Funding not checked here. Open the report to compare it.")).toBeInTheDocument();
+    expect(screen.getByText("Checked sources match")).toHaveAttribute("data-tone", "neutral");
+    expect(document.body).not.toHaveTextContent(/Release review ready|Current \/ ready|Evidence chain current|run release review/);
+    expect(document.body).toHaveTextContent("0 current");
+    expect(reportCreatorMock).toHaveBeenCalledWith(expect.objectContaining({ reportGuidanceByProject: expect.objectContaining({
+      "project-1": expect.objectContaining({ currentPacketCount: 0, unassessedPacketCount: 1 }) }) }));
+  });
+
   it("flags a retained jurisdiction snapshot after the live context changes", async () => {
     const oldProject = { id: "project-1", jurisdiction_context: null, place_country_code: "US" };
     const snapshot = buildProjectJurisdictionReadinessExportPayload(oldProject, jurisdictionReadinessRegistrySha256());
