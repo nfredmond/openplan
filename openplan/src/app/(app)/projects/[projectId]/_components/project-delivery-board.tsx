@@ -658,7 +658,7 @@ export function ProjectDeliveryBoard({
                       <p className="module-record-summary">{submittal.notes || "No submittal notes yet."}</p>
                     </div>
                     <p className="mt-1.5 text-label text-muted-foreground">
-                      Cycle {submittal.review_cycle}{submittal.agency_label ? ` · ${submittal.agency_label}` : ""}{submittal.reference_number ? ` · Ref ${submittal.reference_number}` : ""}{sentLabel(submittal)}
+                      Review round {submittal.review_cycle}{submittal.agency_label ? ` · ${submittal.agency_label}` : ""}{submittal.reference_number ? ` · Ref ${submittal.reference_number}` : ""}{sentLabel(submittal)}
                     </p>
                     {submittal.funding_award_id ? (
                       <p className="text-label text-muted-foreground [overflow-wrap:anywhere]">Award {submittalAwardTitle(submittal)}</p>
