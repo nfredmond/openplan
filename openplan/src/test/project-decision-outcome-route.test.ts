@@ -36,7 +36,10 @@ function chain(source: () => Row, values?: Row) {
       filters.push([column, value]);
       return self;
     },
-    select: () => self,
+    select: (columns: string) => {
+      if (values?.decided_at) expect(columns).toBe("id, title, rationale, status, impact_summary, decided_at, created_at");
+      return self;
+    },
     single: answer,
     maybeSingle: answer,
   };
@@ -52,6 +55,7 @@ const fromMock = vi.fn((table: string) => {
   };
   return {
     select: (projection: string) => {
+      if (table === "project_decisions") expect(projection).toBe("id, status, impact_summary, decided_at, updated_at");
       if (table === "project_meetings") expect(projection).toBe("id, notes, meeting_at, updated_at");
       return chain(() => fixed[table] ?? row);
     },
@@ -98,7 +102,7 @@ beforeEach(() => {
   betweenReadAndWrite = () => {};
   row = {
     id: RECORD_ID, project_id: PROJECT_ID, title: "Preferred alternative", rationale: "Lowest cost", status: "proposed",
-    impact_summary: null, decided_at: null,
+    impact_summary: null, decided_at: null, updated_at: "2026-11-01T12:00:00Z",
   };
 });
 
@@ -109,14 +113,28 @@ describe("recording a proposed decision's outcome", () => {
     const response = await patch(APPROVED);
 
     expect(response.status).toBe(200);
-    // Noon on December 10 in Los Angeles.
-    expect(row).toMatchObject({ status: "approved", decided_at: "2026-12-10T20:00:00.000Z", rationale: "Lowest cost", impact_summary: null });
+    expect((await response.json()).record).toMatchObject({ status: "approved", decided_at: "2026-12-10", rationale: "Lowest cost", impact_summary: null });
+    expect(row.decided_at).toBe("2026-12-10T20:00:00.000Z");
+    expect(row.impact_summary).toBe(`[OpenPlan decision v1 ${RECORD_ID} 2026-12-10 ${Date.parse(String(row.decided_at))}]\n`);
   });
 
   it("saves edited wording with the outcome", async () => {
-    await patch({ ...APPROVED, status: "rejected", rationale: "Cost doubled", impactSummary: "Study two other options" });
+    const response = await patch({ ...APPROVED, status: "rejected", rationale: "Cost doubled", impactSummary: "Study two other options" });
+    expect((await response.json()).record).toMatchObject({ status: "rejected", rationale: "Cost doubled", impact_summary: "Study two other options" });
+    expect(row.impact_summary).toMatch(/\nStudy two other options$/);
+  });
 
-    expect(row).toMatchObject({ status: "rejected", rationale: "Cost doubled", impact_summary: "Study two other options" });
+  it("retains the proposed impact and protects another person's edit during an outcome", async () => {
+    row.impact_summary = "Extend the route";
+    betweenReadAndWrite = () => {
+      row.impact_summary = "Add a stop";
+      row.updated_at = "2026-12-20T12:00:00Z";
+    };
+    expect((await patch(APPROVED)).status).toBe(409);
+    expect(row.impact_summary).toBe("Add a stop");
+    betweenReadAndWrite = () => {};
+    const response = await patch(APPROVED);
+    expect((await response.json()).record).toMatchObject({ impact_summary: "Add a stop", decided_at: "2026-12-10" });
   });
 
   it("refuses a second outcome and keeps the first", async () => {

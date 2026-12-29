@@ -34,7 +34,8 @@ import {
 } from "@/lib/rtp/modeling-evidence";
 import { formatMoney } from "@/lib/money/format";
 import { describePublicReviewWindow, isSettledPlanStatus } from "@/lib/rtp/public-review-window";
-import { loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
+import { formatRtpCycleStatusLabel } from "@/lib/rtp/catalog";
+import { formatRecordedMoment, loadWorkspaceCalendar } from "@/lib/time/workspace-calendar";
 import { keepLinksInsideWorkspace } from "@/lib/rtp/link-workspace-scope";
 import { awardLeftOutReason, awardMoneyCurrency, CURRENT_TERMS_SELECT, type ComparableAward } from "@/lib/grants/award-handoff";
 import { groupByCurrency } from "@/lib/money/currency-mix";
@@ -313,13 +314,17 @@ export default async function PublicRtpWhyPage({ params }: { params: Promise<{ s
 
   // An adopted or archived plan is no longer a draft anyone comments on.
   const settled = isSettledPlanStatus(cycle.status);
+  const calendar = await loadWorkspaceCalendar(supabase, cycle.workspace_id);
   const reviewWindow = describePublicReviewWindow({
     status: cycle.status,
     openAt: cycle.public_review_open_at,
     closeAt: cycle.public_review_close_at,
     now: new Date(),
-    calendar: await loadWorkspaceCalendar(supabase, cycle.workspace_id),
+    calendar,
   });
+  const reviewClosedLabel = settled && reviewWindow.state === "closed"
+    ? formatRecordedMoment(cycle.public_review_close_at, calendar.timeZone)
+    : null;
 
   return (
     <main className={PAGE_COLUMN}>
@@ -332,9 +337,11 @@ export default async function PublicRtpWhyPage({ params }: { params: Promise<{ s
         </h1>
         <p className="mt-2 text-[0.95rem] text-muted-foreground">
           Project funding priorities
+          {settled ? ` · Recorded stage: ${formatRtpCycleStatusLabel(cycle.status)}` : ""}
           {cycle.geography_label ? ` · ${cycle.geography_label}` : ""}
           {horizon ? ` · Horizon ${horizon}` : ""}
         </p>
+        {reviewClosedLabel ? <p className="mt-2 text-muted-foreground">Public review closed {reviewClosedLabel}</p> : null}
         {cycle.summary ? <p className={`mt-4 ${PROSE} text-foreground/90`}>{cycle.summary}</p> : null}
       </header>
 

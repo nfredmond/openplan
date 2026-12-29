@@ -133,7 +133,8 @@ const decisionsEqMock = vi.fn(() => ({ order: decisionsOrderMock }));
 const decisionsSelectMock = vi.fn(() => ({ eq: decisionsEqMock }));
 
 const meetingsLimitMock = vi.fn();
-const meetingsOrderMock = vi.fn(() => ({ limit: meetingsLimitMock }));
+const meetingsIdOrderMock = vi.fn(() => ({ limit: meetingsLimitMock }));
+const meetingsOrderMock = vi.fn(() => ({ order: meetingsIdOrderMock, limit: meetingsLimitMock }));
 const meetingsEqMock = vi.fn(() => ({ order: meetingsOrderMock }));
 const meetingsSelectMock = vi.fn(() => ({ eq: meetingsEqMock }));
 
@@ -2902,6 +2903,58 @@ describe("POST /api/reports/[reportId]/generate", () => {
         ],
       })
     );
+  });
+
+  it.each([false, true])("orders tied meetings before limiting the packet to eight (reversed=%s)", async (reverse) => {
+    const at = "2026-12-02T00:00:00+00:00";
+    const rows = Array.from({ length: 9 }, (_, index) => ({
+      id: "m" + index, title: "Session " + index, meeting_at: at,
+      notes: index === 0 ? meetingNotes("m0", "Agenda", "2026-12-02", at) : null,
+    }));
+    if (reverse) rows.reverse();
+    meetingsLimitMock.mockImplementationOnce(async (limit: number) => {
+      if (meetingsIdOrderMock.mock.calls.length) rows.sort((a, b) => a.id.localeCompare(b.id));
+      return { data: rows.slice(0, limit), count: rows.length, error: null };
+    });
+    sectionsOrderMock.mockResolvedValueOnce({
+      data: [{ id: "records", section_key: "decisions_meetings", title: "Meetings", enabled: true, sort_order: 0, config_json: {} }],
+      error: null,
+    });
+    const response = await postGenerate(new NextRequest("http://localhost/api/reports/1/generate", {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ format: "html" }),
+    }), { params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }) });
+    expect(response.status).toBe(200);
+    const metadata = artifactsInsertMock.mock.calls[0][0].metadata_json;
+    expect(metadata.sourceContext.projectRecordsSnapshot.meetings).toEqual({ count: 9, latestTitle: "Session 0", latestAt: "2026-12-02" });
+    expect(metadata.htmlContent).toContain("Session 7");
+    expect(metadata.htmlContent).not.toContain("Session 8");
+    expect(meetingsOrderMock).toHaveBeenCalledWith("meeting_at", { ascending: false, nullsFirst: false });
+    expect(meetingsIdOrderMock).toHaveBeenCalledWith("id", { ascending: true });
+    expect(meetingsLimitMock).toHaveBeenCalledWith(8);
+  });
+
+  it("prints an explicit outcome day beside a genuine noon decision at the same instant", async () => {
+    const at = "2026-12-10T20:00:00+00:00";
+    const common = { status: "approved", decided_at: at, rationale: "Access" };
+    decisionsLimitMock.mockResolvedValueOnce({ count: 2, error: null, data: [
+      { ...common, id: "d1", title: "Extension", impact_summary: `[OpenPlan decision v1 d1 2026-12-10 ${Date.parse(at)}]\nStop` },
+      { ...common, id: "d2", title: "Transfer", impact_summary: null },
+    ] });
+    sectionsOrderMock.mockResolvedValueOnce({
+      data: [{ id: "records", section_key: "decisions_meetings", title: "Decisions", enabled: true, sort_order: 0, config_json: {} }],
+      error: null,
+    });
+    const response = await postGenerate(new NextRequest("http://localhost/api/reports/1/generate", {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ format: "html" }),
+    }), { params: Promise.resolve({ reportId: "11111111-1111-4111-8111-111111111111" }) });
+    expect(response.status).toBe(200);
+    const metadata = artifactsInsertMock.mock.calls[0][0].metadata_json;
+    expect(metadata.sourceContext.projectRecordsSnapshot.decisions).toEqual({ count: 2, latestTitle: "Extension", latestAt: "2026-12-10" });
+    expect(decisionsSelectMock).toHaveBeenCalledWith("id, title, rationale, status, impact_summary, decided_at, created_at", { count: "exact" });
+    const doc = new DOMParser().parseFromString(String(metadata.htmlContent), "text/html");
+    const section = doc.querySelector("#decisions_meetings")?.textContent?.replace(/\s+/g, " ");
+    expect(section).toMatch(/Extension Access Approved • Dec 10, 2026 Transfer Access Approved • Dec 10, 2026, 20:00 UTC/);
+    expect(JSON.stringify(metadata)).not.toContain("OpenPlan decision v1");
   });
 
   it("keeps the original day in the saved snapshot and the time of a meeting at the same instant", async () => {

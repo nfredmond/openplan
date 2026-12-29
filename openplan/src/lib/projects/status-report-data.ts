@@ -1,3 +1,4 @@
+import { readDecision } from "@/lib/projects/meeting-date";
 import { buildProjectPortfolioSummary, type ProjectPortfolioRow } from "@/lib/projects/portfolio";
 import { loadProjectPortfolioInputs } from "@/lib/projects/portfolio-queries";
 import type { StatusReportDecision } from "@/lib/projects/status-report";
@@ -93,6 +94,7 @@ export async function loadProjectStatusReport(
 }
 
 type DecisionRow = {
+  impact_summary: string | null;
   id: string;
   title: string;
   status: string;
@@ -109,7 +111,7 @@ export async function loadStatusReportDecisions(
     (from, to) =>
       supabase
         .from("project_decisions")
-        .select("id, title, status, decided_at, projects!inner(id, name, workspace_id)")
+        .select("id, title, status, impact_summary, decided_at, projects!inner(id, name, workspace_id)")
         .eq("projects.workspace_id", workspaceId)
         .order("id", { ascending: true })
         .range(from, to),
@@ -122,7 +124,7 @@ export async function loadStatusReportDecisions(
       id: row.id,
       title: row.title,
       status: row.status,
-      decidedAt: row.decided_at,
+      decidedAt: readDecision(row).decided_at,
       projectId: project.id,
       projectName: project.name,
     };

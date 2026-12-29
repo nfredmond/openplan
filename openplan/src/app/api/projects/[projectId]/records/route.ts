@@ -9,7 +9,7 @@ import {
 import { HoldReceiptError } from "@/lib/assistant/stage-gate-hold-receipt";
 import { submittalApprovalHeaders, readSubmittalReceipt, recordSubmittalWithReceipt, type ProjectSubmittalAction } from "@/lib/assistant/project-submittal-receipt";
 import { BODY_LIMITS, readJsonOrNullWithLimit } from "@/lib/http/body-limit";
-import { meetingNotes, readMeeting } from "@/lib/projects/meeting-date";
+import { decisionImpact, meetingNotes, readDecision, readMeeting } from "@/lib/projects/meeting-date";
 import { futureOutcomeRefusal, recordDaySchema } from "@/lib/projects/record-outcome-day";
 import { submittalAwardRefusal } from "@/lib/projects/submittal-award";
 import { requireWorkspaceWriteAccess } from "@/lib/auth/workspace-write-gate";
@@ -394,21 +394,25 @@ export async function POST(request: NextRequest, context: RouteContext) {
       }
 
       if (parsed.data.recordType === "decision") {
+        const id = crypto.randomUUID();
+        const when = parsed.data.decidedAt;
+        const instant = await recordInstant(supabase, project.workspace_id, when);
         const { data, error } = await supabase
           .from("project_decisions")
           .insert({
+            id,
             project_id: project.id,
             title: parsed.data.title,
             rationale: parsed.data.rationale,
             status: parsed.data.status ?? "proposed",
-            impact_summary: parsed.data.impactSummary?.trim() || null,
-            decided_at: await recordInstant(supabase, project.workspace_id, parsed.data.decidedAt),
+            impact_summary: decisionImpact(id, parsed.data.impactSummary?.trim() || null, when ?? null, instant),
+            decided_at: instant,
             created_by: user.id,
           })
           .select("id, title, rationale, status, impact_summary, decided_at, created_at")
           .single();
         if (error) throw new Error(error.message, { cause: error });
-        return { recordType: "decision", record: data };
+        return { recordType: "decision", record: readDecision(data) };
       }
 
       const id = crypto.randomUUID();

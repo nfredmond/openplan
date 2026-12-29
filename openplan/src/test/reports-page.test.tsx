@@ -1074,6 +1074,38 @@ describe("ReportsPage", () => {
     expect(screen.getByText(/Evidence chain current/i)).toBeInTheDocument();
   });
 
+  it.each([
+    ["2026-04-01", "Public review opens", "Link a campaign to this plan"],
+    ["2026-05-15", "Draft plan", "Start public review when you are ready to take comments"],
+    ["2026-06-02", "Public review closed", "Review the packet for release"],
+  ])("uses the current task on %s for the same draft packet without comment sections", async (date, label, task) => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date(date));
+      const generated = "2026-03-28T20:00:00.000Z";
+      const updated = "2026-03-28T19:55:00.000Z";
+      reportsOrderMock.mockResolvedValueOnce({ data: [{
+        id: "report-rtp-1", workspace_id: "workspace-1", project_id: null, rtp_cycle_id: "rtp-1", title: "Plan packet",
+        report_type: "board_packet", status: "generated", summary: null, generated_at: generated,
+        latest_artifact_kind: "html", created_at: generated, updated_at: generated, projects: null,
+        rtp_cycles: { id: "rtp-1", workspace_id: "workspace-1", title: "Plan", status: "draft", updated_at: updated,
+          public_review_open_at: "2026-05-01T00:00:00Z", public_review_close_at: "2026-06-01T00:00:00Z" },
+      }], error: null });
+      reportArtifactsOrderMock.mockResolvedValueOnce({ data: [{ report_id: "report-rtp-1", generated_at: generated, metadata_json: {
+        generationWriteback: { schema: "openplan.report-generation-writeback.v1", reportUpdatedAt: generated },
+        sourceContext: { reportOrigin: "rtp_cycle_packet", rtpCycleId: "rtp-1", rtpCycleUpdatedAt: updated,
+          publicReviewSummary: { label: "Public review not set up", tone: "warning", detail: "No campaign is linked to this plan.",
+            actionItems: ["Link a campaign to this plan."] } },
+      } }], error: null });
+      await renderPage();
+      expect(document.body).toHaveTextContent(label);
+      expect(document.body).toHaveTextContent("Action " + task);
+      if (date !== "2026-04-01") expect(document.body).not.toHaveTextContent(/Link a campaign/i);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("surfaces RTP review-loop posture in the reports registry when a current packet is not yet settled", async () => {
     planTables = {
       engagement_campaigns: [{ id: "campaign-1", rtp_cycle_id: "rtp-1", title: "Plan review", status: "active", engagement_type: "comment_collection", summary: null, rtp_cycle_chapter_id: null }],

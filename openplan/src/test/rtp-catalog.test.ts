@@ -26,6 +26,8 @@ describe("planReviewNow", () => {
     ["closed", [{ status: "closed" }], "No campaign taking comments", "Open a campaign for comments or change the review dates."],
     ["closed to comments", [{ ...live, submissions_closed_at: "2027-03-05T00:00:00Z" }], "No campaign taking comments", "Open a campaign for comments or change the review dates."],
     ["past its own end date", [{ ...live, participation_ends_at: "2027-03-05T00:00:00Z" }], "No campaign taking comments", "Open a campaign for comments or change the review dates."],
+    ["scheduled without a link", [{ ...live, share_token: null, participation_starts_at: "2027-03-20T00:00:00Z" }], "No campaign taking comments", "Open a campaign for comments or change the review dates."],
+    ["scheduled but view only", [{ ...live, allow_public_submissions: false, participation_starts_at: "2027-03-20T00:00:00Z" }], "No campaign taking comments", "Open a campaign for comments or change the review dates."],
     ["before its own start date", [{ ...live, participation_starts_at: "2027-03-20T00:00:00Z" }], "No campaign taking comments", "Collect comments when the campaign opens."],
     ["a draft", [{ status: "draft" }], "Campaign in draft", "Set the campaign to Active."],
     ["two drafts", [{ status: "draft" }, { status: "draft" }], "Campaign in draft", "Set a campaign to Active."],

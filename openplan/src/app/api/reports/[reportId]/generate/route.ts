@@ -1,4 +1,4 @@
-import { readMeeting } from "@/lib/projects/meeting-date";
+import { readDecision, readMeeting } from "@/lib/projects/meeting-date";
 import { CURRENT_TERMS_SELECT, assertCompleteFundingRead } from "@/lib/grants/award-handoff";
 import { persistSafetyPlanGeneration } from "@/lib/reports/safety-plan-persistence";
 import { buildSafetyPlanSnapshot, readSafetyPlanEvidenceFence, type SafetyPlanFenceClient, type SafetyPlanSnapshot } from "@/lib/reports/safety-plan-snapshot";
@@ -1569,7 +1569,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
         .limit(PROJECT_RECORD_LIST_LIMIT),
       supabase
         .from("project_decisions")
-        .select("id, title, rationale, status, decided_at, created_at", { count: "exact" })
+        .select("id, title, rationale, status, impact_summary, decided_at, created_at", { count: "exact" })
         .eq("project_id", report.project_id)
         .order("updated_at", { ascending: false })
         .limit(PROJECT_RECORD_LIST_LIMIT),
@@ -1578,6 +1578,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
         .select("id, title, notes, meeting_at, created_at", { count: "exact" })
         .eq("project_id", report.project_id)
         .order("meeting_at", { ascending: false, nullsFirst: false })
+        .order("id", { ascending: true })
         .limit(PROJECT_RECORD_LIST_LIMIT),
       // THESE FOUR ARE NO LONGER OPTIONAL, and the reason is the sibling branch:
       // the RTP packet reads the same four tables and refuses on any failure,
@@ -2162,12 +2163,13 @@ export async function POST(request: NextRequest, context: RouteContext) {
     const modelingEvidenceMetadata = summarizeReportModelingEvidenceForMetadata(modelingEvidence);
     const modelingEvidenceClaimStatuses = extractReportModelingEvidenceClaimStatuses(modelingEvidence);
 
+    const decisions = (decisionsResult.data ?? []).map((row) => readDecision(row));
     const meetings = (meetingsResult.data ?? []).map((row) => readMeeting(row));
     const projectRecordsSnapshot = buildProjectRecordSnapshot({
       deliverables: deliverablesResult,
       risks: risksResult,
       issues: issuesResult,
-      decisions: decisionsResult,
+      decisions: { data: decisions, count: decisionsResult.count },
       meetings: { data: meetings, count: meetingsResult.count },
     });
     const projectFundingSnapshot = buildProjectFundingSnapshot({
@@ -2570,7 +2572,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
         status: item.status,
         at: item.created_at,
       })),
-      decisions: (decisionsResult.data ?? []).map((item) => ({
+      decisions: decisions.map((item) => ({
         id: item.id,
         title: item.title,
         detail: item.rationale,
